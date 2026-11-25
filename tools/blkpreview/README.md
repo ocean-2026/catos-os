@@ -19,12 +19,20 @@ tools/blkpreview/
 ├── specs/             # 样例块树（取自现有 UI 真实结构）
 │   ├── settings.json
 │   ├── startmenu.json
-│   └── notepad.json
+│   ├── notepad.json
+│   ├── startmenu-overlay.json
+│   ├── startmenu-overlay-tall.json
+│   ├── taskbar.json
+│   └── settings-nav-radio.json
 ├── tests/             # 故意写坏的负例（校验器必须能 FAIL）
 │   ├── bad-radius.json    # 贴边角圆角
 │   ├── bad-bounds.json    # 子块越界
 │   ├── bad-grid.json       # 8pt 网格未对齐
-│   └── bad-text.json       # 文本放不下
+│   ├── bad-text.json       # 文本放不下
+│   ├── bad-overlay.json    # overlay 越安全区 / 压任务栏
+│   ├── bad-radio.json      # radio 外圈尺寸不符
+│   ├── bad-close.json      # close 热区过小 / 间距不足
+│   └── bad-taskbar.json    # 任务栏重叠 / 溢出未声明策略
 ├── out/               # HTML 产物目录（.gitignore，不进仓库根）
 └── make.sh            # 一条命令：校验 + 生成全部样例 HTML
 ```
@@ -87,8 +95,45 @@ YAML 仅支持极简子集：块式 mapping / 列表 / 标量（整数、浮点�
 | R1 | 贴边角半径为 0 | 量化后坐标与父内容区边界**精确相等**（容差 0），相邻两侧所夹圆角必须为 0（§14.1） |
 | S1 | 贴边侧不描边 | 共享边只画 1px 分隔线，各自贴边侧描边省略（§14.3） |
 | S2 | 贴边侧不投影 | 阴影只出现在自由边外侧（§14.3） |
-| B1 | 子块不越界 | 子块矩形落在父内容矩形内（扣除 padding，容差 0） |
+| B1 | 子块不越界 | 子块矩形落在父内容矩形内（扣除 padding，容差 0）；任务栏条除外，由 TB1 管辖 |
 | T1 | 文本放得下 | 按 8×16 位图度量（ASCII 8px、CJK 16px、行高 16×scale），宽高均不超内容矩形 |
+| O1 | overlay 安全区 | `layer=overlay` 矩形完整落在屏幕安全区内（含 8pt 外边距） |
+| O2 | overlay 不压任务栏 | overlay 与任务栏矩形零交叠 |
+| Q1 | radio 尺寸 | 外圈 16×16；选中态内圆 8px 实心（不用 ASCII 占位） |
+| C1 | close 热区 | `role=close` 块热区 ≥24×24 |
+| C2 | 标题/close 间距 | 同父兄弟标题与 close 水平间距 ≥8pt |
+| TB1 | 任务栏布局 | 子块 x 方向不重叠；内容超宽必须声明 `overflow_mode=collapse\|scroll` |
+
+## overlay 与任务栏规格
+
+### 弹出层（overlay）
+
+- `anchor_to`：锚到某个兄弟 / 触发控件 id（如 Start 按钮）；`place` 取
+  `auto|up|down|left|right`，`auto` 优先向上；`flip=true` 时锚定向空间不足
+  自动翻到对侧；`clamp=true` 钳制在屏幕安全区（8pt 外边距）。
+- `max_w / max_h`：弹出层尺寸上限，对应 `blk_spec.max_w/max_h`（v2 §2.1）。
+- 渲染：四角全圆（连续曲率超椭圆 n≈5）+ 双层柔和阴影；校验 O1 安全区、
+  O2 与任务栏零交叠。
+- 样例：`startmenu-overlay.json`（默认任务栏高 32）、
+  `startmenu-overlay-tall.json`（加高任务栏 48，复核翻转 / 钳制）。
+
+### 任务栏
+
+- `show_in_taskbar: true` 的块渲染进任务栏条；任务栏本身 `kind=taskbar`、
+  `layer=chrome`、full-bleed 贴底。
+- 溢出策略 `overflow_mode`：
+  - `collapse`：折叠成一个「更多 +N」块（预览器在条右侧出折叠块）；
+  - `scroll`：横向滚动（预览器出「→ 滚动」提示块）。
+  - **两种候选由内核线最终裁决**；规格层先把两种策略都标出来，不在预览器
+    侧定死实现。
+- 样例：`taskbar.json`（9 个任务块，溢出走折叠）。
+
+### 单选与标题栏
+
+- radio：外圈 16px 描边圆，选中态 8px 实心 accent 圆；`radio.selected` 布尔。
+- 标题栏：标题左对齐；`role=close` 关闭按钮热区 ≥24×24；标题与 close 间距
+  ≥8pt；nav 项左内边距缩进。
+- 样例：`settings-nav-radio.json`。
 
 ## 负例证据（校验器必须能 FAIL）
 
@@ -97,31 +142,48 @@ YAML 仅支持极简子集：块式 mapping / 列表 / 标量（整数、浮点�
 ```
 [FAIL] tests/bad-bounds.json: 1 项违规 / 3 块
   - #2 (rect) [B1] x=100 越出父内容左边 168
+[FAIL] tests/bad-close.json: 3 项违规 / 5 块
+  - #4 (button) [T1] 文本宽 40px > 内容宽 20px（'Close'）
+  - #4 (button) [C1] close 热区必须 ≥24×24，当前 20×20
+  - #4 (button) [C2] 标题与 close 水平间距 4px < 8pt
 [FAIL] tests/bad-grid.json: 2 项违规 / 3 块
   - #1 (column) [G1] x=13 不在 4pt 网格线上（8pt 主网格的半档）
   - #2 (rect) [G1] x=21 不在 4pt 网格线上（8pt 主网格的半档）
+[FAIL] tests/bad-overlay.json: 2 项违规 / 5 块
+  - #10 (column) [O1] overlay x=4 越出安全左边距 8
+  - #11 (column) [O2] overlay 与任务栏 #1 矩形交叠（必须零交叠）
+[FAIL] tests/bad-radio.json: 1 项违规 / 5 块
+  - #3 (radio) [Q1] radio 外圈必须 16×16，当前 12×12
 [FAIL] tests/bad-radius.json: 2 项违规 / 3 块
   - #2 (row) [R1] 贴边角 tl 半径=8 必须为 0（贴边侧: L,T）
   - #2 (row) [R1] 贴边角 bl 半径=8 必须为 0（贴边侧: L,B）
+[FAIL] tests/bad-taskbar.json: 2 项违规 / 5 块
+  - #3 (button) [TB1] 任务栏子块 #3 与 #4 x 方向重叠
+  - #1 (taskbar) [TB1] 任务栏溢出（内容宽 900 > 栏宽 800）必须声明 overflow_mode=collapse|scroll
 [FAIL] tests/bad-text.json: 1 项违规 / 3 块
   - #2 (text) [T1] 文本宽 112px > 内容宽 40px（'Too long label'）
 
-汇总: 通过检查项 209, 违规 6
+汇总: 通过检查项 587, 违规 14
 RC=1
 ```
 
-三类必查违规各有覆盖：贴边圆角（R1）、越界（B1）、网格未对齐（G1）；
-另附文本放不下（T1）。
+覆盖：贴边圆角（R1）、越界（B1）、网格未对齐（G1）、文本放不下（T1）、
+overlay 安全区（O1）、overlay 压任务栏（O2）、radio 尺寸（Q1）、close 热区
+（C1）、标题间距（C2）、任务栏重叠 / 溢出策略（TB1）。
 
 ## 样例统计与产物路径
 
-| 规格 | 来源内核文件 | 块数 | 通过检查项 | HTML 产物 |
+| 规格 | 来源 / 用途 | 块数 | 通过检查项 | HTML 产物 |
 |------|--------------|------|-----------|-----------|
-| settings.json | `kernel_v25/src/gui/settings.c` | 18 | 411 | `out/settings.html` |
-| startmenu.json | `kernel_v25/src/gui/chrome.c`（`gui_menu_open`） | 10 | 226 | `out/startmenu.html` |
-| notepad.json | `kernel_v25/src/gui/notepad.c` | 7 | 151 | `out/notepad.html` |
+| settings.json | `settings.c`，8 分区目标结构 | 18 | 411 | `out/settings.html` |
+| startmenu.json | `chrome.c` `gui_menu_open` | 10 | 230 | `out/startmenu.html` |
+| notepad.json | `notepad.c` | 7 | 151 | `out/notepad.html` |
+| startmenu-overlay.json | overlay 锚定 / 翻转 / 安全区（任务栏 32） | 13 | 286 | `out/startmenu-overlay.html` |
+| startmenu-overlay-tall.json | 同上，加高任务栏 48 变体 | 13 | 286 | `out/startmenu-overlay-tall.html` |
+| taskbar.json | 任务栏 + 溢出折叠场景 | 11 | 185 | `out/taskbar.html` |
+| settings-nav-radio.json | 标题栏热区 / 间距 / radio 控件 | 12 | 261 | `out/settings-nav-radio.html` |
 
-合计 35 块，788 项检查全部通过。
+合计 84 块，1810 项检查全部通过。
 
 > **settings 8 分区说明**：当前内核 Settings 仅 Appearance 一组选项；规格中
 > Appearance / Display / Input / Sound / Network / Storage / About /

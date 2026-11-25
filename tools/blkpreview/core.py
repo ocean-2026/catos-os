@@ -35,7 +35,7 @@ TOKENS = {
 KINDS = {
     "root", "column", "row", "stack", "free",
     "text", "rect", "image", "surface", "spacer", "divider", "canvas",
-    "button", "input", "term",
+    "button", "input", "term", "taskbar", "radio",
 }
 
 LAYERS = {
@@ -221,6 +221,7 @@ def normalize(data, source="<memory>"):
         stroke = raw.get("stroke") or {}
         shadow = raw.get("shadow") or {}
         rad = raw.get("radius") or {}
+        radio = raw.get("radio") or {}
         node = {
             "id": int(nid),
             "parent": parent_id,
@@ -253,6 +254,17 @@ def normalize(data, source="<memory>"):
             "text_color": _as_color(raw.get("font", {}).get("color", raw.get("color")), token)
                           if (raw.get("font") or {}).get("color") or raw.get("color") else token["fg"],
             "bleed": bool(raw.get("bleed", False)),
+            # ---- overlay / 任务栏 / 单选 扩展字段（append-only，见 schema.json） ----
+            "anchor_to": raw.get("anchor_to", (raw.get("anchor") or {}).get("target") if isinstance(raw.get("anchor"), dict) else None),
+            "place": raw.get("place", "auto"),
+            "flip": bool(raw.get("flip", True)),
+            "clamp": bool(raw.get("clamp", True)),
+            "max_w": int(raw["max_w"]) if raw.get("max_w") is not None else None,
+            "max_h": int(raw["max_h"]) if raw.get("max_h") is not None else None,
+            "show_in_taskbar": bool(raw.get("show_in_taskbar", False)),
+            "overflow_mode": raw.get("overflow_mode"),
+            "role": raw.get("role"),
+            "radio_selected": bool(radio.get("selected", False)),
             "children": [],
         }
         for ch in raw.get("children") or []:
@@ -311,6 +323,31 @@ def count_blocks(root):
     for ch in root["children"]:
         n += count_blocks(ch)
     return n
+
+
+SAFE_MARGIN = 8  # overlay 钳制屏幕安全区外边距（8pt）
+
+
+def find_node(root, nid):
+    if root["id"] == nid:
+        return root
+    for ch in root["children"]:
+        got = find_node(ch, nid)
+        if got:
+            return got
+    return None
+
+
+def rects_overlap(a, b):
+    ax, ay, aw, ah = a["rect"]
+    bx, by, bw, bh = b["rect"]
+    return ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah
+
+
+def iter_nodes(root):
+    yield root
+    for ch in root["children"]:
+        yield from iter_nodes(ch)
 
 
 # ---------------------------------------------------------------------------

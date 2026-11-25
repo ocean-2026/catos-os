@@ -1,0 +1,22 @@
+{
+  "meta": { "title": "负例: close 热区过小 + 标题间距不足", "theme": "dark", "screen": { "w": 800, "h": 600 } },
+  "root": {
+    "id": 0, "kind": "root", "rect": { "x": 0, "y": 0, "w": 800, "h": 600 }, "padding": 0, "fill": "bg",
+    "children": [
+      {
+        "id": 1, "kind": "column", "layer": "work",
+        "rect": { "x": 160, "y": 80, "w": 320, "h": 80 }, "padding": 8,
+        "fill": "panel",
+        "children": [
+          {
+            "id": 2, "kind": "row", "rect": { "x": 168, "y": 88, "w": 304, "h": 24 },
+            "children": [
+              { "id": 3, "kind": "text", "rect": { "x": 168, "y": 88, "w": 152, "h": 24 }, "text": "Settings" },
+              { "id": 4, "kind": "button", "role": "close", "rect": { "x": 324, "y": 88, "w": 20, "h": 20 }, "text": "Close" }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

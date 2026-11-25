@@ -45,6 +45,20 @@ def render_node(node, parent, depth, svg_parts, dividers, token):
     if not node["visible"]:
         return
     x, y, w, h = node["rect"]
+
+    # ---- radio：16px 外圈描边圆 + 选中态 8px 实心圆（不用 ASCII 占位） ----
+    if node["kind"] == "radio":
+        cx, cy = x + w / 2, y + h / 2
+        svg_parts.append(
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="8" fill="none" '
+            f'stroke="#{node["stroke_color"]}" stroke-width="1"/>'
+        )
+        if node["radio_selected"]:
+            svg_parts.append(
+                f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="4" fill="#{token["accent"]}"/>'
+            )
+        return
+
     flush = core.flush_sides(parent, node) if parent else set()
     if node["bleed"]:
         # full-bleed 例外：贴父外框，不吃父 padding（§14.2）。
@@ -136,6 +150,42 @@ def sibling_dividers(parent, svg_parts):
                 )
 
 
+def render_taskbar_collapse(root, svg_parts, token):
+    """任务栏溢出预览：collapse -> 折叠成「更多 +N」块；scroll -> 横向滚动提示块。"""
+    for tb in core.iter_nodes(root):
+        if tb["kind"] != "taskbar":
+            continue
+        tx, ty, tw, th = tb["rect"]
+        kids = [c for c in tb["children"] if c["visible"]]
+        cur = tx + 8
+        fit, overflow = [], []
+        for c in kids:
+            cw = c["rect"][2]
+            if cur + cw <= tx + tw - 8:
+                fit.append(c)
+                cur += cw + tb["gap"]
+            else:
+                overflow.append(c)
+        if not overflow:
+            continue
+        if tb["overflow_mode"] == "collapse":
+            bx = tx + tw - 8 - 64
+            svg_parts.append(
+                f'<rect x="{bx}" y="{ty + 4}" width="64" height="{th - 8}" rx="8" '
+                f'fill="#{token["bar"]}" stroke="#{token["border"]}" stroke-width="1"/>'
+            )
+            svg_parts.append(
+                f'<text x="{bx + 32}" y="{ty + th / 2 + 4:.1f}" font-family="monospace" '
+                f'font-size="16" fill="#{token["fg"]}" text-anchor="middle">'
+                f'更多 +{len(overflow)}</text>'
+            )
+        elif tb["overflow_mode"] == "scroll":
+            svg_parts.append(
+                f'<text x="{tx + tw - 16}" y="{ty + th / 2 + 4:.1f}" font-family="monospace" '
+                f'font-size="16" fill="#{token["fg"]}" text-anchor="end">→ 滚动</text>'
+            )
+
+
 def tree_outline(root, lines, depth=0):
     x, y, w, h = root["rect"]
     lines.append(
@@ -165,6 +215,7 @@ def build_html(spec):
     </defs>"""
 
     render_node(spec["root"], None, 0, svg_parts, [], token)
+    render_taskbar_collapse(spec["root"], svg_parts, token)
     sibling_dividers(spec["root"], svg_parts)
 
     lines = []

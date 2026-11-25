@@ -1,0 +1,89 @@
+{
+  "meta": {
+    "title": "Settings 标题栏 + Nav 单选（radio 控件规格先行）",
+    "theme": "dark",
+    "source": "kernel_v25/src/gui/settings.c；标题左对齐、close 热区 ≥24×24、nav 缩进、radio 16/8 圆点",
+    "screen": { "w": 800, "h": 600 }
+  },
+  "root": {
+    "id": 0,
+    "kind": "root",
+    "rect": { "x": 0, "y": 0, "w": 800, "h": 600 },
+    "padding": 0,
+    "fill": "bg",
+    "children": [
+      {
+        "id": 1,
+        "kind": "column",
+        "layer": "work",
+        "focusable": true,
+        "rect": { "x": 160, "y": 80, "w": 336, "h": 120 },
+        "padding": 8,
+        "layout": { "flow": "column", "gap": 8 },
+        "fill": "panel",
+        "stroke": { "w": 1, "sides": ["L", "R", "T", "B"], "color": "border" },
+        "radius": { "tl": 16, "tr": 16, "br": 16, "bl": 16 },
+        "shadow": { "mode": "contact", "sides": ["L", "R", "T", "B"] },
+        "children": [
+          {
+            "id": 2,
+            "kind": "row",
+            "rect": { "x": 168, "y": 88, "w": 320, "h": 32 },
+            "layout": { "flow": "row", "align_main": "space_between" },
+            "fill": "bar",
+            "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 },
+            "children": [
+              {
+                "id": 3,
+                "kind": "text",
+                "rect": { "x": 168, "y": 88, "w": 160, "h": 32 },
+                "text": "Settings",
+                "font": { "scale": 1, "color": "fg" }
+              },
+              {
+                "id": 4,
+                "kind": "button",
+                "role": "close",
+                "rect": { "x": 416, "y": 88, "w": 40, "h": 32 },
+                "fill": "panel",
+                "stroke": { "w": 1, "sides": ["L"], "color": "border" },
+                "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 },
+                "text": "Close",
+                "font": { "scale": 1, "color": "fg" }
+              }
+            ]
+          },
+          {
+            "id": 5,
+            "kind": "column",
+            "rect": { "x": 168, "y": 128, "w": 320, "h": 56 },
+            "layout": { "flow": "column", "gap": 8 },
+            "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 },
+            "children": [
+              {
+                "id": 6,
+                "kind": "row",
+                "rect": { "x": 184, "y": 128, "w": 304, "h": 24 },
+                "layout": { "flow": "row", "gap": 8 },
+                "children": [
+                  { "id": 7,  "kind": "radio", "radio": { "selected": true },  "rect": { "x": 184, "y": 132, "w": 16, "h": 16 } },
+                  { "id": 8,  "kind": "text",  "rect": { "x": 208, "y": 128, "w": 200, "h": 24 }, "text": "Appearance", "font": { "scale": 1, "color": "fg" } }
+                ]
+              },
+              {
+                "id": 9,
+                "kind": "row",
+                "rect": { "x": 184, "y": 160, "w": 304, "h": 24 },
+                "layout": { "flow": "row", "gap": 8 },
+                "children": [
+                  { "id": 10, "kind": "radio", "radio": { "selected": false }, "rect": { "x": 184, "y": 164, "w": 16, "h": 16 } },
+                  { "id": 11, "kind": "text",  "rect": { "x": 208, "y": 160, "w": 200, "h": 24 }, "text": "Display", "font": { "scale": 1, "color": "fg" } }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

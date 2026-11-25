@@ -1,0 +1,39 @@
+{
+  "meta": {
+    "title": "Taskbar（任务栏 + 溢出折叠场景）",
+    "theme": "dark",
+    "source": "kernel_v25/src/gui/chrome.c（gui_demo_build 任务栏）；溢出折叠为规格先行，候选含横向滚动，待内核线裁决",
+    "screen": { "w": 800, "h": 600 }
+  },
+  "root": {
+    "id": 0,
+    "kind": "root",
+    "rect": { "x": 0, "y": 0, "w": 800, "h": 600 },
+    "padding": 0,
+    "fill": "bg",
+    "children": [
+      {
+        "id": 1,
+        "kind": "taskbar",
+        "layer": "chrome",
+        "rect": { "x": 0, "y": 568, "w": 800, "h": 32 },
+        "bleed": true,
+        "padding": { "l": 8 },
+        "layout": { "flow": "row", "gap": 8 },
+        "fill": "bar",
+        "overflow_mode": "collapse",
+        "children": [
+          { "id": 2,  "kind": "button", "show_in_taskbar": true, "rect": { "x": 8,   "y": 572, "w": 64, "h": 24 }, "fill": "bar", "text": "Start",     "font": { "scale": 1, "color": "fg" } },
+          { "id": 3,  "kind": "button", "show_in_taskbar": true, "rect": { "x": 80,  "y": 572, "w": 96, "h": 24 }, "fill": "bar", "text": "Notepad",   "font": { "scale": 1, "color": "fg" } },
+          { "id": 4,  "kind": "button", "show_in_taskbar": true, "rect": { "x": 184, "y": 572, "w": 96, "h": 24 }, "fill": "bar", "text": "Files",     "font": { "scale": 1, "color": "fg" } },
+          { "id": 5,  "kind": "button", "show_in_taskbar": true, "rect": { "x": 288, "y": 572, "w": 96, "h": 24 }, "fill": "bar", "text": "Images",    "font": { "scale": 1, "color": "fg" } },
+          { "id": 6,  "kind": "button", "show_in_taskbar": true, "rect": { "x": 392, "y": 572, "w": 96, "h": 24 }, "fill": "bar", "text": "Browser",   "font": { "scale": 1, "color": "fg" } },
+          { "id": 7,  "kind": "button", "show_in_taskbar": true, "rect": { "x": 496, "y": 572, "w": 96, "h": 24 }, "fill": "bar", "text": "Settings",  "font": { "scale": 1, "color": "fg" } },
+          { "id": 8,  "kind": "button", "show_in_taskbar": true, "rect": { "x": 600, "y": 572, "w": 96, "h": 24 }, "fill": "bar", "text": "Terminal",  "font": { "scale": 1, "color": "fg" } },
+          { "id": 9,  "kind": "button", "show_in_taskbar": true, "rect": { "x": 704, "y": 572, "w": 96, "h": 24 }, "fill": "bar", "text": "Canvas",    "font": { "scale": 1, "color": "fg" } },
+          { "id": 10, "kind": "button", "show_in_taskbar": true, "rect": { "x": 808, "y": 572, "w": 96, "h": 24 }, "fill": "bar", "text": "Recorder",  "font": { "scale": 1, "color": "fg" } }
+        ]
+      }
+    ]
+  }
+}

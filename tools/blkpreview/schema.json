@@ -203,17 +203,99 @@
       "blk_spec": "tree_attach 父子关系",
       "ce_rec": "parent 字段反向表达",
       "notes": "嵌套即父子；提交期由 parent 挂接。"
+    },
+    {
+      "field": "anchor_to",
+      "type": "int (兄弟/触发控件 id)",
+      "required": false,
+      "blk_spec": "v2 anchor + px_x/px_y（锚到触发控件而非父框）",
+      "ce_rec": "—（提交期由 parent/anchor 求解）",
+      "notes": "append-only。overlay 菜单锚到 Start 按钮等触发控件；不新增内核槽。"
+    },
+    {
+      "field": "place",
+      "type": "auto|up|down|left|right",
+      "required": false,
+      "default": "auto",
+      "blk_spec": "组件层弹出方位策略（不落 blk_spec 标量，预留 usr 位）",
+      "ce_rec": "—",
+      "notes": "append-only。auto 优先向上；空间不足由 flip 决定是否翻转。"
+    },
+    {
+      "field": "flip",
+      "type": "bool",
+      "required": false,
+      "default": true,
+      "blk_spec": "组件层翻转策略（usr 位）",
+      "ce_rec": "—",
+      "notes": "append-only。true = 锚定向空间不足时自动翻到对侧。"
+    },
+    {
+      "field": "clamp",
+      "type": "bool",
+      "required": false,
+      "default": true,
+      "blk_spec": "组件层安全区钳制（usr 位）",
+      "ce_rec": "—",
+      "notes": "append-only。true = 钳制在屏幕安全区内，含 8pt 外边距。"
+    },
+    {
+      "field": "max_w / max_h",
+      "type": "int px",
+      "required": false,
+      "blk_spec": "blk_spec.max_w / max_h（v2 §2.1，0 = 不设）",
+      "ce_rec": "—",
+      "notes": "append-only。弹出层尺寸上限。"
+    },
+    {
+      "field": "show_in_taskbar",
+      "type": "bool",
+      "required": false,
+      "default": false,
+      "blk_spec": "任务栏注册位（组件角色位 / usr 标记）",
+      "ce_rec": "—",
+      "notes": "append-only。true = 该块出现在任务栏条内；默认 false。"
+    },
+    {
+      "field": "overflow_mode",
+      "type": "collapse|scroll",
+      "required": false,
+      "blk_spec": "任务栏溢出策略（组件层 usr 位）",
+      "ce_rec": "—",
+      "notes": "append-only。任务栏内容超宽时：collapse 折叠成「更多」块；scroll 横向滚动。候选裁决在内核线。"
+    },
+    {
+      "field": "role",
+      "type": "close|…",
+      "required": false,
+      "blk_spec": "组件角色位（与 role_fg/role_bg 同机制扩展）",
+      "ce_rec": "—",
+      "notes": "append-only。role=close 标记关闭按钮，校验热区 ≥24×24。"
+    },
+    {
+      "field": "radio.selected",
+      "type": "bool",
+      "required": false,
+      "blk_spec": "BLK_BUTTON 变体语义（组件层 usr 位）",
+      "ce_rec": "—",
+      "notes": "append-only。外圈 16px 描边圆，选中态内圆 8px 实心；不用 ASCII 占位。"
     }
   ],
   "image_fields": {
     "pix": "blk_spec.pix / pix_w / pix_h；ce_rec.pix_off/pix_w/pix_h；资源句柄 res 由槽 74 blk_image_load 取得，槽 75 释放。"
   },
   "validation_rules": {
-    "G1": "8pt 网格对齐（坐标/尺寸 8 的倍数；间距档合法；scale ∈ {1,2}）",
+    "G1": "网格对齐（坐标/尺寸落 4pt 网格半档；间距档合法；scale ∈ {1,2}）",
     "R1": "贴边侧角半径必须为 0（容差 0）",
     "S1": "贴边侧不得有描边",
     "S2": "贴边侧不得投影",
-    "B1": "子块不得超出父内容矩形",
-    "T1": "文本必须能在自身内容矩形内放下"
+    "B1": "子块不得超出父内容矩形（任务栏条除外，见 TB1）",
+    "T1": "文本必须能在自身内容矩形内放下",
+    "O1": "overlay 完整落在屏幕安全区（含 8pt 外边距）",
+    "O2": "overlay 与任务栏矩形零交叠",
+    "Q1": "radio 外圈 16×16，选中态内圆 8px",
+    "C1": "close 热区 ≥24×24",
+    "C2": "标题与 close 水平间距 ≥8pt",
+    "TB1": "任务栏子块 x 方向不重叠；溢出必须声明 collapse|scroll"
   }
 }

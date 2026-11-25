@@ -36,9 +36,11 @@ class Report:
             self.violations.append((node["id"], node["kind"], code, msg))
 
 
-def validate_node(node, parent, rep):
+def validate_node(node, parent, rep, spec):
     x, y, w, h = node["rect"]
     pt, pr, pb, pl = node["pad"]
+    screen = spec["meta"]["screen"]
+    sw, sh = int(screen["w"]), int(screen["h"])
 
     # G1: 网格对齐（主网格 8pt，允许 4px 半档；禁止 3/5/6/7 零散值，G2 §4.1）
     rep.check(x % 4 == 0, node, "G1", f"x={x} 不在 4pt 网格线上（8pt 主网格的半档）")
@@ -78,8 +80,8 @@ def validate_node(node, parent, rep):
         rep.check(not leaked, node, "S2",
                   f"贴边侧 {','.join(sorted(leaked))} 不得投影")
 
-    # B1: 子块落在父内容矩形内
-    if parent:
+    # B1: 子块落在父内容矩形内（任务栏条为溢出容器，几何越界由 T1 策略规则管辖）
+    if parent and parent["kind"] != "taskbar":
         cx0, cy0, cx1, cy1 = core.content_rect(parent)
         rep.check(x >= cx0, node, "B1",
                   f"x={x} 越出父内容左边 {cx0}")
@@ -100,8 +102,64 @@ def validate_node(node, parent, rep):
         rep.check(th <= ch, node, "T1",
                   f"文本高 {th}px > 内容高 {ch}px（{node['text']!r}）")
 
+    # ---- Q1: radio 外圈 16px（内圆 8px 由渲染器按选中态绘制） ----
+    if node["kind"] == "radio":
+        rep.check(w == 16 and h == 16, node, "Q1",
+                  f"radio 外圈必须 16×16，当前 {w}×{h}")
+
+    # ---- C1: close 热区 ≥24×24 ----
+    if node["role"] == "close":
+        rep.check(w >= 24 and h >= 24, node, "C1",
+                  f"close 热区必须 ≥24×24，当前 {w}×{h}")
+
+    # ---- C2: 标题与 close 间距 ≥8pt（同父兄弟，水平方向） ----
+    if parent and node["role"] == "close":
+        for sib in parent["children"]:
+            if sib is node or sib["kind"] != "text":
+                continue
+            sx, sy, sw2, sh2 = sib["rect"]
+            if x >= sx + sw2:  # close 在文本右侧
+                rep.check(x - (sx + sw2) >= 8, node, "C2",
+                          f"标题与 close 水平间距 {x - (sx + sw2)}px < 8pt")
+            elif sx >= x + w:
+                rep.check(sx - (x + w) >= 8, node, "C2",
+                          f"close 与标题水平间距 {sx - (x + w)}px < 8pt")
+
+    # ---- O1: overlay 完整落在屏幕安全区（含 8pt 外边距） ----
+    if node["layer"] == "overlay":
+        rep.check(x >= core.SAFE_MARGIN, node, "O1",
+                  f"overlay x={x} 越出安全左边距 {core.SAFE_MARGIN}")
+        rep.check(y >= core.SAFE_MARGIN, node, "O1",
+                  f"overlay y={y} 越出安全上边距 {core.SAFE_MARGIN}")
+        rep.check(x + w <= sw - core.SAFE_MARGIN, node, "O1",
+                  f"overlay 右边界 {x + w} 越出安全右边 {sw - core.SAFE_MARGIN}")
+        rep.check(y + h <= sh - core.SAFE_MARGIN, node, "O1",
+                  f"overlay 下边界 {y + h} 越出安全下边 {sh - core.SAFE_MARGIN}")
+
+    # ---- O2: overlay 与任务栏矩形零交叠 ----
+    if node["layer"] == "overlay":
+        for tb in core.iter_nodes(spec["root"]):
+            if tb["kind"] == "taskbar" and core.rects_overlap(node, tb):
+                rep.check(False, node, "O2",
+                          f"overlay 与任务栏 #{tb['id']} 矩形交叠（必须零交叠）")
+
+    # ---- T1: 任务栏子块 x 方向不重叠；溢出必须声明折叠或滚动 ----
+    if node["kind"] == "taskbar":
+        kids = [c for c in node["children"] if c["visible"]]
+        for i, a in enumerate(kids):
+            ax, ay, aw, ah = a["rect"]
+            for b in kids[i + 1:]:
+                bx, by, bw, bh = b["rect"]
+                if ax < bx + bw and bx < ax + aw:
+                    rep.check(False, a, "TB1",
+                              f"任务栏子块 #{a['id']} 与 #{b['id']} x 方向重叠")
+        total = sum(c["rect"][2] for c in kids) + node["gap"] * (len(kids) - 1)
+        if total > w:
+            rep.check(node["overflow_mode"] in ("collapse", "scroll"), node, "TB1",
+                      f"任务栏溢出（内容宽 {total} > 栏宽 {w}）必须声明 overflow_mode=collapse|scroll")
+
     for ch in node["children"]:
-        validate_node(ch, node, rep)
+        validate_node(ch, node, rep, spec)
 
 
 def check_file(path):
@@ -111,7 +169,7 @@ def check_file(path):
     except Exception as e:  # 规格解析失败也算违规
         print(f"[FAIL] {path}: 解析错误: {e}")
         return 1, 0, 1
-    validate_node(spec["root"], None, rep)
+    validate_node(spec["root"], None, rep, spec)
     nblocks = core.count_blocks(spec["root"])
     if rep.violations:
         print(f"[FAIL] {path}: {len(rep.violations)} 项违规 / {nblocks} 块")

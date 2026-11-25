@@ -1,0 +1,28 @@
+{
+  "meta": { "title": "负例: overlay 越安全区 + 压任务栏", "theme": "dark", "screen": { "w": 800, "h": 600 } },
+  "root": {
+    "id": 0, "kind": "root", "rect": { "x": 0, "y": 0, "w": 800, "h": 600 }, "padding": 0, "fill": "bg",
+    "children": [
+      {
+        "id": 1, "kind": "taskbar", "layer": "chrome",
+        "rect": { "x": 0, "y": 568, "w": 800, "h": 32 }, "bleed": true,
+        "fill": "bar", "overflow_mode": "collapse",
+        "children": [
+          { "id": 2, "kind": "button", "show_in_taskbar": true, "rect": { "x": 8, "y": 572, "w": 64, "h": 24 }, "text": "Start" }
+        ]
+      },
+      {
+        "id": 10, "kind": "column", "layer": "overlay", "anchor_to": 2,
+        "place": "auto", "flip": true, "clamp": true,
+        "rect": { "x": 4, "y": 300, "w": 176, "h": 216 },
+        "fill": "panel", "children": []
+      },
+      {
+        "id": 11, "kind": "column", "layer": "overlay", "anchor_to": 2,
+        "place": "auto", "flip": true, "clamp": true,
+        "rect": { "x": 600, "y": 560, "w": 176, "h": 32 },
+        "fill": "panel", "children": []
+      }
+    ]
+  }
+}

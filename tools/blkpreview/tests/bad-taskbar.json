@@ -1,0 +1,18 @@
+{
+  "meta": { "title": "负例: 任务栏子块重叠 + 溢出未声明策略", "theme": "dark", "screen": { "w": 800, "h": 600 } },
+  "root": {
+    "id": 0, "kind": "root", "rect": { "x": 0, "y": 0, "w": 800, "h": 600 }, "padding": 0, "fill": "bg",
+    "children": [
+      {
+        "id": 1, "kind": "taskbar", "layer": "chrome",
+        "rect": { "x": 0, "y": 568, "w": 800, "h": 32 }, "bleed": true,
+        "fill": "bar",
+        "children": [
+          { "id": 3, "kind": "button", "show_in_taskbar": true, "rect": { "x": 8,   "y": 572, "w": 300, "h": 24 }, "text": "A" },
+          { "id": 4, "kind": "button", "show_in_taskbar": true, "rect": { "x": 200, "y": 572, "w": 300, "h": 24 }, "text": "B" },
+          { "id": 5, "kind": "button", "show_in_taskbar": true, "rect": { "x": 500, "y": 572, "w": 300, "h": 24 }, "text": "C" }
+        ]
+      }
+    ]
+  }
+}

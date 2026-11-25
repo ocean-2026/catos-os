@@ -1,0 +1,60 @@
+{
+  "meta": {
+    "title": "Start Menu Overlay（加高任务栏 48，翻转/钳制复核）",
+    "theme": "dark",
+    "source": "kernel_v25/src/gui/chrome.c（gui_menu_open）；变体：任务栏加高后 overlay 向上落位、不压任务栏",
+    "screen": { "w": 800, "h": 600 }
+  },
+  "root": {
+    "id": 0,
+    "kind": "root",
+    "rect": { "x": 0, "y": 0, "w": 800, "h": 600 },
+    "padding": 0,
+    "fill": "bg",
+    "children": [
+      {
+        "id": 1,
+        "kind": "taskbar",
+        "layer": "chrome",
+        "rect": { "x": 0, "y": 552, "w": 800, "h": 48 },
+        "bleed": true,
+        "padding": { "l": 8 },
+        "layout": { "flow": "row", "gap": 8 },
+        "fill": "bar",
+        "overflow_mode": "collapse",
+        "children": [
+          { "id": 2, "kind": "button", "show_in_taskbar": true, "rect": { "x": 8, "y": 560, "w": 64, "h": 32 }, "fill": "bar", "text": "Start", "font": { "scale": 1, "color": "fg" } },
+          { "id": 3, "kind": "button", "show_in_taskbar": true, "rect": { "x": 80, "y": 560, "w": 96, "h": 32 }, "fill": "bar", "text": "Notepad", "font": { "scale": 1, "color": "fg" } }
+        ]
+      },
+      {
+        "id": 10,
+        "kind": "column",
+        "layer": "overlay",
+        "anchor_to": 2,
+        "place": "auto",
+        "flip": true,
+        "clamp": true,
+        "max_w": 176,
+        "max_h": 216,
+        "rect": { "x": 8, "y": 328, "w": 176, "h": 224 },
+        "padding": 4,
+        "layout": { "flow": "column", "gap": 0 },
+        "fill": "panel",
+        "stroke": { "w": 2, "sides": ["L", "R", "T", "B"], "color": "border" },
+        "radius": { "tl": 16, "tr": 16, "br": 16, "bl": 16 },
+        "shadow": { "mode": "dual", "sides": ["L", "R", "T", "B"] },
+        "children": [
+          { "id": 11, "kind": "row", "rect": { "x": 12, "y": 332, "w": 168, "h": 24 }, "fill": "panel", "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }, "text": "Notepad",     "font": { "scale": 1, "color": "fg" } },
+          { "id": 12, "kind": "row", "rect": { "x": 12, "y": 356, "w": 168, "h": 24 }, "fill": "panel", "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }, "text": "Canvas demo", "font": { "scale": 1, "color": "fg" } },
+          { "id": 13, "kind": "row", "rect": { "x": 12, "y": 380, "w": 168, "h": 24 }, "fill": "panel", "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }, "text": "Files",        "font": { "scale": 1, "color": "fg" } },
+          { "id": 14, "kind": "row", "rect": { "x": 12, "y": 404, "w": 168, "h": 24 }, "fill": "panel", "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }, "text": "Images",       "font": { "scale": 1, "color": "fg" } },
+          { "id": 15, "kind": "row", "rect": { "x": 12, "y": 428, "w": 168, "h": 24 }, "fill": "panel", "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }, "text": "Browser",      "font": { "scale": 1, "color": "fg" } },
+          { "id": 16, "kind": "row", "rect": { "x": 12, "y": 452, "w": 168, "h": 24 }, "fill": "panel", "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }, "text": "Settings",     "font": { "scale": 1, "color": "fg" } },
+          { "id": 17, "kind": "row", "rect": { "x": 12, "y": 476, "w": 168, "h": 24 }, "fill": "panel", "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }, "text": "Terminal",     "font": { "scale": 1, "color": "fg" } },
+          { "id": 18, "kind": "row", "rect": { "x": 12, "y": 500, "w": 168, "h": 24 }, "fill": "panel", "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }, "text": "Launch demo",  "font": { "scale": 1, "color": "fg" } }
+        ]
+      }
+    ]
+  }
+}
