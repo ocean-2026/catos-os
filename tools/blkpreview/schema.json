@@ -1,0 +1,219 @@
+{
+  "schema_version": "1.0",
+  "single_source_of_truth": {
+    "rule": "本规格是内核 blk_spec / CE 声明式描述的唯一离线投影：预览器渲染它，校验器机器判它，内核 build() 按同一份字段提交 blk_commit。禁止再手写静态 mockup 或另起一套 CE 描述。",
+    "kernel_ref": "kernel_v25/include/gui/block.h :: blk_spec; kernel_v25/src/gui/desc.c :: apply_spec",
+    "ce_slots": {
+      "72": "blk_commit(const ce_blk_rec_t *recs, int n, const char *strings, int slen)",
+      "73": "blk_event_poll(ce_blk_event_t *ev, int timeout_ms)",
+      "74": "blk_image_load(const char *path)",
+      "75": "blk_image_free(int res)",
+      "76": "blk_text_width(const char *s)"
+    }
+  },
+  "ce_blk_rec_t": {
+    "id": "int32 块 id（>=1；0 无效）",
+    "parent": "int32 父块 id；根为 0",
+    "kind": "uint8 blk_kind 枚举",
+    "layer": "uint16 层枚举",
+    "req_w": "int32 声明宽，-1 = auto",
+    "req_h": "int32 声明高，-1 = auto",
+    "text_off": "int32 文本在 strings 串池中的偏移",
+    "pix_off": "int32 位图偏移",
+    "pix_w": "int32 位图宽",
+    "pix_h": "int32 位图高",
+    "res": "int32 槽 74 载入的图像资源句柄"
+  },
+  "node_fields": [
+    {
+      "field": "id",
+      "type": "int",
+      "required": true,
+      "blk_spec": "block.id",
+      "ce_rec": "id",
+      "notes": "树内唯一；根 id=0。"
+    },
+    {
+      "field": "kind",
+      "type": "enum",
+      "required": true,
+      "values": ["root", "column", "row", "stack", "free", "text", "rect", "image", "surface", "spacer", "divider", "canvas", "button", "input", "term"],
+      "blk_spec": "block.kind (BLK_ROOT/COLUMN/ROW/STACK/FREE/TEXT/RECT/IMAGE/SURFACE/SPACER/DIVIDER/CANVAS/BUTTON/INPUT/TERM)",
+      "ce_rec": "kind",
+      "notes": "枚举值与 block.h 一一对应，不新增 kind。"
+    },
+    {
+      "field": "rect",
+      "type": "{x,y,w,h} px",
+      "required": true,
+      "blk_spec": "block.x/y/w/h（layout_run 产出的布局结果几何）",
+      "ce_rec": "由 req_w/req_h 经布局求解；事件回读 ce_blk_event_t.x/y/w/h",
+      "notes": "8pt 网格对齐；离线规格直接采用布局结果几何，便于校验贴边与越界。"
+    },
+    {
+      "field": "req",
+      "type": "{w,h}, -1 = auto",
+      "required": false,
+      "blk_spec": "blk_spec.req_w / req_h",
+      "ce_rec": "req_w / req_h",
+      "notes": "声明尺寸；rect 为其落盘结果。"
+    },
+    {
+      "field": "layout.flow",
+      "type": "column|row|stack|free",
+      "required": false,
+      "default": "column",
+      "blk_spec": "容器 kind（COLUMN/ROW/STACK/FREE）",
+      "ce_rec": "kind 间接表达",
+      "notes": "FREE 走 v2 §2 锚点/百分比约束求解。"
+    },
+    {
+      "field": "layout.align_main",
+      "type": "start|center|end|space_between",
+      "required": false,
+      "blk_spec": "blk_spec.align_main",
+      "ce_rec": "—（提交期随 spec 落地）",
+      "notes": "主轴对齐。"
+    },
+    {
+      "field": "layout.align_cross",
+      "type": "start|center|end|stretch",
+      "required": false,
+      "blk_spec": "blk_spec.align_cross",
+      "ce_rec": "—",
+      "notes": "交叉轴对齐。"
+    },
+    {
+      "field": "padding",
+      "type": "{t,r,b,l} px 或整数",
+      "required": false,
+      "blk_spec": "blk_spec.pad_t/pad_r/pad_b/pad_l",
+      "ce_rec": "—",
+      "notes": "允许档 0/2/4/8/12/16/24；禁止 3/5/6/7。"
+    },
+    {
+      "field": "layout.gap",
+      "type": "px",
+      "required": false,
+      "blk_spec": "blk_spec.gap",
+      "ce_rec": "—",
+      "notes": "兄弟块间距；允许档同 padding。"
+    },
+    {
+      "field": "anchor",
+      "type": "L|R|T|B|HCENTER|VCENTER 列表",
+      "required": false,
+      "blk_spec": "blk_spec.anchor（ANC_* 位掩码）",
+      "ce_rec": "—",
+      "notes": "v2 §1.3；仅 FREE 容器子块使用。"
+    },
+    {
+      "field": "overflow",
+      "type": "clip|visible|scroll",
+      "required": false,
+      "default": "clip",
+      "blk_spec": "blk_spec.overflow（OVF_*）",
+      "ce_rec": "—",
+      "notes": "v2 §3 三态。"
+    },
+    {
+      "field": "layer",
+      "type": "bg|content|work|chrome|overlay|toast",
+      "required": false,
+      "blk_spec": "block.layer（LAYER_*）",
+      "ce_rec": "layer",
+      "notes": "绘制顺序：layer 升序 -> z 升序 -> 树先序。"
+    },
+    {
+      "field": "z",
+      "type": "int",
+      "required": false,
+      "blk_spec": "blk_spec.z",
+      "ce_rec": "—",
+      "notes": "层内相对序。"
+    },
+    {
+      "field": "fill",
+      "type": "角色名 或 #RRGGBB",
+      "required": false,
+      "blk_spec": "blk_spec.role_bg / st.bg（ROLE_BG/PANEL/BAR）",
+      "ce_rec": "—（颜色走令牌，不进 rec）",
+      "notes": "角色: fg/bg/panel/bar/border/line/accent；禁止绘制路径散落硬编码 RGB。"
+    },
+    {
+      "field": "stroke",
+      "type": "{w:0|1|2, sides:[L,R,T,B], color}",
+      "required": false,
+      "blk_spec": "blk_spec.border_w + st.role_border",
+      "ce_rec": "—",
+      "notes": "贴边侧描边省略；共享边只画 1px 分隔线（§14.3）。"
+    },
+    {
+      "field": "radius",
+      "type": "{tl,tr,br,bl} px 逐角",
+      "required": false,
+      "blk_spec": "st.radius（预留字段，逐角扩展）",
+      "ce_rec": "—",
+      "notes": "档 0/8/12/16/24；贴边角强制 0（§14.1）。连续曲率超椭圆 n≈5，不用普通 border-radius。"
+    },
+    {
+      "field": "shadow",
+      "type": "{mode:none|contact|dual, sides:[L,R,T,B]}",
+      "required": false,
+      "blk_spec": "st.elevation（预留字段）",
+      "ce_rec": "—",
+      "notes": "接触阴影 (0,1,2) + 投影 (0,3,6)；贴边侧取消（§14.3）。"
+    },
+    {
+      "field": "text",
+      "type": "string",
+      "required": false,
+      "blk_spec": "blk_spec.text / block.text",
+      "ce_rec": "text_off（strings 串池偏移）",
+      "notes": "单行不换行；超宽截断 ...；宽度度量走槽 76 blk_text_width。"
+    },
+    {
+      "field": "font",
+      "type": "{scale:1|2, color}",
+      "required": false,
+      "blk_spec": "st.scale / st.fg",
+      "ce_rec": "—",
+      "notes": "位图字形 8×16；scale 2 = 16×32，无中间字号。"
+    },
+    {
+      "field": "bleed",
+      "type": "bool",
+      "required": false,
+      "blk_spec": "block.bleed",
+      "ce_rec": "—",
+      "notes": "full-bleed 例外：贴父外框，不吃父 padding（§14.2）。"
+    },
+    {
+      "field": "visible / focusable / inert",
+      "type": "bool",
+      "required": false,
+      "blk_spec": "blk_spec.visible/focusable/inert",
+      "ce_rec": "—",
+      "notes": "命中与可见性口径见规格 §8。"
+    },
+    {
+      "field": "children",
+      "type": "node[]",
+      "required": false,
+      "blk_spec": "tree_attach 父子关系",
+      "ce_rec": "parent 字段反向表达",
+      "notes": "嵌套即父子；提交期由 parent 挂接。"
+    }
+  ],
+  "image_fields": {
+    "pix": "blk_spec.pix / pix_w / pix_h；ce_rec.pix_off/pix_w/pix_h；资源句柄 res 由槽 74 blk_image_load 取得，槽 75 释放。"
+  },
+  "validation_rules": {
+    "G1": "8pt 网格对齐（坐标/尺寸 8 的倍数；间距档合法；scale ∈ {1,2}）",
+    "R1": "贴边侧角半径必须为 0（容差 0）",
+    "S1": "贴边侧不得有描边",
+    "S2": "贴边侧不得投影",
+    "B1": "子块不得超出父内容矩形",
+    "T1": "文本必须能在自身内容矩形内放下"
+  }
+}

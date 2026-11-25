@@ -1,0 +1,115 @@
+{
+  "meta": {
+    "title": "Settings（设置面板）",
+    "theme": "dark",
+    "source": "kernel_v25/src/gui/settings.c（st_panel / gui_settings_open）；8 分区为目标结构，规格先行、待内核第 4 轮对齐",
+    "screen": { "w": 800, "h": 600 }
+  },
+  "root": {
+    "id": 0,
+    "kind": "root",
+    "rect": { "x": 0, "y": 0, "w": 800, "h": 600 },
+    "padding": 0,
+    "fill": "bg",
+    "children": [
+      {
+        "id": 1,
+        "kind": "column",
+        "layer": "work",
+        "focusable": true,
+        "rect": { "x": 160, "y": 80, "w": 336, "h": 240 },
+        "padding": 8,
+        "layout": { "flow": "column", "gap": 8 },
+        "fill": "panel",
+        "stroke": { "w": 1, "sides": ["L", "R", "T", "B"], "color": "border" },
+        "radius": { "tl": 16, "tr": 16, "br": 16, "bl": 16 },
+        "shadow": { "mode": "dual", "sides": ["L", "R", "T", "B"] },
+        "children": [
+          {
+            "id": 2,
+            "kind": "row",
+            "rect": { "x": 168, "y": 88, "w": 320, "h": 24 },
+            "layout": { "flow": "row", "align_main": "space_between" },
+            "fill": "bar",
+            "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 },
+            "children": [
+              {
+                "id": 3,
+                "kind": "text",
+                "rect": { "x": 172, "y": 88, "w": 160, "h": 24 },
+                "text": "Settings",
+                "font": { "scale": 1, "color": "fg" }
+              },
+              {
+                "id": 4,
+                "kind": "button",
+                "rect": { "x": 432, "y": 88, "w": 56, "h": 24 },
+                "fill": "panel",
+                "stroke": { "w": 1, "sides": ["L"], "color": "border" },
+                "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 },
+                "text": "Close",
+                "font": { "scale": 1, "color": "fg" }
+              }
+            ]
+          },
+          {
+            "id": 5,
+            "kind": "row",
+            "rect": { "x": 168, "y": 120, "w": 320, "h": 192 },
+            "layout": { "flow": "row", "gap": 8 },
+            "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 },
+            "children": [
+              {
+                "id": 6,
+                "kind": "column",
+                "rect": { "x": 168, "y": 120, "w": 120, "h": 192 },
+                "layout": { "flow": "column", "gap": 0 },
+                "fill": "panel",
+                "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 },
+                "children": [
+                  { "id": 7,  "kind": "text", "rect": { "x": 168, "y": 120, "w": 120, "h": 24 }, "fill": "bar", "text": "Appearance", "font": { "scale": 1, "color": "accent" } },
+                  { "id": 8,  "kind": "text", "rect": { "x": 168, "y": 144, "w": 120, "h": 24 }, "text": "Display",     "font": { "scale": 1, "color": "fg" } },
+                  { "id": 9,  "kind": "text", "rect": { "x": 168, "y": 168, "w": 120, "h": 24 }, "text": "Input",        "font": { "scale": 1, "color": "fg" } },
+                  { "id": 10, "kind": "text", "rect": { "x": 168, "y": 192, "w": 120, "h": 24 }, "text": "Sound",        "font": { "scale": 1, "color": "fg" } },
+                  { "id": 11, "kind": "text", "rect": { "x": 168, "y": 216, "w": 120, "h": 24 }, "text": "Network",      "font": { "scale": 1, "color": "fg" } },
+                  { "id": 12, "kind": "text", "rect": { "x": 168, "y": 240, "w": 120, "h": 24 }, "text": "Storage",      "font": { "scale": 1, "color": "fg" } },
+                  { "id": 13, "kind": "text", "rect": { "x": 168, "y": 264, "w": 120, "h": 24 }, "text": "About",        "font": { "scale": 1, "color": "fg" } },
+                  { "id": 14, "kind": "text", "rect": { "x": 168, "y": 288, "w": 120, "h": 24 }, "text": "Accessibility", "font": { "scale": 1, "color": "fg" } }
+                ]
+              },
+              {
+                "id": 15,
+                "kind": "column",
+                "rect": { "x": 296, "y": 120, "w": 192, "h": 192 },
+                "layout": { "flow": "column", "gap": 8 },
+                "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 },
+                "children": [
+                  {
+                    "id": 16,
+                    "kind": "button",
+                    "rect": { "x": 296, "y": 120, "w": 192, "h": 24 },
+                    "fill": "panel",
+                    "stroke": { "w": 0, "sides": [] },
+                    "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 },
+                    "text": "( ) App custom",
+                    "font": { "scale": 1, "color": "fg" }
+                  },
+                  {
+                    "id": 17,
+                    "kind": "button",
+                    "rect": { "x": 296, "y": 152, "w": 192, "h": 24 },
+                    "fill": "panel",
+                    "stroke": { "w": 0, "sides": [] },
+                    "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 },
+                    "text": "(*) Calm & soft",
+                    "font": { "scale": 1, "color": "fg" }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

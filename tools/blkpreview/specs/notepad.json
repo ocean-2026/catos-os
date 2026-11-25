@@ -1,0 +1,75 @@
+{
+  "meta": {
+    "title": "Notepad（记事本面板）",
+    "theme": "dark",
+    "source": "kernel_v25/src/gui/notepad.c（np_panel / gui_notepad_open）",
+    "screen": { "w": 800, "h": 600 }
+  },
+  "root": {
+    "id": 0,
+    "kind": "root",
+    "rect": { "x": 0, "y": 0, "w": 800, "h": 600 },
+    "padding": 0,
+    "fill": "bg",
+    "children": [
+      {
+        "id": 1,
+        "kind": "column",
+        "layer": "work",
+        "focusable": true,
+        "rect": { "x": 144, "y": 64, "w": 520, "h": 328 },
+        "padding": 4,
+        "layout": { "flow": "column", "gap": 4 },
+        "fill": "panel",
+        "stroke": { "w": 1, "sides": ["L", "R", "T", "B"], "color": "border" },
+        "radius": { "tl": 16, "tr": 16, "br": 16, "bl": 16 },
+        "shadow": { "mode": "contact", "sides": ["L", "R", "T", "B"] },
+        "children": [
+          {
+            "id": 2,
+            "kind": "row",
+            "rect": { "x": 148, "y": 68, "w": 512, "h": 24 },
+            "layout": { "flow": "row", "align_main": "space_between" },
+            "fill": "bar",
+            "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 },
+            "children": [
+              {
+                "id": 3,
+                "kind": "text",
+                "rect": { "x": 152, "y": 68, "w": 400, "h": 24 },
+                "text": "Notepad: /notes.txt",
+                "font": { "scale": 1, "color": "fg" }
+              },
+              {
+                "id": 4,
+                "kind": "button",
+                "rect": { "x": 600, "y": 68, "w": 56, "h": 24 },
+                "fill": "panel",
+                "stroke": { "w": 1, "sides": ["L"], "color": "border" },
+                "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 },
+                "text": "Close",
+                "font": { "scale": 1, "color": "fg" }
+              }
+            ]
+          },
+          {
+            "id": 5,
+            "kind": "rect",
+            "focusable": true,
+            "rect": { "x": 148, "y": 96, "w": 512, "h": 272 },
+            "fill": "panel",
+            "stroke": { "w": 0, "sides": [] },
+            "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }
+          },
+          {
+            "id": 6,
+            "kind": "text",
+            "rect": { "x": 148, "y": 372, "w": 512, "h": 16 },
+            "text": "/notes.txt  R1 C1  saved",
+            "font": { "scale": 1, "color": "fg" }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "meta": {
+    "title": "Start Menu（开始菜单，LAYER_OVERLAY 模态）",
+    "theme": "dark",
+    "source": "kernel_v25/src/gui/chrome.c（gui_menu_open / on_menu_row）",
+    "screen": { "w": 800, "h": 600 }
+  },
+  "root": {
+    "id": 0,
+    "kind": "root",
+    "rect": { "x": 0, "y": 0, "w": 800, "h": 600 },
+    "padding": 0,
+    "fill": "bg",
+    "children": [
+      {
+        "id": 1,
+        "kind": "column",
+        "layer": "overlay",
+        "rect": { "x": 16, "y": 368, "w": 176, "h": 228 },
+        "padding": 4,
+        "layout": { "flow": "column", "gap": 4 },
+        "fill": "panel",
+        "stroke": { "w": 2, "sides": ["L", "R", "T", "B"], "color": "border" },
+        "radius": { "tl": 16, "tr": 16, "br": 16, "bl": 16 },
+        "shadow": { "mode": "dual", "sides": ["L", "R", "T", "B"] },
+        "children": [
+          { "id": 2, "kind": "row", "rect": { "x": 20, "y": 372, "w": 168, "h": 24 }, "fill": "panel", "stroke": { "w": 0, "sides": [] }, "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }, "text": "Notepad",      "font": { "scale": 1, "color": "fg" } },
+          { "id": 3, "kind": "row", "rect": { "x": 20, "y": 400, "w": 168, "h": 24 }, "fill": "panel", "stroke": { "w": 0, "sides": [] }, "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }, "text": "Canvas demo",  "font": { "scale": 1, "color": "fg" } },
+          { "id": 4, "kind": "row", "rect": { "x": 20, "y": 428, "w": 168, "h": 24 }, "fill": "panel", "stroke": { "w": 0, "sides": [] }, "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }, "text": "Files",         "font": { "scale": 1, "color": "fg" } },
+          { "id": 5, "kind": "row", "rect": { "x": 20, "y": 456, "w": 168, "h": 24 }, "fill": "panel", "stroke": { "w": 0, "sides": [] }, "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }, "text": "Images",        "font": { "scale": 1, "color": "fg" } },
+          { "id": 6, "kind": "row", "rect": { "x": 20, "y": 484, "w": 168, "h": 24 }, "fill": "panel", "stroke": { "w": 0, "sides": [] }, "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }, "text": "Browser",       "font": { "scale": 1, "color": "fg" } },
+          { "id": 7, "kind": "row", "rect": { "x": 20, "y": 512, "w": 168, "h": 24 }, "fill": "panel", "stroke": { "w": 0, "sides": [] }, "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }, "text": "Settings",      "font": { "scale": 1, "color": "fg" } },
+          { "id": 8, "kind": "row", "rect": { "x": 20, "y": 540, "w": 168, "h": 24 }, "fill": "panel", "stroke": { "w": 0, "sides": [] }, "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }, "text": "Terminal",      "font": { "scale": 1, "color": "fg" } },
+          { "id": 9, "kind": "row", "rect": { "x": 20, "y": 568, "w": 168, "h": 24 }, "fill": "panel", "stroke": { "w": 0, "sides": [] }, "radius": { "tl": 0, "tr": 0, "br": 0, "bl": 0 }, "text": "Launch demo",   "font": { "scale": 1, "color": "fg" } }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "meta": { "title": "负例: 子块越出父内容矩形", "theme": "dark", "screen": { "w": 800, "h": 600 } },
+  "root": {
+    "id": 0, "kind": "root", "rect": { "x": 0, "y": 0, "w": 800, "h": 600 }, "padding": 0, "fill": "bg",
+    "children": [
+      {
+        "id": 1, "kind": "column", "layer": "work",
+        "rect": { "x": 160, "y": 80, "w": 320, "h": 200 }, "padding": 8,
+        "fill": "panel",
+        "children": [
+          {
+            "id": 2, "kind": "rect",
+            "rect": { "x": 100, "y": 88, "w": 200, "h": 24 },
+            "fill": "bar"
+          }
+        ]
+      }
+    ]
+  }
+}
