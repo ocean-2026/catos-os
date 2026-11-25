@@ -130,3 +130,4 @@
 | 静态槽守卫自检 | PASS：`rejected=1 intact=1 result=1` | 启动期 | `paging_static_slot_guard_selftest()`，REPORT §5.2 |
 
 ISO 指纹：`kernel_v25/catos.iso` 11,960,320 B，`kernel.bin` 1,233,052 B，`_bss_end=0x020b5e80`，sha256 `e80f5f5ea1b4d16a8035781bd771c8129be296a839c4bc438156d8174c890cbc`。
+2026-11-25 P0 鼠标归因（E1/E2/E3/E4）：干净进出桌面三轮 24/24 采样点定位 PASS、会话干净区 0 差异；丢 up 故障注入复现按键位图粘滞（btn=1、空闲 5s 不自愈、补发 up 后清位）；已落地半帧 30ms 停滞看门狗 + mouse_state_reset() 会话态复位接口（commit b1faf94，+31/-1，仅 mouse.c/mouse.h，未改 GUI）；修后 E1 复测 24/24 PASS 无回归；详见 evidence-fix/p0-attribution.md。
