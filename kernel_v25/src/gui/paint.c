@@ -13,10 +13,34 @@
 #include "render_be.h"
 #include "paging.h"
 
-#define CLIP_DEPTH 8
-typedef struct { int x0, y0, x1, y1; } clip_rect_t;
-static clip_rect_t clip_stack[CLIP_DEPTH];
-static int clip_depth;
+/* 裁剪不再用定深栈（旧 CLIP_DEPTH=8 静态数组在 .bss，超深即静默丢裁剪）。
+ * 生效裁剪口是单值 clip_rect_t，随 paint_node 递归帧按值下传：子帧
+ * clip' = 父帧 clip ∩ 自身生效区；递归深度天然被树深约束，不另设上限，
+ * 也不动态分配裁剪缓冲。 */
+typedef struct { int x0, y0, x1, y1; int on; } clip_rect_t;
+static clip_rect_t g_clip;          /* 当前帧生效裁剪口（递归帧保存/还原） */
+
+static clip_rect_t clip_none(void) {
+    clip_rect_t c;
+    c.x0 = 0; c.y0 = 0; c.x1 = GFX24_W; c.y1 = GFX24_H; c.on = 0;
+    return c;
+}
+
+/* c ∩ 矩形 (x,y,w,h)；c.on=0 时直接取该矩形。退化矩形收敛为空口。 */
+static clip_rect_t clip_with(clip_rect_t c, int x, int y, int w, int h) {
+    if (w <= 0 || h <= 0) { c.x0 = c.x1; c.y0 = c.y1; return c; }
+    if (!c.on) {
+        c.x0 = x; c.y0 = y; c.x1 = x + w; c.y1 = y + h; c.on = 1;
+        return c;
+    }
+    if (x > c.x0) c.x0 = x;
+    if (y > c.y0) c.y0 = y;
+    if (x + w < c.x1) c.x1 = x + w;
+    if (y + h < c.y1) c.y1 = y + h;
+    if (c.x1 < c.x0) c.x1 = c.x0;
+    if (c.y1 < c.y0) c.y1 = c.y0;
+    return c;
+}
 
 /* 平移栈（OVF_SCROLL 视口偏移；只改绘制落点，不改子块几何）。 */
 #define TRANS_DEPTH 8
@@ -39,36 +63,22 @@ static void paint_trans_pop(void) {
 static int trans_x(void) { return tr_depth ? tr_stack[tr_depth - 1][0] : 0; }
 static int trans_y(void) { return tr_depth ? tr_stack[tr_depth - 1][1] : 0; }
 
+/* 帧级裁剪口（damage 矩形）：与当前口求交。递归路径不再走 push/pop，
+ * 裁剪口由 paint_node 帧内保存/还原；pop 保留空壳兼容旧符号引用。 */
 void paint_clip_push(int x, int y, int w, int h) {
-    if (clip_depth >= CLIP_DEPTH) return;
-    int x0 = x, y0 = y, x1 = x + w, y1 = y + h;
-    if (clip_depth > 0) {
-        clip_rect_t *t = &clip_stack[clip_depth - 1];
-        if (x0 < t->x0) x0 = t->x0;
-        if (y0 < t->y0) y0 = t->y0;
-        if (x1 > t->x1) x1 = t->x1;
-        if (y1 > t->y1) y1 = t->y1;
-    }
-    if (x1 < x0) x1 = x0;
-    if (y1 < y0) y1 = y0;
-    clip_stack[clip_depth].x0 = x0;
-    clip_stack[clip_depth].y0 = y0;
-    clip_stack[clip_depth].x1 = x1;
-    clip_stack[clip_depth].y1 = y1;
-    clip_depth++;
+    g_clip = clip_with(g_clip, x, y, w, h);
 }
 
 void paint_clip_pop(void) {
-    if (clip_depth > 0) clip_depth--;
+    /* 单值裁剪无栈可弹；递归帧退出时由 paint_node_r 还原父帧口。 */
 }
 
 static int clip_rect(int *x, int *y, int *w, int *h) {
-    if (clip_depth > 0) {
-        clip_rect_t *t = &clip_stack[clip_depth - 1];
-        if (*x < t->x0) { *w += *x - t->x0; *x = t->x0; }
-        if (*y < t->y0) { *h += *y - t->y0; *y = t->y0; }
-        if (*x + *w > t->x1) *w = t->x1 - *x;
-        if (*y + *h > t->y1) *h = t->y1 - *y;
+    if (g_clip.on) {
+        if (*x < g_clip.x0) { *w += *x - g_clip.x0; *x = g_clip.x0; }
+        if (*y < g_clip.y0) { *h += *y - g_clip.y0; *y = g_clip.y0; }
+        if (*x + *w > g_clip.x1) *w = g_clip.x1 - *x;
+        if (*y + *h > g_clip.y1) *h = g_clip.y1 - *y;
     }
     return *w > 0 && *h > 0;
 }
@@ -415,10 +425,8 @@ int      gui_cap3_warn_count(void) { return cap3_warn_n_range; }
 /* 像素级裁剪：clip 栈非空时丢弃框外像素。文本/图标/覆盖率的逐像素路径
  * 全部经此处收口——未声明 OVF_VISIBLE 的块内容绝不越出父框（R4 硬约束）。 */
 static int clip_putpx(int x, int y, uint32_t rgb) {
-    if (clip_depth > 0) {
-        clip_rect_t *t = &clip_stack[clip_depth - 1];
-        if (x < t->x0 || y < t->y0 || x >= t->x1 || y >= t->y1) return 0;
-    }
+    if (g_clip.on && (x < g_clip.x0 || y < g_clip.y0 ||
+                      x >= g_clip.x1 || y >= g_clip.y1)) return 0;
     gfx24_putpx(x, y, rgb);
     return 1;
 }
@@ -1063,20 +1071,29 @@ void paint_node_body(block *b) {
         gui_draw_border(b->x, b->y, b->w, b->h, accent, 1);
 }
 
-void paint_node(block *b) {
+/* 祖先链局部链表上限：仅防异常深树越界，不做裁剪深度限制；真正的裁剪求交
+ * 沿父链逐层进行，递归深度由树本身约束。32 个指针 = 128B 栈内量，不进 .bss。 */
+#define CLIP_CHAIN_MAX 32
+
+/* 递归绘制：parent 为父帧生效裁剪口；本帧口 own = parent ∩ 自身生效区，
+ * 按值传给子帧。逃逸子块（自身/父 VISIBLE、层高于父）回退用父帧口，不压自身框。 */
+static void paint_node_r(block *b, clip_rect_t parent) {
     if (!b || !b->visible) return;
     const block *prev_cur = paint_cur;
     paint_cur = b;
 
+    int clip_self = (b->overflow != OVF_VISIBLE);
+    clip_rect_t own = parent;
+    if (clip_self) {
+        int ex, ey, ew, eh;
+        gui_eff_clip(b, &ex, &ey, &ew, &eh);
+        own = clip_with(parent, ex, ey, ew, eh);
+    }
+    clip_rect_t saved = g_clip;
+    g_clip = own;
+
     paint_node_body(b);
 
-    /* 裁剪口径：OVF_VISIBLE 不压自身生效区（越界仍绘制）；CLIP/SCROLL 压框。
-     * SCROLL 额外压平移栈，内容按 scroll 偏移平移，子块几何不动。
-     * 生效区只读 gui_eff_clip（R2 唯一出处），paint 不再自算 pad / 父框。 */
-    int clip_self = (b->overflow != OVF_VISIBLE);
-    int ex, ey, ew, eh;
-    gui_eff_clip(b, &ex, &ey, &ew, &eh);
-    if (clip_self) paint_clip_push(ex, ey, ew, eh);
     if (b->overflow == OVF_SCROLL)
         paint_trans_push(b->scroll_x, b->scroll_y);
     for (block *c = b->first_child; c; c = c->next_sibling) {
@@ -1084,14 +1101,14 @@ void paint_node(block *b) {
         int escape = c->layer > b->layer ||
                      c->overflow == OVF_VISIBLE ||
                      b->overflow == OVF_VISIBLE;
-        if (escape && clip_self) paint_clip_pop();
-        paint_node(c);
-        if (escape && clip_self) paint_clip_push(ex, ey, ew, eh);
+        clip_rect_t child_clip = (escape && clip_self) ? parent : own;
+        paint_node_r(c, child_clip);
     }
     if (b->overflow == OVF_SCROLL) paint_trans_pop();
     /* cap2：标准滚动条在平移栈之外画（track/thumb 固定，不随内容滚动）。 */
     if (b->overflow == OVF_SCROLL && sb_visible(b)) sb_paint(b);
-    if (clip_self) paint_clip_pop();
+
+    g_clip = saved;
     /* 角外像素由覆盖率合成保留父表面原值，不再用全局桌面底色覆写（漏底根因）。 */
 
     b->dirty_paint = 0;
@@ -1099,39 +1116,17 @@ void paint_node(block *b) {
     paint_cur = prev_cur;
 }
 
-/* 平面遍历入口：脏叶子可能挂在未脏的祖先容器下（祖先本帧 snap=0，未走
- * 递归绘制）。此时祖先裁剪框不在栈上，直接 paint_node 会让位图越出父块。
- * 进入前先把祖先链裁剪框压栈，退出时还原；与递归路径同口径。 */
-void paint_node_clipped(block *b) {
-    if (!b || !b->visible) return;
-    int depth0 = clip_depth;
-    block *chain[CLIP_DEPTH];
-    int n = 0;
-    for (block *p = b->parent; p && p->parent && n < CLIP_DEPTH - 1;
-         p = p->parent)
-        chain[n++] = p;
-    for (int k = n - 1; k >= 0; k--) {
-        block *p = chain[k];
-        if (b->overflow == OVF_VISIBLE || p->overflow == OVF_VISIBLE) continue;
-        if (b->layer > p->layer) continue;         /* 浮层逃逸父框 */
-        int ax, ay, aw, ah;
-        gui_eff_clip(p, &ax, &ay, &aw, &ah);
-        paint_clip_push(ax, ay, aw, ah);
-    }
-    paint_node(b);
-    while (clip_depth > depth0)
-        paint_clip_pop();
+void paint_node(block *b) {
+    paint_node_r(b, clip_none());
 }
 
-/* 平面遍历入口（只画自身 body）：祖先链裁剪框压栈后调用 paint_node_body，
- * 不清 dirty/snap；供 damage 矩形重合成按层序逐节点调用。 */
-void paint_node_body_clipped(block *b) {
-    if (!b || !b->visible) return;
-    int depth0 = clip_depth;
-    int tdepth0 = tr_depth;
-    block *chain[CLIP_DEPTH];
+/* 祖先链生效裁剪逐层求交（与递归路径同口径），返回累计口。scroll 祖先的平移
+ * 偏移由调用方按链单独压平移栈。 */
+static clip_rect_t clip_chain(block *b, int scroll_push) {
+    clip_rect_t c = clip_none();
+    block *chain[CLIP_CHAIN_MAX];
     int n = 0;
-    for (block *p = b->parent; p && p->parent && n < CLIP_DEPTH - 1;
+    for (block *p = b->parent; p && p->parent && n < CLIP_CHAIN_MAX - 1;
          p = p->parent)
         chain[n++] = p;
     for (int k = n - 1; k >= 0; k--) {
@@ -1140,19 +1135,40 @@ void paint_node_body_clipped(block *b) {
         if (b->layer > p->layer) continue;         /* 浮层逃逸父框 */
         int ax, ay, aw, ah;
         gui_eff_clip(p, &ax, &ay, &aw, &ah);
-        paint_clip_push(ax, ay, aw, ah);
-        if (p->overflow == OVF_SCROLL)
+        c = clip_with(c, ax, ay, aw, ah);
+        if (scroll_push && p->overflow == OVF_SCROLL)
             paint_trans_push(p->scroll_x, p->scroll_y);
     }
+    return c;
+}
+
+/* 平面遍历入口：脏叶子可能挂在未脏的祖先容器下（祖先本帧 snap=0，未走
+ * 递归绘制）。先把祖先链裁剪框求交成本地口，再交递归路径；与递归同口径。 */
+void paint_node_clipped(block *b) {
+    if (!b || !b->visible) return;
+    clip_rect_t c = clip_chain(b, 0);
+    paint_node_r(b, c);
+}
+
+/* 平面遍历入口（只画自身 body）：祖先链裁剪框与 damage 帧口求交后调用
+ * paint_node_body，不清 dirty/snap；供 damage 矩形重合成按层序逐节点调用。 */
+void paint_node_body_clipped(block *b) {
+    if (!b || !b->visible) return;
+    int tdepth0 = tr_depth;
+    clip_rect_t c = clip_chain(b, 1);
+    if (g_clip.on)
+        c = clip_with(c, g_clip.x0, g_clip.y0,
+                      g_clip.x1 - g_clip.x0, g_clip.y1 - g_clip.y0);
+    clip_rect_t saved = g_clip;
+    g_clip = c;
     paint_node_body(b);
+    g_clip = saved;
     while (tr_depth > tdepth0)
         paint_trans_pop();
-    while (clip_depth > depth0)
-        paint_clip_pop();
 }
 
 void paint_begin_frame(void) {
-    clip_depth = 0;
+    g_clip = clip_none();
     tr_depth = 0;
 }
 

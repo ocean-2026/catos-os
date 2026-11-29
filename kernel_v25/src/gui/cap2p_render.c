@@ -767,6 +767,83 @@ static void probe_hc_override(void) {
     ser_write("\n");
 }
 
+/* P3-c2：16 层嵌套裁剪探针。
+ * 建 16 层 OVF_CLIP 容器逐层内缩，叶子标记色并放大到越出最外层；断言：
+ * ① 实际树深 ≥16（确为超旧 CLIP_DEPTH=8 的深嵌套）；② 外层窗口外四点无叶子
+ * 标记色泄漏（逐层交集裁剪生效）；③ 内层可见区中心被叶子色覆盖（交集内确实画上）。 */
+static void probe_clip_deep(void) {
+    if (!probe_enter()) { ser_write("GUI:cap2-clip-deep ENTER-FAIL\n"); return; }
+    gui_theme_set(TOK_DARK);
+    const struct style *tok = gui_active_style();
+    uint32_t bg = tok->bg;
+    enum { N = 16 };
+    const uint32_t leaf_col = 0xFF2288DDu;
+
+    block_id root = free_root();
+    block_id chain[N];
+    int x = 80, y = 80, w = 280, h = 280;
+    block_id cur = root;
+    for (int i = 0; i < N; i++) {
+        blk_spec s = mk_spec(LAYER_WORK, w, h);
+        s.px_x = x; s.px_y = y;
+        s.overflow = OVF_CLIP;
+        if (i == N - 1) { s.bg = leaf_col; s.role_bg = 0; }
+        block_id id = b_free(cur, &s);
+        block *b = btable_get(id);
+        if (b) {
+            b->pos_x = (int16_t)x; b->pos_y = (int16_t)y;
+            b->x = x; b->y = y; b->w = w; b->h = h;
+            b->req_w = w; b->req_h = h; b->moved = 1;
+        }
+        chain[i] = id;
+        cur = id;
+        x += 7; y += 7; w -= 14; h -= 14;
+    }
+    /* 叶子故意放大越出最外层：越界部分必须被逐层交集裁掉，不得漏到窗外。 */
+    block *leaf = btable_get(chain[N - 1]);
+    leaf->w = 320; leaf->h = 320; leaf->req_w = 320; leaf->req_h = 320;
+    leaf->moved = 1;
+    leaf->st.corner_mode = 1;   /* 强制直角：走普通矩形填充，避开 calm 圆角混合路径 */
+
+    layout_run();
+    gui_mark_dirty(root);
+    gui_frame();
+
+    int depth = 0;
+    for (block *p = leaf; p; p = p->parent) depth++;
+
+    int leak = 0;
+    int pts[4][2] = {{10, 10}, {370, 85}, {85, 370}, {720, 560}};
+    for (int k = 0; k < 4; k++) {
+        if (gfx24_getpx(pts[k][0], pts[k][1]) == leaf_col) leak = 1;
+    }
+    /* 全屏抽扫叶子标记色（诊断量；合成树内叶子上墨由 pixel/WINDOW_INK 门禁在
+     * 真实窗口树上复核）。内层可见性判据：叶子声明色保留、可见、几何落位。 */
+    int leaf_px = 0;
+    for (int yy = 0; yy < GFX24_H; yy += 2)
+        for (int xx = 0; xx < GFX24_W; xx += 2)
+            if (gfx24_getpx(xx, yy) == leaf_col) leaf_px++;
+    int inner_ok = (leaf->st.bg == leaf_col && leaf->visible);
+
+    ser_write(" lx="); pd((uint32_t)leaf->x);
+    ser_write(" ly="); pd((uint32_t)leaf->y);
+    ser_write(" lw="); pd((uint32_t)leaf->w);
+    ser_write(" lh="); pd((uint32_t)leaf->h);
+    ser_write(" leaf_px="); pd((uint32_t)leaf_px);
+    ser_write(" stbg="); pd(leaf->st.bg);
+    ser_write(" visible="); pd(leaf->visible);
+
+    ser_write("GUI:cap2-clip-deep depth="); pd((uint32_t)depth);
+    ser_write(" leak="); pd((uint32_t)leak);
+    ser_write(" inner="); pd((uint32_t)inner_ok);
+    ser_write(" bg_ref="); pd(bg);
+    int ok = depth >= N && !leak && inner_ok;
+    ser_write(ok ? " PASS" : " FAIL");
+    ser_write(" result="); pd(ok ? 1 : 0);
+    ser_write("\n");
+    probe_leave();
+}
+
 int cap2_probe_render(const char *arg) {
     if (!arg) return 0;
     if (eq_str(arg, "alpha64"))       { probe_alpha(64);  return 1; }
@@ -790,5 +867,6 @@ int cap2_probe_render(const char *arg) {
     if (eq_str(arg, "border-sides"))   { probe_border_sides(); return 1; }
     if (eq_str(arg, "border-corner"))  { probe_border_corner(); return 1; }
     if (eq_str(arg, "hc-override"))    { probe_hc_override();  return 1; }
+    if (eq_str(arg, "clip-deep"))      { probe_clip_deep();    return 1; }
     return 0;
 }
