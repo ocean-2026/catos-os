@@ -344,3 +344,17 @@ CE 侧 `cv_dirty` 仅允许作用于 `b_canvas` 创建的块；作用于其他�
 | 滚动残影 | 滚动区内旧文本残留扫描 | 滚动区非基线像素 = 0（待 P3 收口批补） |
 | 拖拽旧位 | drag 探针 | `damage_rects=1 / damage_area=768 / b_same=1` 收口后不变大 |
 | 光标平面（后批） | 光标移动后旧热点邻域 + 整帧 blit 面积 | 旧位置被底层像素覆盖；拆平面后整帧 blit 面积**不得变大** |
+### D4 `mark_subtree_paint()` 是**第四条正式入口**（登记，不折进 union）
+
+`mark_subtree_paint(block*)`（`compose.c:496` 附近，配合 `compose.c:486`）语义与另外三个入口**不同**，因此不并入 `gui_mark_dirty_union`：
+
+| 入口 | 语义 | 矩形粒度 |
+|---|---|---|
+| `gui_mark_dirty(id)` | 标一个块重绘 | 块整框 |
+| `gui_mark_dirty_union(b, x,y,w,h)` | 标块内子矩形重绘（并集合并） | 子矩形 |
+| `cv_dirty(...)` | 画布块独立子矩形脏位（附则 D1，画布专用） | 画布子矩形 |
+| **`mark_subtree_paint(b)`** | **整子树强制重绘，不做矩形并集、不按脏位裁剪** | 子树所有块整框 |
+
+- 它可以存在，但**必须按上表理解**：调用后该子树每块都进绘表，代价是面积，收益是"新子树第一次出现一定上屏"。
+- 判据：`mark_subtree_paint` 的调用点必须可枚举且带理由注释；新增调用点须在本节登记，未登记即为隐形旁路（P3 收口后不允许）。
+- **已知补偿点（必须一并处理）**：`chrome.c` 至少两处在手动 `layout_run()` 之后靠 `mark_subtree_paint` 把新子树整棵标脏。根因是"手动 `layout_run()` 会清 `dirty_layout`/脏位，于是必须手工补标"。这两处应在 P3 收口批中改为：不得手动 `layout_run()` 后再补标，而是让 setter/声明路径自然产生脏位；若确实必须手动布局，则必须在调用点写明"此处手动 layout 会清脏，故补 `mark_subtree_paint`"并登记。

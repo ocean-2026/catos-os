@@ -1,4 +1,39 @@
-# P3-b1 脏位直写收口 · 权威写点清单
+# P3-b1 脏位直写收口台账
+
+## §0 权威基数（父代理逐行核定，2026-11-29 16:17）
+
+全树 `dirty_paint = 1` 共 **42 行**，归属如下（此前"34–35""37""40"三种说法以本节为准）：
+
+### 违例 34 处（收口目标，8 个文件）
+
+| 文件 | 行数 | 批次 |
+|---|---:|---|
+| `input.c` | 7 | **P3-b2（先做，拖动/滚动链，紧邻几何 setter）** |
+| `chrome.c` | 12 | P3-b3（P2 刚改过 z 规则，复用同批探针） |
+| `browser.c` | 9 | P3-b4（最独立，放最后） |
+| `images.c` | 2 | P3-b5 |
+| `inputbox.c` | 1 | P3-b5 |
+| `popover.c` | 1 | P3-b5 |
+| `settings.c` | 1 | P3-b5 |
+| `anim.c` | 1 | P3-b5 |
+
+### 合法 8 处（不动，且不得计入违例）
+
+| 位置 | 理由 |
+|---|---|
+| `layout.c:450` / `layout.c:464` | `gui_set_pos` / `gui_set_geom` setter 自身单源标脏 |
+| `desc.c:124` | 声明期 `geo_changed` 分支 |
+| `canvas.c:142/176/184` | 画布例外通道（03 附则 D1） |
+| `compose.c:486` / `compose.c:496` | 内部子树标脏辅助（D4 正式登记） |
+
+### 终态判据（唯一口径）
+
+```
+grep -rn "dirty_paint *= *1" kernel_v25/src/gui | grep -vE "compose.c|layout.c|desc.c|canvas.c" | wc -l   # 必须 = 0
+```
+
+> 说明：此前用 `grep -v compose.c` 统计会把 `layout` 2 + `desc` 1 + `canvas` 3 一并算成违例，得出 40/37 的错误基数；子代理的 34（含 35 的估差）才对齐。已收口 16 处（term 7 / notepad 3 / filemgr 6）不计入上表 34。
+
 
 基线 commit：`a1434d8`（P3-a）。本批未做 git 操作，改动待父代理统一提交。
 口径：`grep -rn "dirty_paint *=" kernel_v25/src/gui kernel_v25/include`。
