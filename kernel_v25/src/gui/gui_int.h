@@ -36,6 +36,12 @@ void      gui_raise_to_front(block_id id);
 void      ui_z_front(block *b);
 /* 路径二只读导出：探针开关，1 时在 sort_paint 后转储绘制顺序表（不改绘制逻辑）。 */
 void      gui_probe_order_dump(int on);
+/* 路径三只读导出：本帧合并后提交的 damage 矩形集合（纯读，不改合并/提交）。
+ * *n 返回总条数；out 最多填 cap 条；返回总条数。 */
+struct gui_dmg_rect { int x, y, w, h; };
+int       gui_damage_export(int *n, struct gui_dmg_rect *out, int cap);
+/* damage 转储开关（默认关，探针显式打开）：1 时帧提交后打 DMG 串口行。 */
+void      gui_probe_dmg_dump(int on);
 /* 多实例级联摆放：第 idx 个实例级联偏移 dx/dy；越右缘夹紧、越下缘回卷左上角。 */
 void      ui_cascade_place(block *b, int idx, int w, int h, int gap);
 void      stat_set_layout_nodes(uint32_t n);

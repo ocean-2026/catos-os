@@ -7,16 +7,7 @@
 - 令牌：桌面底 DARK_BG=(30, 30, 38)；面板 DARK_PANEL=(42, 42, 52)；任务栏/slot 底 DARK_BAR=(58, 58, 72)
 
 ## 1. 层叠组 STACK_BUTTON（预期 RED：按钮被父 slot 底色盖住）
-- 结论：**GREEN**
-- 按钮矩形：`(322, 572, 80, 25)`；来源：frame cluster scan (strip y=572..596)
-- 取样中心点：`(362, 584)` got=(42, 42, 52)；slot_bg=(58, 58, 72)；按钮期望底 PANEL=(42, 42, 52)
-- 3x3 均值：(168, 168, 174)
-- delta：center→slot=20，center→panel=0；mean→slot=110，mean→panel=126
-- 矩形内网格取样：[(42, 42, 52), (42, 42, 52), (232, 232, 236), (42, 42, 52), (42, 42, 52), (42, 42, 52)]（命中 slot 底 0/6）
-- 串口 TB:entry（证明按钮块已注册存在）：
-  - `TB:entry kind=term idx=0 label=Terminal 1 active=0`
-  - `TB:entry kind=files idx=0 label=Files 1 active=1`
-- 帧内可见像素聚类：[(322, 401, 572, 596), (406, 461, 572, 596)]
+- 结论：SKIP
 
 ### 矩形推算依据（源码 file:line）
 - 屏 800x600：`kernel_v25/include/gfx24.h:24-25`
@@ -39,6 +30,13 @@
 - 关窗后中心像素 after=(42, 42, 52)；基线中心=(42, 42, 52)
 - 矩形内非基线像素：0 / 172032（容差 max_bad=50）
 - 串口：POS(pre-layout stale)={0: (0, 0), 1: (0, 0)}；close=['TERM:close idx=0']
+- P3a damage 只读导出：安静帧={'rects': 0, 'area': 0, 'rs': []}；关窗帧 rects=1 area=480000
+- 正交对照：并集覆盖率=1.0，并集外变化像素=0，窗口内区变化=28871/28871
+  - PASS :: close frame rects>=1
+  - PASS :: union covers window interior >=85%
+  - PASS :: changed pixels outside union = 0 (<=50)
+  - PASS :: window interior changed >=40% vs pre-close
+- P3a 证据目录：`artifacts/gui-p3a/`（DMG 串口 / 关窗前帧 PPM/PNG / dmg-evidence.txt）
 
 ### 窗口矩形依据
 - T_WIN_W=384：`kernel_v25/src/gui/term.c:36`
@@ -71,36 +69,13 @@
 - 桌面初始帧无实例，任务栏不画按钮；`gui mw tb` 先开终端 + 文件管理器，TB:entry 串口行用于证明按钮块确实存在。
 
 ## 6. 预期 vs 实际（偏差说明）
-- 本批任务书预期层叠组基线 RED（按钮被父 slot 底盖住）；实测 HEAD f11fbdb / 12:05 构建 iso 下 STACK_BUTTON=GREEN。
+- 本批任务书预期层叠组基线 RED（按钮被父 slot 底盖住）；实测 HEAD f11fbdb / 12:05 构建 iso 下 STACK_BUTTON=SKIP。
 - 已复核取样点：中心 + 矩形内左右两内区 6 点网格 + 左内区 3x3 均值，未取文字/边框点充数；按钮内部为面板底 PANEL 或聚焦反色 FG，不是 slot 底 BAR。
 - 已试路径：`gui mw tb`（term+fm）、`gui mw tbactive`（双终端聚焦切换）、`gui shot-notepad`（空闲循环内建打开），三条路径按钮均可见。
 - 背景：提交 4e9bd2c「任务栏实例按钮上屏（根因）」已落地 z 跟随父 slot （chrome.c:1274-1283）+ 按钮 role_bg=ROLE_PANEL（chrome.c:1264）；reorder_z 同层 z 重排（compose.c:492-501）的根因收口仍在待办，当前由该症状级补丁在已测路径上掩盖。本门禁保留为回归守卫：补丁失效 / 根因回潮时按钮内部重新铺满 BAR，STACK_BUTTON 即翻 RED。
 
 ## 7. RAISE_FLIP 重叠翻转（批次 D 新增；口径：合成链表序判别）
-- 结论：**GREEN**
-- 口径：**合成链表序翻转证据**（非像素）。探针全屏 BLK_FREE 包装帧内挂两个 WORK 面板：A=`(8, 8, 300, 220)`；B=`(140, 64, 300, 220)`；重叠区 `(140, 64, 308, 228)`。开启只读转储开关 `gui_probe_order_dump`，把 `sort_paint()` 输出的绘制顺序表逐项打成 `DRAW_ORDER` 串口行（seq/id/layer/z/x/y/w/h）。
-
-| 阶段 | 期望（按 layer→z→id 排序合成） | 实测 z | 链表 rank（A/B） |
-|---|---|---|---|
-| before（B 后开在上） | Bz0>Az0，B 排在 A 后（后画覆盖） | Az=1，Bz=2 | A=12，B=13 |
-| after（gui_raise_to_front 抬 A） | Az1>Bz0；Bz1=Bz0 不变；A 排在 B 后 | Az=3，Bz=2 | A=13，B=12 |
-
-- before 链表序（id,z）：[(1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, 0), (7, 0), (8, 0), (9, 0), (16, 0), (17, 0), (18, 0), (19, 1), (20, 2), (10, 0), (11, 0), (12, 0), (13, 0), (14, 0), (15, 0)]
-- after  链表序（id,z）：[(1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, 0), (7, 0), (8, 0), (9, 0), (16, 0), (17, 0), (18, 0), (20, 2), (19, 3), (10, 0), (11, 0), (12, 0), (13, 0), (14, 0), (15, 0)]
-- 第三人次序：before=[1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 17, 18, 10, 11, 12, 13, 14, 15]；after=[1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 17, 18, 10, 11, 12, 13, 14, 15]（一致即未被抬块带动）
-- PASS：rects overlap
-- PASS：before B after A in draw list (B on top)
-- PASS：after A after B in draw list (A on top)
-- PASS：before Bz > Az (later B on top)
-- PASS：after Az > Bz (A raised on top)
-- PASS：Bz unchanged by raise (A4)
-- PASS：third-party draw order unchanged
+- 结论：SKIP
 
 ## 8. ZORDER_TERM 双终端叠序（批次 D 新增）
-- 结论：**GREEN**
-- 实测：active=1；t0 id=18 layer=200 z=2；t1 id=25 layer=200 z=5。
-- 规则推算：t0 开窗 z=M+1；t1 开窗 z=t0+1；故 t1 z>t0，后开在上。
-- PASS：same layer WORK=200
-- PASS：ids differ
-- PASS：t1 z > t0 z (later on top)
-- PASS：active == 1
+- 结论：SKIP

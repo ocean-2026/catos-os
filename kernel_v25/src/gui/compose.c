@@ -154,6 +154,25 @@ static int paint_count;
 static int s_probe_order_dump = 0;
 void gui_probe_order_dump(int on) { s_probe_order_dump = on ? 1 : 0; }
 
+/* 路径三只读导出：本帧合并后、最终用于刷屏的 damage 矩形集合。纯拷贝静态
+ * dmg[]，不改既有合并/提交行为（同样的 area、同样的刷屏范围）。 */
+int gui_damage_export(int *n, struct gui_dmg_rect *out, int cap) {
+    int total = dmg_n;
+    if (n) *n = total;
+    if (!out || cap <= 0) return total;
+    int k = total < cap ? total : cap;
+    for (int i = 0; i < k; i++) {
+        out[i].x = dmg[i].x; out[i].y = dmg[i].y;
+        out[i].w = dmg[i].w; out[i].h = dmg[i].h;
+    }
+    return total;
+}
+
+/* 探针转储开关（默认关，探针里显式打开）：1 时在帧提交后把 damage 矩形集合
+ * 打成 DMG 串口行。只读 dmg[]，不参与绘制/提交决策。 */
+static int s_probe_dmg_dump = 0;
+void gui_probe_dmg_dump(int on) { s_probe_dmg_dump = on ? 1 : 0; }
+
 static void anim_apply_walk(block *b) {
     if (!b) return;
     anim_apply(b);
@@ -214,6 +233,24 @@ static void dump_paint_order(void) {
         ser_write(" h="); ser_dec_u((uint32_t)b->h);
         ser_write("\n");
     }
+}
+
+/* DMG 串口转储：汇总行 DMG: rects=<n> area=<total>，逐条 DMG: rect i=.. x=..
+ * y=.. w=.. h=..。area 与帧末 stat_note_frame 的口径一致（各矩形 w*h 求和，
+ * 不做交叠去重）。 */
+static void dump_damage(void) {
+    uint32_t area = 0;
+    ser_write("DMG: rects="); ser_dec_u((uint32_t)dmg_n);
+    for (int i = 0; i < dmg_n; i++) {
+        area += (uint32_t)(dmg[i].w * dmg[i].h);
+        ser_write(" rect"); ser_dec_u((uint32_t)i);
+        ser_write(" x="); ser_dec_u((uint32_t)dmg[i].x);
+        ser_write(" y="); ser_dec_u((uint32_t)dmg[i].y);
+        ser_write(" w="); ser_dec_u((uint32_t)dmg[i].w);
+        ser_write(" h="); ser_dec_u((uint32_t)dmg[i].h);
+    }
+    ser_write(" area="); ser_dec_u(area);
+    ser_write("\n");
 }
 
 /* ---- 统计 --------------------------------------------------------------- */
@@ -424,6 +461,7 @@ void gui_frame(void) {
     for (int i = 0; i < dmg_n; i++) area += (uint32_t)(dmg[i].w * dmg[i].h);
     stat_note_frame(t1 - t0, (uint32_t)dmg_n, area);
     perf_record(s_last_us, stat_damage_area(), stat_damage_rects());
+    if (s_probe_dmg_dump) dump_damage();
 
     uint32_t seq = s_frames;
     if (seq == 0) {

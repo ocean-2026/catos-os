@@ -319,3 +319,28 @@ void gui_cursor_frame(int mx, int my);
 | D-22 | `b_remove` 只标父子树，不含相交兄弟与阴影外扩；leaving 块旧矩形未进 damage | D5.1 / D5.2 | `desc.c:213-214`；`desc.c:230-231` | P1 |
 | D-23 | 各组件 close 释放矩形未含阴影外扩/焦点描边带 | D5.1 / D5.2 | `notepad.c:231`；`term.c:352`；`filemgr.c:310`；`browser.c:869`；`browser.c:1163`；`settings.c:154`；`images.c:256`；`canvas.c:259` | P3 |
 | D-24 | VISIBLE 子块移动只置父块 `dirty_paint`，未走 union 入口纳入父矩形 damage | D1.1 / D2.1 | `input.c:426` | P1 |
+
+## 附则 D（P3 落地）：`cv_dirty` 例外通道的限定与 damage 观测口径
+
+### D1 `cv_dirty` 只服务画布块（写死，不留第二入口）
+
+`cv_dirty` / `cv_dirty_rect` / `cv_dirty_clear` **仅服务 `BLK_CANVAS` 画布块**的独立子矩形脏位语义（`canvas.c` 内部脏区并集，`paint.c` 的 `BLK_CANVAS` 分支消费）。**除画布块及其自测探针外，任何组件、布局、输入、合成路径不得调用 `cv_dirty` 标脏**；非画布块的标脏只能走 `gui_mark_dirty` / `gui_mark_dirty_union` 两个合法入口。
+
+CE 侧 `cv_dirty` 仅允许作用于 `b_canvas` 创建的块；作用于其他块类型时**静默忽略并打点告警**（不允许静默生效，否则等于开放第三条标脏通道）。
+
+判据：P3 收口后 `grep -rn "cv_dirty" kernel_v25/src/gui` 只应命中 `canvas.c`（定义与并集实现）、`paint.c` 的 `BLK_CANVAS` 分支（消费侧）、`chrome.c` 的画布自测探针、`gui.h`/`gui_int.h` 声明；命中数增加即为新增旁路，门禁判 RED。
+
+### D2 damage 必须是**可观测集合**，且面积口径冻结
+
+- 一帧的 damage 必须能只读导出为矩形集合（`gui_damage_export(int *n, struct gui_dmg_rect *out, int cap)`，读合并后最终提交的那组），并支持开关式串口转储 `DMG: rects=<n> rect0 x=.. y=.. w=.. h=.. area=<total>`。
+- **口径冻结（不得因收口而变）**：首帧 `area=480000 / rects=1`；拖拽帧 `detail damage_area=768 / damage_rects=1`；安静帧 `rects=0 / area=0`。这三个数变了就说明改的是合并/提交语义而不是写点收敛，必须解释或回滚。
+- `area` 口径 = 各矩形 `w*h` 求和、不做交叠去重（与帧末统计同口径）。
+
+### D3 每收口一类脏写，必须配一条残影证据
+
+| 类别 | 证据 | 判据 |
+|---|---|---|
+| 关窗残影 | 关窗后帧 vs 关窗前帧逐像素 | 差集非基线像素 = 0（`REGION_CLOSE` 已具备） |
+| 滚动残影 | 滚动区内旧文本残留扫描 | 滚动区非基线像素 = 0（待 P3 收口批补） |
+| 拖拽旧位 | drag 探针 | `damage_rects=1 / damage_area=768 / b_same=1` 收口后不变大 |
+| 光标平面（后批） | 光标移动后旧热点邻域 + 整帧 blit 面积 | 旧位置被底层像素覆盖；拆平面后整帧 blit 面积**不得变大** |

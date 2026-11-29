@@ -3544,14 +3544,38 @@ static void gui_probe_mw(const char *mode) {
         gui_term_open();                       /* 第 5 个：到上限，回提示行不崩 */
         ser_write("MW:cap count="); ser_dec(gui_term_count()); ser_write("\n");
     } else if (!strcmp_probe(mode, "close")) {
+        /* P3a：显式打开 damage 只读导出转储（默认关）。两窗落定后先跑一帧
+         * 安静帧（无新增脏标记，DMG rects=0），再关 idx0 跑关窗帧，导出集合
+         * 覆盖被关窗口区域；帧序列与真实 open/close 路径一致，不改绘制逻辑。 */
+        gui_probe_dmg_dump(1);
         gui_term_open();
         gui_term_open();
+        tb_poll();                        /* 任务栏按钮随实例集合重建（同 idle 节拍） */
+        gui_force_next_frame();
+        layout_run(); gui_frame();
+        gui_force_next_frame();
+        layout_run(); gui_frame();
         gui_term_close_inst(0);                /* 只关被点实例 A */
+        tb_poll();                        /* 关闭后按钮集合重建，slot 子树补标脏 */
+        gui_force_next_frame();
+        layout_run(); gui_frame();
         int n = gui_term_count();
         const char *c1 = gui_term_count() > 0 ? gui_term_cwd(1) : "-";
         ser_write("MW:close count="); ser_dec(n);
         ser_write(" cwd1="); ser_write(c1);
         ser_write(" active="); ser_dec(gui_term_active_idx()); ser_write("\n");
+    } else if (!strcmp_probe(mode, "open2")) {
+        /* P3a 正交对照取证：只开两个终端、不关，供测试截关窗前帧；摆放与
+         * close 模式同构（级联 idx0/idx1）。同样打开 DMG 转储留证。 */
+        gui_probe_dmg_dump(1);
+        gui_term_open();
+        gui_term_open();
+        tb_poll();
+        gui_force_next_frame();
+        layout_run(); gui_frame();
+        gui_force_next_frame();
+        layout_run(); gui_frame();
+        ser_write("MW:open2 count="); ser_dec(gui_term_count()); ser_write("\n");
     } else if (!strcmp_probe(mode, "focusnp")) {
         gui_term_open();
         gui_term_type(0, "xx");

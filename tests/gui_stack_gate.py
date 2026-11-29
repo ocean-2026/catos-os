@@ -25,6 +25,7 @@
 import argparse
 import os
 import re
+import shutil
 import sys
 import time
 
@@ -39,6 +40,9 @@ import gui_pixel_assert as pa  # noqa: E402
 ISO = os.path.join(REPO, "kernel_v25", "catos.iso")
 ART = os.path.join(REPO, "artifacts", "gui-p2")
 os.makedirs(ART, exist_ok=True)
+# P3a 证据目录：damage 只读导出 + 区域组正交对照（本批新增，不污染 p2 证据）。
+ART_P3A = os.path.join(REPO, "artifacts", "gui-p3a")
+os.makedirs(ART_P3A, exist_ok=True)
 
 # ---- 令牌（与 gui_pixel_assert.py 对齐，不改动其期望值）----
 DARK_BG    = pa.DARK_BG     # (30,30,38) 桌面底
@@ -278,11 +282,39 @@ def run_stack():
 
 
 # ---------------------------------------------------------------- 区域组
+def _parse_dmg(txt):
+    """解析 DMG 转储行，按帧返回 [{"rects":n, "area":a, "rs":[(x,y,w,h),...]}]。
+
+    单行汇总：`DMG: rects=<n> [rect i= x= y= w= h= ...] area=<total>`；
+    安静帧 rects=0、area=0、rs 为空。只读解析，不改既有门禁口径。
+    """
+    frames = []
+    for ln in txt.splitlines():
+        m = re.match(r"DMG: rects=(\d+)(.*?) area=(\d+)", ln)
+        if not m:
+            continue
+        rects, area = int(m.group(1)), int(m.group(3))
+        rs = []
+        for rm in re.finditer(r"rect\d+ x=(-?\d+) y=(-?\d+) w=(\d+) h=(\d+)", m.group(2)):
+            rs.append(tuple(int(g) for g in rm.groups()))
+        frames.append({"rects": rects, "area": area, "rs": rs})
+    return frames
+
+
+def _point_in_rects(x, y, rs):
+    for rx, ry, rw, rh in rs:
+        if rx <= x < rx + rw and ry <= y < ry + rh:
+            return True
+    return False
+
+
 def run_region():
     print("== REGION_CLOSE 区域组（本批预期 GREEN：关窗后矩形回到底层） ==")
     base_serial = os.path.join(ART, "serial-base.log")
     base_ppm = os.path.join(ART, "region-base.ppm")
     base_png = os.path.join(ART, "region-base.png")
+    pre_ppm = os.path.join(ART_P3A, "region-pre.ppm")
+    pre_png = os.path.join(ART_P3A, "region-pre.png")
     close_ppm = os.path.join(ART, "region-after.ppm")
     close_png = os.path.join(ART, "region-after.png")
 
@@ -295,6 +327,19 @@ def run_region():
             return "ERROR", "baseline prompt never appeared"
         if not shoot(sock, base_ppm, base_png):
             return "ERROR", "baseline screendump no PPM"
+    finally:
+        kill_qemu(proc)
+        time.sleep(1)
+
+    # P3a 正交对照：关窗前帧（两终端在屏，同构摆放）。
+    proc, sock = boot_guest(4707, "serial-open2.log")
+    if proc is None:
+        return "ERROR", "boot open2-guest failed"
+    try:
+        if not enter_gui_probe(sock, "gui mw open2", settle=6.0):
+            return "ERROR", "open2-guest prompt never appeared"
+        if not shoot(sock, pre_ppm, pre_png):
+            return "ERROR", "open2 screendump no PPM"
     finally:
         kill_qemu(proc)
         time.sleep(1)
@@ -320,12 +365,26 @@ def run_region():
     closes = [ln for ln in txt.splitlines() if ln.startswith("TERM:close")]
     print("POS:term(serial, pre-layout stale)=%s close=%s" % (pos, closes))
 
+    # P3a damage 只读导出：按 TERM:close 切分前后帧。安静帧 = close 前第一条
+    # rects=0；关窗帧 = close 后第一条 DMG 汇总。DMG 集合是合并后、实际刷屏那组。
+    close_i = next((i for i, ln in enumerate(txt.splitlines())
+                    if ln.startswith("TERM:close")), -1)
+    before_txt = "\n".join(txt.splitlines()[:close_i]) if close_i >= 0 else txt
+    after_txt = "\n".join(txt.splitlines()[close_i:]) if close_i >= 0 else ""
+    dmg_before = _parse_dmg(before_txt)
+    dmg_after = _parse_dmg(after_txt)
+    quiet = next((f for f in dmg_before if f["rects"] == 0), None)
+    close_f = dmg_after[0] if dmg_after else None
+    print("DMG quiet=%s" % quiet)
+    print("DMG close=%s" % close_f)
+
     # P1b 几何写方收口（f11fbdb）后，t_build 里 POS 打点读的是 layout 前的
     # 绝对几何（x/y 尚为 0）；矩形改按级联摆放常量推算：idx0 = 首槽 (M, M)。
     # ui_cascade_place：compose.c:441-455，M=8，首列首行。
     bx, by = 8, 8
     rect = (bx, by, T_WIN_W, TERM_H)
     base = pa.Ppm(base_ppm)
+    pre = pa.Ppm(pre_ppm)
     after = pa.Ppm(close_ppm)
 
     bad = 0
@@ -341,7 +400,7 @@ def run_region():
                 if len(diffs) < 5:
                     diffs.append(((x, y), a, b))
     max_bad = 50
-    result = "GREEN" if bad <= max_bad else "RED"
+    base_match = bad <= max_bad
     center = after.px(bx + T_WIN_W // 2, by + TERM_H // 2)
     base_center = base.px(bx + T_WIN_W // 2, by + TERM_H // 2)
     print("rect=%s total=%d non-baseline=%d max_bad=%d" %
@@ -349,11 +408,86 @@ def run_region():
     print("center after=%s base=%s" % (center, base_center))
     for d in diffs:
         print("  diff pt=%s after=%s base=%s" % d)
+
+    # ---- P3a 正交对照：damage 导出集合 vs 关窗前/后实际像素变化区域 ----------
+    # 取样步长 2：全屏栅格比对 pre/after。实际变化像素必须落在关窗帧导出的
+    # damage 并集内（区域外 0 意外变化）；并集须覆盖被关窗口内区；窗口内区
+    # 多数像素相对关窗前确已改变（旧窗口像素被底层补齐）。
+    orth = {"ok": False, "rects": None, "area": None, "rs": None,
+            "coverage": None, "outside_changed": None, "a_changed": None,
+            "checks": []}
+    if close_f is not None:
+        rs = close_f["rs"]
+        orth["rects"] = close_f["rects"]
+        orth["area"] = close_f["area"]
+        orth["rs"] = rs
+
+        cov_hit = cov_total = 0
+        for y in range(by + 8, min(by + TERM_H - 8, after.h), 2):
+            for x in range(bx + 8, min(bx + T_WIN_W - 8, after.w), 2):
+                cov_total += 1
+                if _point_in_rects(x, y, rs):
+                    cov_hit += 1
+        coverage = cov_hit / cov_total if cov_total else 0.0
+
+        outside_changed = 0
+        a_changed = a_total = 0
+        for y in range(0, after.h, 2):
+            for x in range(0, after.w, 2):
+                if close(pre.px(x, y), after.px(x, y), TOL):
+                    continue
+                in_a = bx <= x < bx + T_WIN_W and by <= y < by + TERM_H
+                if in_a:
+                    a_total += 1
+                    a_changed += 1
+                if not _point_in_rects(x, y, rs):
+                    outside_changed += 1
+        a_frac = a_changed / a_total if a_total else 0.0
+        orth["coverage"] = round(coverage, 4)
+        orth["outside_changed"] = outside_changed
+        orth["a_changed"] = "%d/%d" % (a_changed, a_total)
+
+        checks = [
+            ("close frame rects>=1", close_f["rects"] >= 1),
+            ("union covers window interior >=85%", coverage >= 0.85),
+            ("changed pixels outside union = 0 (<=%d)" % max_bad,
+             outside_changed <= max_bad),
+            ("window interior changed >=40% vs pre-close", a_frac >= 0.40),
+        ]
+        orth["checks"] = checks
+        orth["ok"] = all(ok for _, ok in checks)
+        print("DMG union coverage=%.2f outside_changed=%d window_changed=%s"
+              % (coverage, outside_changed, orth["a_changed"]))
+        for name, ok in checks:
+            print("  %s :: %s" % ("PASS" if ok else "FAIL", name))
+
+    result = "GREEN" if (base_match and orth["ok"]) else "RED"
     print("REGION_CLOSE result=%s" % result)
+
+    # ---- P3a 证据归档：串口 / 关窗前帧 / DMG 解析快照 -----------------------
+    for src_name, dst_name in [("serial-region.log", "serial-region.log"),
+                               ("serial-base.log", "serial-base.log"),
+                               ("serial-open2.log", "serial-open2.log")]:
+        src = os.path.join(ART, src_name)
+        if os.path.exists(src):
+            shutil.copyfile(src, os.path.join(ART_P3A, dst_name))
+    if os.path.exists(close_ppm):
+        shutil.copyfile(close_ppm, os.path.join(ART_P3A, "region-after.ppm"))
+        shutil.copyfile(close_png, os.path.join(ART_P3A, "region-after.png"))
+    dmg_ev = os.path.join(ART_P3A, "dmg-evidence.txt")
+    with open(dmg_ev, "w", encoding="utf-8") as f:
+        f.write("REGION_CLOSE P3a damage export orthogonal evidence\n")
+        f.write("quiet frame: %s\n" % quiet)
+        f.write("close frame: %s\n" % close_f)
+        f.write("base_match=%s bad=%d/%d orth_ok=%s\n"
+                % (base_match, bad, total, orth["ok"]))
+        for name, ok in orth["checks"]:
+            f.write("  %s :: %s\n" % ("PASS" if ok else "FAIL", name))
 
     detail = {"rect": rect, "bad": bad, "total": total, "max_bad": max_bad,
               "center_after": center, "center_base": base_center,
-              "pos": pos, "closes": closes, "diffs": diffs}
+              "pos": pos, "closes": closes, "diffs": diffs,
+              "dmg_quiet": quiet, "dmg_close": close_f, "orth": orth}
     return result, detail
 
 
@@ -652,6 +786,18 @@ def write_index(stack_res, stack_detail, region_res, region_detail,
                       region_detail["max_bad"]))
         lines.append("- 串口：POS(pre-layout stale)=%s；close=%s" %
                      (region_detail["pos"], region_detail["closes"]))
+        orth = region_detail.get("orth") or {}
+        if orth.get("rs") is not None:
+            lines.append("- P3a damage 只读导出：安静帧=%s；关窗帧 rects=%s area=%s"
+                         % (region_detail.get("dmg_quiet"),
+                            orth.get("rects"), orth.get("area")))
+            lines.append("- 正交对照：并集覆盖率=%s，并集外变化像素=%s，窗口内区变化=%s"
+                         % (orth.get("coverage"), orth.get("outside_changed"),
+                            orth.get("a_changed")))
+            for name, ok in orth.get("checks", []):
+                lines.append("  - %s :: %s" % ("PASS" if ok else "FAIL", name))
+            lines.append("- P3a 证据目录：`artifacts/gui-p3a/`（DMG 串口 / 关窗前帧 PPM/PNG / "
+                         "dmg-evidence.txt）")
     else:
         lines.append("- 结论：%s" % region_res)
     lines.append("")
