@@ -138,6 +138,7 @@ int ib_key(int code, void *ud) {
         if (code >= 0x20 && code <= 0x7E) ib_insert((char)code);
         else return 0;
     }
-    live->dirty_paint = 1;
+    /* 文本/光标变更：输入框根块为固定规格控件，整块重绘（口径同原单块标脏）。 */
+    gui_mark_dirty(live->id);
     return 1;
 }

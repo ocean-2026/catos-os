@@ -298,3 +298,63 @@ WINDOW_INK 复跑 `win=10015 title=6537 body=1579 status=391`，与 P3-c/b3 基�
 - 源码：`browser.c`（9 处收口 + 新增内部 getter `gui_br_addr_blk`）；`chrome.c`（`brcase tail` 探针分支，VBE24 留帧供截屏）；`include/gui/gui.h`（getter 内部声明，非 CE ABI）；新增 `tests/br_tail_probe.py`。
 - 未改几何 setter/clip/光标/版本号/CE ABI/pixel 期望值；未做 git。
 - 终态剩余违例 **6**：images 2 / inputbox 1 / popover 1 / settings 1 / anim 1；browser 已清零。
+
+## 10. P3-b5：余 6 处脏位收口（违例 6 → **0**，P3 收口收尾批）
+
+### 10.1 收口对照表
+
+| # | 行号（收口后） | 原语义 | 文本/几何 | 新入口 | 是否改脏区范围 |
+|---|---|---|---|---|---|
+| 1 | `images.c:222` `im_update_status` | 图片查看器状态行（文件名/尺寸/偏移/解码耗时）文本拼装 | 文本 | `gui_mark_dirty(st->id)`（状态行固定 VP_W×16 矩形容器） | 否（固定整行） |
+| 2 | `images.c:277` `im_key` 方向键 | 图像块平移（`im_off_x/y` 改变 → 块 x/y） | 几何/渲染态 | `gui_mark_dirty(b->id)`（图像块整块） | 否（整块，口径同原单块标脏） |
+| 3 | `anim.c:155` `anim_apply_walk` | 动画节拍推进：x/y/w/h/alpha/elevation 逐帧插值 | 几何/渲染态 | `gui_mark_dirty(b->id)`（动画目标块整块） | 否（整块） |
+| 4 | `inputbox.c:142` `ib_key` | 键入/退格/光标移动后输入框缓冲 + 光标刷新 | 文本 + 渲染态 | `gui_mark_dirty(live->id)`（输入框根块固定规格控件） | 否（整块） |
+| 5 | `popover.c:237` `pop_paint_sel` | 菜单逐项 `focused` 选中态高亮翻转 | 渲染态（文本未变） | `gui_mark_dirty(c->id)`（菜单项整块） | 否（整块） |
+| 6 | `settings.c:121` `st_refresh_options` | 两个单选选项标签文本随样式档位切换 | 文本 | `gui_mark_dirty(b->id)`（选项行固定 160×24 矩形容器，整行含子文本叶子） | 否（固定整行） |
+
+**文本类判断依据**：
+- `images.c:222` 状态块规格 `im_panel(VP_W, 16, 0)`，`req_w=VP_W` 固定，块宽不随文本收紧；标整行即覆盖旧尾，无需标父行。
+- `settings.c:121` 选项行规格 `st_panel(160, 24, 1)`，`req_w=160` 固定；文本叶子是行的子块，`gui_mark_dirty(b->id)` 走整子树标脏，子文本叶子随父行一并重绘。
+- 两处均为固定宽容器，不存在 b4 地址栏那种「块宽随文本收紧、旧尾落块外」的窄块场景，故不套用长→短窄块帧差；等价证据见 10.3（pixel 6/6 + stack 5/5 GREEN，图片/设置组件在既有回归面内）。
+- `anim.c:155` 为逐帧动画绘制标脏（几何以帧值为准、不参与父级重排）；`images.c:277` 为图像平移；`popover.c:237` 为选中高亮翻转；三者均非文本变更，整块标脏即可。未用 `gui_mark_dirty_union`，脏区范围未放大。
+
+### 10.2 终态 grep 实测
+
+```
+$ grep -rn "dirty_paint *= *1" kernel_v25/src/gui | grep -vE "compose.c|layout.c|desc.c|canvas.c" | wc -l
+0
+```
+
+全量剩余直写（均为合法实现/例外通道）：`canvas.c` 3（附则 D1 画布例外）、`compose.c` 2（`mark_all_paint`/`mark_subtree_paint` 内部实现）、`desc.c` 1（setter 提交期）、`layout.c` 2（清位/布局路径）。
+
+### 10.3 六门禁复验（ISO 21:53:16，产物 mtime 22:06 晚于本批首个源码改动 21:51:40）
+
+| 门禁 | 结果 | 原始读数 | RC |
+|---|---|---|---:|
+| link `--strict` | PASS | 仅既有 arena warn（453 条基线 warn） | 0 |
+| pixel | 6/6 PASS | 首帧 `rects=1 area=480000` | 0 |
+| drag | 2/2 PASS | `damage_rects=1 damage_area=768 b_same=1 result=1` | 0 |
+| e3 | 2/2 PASS | badptr / conc | 0 |
+| vprobe | 10/10 PASS | steps=10 ok=10 fail=0 | 0 |
+| stack_gate all | 5/5 GREEN | STACK_BUTTON / REGION_CLOSE / RAISE_FLIP / ZORDER_TERM / WINDOW_INK | 0 |
+
+面积口径三项照旧：首帧 `480000/1`；拖拽 `768/1 b_same=1`；关窗 `DMG rects=1 area=480000`。
+WINDOW_INK 复跑 `win=10015 title=6537 body=1579 status=391`，与历批基线一致。
+
+串口归档：`serial-stack-b5.log` / `serial-pixel-b5.log` / `serial-drag-b5.log` / `serial-e3-b5.log` / `serial-vprobe-b5.log` / `serial-link-b5.log`（本目录）。
+
+### 10.4 P3 收口全批次 27→0 对照表
+
+| 批次 | commit | 文件/范围 | 收口处数 | 违例前后（grep 口径，除外 compose/layout/desc/canvas） |
+|---|---|---|---:|---|
+| P3-b1 | `06cacc0` | term / notepad / filemgr | 16 | 审计基线 34 → （b1 后台账，本批未回算） |
+| P3-b2 | `cb86a5b` | input.c（+ chrome 补偿点登记注释） | 7 | → 27（b3 起点） |
+| P3-b3 | `91698d2` | chrome.c 12 处（含本地 `mark_subtree_paint` 删除） | 12 | 27 → 15 |
+| P3-b4 | `5500559` | browser.c 9 处（文本改标固定父行 + 长→短帧差探针） | 9 | 15 → 6 |
+| P3-b5 | 本批（未入库） | images 2 / anim 1 / inputbox 1 / popover 1 / settings 1 | 6 | 6 → **0** |
+
+合计收口 16+7+12+9+6 = 50 处直写；b3 起按本批 grep 口径的可核对链：27（b3 前）→ 15（b3 后）→ 6（b4 后）→ 0（b5 后），与上述各批 commit message 及当前 grep 实测一致。
+
+### 10.5 改动面
+- 源码：`images.c` / `anim.c` / `inputbox.c` / `popover.c` / `settings.c` 各收口直写；无新增探针文件。
+- 未改几何 setter/clip/光标/版本号/CE ABI/pixel 期望值；未做 git。

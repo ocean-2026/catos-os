@@ -152,7 +152,7 @@ void anim_apply(block *b) {
         }
     }
     /* 只标脏绘制：动画期间块几何以帧值为准，不参与父级重排纠正。 */
-    b->dirty_paint = 1;
+    gui_mark_dirty(b->id);
 }
 
 void anim_reduced(int on) {

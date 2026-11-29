@@ -218,7 +218,8 @@ static void im_update_status(void) {
         xcat(im_status, sizeof(im_status), "us");
     }
     block *st = btable_get(im_status_blk);
-    if (st) { st->text = im_status; st->dirty_paint = 1; }
+    /* 文本变更：状态行固定 VP_W×16 矩形容器，整行标脏让底色补齐旧尾。 */
+    if (st) { st->text = im_status; gui_mark_dirty(st->id); }
 }
 
 static blk_spec im_panel(uint16_t layer, int32_t w, int32_t h, uint8_t border) {
@@ -272,7 +273,8 @@ static int im_key(int code, void *ud) {
     if (b) {
         b->x = 152 + im_off_x;
         b->y = 72 + im_off_y;
-        b->dirty_paint = 1;
+        /* 图像平移：图像块整块重绘（几何随偏移变，口径同原单块标脏）。 */
+        gui_mark_dirty(b->id);
     }
     im_update_status();
     return 1;

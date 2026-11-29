@@ -233,7 +233,8 @@ static void pop_paint_sel(block *top) {
     for (block *c = top->first_child; c; c = c->next_sibling) {
         if (!pop_act(c)) continue;
         c->focused = (i == pop_sel) ? 1 : 0;
-        c->dirty_paint = 1;
+        /* 菜单项选中态高亮翻转：整块重绘（文本未变）。 */
+        gui_mark_dirty(c->id);
         i++;
     }
 }

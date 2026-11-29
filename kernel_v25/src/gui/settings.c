@@ -117,7 +117,8 @@ void st_refresh_options(void) {
     for (int i = 0; i < 2; i++) {
         st_option_label(i);
         block *b = btable_get(st_opt[i]);
-        if (b) { b->text = st_opt_txt[i]; b->dirty_paint = 1; }
+        /* 文本变更：选项行固定 160×24 矩形容器，整行标脏（含其子文本叶子）。 */
+        if (b) { b->text = st_opt_txt[i]; gui_mark_dirty(b->id); }
     }
 }
 
