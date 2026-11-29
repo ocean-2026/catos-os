@@ -19,6 +19,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "kstring.h"  /* memset() decl; <string.h> pulls host glibc headers */
+#include "kvheap.h"   /* terms 池走堆（P4-4），不进 .bss 大数组 */
 
 /* shell.c 远程命令执行入口：复用同一套内置分发，输出经 tee 捕获到缓冲。 */
 extern int shell_ssh_exec_line(const char *line, char *out, int outmax,
@@ -58,8 +59,26 @@ typedef struct {
     int       follow;                   /* 1 = 贴底跟随新输出；0 = 回看位置固定 */
 } term_t;
 
-static term_t terms[TERM_MAX];
-static int    active = -1;
+/* 实例池走堆（P4-4）：4 个 term_t（含行环/历史环约 76KB）kvmalloc 一次性分配，
+ * 不进 .bss 大数组；terms 仅为堆指针标量。懒初始化，分配失败降级（不开新槽）。 */
+static term_t *terms = 0;
+static int     active = -1;
+
+static int terms_ensure(void) {
+    if (terms) return 1;
+    terms = kvmalloc(sizeof(term_t) * TERM_MAX, 16);
+    if (!terms) return 0;
+    memset(terms, 0, sizeof(term_t) * TERM_MAX);
+    return 1;
+}
+
+/* 惰性取址器：首次访问自愈分配；越界或 OOM 返回 0。所有实例访问器经此取址，
+ * 不再直接 `terms[i]` 解引用堆指针，避免 NULL 基址 + 偏移读。 */
+static term_t *t_at(int i) {
+    if (!terms_ensure()) return 0;
+    if (i < 0 || i >= TERM_MAX) return 0;
+    return &terms[i];
+}
 
 /* ---- 小字符串助手 ------------------------------------------------------ */
 
@@ -280,7 +299,7 @@ static void t_update_status(term_t *t) {
     if (!st) return;
     char *buf = t->status_buf;
     int used = 0;
-    for (int i = 0; i < TERM_MAX; i++) if (terms[i].in_use) used++;
+    for (int i = 0; i < TERM_MAX; i++) { term_t *q = t_at(i); if (q && q->in_use) used++; }
     t_layout(t);
     t_copy(buf, sizeof(t->status_buf), trs("Terminal ", "终端 "));
     t_cat(buf, sizeof(t->status_buf), t_digit(t->num));
@@ -309,17 +328,19 @@ static void t_title_render(block_id id) {
 
 /* 聚焦某实例：切 active + 切键盘钩子 + 置前；新旧标题条补脏换高亮。 */
 static void t_focus(int idx) {
-    if (idx < 0 || idx >= TERM_MAX || !terms[idx].in_use) return;
+    term_t *t = t_at(idx);
+    if (!t || !t->in_use) return;
     int prev = active;
     active = idx;
-    gui_set_key_hook(t_key, &terms[idx]);
-    gui_set_wheel_hook(t_wheel, &terms[idx]);
-    gui_raise_to_front(terms[idx].root);
-    if (prev >= 0 && terms[prev].in_use) {
-        block *pb = btable_get(terms[prev].title_blk);
+    gui_set_key_hook(t_key, t);
+    gui_set_wheel_hook(t_wheel, t);
+    gui_raise_to_front(t->root);
+    term_t *pt = (prev >= 0) ? t_at(prev) : 0;
+    if (pt && pt->in_use) {
+        block *pb = btable_get(pt->title_blk);
         if (pb) gui_mark_dirty(pb->id);
     }
-    block *nb = btable_get(terms[idx].title_blk);
+    block *nb = btable_get(t->title_blk);
     if (nb) gui_mark_dirty(nb->id);
     ser_write("TERM:focus idx="); t_ser_dec((uint32_t)idx); ser_write("\n");
     ser_write("FOCUS:kind=term idx="); t_ser_dec((uint32_t)idx); ser_write("\n");
@@ -334,8 +355,8 @@ static void t_root_click(block_id id, int32_t lx, int32_t ly) {
 }
 
 static void t_close_inst(int idx) {
-    if (idx < 0 || idx >= TERM_MAX || !terms[idx].in_use) return;
-    term_t *t = &terms[idx];
+    term_t *t = t_at(idx);
+    if (!t || !t->in_use) return;
     int rx = 0, ry = 0, rw = 0, rh = 0;
     block *pr = btable_get(t->root);
     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
@@ -346,11 +367,14 @@ static void t_close_inst(int idx) {
     /* 仅释放块子树；槽位内 cwd 保留，行环/历史/输入行在下次 open 时清空。 */
     if (active == idx) {
         active = -1;
-        for (int i = 0; i < TERM_MAX; i++)
-            if (terms[i].in_use) { active = i; break; }
+        for (int i = 0; i < TERM_MAX; i++) {
+            term_t *q = t_at(i);
+            if (q && q->in_use) { active = i; break; }
+        }
         if (active >= 0) {
-            gui_set_key_hook(t_key, &terms[active]);
-            gui_set_wheel_hook(t_wheel, &terms[active]);
+            term_t *a = t_at(active);
+            gui_set_key_hook(t_key, a);
+            gui_set_wheel_hook(t_wheel, a);
         } else {
             gui_set_key_hook(0, 0);
             gui_set_wheel_hook(0, 0);
@@ -370,7 +394,8 @@ static void t_close_click(block_id id, int32_t lx, int32_t ly) {
 }
 
 static void t_build(int idx) {
-    term_t *t = &terms[idx];
+    term_t *t = t_at(idx);
+    if (!t) return;
     block_id root_id = gui_root_block()->id;
 
     /* 高度 = pad + 标题 + gap + 体块 + gap + 状态 + pad（gap=pad=T_PAD）。 */
@@ -422,21 +447,31 @@ static void t_build(int idx) {
 }
 
 void gui_term_open(void) {
+    uint32_t heap_before = kvheap_inuse_bytes();
+    if (!terms_ensure()) {
+        /* 堆分配失败：降级不开新槽，不崩。 */
+        ser_write("TERM:oom\n");
+        return;
+    }
+    uint32_t heap_after = kvheap_inuse_bytes();
     int idx = -1;
-    for (int i = 0; i < TERM_MAX; i++)
-        if (!terms[i].in_use) { idx = i; break; }
+    for (int i = 0; i < TERM_MAX; i++) {
+        term_t *q = t_at(i);
+        if (q && !q->in_use) { idx = i; break; }
+    }
     if (idx < 0) {
         /* 到上限：向当前聚焦实例回一行提示，不崩、不开新槽。 */
-        if (active >= 0 && terms[active].in_use) {
-            t_ring_push(&terms[active], trs("terminal limit reached (4)", "终端已达上限（4）"));
-            block *b = btable_get(terms[active].body);
+        term_t *a = (active >= 0) ? t_at(active) : 0;
+        if (a && a->in_use) {
+            t_ring_push(a, trs("terminal limit reached (4)", "终端已达上限（4）"));
+            block *b = btable_get(a->body);
             if (b) gui_mark_dirty(b->id);
         }
         ser_write("TERM:full\n");
         return;
     }
 
-    term_t *t = &terms[idx];
+    term_t *t = t_at(idx);
     t->in_use = 1;
     t->num = idx + 1;                       /* 空槽取最小可用号；关闭后其余编号不重排 */
     t->ring_tail = 0; t->ring_n = 0;
@@ -456,6 +491,9 @@ void gui_term_open(void) {
     if (pr) gui_mark_dirty_union(pr, pr->x, pr->y, pr->w, pr->h);
     ser_write("TERM:open idx="); t_ser_dec((uint32_t)idx);
     ser_write(" cwd="); ser_write(t->cwd); ser_write("\n");
+    ser_write("TERM:heap bytes="); t_ser_dec(heap_after - heap_before);
+    ser_write(" inuse="); t_ser_dec(heap_before);
+    ser_write("/"); t_ser_dec(heap_after); ser_write("\n");
 }
 
 void gui_term_close_active(void) {
@@ -553,57 +591,68 @@ static int t_key(int code, void *ud) {
 
 int gui_term_count(void) {
     int n = 0;
-    for (int i = 0; i < TERM_MAX; i++) if (terms[i].in_use) n++;
+    for (int i = 0; i < TERM_MAX; i++) {
+        term_t *q = t_at(i);
+        if (q && q->in_use) n++;
+    }
     return n;
 }
 
 int gui_term_active_idx(void) { return active; }
 
 void *gui_term_focus_ud(int idx) {
-    if (idx < 0 || idx >= TERM_MAX || !terms[idx].in_use) return 0;
-    return &terms[idx];
+    term_t *t = t_at(idx);
+    if (!t || !t->in_use) return 0;
+    return t;
 }
 
 void gui_term_run(int i, const char *cmd) {
-    if (i < 0 || i >= TERM_MAX || !terms[i].in_use) return;
+    term_t *t = t_at(i);
+    if (!t || !t->in_use) return;
     char echo[T_COLS];
     t_copy(echo, sizeof(echo), "> ");
     t_cat(echo, sizeof(echo), cmd ? cmd : "");
-    t_ring_push(&terms[i], echo);
-    t_exec(&terms[i], cmd ? cmd : "");
-    t_update_status(&terms[i]);
+    t_ring_push(t, echo);
+    t_exec(t, cmd ? cmd : "");
+    t_update_status(t);
 }
 
 const char *gui_term_cwd(int i) {
-    if (i < 0 || i >= TERM_MAX || !terms[i].in_use) return "";
-    return terms[i].cwd;
+    term_t *t = t_at(i);
+    if (!t || !t->in_use) return "";
+    return t->cwd;
 }
 
 const char *gui_term_last_line(int i) {
-    if (i < 0 || i >= TERM_MAX || !terms[i].in_use) return "";
-    return t_ring_at(&terms[i], terms[i].ring_n - 1);
+    term_t *t = t_at(i);
+    if (!t || !t->in_use) return "";
+    return t_ring_at(t, t->ring_n - 1);
 }
 
 int gui_term_lines(int i) {
-    if (i < 0 || i >= TERM_MAX || !terms[i].in_use) return 0;
-    return terms[i].ring_n;
+    term_t *t = t_at(i);
+    if (!t || !t->in_use) return 0;
+    return t->ring_n;
 }
 
 int gui_term_scroll_top(int i) {
-    if (i < 0 || i >= TERM_MAX || !terms[i].in_use) return 0;
-    t_layout(&terms[i]);
-    return terms[i].view_top;
+    term_t *t = t_at(i);
+    if (!t || !t->in_use) return 0;
+    t_layout(t);
+    return t->view_top;
 }
 
 /* 贴底跟随态读取（1=跟随新输出，0=回看固定）；探针摘要行直接取证，不改滚动逻辑。 */
 int gui_term_follow(int i) {
-    if (i < 0 || i >= TERM_MAX || !terms[i].in_use) return 0;
-    return terms[i].follow;
+    term_t *t = t_at(i);
+    if (!t || !t->in_use) return 0;
+    return t->follow;
 }
 
 const char *gui_term_line(int i, int idx) {
-    if (i < 0 || i >= TERM_MAX || !terms[i].in_use) return "";
-    return t_ring_at(&terms[i], idx);
+    term_t *t = t_at(i);
+    if (!t || !t->in_use) return "";
+    return t_ring_at(t, idx);
 }
 
 /* ---- 多实例隔离探针读取/注入口径（不进 CE ABI） -------------------------- */
@@ -617,29 +666,39 @@ void gui_term_close_inst(int i) {
 }
 
 void gui_term_type(int i, const char *s) {
-    if (i < 0 || i >= TERM_MAX || !terms[i].in_use || !s) return;
-    while (*s) { t_insert(&terms[i], *s); s++; }
-    block *b = btable_get(terms[i].body);
+    term_t *t = t_at(i);
+    if (!t || !t->in_use || !s) return;
+    while (*s) { t_insert(t, *s); s++; }
+    block *b = btable_get(t->body);
     if (b) gui_mark_dirty(b->id);
 }
 
 const char *gui_term_line_buf(int i) {
-    if (i < 0 || i >= TERM_MAX || !terms[i].in_use) return "";
-    return terms[i].line;
+    term_t *t = t_at(i);
+    if (!t || !t->in_use) return "";
+    return t->line;
 }
 
 block_id gui_term_root(int i) {
-    if (i < 0 || i >= TERM_MAX || !terms[i].in_use) return 0;
-    return terms[i].root;
+    term_t *t = t_at(i);
+    if (!t || !t->in_use) return 0;
+    return t->root;
 }
 
 int gui_term_hist_n(int i) {
-    if (i < 0 || i >= TERM_MAX || !terms[i].in_use) return 0;
-    return terms[i].hist_n;
+    term_t *t = t_at(i);
+    if (!t || !t->in_use) return 0;
+    return t->hist_n;
 }
 
 /* 复位（进桌面 / 退桌面时清空会话句柄，缓冲槽位保留供探针复用）。 */
 void gui_term_reset(void) {
+    if (!terms) {
+        active = -1;
+        gui_set_key_hook(0, 0);
+        gui_set_wheel_hook(0, 0);
+        return;
+    }
     for (int i = 0; i < TERM_MAX; i++) {
         if (terms[i].root) b_remove(terms[i].root);
         terms[i].root = terms[i].body = terms[i].status = terms[i].title_blk = 0;

@@ -207,4 +207,28 @@ int       gui_style_calm(void);
 void      gui_style_set(int calm);
 void      gui_style_load(void);
 
+/* registry.c 通用实例登记表（04-C2 / P4-a）。描述符表 16 槽走堆，不进 .bss。 */
+typedef enum {
+    INST_KIND_TERM = 1, INST_KIND_FM = 2,
+    INST_KIND_BR   = 3, INST_KIND_NP = 4
+} inst_kind;
+
+typedef struct {
+    uint32_t    inst_id;      /* registry 内唯一，0 = 无效 */
+    inst_kind   kind;
+    block_id    root;         /* 实例根块 id（btable 可查） */
+    const char *title;        /* 任务栏 / 探针展示标题 */
+    uint8_t     active;       /* 1 = 当前 focus 实例；全表至多一条 active=1 */
+    uint8_t     owner;        /* 0 = 内核；>0 = CE pid（镜像根块 owner） */
+    void       *focus_ud;     /* 组件私有上下文，交单键盘钩子路由 */
+} inst_rec_t;
+
+uint32_t  inst_register(inst_kind kind, block_id root, const char *title,
+                        void *focus_ud, uint8_t owner);
+void      inst_unregister(uint32_t inst_id);
+int       inst_iterate(inst_rec_t *out, int cap);
+const inst_rec_t *inst_active(void);
+int       inst_set_active(uint32_t inst_id);
+void      registry_selftest(void);
+
 #endif /* CATOS_GUI_INT_H */

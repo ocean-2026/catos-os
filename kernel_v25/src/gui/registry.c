@@ -1,0 +1,201 @@
+/*
+ * registry.c -- 通用实例登记表（04-C2 / P4-a）。
+ *
+ * 每条记录对应一个在跑实例（终端 / 文件管理器 / 浏览器 / 记事本），字段归属唯一，
+ * 组件不得另存副本。四接口为唯一入口：
+ *   inst_register / inst_unregister / inst_iterate / inst_active。
+ *
+ * 容量策略（04-C2.2）：固定上限 16 槽（对齐 MAX_TASKS=16），描述符表走堆
+ * （kvmalloc，懒初始化一次），不进 `.bss` 大数组；每条 inst_rec_t ≤ 32B，
+ * 16 条 ≤ 512B。实例大缓冲（行环 / 历史环 / 条目表 / 文件缓冲）不进登记表，
+ * 沿用各组件堆分配，注册时只把句柄记入 focus_ud。
+ *
+ * 栈硬限 8 KiB：遍历器只读回填，输出缓冲由调用方提供定长数组；遍历回调里
+ * 不允许注册 / 注销（防迭代器失效）。
+ */
+#include "gui/gui.h"
+#include "gui_int.h"
+#include "kvheap.h"
+#include "serial_log.h"
+#include <stdint.h>
+#include <stddef.h>
+#include "kstring.h"
+
+#define REG_CAP 16
+
+/* 描述符表堆指针 + 单调 id 计数；均为标量，不构成 `.bss` 大数组。 */
+static inst_rec_t *g_recs = 0;
+static uint32_t    g_next_id = 0;
+
+/* 懒初始化：首次注册时一次性分配 16 槽；失败返回 0，调用方按失败口径降级。 */
+static int reg_ensure(void) {
+    if (g_recs) return 1;
+    g_recs = kvmalloc(sizeof(inst_rec_t) * REG_CAP, 16);
+    if (!g_recs) return 0;
+    memset(g_recs, 0, sizeof(inst_rec_t) * REG_CAP);
+    return 1;
+}
+
+uint32_t inst_register(inst_kind kind, block_id root, const char *title,
+                       void *focus_ud, uint8_t owner) {
+    if (!root) return 0;
+    if (kind < INST_KIND_TERM || kind > INST_KIND_NP) return 0;
+    if (!reg_ensure()) return 0;
+
+    int slot = -1;
+    for (int i = 0; i < REG_CAP; i++)
+        if (g_recs[i].inst_id == 0) { slot = i; break; }
+    if (slot < 0) return 0;                 /* 表满 */
+
+    g_next_id++;
+    if (g_next_id == 0) g_next_id = 1;      /* 0 = 无效 */
+
+    inst_rec_t *r = &g_recs[slot];
+    r->inst_id   = g_next_id;
+    r->kind      = kind;
+    r->root      = root;
+    r->title     = title;
+    r->active    = 0;
+    r->owner     = owner;
+    r->focus_ud  = focus_ud;
+    return g_next_id;
+}
+
+void inst_unregister(uint32_t inst_id) {
+    if (!g_recs || inst_id == 0) return;
+    for (int i = 0; i < REG_CAP; i++) {
+        if (g_recs[i].inst_id == inst_id) {
+            memset(&g_recs[i], 0, sizeof(g_recs[i]));
+            return;
+        }
+    }
+}
+
+/* 只读回填在跑实例；返回回填条数（≤ cap）。不在遍历回调里变更表。 */
+int inst_iterate(inst_rec_t *out, int cap) {
+    int n = 0;
+    if (!g_recs || !out || cap <= 0) return 0;
+    for (int i = 0; i < REG_CAP && n < cap; i++) {
+        if (g_recs[i].inst_id != 0) out[n++] = g_recs[i];
+    }
+    return n;
+}
+
+const inst_rec_t *inst_active(void) {
+    if (!g_recs) return 0;
+    for (int i = 0; i < REG_CAP; i++)
+        if (g_recs[i].inst_id != 0 && g_recs[i].active == 1)
+            return &g_recs[i];
+    return 0;
+}
+
+/* 唯一写 active 的入口：先清全表，再置一条。返回 1 = 目标存在，0 = 无效 id。
+ * 除本入口外，任何组件不得直接写记录 active 位（04-C3.3 F-1）。 */
+int inst_set_active(uint32_t inst_id) {
+    if (!g_recs) return 0;
+    int target = -1;
+    for (int i = 0; i < REG_CAP; i++) {
+        if (g_recs[i].inst_id == inst_id) target = i;
+        g_recs[i].active = 0;
+    }
+    if (target < 0) return 0;
+    g_recs[target].active = 1;
+    return 1;
+}
+
+/* ---- 自检探针（04-C2.4 A1/A2/A3）：注册 n 遍历回填 n；注销后不含该 id；
+ *       满 16 槽第 17 个注册被拒；注销后再注册计数回填一致。 ---- */
+
+static void reg_ser_dec(uint32_t v) {
+    char buf[12]; int n = 0;
+    if (!v) { ser_putc('0'); return; }
+    while (v) { buf[n++] = (char)('0' + v % 10u); v /= 10u; }
+    while (n) ser_putc(buf[--n]);
+}
+
+void registry_selftest(void) {
+    inst_rec_t tmp[REG_CAP];
+    uint32_t id[REG_CAP];
+    int i;
+
+    uint32_t inuse0 = kvheap_inuse_bytes();
+    int n0 = inst_iterate(tmp, REG_CAP);
+    const inst_rec_t *a0 = inst_active();
+
+    /* 状态 A：先注册 3 条，遍历回填 3。 */
+    for (i = 0; i < 3; i++)
+        id[i] = inst_register(INST_KIND_TERM, (block_id)(100u + i), "t", 0, 0);
+    int n3 = inst_iterate(tmp, REG_CAP);
+    uint32_t inuse3 = kvheap_inuse_bytes();
+
+    /* active 单点断言（04-C3.1 / F-1）：
+     * ① set_active(id[1]) → inst_active() 命中 id[1]；
+     * ② 再 set_active(id[2]) → 旧记录自动清，全表 active==1 恰好一条（遍历回填后自数，
+     *    不信 inst_active 单点）；
+     * ③ 注销当前 active → inst_active()==0。 */
+    inst_set_active(id[1]);
+    const inst_rec_t *a1 = inst_active();
+    int act1 = (a1 && a1->inst_id == id[1]);
+
+    inst_set_active(id[2]);
+    int nact = inst_iterate(tmp, REG_CAP);
+    int active_cnt = 0;
+    for (i = 0; i < nact; i++) if (tmp[i].active == 1) active_cnt++;
+    const inst_rec_t *a2 = inst_active();
+    int act2 = (active_cnt == 1 && a2 && a2->inst_id == id[2]);
+
+    inst_unregister(id[2]);
+    const inst_rec_t *a3 = inst_active();
+    int act3 = (a3 == 0);
+    /* 补回一条，保持状态 A 的 3 条供后续填满流程使用。 */
+    id[2] = inst_register(INST_KIND_TERM, (block_id)(102u), "t", 0, 0);
+
+    /* 状态 B：填满到 16；第 17 个必须被拒（返回 0）。 */
+    for (i = 3; i < REG_CAP; i++)
+        id[i] = inst_register(INST_KIND_FM, (block_id)(200u + i), "f", 0, 0);
+    int n16 = inst_iterate(tmp, REG_CAP);
+    uint32_t overflow = inst_register(INST_KIND_BR, (block_id)999u, "x", 0, 0);
+    uint32_t inuse16 = kvheap_inuse_bytes();
+
+    /* 状态 C：注销前 3 条（剩 13），再补注册 3 条（回到 16）。 */
+    for (i = 0; i < 3; i++) inst_unregister(id[i]);
+    int n13 = inst_iterate(tmp, REG_CAP);
+    for (i = 0; i < 3; i++)
+        id[i] = inst_register(INST_KIND_NP, (block_id)(300u + i), "n", 0, 0);
+    int n16b = inst_iterate(tmp, REG_CAP);
+    uint32_t inuseR = kvheap_inuse_bytes();
+
+    /* 收尾：全部注销，表回到空，不留探针残留。 */
+    for (i = 0; i < REG_CAP; i++) inst_unregister(id[i]);
+    int nend = inst_iterate(tmp, REG_CAP);
+
+    int fail = 0;
+    if (n0 != 0)       fail = 1;
+    if (a0 != 0)       fail = 1;
+    if (n3 != 3)       fail = 1;
+    if (!act1)         fail = 1;
+    if (!act2)         fail = 1;
+    if (!act3)         fail = 1;
+    if (n16 != 16)     fail = 1;
+    if (overflow != 0) fail = 1;
+    if (n13 != 13)     fail = 1;
+    if (n16b != 16)    fail = 1;
+    if (nend != 0)     fail = 1;
+
+    ser_write("GUI:reg-test empty=");  reg_ser_dec((uint32_t)n0);
+    ser_write(" n3=");                 reg_ser_dec((uint32_t)n3);
+    ser_write(" act1=");               reg_ser_dec((uint32_t)act1);
+    ser_write(" act2=");               reg_ser_dec((uint32_t)act2);
+    ser_write(" active_cnt=");         reg_ser_dec((uint32_t)active_cnt);
+    ser_write(" act3=");               reg_ser_dec((uint32_t)act3);
+    ser_write(" n16=");                reg_ser_dec((uint32_t)n16);
+    ser_write(" overflow=");           reg_ser_dec(overflow);
+    ser_write(" n13=");                reg_ser_dec((uint32_t)n13);
+    ser_write(" n16b=");               reg_ser_dec((uint32_t)n16b);
+    ser_write(" nend=");               reg_ser_dec((uint32_t)nend);
+    ser_write(" inuse0=");             reg_ser_dec(inuse0);
+    ser_write(" inuse3=");             reg_ser_dec(inuse3);
+    ser_write(" inuse16=");            reg_ser_dec(inuse16);
+    ser_write(" inuseR=");             reg_ser_dec(inuseR);
+    ser_write(fail ? " GUI:reg-test=FAIL\n" : " GUI:reg-test=OK\n");
+}

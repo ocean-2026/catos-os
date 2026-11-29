@@ -3888,6 +3888,7 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "cvchan"))  { gui_cvchan_probe(); return; }
         if (!strcmp_probe(arg, "sak"))     { gui_sak_probe(); return; }
         if (!strcmp_probe(arg, "decl"))    { decl_self_test(); return; }
+        if (!strcmp_probe(arg, "registry")) { registry_selftest(); return; }
         if (!strcmp_probe(arg, "blkdbg")) {
             for (int i = 0; i < 16; i++) decl_dump_pid(i);
             return;
