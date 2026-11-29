@@ -117,6 +117,9 @@ def main():
     else:
         if not (u["top"] < b["top"]):
             problems.append("up top=%d not < bottom top=%d" % (u["top"], b["top"]))
+        elif b["top"] >= 6 and u["top"] != b["top"] - 6:
+            problems.append("scroll delta=%d, expected 6 (two wheels x 3 rows)"
+                            % (b["top"] - u["top"]))
 
     diff = 0
     total = 0

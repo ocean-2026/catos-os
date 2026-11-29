@@ -50,7 +50,7 @@ grep -rn "dirty_paint *= *1" kernel_v25/src/gui | grep -vE "compose.c|layout.c|d
 | chrome.c | 12 | 12 | 组件直写（违例 D8） | 残留，下一批 |
 | images.c | 2 | 2 | 组件直写（违例 D7） | 残留，下一批 |
 | inputbox.c | 1 | 1 | 组件直写（违例 D9） | 残留，下一批 |
-| input.c | 7 | 7 | 组件直写（违例 D1） | 残留，下一批 |
+| input.c | 7 | 0 | 组件直写（违例 D1） | **P3-b2 已收口** → `gui_mark_dirty`（见 §2b） |
 | popover.c | 1 | 1 | 组件直写（违例 D10） | 残留，下一批 |
 | settings.c | 1 | 1 | 组件直写（违例 D6） | 残留，下一批 |
 | anim.c | 1 | 1 | 组件直写（违例 D12） | 残留，下一批 |
@@ -60,8 +60,10 @@ grep -rn "dirty_paint *= *1" kernel_v25/src/gui | grep -vE "compose.c|layout.c|d
 | desc.c | 1(+1 清理) | 2 | 合法：`apply_spec` 提交期 diff | 保留，不动 |
 | paint.c | 0 | 1 | 内部清理/清位路径 | 保留，待下一批逐点核 |
 
-**本批收口 16 处**（term 7 + notepad 3 + filemgr 6）。三文件 after 计数均 0，grep 复核无命中。
-**残留违例合计 35 处**：browser 9 / chrome 12 / images 2 / inputbox 1 / input 7 / popover 1 / settings 1 / anim 1。
+**P3-b1 收口 16 处**（term 7 + notepad 3 + filemgr 6）。
+**P3-b2 收口 7 处**（input.c，见 §2b）。三 + 一文件 after 计数均 0，grep 复核无命中。
+**残留违例合计 27 处**：browser 9 / chrome 12 / images 2 / inputbox 1 / popover 1 / settings 1 / anim 1。
+终态判据实测：`grep -rn "dirty_paint *= *1" kernel_v25/src/gui | grep -vE "compose.c|layout.c|desc.c|canvas.c" | wc -l = 27`（目标 0，下一批继续）。
 **保留合法/例外**：canvas 3（附则 D1）+ compose/layout/desc/paint 内部路径。
 
 ## 2. 本批替换点（语义等价，未扩脏区）
@@ -70,23 +72,51 @@ grep -rn "dirty_paint *= *1" kernel_v25/src/gui | grep -vE "compose.c|layout.c|d
 - notepad.c:149 状态行；370 np_key body；382 np_wheel body → `gui_mark_dirty`。
 - filemgr.c:97 状态行；223/344/467 行标签循环；281/284 fm_focus 新旧标题条 → `gui_mark_dirty`。
 
-## 3. 面积口径冻结（收口后实测，门禁基线未变）
+## 2b. P3-b2 input.c 7 处逐处收口表
 
-- 桌面首帧（pixel-serial.log 实测）：`GUI:frame first=1 ... rects=1 area=480000` —— **首帧 area 仍 480000、rects 仍 1**。
-- 拖拽帧（drag 门禁实测）：`GUI:drag ... damage_rects=1 damage_area=768 ... b_same=1 result=1` —— **拖拽 area 仍 768、rects 仍 1、b_same=1**。
-- 关窗帧（region 组实测）：`DMG close=rects1 area480000`、`union coverage=1.00 outside_changed=0`、`window_changed=28871/28871`。
+| # | 位置 | 原语义 | 新入口 | 是否改范围 |
+|---|---|---|---|---|
+| 1 | input.c:283（on_wheel 滚动容器） | 整块：滚动容器子树重绘；同句 `dirty_layout=1` 保留 | `gui_mark_dirty(sc->id)`（284 原有调用点保留，删直写） | 否。子树 bbox = 容器块 bbox，未扩 |
+| 2 | input.c:306（on_press 抓到 thumb） | 整块：容器子树重绘；`dirty_layout=1` 保留 | 新增 `gui_mark_dirty(sc->id)`（307） | 否。按下不改几何，仅补损伤标记 |
+| 3 | input.c:384（on_drag_move 拖 thumb） | 整块：容器子树重绘；`dirty_layout=1`、`sb->moved=1` 保留 | `gui_mark_dirty(sb->id)`（387 原有调用点保留，删直写） | 否。thumb/track 均在容器子树内 |
+| 4 | input.c:411（OVF_VISIBLE 逃逸子块父块） | 父块自身脏（补旧位底色）；子块本身已在 #5 标脏 | `gui_mark_dirty(b->parent->id)`（412） | 入口为整父子树标记；损伤并集仍取父块 bbox，未扩到父块外 |
+| 5 | input.c:438（拖拽/缩放被拖块） | 整块：被拖块子树；`dirty_layout=1` 保留 | `gui_mark_dirty(b->id)`（443 原有调用点保留，删直写） | 否。损伤 = 新 bbox ∪ 旧 bbox，口径未变 |
+| 6 | input.c:495（hover 旧目标上溯链） | 整条祖先链逐块补脏（到 root 直接子层止） | 链内逐块 `gui_mark_dirty(p->id)` | 否。逐块子树标记，链口径与原一致 |
+| 7 | input.c:499（hover 新目标上溯链） | 同上 | 链内逐块 `gui_mark_dirty(p->id)` | 否 |
 
-## 4. 门禁结果（本批构建后实测）
+**thumb `moved` 悬案核查结论**：sb 架构里 thumb/track **不是独立 block**，滚动容器 `sb` 即 `overflow=OVF_SCROLL` 的容器块，thumb 几何由 `scroll_y` 在绘制期派生（sb.c:52-73）。拖动态 `sb->moved=1` 在 input.c:384（drag-move 帧）已置；press 帧（305）不改几何，无需 `moved`。未发现"直写脏位掩盖 thumb 未标 moved"的情况；此处不立悬案，留 P3-b3 复核 chrome/input 其余 moved 点。
 
-- region 组：GREEN；pixel：6/6 PASS；drag：2/2 PASS；e3：2/2 PASS；vprobe：10/10 PASS；link `--strict`：RC=0（仅 arena window warn）；stack GREEN；flip GREEN；ztwo GREEN。
+## 2c. chrome.c 手动 `layout_run()` + `mark_subtree_paint` 补偿点登记（附则 D4）
+
+枚举 `layout_run()` 后紧跟 `mark_subtree_paint` 的位置，分两类：
+
+| file:line | 路径 | 为什么必须手动布局 | 处置 |
+|---|---|---|---|
+| chrome.c:1278-1281（`tb_rebuild`） | **运行期真实路径**（任务栏动态重建按钮） | 重建子树后新块默认几何未落，需一次 `layout_run` 收敛自然宽高/位置；该遍会清脏位，故整子树补标 | 保留手动 layout；已补注释 `/* 此处手动 layout_run 会清脏位，故补 mark_subtree_paint */`；mark_subtree_paint 按附则 D4 登记为第四条正式入口（整子树强制重绘，不做矩形并集） |
+| chrome.c:3548-3549（`mw ovl`/`open2` 探针） | **探针取证路径** | 探针帧需在同一 tick 内强制过 sort_paint 并整树重绘，供主机截屏比对 | 保留；已补同类注释，标注非运行期旁路 |
+
+其余 `layout_run()` + `mark_subtree_paint(root)` 成对位置（chrome.c:185-757 一带）均为 demo-build 探针夹具，不在本批收口范围；P3-b3 处理 chrome 12 处违例时再逐点区分夹具/应用路径。
+
+## 3. 面积口径冻结（P3-b2 收口后实测，门禁基线未变）
+
+- 桌面首帧（pixel-serial.log 实测）：`GUI:frame first=1 us=21397 rects=1 area=480000` —— **首帧 area 仍 480000、rects 仍 1**。
+- 拖拽帧（drag 门禁实测）：`GUI:drag ax=0 ay=0 bx=200 by=100 measured=0 total=5 subtree=2 damage_rects=1 damage_area=768 frame_us=2604 budget_ok=1 b_same=1 result=1` —— **拖拽 area 仍 768、rects 仍 1、b_same=1**。
+- 关窗帧（region 组实测）：`DMG: rects=1 rect0 x=0 y=0 w=800 h=600 area=480000`；region 断言 `outside_changed=0`、窗口内部变更占比 PASS。
+
+## 4. 门禁结果（P3-b2 构建后实测，分组跑未用 all）
+
+- region 组：REGION_CLOSE=GREEN；pixel：**6/6 PASS**；drag：**2/2 PASS**；e3：**2/2 PASS**（badptr/conc）；vprobe：**10/10 PASS**；link `--strict`：**RC=0**（仅 `net_fail_code` arena window warn）；stack GREEN；flip GREEN；ztwo GREEN。
 - 未改几何 setter / clip 栈 / 光标平面；未改 `catos_version.h`(2.82)；未改 CE ABI；未改 `gui_pixel_assert.py` 期望值；未放宽断言。
 
 ## 5. 滚动残影证据位（`artifacts/gui-p3b/scroll-residue.*`）
 
-- 探针：`gui scroll-residue bottom|up`（chrome.c 新增，留活会话供主机截屏）；串口 `SCROLL:residue` 行。
-- 实测：bottom `top=38 total=61 follow=1`；up `top=32 total=61 follow=0` —— 模型确实上翻 6 行。
+- 探针：`gui scroll-residue bottom|up`（chrome.c，留活会话供主机截屏）；串口 `SCROLL:residue` 行。
+- 种子已改为编号行 `L01..L30`（同文 `echo scroll-line` 方案已废弃）。
+- 实测串口（本批构建后）：bottom `top=38 total=61 follow=1`；up `top=32 total=61 follow=0` —— 模型上翻 6 行（delta=6，两轮滚轮 × 3 行），串行位置断言成立。
 - 帧：`scroll-bottom.ppm/png`、`scroll-up.ppm/png`；串口：`serial-scroll-bottom.log`、`serial-scroll-up.log`。
-- **未完成项（下一批补）**：两帧 body 区逐行旧文本残留像素断言。本批种子内容为同文 `echo scroll-line`，行级像素不可区分，body diff=0 不能作为「未重绘」判据；需改为可区分编号行（line-01…line-30）后再做严格残留比对。残留判定脚本 `tests/gui_scroll_residue.py` 已就位，diff 阈值与内容可区分性待下一轮校准。
+- **严格逐行残留像素断言：仍挂账（未通过，不许记 GREEN）。**
+  - 卡点：本批两份 screendump 均为 **640×400**（guest 未切到 GUI 800×600 扫描面），两帧整帧 diff=0；与 region/offscreen 门禁 800×600 出图路径不一致。串口已证明模型滚动到新 top，但主机侧拿不到 800×600 的 GUI 帧做行框/字形模板比对。
+  - 下一批排查方向：对比 `gui mw open2` 工作 guest 的 boot/shot 时序与 VGA 模式切换点（vmware vga FIFO / 首帧 mode-set 时序），确认探针 guest 为何扫出 640×400；模式面修好后再落地「上翻后底部行 ∈ L15–L30 区间、顶部 6 行无 L01–L06 残影」的逐行断言。脚本 `tests/gui_scroll_residue.py` 已含 top delta=6 校验与 body diff 框架。
 
 ## 6. 预留证据位（护栏 ② ③ ④）
 
@@ -98,15 +128,14 @@ grep -rn "dirty_paint *= *1" kernel_v25/src/gui | grep -vE "compose.c|layout.c|d
 
 | 组 | 处数 | 原因/下一步 |
 |---|---:|---|
-| browser.c | 9 | 下一批；需逐点核对列表/标题/链接行标脏口径 |
-| chrome.c | 12 | 下一批；探针/状态栏/菜单等，注意探针路径与 UI 路径分开 |
-| images.c | 2 | 下一批；含大图缩放/标签标脏，需核对子矩形口径 |
-| inputbox.c | 1 | 下一批 |
-| input.c | 7 | 下一批；光标/按键回显标脏，与光标平面批交叉前先核范围 |
-| popover.c | 1 | 下一批 |
-| settings.c | 1 | 下一批 |
-| anim.c | 1 | 下一批；动画帧标脏，注意周期标脏范围 |
+| browser.c | 9 | P3-b4；需逐点核对列表/标题/链接行标脏口径 |
+| chrome.c | 12 | P3-b3；探针/状态栏/菜单等，注意探针路径与 UI 路径分开（补偿点见 §2c） |
+| images.c | 2 | P3-b5；含大图缩放/标签标脏，需核对子矩形口径 |
+| inputbox.c | 1 | P3-b5 |
+| popover.c | 1 | P3-b5 |
+| settings.c | 1 | P3-b5 |
+| anim.c | 1 | P3-b5；动画帧标脏，注意周期标脏范围 |
 | canvas.c | 3 | 附则 D1 画布例外通道，按契约保留 |
 | compose/layout/desc/paint | 内部 | 入口实现/setter 提交期 diff/清位路径，合法保留 |
 
-本批未遇到「入口无法等价替换」的点位；所有替换均为单块/叶子块 `gui_mark_dirty` 等价口径。
+本批未遇到「入口无法等价替换」的点位；input.c 7 处均为整块/整链 `gui_mark_dirty` 等价口径，无 `gui_mark_dirty_union` 子矩形替换（滚动条 thumb 非独立块，无子矩形直写）。

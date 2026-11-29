@@ -280,7 +280,7 @@ static void on_wheel(int x, int y, int dz) {
     if (sc) {
         sb_wheel(sc, dz);
         decl_post_wheel(sc, 0, dz * 3);
-        sc->dirty_layout = 1; sc->dirty_paint = 1;
+        sc->dirty_layout = 1;
         gui_mark_dirty(sc->id);
         return;
     }
@@ -303,7 +303,8 @@ static void on_press(int x, int y) {
     block *sc = scroll_ancestor(b);
     if (sc) sb_mouse(sc, x, y, 0);
     if (sc && sb_drag_target()) {
-        sc->dirty_layout = 1; sc->dirty_paint = 1;
+        sc->dirty_layout = 1;
+        gui_mark_dirty(sc->id);
         return;
     }
 
@@ -381,7 +382,7 @@ static void on_drag_move(int x, int y) {
     block *sb = sb_drag_target();
     if (sb) {
         sb_mouse(sb, x, y, 1);
-        sb->dirty_layout = 1; sb->dirty_paint = 1; sb->moved = 1;
+        sb->dirty_layout = 1; sb->moved = 1;
         /* 只标脏滚动容器子树（含 thumb/track），旧 thumb 位由损伤矩形底色补齐。 */
         gui_mark_dirty(sb->id);
         return;
@@ -408,7 +409,7 @@ static void on_drag_move(int x, int y) {
         if (b->on_drag) b->on_drag(b->id, 0, 0, 1);
         /* VISIBLE 子块移动：父块脏区并入，旧位置由父底色补齐防残影。 */
         if (b->overflow == OVF_VISIBLE && b->parent)
-            b->parent->dirty_paint = 1;
+            gui_mark_dirty(b->parent->id);
     } else if (drag_mode == DRAG_RESIZE) {
         b->old_x = b->x; b->old_y = b->y;
         b->old_w = b->w; b->old_h = b->h; b->has_old = 1;
@@ -435,7 +436,6 @@ static void on_drag_move(int x, int y) {
         if (b->on_drag) b->on_drag(b->id, nw, nh, 1);
     }
     b->dirty_layout = 1;
-    b->dirty_paint = 1;
     /* 损伤 = 被拖块子树新包围盒 ∪ 旧包围盒（compose 第一遍按 has_old 回推旧位，
      * dmg_add_pad 已含阴影外扩）；损伤矩形内先以底色填实再重绘相交节点，旧位置
      * 由背景/兄弟在同帧补齐，不再整树标脏。OVF_VISIBLE 逃逸子块的父块脏位已在
@@ -492,11 +492,11 @@ void gui_pump_input(void) {
                  * hover 描边/底色才进损伤矩形重绘。不改命中链，只补损伤标记。 */
                 if (old_hov != new_hov) {
                     for (block *p = old_hov; p; p = p->parent) {
-                        p->dirty_paint = 1;
+                        gui_mark_dirty(p->id);
                         if (p->parent && p->parent->kind == BLK_ROOT) break;
                     }
                     for (block *p = new_hov; p; p = p->parent) {
-                        p->dirty_paint = 1;
+                        gui_mark_dirty(p->id);
                         if (p->parent && p->parent->kind == BLK_ROOT) break;
                     }
                 }

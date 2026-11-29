@@ -1276,8 +1276,9 @@ static void tb_rebuild(void) {
         tb_n++;
     }
     layout_run();
-    /* 动态重建的按钮在手动 layout_run 后脏位被清：整子树补标画脏，
-     * 否则本帧损伤矩形不覆盖任务栏，按钮底色/文字不上屏。 */
+    /* 此处手动 layout_run 会清脏位，故补 mark_subtree_paint：动态重建的按钮
+     * 在手动布局后脏位被清，整子树补标画脏，否则本帧损伤矩形不覆盖任务栏，
+     * 按钮底色/文字不上屏。（附则 D4：mark_subtree_paint = 整子树强制重绘，不做矩形并集） */
     mark_subtree_paint(btable_get(tb_slot));
 }
 
@@ -3013,7 +3014,16 @@ static void gui_probe_scroll_residue(const char *mode) {
     layout_run();
 
     gui_term_open();
-    for (int i = 0; i < 30; i++) gui_term_run(0, "echo scroll-line");
+    /* 编号行种子 L01..L30：各行字形可区分，供滚动残影逐行比对（同文种子无法分辨残留）。 */
+    static const char *seed30[30] = {
+        "echo L01", "echo L02", "echo L03", "echo L04", "echo L05",
+        "echo L06", "echo L07", "echo L08", "echo L09", "echo L10",
+        "echo L11", "echo L12", "echo L13", "echo L14", "echo L15",
+        "echo L16", "echo L17", "echo L18", "echo L19", "echo L20",
+        "echo L21", "echo L22", "echo L23", "echo L24", "echo L25",
+        "echo L26", "echo L27", "echo L28", "echo L29", "echo L30"
+    };
+    for (int i = 0; i < 30; i++) gui_term_run(0, seed30[i]);
     block *tb = btable_get(gui_term_root(0));
     int tcx = tb ? tb->x + tb->w / 2 : 0, tcy = tb ? tb->y + tb->h / 2 : 0;
     gui_force_next_frame();
@@ -3546,6 +3556,8 @@ static void gui_probe_mw(const char *mode) {
         int raise = !strcmp_probe(mode, "ovl");
         gui_force_next_frame();          /* 拆掉同 tick 双提交门控，确保本帧过 sort_paint */
         layout_run();
+        /* 此处手动 layout_run 会清脏位，故补 mark_subtree_paint（探针路径：mw ovl/open2
+         * 取证帧，整树强制重绘供主机截屏比对；非运行期应用旁路）。 */
         mark_subtree_paint(gui_root_block());
         gui_frame();
         if (!raise) {
