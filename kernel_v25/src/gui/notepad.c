@@ -146,7 +146,7 @@ static void np_update_status(void) {
     block *st = btable_get(np_status_blk);
     if (st) {
         st->text = np_status;
-        st->dirty_paint = 1;
+        gui_mark_dirty(st->id);
     }
 }
 
@@ -367,7 +367,7 @@ static int np_key(int code, void *ud) {
     }
     np_recompute_cursor();
     block *b = btable_get(np_body);
-    if (b) b->dirty_paint = 1;
+    if (b) gui_mark_dirty(b->id);
     np_update_status();
     np_scroll_dump();
     return 1;
@@ -379,7 +379,7 @@ static int np_wheel(int dz, void *ud) {
     np_scroll += dz > 0 ? 3 : -3;
     np_clamp_scroll();
     block *b = btable_get(np_body);
-    if (b) b->dirty_paint = 1;
+    if (b) gui_mark_dirty(b->id);
     np_update_status();
     np_scroll_dump();
     return 1;

@@ -3003,6 +3003,41 @@ static void gui_probe_note_scroll(void) {
     gui_end();
 }
 
+/* P3b 滚动残影取证探针：`gui scroll-residue bottom|up`。灌 30 行 echo；
+ * bottom 贴底跟随，up 滚轮上翻两格；留 GUI 不退出，供 host screendump 比对
+ * 两帧滚动区（旧行不得残留在新位置）。复用真实 term 开/滚轮路径，不改绘制。 */
+static void gui_probe_scroll_residue(const char *mode) {
+    gui_begin();
+    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_demo_build();
+    layout_run();
+
+    gui_term_open();
+    for (int i = 0; i < 30; i++) gui_term_run(0, "echo scroll-line");
+    block *tb = btable_get(gui_term_root(0));
+    int tcx = tb ? tb->x + tb->w / 2 : 0, tcy = tb ? tb->y + tb->h / 2 : 0;
+    gui_force_next_frame();
+    layout_run(); gui_frame();
+    ser_write("SCROLL:residue seed total="); ser_dec(gui_term_lines(0));
+    ser_write(" follow="); ser_dec(gui_term_follow(0)); ser_write("\n");
+
+    if (!strcmp_probe(mode, "up")) {
+        gui_inject_wheel(tcx, tcy, -1);
+        gui_inject_wheel(tcx, tcy, -1);
+        gui_force_next_frame();
+        layout_run(); gui_frame();
+        ser_write("SCROLL:residue up top="); ser_dec(gui_term_scroll_top(0));
+        ser_write(" total="); ser_dec(gui_term_lines(0));
+        ser_write(" follow="); ser_dec(gui_term_follow(0)); ser_write("\n");
+    } else {
+        gui_force_next_frame();
+        layout_run(); gui_frame();
+        ser_write("SCROLL:residue bottom top="); ser_dec(gui_term_scroll_top(0));
+        ser_write(" total="); ser_dec(gui_term_lines(0));
+        ser_write(" follow="); ser_dec(gui_term_follow(0)); ser_write("\n");
+    }
+}
+
 static void gui_probe_cv(void) {
     gui_begin();
     gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
@@ -3753,6 +3788,13 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "scroll-term"))  { gui_probe_term_scroll(1); return; }
         if (!strcmp_probe(arg, "scroll-term-bottom")) { gui_probe_term_scroll(0); return; }
         if (!strcmp_probe(arg, "scroll-note"))  { gui_probe_note_scroll(); return; }
+        {
+            char sw[16]; const char *sr = 0;
+            split_word(arg, sw, sizeof(sw), &sr);
+            if (!strcmp_probe(sw, "scroll-residue")) {
+                gui_probe_scroll_residue(sr ? sr : "bottom"); return;
+            }
+        }
         if (!strcmp_probe(arg, "cv"))      { gui_probe_cv(); return; }
         if (!strcmp_probe(arg, "fm"))      { gui_probe_fm(); return; }
         if (!strcmp_probe(arg, "img"))     { gui_probe_img(); return; }

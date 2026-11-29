@@ -286,7 +286,7 @@ static void t_update_status(term_t *t) {
     t_cat(buf, sizeof(t->status_buf), "  ");
     t_cat(buf, sizeof(t->status_buf), t->cwd);
     st->text = buf;
-    st->dirty_paint = 1;
+    gui_mark_dirty(st->id);
 }
 
 /* 标题条自绘：聚焦实例用 accent 底高亮，其余回退 bar 令牌色。 */
@@ -310,10 +310,10 @@ static void t_focus(int idx) {
     gui_raise_to_front(terms[idx].root);
     if (prev >= 0 && terms[prev].in_use) {
         block *pb = btable_get(terms[prev].title_blk);
-        if (pb) pb->dirty_paint = 1;
+        if (pb) gui_mark_dirty(pb->id);
     }
     block *nb = btable_get(terms[idx].title_blk);
-    if (nb) nb->dirty_paint = 1;
+    if (nb) gui_mark_dirty(nb->id);
     ser_write("TERM:focus idx="); t_ser_dec((uint32_t)idx); ser_write("\n");
     ser_write("FOCUS:kind=term idx="); t_ser_dec((uint32_t)idx); ser_write("\n");
 }
@@ -423,7 +423,7 @@ void gui_term_open(void) {
         if (active >= 0 && terms[active].in_use) {
             t_ring_push(&terms[active], trs("terminal limit reached (4)", "终端已达上限（4）"));
             block *b = btable_get(terms[active].body);
-            if (b) b->dirty_paint = 1;
+            if (b) gui_mark_dirty(b->id);
         }
         ser_write("TERM:full\n");
         return;
@@ -491,7 +491,7 @@ static void t_scroll_by(term_t *t, int delta) {
     t->follow = (t->view_top >= t_max_top(t));
     t_update_status(t);
     block *b = btable_get(t->body);
-    if (b) b->dirty_paint = 1;
+    if (b) gui_mark_dirty(b->id);
     t_scroll_dump(t);
 }
 
@@ -538,7 +538,7 @@ static int t_key(int code, void *ud) {
         else return 0;
     }
     block *b = btable_get(t->body);
-    if (b) b->dirty_paint = 1;
+    if (b) gui_mark_dirty(b->id);
     return 1;
 }
 
@@ -613,7 +613,7 @@ void gui_term_type(int i, const char *s) {
     if (i < 0 || i >= TERM_MAX || !terms[i].in_use || !s) return;
     while (*s) { t_insert(&terms[i], *s); s++; }
     block *b = btable_get(terms[i].body);
-    if (b) b->dirty_paint = 1;
+    if (b) gui_mark_dirty(b->id);
 }
 
 const char *gui_term_line_buf(int i) {

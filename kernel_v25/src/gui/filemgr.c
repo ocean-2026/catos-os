@@ -94,7 +94,7 @@ static int fm_is_dir(fm_inst_t *f, int i) {
 static void fm_set_status(fm_inst_t *f, const char *msg) {
     xcopy(f->status, sizeof(f->status), msg);
     block *st = btable_get(f->status_blk);
-    if (st) { st->text = f->status; st->dirty_paint = 1; }
+    if (st) { st->text = f->status; gui_mark_dirty(st->id); }
 }
 
 /* ---- 列表重建 ------------------------------------------------------------ */
@@ -220,7 +220,7 @@ static void fm_row_click(block_id id, int32_t lx, int32_t ly) {
     for (int k = 0; k < f->n; k++) fm_row_label(f, k);
     for (int k = 0; k < f->n; k++) {
         block *rb = btable_get(f->rows[k]);
-        if (rb) { rb->text = f->labels[k]; rb->dirty_paint = 1; }
+        if (rb) { rb->text = f->labels[k]; gui_mark_dirty(rb->id); }
     }
 }
 
@@ -278,10 +278,10 @@ static void fm_focus(int slot) {
     gui_raise_to_front(pool[slot]->root);
     if (prev >= 0 && pool[prev] && pool[prev]->in_use) {
         block *pb = btable_get(pool[prev]->title_blk);
-        if (pb) pb->dirty_paint = 1;
+        if (pb) gui_mark_dirty(pb->id);
     }
     block *nb = btable_get(pool[slot]->title_blk);
-    if (nb) nb->dirty_paint = 1;
+    if (nb) gui_mark_dirty(nb->id);
     ser_write("FM:focus idx="); fm_ser_dec((uint32_t)slot); ser_write("\n");
     ser_write("FOCUS:kind=files idx="); fm_ser_dec((uint32_t)slot); ser_write("\n");
 }
@@ -341,7 +341,7 @@ static int fm_key(int code, void *ud) {
     for (int k = 0; k < f->n; k++) fm_row_label(f, k);
     for (int k = 0; k < f->n; k++) {
         block *rb = btable_get(f->rows[k]);
-        if (rb) { rb->text = f->labels[k]; rb->dirty_paint = 1; }
+        if (rb) { rb->text = f->labels[k]; gui_mark_dirty(rb->id); }
     }
     return 1;
 }
@@ -464,7 +464,7 @@ void gui_fm_select(int slot, int i) {
     for (int k = 0; k < f->n; k++) fm_row_label(f, k);
     for (int k = 0; k < f->n; k++) {
         block *rb = btable_get(f->rows[k]);
-        if (rb) { rb->text = f->labels[k]; rb->dirty_paint = 1; }
+        if (rb) { rb->text = f->labels[k]; gui_mark_dirty(rb->id); }
     }
 }
 

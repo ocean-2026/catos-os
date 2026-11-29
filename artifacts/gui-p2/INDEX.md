@@ -25,18 +25,7 @@
 - 根因收口（reorder_z 同层 z 重排）后，本门禁应稳定保持 GREEN；若补丁回潮导致按钮重新铺满 BAR，门禁翻 RED 作为回归证据。
 
 ## 2. 区域组 REGION_CLOSE（预期 GREEN：关窗后矩形回到底层）
-- 结论：**GREEN**
-- 被关窗口矩形：`(8, 8, 384, 448)`（级联常量 M=8 首槽 + T_WIN_W=384, TERM_H=448）
-- 关窗后中心像素 after=(42, 42, 52)；基线中心=(42, 42, 52)
-- 矩形内非基线像素：0 / 172032（容差 max_bad=50）
-- 串口：POS(pre-layout stale)={0: (0, 0), 1: (0, 0)}；close=['TERM:close idx=0']
-- P3a damage 只读导出：安静帧={'rects': 0, 'area': 0, 'rs': []}；关窗帧 rects=1 area=480000
-- 正交对照：并集覆盖率=1.0，并集外变化像素=0，窗口内区变化=28871/28871
-  - PASS :: close frame rects>=1
-  - PASS :: union covers window interior >=85%
-  - PASS :: changed pixels outside union = 0 (<=50)
-  - PASS :: window interior changed >=40% vs pre-close
-- P3a 证据目录：`artifacts/gui-p3a/`（DMG 串口 / 关窗前帧 PPM/PNG / dmg-evidence.txt）
+- 结论：SKIP
 
 ### 窗口矩形依据
 - T_WIN_W=384：`kernel_v25/src/gui/term.c:36`
@@ -78,4 +67,10 @@
 - 结论：SKIP
 
 ## 8. ZORDER_TERM 双终端叠序（批次 D 新增）
-- 结论：SKIP
+- 结论：**GREEN**
+- 实测：active=1；t0 id=18 layer=200 z=2；t1 id=25 layer=200 z=5。
+- 规则推算：t0 开窗 z=M+1；t1 开窗 z=t0+1；故 t1 z>t0，后开在上。
+- PASS：same layer WORK=200
+- PASS：ids differ
+- PASS：t1 z > t0 z (later on top)
+- PASS：active == 1
