@@ -7,6 +7,7 @@
  */
 #include "gui/gui.h"
 #include "gui_int.h"
+#include "gfx24.h"
 
 static void layout_node(block *b, int ax, int ay, int aw, int ah);
 
@@ -345,6 +346,56 @@ static int layout_dirty(block *b) {
     layout_node(b, b->x, b->y, b->w, b->h);
     b->dirty_layout = 0;
     return 1;
+}
+
+/* R2 生效区（clip/内容框）唯一计算出处：paint / input 只读本结果，
+ * 禁止在绘制或命中路径各自重算父框 / pad。
+ *
+ * 语义：返回该块内容框（自身 rect 扣 pad；未声明 pad 即自身 rect）与
+ * 祖先链上「生效裁剪」的交集。祖先 OVF_VISIBLE、或层高于父级的浮层
+ * （LAYER_CHROME 及以上）不参与裁剪，与 块化GUI-v2-规格.md §3.2 一致；
+ * 路径上非 bleed 的祖先按内容框（原点 + pad）取框，bleed 子块对齐祖先整框。
+ * 根块生效区即屏幕。 */
+void gui_eff_clip(const block *b, int *ox, int *oy, int *ow, int *oh) {
+    if (!ox || !oy || !ow || !oh) return;
+    if (!b) { *ox = *oy = *ow = *oh = 0; return; }
+
+    int x0, y0, x1, y1;
+    if (b->kind == BLK_ROOT) {
+        x0 = 0; y0 = 0; x1 = GFX24_W; y1 = GFX24_H;
+    } else {
+        int cw = b->w - b->pad_l - b->pad_r;
+        int ch = b->h - b->pad_t - b->pad_b;
+        if (cw < 0) cw = 0;
+        if (ch < 0) ch = 0;
+        x0 = b->x + b->pad_l;  y0 = b->y + b->pad_t;
+        x1 = x0 + cw;          y1 = y0 + ch;
+
+        for (const block *p = b->parent, *c = b; p; c = p, p = p->parent) {
+            if (p->kind == BLK_ROOT) break;          /* 根 = 屏幕天花板，不裁 */
+            if (b->layer > p->layer) continue;       /* 浮层逃逸父框 */
+            if (b->overflow == OVF_VISIBLE ||
+                p->overflow == OVF_VISIBLE) continue; /* 可见溢出放开裁剪 */
+
+            int px = p->x, py = p->y, pw = p->w, ph = p->h;
+            if (!c->bleed) {
+                int pcw = pw - p->pad_l - p->pad_r;
+                int pch = ph - p->pad_t - p->pad_b;
+                if (pcw < 0) pcw = 0;
+                if (pch < 0) pch = 0;
+                px = p->x + p->pad_l;  py = p->y + p->pad_t;
+                pw = pcw;              ph = pch;
+            }
+            int qx1 = px + pw, qy1 = py + ph;
+            if (x0 < px) x0 = px;
+            if (y0 < py) y0 = py;
+            if (x1 > qx1) x1 = qx1;
+            if (y1 > qy1) y1 = qy1;
+        }
+    }
+    if (x1 < x0) x1 = x0;
+    if (y1 < y0) y1 = y0;
+    *ox = x0; *oy = y0; *ow = x1 - x0; *oh = y1 - y0;
 }
 
 /* 普通布局之后：锚定浮层按锚点矩形做第二趟 place（measure 自然高 -> 翻转/钳制）。 */

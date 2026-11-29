@@ -1070,10 +1070,13 @@ void paint_node(block *b) {
 
     paint_node_body(b);
 
-    /* 裁剪口径：OVF_VISIBLE 不压自身框（越界仍绘制）；CLIP/SCROLL 压框。
-     * SCROLL 额外压平移栈，内容按 scroll 偏移平移，子块几何不动。 */
+    /* 裁剪口径：OVF_VISIBLE 不压自身生效区（越界仍绘制）；CLIP/SCROLL 压框。
+     * SCROLL 额外压平移栈，内容按 scroll 偏移平移，子块几何不动。
+     * 生效区只读 gui_eff_clip（R2 唯一出处），paint 不再自算 pad / 父框。 */
     int clip_self = (b->overflow != OVF_VISIBLE);
-    if (clip_self) paint_clip_push(b->x, b->y, b->w, b->h);
+    int ex, ey, ew, eh;
+    gui_eff_clip(b, &ex, &ey, &ew, &eh);
+    if (clip_self) paint_clip_push(ex, ey, ew, eh);
     if (b->overflow == OVF_SCROLL)
         paint_trans_push(b->scroll_x, b->scroll_y);
     for (block *c = b->first_child; c; c = c->next_sibling) {
@@ -1083,7 +1086,7 @@ void paint_node(block *b) {
                      b->overflow == OVF_VISIBLE;
         if (escape && clip_self) paint_clip_pop();
         paint_node(c);
-        if (escape && clip_self) paint_clip_push(b->x, b->y, b->w, b->h);
+        if (escape && clip_self) paint_clip_push(ex, ey, ew, eh);
     }
     if (b->overflow == OVF_SCROLL) paint_trans_pop();
     /* cap2：标准滚动条在平移栈之外画（track/thumb 固定，不随内容滚动）。 */
@@ -1111,7 +1114,9 @@ void paint_node_clipped(block *b) {
         block *p = chain[k];
         if (b->overflow == OVF_VISIBLE || p->overflow == OVF_VISIBLE) continue;
         if (b->layer > p->layer) continue;         /* 浮层逃逸父框 */
-        paint_clip_push(p->x, p->y, p->w, p->h);
+        int ax, ay, aw, ah;
+        gui_eff_clip(p, &ax, &ay, &aw, &ah);
+        paint_clip_push(ax, ay, aw, ah);
     }
     paint_node(b);
     while (clip_depth > depth0)
@@ -1133,7 +1138,9 @@ void paint_node_body_clipped(block *b) {
         block *p = chain[k];
         if (b->overflow == OVF_VISIBLE || p->overflow == OVF_VISIBLE) continue;
         if (b->layer > p->layer) continue;         /* 浮层逃逸父框 */
-        paint_clip_push(p->x, p->y, p->w, p->h);
+        int ax, ay, aw, ah;
+        gui_eff_clip(p, &ax, &ay, &aw, &ah);
+        paint_clip_push(ax, ay, aw, ah);
         if (p->overflow == OVF_SCROLL)
             paint_trans_push(p->scroll_x, p->scroll_y);
     }

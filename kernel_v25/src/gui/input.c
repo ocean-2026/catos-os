@@ -106,12 +106,15 @@ static int inside(block *b, int x, int y) {
 }
 
 /* 命中与视觉同真：祖先为 CLIP/SCROLL 且本块层不高于祖先时，点必须落在
- * 祖先框内；OVF_VISIBLE 放开；层高于父级的浮层逃逸父框。 */
+ * 祖先生效区内；OVF_VISIBLE 放开；层高于父级的浮层逃逸父框。
+ * 生效区只读 gui_eff_clip（R2 唯一出处），input 不再重算父框 / pad。 */
 static int hit_allowed(block *b, int x, int y) {
     for (block *p = b->parent; p; p = p->parent) {
         if (b->layer > p->layer) continue;
         if (b->overflow == OVF_VISIBLE || p->overflow == OVF_VISIBLE) continue;
-        if (!inside(p, x, y)) return 0;
+        int ex, ey, ew, eh;
+        gui_eff_clip(p, &ex, &ey, &ew, &eh);
+        if (x < ex || x >= ex + ew || y < ey || y >= ey + eh) return 0;
     }
     return 1;
 }
@@ -369,6 +372,37 @@ static void on_press(int x, int y) {
     }
 }
 
+/* drag_bounds 声明约束收敛（R3.1 / R3.3 C4）：只在声明几何 setter / 布局期
+ * 调用一次；input 拖拽路径不就地夹紧、不回写几何。P1b 接入 gui_set_pos 后
+ * 由其单次调用，本批先保留实现、拖拽路径不再两处同夹。 */
+static void __attribute__((unused))
+drag_clamp_bounds(block *b, int *nx, int *ny) {
+    if (!b) return;
+    if (b->drag_bounds == BOUND_SCREEN) {
+        if (*nx < 0) *nx = 0;
+        if (*ny < 0) *ny = 0;
+        if (*nx + b->w > GFX24_W) *nx = GFX24_W - b->w;
+        if (*ny + b->h > GFX24_H) *ny = GFX24_H - b->h;
+    } else if (b->drag_bounds == BOUND_LOOSE) {
+        /* 宽松：顶部标题条（高 24，块更矮时取块高）必须在屏内；水平至少留
+         * 6px 可见；块的其余部分允许出屏。与 BOUND_SCREEN 的整窗夹紧互不影响。 */
+        int th = b->h < 24 ? b->h : 24;
+        if (*nx < -(b->w - 6)) *nx = -(b->w - 6);
+        if (*nx > GFX24_W - 6) *nx = GFX24_W - 6;
+        if (*ny < 0) *ny = 0;
+        if (*ny + th > GFX24_H) *ny = GFX24_H - th;
+    } else if (b->drag_bounds == BOUND_PARENT && b->parent) {
+        block *p = b->parent;
+        int px = p->x + p->pad_l, py = p->y + p->pad_t;
+        int pw = p->w - p->pad_l - p->pad_r;
+        int ph = p->h - p->pad_t - p->pad_b;
+        if (*nx < px) *nx = px;
+        if (*ny < py) *ny = py;
+        if (*nx + b->w > px + pw) *nx = px + pw - b->w;
+        if (*ny + b->h > py + ph) *ny = py + ph - b->h;
+    }
+}
+
 static void on_drag_move(int x, int y) {
     block *sb = sb_drag_target();
     if (sb) {
@@ -392,30 +426,9 @@ static void on_drag_move(int x, int y) {
         b->old_x = b->x; b->old_y = b->y;
         b->old_w = b->w; b->old_h = b->h; b->has_old = 1;
         int nx = x - drag_off_x, ny = y - drag_off_y;
-        /* drag_bounds：0 不限 / 1 父框 / 2 屏幕 / 3 宽松出屏。 */
-        if (b->drag_bounds == BOUND_SCREEN) {
-            if (nx < 0) nx = 0;
-            if (ny < 0) ny = 0;
-            if (nx + b->w > GFX24_W) nx = GFX24_W - b->w;
-            if (ny + b->h > GFX24_H) ny = GFX24_H - b->h;
-        } else if (b->drag_bounds == BOUND_LOOSE) {
-            /* 宽松：顶部标题条（高 24，块更矮时取块高）必须在屏内；水平至少留
-             * 6px 可见；块的其余部分允许出屏。与 BOUND_SCREEN 的整窗夹紧互不影响。 */
-            int th = b->h < 24 ? b->h : 24;
-            if (nx < -(b->w - 6)) nx = -(b->w - 6);
-            if (nx > GFX24_W - 6) nx = GFX24_W - 6;
-            if (ny < 0) ny = 0;
-            if (ny + th > GFX24_H) ny = GFX24_H - th;
-        } else if (b->drag_bounds == BOUND_PARENT && b->parent) {
-            block *p = b->parent;
-            int px = p->x + p->pad_l, py = p->y + p->pad_t;
-            int pw = p->w - p->pad_l - p->pad_r;
-            int ph = p->h - p->pad_t - p->pad_b;
-            if (nx < px) nx = px;
-            if (ny < py) ny = py;
-            if (nx + b->w > px + pw) nx = px + pw - b->w;
-            if (ny + b->h > py + ph) ny = py + ph - b->h;
-        }
+        /* drag_bounds 约束已移至声明几何 setter（P1b）单次应用；input 阶段
+         * 不就地夹紧、不回写几何（R3.1 / R3.3 C4）。几何允许越界，绘制由
+         * 像素裁剪栈、命中由 hit_allowed 按生效区分别收口。 */
         /* 只改声明几何 / 偏移属性，不直接写像素。 */
         b->x = nx; b->y = ny;
         b->pos_x = nx; b->pos_y = ny;
