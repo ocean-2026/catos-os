@@ -29,6 +29,7 @@ import argparse
 import os
 import re
 import shutil
+import subprocess
 import sys
 import time
 
@@ -49,6 +50,36 @@ os.makedirs(ART_P3A, exist_ok=True)
 # P3c 证据目录：WINDOW_INK 产品路径终端窗口上墨守卫。
 ART_P3C = os.path.join(REPO, "artifacts", "gui-p3c")
 os.makedirs(ART_P3C, exist_ok=True)
+
+# ---- 证据写入闸（P5 §4.3 / 父代理 00:17 要求）----------------------------------
+# 已入库（HEAD 管理）的证据帧默认改写到 artifacts/_rerun/，除非 --update-evidence；
+# INDEX.md 默认写 _rerun，除非 --rewrite-index。SKIP 组默认使 rc=2（--allow-skip 关闭）。
+RERUN = os.path.join(REPO, "artifacts", "_rerun")
+UPDATE_EVIDENCE = False
+REWRITE_INDEX = False
+INDEX_OUT = None
+EXPECTED_GROUPS = ("stack", "region", "flip", "ztwo", "window")
+
+
+def _is_tracked(path):
+    try:
+        rel = os.path.relpath(path, REPO)
+        subprocess.run(["git", "-C", REPO, "ls-files", "--error-unmatch", rel],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except Exception:
+        return False
+
+
+def evid_path(path):
+    """已入库证据帧不得被复跑覆盖（§4.3）；未入库的新帧照常落原位。"""
+    if UPDATE_EVIDENCE:
+        return path
+    if _is_tracked(path):
+        os.makedirs(RERUN, exist_ok=True)
+        return os.path.join(RERUN, os.path.basename(path))
+    return path
+
 
 # ---- 令牌（与 gui_pixel_assert.py 对齐，不改动其期望值）----
 DARK_BG    = pa.DARK_BG     # (30,30,38) 桌面底
@@ -96,6 +127,8 @@ def convert_png(ppm, png):
 
 
 def shoot(sock, ppm, png, wait=1.0):
+    ppm = evid_path(ppm)
+    png = evid_path(png)
     if os.path.exists(ppm):
         os.remove(ppm)
     cmd(sock, "screendump %s" % ppm, wait)
@@ -788,7 +821,22 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("group", choices=["all", "stack", "region", "flip", "ztwo", "window"],
                     nargs="?", default="all")
+    ap.add_argument("--update-evidence", action="store_true",
+                    help="允许覆盖已入库证据帧（默认改写到 artifacts/_rerun/）")
+    ap.add_argument("--rewrite-index", action="store_true",
+                    help="允许整篇重写正式 INDEX.md（默认写 artifacts/_rerun/）")
+    ap.add_argument("--allow-skip", action="store_true",
+                    help="允许 SKIP 组不置位 rc（默认 SKIP 判 rc=2，防『没验也算绿』）")
     args = ap.parse_args()
+
+    global UPDATE_EVIDENCE, REWRITE_INDEX, INDEX_OUT
+    UPDATE_EVIDENCE = bool(args.update_evidence)
+    REWRITE_INDEX = bool(args.rewrite_index)
+    if REWRITE_INDEX:
+        INDEX_OUT = os.path.join(ART, "INDEX.md")
+    else:
+        ts = time.strftime("%Y%m%d-%H%M%S")
+        INDEX_OUT = os.path.join(RERUN, "INDEX-%s-%s.md" % (args.group, ts))
 
     print("# 批次 C 像素门禁（gui_stack_gate.py）")
     print("# 本批预期：层叠组 STACK_BUTTON = RED（红即修复前证据）；")
@@ -819,9 +867,13 @@ def main():
     rc = 0
     for r in (stack_res, region_res, flip_res, ztwo_res, window_res):
         if r == "RED":
-            rc = 1
+            rc = max(rc, 1)
         if r == "ERROR":
             rc = 2
+        if r == "SKIP" and not args.allow_skip:
+            rc = max(rc, 2)
+    if rc == 2 and any(r == "SKIP" for r in (stack_res, region_res, flip_res, ztwo_res, window_res)):
+        print("# SKIP 组视为未验证：rc=2（加 --allow-skip 才放行）")
     return rc
 
 
@@ -1018,7 +1070,9 @@ def write_index(stack_res, stack_detail, region_res, region_detail,
     else:
         lines.append("- 结论：%s" % window_res)
 
-    with open(os.path.join(ART, "INDEX.md"), "w", encoding="utf-8") as fh:
+    target = INDEX_OUT or os.path.join(ART, "INDEX.md")
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 
 
