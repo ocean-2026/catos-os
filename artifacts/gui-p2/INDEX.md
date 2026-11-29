@@ -1,13 +1,5 @@
 # 批次 C 证据索引：层叠组 / 区域组像素门禁
 
-> ## ⚠ 证据资格声明（2026-11-29 20:17 补，`826f070` 之后）
->
-> - **`826f070`（#228 修复）之前生成的窗口类帧全部作废**，不得再引用。
-> - 有效的新证据（均为修复后重生）：`stack-full.png`（19:41）、`region-after.png`（19:42）、`region-base.png`（19:42）、`flip-before.png` / `flip-after.png`（19:43）。
-> - 本索引下面的层叠/区域/翻转五组绿基线，已于 `826f070` **修复后重跑确认**，不是坏渲染期的拟合结果；`STACK_BUTTON` 修前 RED 是本 bug 症状，修后转 GREEN 属真值转正（期望像素零改动）。
-> - 采样红线：空桌面占位文字 `Empty`／`空桌面` 屏幕居中于 `(400,300)`（`chrome.c:1105-1115`，`trs("Empty","空桌面")`，`LAYER_WORK`），可被同层窗口遮挡，属**预期语义**；像素类门禁若采样中心区，须显式排除 `(370,288,60,28)`，不得当作残影追查。
-
-
 - 脚本：`tests/gui_stack_gate.py`
 - 用法：`python3 tests/gui_stack_gate.py [all|stack|region]`
 - VGA：`-vga vmware`（与 `tests/gui_pixel_regress.py` capture() 对齐）

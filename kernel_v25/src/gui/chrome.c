@@ -210,13 +210,6 @@ static void shot_drag_build(void) {
     gui_frame();                               /* 拖拽后帧：旧矩形应回底色 */
 }
 
-static void mark_subtree_paint(block *b) {
-    if (!b) return;
-    b->dirty_paint = 1;
-    for (block *c = b->first_child; c; c = c->next_sibling)
-        mark_subtree_paint(c);
-}
-
 /* 样例一：仪表盘式卡片叠放（FREE 内错位叠放，z 递增）。 */
 static void shot_free_dash_build(void) {
     blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
@@ -279,7 +272,8 @@ static void shot_free_overflow_build(void) {
     ob.role_bg = ROLE_BAR; ob.z = 1; ob.px_x = 70; ob.px_y = 320;
     b_rect(F, &ob);
     layout_run();
-    mark_subtree_paint(gui_root_block());
+    /* 夹具，非运行期路径：探针取证帧手动 layout_run 清脏位后，整树强制重绘。 */
+    gui_mark_dirty(gui_root_block()->id);
     block *pc = btable_get(C);
 
     /* 把子块从父内 (120,120) 拖到父外 (300,220)。 */
@@ -337,7 +331,8 @@ static void shot_controls_build(void) {
         ip->x = 156; ip->y = 184; ip->moved = 1;
     }
     layout_run();
-    mark_subtree_paint(gui_root_block());
+    /* 夹具，非运行期路径：探针取证帧手动 layout_run 清脏位后，整树强制重绘。 */
+    gui_mark_dirty(gui_root_block()->id);
 }
 
 /* E1-③ 探针：按钮三态同点采样（idle/hover/pressed 分帧注入，不触发点击/焦点反色）。 */
@@ -359,7 +354,8 @@ static void shot_e1_btn_build(const char *state) {
         gui_inject_press(600, 400);   /* E1-② 桌面空白命中：不应改任何块状态 */
 
     layout_run();
-    mark_subtree_paint(gui_root_block());
+    /* 夹具，非运行期路径：探针取证帧手动 layout_run 清脏位后，整树强制重绘。 */
+    gui_mark_dirty(gui_root_block()->id);
     block *b = btable_get(e1_btn_id);
     ser_write("GUI:e1-btn rect ");
     if (b) { ser_dec(b->x); ser_write(","); ser_dec(b->y); ser_write(",");
@@ -398,7 +394,8 @@ static void shot_icons_build(int bad_only, int hover) {
     if (icon_hover_on && icon_btn_ids[0])
         gui_inject_hover_block(icon_btn_ids[0]);
     layout_run();
-    mark_subtree_paint(gui_root_block());
+    /* 夹具，非运行期路径：探针取证帧手动 layout_run 清脏位后，整树强制重绘。 */
+    gui_mark_dirty(gui_root_block()->id);
 }
 
 /* v3 声明语法探针：按钮 img=/icon= 走 CE rec2 声明通道（validate2→apply2）落地。
@@ -471,7 +468,8 @@ static void shot_decl_img_build(void) {
         if (bp) { bp->x = 40; bp->y = 40 + di * 44; bp->moved = 1; }
     }
     layout_run();
-    mark_subtree_paint(gui_root_block());
+    /* 夹具，非运行期路径：探针取证帧手动 layout_run 清脏位后，整树强制重绘。 */
+    gui_mark_dirty(gui_root_block()->id);
 
     for (int di = 0; di < DECL_IMG_N; di++) {
         block *b = btable_get(decl_img_btn_ids[di]);
@@ -535,7 +533,8 @@ static void shot_e1_outline_build(void) {
     b_text(e1_row_b, 0, "Plain");
 
     layout_run();
-    mark_subtree_paint(gui_root_block());
+    /* 夹具，非运行期路径：探针取证帧手动 layout_run 清脏位后，整树强制重绘。 */
+    gui_mark_dirty(gui_root_block()->id);
     block *A = btable_get(e1_row_a), *B = btable_get(e1_row_b);
     ser_write("GUI:e1-outline a ");
     if (A) { ser_dec(A->x); ser_write(","); ser_dec(A->y); ser_write(",");
@@ -569,7 +568,8 @@ static void shot_e1_residue_build(const char *state) {
     block *dp = btable_get(e1_res_body); dp->x = 200; dp->y = 130; dp->moved = 1;
 
     layout_run();
-    mark_subtree_paint(gui_root_block());
+    /* 夹具，非运行期路径：探针取证帧手动 layout_run 清脏位后，整树强制重绘。 */
+    gui_mark_dirty(gui_root_block()->id);
 
     block *T = btable_get(e1_res_title), *N = btable_get(e1_res_nav), *D = btable_get(e1_res_body);
     if (state && !strcmp_probe(state, "title")) {
@@ -606,7 +606,8 @@ static void shot_e3_input_build(const char *state) {
     block *ip = btable_get(e3_input_id); ip->x = 200; ip->y = 200; ip->moved = 1;
 
     layout_run();
-    mark_subtree_paint(gui_root_block());
+    /* 夹具，非运行期路径：探针取证帧手动 layout_run 清脏位后，整树强制重绘。 */
+    gui_mark_dirty(gui_root_block()->id);
 
     gui_inject_press(ip->x + ip->w / 2, ip->y + ip->h / 2);   /* 聚焦接管键盘 */
     if (state && !strcmp_probe(state, "typed")) {
@@ -642,7 +643,8 @@ static void shot_e2_z_build(const char *state) {
     }
 
     layout_run();
-    mark_subtree_paint(gui_root_block());
+    /* 夹具，非运行期路径：探针取证帧手动 layout_run 清脏位后，整树强制重绘。 */
+    gui_mark_dirty(gui_root_block()->id);
 
     block *L = btable_get(e2z_lo), *H = btable_get(e2z_hi);
     ser_write("GUI:e2-z state="); ser_write(state ? state : "stack");
@@ -678,7 +680,8 @@ static void shot_flush_inset_build(void) {
     c2p->x = 280; c2p->y = 200; c2p->moved = 1;
 
     layout_run();
-    mark_subtree_paint(gui_root_block());
+    /* 夹具，非运行期路径：探针取证帧手动 layout_run 清脏位后，整树强制重绘。 */
+    gui_mark_dirty(gui_root_block()->id);
 }
 
 /* C 轮组 2：两块横向紧贴，B.x = A.x + A.w（精确相等、零缝），各自 r12。 */
@@ -699,7 +702,8 @@ static void shot_flush_hpair_build(void) {
     bp->st.corner_radius = 12;
 
     layout_run();
-    mark_subtree_paint(gui_root_block());
+    /* 夹具，非运行期路径：探针取证帧手动 layout_run 清脏位后，整树强制重绘。 */
+    gui_mark_dirty(gui_root_block()->id);
 }
 
 /* C 轮组 3：纵向按钮整组 4 行，行高 24、y 严格相接；仅整组最外沿四角圆，
@@ -715,7 +719,8 @@ static void shot_flush_vgroup_build(void) {
         p->x = 80; p->y = 100 + i * 24; p->moved = 1;
     }
     layout_run();
-    mark_subtree_paint(gui_root_block());
+    /* 夹具，非运行期路径：探针取证帧手动 layout_run 清脏位后，整树强制重绘。 */
+    gui_mark_dirty(gui_root_block()->id);
 }
 
 /* C 轮组 4：full-bleed 通栏底条，左右顶满屏幕，bleed=1；左右角方角、
@@ -732,7 +737,8 @@ static void shot_flush_bleed_build(void) {
     bp->bleed = 1;
 
     layout_run();
-    mark_subtree_paint(gui_root_block());
+    /* 夹具，非运行期路径：探针取证帧手动 layout_run 清脏位后，整树强制重绘。 */
+    gui_mark_dirty(gui_root_block()->id);
 }
 
 /* 样例五：左手柄缩放像素断言。BAR 块初始 (230,90,160,100)，拖左手柄
@@ -754,7 +760,8 @@ static void shot_free_interact_build(void) {
     block *pr = btable_get(R);
     pr->x = 230; pr->y = 90; pr->moved = 1;
     layout_run();
-    mark_subtree_paint(gui_root_block());
+    /* 夹具，非运行期路径：探针取证帧手动 layout_run 清脏位后，整树强制重绘。 */
+    gui_mark_dirty(gui_root_block()->id);
 
     gui_inject_press(pr->x + 3, pr->y + pr->h / 2);
     gui_inject_move(180, pr->y + pr->h / 2);
@@ -993,7 +1000,7 @@ static void desk_blank_click(block_id id, int32_t lx, int32_t ly) {
     (void)id; (void)lx; (void)ly;
     if (desk_sel >= 0) {
         block *o = btable_get(desk_item_blk[desk_sel]);
-        if (o) o->dirty_paint = 1;
+        if (o) gui_mark_dirty(o->id);
         desk_sel = -1;
         ser_write("GUI:desk sel=-1\n");
     }
@@ -1006,8 +1013,8 @@ static void desk_icon_click(block_id id, int32_t lx, int32_t ly) {
     /* 选中切换：再点同一条目取消，点其它条目改选；单击打开契约保持不变。 */
     int old = desk_sel;
     desk_sel = (desk_sel == i) ? -1 : i;
-    if (old >= 0) { block *o = btable_get(desk_item_blk[old]); if (o) o->dirty_paint = 1; }
-    block *nb = btable_get(desk_item_blk[i]); if (nb) nb->dirty_paint = 1;
+    if (old >= 0) { block *o = btable_get(desk_item_blk[old]); if (o) gui_mark_dirty(o->id); }
+    block *nb = btable_get(desk_item_blk[i]); if (nb) gui_mark_dirty(nb->id);
     ser_write("GUI:desk sel=");
     if (desk_sel < 0) ser_write("-1"); else ser_dec((uint32_t)desk_sel);
     ser_write("\n");
@@ -1276,10 +1283,10 @@ static void tb_rebuild(void) {
         tb_n++;
     }
     layout_run();
-    /* 此处手动 layout_run 会清脏位，故补 mark_subtree_paint：动态重建的按钮
+    /* 此处手动 layout_run 会清脏位，故补整子树强制重绘：动态重建的按钮
      * 在手动布局后脏位被清，整子树补标画脏，否则本帧损伤矩形不覆盖任务栏，
-     * 按钮底色/文字不上屏。（附则 D4：mark_subtree_paint = 整子树强制重绘，不做矩形并集） */
-    mark_subtree_paint(btable_get(tb_slot));
+     * 按钮底色/文字不上屏。（附则 D4：整子树强制重绘，不做矩形并集） */
+    gui_mark_dirty(tb_slot);
 }
 
 /* 每帧轮询：实例集合变化才重建按钮；否则只刷新活动高亮。 */
@@ -1302,7 +1309,7 @@ static void tb_poll(void) {
         block *bb = btable_get(tb_ent[i].btn);
         if (!bb) continue;
         int act = tb_is_active(tb_ent[i].kind, tb_ent[i].idx);
-        if (bb->focused != act) { bb->focused = act; bb->dirty_paint = 1; }
+        if (bb->focused != act) { bb->focused = act; gui_mark_dirty(bb->id); }
     }
 }
 
@@ -1334,7 +1341,7 @@ static void clock_refresh(int force) {
     block *tb = btable_get(clock_text_blk);
     if (tb) {
         tb->text = clock_last;
-        tb->dirty_paint = 1;   /* 只打自身脏位，不整树重排 */
+        gui_mark_dirty(tb->id);   /* 只打自身脏位，不整树重排 */
     }
 }
 
@@ -1502,7 +1509,7 @@ static void menu_paint_sel(void) {
         block *r = btable_get(menu_row_ids[i]);
         if (!r) continue;
         r->focused = (i == menu_sel) ? 1 : 0;
-        r->dirty_paint = 1;
+        gui_mark_dirty(r->id);
     }
 }
 
@@ -1681,10 +1688,10 @@ static void menu_scroll_bottom(void) {
     int content = menu_natural_h;
     int view = mr->h;
     mr->scroll_y = (int16_t)(content > view ? content - view : 0);
-    mr->dirty_paint = 1;
+    gui_mark_dirty(mr->id);
     for (int i = 0; i < menu_row_n; i++) {
         block *r = btable_get(menu_row_ids[i]);
-        if (r) r->dirty_paint = 1;
+        if (r) gui_mark_dirty(r->id);
     }
 }
 
@@ -3567,9 +3574,9 @@ static void gui_probe_mw(const char *mode) {
         int raise = !strcmp_probe(mode, "ovl");
         gui_force_next_frame();          /* 拆掉同 tick 双提交门控，确保本帧过 sort_paint */
         layout_run();
-        /* 此处手动 layout_run 会清脏位，故补 mark_subtree_paint（探针路径：mw ovl/open2
-         * 取证帧，整树强制重绘供主机截屏比对；非运行期应用旁路）。 */
-        mark_subtree_paint(gui_root_block());
+        /* 夹具，非运行期路径：探针路径 mw ovl/open2 取证帧，手动 layout_run 清脏位后
+         * 整树强制重绘供主机截屏比对；非运行期应用旁路。 */
+        gui_mark_dirty(gui_root_block()->id);
         gui_frame();
         if (!raise) {
             ser_write("MW:ovl before Aid="); ser_dec(aid);
@@ -4048,7 +4055,7 @@ void gui_shell_cmd(const char *arg) {
         block *b0 = btable_get(desk_item_blk[0]);
         if (b0) {
             gui_inject_hover(b0->x + b0->w / 2, b0->y + b0->h / 2);
-            b0->dirty_paint = 1;
+            gui_mark_dirty(b0->id);   /* 夹具，非运行期路径 */
         }
     }
     if (shot_hov_gap && desk_n > 0) {
@@ -4057,13 +4064,13 @@ void gui_shell_cmd(const char *arg) {
         block *b0 = btable_get(desk_item_blk[0]);
         if (b0) {
             gui_inject_hover(b0->x + 4, b0->y + b0->h / 2);
-            b0->dirty_paint = 1;
+            gui_mark_dirty(b0->id);   /* 夹具，非运行期路径 */
         }
     }
     if (shot_sel && desk_n > 0) {
         desk_sel = 0;
         block *b0 = btable_get(desk_item_blk[0]);
-        if (b0) b0->dirty_paint = 1;
+        if (b0) gui_mark_dirty(b0->id);   /* 夹具，非运行期路径 */
     }
     if (shot_hov || shot_hov_gap || shot_sel) gui_frame();
     if (deskev) { layout_run(); gui_frame(); decl_dump_ce_rects(); }

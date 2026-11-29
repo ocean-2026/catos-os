@@ -176,3 +176,68 @@ grep -rn "dirty_paint *= *1" kernel_v25/src/gui | grep -vE "compose.c|layout.c|d
 | compose/layout/desc/paint | 内部 | 入口实现/setter 提交期 diff/清位路径，合法保留 |
 
 本批未遇到「入口无法等价替换」的点位；input.c 7 处均为整块/整链 `gui_mark_dirty` 等价口径，无 `gui_mark_dirty_union` 子矩形替换（滚动条 thumb 非独立块，无子矩形直写）。
+
+## 8. P3-b3：chrome.c 12 处脏位收口（#228 修复后基线）
+
+### 8.1 收口对照表（终态 `grep -rn "dirty_paint *= *1" kernel_v25/src/gui | grep -vE "compose.c|layout.c|desc.c|canvas.c" | wc -l`：27 → **15**）
+
+| # | 行号（收口后） | 原语义 | 新入口 | 是否改脏区范围 |
+|---|---|---|---|---|
+| 1 | `chrome.c:1003` `desk_blank_click` | 取消选中：旧选中桌面条目边框重绘 | `gui_mark_dirty(o->id)` | 否（整块） |
+| 2 | `chrome.c:1016` `desk_icon_click` | 选中切换：旧条目重绘 | `gui_mark_dirty(o->id)` | 否（整块） |
+| 3 | `chrome.c:1017` `desk_icon_click` | 选中切换：新条目重绘 | `gui_mark_dirty(nb->id)` | 否（整块） |
+| 4 | `chrome.c:1312` `tb_poll` | 按钮活动态翻转重绘 | `gui_mark_dirty(bb->id)` | 否（整块） |
+| 5 | `chrome.c:1344` `clock_refresh` | 时钟文本块自身重绘（叶子无子树） | `gui_mark_dirty(tb->id)` | 否（整块；原注释「只打自身脏位」保留） |
+| 6 | `chrome.c:1512` `menu_paint_sel` | 菜单行选中高亮重绘 | `gui_mark_dirty(r->id)` | 否（整块） |
+| 7 | `chrome.c:1691` `menu_scroll_bottom` | 菜单浮层滚动根整子树重绘 | `gui_mark_dirty(mr->id)` | 否（整子树） |
+| 8 | `chrome.c:1694` `menu_scroll_bottom` | 可见菜单行逐行重绘 | `gui_mark_dirty(r->id)` | 否（整块） |
+| 9 | `chrome.c:4058` `shot_hov` 夹具 | 桌面条目 hover 重绘 | `gui_mark_dirty(b0->id)`（夹具标注） | 否（整块） |
+| 10 | `chrome.c:4067` `shot_hov_gap` 夹具 | 留白处 hover 重绘 | `gui_mark_dirty(b0->id)`（夹具标注） | 否（整块） |
+| 11 | `chrome.c:4073` `shot_sel` 夹具 | 桌面条目选中重绘 | `gui_mark_dirty(b0->id)`（夹具标注） | 否（整块） |
+| 12 | 原 `chrome.c:213-218` 局部 `mark_subtree_paint` 辅助 | chrome 内重复实现的整子树标脏 | **删除**；调用点改走 `gui_mark_dirty(id)`（compose 第四条入口包装） | 否 |
+
+无一处改用 `gui_mark_dirty_union`：11 个直写点均为整块/整子树语义，无子矩形脏区。
+
+### 8.2 D4 登记清单（整子树强制重绘；契约文档由父代理落表）
+
+`grep -rn "mark_subtree_paint" kernel_v25/src/gui/*.c | wc -l` = **5**，全部在 `compose.c`
+（`:513` 定义、`:517` 递归下行、`:564` `gui_mark_dirty_union`、`:570` union 兄弟、`:579` `gui_mark_dirty`），为入口合法实现。
+
+经 `gui_mark_dirty` 走整子树标脏的 chrome 调用点（语义等同 D4，需在附则 D4 表内逐条登记）：
+
+| 登记序 | 位置 | 类型 | 理由 |
+|---|---|---|---|
+| 1 | `chrome.c:1289` `tb_rebuild` | 运行期真路径 | 任务栏动态重建子树；手动 `layout_run()` 清脏位，整棵补标（附则 D4，不做矩形并集） |
+| 2 | `chrome.c:3579` `gui_probe_mw`（ovl/open2） | 探针夹具 | 探针自造块取证帧，整树强制重绘供截屏比对；非运行期应用旁路 |
+| 3 | `chrome.c:276` `shot_free_overflow_build` | 探针夹具 | 取证帧手动 layout 后整树补标 |
+| 4 | `chrome.c:335` `shot_controls_build` | 探针夹具 | 同上 |
+| 5 | `chrome.c:358` `shot_e1_btn_build` | 探针夹具 | 同上 |
+| 6 | `chrome.c:398` `shot_icons_build` | 探针夹具 | 同上 |
+| 7 | `chrome.c:472` `shot_decl_img_build` | 探针夹具 | 同上 |
+| 8 | `chrome.c:537` `shot_e1_outline_build` | 探针夹具 | 同上 |
+| 9 | `chrome.c:572` `shot_e1_residue_build` | 探针夹具 | 同上 |
+| 10 | `chrome.c:610` `shot_e3_input_build` | 探针夹具 | 同上 |
+| 11 | `chrome.c:647` `shot_e2_z_build` | 探针夹具 | 同上 |
+| 12 | `chrome.c:684` `shot_flush_inset_build` | 探针夹具 | 同上 |
+| 13 | `chrome.c:706` `shot_flush_hpair_build` | 探针夹具 | 同上 |
+| 14 | `chrome.c:723` `shot_flush_vgroup_build` | 探针夹具 | 同上 |
+| 15 | `chrome.c:741` `shot_flush_bleed_build` | 探针夹具 | 同上 |
+| 16 | `chrome.c:764` `shot_free_interact_build` | 探针夹具 | 同上 |
+
+夹具调用点均已在源码内显式标注「夹具，非运行期路径」。
+
+### 8.3 门禁复验（修后构建，产物 mtime 晚于本批首个源码改动 20:21 前）
+
+| 门禁 | 结果 | 原始读数 | RC |
+|---|---|---|---:|
+| link `--strict` | PASS | 仅既有 arena warn（453 条基线 warn） | 0 |
+| pixel | 6/6 PASS | `rects=1 area=480000` 首帧 | 0 |
+| drag | 2/2 PASS | `damage_rects=1 damage_area=768 b_same=1 result=1` | 0 |
+| e3 | 2/2 PASS | badptr / conc | 0 |
+| vprobe | 10/10 PASS | steps=10 ok=10 fail=0 | 0 |
+| stack_gate all | 5/5 GREEN | STACK_BUTTON / REGION_CLOSE / RAISE_FLIP / ZORDER_TERM / WINDOW_INK | 0 |
+
+面积口径三项照旧：首帧 `480000/1`；拖拽 `768/1 b_same=1`；关窗 `DMG rects=1 area=480000`。
+WINDOW_INK 复跑 ink `win=10015 title=6537 body=1579 status=391`，与 P3-c 修后基线一致，收口未碰坏结构序/body 脏位。
+
+串口归档：`serial-stack-b3.log` / `serial-pixel-b3.log` / `serial-drag-b3.log` / `serial-e3-b3.log` / `serial-vprobe-b3.log` / `serial-link-b3.log`（本目录）。

@@ -367,3 +367,17 @@ CE 侧 `cv_dirty` 仅允许作用于 `b_canvas` 创建的块；作用于其他�
 | 3 | `chrome.c` 185–757 一带成对夹具 | 探针夹具（**P3-b3 待逐处标注/收编**） | 同上；收编后并入上表逐条登记 |
 
 - **已知补偿点（必须一并处理）**：`chrome.c` 至少两处在手动 `layout_run()` 之后靠 `mark_subtree_paint` 把新子树整棵标脏。根因是"手动 `layout_run()` 会清 `dirty_layout`/脏位，于是必须手工补标"。这两处应在 P3 收口批中改为：不得手动 `layout_run()` 后再补标，而是让 setter/声明路径自然产生脏位；若确实必须手动布局，则必须在调用点写明"此处手动 layout 会清脏，故补 `mark_subtree_paint`"并登记。
+### D4 修订（P3-b3 落地，2026-11-29 20:35）
+
+实际落地结果比"登记为第四条入口"更收敛，按事实改写：
+
+| 事实 | 值 |
+|---|---|
+| `grep -rn "mark_subtree_paint" kernel_v25/src/gui/*.c` | **5 行，全部在 `compose.c`**（`:513` 定义 + `:517` 递归 + `:564/:570/:579` 三个入口内部调用） |
+| `chrome.c` 内直接调用 | **0**（原 `chrome.c:213-218` 的本地重复实现已删） |
+| 对外的标脏入口 | 仍只有三个：`gui_mark_dirty` / `gui_mark_dirty_union` / `cv_dirty`（画布例外，D1） |
+
+- 结论：`mark_subtree_paint` **不是第四条对外入口**，而是 `gui_mark_dirty` / `gui_mark_dirty_union` 的**内部实现细节**（`static`，只在 `compose.c` 内被调用）。这比"登记为并列入口"更好——它不再是任何组件可绕开的通道。
+- 语义保留：整子树强制重绘、不做矩形并集（与 `gui_mark_dirty_union` 的子矩形合并不同），但只由两个合法入口间接触发。
+- 判据更新：`grep -rn "mark_subtree_paint" kernel_v25/src/gui/*.c | wc -l` **恒为 5 且文件集合 ⊆ {compose.c}**；出现其他文件命中即为旁路回潮，判 RED。
+- `chrome.c` 侧 18 处 `layout_run()` 成对调用点已逐处标注「夹具，非运行期路径」（清单见 `artifacts/gui-p3b/INDEX.md §8.2`）；运行期真路径只剩 `tb_rebuild`。
