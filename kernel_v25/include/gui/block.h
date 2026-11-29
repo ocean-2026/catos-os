@@ -286,7 +286,7 @@ typedef struct block {
     /* ---- 内部字段（不对外） ---- */
     struct block *free_next;             /* 空闲链 */
     uint8_t  desc_seen;                  /* commit diff 本轮是否见过 */
-    uint8_t  owner;                      /* 预留：0=内核，>0=pid；v1 恒 0 */
+    uint8_t  owner;                      /* 0=内核内置块；>0=所属任务 tid（decl 期落库，任务隔离判定用）；owner>=MAX_TASKS 视为非法 */
 
     /* 脏矩形旧矩形缓存：几何变更前记下旧矩形，供损伤收集算「旧 ∪ 新」。
      * has_old=0 时以下四个值无效。收集进 damage 后即清零。 */

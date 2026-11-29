@@ -1,0 +1,30 @@
+## hook direct-write per file (before P4-c), excluding setter defs input.c:90/98
+registry.c key=2 wheel=2
+term.c key=0 wheel=0
+browser.c key=4 wheel=0
+filemgr.c key=4 wheel=0
+input.c key=2 wheel=0
+notepad.c key=3 wheel=2
+images.c key=3 wheel=0
+chrome.c key=2 wheel=0
+canvas.c key=1 wheel=0
+settings.c key=1 wheel=0
+
+## inst_register consumers
+term.c:480:    t->inst_id = inst_register(INST_KIND_TERM, t->root, t->title_buf, t, 0);
+## inst_unregister consumers
+term.c:366:    if (iid) inst_unregister(iid);
+term.c:717:            if (terms[i].inst_id) inst_unregister(terms[i].inst_id);
+
+## static pool/active
+browser.c:115:static br_inst_t *pool[BR_MAX] = { 0 };
+browser.c:116:static int        br_active = -1;
+browser.c:201:static const char *pool_put(br_inst_t *b, const char *s, int n) {
+filemgr.c:47:static fm_inst_t *pool[FM_MAX] = { 0 };
+filemgr.c:48:static int        fm_active = -1;
+notepad.c:26:static char        np_buf[FS_DATA_MAX];
+notepad.c:33:static int         np_active;
+images.c:38:static int         im_active;
+canvas.c:30:static struct cv_alloc cv_pool[2];
+canvas.c:32:static int             cv_active;
+settings.c:30:static int       st_active;
