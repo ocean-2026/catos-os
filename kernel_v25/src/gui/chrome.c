@@ -135,6 +135,9 @@ static uint32_t   tb_sig;
 
 /* 菜单键盘选择：可点行按显示顺序常驻索引。 */
 static block_id menu_row_ids[32];
+/* 行动作与行 id 平行存储（不再借 z 编码：z 只表达同层叠压次序）。
+ * 负值 = 应用动作码 1..7；0 = 示例块；正值 = 待 raise 的工作块 id（遗留路径）。 */
+static int32_t  menu_row_act[32];
 static int      menu_row_n   = 0;
 static int      menu_sel     = -1;
 static void     menu_scroll_bottom(void);
@@ -1467,7 +1470,9 @@ static const char *row_label(block *r) {
 static void on_menu_row(block_id id, int32_t lx, int32_t ly) {
     block *row = btable_get(id);
     if (!row) return;
-    int32_t act = row->z;
+    int32_t act = 0;
+    for (int i = 0; i < menu_row_n; i++)
+        if (menu_row_ids[i] == id) { act = menu_row_act[i]; break; }
     /* 顺序硬约束：先收菜单再执行动作。gui_menu_close() 会把全局 key hook
      * 清空，若先 open 组件再 close，组件刚装的键盘钩子会被这一清抹掉，
      * 表现为"窗口打开了但一个字都打不进去"（R4 终端无法输入根因）。 */
@@ -1568,19 +1573,21 @@ void gui_menu_open(void) {
     for (int a = 0; a < 7; a++) {
         blk_spec app = spec_panel(LAYER_OVERLAY, 172, 24, 1);
         app.on_click = on_menu_row;
-        app.z = -(a + 1);
         block_id aid = b_row(menu_root, &app);
         { block *ab = btable_get(aid); if (ab) ab->click_on_up = 1; }
-        if (menu_row_n < 32) menu_row_ids[menu_row_n++] = aid;
+        if (menu_row_n < 32) {
+            menu_row_ids[menu_row_n] = aid;
+            menu_row_act[menu_row_n] = -a - 1;   /* 应用动作码 1..7，按行序索引归属 */
+            menu_row_n++;
+        }
         b_text(aid, 0, trs(app_en[a], app_zh[a]));
     }
 
     blk_spec launch = spec_panel(LAYER_OVERLAY, 172, 24, 1);
     launch.on_click = on_menu_row;
-    launch.z = 0;
     block_id lid = b_row(menu_root, &launch);
     { block *lb = btable_get(lid); if (lb) lb->click_on_up = 1; }
-    if (menu_row_n < 32) menu_row_ids[menu_row_n++] = lid;
+    if (menu_row_n < 32) { menu_row_ids[menu_row_n] = lid; menu_row_act[menu_row_n] = 0; menu_row_n++; }
     b_text(lid, 0, trs("Launch &demo", "启动示例(&D)"));
 
     /* 探针超高例：追加若干合成行，强制内容高度超过 max_h，走内部滚动。 */
@@ -1589,9 +1596,8 @@ void gui_menu_open(void) {
         for (int t = 0; t < 16 && menu_row_n < 32; t++) {
             blk_spec row = spec_panel(LAYER_OVERLAY, 172, 24, 1);
             row.on_click = on_menu_row;
-            row.z = 0;
             block_id tid = b_row(menu_root, &row);
-            menu_row_ids[menu_row_n++] = tid;
+            if (menu_row_n < 32) { menu_row_ids[menu_row_n] = tid; menu_row_act[menu_row_n] = 0; menu_row_n++; }
             int o = 0; const char *pre = "Item ";
             while (*pre) tall_labels[t][o++] = *pre++;
             tall_labels[t][o++] = (char)('1' + t); tall_labels[t][o] = 0;
@@ -2309,11 +2315,8 @@ void gui_probe_menuclick(void) {
     gui_menu_open();
     layout_run();
 
-    /* Notepad 条目：应用行 z = -1。 */
-    block *mr = btable_get(menu_root);
-    block *row = 0;
-    if (mr) for (block *c = mr->first_child; c; c = c->next_sibling)
-        if (c->z == -1) { row = c; break; }
+    /* Notepad 条目：菜单首行（menu_row_ids[0]，行序索引，不再借 z 反查）。 */
+    block *row = btable_get(menu_row_n > 0 ? menu_row_ids[0] : 0);
 
     int pressed = 0;
     if (row) {
@@ -2331,23 +2334,23 @@ void gui_probe_menuclick(void) {
      * 示例块不得被回收，稳态 live 必须与本轮前相同。 */
     uint32_t live_before = stat_blocks_live();
 
-    /* z>0 行（示例块 focusable）走 focus_raise：摘挂 + z 递增后块必须仍挂在
-     * 根树上（防摘树重挂丢失）、仍可见、仍可命中。菜单关闭会释放菜单行，
-     * 全局块表计数会回落，故这里沿父链验证目标块仍挂到根，不比全局计数。 */
+    /* 带目标块 id 的行（act>0，遗留示例块 focusable）走 focus_raise：摘挂 + z
+     * 递增后块必须仍挂在根树上（防摘树重挂丢失）、仍可见、仍可命中。菜单关闭会
+     * 释放菜单行，全局块表计数会回落，故这里沿父链验证目标块仍挂到根，不比全局计数。 */
     int raise_pressed = 0, raise_live = 0, raise_visible = 0, raise_hit = 0;
     gui_menu_open();
     layout_run();
-    block *mr2 = btable_get(menu_root);
-    block *srow = 0;
-    if (mr2) for (block *c = mr2->first_child; c; c = c->next_sibling)
-        if (c->z > 0) { srow = c; break; }
+    int srow_idx = -1;
+    for (int i = 0; i < menu_row_n; i++)
+        if (menu_row_act[i] > 0) { srow_idx = i; break; }
+    block *srow = srow_idx >= 0 ? btable_get(menu_row_ids[srow_idx]) : 0;
     if (srow) {
         int cx = srow->x + srow->w / 2;
         int cy = srow->y + srow->h / 2;
         gui_inject_press(cx, cy);
         gui_inject_release();
         raise_pressed = 1;
-        block *sample = btable_get((block_id)srow->z);
+        block *sample = btable_get((block_id)menu_row_act[srow_idx]);
         if (sample) {
             block *up = sample;
             while (up->parent) up = up->parent;
@@ -2441,10 +2444,7 @@ static void gui_probe_clickup(void) {
     /* 正常点按：press + release 同点 -> Notepad 激活，菜单关闭。 */
     gui_menu_open();
     layout_run();
-    block *mr = btable_get(menu_root);
-    block *row = 0;
-    if (mr) for (block *c = mr->first_child; c; c = c->next_sibling)
-        if (c->z == -1) { row = c; break; }
+    block *row = btable_get(menu_row_n > 0 ? menu_row_ids[0] : 0);
     int fired_normal = 0, closed_normal = 0;
     if (row) {
         gui_inject_press(row->x + row->w / 2, row->y + row->h / 2);
@@ -2458,10 +2458,7 @@ static void gui_probe_clickup(void) {
     gui_notepad_close();
     gui_menu_open();
     layout_run();
-    block *mr2 = btable_get(menu_root);
-    block *row2 = 0;
-    if (mr2) for (block *c = mr2->first_child; c; c = c->next_sibling)
-        if (c->z == -1) { row2 = c; break; }
+    block *row2 = btable_get(menu_row_n > 0 ? menu_row_ids[0] : 0);
     int fired_out = 0;
     if (row2) {
         int cx = row2->x + row2->w / 2, cy = row2->y + row2->h / 2;
@@ -2505,12 +2502,8 @@ void gui_probe_menu_itest(void) {
     menu_key(KB_DOWN, 0);
     int sel_after = menu_sel;
 
-    /* D6b 回车执行：定位 Notepad 行（z=-1）后回车，记事本激活且菜单关闭。 */
-    int np_idx = -1;
-    for (int i = 0; i < menu_row_n; i++) {
-        block *r = btable_get(menu_row_ids[i]);
-        if (r && r->z == -1) { np_idx = i; break; }
-    }
+    /* D6b 回车执行：定位 Notepad 行（首行索引 0）后回车，记事本激活且菜单关闭。 */
+    int np_idx = menu_row_n > 0 ? 0 : -1;
     if (np_idx >= 0) { menu_sel = np_idx; menu_paint_sel(); }
     menu_key(10, 0);
     int enter_notepad = gui_notepad_active();

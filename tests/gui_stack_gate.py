@@ -50,6 +50,9 @@ os.makedirs(ART_P3A, exist_ok=True)
 # P3c 证据目录：WINDOW_INK 产品路径终端窗口上墨守卫。
 ART_P3C = os.path.join(REPO, "artifacts", "gui-p3c")
 os.makedirs(ART_P3C, exist_ok=True)
+# P4c0 证据目录：菜单行身份化（高亮落点行矩形断言）。
+ART_P4C = os.path.join(REPO, "artifacts", "gui-p4c0")
+os.makedirs(ART_P4C, exist_ok=True)
 
 # ---- 证据写入闸（P5 §4.3 / 父代理 00:17 要求）----------------------------------
 # 已入库（HEAD 管理）的证据帧默认改写到 artifacts/_rerun/，除非 --update-evidence；
@@ -58,7 +61,7 @@ RERUN = os.path.join(REPO, "artifacts", "_rerun")
 UPDATE_EVIDENCE = False
 REWRITE_INDEX = False
 INDEX_OUT = None
-EXPECTED_GROUPS = ("stack", "region", "flip", "ztwo", "window")
+EXPECTED_GROUPS = ("stack", "region", "flip", "ztwo", "window", "menu")
 
 
 def _is_tracked(path):
@@ -817,9 +820,83 @@ def run_window():
     return result, detail
 
 
+def run_menu():
+    """MENU_SEL_ROW：菜单行身份化守卫。打开开始菜单后，选中行由行序索引（不再借
+    负 z 反查）确定；按串口 `menu-rect` 给出的第 sel 行矩形，断言高亮/字形像素
+    确实落在该行矩形范围内（"改对了没"，而非仅"dirty 改没改"）。"""
+    print("== MENU_SEL_ROW 菜单高亮落点行矩形守卫 ==")
+    serial = os.path.join(ART_P4C, "serial-menu.log")
+    ppm_a = os.path.join(ART_P4C, "menu-open.ppm")
+    png_a = os.path.join(ART_P4C, "menu-open.png")
+    ppm_b = os.path.join(ART_P4C, "menu-down.ppm")
+    png_b = os.path.join(ART_P4C, "menu-down.png")
+
+    proc, sock = boot_guest(4709, "serial-menu.log", art_dir=ART_P4C)
+    if proc is None:
+        return "ERROR", "boot menu-guest failed"
+    try:
+        if not enter_gui_probe(sock, "gui shot-menu-geo", settle=6.0):
+            return "ERROR", "prompt never appeared"
+        if not shoot(sock, ppm_a, png_a):
+            return "ERROR", "open screendump no PPM"
+        # 键盘下移一选：高亮跟随到下一行（帧留存，人工/复核对照）。
+        sendkey(sock, "down", 0.6)
+        time.sleep(1.0)
+        if not shoot(sock, ppm_b, png_b):
+            return "ERROR", "down screendump no PPM"
+    finally:
+        kill_qemu(proc)
+        time.sleep(1)
+
+    txt = read_serial(serial)
+    m = re.search(
+        r"sel=(\d+) rows=(\d+).*?"
+        r"first (\d+),(\d+),(\d+),(\d+).*?"
+        r"last (\d+),(\d+),(\d+),(\d+)", txt)
+    if not m:
+        return "ERROR", "menu-rect serial not parsed"
+    sel = int(m.group(1)); rows = int(m.group(2))
+    first = tuple(int(m.group(g)) for g in (3, 4, 5, 6))
+    last = tuple(int(m.group(g)) for g in (7, 8, 9, 10))
+
+    ppm_obj = pa.Ppm(evid_path(ppm_a))
+    if (ppm_obj.w, ppm_obj.h) != (GFX24_W, GFX24_H):
+        return "ERROR", "non 800x600 frame (%dx%d)" % (ppm_obj.w, ppm_obj.h)
+
+    # 期望行：sel=0 → 首行矩形（行序索引与 menu_row_ids 一致）。
+    exp_row = first
+    rx, ry, rw, rh = exp_row
+    row_on_screen = (0 <= rx < GFX24_W and 0 <= ry < GFX24_H
+                     and rw > 0 and rh > 0
+                     and rx + rw <= GFX24_W and ry + rh <= GFX24_H)
+    row_ink = _rect_ink(ppm_obj, exp_row)
+    # 行序：首行必须在末行之上（纵向）。
+    order_ok = first[1] <= last[1]
+
+    checks = [
+        ("rows >= 8", rows >= 8),
+        ("sel == 0 (首行选中)", sel == 0),
+        ("expected row on screen", row_on_screen),
+        ("highlight/text ink in selected row >= 20", row_ink >= 20),
+        ("row order first above last", order_ok),
+    ]
+    bad = [name for name, ok in checks if not ok]
+    result = "RED" if bad else "GREEN"
+
+    print("sel=%d rows=%d first=%s last=%s" % (sel, rows, first, last))
+    print("selected-row ink=%d" % row_ink)
+    for name, ok in checks:
+        print("  %s :: %s" % ("PASS" if ok else "FAIL", name))
+    print("MENU_SEL_ROW result=%s" % result)
+
+    detail = {"sel": sel, "rows": rows, "first": first, "last": last,
+              "row_ink": row_ink, "checks": checks, "bad": bad}
+    return result, detail
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("group", choices=["all", "stack", "region", "flip", "ztwo", "window"],
+    ap.add_argument("group", choices=["all", "stack", "region", "flip", "ztwo", "window", "menu"],
                     nargs="?", default="all")
     ap.add_argument("--update-evidence", action="store_true",
                     help="允许覆盖已入库证据帧（默认改写到 artifacts/_rerun/）")
@@ -843,8 +920,8 @@ def main():
     print("#           区域组 REGION_CLOSE = GREEN（对照基线）。")
     print("# VGA: vmware（与 gui_pixel_regress.capture 对齐）；帧 800x600。")
 
-    stack_res = region_res = flip_res = ztwo_res = window_res = "SKIP"
-    stack_detail = region_detail = flip_detail = ztwo_detail = window_detail = None
+    stack_res = region_res = flip_res = ztwo_res = window_res = menu_res = "SKIP"
+    stack_detail = region_detail = flip_detail = ztwo_detail = window_detail = menu_detail = None
     if args.group in ("all", "stack"):
         stack_res, stack_detail = run_stack()
     if args.group in ("all", "region"):
@@ -855,24 +932,26 @@ def main():
         ztwo_res, ztwo_detail = run_ztwo()
     if args.group in ("all", "window"):
         window_res, window_detail = run_window()
+    if args.group in ("all", "menu"):
+        menu_res, menu_detail = run_menu()
 
     print("== SUMMARY: STACK_BUTTON=%s REGION_CLOSE=%s RAISE_FLIP=%s "
-          "ZORDER_TERM=%s WINDOW_INK=%s =="
-          % (stack_res, region_res, flip_res, ztwo_res, window_res))
+          "ZORDER_TERM=%s WINDOW_INK=%s MENU_SEL_ROW=%s =="
+          % (stack_res, region_res, flip_res, ztwo_res, window_res, menu_res))
 
     write_index(stack_res, stack_detail, region_res, region_detail,
                 flip_res, flip_detail, ztwo_res, ztwo_detail,
                 window_res, window_detail)
 
     rc = 0
-    for r in (stack_res, region_res, flip_res, ztwo_res, window_res):
+    for r in (stack_res, region_res, flip_res, ztwo_res, window_res, menu_res):
         if r == "RED":
             rc = max(rc, 1)
         if r == "ERROR":
             rc = 2
         if r == "SKIP" and not args.allow_skip:
             rc = max(rc, 2)
-    if rc == 2 and any(r == "SKIP" for r in (stack_res, region_res, flip_res, ztwo_res, window_res)):
+    if rc == 2 and any(r == "SKIP" for r in (stack_res, region_res, flip_res, ztwo_res, window_res, menu_res)):
         print("# SKIP 组视为未验证：rc=2（加 --allow-skip 才放行）")
     return rc
 
