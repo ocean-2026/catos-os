@@ -143,7 +143,7 @@ static void dmg_coalesce(void) {
     }
 }
 
-/* ---- 绘制顺序收集：layer 升序 → z 升序 → 树先序（稳定） --------------- */
+/* ---- 绘制顺序收集：结构序（祖先先于后代）→ layer 升序 → z 升序 → id 升序 -- */
 
 #define GUI_PAINT_MAX 256
 static block *paint_list[GUI_PAINT_MAX];
@@ -188,18 +188,33 @@ static void collect(block *b) {
         collect(c);
 }
 
+/* a 是否为 b 的祖先（沿 parent 链上溯；树深 ≤6、n ≤ GUI_PAINT_MAX，成本可忽略）。 */
+static int block_is_ancestor(block *a, block *b) {
+    if (!a || !b) return 0;
+    for (block *p = b->parent; p; p = p->parent)
+        if (p == a) return 1;
+    return 0;
+}
+
+/* 绘制先后判据（02-§9）：结构序优先——祖先先于后代；互不为祖先（兄弟/跨子树
+ * 浮层）时再 layer ↑ → z ↑ → id ↑。z 只在兄弟/非祖先关系之间裁决；同一父子树
+ * 内强制结构序，父块不透明底色不得盖掉后代标题条 / 正文 / 状态行上的文字。 */
+static int paint_before(block *p, block *q) {
+    if (block_is_ancestor(p, q)) return 1;
+    if (block_is_ancestor(q, p)) return 0;
+    if (p->layer != q->layer) return p->layer < q->layer;
+    if (p->z != q->z) return p->z < q->z;
+    return p->id < q->id;
+}
+
 static void sort_paint(void) {
-    /* 插入排序：layer 升序 → z 升序 → id 升序（02-C2.1 / 02-C3.2 显式平局键）。
-     * 同层同 z 两块的先后只由 block.id 决定，不依赖挂树先序。 */
+    /* 插入排序：结构序（祖先先于后代）→ layer 升序 → z 升序 → id 升序
+     * （02-C2.1 / 02-C3.2 显式平局键）。同父子树内先后由挂树结构决定，
+     * 不再退化为扁平 layer/z/id 比较。 */
     for (int i = 1; i < paint_count; i++) {
         block *key = paint_list[i];
         int j = i - 1;
-        while (j >= 0 &&
-               (paint_list[j]->layer > key->layer ||
-                (paint_list[j]->layer == key->layer &&
-                 (paint_list[j]->z > key->z ||
-                  (paint_list[j]->z == key->z &&
-                   paint_list[j]->id > key->id))))) {
+        while (j >= 0 && !paint_before(paint_list[j], key)) {
             paint_list[j + 1] = paint_list[j];
             j--;
         }
@@ -367,12 +382,15 @@ void gui_frame(void) {
     paint_count = 0;
     collect(gui_root_block());
     sort_paint();
-    if (s_probe_order_dump) dump_paint_order();
 
     /* 布局清位前先快照本帧脏块；布局阶段会清 dirty_layout，绘制以快照为准。 */
     for (int i = 0; i < paint_count; i++)
         paint_list[i]->snap =
             (paint_list[i]->dirty_layout || paint_list[i]->dirty_paint) ? 1 : 0;
+
+    /* 仪表纠正：DRAW_ORDER 转储必须在 snap 快照之后（此前在快照前调用，
+     * snap 恒为 0；帧末 442–443 又统一清零，读数失真）。 */
+    if (s_probe_order_dump) dump_paint_order();
 
     /* 动画节拍：tick 推进在布局前；布局后、绘制前把当前帧值写回块几何。
      * 动画期间该块几何以动画帧为准，不参与父级重排纠正。 */
@@ -408,7 +426,7 @@ void gui_frame(void) {
     if (shadow) vbe24_shadow_sink(1);
 
     /* 第二遍：按 damage 矩形重合成。对每条损伤矩形，重置裁剪栈后以该矩形
-     * 为裁剪口，按 layer→z→树先序（paint_list 已排好）逐节点重画 body；
+     * 为裁剪口，按结构序 → layer→z→id（paint_list 已排好）逐节点重画 body；
      * 矩形内的背景节点先画，旧窗口像素被真背景覆盖补齐。dirty/snap 只用于
      * 算损伤矩形，不在矩形循环内跳过或清节点；脏位统一在帧末清理。 */
     for (int r = 0; r < dmg_n; r++) {

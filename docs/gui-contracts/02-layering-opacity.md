@@ -52,7 +52,7 @@
 
 **现存散点**
 - `kernel_v25/include/gui/block.h:119-120`：`blk_spec.layer / z` 声明字段。
-- `kernel_v25/src/gui/compose.c:167-181`：`sort_paint()` 稳定插入排序，现键 `layer 升序 → z 升序`，平局保留先序（**缺 id 平局键**，见 D-02-03）；`:159-165` `collect()` 先序入表。
+- `kernel_v25/src/gui/compose.c`：`sort_paint()` 稳定插入排序，现键见 §9 **02-C9.6**（结构序 → layer ↑ → z ↑ → id ↑）；`collect()` 先序入表仅作原始收集顺序。
 
 ### 02-C2.2 唯一允许改写 z 的入口
 
@@ -94,7 +94,7 @@
 **现存散点**
 - `kernel_v25/src/gui/tree.c:16-27`：`tree_attach()` 只挂兄弟链尾，不分配、不改写 z。
 - 兄弟显式 z：`kernel_v25/src/gui/chrome.c:1142`（桌面条目）、`:1158`（图标）、`:1169`（标签）；`kernel_v25/src/gui/filemgr.c:149`（列表行）；`kernel_v25/src/gui/settings.c:206`；`kernel_v25/src/gui/sak.c:89`。
-- `kernel_v25/src/gui/chrome.c:1158` 注释：「与容器同 z：合成按 layer→z 升序，父先序在前，底色才不会盖掉子块」——同 z 靠先序兜底，正是 02-C2.1 要消除的隐式次序。
+- `kernel_v25/src/gui/chrome.c:1158` 注释：「与容器同 z：合成按 layer→z 升序，父先序在前，底色才不会盖掉子块」——**该表述已过时**：结构序现由 §9 02-C9.6 的祖先判据强制保证，不再依赖「先序碰巧父在前」。
 
 ### 02-C2.5 门禁断言（z 口径）
 
@@ -443,3 +443,11 @@
 
 - 判据：P4 收口后 `grep -n "z == -1\|z == -2\|-(a + 1)" kernel_v25/src/gui/chrome.c` = **0 命中**；
   且 `->z =` 写点总数**不增加**（只允许三处合法来源）。
+### 02-C9.6 绘制序的完整键（P3-c 补句，#228）
+
+> **绘制序 = 结构序（祖先先于后代），其后 layer ↑ → z ↑ → id ↑；z 只在兄弟/非祖先关系之间裁决。**
+
+- 第一优先：若 a 是 b 的祖先，a 必先绘（沿 `parent` 链上溯判断；树深 ≤6、`n ≤ GUI_PAINT_MAX`，成本可忽略）。
+- 第二优先（互不为祖先时）：`layer ↑ → z ↑ → id ↑`。跨子树浮层的层叠仍由 `layer` 决定，行为不变。
+- **为什么必须有这一条**：`ui_z_front()` 给窗口根 `z = 层内 max+1`（≥1），而窗口内子块多为 `z = 0`。若键只有 `layer/z/id`，父根排在子块之后，父块不透明 `body_fill` 会覆盖标题条 / 正文 / 状态行上的全部文字——**整窗平底**。P2b 用显式键替换树先序时删掉了这条隐性保障且未补新保障，导致 P2 之后所有窗口类截图失效（#228）。
+- 回归守卫：`tests/gui_stack_gate.py` 的 `WINDOW_INK` 组（产品路径开终端，窗口 ink ≥200、title ≥8、body ≥20、status ≥8）；整窗平底即判 RED。

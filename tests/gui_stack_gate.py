@@ -18,9 +18,12 @@
     注意：层叠组在当前基线上应当 RED，这个红是本批要交付的证据，不是脚本故障。
 
 用法：
-    python3 tests/gui_stack_gate.py            # 两组全跑
-    python3 tests/gui_stack_gate.py stack     # 只跑层叠组
-    python3 tests/gui_stack_gate.py region    # 只跑区域组
+    python3 tests/gui_stack_gate.py            # 五组全跑
+    python3 tests/gui_stack_gate.py stack      # 只跑层叠组
+    python3 tests/gui_stack_gate.py region      # 只跑区域组
+    python3 tests/gui_stack_gate.py flip        # 只跑重叠翻转
+    python3 tests/gui_stack_gate.py ztwo        # 只跑双终端 z 序
+    python3 tests/gui_stack_gate.py window     # 只跑产品路径窗口上墨（WINDOW_INK）
 """
 import argparse
 import os
@@ -43,6 +46,9 @@ os.makedirs(ART, exist_ok=True)
 # P3a 证据目录：damage 只读导出 + 区域组正交对照（本批新增，不污染 p2 证据）。
 ART_P3A = os.path.join(REPO, "artifacts", "gui-p3a")
 os.makedirs(ART_P3A, exist_ok=True)
+# P3c 证据目录：WINDOW_INK 产品路径终端窗口上墨守卫。
+ART_P3C = os.path.join(REPO, "artifacts", "gui-p3c")
+os.makedirs(ART_P3C, exist_ok=True)
 
 # ---- 令牌（与 gui_pixel_assert.py 对齐，不改动其期望值）----
 DARK_BG    = pa.DARK_BG     # (30,30,38) 桌面底
@@ -111,12 +117,13 @@ def read_serial(path):
     return open(path, encoding="utf-8", errors="replace").read()
 
 
-def boot_guest(port, serial_name, vga="vmware"):
+def boot_guest(port, serial_name, vga="vmware", art_dir=None):
     qemu = find_qemu("/home/user/bin/qemu-system-i386") or find_qemu()
     if not qemu:
         print("FAIL: qemu-system-i386 not found")
         return None, None
-    serial = os.path.join(ART, serial_name)
+    art_dir = art_dir or ART
+    serial = os.path.join(art_dir, serial_name)
     if os.path.exists(serial):
         os.remove(serial)
     proc, sock = boot(qemu, ISO, port, disk=None,
@@ -681,9 +688,105 @@ def run_ztwo():
                     "a1": a1, "l1": l1, "z1": z1, "checks": checks, "bad": bad}
 
 
+# ---------------------------------------------------------------- 窗口上墨
+WIN_RECT   = (8, 8, T_WIN_W, TERM_H)
+TITLE_RECT = (8, 8, T_WIN_W, T_TITLE_H)
+BODY_RECT  = (12, 40, 376, 392)
+STATUS_RECT = (12, 432, 376, T_STAT_H)
+
+# 守卫阈值：整窗 ≥200 非底色像素；标题条 / 体块 / 状态行分带各取最低墨量，
+# 防止整窗只有一处有墨（如仅任务栏按钮有字而窗口子树被父块底色盖平）。
+INK_WINDOW_MIN = 200
+INK_TITLE_MIN  = 8
+INK_BODY_MIN   = 20
+INK_STATUS_MIN = 8
+
+
+def _rect_ink(ppm_obj, rect):
+    rx, ry, rw, rh = rect
+    bg = ppm_obj.px(rx, ry)
+    ink = 0
+    for y in range(ry, min(ry + rh, ppm_obj.h)):
+        for x in range(rx, min(rx + rw, ppm_obj.w)):
+            c = ppm_obj.px(x, y)
+            if any(abs(c[k] - bg[k]) > TOL for k in range(3)):
+                ink += 1
+    return ink
+
+
+def run_window():
+    """WINDOW_INK：纯产品路径开 Terminal（真实菜单 Alt+T → Enter，不经探针分派），
+    窗口矩形内必须有足量字形上墨。整窗平底（父块不透明底色盖掉后代文字）此前
+    无任何用例可发现，pixel 6/6 全绿即漏过该缺陷。"""
+    print("== WINDOW_INK 产品路径终端窗口上墨守卫 ==")
+    serial = os.path.join(ART_P3C, "serial-window.log")
+    ppm = os.path.join(ART_P3C, "window-ink.ppm")
+    png = os.path.join(ART_P3C, "window-ink.png")
+
+    proc, sock = boot_guest(4708, "serial-window.log", art_dir=ART_P3C)
+    if proc is None:
+        return "ERROR", "boot window-guest failed"
+    try:
+        force_text(sock, settle=10.0)
+        if not wait_for_prompt(sock, timeout=90.0):
+            return "ERROR", "prompt never appeared"
+        # 普通 `gui` 进桌面（无探针子命令）。
+        type_text(sock, "gui")
+        sendkey(sock, "ret", 1.0)
+        time.sleep(8.0)
+        # 产品菜单路径：Alt+T 直达 Terminal 行，Enter 激活（on_menu_row→gui_term_open）。
+        sendkey(sock, "alt-t", 0.6)
+        sendkey(sock, "ret", 0.8)
+        time.sleep(2.0)
+        type_text(sock, "echo hello")
+        sendkey(sock, "ret", 1.0)
+        time.sleep(3.0)
+        if not shoot(sock, ppm, png):
+            return "ERROR", "screendump no PPM"
+    finally:
+        kill_qemu(proc)
+        time.sleep(1)
+
+    txt = read_serial(serial)
+    opened = any(ln.startswith("TERM:open") for ln in txt.splitlines())
+    ppm_obj = pa.Ppm(ppm)
+    if (ppm_obj.w, ppm_obj.h) != (GFX24_W, GFX24_H):
+        return "ERROR", "non 800x600 frame (%dx%d)" % (ppm_obj.w, ppm_obj.h)
+
+    win_ink = _rect_ink(ppm_obj, WIN_RECT)
+    title_ink = _rect_ink(ppm_obj, TITLE_RECT)
+    body_ink = _rect_ink(ppm_obj, BODY_RECT)
+    status_ink = _rect_ink(ppm_obj, STATUS_RECT)
+
+    checks = [
+        ("TERM:open in serial", opened),
+        ("window ink >= %d" % INK_WINDOW_MIN, win_ink >= INK_WINDOW_MIN),
+        ("title band ink >= %d" % INK_TITLE_MIN, title_ink >= INK_TITLE_MIN),
+        ("body band ink >= %d" % INK_BODY_MIN, body_ink >= INK_BODY_MIN),
+        ("status band ink >= %d" % INK_STATUS_MIN, status_ink >= INK_STATUS_MIN),
+    ]
+    bad = [name for name, ok in checks if not ok]
+    result = "RED" if bad else "GREEN"
+
+    print("rect win=%s title=%s body=%s status=%s"
+          % (WIN_RECT, TITLE_RECT, BODY_RECT, STATUS_RECT))
+    print("ink win=%d title=%d body=%d status=%d"
+          % (win_ink, title_ink, body_ink, status_ink))
+    print("TERM:open=%s" % opened)
+    for name, ok in checks:
+        print("  %s :: %s" % ("PASS" if ok else "FAIL", name))
+    print("WINDOW_INK result=%s" % result)
+
+    detail = {"rect": WIN_RECT, "title": TITLE_RECT, "body": BODY_RECT,
+              "status": STATUS_RECT, "win_ink": win_ink, "title_ink": title_ink,
+              "body_ink": body_ink, "status_ink": status_ink,
+              "opened": opened, "checks": checks, "bad": bad}
+    return result, detail
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("group", choices=["all", "stack", "region", "flip", "ztwo"],
+    ap.add_argument("group", choices=["all", "stack", "region", "flip", "ztwo", "window"],
                     nargs="?", default="all")
     args = ap.parse_args()
 
@@ -692,8 +795,8 @@ def main():
     print("#           区域组 REGION_CLOSE = GREEN（对照基线）。")
     print("# VGA: vmware（与 gui_pixel_regress.capture 对齐）；帧 800x600。")
 
-    stack_res = region_res = flip_res = ztwo_res = "SKIP"
-    stack_detail = region_detail = flip_detail = ztwo_detail = None
+    stack_res = region_res = flip_res = ztwo_res = window_res = "SKIP"
+    stack_detail = region_detail = flip_detail = ztwo_detail = window_detail = None
     if args.group in ("all", "stack"):
         stack_res, stack_detail = run_stack()
     if args.group in ("all", "region"):
@@ -702,15 +805,19 @@ def main():
         flip_res, flip_detail = run_flip()
     if args.group in ("all", "ztwo"):
         ztwo_res, ztwo_detail = run_ztwo()
+    if args.group in ("all", "window"):
+        window_res, window_detail = run_window()
 
     print("== SUMMARY: STACK_BUTTON=%s REGION_CLOSE=%s RAISE_FLIP=%s "
-          "ZORDER_TERM=%s ==" % (stack_res, region_res, flip_res, ztwo_res))
+          "ZORDER_TERM=%s WINDOW_INK=%s =="
+          % (stack_res, region_res, flip_res, ztwo_res, window_res))
 
     write_index(stack_res, stack_detail, region_res, region_detail,
-                flip_res, flip_detail, ztwo_res, ztwo_detail)
+                flip_res, flip_detail, ztwo_res, ztwo_detail,
+                window_res, window_detail)
 
     rc = 0
-    for r in (stack_res, region_res, flip_res, ztwo_res):
+    for r in (stack_res, region_res, flip_res, ztwo_res, window_res):
         if r == "RED":
             rc = 1
         if r == "ERROR":
@@ -719,7 +826,8 @@ def main():
 
 
 def write_index(stack_res, stack_detail, region_res, region_detail,
-                flip_res=None, flip_detail=None, ztwo_res=None, ztwo_detail=None):
+                flip_res=None, flip_detail=None, ztwo_res=None, ztwo_detail=None,
+                window_res=None, window_detail=None):
     lines = []
     lines.append("# 批次 C 证据索引：层叠组 / 区域组像素门禁")
     lines.append("")
@@ -887,6 +995,28 @@ def write_index(stack_res, stack_detail, region_res, region_detail,
             lines.append("- %s：%s" % ("PASS" if ok else "FAIL", name))
     else:
         lines.append("- 结论：%s" % ztwo_res)
+
+    # ---- P3c 新增：产品路径终端窗口上墨守卫 ----
+    lines.append("")
+    lines.append("## 9. WINDOW_INK 产品路径终端窗口上墨守卫（P3c 新增）")
+    if isinstance(window_detail, dict):
+        d = window_detail
+        lines.append("- 结论：**%s**" % window_res)
+        lines.append("- 路径：普通 `gui` 进桌面 → 产品菜单 Alt+T 直达 Terminal → Enter 激活"
+                     "（不经 `gui mw` / `gui scroll-residue` 探针分派）。")
+        lines.append("- 矩形：窗口 `%s`；标题条 `%s`；体块 `%s`；状态行 `%s`。"
+                     % (d["rect"], d["title"], d["body"], d["status"]))
+        lines.append("- 非底色像素：win=%d（≥%d），title=%d（≥%d），body=%d（≥%d），"
+                     "status=%d（≥%d）。"
+                     % (d["win_ink"], INK_WINDOW_MIN, d["title_ink"], INK_TITLE_MIN,
+                        d["body_ink"], INK_BODY_MIN, d["status_ink"], INK_STATUS_MIN))
+        lines.append("- 串口 `TERM:open`：%s" % d["opened"])
+        for name, ok in d["checks"]:
+            lines.append("- %s：%s" % ("PASS" if ok else "FAIL", name))
+        lines.append("- 证据帧：`artifacts/gui-p3c/window-ink.png`；串口 "
+                     "`artifacts/gui-p3c/serial-window.log`。")
+    else:
+        lines.append("- 结论：%s" % window_res)
 
     with open(os.path.join(ART, "INDEX.md"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
