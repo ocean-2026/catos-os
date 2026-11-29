@@ -914,6 +914,7 @@ static void br_build_ui(br_inst_t *b) {
     block *pr = btable_get(b->root);
     gui_set_pos(pr, 112, 48);
     pr->st.corner_radius = 16;   /* §16.1 外框 r16 */
+    ui_z_front(pr);   /* z 来源 (c)：挂树时取一次本层 max+1，与其余三组件口径一致 */
 
     /* 工具栏：Back / Fwd / Refresh / Stop + 地址栏。 */
     blk_spec bar = br_panel(LAYER_WORK, BR_VP_W, 22, 0);

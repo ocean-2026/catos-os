@@ -378,7 +378,7 @@ static void t_build(int idx) {
     t->root = b_column(root_id, &root);
     block *pr = btable_get(t->root);
     ui_cascade_place(pr, idx, T_WIN_W, root_h, 12);
-    pr->z = layer_max_z(LAYER_WORK) + 1;
+    ui_z_front(pr);   /* z 来源 (c)：挂树时取一次本层 max+1，只赋本块 */
     ser_write("POS:term idx="); t_ser_dec((uint32_t)idx);
     ser_write(" x="); t_ser_dec((uint32_t)pr->x);
     ser_write(" y="); t_ser_dec((uint32_t)pr->y); ser_write("\n");

@@ -165,14 +165,17 @@ static void collect(block *b) {
 }
 
 static void sort_paint(void) {
-    /* 稳定插入排序：layer 升序、z 升序；先序次序作为平局保留。 */
+    /* 插入排序：layer 升序 → z 升序 → id 升序（02-C2.1 / 02-C3.2 显式平局键）。
+     * 同层同 z 两块的先后只由 block.id 决定，不依赖挂树先序。 */
     for (int i = 1; i < paint_count; i++) {
         block *key = paint_list[i];
         int j = i - 1;
         while (j >= 0 &&
                (paint_list[j]->layer > key->layer ||
                 (paint_list[j]->layer == key->layer &&
-                 paint_list[j]->z > key->z))) {
+                 (paint_list[j]->z > key->z ||
+                  (paint_list[j]->z == key->z &&
+                   paint_list[j]->id > key->id))))) {
             paint_list[j + 1] = paint_list[j];
             j--;
         }
@@ -457,7 +460,9 @@ void ui_cascade_place(block *b, int idx, int w, int h, int gap) {
     gui_set_pos(b, x, y);
 }
 
-/* 同层当前最大 z：新开面板据此取 max+1，避免与既有工作面板同层同序。 */
+/* 同层当前最大 z。02-C2.2 / 02-C2.3：本函数只允许在两个 z 赋值入口内被读取——
+ * ui_z_front()（新建实例挂树时取一次）与 gui_raise_to_front()（抬块单点置 z）；
+ * 组件回调禁止各自调用它来赋值。 */
 int32_t layer_max_z(uint16_t layer) {
     int32_t maxz = -1;
     for (uint32_t i = 1; i <= btable_capacity(); i++) {
@@ -465,6 +470,14 @@ int32_t layer_max_z(uint16_t layer) {
         if (q && q->layer == layer && q->z > maxz) maxz = q->z;
     }
     return maxz;
+}
+
+/* z 合法来源 (c)：新建实例挂树后调一次，取本层当前最大 z + 1，只赋这一个块，
+ * 不重排同层其他块。新窗口首次出现即位于本层最前；再开一个窗口同理取新 max+1，
+ * 永远在后开者之上，无需任何全量重排。 */
+void ui_z_front(block *b) {
+    if (!b) return;
+    b->z = layer_max_z(b->layer) + 1;
 }
 
 /* 标脏「子树 b ∪ 与矩形 r 相交的同层兄弟」：开/关面板时，被它遮挡或
@@ -480,27 +493,6 @@ void gui_mark_dirty_union(block *b, int x, int y, int w, int h) {
     }
 }
 
-/* 树先序收集（用于同层 z 全量重排）。 */
-static void preorder(block *b, block **out, int *n) {
-    if (!b || *n >= GUI_PAINT_MAX) return;
-    out[(*n)++] = b;
-    for (block *c = b->first_child; c; c = c->next_sibling)
-        preorder(c, out, n);
-}
-
-/* 同层 z 按当前先序依次赋 0..n-1：绘制顺序只认 layer/z，不依赖挂树先序。 */
-static void reorder_z(void) {
-    block *list[GUI_PAINT_MAX];
-    int n = 0;
-    preorder(gui_root_block(), list, &n);
-    for (int i = 0; i < n; i++) {
-        int32_t k = 0;
-        for (int j = 0; j < i; j++)
-            if (list[j]->layer == list[i]->layer) k++;
-        list[i]->z = k;
-    }
-}
-
 void gui_mark_dirty(block_id id) {
     /* 根块是静态节点（id=ROOT_ID=1000），不在块表范围内，btable_get 返回 0；
      * 直接查表会让"标脏根"静默失效（菜单关闭后整块旧像素残留）。 */
@@ -509,16 +501,17 @@ void gui_mark_dirty(block_id id) {
     mark_subtree_paint(b);
 }
 
-/* 抬到最前：先缓存父节点（detach 会清空 b->parent），摘挂回同一父链末尾，
- * 再按树先序全量重排同层 z；整树标脏——面板矩形与其遮挡兄弟矩形的并集
- * 都要重绘，避免旧像素穿模残留。父节点缓存错误会导致块脱离树不再绘制。 */
+/* 抬到最前（z 合法来源 b）：先缓存父节点（detach 会清空 b->parent），摘挂回
+ * 同一父链末尾；只对被抬块单点置 z = 同层当前最大 z + 1，不重排其他块的 z
+ * （02-C2.2，A4：除目标块外其余块 z 不变）；整树标脏——面板矩形与其遮挡兄弟
+ * 矩形的并集都要重绘，避免旧像素穿模残留。父节点缓存错误会导致块脱离树不再绘制。 */
 void gui_raise_to_front(block_id id) {
     block *b = btable_get(id);
     if (!b && gui_root_block() && gui_root_block()->id == id) b = gui_root_block();
     if (!b) return;
     block *p = b->parent;
     if (p) { tree_detach(b); tree_attach(p, b); }
-    reorder_z();
+    b->z = layer_max_z(b->layer) + 1;
     mark_all_paint(gui_root_block());
 }
 

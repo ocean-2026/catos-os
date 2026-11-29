@@ -357,10 +357,134 @@ def run_region():
     return result, detail
 
 
+# ---------------------------------------------------------------- 重叠翻转
+def run_flip():
+    """RAISE_FLIP：A=终端(8,8)，B=记事本(140,64)，两 WORK 窗部分重叠。
+
+    先开 A 后开 B → B 置前；再 `gui mw ovl` 内 gui_term_focus(0) 抬 A。
+    按 02-C9.2 规则推算（M = demo 静态 WORK 块最大 z）：
+      A 开窗 Az0 = M+1；B 开窗 Bz0 = Az0+1（≥ M+2）；
+      抬 A  Az1 = max(Az0,Bz0)+1 = Bz0+1；Bz 不变。
+    门禁断言：矩形相交；before Bz > Az；after Az > Bz；Bz 抬前抬后不变（A4）。
+    像素：重叠中点取样前后各一帧；两窗主体同面板色时归属以 z/rect 交叉验证为准。
+    """
+    print("== RAISE_FLIP 重叠翻转（B 后开在上；抬 A 后叠序翻转） ==")
+    serial = os.path.join(ART, "serial-flip.log")
+    ppm = os.path.join(ART, "flip.ppm")
+    png = os.path.join(ART, "flip.png")
+    proc, sock = boot_guest(4704, "serial-flip.log")
+    if proc is None:
+        return "ERROR", "boot flip failed"
+    try:
+        if not enter_gui_probe(sock, "gui mw ovl", settle=6.0):
+            return "ERROR", "flip prompt never appeared"
+        shoot(sock, ppm, png)
+    finally:
+        kill_qemu(proc)
+        time.sleep(1)
+
+    txt = read_serial(serial)
+    before = after = None
+    for ln in txt.splitlines():
+        m = re.match(r"MW:ovl before Az=(\d+) Ax=(\d+) Ay=(\d+) Aw=(\d+) Ah=(\d+) "
+                     r"Bz=(\d+) Bx=(\d+) By=(\d+) Bw=(\d+) Bh=(\d+)", ln)
+        if m:
+            before = [int(x) for x in m.groups()]
+        m = re.match(r"MW:ovl after Az=(\d+) Bz=(\d+)", ln)
+        if m:
+            after = [int(x) for x in m.groups()]
+
+    if not before or not after:
+        print("FAIL: ovl before/after line missing")
+        for ln in txt.splitlines():
+            if "MW:ovl" in ln:
+                print("  " + ln)
+        return "ERROR", "ovl serial line missing"
+
+    az0, ax, ay, aw, ah, bz0, bx, by, bw, bh = before
+    az1, bz1 = after
+    ix0, iy0 = max(ax, bx), max(ay, by)
+    ix1, iy1 = min(ax + aw, bx + bw), min(ay + ah, by + bh)
+    overlap = ix1 > ix0 and iy1 > iy0
+    px, py = (ix0 + ix1) // 2, (iy0 + iy1) // 2
+
+    px_after = None
+    if os.path.exists(ppm) and os.path.getsize(ppm) > 0:
+        obj = pa.Ppm(ppm)
+        px_after = obj.px(px, py)   # 帧为抬 A 之后；before 归属由 z/rect 推
+
+    checks = [
+        ("rects overlap", overlap),
+        ("before Bz > Az (later B on top)", bz0 > az0),
+        ("after Az > Bz (A raised on top)", az1 > bz1),
+        ("Bz unchanged by raise (A4)", bz1 == bz0),
+    ]
+    bad = [name for name, ok in checks if not ok]
+    result = "RED" if bad else "GREEN"
+
+    print("rect A=(%d,%d %dx%d) z0=%d ; B=(%d,%d %dx%d) z0=%d"
+          % (ax, ay, aw, ah, az0, bx, by, bw, bh, bz0))
+    print("overlap=(%d,%d)-(%d,%d) sample=(%d,%d) after-px=%s"
+          % (ix0, iy0, ix1, iy1, px, py, px_after))
+    print("before: Az=%d Bz=%d | after: Az=%d Bz=%d" % (az0, bz0, az1, bz1))
+    for name, ok in checks:
+        print("  %s :: %s" % ("PASS" if ok else "FAIL", name))
+    print("RAISE_FLIP result=%s" % result)
+
+    detail = {"rectA": (ax, ay, aw, ah), "rectB": (bx, by, bw, bh),
+              "overlap": (ix0, iy0, ix1, iy1), "sample": (px, py),
+              "az0": az0, "bz0": bz0, "az1": az1, "bz1": bz1,
+              "px_after": px_after, "checks": checks, "bad": bad}
+    return result, detail
+
+
+# ---------------------------------------------------------------- 双终端 z 序
+def run_ztwo():
+    """ZORDER_TERM：连开两个终端，后开的 t1 z > t0（同层递增）。"""
+    print("== ZORDER_TERM 双终端叠序（后开 t1 在上） ==")
+    serial = os.path.join(ART, "serial-ztwo.log")
+    proc, sock = boot_guest(4705, "serial-ztwo.log")
+    if proc is None:
+        return "ERROR", "boot ztwo failed"
+    try:
+        if not enter_gui_probe(sock, "gui mw focus", settle=6.0):
+            return "ERROR", "ztwo prompt never appeared"
+    finally:
+        kill_qemu(proc)
+        time.sleep(1)
+
+    txt = read_serial(serial)
+    m = re.search(r"MW:focus active=(\d+) t0 id=(\d+) layer=(\d+) z=(\d+) "
+                  r"t1 id=(\d+) layer=(\d+) z=(\d+)", txt)
+    if not m:
+        print("FAIL: MW:focus z line missing")
+        for ln in txt.splitlines():
+            if "MW:" in ln:
+                print("  " + ln)
+        return "ERROR", "focus z line missing"
+
+    active, a0, l0, z0, a1, l1, z1 = (int(x) for x in m.groups())
+    checks = [
+        ("same layer WORK=200", l0 == 200 and l1 == 200),
+        ("ids differ", a0 != a1),
+        ("t1 z > t0 z (later on top)", z1 > z0),
+        ("active == 1", active == 1),
+    ]
+    bad = [name for name, ok in checks if not ok]
+    result = "RED" if bad else "GREEN"
+    print("active=%d t0 id=%d layer=%d z=%d | t1 id=%d layer=%d z=%d"
+          % (active, a0, l0, z0, a1, l1, z1))
+    for name, ok in checks:
+        print("  %s :: %s" % ("PASS" if ok else "FAIL", name))
+    print("ZORDER_TERM result=%s" % result)
+    return result, {"active": active, "a0": a0, "l0": l0, "z0": z0,
+                    "a1": a1, "l1": l1, "z1": z1, "checks": checks, "bad": bad}
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("group", choices=["all", "stack", "region"], nargs="?",
-                    default="all")
+    ap.add_argument("group", choices=["all", "stack", "region", "flip", "ztwo"],
+                    nargs="?", default="all")
     args = ap.parse_args()
 
     print("# 批次 C 像素门禁（gui_stack_gate.py）")
@@ -368,27 +492,34 @@ def main():
     print("#           区域组 REGION_CLOSE = GREEN（对照基线）。")
     print("# VGA: vmware（与 gui_pixel_regress.capture 对齐）；帧 800x600。")
 
-    stack_res = region_res = "SKIP"
-    stack_detail = region_detail = None
+    stack_res = region_res = flip_res = ztwo_res = "SKIP"
+    stack_detail = region_detail = flip_detail = ztwo_detail = None
     if args.group in ("all", "stack"):
         stack_res, stack_detail = run_stack()
     if args.group in ("all", "region"):
         region_res, region_detail = run_region()
+    if args.group in ("all", "flip"):
+        flip_res, flip_detail = run_flip()
+    if args.group in ("all", "ztwo"):
+        ztwo_res, ztwo_detail = run_ztwo()
 
-    print("== SUMMARY: STACK_BUTTON=%s REGION_CLOSE=%s ==" %
-          (stack_res, region_res))
+    print("== SUMMARY: STACK_BUTTON=%s REGION_CLOSE=%s RAISE_FLIP=%s "
+          "ZORDER_TERM=%s ==" % (stack_res, region_res, flip_res, ztwo_res))
 
-    write_index(stack_res, stack_detail, region_res, region_detail)
+    write_index(stack_res, stack_detail, region_res, region_detail,
+                flip_res, flip_detail, ztwo_res, ztwo_detail)
 
     rc = 0
-    if stack_res == "RED" or region_res == "RED":
-        rc = 1
-    if stack_res == "ERROR" or region_res == "ERROR":
-        rc = 2
+    for r in (stack_res, region_res, flip_res, ztwo_res):
+        if r == "RED":
+            rc = 1
+        if r == "ERROR":
+            rc = 2
     return rc
 
 
-def write_index(stack_res, stack_detail, region_res, region_detail):
+def write_index(stack_res, stack_detail, region_res, region_detail,
+                flip_res=None, flip_detail=None, ztwo_res=None, ztwo_detail=None):
     lines = []
     lines.append("# 批次 C 证据索引：层叠组 / 区域组像素门禁")
     lines.append("")
@@ -469,7 +600,8 @@ def write_index(stack_res, stack_detail, region_res, region_detail):
     lines.append("## 3. 证据文件清单")
     for f in ["stack-full.png", "stack-btn-crop.png", "region-base.png",
               "region-after.png", "serial-stack.log", "serial-region.log",
-              "serial-base.log"]:
+              "serial-base.log", "flip.png", "serial-flip.log",
+              "serial-ztwo.log"]:
         p = os.path.join(ART, f)
         lines.append("- `artifacts/gui-p2/%s`%s" %
                      (f, "（存在）" if os.path.exists(p) else "（缺失）"))
@@ -499,6 +631,43 @@ def write_index(stack_res, stack_detail, region_res, region_detail):
                  "reorder_z 同层 z 重排（compose.c:492-501）的根因收口仍在待办，"
                  "当前由该症状级补丁在已测路径上掩盖。本门禁保留为回归守卫："
                  "补丁失效 / 根因回潮时按钮内部重新铺满 BAR，STACK_BUTTON 即翻 RED。")
+
+    # ---- 批次 D 新增：重叠 raise 翻转 / 双终端 z 序 ----
+    lines.append("")
+    lines.append("## 7. RAISE_FLIP 重叠翻转（批次 D 新增）")
+    if isinstance(flip_detail, dict):
+        d = flip_detail
+        lines.append("- 结论：**%s**" % flip_res)
+        lines.append("- 场景：A=终端首槽 `%s`；B=记事本 `%s`；重叠区 `%s`，取样点 `%s`。"
+                     % (d["rectA"], d["rectB"], d["overlap"], d["sample"]))
+        lines.append("")
+        lines.append("| 阶段 | 按规则推算期望（M=demo 静态 WORK 最大 z） | 实测 z | 重叠区归属 |")
+        lines.append("|---|---|---|---|")
+        lines.append("| before（B 后开） | Az0=M+1；Bz0≥Az0+1（B 挂树取 max+1，开窗尾部"
+                     "又经 raise 入口置前一次；仍 Bz>Az） | "
+                     "Az=%d，Bz=%d | B（z 大者后画） |" % (d["az0"], d["bz0"]))
+        lines.append("| after（抬 A） | Az1=max(Az0,Bz0)+1=Bz0+1；Bz1=Bz0 不变（A4） | "
+                     "Az=%d，Bz=%d | A（z 大者后画） |" % (d["az1"], d["bz1"]))
+        lines.append("")
+        lines.append("- 取样点抬后帧像素：`%s`（两窗主体同为面板色 DARK_PANEL，归属以 "
+                     "rect+z 交叉验证为准，未改既有像素断言）。" % (d["px_after"],))
+        for name, ok in d["checks"]:
+            lines.append("- %s：%s" % ("PASS" if ok else "FAIL", name))
+    else:
+        lines.append("- 结论：%s" % flip_res)
+    lines.append("")
+    lines.append("## 8. ZORDER_TERM 双终端叠序（批次 D 新增）")
+    if isinstance(ztwo_detail, dict):
+        d = ztwo_detail
+        lines.append("- 结论：**%s**" % ztwo_res)
+        lines.append("- 实测：active=%d；t0 id=%d layer=%d z=%d；t1 id=%d layer=%d z=%d。"
+                     % (d["active"], d["a0"], d["l0"], d["z0"],
+                        d["a1"], d["l1"], d["z1"]))
+        lines.append("- 规则推算：t0 开窗 z=M+1；t1 开窗 z=t0+1；故 t1 z>t0，后开在上。")
+        for name, ok in d["checks"]:
+            lines.append("- %s：%s" % ("PASS" if ok else "FAIL", name))
+    else:
+        lines.append("- 结论：%s" % ztwo_res)
 
     with open(os.path.join(ART, "INDEX.md"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")

@@ -1,0 +1,4 @@
+canvas.c:107:        b->layer = s->layer; b->z = s->z; b->visible = s->visible;
+compose.c:480:    b->z = layer_max_z(b->layer) + 1;
+compose.c:514:    b->z = layer_max_z(b->layer) + 1;
+desc.c:35:    b->z = s->z;

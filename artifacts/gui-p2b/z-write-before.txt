@@ -1,0 +1,7 @@
+canvas.c:107:        b->layer = s->layer; b->z = s->z; b->visible = s->visible;
+chrome.c:1281:            if (bb) bb->z = pz;
+compose.c:500:        list[i]->z = k;
+desc.c:35:    b->z = s->z;
+filemgr.c:377:    pr->z = layer_max_z(LAYER_WORK) + 1;
+notepad.c:271:    pr->z = layer_max_z(LAYER_WORK) + 1;   /* 同层取最大 z+1，不与既有面板同序 */
+term.c:381:    pr->z = layer_max_z(LAYER_WORK) + 1;

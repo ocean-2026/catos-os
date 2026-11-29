@@ -374,7 +374,7 @@ void gui_filemgr_open(const char *path) {
     f->root = b_column(root_id, &root);
     block *pr = btable_get(f->root);
     ui_cascade_place(pr, slot, FM_BODY_W + 16, root_h, 12);
-    pr->z = layer_max_z(LAYER_WORK) + 1;
+    ui_z_front(pr);   /* z 来源 (c)：挂树时取一次本层 max+1，只赋本块 */
     ser_write("POS:fm idx="); fm_ser_dec((uint32_t)slot);
     ser_write(" x="); fm_ser_dec((uint32_t)pr->x);
     ser_write(" y="); fm_ser_dec((uint32_t)pr->y); ser_write("\n");

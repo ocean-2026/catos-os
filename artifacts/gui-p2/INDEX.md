@@ -53,6 +53,9 @@
 - `artifacts/gui-p2/serial-stack.log`（存在）
 - `artifacts/gui-p2/serial-region.log`（存在）
 - `artifacts/gui-p2/serial-base.log`（存在）
+- `artifacts/gui-p2/flip.png`（存在）
+- `artifacts/gui-p2/serial-flip.log`（存在）
+- `artifacts/gui-p2/serial-ztwo.log`（存在）
 
 ## 4. 既有五门禁复核（本批未改既有断言 / 内核源码）
 - link：`check_link_layout.py build/kernel.pe --strict` RC=0（仅 arena warn）
@@ -70,3 +73,27 @@
 - 已复核取样点：中心 + 矩形内左右两内区 6 点网格 + 左内区 3x3 均值，未取文字/边框点充数；按钮内部为面板底 PANEL 或聚焦反色 FG，不是 slot 底 BAR。
 - 已试路径：`gui mw tb`（term+fm）、`gui mw tbactive`（双终端聚焦切换）、`gui shot-notepad`（空闲循环内建打开），三条路径按钮均可见。
 - 背景：提交 4e9bd2c「任务栏实例按钮上屏（根因）」已落地 z 跟随父 slot （chrome.c:1274-1283）+ 按钮 role_bg=ROLE_PANEL（chrome.c:1264）；reorder_z 同层 z 重排（compose.c:492-501）的根因收口仍在待办，当前由该症状级补丁在已测路径上掩盖。本门禁保留为回归守卫：补丁失效 / 根因回潮时按钮内部重新铺满 BAR，STACK_BUTTON 即翻 RED。
+
+## 7. RAISE_FLIP 重叠翻转（批次 D 新增）
+- 结论：**GREEN**
+- 场景：A=终端首槽 `(8, 8, 384, 448)`；B=记事本 `(140, 64, 520, 328)`；重叠区 `(140, 64, 392, 392)`，取样点 `(266, 228)`。
+
+| 阶段 | 按规则推算期望（M=demo 静态 WORK 最大 z） | 实测 z | 重叠区归属 |
+|---|---|---|---|
+| before（B 后开） | Az0=M+1；Bz0≥Az0+1（B 挂树取 max+1，开窗尾部又经 raise 入口置前一次；仍 Bz>Az） | Az=2，Bz=4 | B（z 大者后画） |
+| after（抬 A） | Az1=max(Az0,Bz0)+1=Bz0+1；Bz1=Bz0 不变（A4） | Az=5，Bz=4 | A（z 大者后画） |
+
+- 取样点抬后帧像素：`(42, 42, 52)`（两窗主体同为面板色 DARK_PANEL，归属以 rect+z 交叉验证为准，未改既有像素断言）。
+- PASS：rects overlap
+- PASS：before Bz > Az (later B on top)
+- PASS：after Az > Bz (A raised on top)
+- PASS：Bz unchanged by raise (A4)
+
+## 8. ZORDER_TERM 双终端叠序（批次 D 新增）
+- 结论：**GREEN**
+- 实测：active=1；t0 id=18 layer=200 z=2；t1 id=25 layer=200 z=5。
+- 规则推算：t0 开窗 z=M+1；t1 开窗 z=t0+1；故 t1 z>t0，后开在上。
+- PASS：same layer WORK=200
+- PASS：ids differ
+- PASS：t1 z > t0 z (later on top)
+- PASS：active == 1

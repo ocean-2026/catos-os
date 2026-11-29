@@ -1268,18 +1268,10 @@ static void tb_rebuild(void) {
         tb_ent[tb_n].idx = idx[i];
         xcopy_local(tb_ent[tb_n].label, 24, labels[i]);
         b.usr = &tb_ent[tb_n];
-        /* BLK_BUTTON 单块承载底色/描边/聚焦反色/居中文本（同浏览器 Back/Reload）。 */
+        /* BLK_BUTTON 单块承载底色/描边/聚焦反色/居中文本（同浏览器 Back/Reload）。
+         * 按钮 z 取规格默认 0；与父 slot 同 z，排序平局按 id 升序：父先创建 id 更小，
+         * 父先画底、按钮后画，按钮底/文字不会被父底色盖住（02-C2.1 / 02-C4.5）。 */
         block_id bid = b_button(tb_slot, &b, tb_ent[tb_n].label);
-        /* 根因：同层绘制序 = layer→z→树先序。桌面静态子树在首次 raise 时被
-         * reorder_z 按先序赋了递增 z（容器 z=3…），而本批动态挂入的按钮仍带
-         * 规格默认 z=0，排序落在父容器之前；父容器不透明底色后画，把按钮整段
-         * 盖掉。这里让按钮 z 跟随父容器（与桌面条目同 z 惯用法一致：同 z 走树
-         * 先序，父先于子），按钮才不会被父底色覆盖。 */
-        {
-            int32_t pz = slot ? slot->z : 0;
-            block *bb = btable_get(bid);
-            if (bb) bb->z = pz;
-        }
         tb_ent[tb_n].btn = bid;
         tb_n++;
     }
@@ -3480,7 +3472,45 @@ static void gui_probe_mw(const char *mode) {
         gui_term_open();
         gui_term_open();
         gui_term_focus(1);                     /* B 置前 + 标题高亮 */
-        ser_write("MW:focus active="); ser_dec(gui_term_active_idx()); ser_write("\n");
+        /* P2b z 取证：转储两实例根块 id/layer/z；后开并被聚焦的 t1 z 应 > t0。 */
+        block *z0 = btable_get(gui_term_root(0));
+        block *z1 = btable_get(gui_term_root(1));
+        ser_write("MW:focus active="); ser_dec(gui_term_active_idx());
+        ser_write(" t0 id="); ser_dec(z0 ? z0->id : 0);
+        ser_write(" layer="); ser_dec(z0 ? z0->layer : 0);
+        ser_write(" z="); ser_dec(z0 ? (uint32_t)z0->z : 0);
+        ser_write(" t1 id="); ser_dec(z1 ? z1->id : 0);
+        ser_write(" layer="); ser_dec(z1 ? z1->layer : 0);
+        ser_write(" z="); ser_dec(z1 ? (uint32_t)z1->z : 0);
+        ser_write("\n");
+    } else if (!strcmp_probe(mode, "ovl")) {
+        /* P2b 重叠翻转取证：A=终端（级联首槽 8,8），B=记事本固定 140,64，
+         * 两 WORK 窗矩形部分重叠。先开 A 后开 B → B 置前；再 gui_term_focus(0)
+         * 走真实聚焦路径抬 A。按 02-C9.2：开窗 z=本层 max+1；抬块 z=本层 max+1，
+         * 其余块 z 不变。转储两窗 rect+z 供门禁交叉验证。 */
+        gui_term_open();
+        gui_notepad_open(0);
+        block *oa = btable_get(gui_term_root(0));
+        block *ob = btable_get(gui_notepad_root());
+        layout_run(); gui_frame();
+        ser_write("MW:ovl before Az="); ser_dec(oa ? (uint32_t)oa->z : 0);
+        ser_write(" Ax="); ser_dec(oa ? (uint32_t)oa->x : 0);
+        ser_write(" Ay="); ser_dec(oa ? (uint32_t)oa->y : 0);
+        ser_write(" Aw="); ser_dec(oa ? (uint32_t)oa->w : 0);
+        ser_write(" Ah="); ser_dec(oa ? (uint32_t)oa->h : 0);
+        ser_write(" Bz="); ser_dec(ob ? (uint32_t)ob->z : 0);
+        ser_write(" Bx="); ser_dec(ob ? (uint32_t)ob->x : 0);
+        ser_write(" By="); ser_dec(ob ? (uint32_t)ob->y : 0);
+        ser_write(" Bw="); ser_dec(ob ? (uint32_t)ob->w : 0);
+        ser_write(" Bh="); ser_dec(ob ? (uint32_t)ob->h : 0);
+        ser_write("\n");
+        gui_term_focus(0);                 /* 抬 A（真实点击聚焦路径） */
+        layout_run(); gui_frame();
+        oa = btable_get(gui_term_root(0));
+        ob = btable_get(gui_notepad_root());
+        ser_write("MW:ovl after Az="); ser_dec(oa ? (uint32_t)oa->z : 0);
+        ser_write(" Bz="); ser_dec(ob ? (uint32_t)ob->z : 0);
+        ser_write("\n");
     } else if (!strcmp_probe(mode, "cap")) {
         gui_term_open(); gui_term_open(); gui_term_open(); gui_term_open();
         gui_term_open();                       /* 第 5 个：到上限，回提示行不崩 */
