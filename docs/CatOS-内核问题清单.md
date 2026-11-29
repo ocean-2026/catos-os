@@ -906,3 +906,7 @@ vbe24 命令后无法输入，gfx 模式中 光标应该是[当前所在格无�
 > 同轮仪表更正：`DRAW_ORDER` 的 `snap=` 此前恒为 0 是**转储时机错误**（转储在 snap 快照之前、帧末又统一清零），已把 `dump_paint_order()` 挪到快照之后；P3-b2c「body snap=0 确证脏位没传到子块」的结论**作废**。`TR:render` 读数（render 被调用、几何非零）**正确**，进一步印证 #228 是覆盖而非未绘制。
 
 > 关于屏幕正中那撮字形（P3 期间曾被怀疑为残影/光标故障）：实为**空桌面占位文字** `Empty`／`空桌面`（`chrome.c:1105-1115` `build_desktop_icons()`，`ALN_CENTER/XALN_CENTER` 屏幕居中于 `(400,300)`，`LAYER_WORK`），被同层终端窗口正常遮挡，仅露出窗口右缘外的 `pty`。**属预期语义，不立缺陷号**。像素类门禁采样中心区须显式排除 `(370,288,60,28)`。
+
+| 229 | 中（光标静止压住变化区域 → 该 12×12 永久停在两帧前画面） | 光标停止不动、其下内容变化时（时钟每秒跳秒、终端滚动输出、菜单滚动），光标压住的 12×12 区域显示的是**两帧前的旧内容**，只有移开光标才恢复；另有"箭头先 blit、dmg blit 后到把箭头切掉一角"的偶发花屏 | 旧序：`v24_mouse_cursor()` = `mc_restore()` → `mc_save_and_draw()` → blit old∪new，被 `compose.c` 在**合成之后、dmg blit 之前**调用；`mc_save[]` 存的是**上一帧**底色 → 本帧刚合成的新内容被旧底色覆盖，且旧底色又被存成新 `mc_save`，自延旧画面。本质是 **save-under 采样时机早于合成** | 产品观感：光标处"冻结"一小块旧画面；箭头可能被 dmg blit 削边 | **已修复（P4-C1）**：`render_be.h` append-only 增 `mouse_cursor_hide/show`（NULL 回退 legacy）；`be_vbe24.c` hide=纯 `mc_restore()`（还原进影子、不回拷 LFB）、show=从影子重采底色+画箭头+仅回拷箭头矩形；`compose.c` 帧开头 hide、dmg blit 循环之后 show。验收（`tests/gui_cursor_static.py`，光标停时钟不动、两帧间隔 2.5s）：`third_a=[] third_b=[]`（12×12 内无第三色）、`white_a=28 white_b=28`（`MC_ARROW` 置位像素全白）、`same_pos=1`、`result=1`；静止帧 `DMG quiet rects=0 area=0`，拖拽 `768/1`、首帧 `480000/1` 基线不变。取证：`artifacts/gui-p4c1/` | **已修复（P4-C1）** |
+
+> 本轮如实说明：**修前对照帧未采集**（旧 ISO 已被新构建覆盖，无法在旧二进制复跑同探针）。修前现象依据改前读码定位（旧 `mc_restore()` 用上一帧存底覆盖并回存，自延旧画面），不是回跑实测；如需修前证据，须回退 `8ce3e44` 单独额外出包。

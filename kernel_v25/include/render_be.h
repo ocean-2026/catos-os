@@ -95,6 +95,16 @@ typedef struct render_be {
      * so the back-end can refresh its pixel mouse sprite when it overlaps
      * (the sprite is raw LFB pixels invisible to the dirty tracker). */
     void (*mouse_over_repaint)(int gx, int gy);
+    /* v2.84 optional: split software-cursor lifecycle around a GUI frame.
+     * mouse_cursor_hide(): BEFORE compositing this frame, restore the saved
+     * pixels under the arrow into the off-screen surface, so fresh content
+     * paints over a clean background (the saved bytes are one frame stale
+     * otherwise).  mouse_cursor_show(): AFTER the damage rects are blitted
+     * back to the display, re-sample the fresh background, redraw the arrow,
+     * and blit only the arrow rect.  Both NULL = backend keeps the legacy
+     * single-shot mouse_cursor() path. */
+    void (*mouse_cursor_hide)(void);
+    void (*mouse_cursor_show)(void);
     void (*diag)(void);
 
     /* v2.25: adjustable glyph scale (vbe24 only today).  NULL = fixed

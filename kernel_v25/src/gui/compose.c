@@ -401,6 +401,11 @@ void gui_frame(void) {
     dmg_reset();
     paint_begin_frame();
 
+    /* 帧前 hide：先把光标存底还原进影子，本帧新内容画在干净底色上；
+     * 箭头在 dmg 矩形回拷之后由 show 重画（#229）。 */
+    struct render_be *be = con_backend();
+    if (be && be->mouse_cursor_hide) be->mouse_cursor_hide();
+
     /* 第一遍：收集脏块子树包围盒，合并成 damage 链表。
      * 移动损伤 = 旧子树包围盒 ∪ 新子树包围盒（遍历子树取绝对坐标并集，
      * 含逃逸子块与阴影外扩边）；子树随父刚性平移，旧包围盒由新包围盒按
@@ -461,18 +466,16 @@ void gui_frame(void) {
         paint_list[i]->snap = 0;
     }
 
-    /* 光标：合成结束后统一画到影子上；后端精灵路径自行把光标区回拷 LFB。 */
-    int mx, my; uint8_t btn;
-    mouse_get_state(&mx, &my, &btn);
-    struct render_be *be = con_backend();
-    if (be && be->mouse_cursor) be->mouse_cursor(mx, my, 1);
-
     /* 影子 → LFB：只回拷本帧损伤矩形，不整屏拷贝。 */
     if (shadow) {
         vbe24_shadow_sink(0);
         for (int r = 0; r < dmg_n; r++)
             vbe24_shadow_blit_rect(dmg[r].x, dmg[r].y, dmg[r].w, dmg[r].h);
     }
+
+    /* 帧后 show：dmg 矩形已先到 LFB，再重采影子底色、画箭头、仅回拷箭头矩形，
+     * 箭头不会被后续 dmg blit 切角；静止帧底色也取最新影子，不自延旧存底（#229）。 */
+    if (be && be->mouse_cursor_show) be->mouse_cursor_show();
 
     uint64_t t1 = perf_now();
 

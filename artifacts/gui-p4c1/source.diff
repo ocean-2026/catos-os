@@ -1,0 +1,129 @@
+diff --git a/kernel_v25/include/render_be.h b/kernel_v25/include/render_be.h
+index 001540a..a55587c 100644
+--- a/kernel_v25/include/render_be.h
++++ b/kernel_v25/include/render_be.h
+@@ -95,6 +95,16 @@ typedef struct render_be {
+      * so the back-end can refresh its pixel mouse sprite when it overlaps
+      * (the sprite is raw LFB pixels invisible to the dirty tracker). */
+     void (*mouse_over_repaint)(int gx, int gy);
++    /* v2.84 optional: split software-cursor lifecycle around a GUI frame.
++     * mouse_cursor_hide(): BEFORE compositing this frame, restore the saved
++     * pixels under the arrow into the off-screen surface, so fresh content
++     * paints over a clean background (the saved bytes are one frame stale
++     * otherwise).  mouse_cursor_show(): AFTER the damage rects are blitted
++     * back to the display, re-sample the fresh background, redraw the arrow,
++     * and blit only the arrow rect.  Both NULL = backend keeps the legacy
++     * single-shot mouse_cursor() path. */
++    void (*mouse_cursor_hide)(void);
++    void (*mouse_cursor_show)(void);
+     void (*diag)(void);
+ 
+     /* v2.25: adjustable glyph scale (vbe24 only today).  NULL = fixed
+diff --git a/kernel_v25/src/be_vbe24.c b/kernel_v25/src/be_vbe24.c
+index 79c43b5..86d4f43 100644
+--- a/kernel_v25/src/be_vbe24.c
++++ b/kernel_v25/src/be_vbe24.c
+@@ -38,6 +38,7 @@
+ #include "render.h"
+ #include "render_be.h"
+ #include "gfx24.h"
++#include "mouse.h"
+ #include "svga.h"
+ #include "io.h"
+ #include "paging.h"
+@@ -275,6 +276,7 @@ static void fill(int x, int y, int w, int h, uint32_t c) {
+ #define MC_W 12
+ #define MC_H 12
+ static int      mc_valid, mc_x, mc_y;
++static int      mc_visible;            /* arrow is currently shown (retained across restore) */
+ static uint8_t  mc_save[MC_W * MC_H * 4];
+ 
+ /* v2.66: registered by render.c -- force-repaints the CELLS under a pixel
+@@ -369,6 +371,7 @@ static void v24_mouse_cursor(int x, int y, int visible) {
+     if (!lfb && !dst_is_shadow()) return;
+     int ox = mc_x, oy = mc_y, had = mc_valid;
+     mc_restore();
++    mc_visible = visible;
+     if (!visible) {
+         if (dst_is_shadow() && had)
+             vbe24_shadow_blit_rect(ox, oy, MC_W, MC_H);
+@@ -385,6 +388,30 @@ static void v24_mouse_cursor(int x, int y, int visible) {
+     }
+ }
+ 
++/* 帧前 hide：把上一帧存底还原进影子（不回拷 LFB），让本帧新内容画在干净底色上。
++ * mc_restore 清 mc_valid，但保留 mc_x/mc_y 供帧后 show 重采。 */
++static void v24_mouse_cursor_hide(void) {
++    if (!mc_visible) return;
++    if (!lfb && !dst_is_shadow()) return;
++    mc_restore();
++}
++
++/* 帧后 show：从影子重采最新底色、重画白箭头，仅回拷箭头矩形（dmg 矩形已先到）。
++ * GUI 产品路径不经 legacy mouse_cursor，指针坐标在此帧末从鼠标状态取回。 */
++static void v24_mouse_cursor_show(void) {
++    if (!lfb && !dst_is_shadow()) return;
++    int x, y; uint8_t bt;
++    mouse_get_state(&x, &y, &bt);
++    if (x < 0) x = 0;
++    if (y < 0) y = 0;
++    if (x > GFX24_W - MC_W) x = GFX24_W - MC_W;
++    if (y > GFX24_H - MC_H) y = GFX24_H - MC_H;
++    mc_visible = 1;
++    mc_save_and_draw(x, y);
++    if (dst_is_shadow())
++        vbe24_shadow_blit_rect(mc_x, mc_y, MC_W, MC_H);
++}
++
+ /* ---- public drawing API (gfx24.h) -------------------------------------- */
+ int gfx24_active(void) { return active; }
+ uint32_t gfx24_lfb_phys(void) { return lfb_phys; }
+@@ -916,6 +943,8 @@ render_be_t be_vbe24 = {
+     .draw_cursor= v24_draw_cursor,
+     .mouse_cursor = v24_mouse_cursor,
+     .mouse_over_repaint = v24_mouse_over_repaint,
++    .mouse_cursor_hide = v24_mouse_cursor_hide,
++    .mouse_cursor_show = v24_mouse_cursor_show,
+     .diag       = v24_diag,
+     .cell_w     = 8, .cell_h = 16,
+     .set_scale  = v24_set_scale
+diff --git a/kernel_v25/src/gui/compose.c b/kernel_v25/src/gui/compose.c
+index 934b808..c4ca7eb 100644
+--- a/kernel_v25/src/gui/compose.c
++++ b/kernel_v25/src/gui/compose.c
+@@ -401,6 +401,11 @@ void gui_frame(void) {
+     dmg_reset();
+     paint_begin_frame();
+ 
++    /* 帧前 hide：先把光标存底还原进影子，本帧新内容画在干净底色上；
++     * 箭头在 dmg 矩形回拷之后由 show 重画（#229）。 */
++    struct render_be *be = con_backend();
++    if (be && be->mouse_cursor_hide) be->mouse_cursor_hide();
++
+     /* 第一遍：收集脏块子树包围盒，合并成 damage 链表。
+      * 移动损伤 = 旧子树包围盒 ∪ 新子树包围盒（遍历子树取绝对坐标并集，
+      * 含逃逸子块与阴影外扩边）；子树随父刚性平移，旧包围盒由新包围盒按
+@@ -461,12 +466,6 @@ void gui_frame(void) {
+         paint_list[i]->snap = 0;
+     }
+ 
+-    /* 光标：合成结束后统一画到影子上；后端精灵路径自行把光标区回拷 LFB。 */
+-    int mx, my; uint8_t btn;
+-    mouse_get_state(&mx, &my, &btn);
+-    struct render_be *be = con_backend();
+-    if (be && be->mouse_cursor) be->mouse_cursor(mx, my, 1);
+-
+     /* 影子 → LFB：只回拷本帧损伤矩形，不整屏拷贝。 */
+     if (shadow) {
+         vbe24_shadow_sink(0);
+@@ -474,6 +473,10 @@ void gui_frame(void) {
+             vbe24_shadow_blit_rect(dmg[r].x, dmg[r].y, dmg[r].w, dmg[r].h);
+     }
+ 
++    /* 帧后 show：dmg 矩形已先到 LFB，再重采影子底色、画箭头、仅回拷箭头矩形，
++     * 箭头不会被后续 dmg blit 切角；静止帧底色也取最新影子，不自延旧存底（#229）。 */
++    if (be && be->mouse_cursor_show) be->mouse_cursor_show();
++
+     uint64_t t1 = perf_now();
+ 
+     uint32_t area = 0;

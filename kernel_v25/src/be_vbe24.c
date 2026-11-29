@@ -38,6 +38,7 @@
 #include "render.h"
 #include "render_be.h"
 #include "gfx24.h"
+#include "mouse.h"
 #include "svga.h"
 #include "io.h"
 #include "paging.h"
@@ -275,6 +276,7 @@ static void fill(int x, int y, int w, int h, uint32_t c) {
 #define MC_W 12
 #define MC_H 12
 static int      mc_valid, mc_x, mc_y;
+static int      mc_visible;            /* arrow is currently shown (retained across restore) */
 static uint8_t  mc_save[MC_W * MC_H * 4];
 
 /* v2.66: registered by render.c -- force-repaints the CELLS under a pixel
@@ -369,6 +371,7 @@ static void v24_mouse_cursor(int x, int y, int visible) {
     if (!lfb && !dst_is_shadow()) return;
     int ox = mc_x, oy = mc_y, had = mc_valid;
     mc_restore();
+    mc_visible = visible;
     if (!visible) {
         if (dst_is_shadow() && had)
             vbe24_shadow_blit_rect(ox, oy, MC_W, MC_H);
@@ -383,6 +386,30 @@ static void v24_mouse_cursor(int x, int y, int visible) {
         if (had) vbe24_shadow_blit_rect(ox, oy, MC_W, MC_H);
         vbe24_shadow_blit_rect(x, y, MC_W, MC_H);
     }
+}
+
+/* 帧前 hide：把上一帧存底还原进影子（不回拷 LFB），让本帧新内容画在干净底色上。
+ * mc_restore 清 mc_valid，但保留 mc_x/mc_y 供帧后 show 重采。 */
+static void v24_mouse_cursor_hide(void) {
+    if (!mc_visible) return;
+    if (!lfb && !dst_is_shadow()) return;
+    mc_restore();
+}
+
+/* 帧后 show：从影子重采最新底色、重画白箭头，仅回拷箭头矩形（dmg 矩形已先到）。
+ * GUI 产品路径不经 legacy mouse_cursor，指针坐标在此帧末从鼠标状态取回。 */
+static void v24_mouse_cursor_show(void) {
+    if (!lfb && !dst_is_shadow()) return;
+    int x, y; uint8_t bt;
+    mouse_get_state(&x, &y, &bt);
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x > GFX24_W - MC_W) x = GFX24_W - MC_W;
+    if (y > GFX24_H - MC_H) y = GFX24_H - MC_H;
+    mc_visible = 1;
+    mc_save_and_draw(x, y);
+    if (dst_is_shadow())
+        vbe24_shadow_blit_rect(mc_x, mc_y, MC_W, MC_H);
 }
 
 /* ---- public drawing API (gfx24.h) -------------------------------------- */
@@ -916,6 +943,8 @@ render_be_t be_vbe24 = {
     .draw_cursor= v24_draw_cursor,
     .mouse_cursor = v24_mouse_cursor,
     .mouse_over_repaint = v24_mouse_over_repaint,
+    .mouse_cursor_hide = v24_mouse_cursor_hide,
+    .mouse_cursor_show = v24_mouse_cursor_show,
     .diag       = v24_diag,
     .cell_w     = 8, .cell_h = 16,
     .set_scale  = v24_set_scale
