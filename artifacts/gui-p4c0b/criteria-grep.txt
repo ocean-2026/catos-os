@@ -1,0 +1,10 @@
+## z 赋值计数（改前 / 改后）
+改前 全树: 32  chrome.c: 7
+改后 全树: 29
+改后 chrome.c: 4
+
+## menu_row_act 残留 grep:
+(0 命中)
+
+## menu_row_ids[0] 出现处:
+1757:        block *f = btable_get(menu_row_ids[0]);

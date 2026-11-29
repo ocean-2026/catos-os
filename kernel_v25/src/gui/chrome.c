@@ -135,12 +135,27 @@ static uint32_t   tb_sig;
 
 /* 菜单键盘选择：可点行按显示顺序常驻索引。 */
 static block_id menu_row_ids[32];
-/* 行动作与行 id 平行存储（不再借 z 编码：z 只表达同层叠压次序）。
- * 负值 = 应用动作码 1..7；0 = 示例块；正值 = 待 raise 的工作块 id（遗留路径）。 */
-static int32_t  menu_row_act[32];
+/* 行身份显式 tag：kind 区分动作 / 示例块 / 待 raise 块；arg 语义随 kind 解释，
+ * 不再用负值/0/正值同一 int32 编三义（#229 同源的符号编码联合体）。 */
+#define MENU_ROW_NONE   0
+#define MENU_ROW_ACTION 1   /* arg = 动作码 ACT_* */
+#define MENU_ROW_DEMO   2
+#define MENU_ROW_RAISE  3   /* arg = 目标 block id */
+static uint8_t  menu_row_kind[32];
+static int32_t  menu_row_arg[32];
 static int      menu_row_n   = 0;
 static int      menu_sel     = -1;
 static void     menu_scroll_bottom(void);
+
+/* 应用动作码（菜单 ACTION 行 arg）。 */
+#define ACT_NONE        0
+#define ACT_NOTEPAD     1
+#define ACT_CANVAS_DEMO 2
+#define ACT_FILES       3
+#define ACT_IMAGES      4
+#define ACT_BROWSER     5
+#define ACT_SETTINGS    6
+#define ACT_TERM        7
 
 #define DEMO_ICON_W 16
 #define DEMO_ICON_H 16
@@ -1149,7 +1164,6 @@ static void build_desktop_icons(block_id root_id) {
             item.render = desk_item_render;
             item.drag_mode = DRAG_FULL;
             item.drag_bounds = BOUND_LOOSE;
-            item.z = i;
             block_id it = b_column(root_id, &item);
             desk_item_blk[i] = it;
             block *pi = btable_get(it);
@@ -1164,7 +1178,6 @@ static void build_desktop_icons(block_id root_id) {
             blk_spec ic = spec_panel(LAYER_WORK, 32, 32, 0);
             ic.align_cross = XALN_CENTER;
             ic.tint_role = 3;                  /* accent：跟主题令牌走 */
-            ic.z = i;                          /* 与容器同 z：合成按 layer→z 升序，父先序在前，底色才不会盖掉子块 */
             block_id ic_id = b_icon(it, &ic, desk_item_icon(is_dir));
             block *ic_b = btable_get(ic_id);
             if (ic_b) ic_b->icon_fit = 1;      /* P0-2：桌面图标墨迹撑满块框 */
@@ -1175,7 +1188,6 @@ static void build_desktop_icons(block_id root_id) {
             lb.bg = INHERIT_COLOR;
             lb.align_cross = XALN_CENTER;
             lb.wrap_lines = 1; lb.ellipsis = 1;
-            lb.z = i;
             b_text(it, &lb, desk_labels[i]);
         }
     }
@@ -1467,30 +1479,44 @@ static const char *row_label(block *r) {
     return 0;
 }
 
+/* 按行身份查找：kind 匹配且 arg 匹配；找不到返回 -1。 */
+static int menu_row_find(uint8_t kind, int32_t arg) {
+    for (int i = 0; i < menu_row_n; i++)
+        if (menu_row_kind[i] == kind && menu_row_arg[i] == arg) return i;
+    return -1;
+}
+
 static void on_menu_row(block_id id, int32_t lx, int32_t ly) {
     block *row = btable_get(id);
     if (!row) return;
-    int32_t act = 0;
+    uint8_t kind = MENU_ROW_NONE;
+    int32_t arg = 0;
     for (int i = 0; i < menu_row_n; i++)
-        if (menu_row_ids[i] == id) { act = menu_row_act[i]; break; }
+        if (menu_row_ids[i] == id) { kind = menu_row_kind[i]; arg = menu_row_arg[i]; break; }
     /* 顺序硬约束：先收菜单再执行动作。gui_menu_close() 会把全局 key hook
      * 清空，若先 open 组件再 close，组件刚装的键盘钩子会被这一清抹掉，
      * 表现为"窗口打开了但一个字都打不进去"（R4 终端无法输入根因）。 */
     gui_menu_close();
-    if (act > 0) {
-        gui_focus_raise((block_id)act);
-    } else if (act == 0) {
+    switch (kind) {
+    case MENU_ROW_RAISE:
+        gui_focus_raise((block_id)arg);
+        break;
+    case MENU_ROW_DEMO:
         demo_add_sample();
-    } else {
-        switch (-act) {
-        case 1: gui_notepad_open(0); break;
-        case 2: gui_canvas_demo();   break;
-        case 3: gui_filemgr_open(0); break;
-        case 4: gui_images_open(0);  break;
-        case 5: gui_browser_open(0); break;
-        case 6: gui_settings_open(); break;
-        case 7: gui_term_open();     break;
+        break;
+    case MENU_ROW_ACTION:
+        switch (arg) {
+        case ACT_NOTEPAD:     gui_notepad_open(0); break;
+        case ACT_CANVAS_DEMO: gui_canvas_demo();   break;
+        case ACT_FILES:       gui_filemgr_open(0); break;
+        case ACT_IMAGES:      gui_images_open(0);  break;
+        case ACT_BROWSER:     gui_browser_open(0); break;
+        case ACT_SETTINGS:    gui_settings_open(); break;
+        case ACT_TERM:        gui_term_open();     break;
         }
+        break;
+    default:
+        break;
     }
 }
 
@@ -1577,7 +1603,8 @@ void gui_menu_open(void) {
         { block *ab = btable_get(aid); if (ab) ab->click_on_up = 1; }
         if (menu_row_n < 32) {
             menu_row_ids[menu_row_n] = aid;
-            menu_row_act[menu_row_n] = -a - 1;   /* 应用动作码 1..7，按行序索引归属 */
+            menu_row_kind[menu_row_n] = MENU_ROW_ACTION;
+            menu_row_arg[menu_row_n] = ACT_NOTEPAD + a;   /* 动作码 1..7 */
             menu_row_n++;
         }
         b_text(aid, 0, trs(app_en[a], app_zh[a]));
@@ -1587,7 +1614,7 @@ void gui_menu_open(void) {
     launch.on_click = on_menu_row;
     block_id lid = b_row(menu_root, &launch);
     { block *lb = btable_get(lid); if (lb) lb->click_on_up = 1; }
-    if (menu_row_n < 32) { menu_row_ids[menu_row_n] = lid; menu_row_act[menu_row_n] = 0; menu_row_n++; }
+    if (menu_row_n < 32) { menu_row_ids[menu_row_n] = lid; menu_row_kind[menu_row_n] = MENU_ROW_DEMO; menu_row_arg[menu_row_n] = 0; menu_row_n++; }
     b_text(lid, 0, trs("Launch &demo", "启动示例(&D)"));
 
     /* 探针超高例：追加若干合成行，强制内容高度超过 max_h，走内部滚动。 */
@@ -1597,7 +1624,7 @@ void gui_menu_open(void) {
             blk_spec row = spec_panel(LAYER_OVERLAY, 172, 24, 1);
             row.on_click = on_menu_row;
             block_id tid = b_row(menu_root, &row);
-            if (menu_row_n < 32) { menu_row_ids[menu_row_n] = tid; menu_row_act[menu_row_n] = 0; menu_row_n++; }
+            if (menu_row_n < 32) { menu_row_ids[menu_row_n] = tid; menu_row_kind[menu_row_n] = MENU_ROW_DEMO; menu_row_arg[menu_row_n] = 0; menu_row_n++; }
             int o = 0; const char *pre = "Item ";
             while (*pre) tall_labels[t][o++] = *pre++;
             tall_labels[t][o++] = (char)('1' + t); tall_labels[t][o] = 0;
@@ -2315,8 +2342,9 @@ void gui_probe_menuclick(void) {
     gui_menu_open();
     layout_run();
 
-    /* Notepad 条目：菜单首行（menu_row_ids[0]，行序索引，不再借 z 反查）。 */
-    block *row = btable_get(menu_row_n > 0 ? menu_row_ids[0] : 0);
+    /* Notepad 条目：按身份找（ACTION 行 + ACT_NOTEPAD），不依赖首行行序。 */
+    int nrow = menu_row_find(MENU_ROW_ACTION, ACT_NOTEPAD);
+    block *row = nrow >= 0 ? btable_get(menu_row_ids[nrow]) : 0;
 
     int pressed = 0;
     if (row) {
@@ -2334,7 +2362,7 @@ void gui_probe_menuclick(void) {
      * 示例块不得被回收，稳态 live 必须与本轮前相同。 */
     uint32_t live_before = stat_blocks_live();
 
-    /* 带目标块 id 的行（act>0，遗留示例块 focusable）走 focus_raise：摘挂 + z
+    /* 带目标块 id 的行（MENU_ROW_RAISE，遗留示例块 focusable）走 focus_raise：摘挂 + z
      * 递增后块必须仍挂在根树上（防摘树重挂丢失）、仍可见、仍可命中。菜单关闭会
      * 释放菜单行，全局块表计数会回落，故这里沿父链验证目标块仍挂到根，不比全局计数。 */
     int raise_pressed = 0, raise_live = 0, raise_visible = 0, raise_hit = 0;
@@ -2342,7 +2370,7 @@ void gui_probe_menuclick(void) {
     layout_run();
     int srow_idx = -1;
     for (int i = 0; i < menu_row_n; i++)
-        if (menu_row_act[i] > 0) { srow_idx = i; break; }
+        if (menu_row_kind[i] == MENU_ROW_RAISE) { srow_idx = i; break; }
     block *srow = srow_idx >= 0 ? btable_get(menu_row_ids[srow_idx]) : 0;
     if (srow) {
         int cx = srow->x + srow->w / 2;
@@ -2350,7 +2378,7 @@ void gui_probe_menuclick(void) {
         gui_inject_press(cx, cy);
         gui_inject_release();
         raise_pressed = 1;
-        block *sample = btable_get((block_id)menu_row_act[srow_idx]);
+        block *sample = btable_get((block_id)menu_row_arg[srow_idx]);
         if (sample) {
             block *up = sample;
             while (up->parent) up = up->parent;
@@ -2444,7 +2472,8 @@ static void gui_probe_clickup(void) {
     /* 正常点按：press + release 同点 -> Notepad 激活，菜单关闭。 */
     gui_menu_open();
     layout_run();
-    block *row = btable_get(menu_row_n > 0 ? menu_row_ids[0] : 0);
+    int nrow1 = menu_row_find(MENU_ROW_ACTION, ACT_NOTEPAD);
+    block *row = nrow1 >= 0 ? btable_get(menu_row_ids[nrow1]) : 0;
     int fired_normal = 0, closed_normal = 0;
     if (row) {
         gui_inject_press(row->x + row->w / 2, row->y + row->h / 2);
@@ -2458,7 +2487,8 @@ static void gui_probe_clickup(void) {
     gui_notepad_close();
     gui_menu_open();
     layout_run();
-    block *row2 = btable_get(menu_row_n > 0 ? menu_row_ids[0] : 0);
+    int nrow2 = menu_row_find(MENU_ROW_ACTION, ACT_NOTEPAD);
+    block *row2 = nrow2 >= 0 ? btable_get(menu_row_ids[nrow2]) : 0;
     int fired_out = 0;
     if (row2) {
         int cx = row2->x + row2->w / 2, cy = row2->y + row2->h / 2;
