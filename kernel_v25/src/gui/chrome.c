@@ -124,6 +124,7 @@ enum { TB_KIND_TERM = 1, TB_KIND_FM = 2, TB_KIND_BR = 3, TB_KIND_NP = 4 };
 typedef struct {
     int       kind;
     int       idx;
+    uint32_t  inst_id;      /* registry 句柄；0 = 尚未迁 registry 的遗留私有池条目 */
     block_id  btn;
     char      label[24];
 } tb_entry_t;
@@ -1209,10 +1210,23 @@ static void tb_make_label(char *out, int cap, const char *prefix, int idx) {
     out[o] = 0;
 }
 
-static int tb_is_active(int kind, int idx) {
+static int tb_kind_from_reg(inst_kind k) {
+    switch (k) {
+    case INST_KIND_TERM: return TB_KIND_TERM;
+    case INST_KIND_FM:   return TB_KIND_FM;
+    case INST_KIND_BR:   return TB_KIND_BR;
+    case INST_KIND_NP:   return TB_KIND_NP;
+    }
+    return 0;
+}
+
+/* 活动高亮：registry 条目只读 inst_active()（04-C4.1 / F-3）；遗留私有池条目才回退旧口径。 */
+static int tb_is_active(int kind, int idx, uint32_t inst_id) {
+    if (inst_id) {
+        const inst_rec_t *a = inst_active();
+        return a && a->inst_id == inst_id;
+    }
     switch (kind) {
-    case TB_KIND_TERM: return gui_term_active_idx() == idx &&
-                               gui_key_hook_owner() == gui_term_focus_ud(idx);
     case TB_KIND_FM:   return gui_fm_active_slot() == idx &&
                                gui_key_hook_owner() == gui_fm_focus_ud(idx);
     case TB_KIND_BR:   return gui_br_active_idx() == idx &&
@@ -1232,26 +1246,31 @@ static const char *tb_kind_name(int kind) {
     return "?";
 }
 
-/* 汇总当前在跑实例（编号沿用各实例池槽位，不重排）。 */
-static int tb_collect(int *kind, int *idx, char (*labels)[24], int cap) {
+/* 汇总当前在跑实例：主源 = registry inst_iterate() 投影（04-C4.1）。
+ * P4-c 遗留兜底：FM/BR/NP 尚未登记 registry，暂保留私有池扫描；term 已全量走 registry。 */
+static int tb_collect(int *kind, int *idx, uint32_t *inst_id, char (*labels)[24], int cap) {
     int n = 0;
-    for (int i = 0; i < 8 && n < cap; i++)
-        if (gui_term_root(i)) {
-            kind[n] = TB_KIND_TERM; idx[n] = i;
-            tb_make_label(labels[n], 24, trs("Terminal ", "终端 "), i); n++;
-        }
+    inst_rec_t recs[TB_MAX];
+    int nr = inst_iterate(recs, TB_MAX);
+    for (int i = 0; i < nr && n < cap; i++) {
+        kind[n]    = tb_kind_from_reg(recs[i].kind);
+        idx[n]     = -1;
+        inst_id[n] = recs[i].inst_id;
+        xcopy_local(labels[n], 24, recs[i].title ? recs[i].title : "?");
+        n++;
+    }
     for (int i = 0; i < 8 && n < cap; i++)
         if (gui_fm_in_use(i)) {
-            kind[n] = TB_KIND_FM; idx[n] = i;
+            kind[n] = TB_KIND_FM; idx[n] = i; inst_id[n] = 0;
             tb_make_label(labels[n], 24, trs("Files ", "文件 "), i); n++;
         }
     for (int i = 0; i < 8 && n < cap; i++)
         if (gui_br_root(i)) {
-            kind[n] = TB_KIND_BR; idx[n] = i;
+            kind[n] = TB_KIND_BR; idx[n] = i; inst_id[n] = 0;
             tb_make_label(labels[n], 24, trs("Browser ", "浏览器 "), i); n++;
         }
     if (gui_notepad_active() && n < cap) {
-        kind[n] = TB_KIND_NP; idx[n] = 0;
+        kind[n] = TB_KIND_NP; idx[n] = 0; inst_id[n] = 0;
         xcopy_local(labels[n], 24, trs("Notepad", "记事本")); n++;
     }
     return n;
@@ -1262,8 +1281,8 @@ static void tb_btn_click(block_id id, int32_t lx, int32_t ly) {
     block *bl = btable_get(id);
     tb_entry_t *e = bl ? (tb_entry_t *)bl->usr : 0;
     if (!e) return;
+    if (e->inst_id) { gui_focus_set(e->inst_id); return; }   /* registry 实例走唯一 focus 入口 */
     switch (e->kind) {
-    case TB_KIND_TERM: gui_term_focus(e->idx); break;
     case TB_KIND_FM:   gui_fm_focus(e->idx); break;
     case TB_KIND_BR:   gui_br_focus(e->idx); break;
     case TB_KIND_NP:   gui_notepad_focus(); break;
@@ -1278,8 +1297,9 @@ static void tb_rebuild(void) {
     }
     tb_n = 0;
     int kind[TB_MAX], idx[TB_MAX];
+    uint32_t inst_id[TB_MAX];
     char labels[TB_MAX][24];
-    int n = tb_collect(kind, idx, labels, TB_MAX);
+    int n = tb_collect(kind, idx, inst_id, labels, TB_MAX);
     for (int i = 0; i < n; i++) {
         blk_spec b = spec_panel(LAYER_CHROME, 0, 24, 1);
         b.role_bg = ROLE_PANEL;   /* 按钮面板底，与任务栏 bar 底拉开层次 */
@@ -1288,6 +1308,7 @@ static void tb_rebuild(void) {
         b.on_click = tb_btn_click;
         tb_ent[tb_n].kind = kind[i];
         tb_ent[tb_n].idx = idx[i];
+        tb_ent[tb_n].inst_id = inst_id[i];
         xcopy_local(tb_ent[tb_n].label, 24, labels[i]);
         b.usr = &tb_ent[tb_n];
         /* BLK_BUTTON 单块承载底色/描边/聚焦反色/居中文本（同浏览器 Back/Reload）。
@@ -1308,12 +1329,14 @@ static void tb_rebuild(void) {
 static void tb_poll(void) {
     if (!taskbar_id) return;
     int kind[TB_MAX], idx[TB_MAX];
+    uint32_t inst_id[TB_MAX];
     char labels[TB_MAX][24];
-    int n = tb_collect(kind, idx, labels, TB_MAX);
+    int n = tb_collect(kind, idx, inst_id, labels, TB_MAX);
     uint32_t sig = 2166136261u;
     for (int i = 0; i < n; i++) {
         sig = sig * 31u + (uint32_t)kind[i];
         sig = sig * 131u + (uint32_t)idx[i];
+        sig = sig * 131u + inst_id[i];
         for (const char *p = labels[i]; *p; p++) sig = sig * 33u + (uint32_t)*p;
     }
     if (sig != tb_sig) {
@@ -1323,7 +1346,7 @@ static void tb_poll(void) {
     for (int i = 0; i < tb_n; i++) {
         block *bb = btable_get(tb_ent[i].btn);
         if (!bb) continue;
-        int act = tb_is_active(tb_ent[i].kind, tb_ent[i].idx);
+        int act = tb_is_active(tb_ent[i].kind, tb_ent[i].idx, tb_ent[i].inst_id);
         if (bb->focused != act) { bb->focused = act; gui_mark_dirty(bb->id); }
     }
 }
@@ -1335,9 +1358,26 @@ static void tb_dump(void) {
         ser_write(tb_kind_name(tb_ent[i].kind));
         ser_write(" idx="); ser_dec((uint32_t)tb_ent[i].idx);
         ser_write(" label="); ser_write(tb_ent[i].label);
-        ser_write(" active="); ser_dec(tb_is_active(tb_ent[i].kind, tb_ent[i].idx) ? 1 : 0);
+        ser_write(" active="); ser_dec(tb_is_active(tb_ent[i].kind, tb_ent[i].idx, tb_ent[i].inst_id) ? 1 : 0);
         ser_write("\n");
     }
+}
+
+/* 探针打点：registry 实时在跑实例投影（inst_iterate 产品路径读取，04-C4.1）。
+ * 每行 REG:live n=<条数> active=<inst_id> | id= kind= active= title=... */
+static void gui_probe_rlive(void) {
+    inst_rec_t recs[16];
+    int n = inst_iterate(recs, 16);
+    const inst_rec_t *a = inst_active();
+    ser_write("REG:live n="); ser_dec((uint32_t)n);
+    ser_write(" active="); ser_dec(a ? a->inst_id : 0);
+    for (int i = 0; i < n; i++) {
+        ser_write(" | id="); ser_dec(recs[i].inst_id);
+        ser_write(" kind="); ser_dec((uint32_t)recs[i].kind);
+        ser_write(" active="); ser_dec(recs[i].active);
+        ser_write(" title="); ser_write(recs[i].title ? recs[i].title : "?");
+    }
+    ser_write("\n");
 }
 
 static void clock_refresh(int force) {
@@ -3532,6 +3572,31 @@ static void gui_probe_offscreen(const char *mode) {
     }
 }
 
+/* P4-b registry 产品路径取证：term 开/聚焦/注销全流程在 registry 上的投影。
+ * `gui rtest`：开 2 终端 -> 聚焦 idx1 -> R1 dump；关 idx1 -> R2 dump；关 idx0 -> R3 dump。 */
+static void gui_probe_rtest(void) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("RTEST:result=0 reason=mode\n");
+        con_set_gui_mode(0);
+        return;
+    }
+    gui_begin();
+    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_demo_build();
+    layout_run();
+    gui_frame();
+
+    gui_term_open();
+    gui_term_open();
+    gui_term_focus(1);
+    gui_probe_rlive();                 /* R1: n=2, active=第二条 */
+    gui_term_close_inst(1);
+    gui_probe_rlive();                 /* R2: n=1, active=剩余第一条 */
+    gui_term_close_inst(0);
+    gui_probe_rlive();                 /* R3: n=0, active=0 */
+}
+
 /* 多窗口隔离取证探针：`gui mw <term|fm|focus|cap|close>`。各模式自建帧并保留
  * 供 screendump；串口打点见 REPORT.md。复用真实 open/focus/close 路径。 */
 static void gui_probe_mw(const char *mode) {
@@ -3889,6 +3954,8 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "sak"))     { gui_sak_probe(); return; }
         if (!strcmp_probe(arg, "decl"))    { decl_self_test(); return; }
         if (!strcmp_probe(arg, "registry")) { registry_selftest(); return; }
+        if (!strcmp_probe(arg, "rlive")) { gui_probe_rlive(); return; }
+        if (!strcmp_probe(arg, "rtest"))  { gui_probe_rtest(); return; }
         if (!strcmp_probe(arg, "blkdbg")) {
             for (int i = 0; i < 16; i++) decl_dump_pid(i);
             return;

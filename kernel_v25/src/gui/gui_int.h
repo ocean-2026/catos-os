@@ -231,4 +231,9 @@ const inst_rec_t *inst_active(void);
 int       inst_set_active(uint32_t inst_id);
 void      registry_selftest(void);
 
+/* 04-C3.1 focus 唯一入口：切换全局 focus 实例（registry active 位 + 单键/滚轮钩子 +
+ * 置前 + 标题脏位）。inst_id==0 = 清空焦点（卸钩子、全表 active 清 0）。除本入口外，
+ * 业务路径不得直接写全局钩子或私有 active（04-C3.3 F-1/F-2）。 */
+int       gui_focus_set(uint32_t inst_id);
+
 #endif /* CATOS_GUI_INT_H */

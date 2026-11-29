@@ -103,6 +103,46 @@ int inst_set_active(uint32_t inst_id) {
     return 1;
 }
 
+/* term.c 钩子函数句柄导出（04-C3.1：focus 入口按 kind 取组件钩子；term 为首个登记人）。 */
+extern int  (*gui_term_key_fn(void))(int code, void *ud);
+extern int  (*gui_term_wheel_fn(void))(int dz, void *ud);
+
+/* 04-C3.1 全局 focus 唯一入口。职责顺序固定：
+ *   1. 旧活跃记录 active=0；2. 新记录 active=1；
+ *   3. 切全局单键/滚轮钩子到该实例钩子函数与 focus_ud；
+ *   4. 新旧根块标题子树补脏；5. 置前；
+ *   6. inst_id==0 清钩子、全表 active 清 0。
+ * 未迁组件（FM/BR/NP）本批仍保留私有钩子，focus 入口只对已登记实例切钩子。 */
+int gui_focus_set(uint32_t inst_id) {
+    if (inst_id == 0) {
+        if (g_recs) {
+            for (int i = 0; i < REG_CAP; i++) g_recs[i].active = 0;
+        }
+        gui_set_key_hook(0, 0);
+        gui_set_wheel_hook(0, 0);
+        return 1;
+    }
+    if (!g_recs) return 0;
+
+    int target = -1;
+    for (int i = 0; i < REG_CAP; i++)
+        if (g_recs[i].inst_id == inst_id) target = i;
+    if (target < 0) return 0;
+
+    for (int i = 0; i < REG_CAP; i++)
+        if (g_recs[i].inst_id != 0 && g_recs[i].active == 1)
+            g_recs[i].active = 0;
+    g_recs[target].active = 1;
+
+    if (g_recs[target].kind == INST_KIND_TERM) {
+        gui_set_key_hook(gui_term_key_fn(), g_recs[target].focus_ud);
+        gui_set_wheel_hook(gui_term_wheel_fn(), g_recs[target].focus_ud);
+    }
+    gui_raise_to_front(g_recs[target].root);
+    gui_mark_dirty(g_recs[target].root);
+    return 1;
+}
+
 /* ---- 自检探针（04-C2.4 A1/A2/A3）：注册 n 遍历回填 n；注销后不含该 id；
  *       满 16 槽第 17 个注册被拒；注销后再注册计数回填一致。 ---- */
 

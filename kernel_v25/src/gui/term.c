@@ -57,12 +57,13 @@ typedef struct {
     int       len, pos;
     int       view_top;                 /* 回看：首行逻辑行号（ring 下标） */
     int       follow;                   /* 1 = 贴底跟随新输出；0 = 回看位置固定 */
+    uint32_t  inst_id;                  /* registry 登记句柄，0 = 未登记（P4-b） */
 } term_t;
 
 /* 实例池走堆（P4-4）：4 个 term_t（含行环/历史环约 76KB）kvmalloc 一次性分配，
  * 不进 .bss 大数组；terms 仅为堆指针标量。懒初始化，分配失败降级（不开新槽）。 */
 static term_t *terms = 0;
-static int     active = -1;
+/* P4-b：不再另存私有 active 下标；活跃身份只读 registry inst_active()（04-C3.3 F-1）。 */
 
 static int terms_ensure(void) {
     if (terms) return 1;
@@ -79,6 +80,12 @@ static term_t *t_at(int i) {
     if (!terms) return 0;
     if (i < 0 || i >= TERM_MAX) return 0;
     return &terms[i];
+}
+
+/* 活跃实例只读 registry：inst_active()->focus_ud 即当前钩子归属的 term_t*（04-C3.3 F-1/F-3）。 */
+static term_t *t_active_inst(void) {
+    const inst_rec_t *a = inst_active();
+    return a ? (term_t *)a->focus_ud : 0;
 }
 
 /* ---- 小字符串助手 ------------------------------------------------------ */
@@ -322,27 +329,17 @@ static void t_title_render(block_id id) {
     if (!b) return;
     term_t *t = (term_t *)b->usr;
     const struct style *tok = gui_active_style();
-    int active_idx = (t && t->in_use) ? (int)(t - terms) : -1;
-    uint32_t c = (active_idx == active) ? tok->accent : tok->bar;
+    term_t *act = t_active_inst();
+    uint32_t c = (t && t->in_use && t == act) ? tok->accent : tok->bar;
     gui_fill_rect(b->x, b->y, b->w, b->h, c);
 }
 
-/* 聚焦某实例：切 active + 切键盘钩子 + 置前；新旧标题条补脏换高亮。 */
+/* 聚焦某实例：唯一入口 gui_focus_set 负责 registry active 位、单钩子切换、置前与补脏。
+ * term 不再直接挂钩子/写私有 active（04-C3.3 F-1/F-2）。 */
 static void t_focus(int idx) {
     term_t *t = t_at(idx);
-    if (!t || !t->in_use) return;
-    int prev = active;
-    active = idx;
-    gui_set_key_hook(t_key, t);
-    gui_set_wheel_hook(t_wheel, t);
-    gui_raise_to_front(t->root);
-    term_t *pt = (prev >= 0) ? t_at(prev) : 0;
-    if (pt && pt->in_use) {
-        block *pb = btable_get(pt->title_blk);
-        if (pb) gui_mark_dirty(pb->id);
-    }
-    block *nb = btable_get(t->title_blk);
-    if (nb) gui_mark_dirty(nb->id);
+    if (!t || !t->in_use || !t->inst_id) return;
+    gui_focus_set(t->inst_id);
     ser_write("TERM:focus idx="); t_ser_dec((uint32_t)idx); ser_write("\n");
     ser_write("FOCUS:kind=term idx="); t_ser_dec((uint32_t)idx); ser_write("\n");
 }
@@ -361,26 +358,22 @@ static void t_close_inst(int idx) {
     int rx = 0, ry = 0, rw = 0, rh = 0;
     block *pr = btable_get(t->root);
     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
+    uint32_t iid = t->inst_id;
     if (t->root) { b_remove(t->root); t->root = 0; }
     t->body = 0; t->status = 0; t->title_blk = 0;
     t->in_use = 0;
+    t->inst_id = 0;
+    if (iid) inst_unregister(iid);
     ser_write("TERM:close idx="); t_ser_dec((uint32_t)idx); ser_write("\n");
     /* 仅释放块子树；槽位内 cwd 保留，行环/历史/输入行在下次 open 时清空。 */
-    if (active == idx) {
-        active = -1;
-        for (int i = 0; i < TERM_MAX; i++) {
-            term_t *q = t_at(i);
-            if (q && q->in_use) { active = i; break; }
-        }
-        if (active >= 0) {
-            term_t *a = t_at(active);
-            gui_set_key_hook(t_key, a);
-            gui_set_wheel_hook(t_wheel, a);
-        } else {
-            gui_set_key_hook(0, 0);
-            gui_set_wheel_hook(0, 0);
-        }
-    }
+    /* focus 移交由唯一入口统一完成（04-C3.3 F-4）：registry 内下一个在跑实例接管；
+     * 空表则清钩子。term 不再私有扫描池补位。 */
+    inst_rec_t tmp[TERM_MAX];
+    int n = inst_iterate(tmp, TERM_MAX);
+    uint32_t next = 0;
+    for (int i = 0; i < n; i++)
+        if (tmp[i].kind == INST_KIND_TERM) { next = tmp[i].inst_id; break; }
+    gui_focus_set(next);
     gui_mark_dirty_union(0, rx, ry, rw, rh);
 }
 
@@ -462,7 +455,7 @@ void gui_term_open(void) {
     }
     if (idx < 0) {
         /* 到上限：向当前聚焦实例回一行提示，不崩、不开新槽。 */
-        term_t *a = (active >= 0) ? t_at(active) : 0;
+        term_t *a = t_active_inst();
         if (a && a->in_use) {
             t_ring_push(a, trs("terminal limit reached (4)", "终端已达上限（4）"));
             block *b = btable_get(a->body);
@@ -483,11 +476,18 @@ void gui_term_open(void) {
     t_ring_push(t, trs("CatOS block terminal (builtins: help pwd ls cd echo clear history)",
                        "CatOS 块终端（内置：help pwd ls cd echo clear history）"));
     t_build(idx);
-    active = idx;
-    gui_set_key_hook(t_key, t);
-    gui_set_wheel_hook(t_wheel, t);
+    /* 登记 registry（04-C2）：root/title/focus_ud 落库，owner=0 内核实例。 */
+    t->inst_id = inst_register(INST_KIND_TERM, t->root, t->title_buf, t, 0);
+    if (!t->inst_id) {
+        /* 描述符满：半初始化子树拆除，不开新槽（04-C6.2）。 */
+        if (t->root) b_remove(t->root);
+        t->root = t->body = t->status = t->title_blk = 0;
+        t->in_use = 0;
+        ser_write("TERM:full\n");
+        return;
+    }
+    gui_focus_set(t->inst_id);
     layout_run();
-    gui_raise_to_front(t->root);
     block *pr = btable_get(t->root);
     if (pr) gui_mark_dirty_union(pr, pr->x, pr->y, pr->w, pr->h);
     ser_write("TERM:open idx="); t_ser_dec((uint32_t)idx);
@@ -498,7 +498,12 @@ void gui_term_open(void) {
 }
 
 void gui_term_close_active(void) {
-    t_close_inst(active);
+    term_t *a = t_active_inst();
+    if (!a) return;
+    for (int i = 0; i < TERM_MAX; i++) {
+        term_t *q = t_at(i);
+        if (q == a) { t_close_inst(i); return; }
+    }
 }
 
 /* ---- 行编辑 ------------------------------------------------------------- */
@@ -599,7 +604,15 @@ int gui_term_count(void) {
     return n;
 }
 
-int gui_term_active_idx(void) { return active; }
+int gui_term_active_idx(void) {
+    term_t *a = t_active_inst();
+    if (!a) return -1;
+    for (int i = 0; i < TERM_MAX; i++) {
+        term_t *q = t_at(i);
+        if (q == a) return i;
+    }
+    return -1;
+}
 
 void *gui_term_focus_ud(int idx) {
     term_t *t = t_at(idx);
@@ -692,20 +705,20 @@ int gui_term_hist_n(int i) {
     return t->hist_n;
 }
 
+/* 钩子函数句柄导出：gui_focus_set 按 kind 取回（04-C3.1）；不把钩子指针存进组件私有态。 */
+int  (*gui_term_key_fn(void))(int code, void *ud)  { return t_key; }
+int  (*gui_term_wheel_fn(void))(int dz, void *ud) { return t_wheel; }
+
 /* 复位（进桌面 / 退桌面时清空会话句柄，缓冲槽位保留供探针复用）。 */
 void gui_term_reset(void) {
-    if (!terms) {
-        active = -1;
-        gui_set_key_hook(0, 0);
-        gui_set_wheel_hook(0, 0);
-        return;
+    if (terms) {
+        for (int i = 0; i < TERM_MAX; i++) {
+            if (terms[i].root) b_remove(terms[i].root);
+            if (terms[i].inst_id) inst_unregister(terms[i].inst_id);
+            terms[i].root = terms[i].body = terms[i].status = terms[i].title_blk = 0;
+            terms[i].inst_id = 0;
+            terms[i].in_use = 0;
+        }
     }
-    for (int i = 0; i < TERM_MAX; i++) {
-        if (terms[i].root) b_remove(terms[i].root);
-        terms[i].root = terms[i].body = terms[i].status = terms[i].title_blk = 0;
-        terms[i].in_use = 0;
-    }
-    active = -1;
-    gui_set_key_hook(0, 0);
-    gui_set_wheel_hook(0, 0);
+    gui_focus_set(0);
 }
