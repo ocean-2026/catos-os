@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """gui_pixel_regress.py -- M0 桌面像素断言回归（配合 gui_pixel_assert.py）。
 
-流程：固定 `-vga std` 起客人机 -> 进文本控制台 -> 输入 `gui` 进块桌面
+流程：固定 `-vga vmware` 起客人机（代码见 boot 处 extra_args；只有显式 vmware
+才把 VBE24 LFB 暴露给 monitor screendump，-vga std 抓不到 PPM）-> 进文本控制台 -> 输入 `gui` 进块桌面
 ->  settle 后 screendump 落 PPM（同时转 PNG 留存）-> 调用
 gui_pixel_assert 的默认三条断言。
 
