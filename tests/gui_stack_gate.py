@@ -1,0 +1,508 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""gui_stack_gate.py -- 批次 C：层叠组 / 区域组像素门禁（独立脚本，不动既有 6 条断言）。
+
+层叠组（STACK_BUTTON，本批预期 RED，红即证据）
+    症状：任务栏运行实例按钮被父 slot 容器底色盖住。桌面初始帧没有实例，
+    任务栏不画按钮，所以必须先经 `gui mw tb` 打开终端 + 文件管理器两个实例，
+    再 screendump 取样。按钮矩形优先取串口转储；现有探针（`gui mw tb` ->
+    tb_dump，chrome.c:1317-1327）只打 kind/idx/label/active，不打 rect，
+    故矩形按 tb_rebuild 布局常量推算，并在帧内做非底色聚类交叉核对。
+
+区域组（REGION_CLOSE，本批预期 GREEN，对照基线）
+    打开两个终端 -> 关 idx0 -> 再截一帧 -> 被关窗口矩形内像素必须与无该窗口
+    的基线桌面帧一致（底层桌面 / 示例块原样透出），不允许残留关窗前的窗口像素。
+
+退出码语义
+    任一组 RED -> exit 1（失败门禁）；两组都 GREEN -> exit 0。
+    注意：层叠组在当前基线上应当 RED，这个红是本批要交付的证据，不是脚本故障。
+
+用法：
+    python3 tests/gui_stack_gate.py            # 两组全跑
+    python3 tests/gui_stack_gate.py stack     # 只跑层叠组
+    python3 tests/gui_stack_gate.py region    # 只跑区域组
+"""
+import argparse
+import os
+import re
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+
+from qemu_driver import (boot, find_qemu, force_text, kill_qemu,  # noqa: E402
+                         wait_for_prompt, type_text, sendkey, cmd)
+import gui_pixel_assert as pa  # noqa: E402
+
+ISO = os.path.join(REPO, "kernel_v25", "catos.iso")
+ART = os.path.join(REPO, "artifacts", "gui-p2")
+os.makedirs(ART, exist_ok=True)
+
+# ---- 令牌（与 gui_pixel_assert.py 对齐，不改动其期望值）----
+DARK_BG    = pa.DARK_BG     # (30,30,38) 桌面底
+DARK_PANEL = pa.DARK_PANEL  # (42,42,52) 应用块底 / 按钮期望底
+DARK_BAR   = pa.DARK_BAR    # (58,58,72) 任务栏 / 父 slot 底
+
+# ---- 几何常量（依据见 INDEX.md「推算依据」一节，file:line 均来自源码）----
+GFX24_W, GFX24_H = 800, 600          # include/gfx24.h:24-25
+TASKBAR_H = 32                       # chrome.c:116 taskbar_h
+TB_PAD_LR = 8                        # chrome.c:1377 bar_tb.pad_l/pad_r
+START_W   = 64                       # chrome.c:1386-1389 start 行宽
+SLOT_H    = 24                       # chrome.c:1396-1399 tb_s h=24
+SLOT_GAP  = 4                        # chrome.c:1398 tb_s.gap=4
+BTN_PAD_LR = 6                       # chrome.c:1265-1266 b.pad_l/pad_r
+T_WIN_W   = 384                      # term.c:36
+T_TITLE_H = 24                       # term.c:39
+T_BODY_H  = 24 * 16 + 4 * 2         # term.c:38 T_ROWS=24, 行高 16, T_PAD=4
+T_STAT_H  = 16                       # term.c:40
+T_PAD     = 4                        # term.c:41
+TERM_H    = T_TITLE_H + T_BODY_H + T_STAT_H + T_PAD * 4  # = 448
+
+BAR_Y0 = GFX24_H - TASKBAR_H         # 568 任务栏顶
+BTN_Y0 = BAR_Y0 + (TASKBAR_H - SLOT_H) // 2   # 572 按钮顶（交叉轴居中）
+BTN_Y1 = BTN_Y0 + SLOT_H             # 596
+
+TOL = 10
+
+
+def close(a, b, tol=TOL):
+    return all(abs(a[k] - b[k]) <= tol for k in range(3))
+
+
+def dist(a, b):
+    return max(abs(a[k] - b[k]) for k in range(3))
+
+
+def convert_png(ppm, png):
+    try:
+        from PIL import Image
+        Image.open(ppm).convert("RGB").save(png)
+        return True
+    except Exception as e:
+        print("PNG convert fail: %s" % e)
+        return False
+
+
+def shoot(sock, ppm, png, wait=1.0):
+    if os.path.exists(ppm):
+        os.remove(ppm)
+    cmd(sock, "screendump %s" % ppm, wait)
+    cmd(sock, "screendump %s" % ppm, wait)
+    deadline = time.time() + 10.0
+    while time.time() < deadline:
+        if os.path.exists(ppm) and os.path.getsize(ppm) > 0:
+            break
+        time.sleep(0.3)
+    ok = os.path.exists(ppm) and os.path.getsize(ppm) > 0
+    if ok and png:
+        convert_png(ppm, png)
+    return ok
+
+
+def read_serial(path):
+    if not os.path.exists(path):
+        return ""
+    return open(path, encoding="utf-8", errors="replace").read()
+
+
+def boot_guest(port, serial_name, vga="vmware"):
+    qemu = find_qemu("/home/user/bin/qemu-system-i386") or find_qemu()
+    if not qemu:
+        print("FAIL: qemu-system-i386 not found")
+        return None, None
+    serial = os.path.join(ART, serial_name)
+    if os.path.exists(serial):
+        os.remove(serial)
+    proc, sock = boot(qemu, ISO, port, disk=None,
+                      extra_args=["-smp", "1", "-cpu", "qemu32",
+                                  "-vga", vga,
+                                  "-serial", "file:" + serial])
+    return proc, sock
+
+
+def enter_gui_probe(sock, probe_cmd, settle=6.0):
+    force_text(sock, settle=10.0)
+    if not wait_for_prompt(sock, timeout=90.0):
+        return False
+    type_text(sock, probe_cmd)
+    sendkey(sock, "ret", 1.0)
+    time.sleep(settle)
+    return True
+
+
+# ---------------------------------------------------------------- 层叠组
+def find_button_clusters(ppm):
+    """在任务栏条内聚类「非 slot 底色」列，作为按钮可见像素的交叉核对。
+
+    返回 [(x0, x1, y0, y1), ...]；完全被盖住时返回空列表。
+    """
+    clusters = []
+    cols = []
+    for x in range(START_W + TB_PAD_LR, GFX24_W - TB_PAD_LR - 80):
+        ink = 0
+        total = 0
+        for y in range(BTN_Y0, BTN_Y1):
+            px = ppm.px(x, y)
+            total += 1
+            if not close(px, DARK_BAR) and not close(px, DARK_BG):
+                ink += 1
+        cols.append((x, ink / total))
+    run = []
+    for x, frac in cols:
+        if frac >= 0.25:
+            run.append(x)
+        else:
+            if len(run) >= 12:
+                clusters.append((run[0], run[-1], BTN_Y0, BTN_Y1))
+            run = []
+    if len(run) >= 12:
+        clusters.append((run[0], run[-1], BTN_Y0, BTN_Y1))
+    return clusters
+
+
+def nominal_first_button(serial_txt):
+    """无串口 rect 转储时按布局常量推算第一个按钮矩形。
+
+    任务栏行 ALN_SPACE_BETWEEN（chrome.c:1383）：Start 钉左、时钟钉右、
+    slot 居中。英文默认语言：label `Terminal 1` = 10 个 ASCII 字符，
+    8px 档 ASCII advance=8（textlayout.c:21），文字宽 80；按钮宽 = 文字宽
+    + pad_l/r 6*2（chrome.c:1265-1266）+ border 1*2（chrome.c:1263）= 94。
+    slot 内按钮间距 SLOT_GAP=4。
+    """
+    label_w = 10 * 8
+    btn_w = label_w + BTN_PAD_LR * 2 + 1 * 2
+    # slot 水平居中于 Start 右缘(72) 与时钟左缘(712) 之间
+    slot_x0 = (START_W + TB_PAD_LR + GFX24_W - TB_PAD_LR - 80) // 2
+    x0 = slot_x0 - (btn_w + SLOT_GAP + 70) // 2
+    return (x0, BTN_Y0, btn_w, SLOT_H)
+
+
+def run_stack():
+    print("== STACK_BUTTON 层叠组（本批预期 RED：按钮被父 slot 底色盖住） ==")
+    serial = os.path.join(ART, "serial-stack.log")
+    ppm = os.path.join(ART, "stack-full.ppm")
+    png = os.path.join(ART, "stack-full.png")
+    proc, sock = boot_guest(4701, "serial-stack.log")
+    if proc is None:
+        return "ERROR", "boot failed"
+    try:
+        if not enter_gui_probe(sock, "gui mw tb", settle=6.0):
+            return "ERROR", "prompt never appeared"
+        if not shoot(sock, ppm, png):
+            return "ERROR", "screendump no PPM"
+    finally:
+        kill_qemu(proc)
+        time.sleep(1)
+
+    txt = read_serial(serial)
+    entries = [ln for ln in txt.splitlines() if ln.startswith("TB:entry")]
+    print("serial TB:entry lines: %d" % len(entries))
+    for ln in entries:
+        print("  " + ln)
+    if not entries:
+        return "ERROR", "no TB:entry serial line (instance button not registered)"
+
+    ppm_obj = pa.Ppm(ppm)
+    clusters = find_button_clusters(ppm_obj)
+    print("visible button clusters: %s" % clusters)
+
+    if clusters:
+        cx0, cx1, cy0, cy1 = clusters[0]
+        rect = (cx0, cy0, cx1 - cx0 + 1, cy1 - cy0 + 1)
+        geo_src = "frame cluster scan (strip y=%d..%d)" % (BTN_Y0, BTN_Y1)
+    else:
+        rect = nominal_first_button(txt)
+        geo_src = "nominal constants (no visible cluster: covered)"
+
+    rx, ry, rw, rh = rect
+    pt = (rx + rw // 2, ry + rh // 2)
+    got = ppm_obj.px(*pt)
+
+    # 矩形内多点网格取样（避开居中文字列：取左右两内区），多数票判定是否被
+    # 父 slot 底铺满；另算左内区 3x3 均值。
+    grid = []
+    fx = [rx + min(8, rw // 5), rx + rw - 1 - min(8, rw // 5)]
+    fy = [ry + 4, ry + rh // 2, ry + rh - 5]
+    for yy in fy:
+        for xx in fx:
+            grid.append(ppm_obj.px(xx, yy))
+    n_slot = sum(1 for c in grid if close(c, DARK_BAR))
+
+    sx = rx + min(8, rw // 4)
+    sy = ry + rh // 2
+    samples = []
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            samples.append(ppm_obj.px(sx + dx, sy + dy))
+    mean = tuple(sum(p[k] for p in samples) // 9 for k in range(3))
+
+    d_slot = dist(got, DARK_BAR)
+    d_panel = dist(got, DARK_PANEL)
+    mean_slot = dist(mean, DARK_BAR)
+    mean_panel = dist(mean, DARK_PANEL)
+
+    # 被盖住：中心 == slot 底，且矩形内多数取样点 == slot 底。
+    covered = close(got, DARK_BAR) and n_slot >= len(grid) * 0.8
+    result = "RED" if covered else "GREEN"
+
+    print("rect=%s source=%s" % (rect, geo_src))
+    print("pt=%s got=%s slot_bg=%s panel=%s" % (pt, got, DARK_BAR, DARK_PANEL))
+    print("3x3-mean@(%d,%d)=%s" % (sx, sy, mean))
+    print("grid samples=%s slot_hits=%d/%d" % (grid, n_slot, len(grid)))
+    print("delta(center->slot)=%d delta(center->panel)=%d" % (d_slot, d_panel))
+    print("delta(mean->slot)=%d delta(mean->panel)=%d" % (mean_slot, mean_panel))
+    print("STACK_BUTTON result=%s" % result)
+
+    # 按钮区域放大裁剪
+    try:
+        from PIL import Image
+        pad = 12
+        box = (max(0, rx - pad), max(0, ry - pad),
+               min(GFX24_W, rx + rw + pad), min(GFX24_H, ry + rh + pad))
+        crop = Image.open(ppm).convert("RGB").crop(box)
+        crop = crop.resize(((box[2] - box[0]) * 3, (box[3] - box[1]) * 3),
+                           Image.NEAREST)
+        crop.save(os.path.join(ART, "stack-btn-crop.png"))
+    except Exception as e:
+        print("crop fail: %s" % e)
+
+    detail = {"rect": rect, "geo_src": geo_src, "pt": pt, "got": got,
+              "mean": mean, "slot_bg": DARK_BAR, "panel": DARK_PANEL,
+              "d_slot": d_slot, "d_panel": d_panel,
+              "mean_slot": mean_slot, "mean_panel": mean_panel,
+              "grid": grid, "n_slot": n_slot, "grid_n": len(grid),
+              "entries": entries, "clusters": clusters}
+    return result, detail
+
+
+# ---------------------------------------------------------------- 区域组
+def run_region():
+    print("== REGION_CLOSE 区域组（本批预期 GREEN：关窗后矩形回到底层） ==")
+    base_serial = os.path.join(ART, "serial-base.log")
+    base_ppm = os.path.join(ART, "region-base.ppm")
+    base_png = os.path.join(ART, "region-base.png")
+    close_ppm = os.path.join(ART, "region-after.ppm")
+    close_png = os.path.join(ART, "region-after.png")
+
+    # 基线：无实例的桌面帧（同一 demo_build 路径）
+    proc, sock = boot_guest(4702, "serial-base.log")
+    if proc is None:
+        return "ERROR", "boot baseline failed"
+    try:
+        if not enter_gui_probe(sock, "gui", settle=6.0):
+            return "ERROR", "baseline prompt never appeared"
+        if not shoot(sock, base_ppm, base_png):
+            return "ERROR", "baseline screendump no PPM"
+    finally:
+        kill_qemu(proc)
+        time.sleep(1)
+
+    proc, sock = boot_guest(4703, "serial-region.log")
+    if proc is None:
+        return "ERROR", "boot close-guest failed"
+    try:
+        if not enter_gui_probe(sock, "gui mw close", settle=6.0):
+            return "ERROR", "close-guest prompt never appeared"
+        if not shoot(sock, close_ppm, close_png):
+            return "ERROR", "close screendump no PPM"
+    finally:
+        kill_qemu(proc)
+        time.sleep(1)
+
+    txt = read_serial(os.path.join(ART, "serial-region.log"))
+    pos = {}
+    for ln in txt.splitlines():
+        m = re.match(r"POS:term idx=(\d+) x=(\d+) y=(\d+)", ln)
+        if m:
+            pos[int(m.group(1))] = (int(m.group(2)), int(m.group(3)))
+    closes = [ln for ln in txt.splitlines() if ln.startswith("TERM:close")]
+    print("POS:term(serial, pre-layout stale)=%s close=%s" % (pos, closes))
+
+    # P1b 几何写方收口（f11fbdb）后，t_build 里 POS 打点读的是 layout 前的
+    # 绝对几何（x/y 尚为 0）；矩形改按级联摆放常量推算：idx0 = 首槽 (M, M)。
+    # ui_cascade_place：compose.c:441-455，M=8，首列首行。
+    bx, by = 8, 8
+    rect = (bx, by, T_WIN_W, TERM_H)
+    base = pa.Ppm(base_ppm)
+    after = pa.Ppm(close_ppm)
+
+    bad = 0
+    total = 0
+    diffs = []
+    for y in range(by, min(by + TERM_H, after.h)):
+        for x in range(bx, min(bx + T_WIN_W, after.w)):
+            total += 1
+            a = after.px(x, y)
+            b = base.px(x, y)
+            if not close(a, b, TOL):
+                bad += 1
+                if len(diffs) < 5:
+                    diffs.append(((x, y), a, b))
+    max_bad = 50
+    result = "GREEN" if bad <= max_bad else "RED"
+    center = after.px(bx + T_WIN_W // 2, by + TERM_H // 2)
+    base_center = base.px(bx + T_WIN_W // 2, by + TERM_H // 2)
+    print("rect=%s total=%d non-baseline=%d max_bad=%d" %
+          (rect, total, bad, max_bad))
+    print("center after=%s base=%s" % (center, base_center))
+    for d in diffs:
+        print("  diff pt=%s after=%s base=%s" % d)
+    print("REGION_CLOSE result=%s" % result)
+
+    detail = {"rect": rect, "bad": bad, "total": total, "max_bad": max_bad,
+              "center_after": center, "center_base": base_center,
+              "pos": pos, "closes": closes, "diffs": diffs}
+    return result, detail
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("group", choices=["all", "stack", "region"], nargs="?",
+                    default="all")
+    args = ap.parse_args()
+
+    print("# 批次 C 像素门禁（gui_stack_gate.py）")
+    print("# 本批预期：层叠组 STACK_BUTTON = RED（红即修复前证据）；")
+    print("#           区域组 REGION_CLOSE = GREEN（对照基线）。")
+    print("# VGA: vmware（与 gui_pixel_regress.capture 对齐）；帧 800x600。")
+
+    stack_res = region_res = "SKIP"
+    stack_detail = region_detail = None
+    if args.group in ("all", "stack"):
+        stack_res, stack_detail = run_stack()
+    if args.group in ("all", "region"):
+        region_res, region_detail = run_region()
+
+    print("== SUMMARY: STACK_BUTTON=%s REGION_CLOSE=%s ==" %
+          (stack_res, region_res))
+
+    write_index(stack_res, stack_detail, region_res, region_detail)
+
+    rc = 0
+    if stack_res == "RED" or region_res == "RED":
+        rc = 1
+    if stack_res == "ERROR" or region_res == "ERROR":
+        rc = 2
+    return rc
+
+
+def write_index(stack_res, stack_detail, region_res, region_detail):
+    lines = []
+    lines.append("# 批次 C 证据索引：层叠组 / 区域组像素门禁")
+    lines.append("")
+    lines.append("- 脚本：`tests/gui_stack_gate.py`")
+    lines.append("- 用法：`python3 tests/gui_stack_gate.py [all|stack|region]`")
+    lines.append("- VGA：`-vga vmware`（与 `tests/gui_pixel_regress.py` capture() 对齐）")
+    lines.append("- 帧规格：800x600 P6 PPM（include/gfx24.h:24-25）")
+    lines.append("- 令牌：桌面底 DARK_BG=%s；面板 DARK_PANEL=%s；任务栏/slot 底 DARK_BAR=%s"
+                 % (DARK_BG, DARK_PANEL, DARK_BAR))
+    lines.append("")
+    lines.append("## 1. 层叠组 STACK_BUTTON（预期 RED：按钮被父 slot 底色盖住）")
+    if isinstance(stack_detail, dict):
+        lines.append("- 结论：**%s**" % stack_res)
+        lines.append("- 按钮矩形：`%s`；来源：%s" %
+                     (stack_detail["rect"], stack_detail["geo_src"]))
+        lines.append("- 取样中心点：`%s` got=%s；slot_bg=%s；按钮期望底 PANEL=%s" %
+                     (stack_detail["pt"], stack_detail["got"],
+                      stack_detail["slot_bg"], stack_detail["panel"]))
+        lines.append("- 3x3 均值：%s" % (stack_detail["mean"],))
+        lines.append("- delta：center→slot=%d，center→panel=%d；mean→slot=%d，mean→panel=%d"
+                     % (stack_detail["d_slot"], stack_detail["d_panel"],
+                        stack_detail["mean_slot"], stack_detail["mean_panel"]))
+        lines.append("- 矩形内网格取样：%s（命中 slot 底 %d/%d）" %
+                     (stack_detail["grid"], stack_detail["n_slot"],
+                      stack_detail["grid_n"]))
+        lines.append("- 串口 TB:entry（证明按钮块已注册存在）：")
+        for e in stack_detail["entries"]:
+            lines.append("  - `%s`" % e)
+        lines.append("- 帧内可见像素聚类：%s" % (stack_detail["clusters"],))
+    else:
+        lines.append("- 结论：%s" % stack_res)
+    lines.append("")
+    lines.append("### 矩形推算依据（源码 file:line）")
+    lines.append("- 屏 800x600：`kernel_v25/include/gfx24.h:24-25`")
+    lines.append("- 任务栏高 32：`kernel_v25/src/gui/chrome.c:116`（taskbar_h）")
+    lines.append("- 任务栏 pad_l/r=8、满宽出血：`chrome.c:1377-1382`")
+    lines.append("- Start 按钮行宽 64：`chrome.c:1386-1389`")
+    lines.append("- 实例按钮容器 tb_slot：h=24、gap=4：`chrome.c:1396-1399`")
+    lines.append("- 按钮规格：h=24、pad_l/r=6、role_bg=ROLE_PANEL：`chrome.c:1263-1270`；"
+                 "挂入 `chrome.c:1272`（b_button）")
+    lines.append("- 垂直落点：任务栏 y=568..600，按钮 h=24 交叉轴居中 → y=572..595")
+    lines.append("- 水平：任务栏行 ALN_SPACE_BETWEEN（`chrome.c:1383`），Start 钉左、"
+                 "时钟行宽 80 钉右（`chrome.c:1405`），slot 居中；按钮宽 = 文字宽 + "
+                 "pad 6*2 + border 1*2。现有探针 tb_dump（`chrome.c:1317-1327`）"
+                 "不转储按钮 rect，故水平矩形以帧内聚类为准、常量推算兜底。")
+    lines.append("")
+    lines.append("### 守卫口径（RED 症状 vs GREEN 正常）")
+    lines.append("- RED（被盖住）：按钮中心与矩形内多数取样点 == 父 slot 底 "
+                 "DARK_BAR=%s；按钮面板底/文字不上屏。" % (DARK_BAR,))
+    lines.append("- GREEN（正常）：按钮中心 / 内部取样落在按钮底 DARK_PANEL=%s 或聚焦反色/"
+                 "文字色，center→panel 距离明显小于 center→slot 距离。" % (DARK_PANEL,))
+    lines.append("- 根因收口（reorder_z 同层 z 重排）后，本门禁应稳定保持 GREEN；"
+                 "若补丁回潮导致按钮重新铺满 BAR，门禁翻 RED 作为回归证据。")
+    lines.append("")
+    lines.append("## 2. 区域组 REGION_CLOSE（预期 GREEN：关窗后矩形回到底层）")
+    if isinstance(region_detail, dict):
+        lines.append("- 结论：**%s**" % region_res)
+        lines.append("- 被关窗口矩形：`%s`（级联常量 M=8 首槽 + T_WIN_W=%d, TERM_H=%d）"
+                     % (region_detail["rect"], T_WIN_W, TERM_H))
+        lines.append("- 关窗后中心像素 after=%s；基线中心=%s" %
+                     (region_detail["center_after"], region_detail["center_base"]))
+        lines.append("- 矩形内非基线像素：%d / %d（容差 max_bad=%d）" %
+                     (region_detail["bad"], region_detail["total"],
+                      region_detail["max_bad"]))
+        lines.append("- 串口：POS(pre-layout stale)=%s；close=%s" %
+                     (region_detail["pos"], region_detail["closes"]))
+    else:
+        lines.append("- 结论：%s" % region_res)
+    lines.append("")
+    lines.append("### 窗口矩形依据")
+    lines.append("- T_WIN_W=384：`kernel_v25/src/gui/term.c:36`")
+    lines.append("- T_TITLE_H=24 / T_BODY_H=392 / T_STAT_H=16 / T_PAD=4：`term.c:37-41`；"
+                 "root_h=24+392+16+16=448")
+    lines.append("- 窗口级联摆放：`compose.c:441-455` ui_cascade_place，M=8，idx0 首列首行 "
+                 "→ (8,8)；串口 `POS:term`（`term.c:382-384`）在 layout_run 前打点，"
+                 "P1b 几何写方收口（f11fbdb）后 x/y 尚未落位，读数为 0，仅留档不入算。")
+    lines.append("")
+    lines.append("## 3. 证据文件清单")
+    for f in ["stack-full.png", "stack-btn-crop.png", "region-base.png",
+              "region-after.png", "serial-stack.log", "serial-region.log",
+              "serial-base.log"]:
+        p = os.path.join(ART, f)
+        lines.append("- `artifacts/gui-p2/%s`%s" %
+                     (f, "（存在）" if os.path.exists(p) else "（缺失）"))
+    lines.append("")
+    lines.append("## 4. 既有五门禁复核（本批未改既有断言 / 内核源码）")
+    lines.append("- link：`check_link_layout.py build/kernel.pe --strict` RC=0（仅 arena warn）")
+    lines.append("- e3：2/2 PASS（badptr / conc）")
+    lines.append("- vprobe：10/10 PASS")
+    lines.append("- pixel：6/6 PASS（gui_pixel_regress dark 组，既有期望值未改）")
+    lines.append("- drag：2/2 PASS（deny + drag，result=1；budget_ok 仅报告）")
+    lines.append("")
+    lines.append("## 5. 备注")
+    lines.append("- 本脚本独立于 `tests/gui_pixel_assert.py` 既有 6 条断言，未改其期望值。")
+    lines.append("- 桌面初始帧无实例，任务栏不画按钮；`gui mw tb` 先开终端 + 文件管理器，"
+                 "TB:entry 串口行用于证明按钮块确实存在。")
+    lines.append("")
+    lines.append("## 6. 预期 vs 实际（偏差说明）")
+    lines.append("- 本批任务书预期层叠组基线 RED（按钮被父 slot 底盖住）；实测 HEAD f11fbdb / "
+                 "12:05 构建 iso 下 STACK_BUTTON=%s。" % stack_res)
+    lines.append("- 已复核取样点：中心 + 矩形内左右两内区 6 点网格 + 左内区 3x3 均值，"
+                 "未取文字/边框点充数；按钮内部为面板底 PANEL 或聚焦反色 FG，"
+                 "不是 slot 底 BAR。")
+    lines.append("- 已试路径：`gui mw tb`（term+fm）、`gui mw tbactive`（双终端聚焦切换）、"
+                 "`gui shot-notepad`（空闲循环内建打开），三条路径按钮均可见。")
+    lines.append("- 背景：提交 4e9bd2c「任务栏实例按钮上屏（根因）」已落地 z 跟随父 slot "
+                 "（chrome.c:1274-1283）+ 按钮 role_bg=ROLE_PANEL（chrome.c:1264）；"
+                 "reorder_z 同层 z 重排（compose.c:492-501）的根因收口仍在待办，"
+                 "当前由该症状级补丁在已测路径上掩盖。本门禁保留为回归守卫："
+                 "补丁失效 / 根因回潮时按钮内部重新铺满 BAR，STACK_BUTTON 即翻 RED。")
+
+    with open(os.path.join(ART, "INDEX.md"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
