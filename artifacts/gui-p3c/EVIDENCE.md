@@ -50,3 +50,8 @@ body_fill 把标题条 / body / 状态行连同文字一起盖掉 → 整窗平�
 ## 仪表更正
 此前 P3-b2c「body snap=0 确证脏位没传到子块」**作废**：那是转储时机错误导致的假读数。
 纠正后 `serial-flip.log` DRAW_ORDER 首帧 `snap=1`（root/面板/子块均为 1），快照口径恢复可信。
+
+## 证据成对关系（同角度、同 boot 序列、同 `echo hello` 输入）
+- `window-before.png` ↔ `window-ink.png`：唯一变量是排序键（`85e9aa3` 扁平键 vs `826f070` 结构序），boot/输入/截图时机相同；窗口 `(8,8,384,448)` 内 ink `0 → 10015`。
+- `flip-after.png`：跨子树 z 序未回潮（抬块只改目标块）。
+- 资格：以上均于 `826f070` 后生成；此前任何窗口类帧作废（见 `artifacts/gui-p2/INDEX.md` 顶部声明）。
