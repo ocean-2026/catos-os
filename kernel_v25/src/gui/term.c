@@ -72,10 +72,11 @@ static int terms_ensure(void) {
     return 1;
 }
 
-/* 惰性取址器：首次访问自愈分配；越界或 OOM 返回 0。所有实例访问器经此取址，
- * 不再直接 `terms[i]` 解引用堆指针，避免 NULL 基址 + 偏移读。 */
+/* 取址器：只取址、不分配（04-C5：getter 与合成路径都不得分配）。池未分配 ⇒ 返回 0，
+ * 所有只读访问器据此返回空值，是明确契约，不是"自愈"。分配只允许发生在
+ * gui_term_open 的唯一创建点。所有访问器经此取址，不直接 terms[i]。 */
 static term_t *t_at(int i) {
-    if (!terms_ensure()) return 0;
+    if (!terms) return 0;
     if (i < 0 || i >= TERM_MAX) return 0;
     return &terms[i];
 }

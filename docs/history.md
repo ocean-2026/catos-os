@@ -209,3 +209,5 @@ CatOS[易错点] 内核串口 `ser_dec` 按无符号回绕打印：负坐标 -12
 CatOS[易错点] 探针里新 `b_rect/b_stack` 挂树的块**不会自己上屏**：帧内绘制按脏位筛选，未标脏的块被整块跳过，几何/z 回读全对但帧里只有桌面底色（RAISE_FLIP 路径一连续两次取样落 DARK_BG 的真因）。做法：出帧前 `mark_subtree_paint(gui_root_block())`。
 CatOS[易错点] 同一 tick 内连续调两次 `gui_frame()` 会被双提交门控早退，`sort_paint()` 根本不执行——探针第二帧的绘制顺序表因此为空。做法：两次出帧之间插一次 `gui_force_next_frame()` 把门控拆掉，否则 DRAW_ORDER 行缺失被误判成排序失效。
 CatOS[易错点] 探针造块用 `b_stack(0, …)` 直接挂根会走根流式布局，300×220 的面板被内容自动收缩成左上角约 40×40 小框、取点落桌面底色。做法：照 `chrome.c` `shot_e2_z_build` 先 `b_free(0,&fr)` 建全屏包装帧 F，面板用 `b_rect(F,…)` 挂入，设 `x/y/moved=1` 后 `layout_run()`；且 `b_rect` 会把 `spec.z`（默认 0）抄进块，必须再显式 `ui_z_front()` 才拿到层内 max+1。
+- CatOS[易错点] 低 64MiB 由 paging.c 做 4MiB PSE 身份映射（e1000.c:27、es1371.c:82 亦注明），**NULL 解引用不触发缺页、进程不崩**；因此禁止用"没崩"证明空指针守卫有效，只能用串口计数断言（如 `active_cnt=1`）或显式 `!t` 分支日志。见问题清单 #230。
+
