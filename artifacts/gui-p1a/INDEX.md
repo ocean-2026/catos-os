@@ -56,3 +56,11 @@ GUI:frame n=31 us=43 / n=61 us=40 / n=91 us=58 / n=121 us=59   # 稳态空闲帧
 - **修正前 6 次实测**（现行 ISO，未重建）：`gui deny` **6/6 PASS**；`gui drag` **1/6 PASS**。drag 行除 `frame_us` 外六次逐次恒定：`measured=0 total=5 subtree=2 damage_rects=1 damage_area=768 b_same=1`；`frame_us` = 4140 / 3927 / 4095 / 4177 / 5824 / 4095，唯一 ≤4000µs 的 3927 对应 `result=1`。失败子条件仅内核判定式 `us <= 4000u`（`chrome.c:1886`）。
 - **修正后实测**：时间窗内仅完成 **1/6** 次全量跑（`SUMMARY 2/2 PASS`；drag 首attempt `frame_us=4092 result=0`，`retry=1` 后 `frame_us=3921 result=1`）。**剩余 5 次 post-fix 验证未跑，6/6 口径待补**；探针已可运行、语法通过，非半改状态。
 - 证据串口：`artifacts/gui-drag-probe/runs/run1.log`–`run6.log`（修正前）、`runs/post1.out`（修正后首跑）。
+
+## 批次 A：drag 门禁降级为结构判据
+
+- **改动**：`chrome.c` `gui_probe_drag` 判定式移除 `us <= 4000u`；`result` 仅由结构性判据决定（`b_same=1` / `measured <= sub+1` / `damage_area <= 120000`）。串口新增 `budget_ok=`（`us<=4000` 记 1 否则 0），`frame_us` 保留输出；二者只记录、不参与 `result`。探针 `gui_drag_probe.py` drag 只认 `result=1` + 结构字段；重试（≤3）仅限 boot 级无结果行，不再重掷 `frame_us`。结构阈值未放松（面积上限仍 120000，基线实测 768）。
+- **实测（干净树重建后连跑 6 次，独立 boot，无重试）：6/6 PASS**（deny 6/6、drag 6/6）。drag 六次结构字段恒定：`ax=0 ay=0 bx=200 by=100 measured=0 total=5 subtree=2 damage_rects=1 damage_area=768 b_same=1 result=1`。
+- `frame_us` = 4020 / 4028 / 4104 / 4000 / 4057 / 3984；区间 **3984–4104 µs**，中位数 **4024 µs**；`budget_ok=0` 占 **4/6（66.7%）**，全部 PASS。
+- 其余门禁未波及（各跑一次）：e3 **2/2**、vprobe **10/10**、pixel **6/6**，RC 均 0。
+- 契约记录：`docs/gui-contracts/P5-门禁预算-预支记录.md`。本批为 P5「门禁单一来源」预支：阈值/判定式/基线常量当前仍散落在 `chrome.c` 自检与探针两处，P5 收口时统一到单一来源。

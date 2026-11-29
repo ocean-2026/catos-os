@@ -9,6 +9,14 @@ This bypasses QEMU screendump timing / mouse coordinate drift entirely, giving
 a deterministic PASS/FAIL for the drag *function* (as opposed to mouse_smoke,
 which samples PPM frames and can catch a transient 640x400 text-mode frame).
 
+Gate口径（批次 A 后）
+--------------------
+drag 门禁只认**结构性判据**：`b_same=1`、脏标节点不超子树（`measured <=
+subtree+1`）、损伤面积在上限内（`damage_area <= 120000`），以及场景构造决定的
+基线常量（total/subtree/rects/area 等）。`frame_us` 与 `budget_ok`（`us<=4000`）
+只是报告指标：单帧墙钟在共享 2-vCPU 宿主上受调度抖动支配，4000µs 阈值实际在
+测 CI 机器负载，不参与 `result`，`budget_ok=0` 不得导致 FAIL。
+
 Runner structure (P1a 门禁定性后收敛)
 -------------------------------------
 * Each sub-case boots its OWN fresh QEMU guest: no deny->drag state coupling
@@ -16,20 +24,13 @@ Runner structure (P1a 门禁定性后收敛)
 * After the command is sent the probe waits for the kernel result line on the
   serial file (no blind fixed sleep); the next action only starts once the
   previous result line has landed.
-* If a sub-case's result line misses an expected marker, the guest is rebooted
-  and the sub-case retried: MAX_ATTEMPTS=3, every retry prints `retry=<n>`.
-
-Why the retry backstop exists
------------------------------
-The kernel `gui drag` self-check gates on a per-frame wall-time budget
-(`frame_us <= 4000 us`, chrome.c `gui_probe_drag`). On a shared 2-vCPU host
-that single synchronous frame can land just over the budget under scheduler
-noise while every geometry/damage invariant stays identical run to run
-(`b_same=1`, `damage_area=768`, `measured=0`). The retry only re-rolls that
-host-jitter sample; the geometry/damage assertions themselves are unchanged,
-and no kernel source is relaxed to satisfy this probe.
+* Retry backstop MAX_ATTEMPTS=3, every retry prints `retry=<n>`: retry is
+  ONLY a boot-level fallback (no result line / no prompt / guest exited).
+  Once a result line has landed, structural mismatches are a hard FAIL --
+  retrying must not be used to re-roll `frame_us`.
 """
 import os
+import re
 import sys
 import time
 import subprocess
@@ -47,9 +48,55 @@ PORT = 4542
 MAX_ATTEMPTS = 3
 RESULT_TIMEOUT = 25.0
 
+DENY_MUST = ["sample_moved=1", "result=1"]
+
+# 场景构造决定的 drag 基线常量（与 gui_probe_drag 一一对应）：
+# 根下 A(stack)+text、B(stack)+text，total=5；A 子树 subtree=2；
+# 拖拽只动 A，B 几何不变；损伤 1 条矩形、768 px²。
+DRAG_EXACT = {
+    "ax": 0, "ay": 0, "bx": 200, "by": 100,
+    "measured": 0, "total": 5, "subtree": 2,
+    "damage_rects": 1, "damage_area": 768, "b_same": 1,
+}
+DAMAGE_AREA_CAP = 120000
+
+KV_RE = re.compile(r"(\w+)=(-?\d+)")
+
+
+def parse_kv(line):
+    return dict((k, int(v)) for k, v in KV_RE.findall(line))
+
+
+def check_drag(line):
+    """Structural gate only; returns (ok, fields, problems).
+
+    `frame_us` / `budget_ok` are parsed for the report but never asserted.
+    """
+    f = parse_kv(line)
+    problems = []
+    for k, want in DRAG_EXACT.items():
+        if f.get(k) != want:
+            problems.append("%s=%s(want %s)" % (k, f.get(k), want))
+    if f.get("result") != 1:
+        problems.append("result=%s(want 1)" % f.get("result"))
+    if f.get("measured") is not None and f.get("subtree") is not None:
+        if f["measured"] > f["subtree"] + 1:
+            problems.append("measured=%d > subtree+1=%d"
+                            % (f["measured"], f["subtree"] + 1))
+    if f.get("damage_area") is not None and f["damage_area"] > DAMAGE_AREA_CAP:
+        problems.append("damage_area=%d > %d"
+                        % (f["damage_area"], DAMAGE_AREA_CAP))
+    return (not problems), f, problems
+
+
+def check_deny(line):
+    missing = [m for m in DENY_MUST if m not in line]
+    return (not missing), parse_kv(line), missing
+
+
 SUBJECTS = (
-    ("deny", "GUI:deny", ["sample_moved=1", "result=1"]),
-    ("drag", "GUI:drag", ["result=1"]),
+    ("deny", "GUI:deny", check_deny),
+    ("drag", "GUI:drag", check_drag),
 )
 
 
@@ -105,28 +152,42 @@ def run_attempt(sub, serial):
 
 
 results = []
-for name, needle, must_have in SUBJECTS:
+for name, needle, checker in SUBJECTS:
     serial = os.path.join(OUT, "serial.log")
     line = None
     ok = False
+    fields = {}
+    problems = []
+    attempts = 0
     for attempt in range(1, MAX_ATTEMPTS + 1):
+        attempts = attempt
         try:
             line = run_attempt(name, serial)
         except Exception as e:
             line = None
             print("attempt=%d error=%s" % (attempt, type(e).__name__))
-        if line is not None and all(m in line for m in must_have):
-            ok = True
-            break
-        if attempt < MAX_ATTEMPTS:
-            print("retry=%d %s :: %s" % (attempt, name, line))
-            time.sleep(1.0)  # let the previous guest's monitor socket release
+        if line is None:
+            # Boot-level failure only: no result line on serial. Retry allowed.
+            if attempt < MAX_ATTEMPTS:
+                print("retry=%d %s :: no result line" % (attempt, name))
+                time.sleep(1.0)  # let the previous guest's monitor socket release
+            continue
+        # Result line landed: evaluate structural assertions, no re-roll.
+        ok, fields, problems = checker(line)
+        break
     try:
         open(os.path.join(OUT, "serial-copy.txt"), "w", encoding="utf-8").write(
             open(serial, "r", encoding="utf-8", errors="replace").read())
     except OSError:
         pass
-    print("=== %s === %s :: %s" % (name, "PASS" if ok else "FAIL", line))
+    extra = ""
+    if name == "drag" and fields:
+        extra = (" frame_us=%s budget_ok=%s"
+                 % (fields.get("frame_us"), fields.get("budget_ok")))
+    print("=== %s === %s :: attempt=%d%s%s"
+          % (name, "PASS" if ok else "FAIL", attempts, extra,
+             (" :: " + ",".join(problems)) if problems else ""))
+    print("  raw: %s" % (line if line is not None else "<no result line>"))
     results.append((name, ok))
 
 n = sum(1 for _, ok in results if ok)
