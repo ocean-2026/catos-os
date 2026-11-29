@@ -388,9 +388,12 @@ static void v24_mouse_cursor(int x, int y, int visible) {
     }
 }
 
-/* 帧前 hide：把上一帧存底还原进影子，并立刻把旧位置干净底色回拷 LFB，防光标
- * 移动后旧位置白箭头残留成轨迹（旧位置在本帧合成之前擦，随后会被本帧合成覆盖，
- * 安全；有毒的是"合成之后回拷旧存底"，那才是 #229 原病）。
+/* 帧前 hide：还原上一帧存底。此帧点 g_sink_shadow 仍为 0（compose 在隐藏之后才开
+ * 影子沉降），故 mc_restore 走 LFB 直写分支，上一帧箭头所在矩形直接被干净底色覆盖
+ * ——这就是光标移动不留白轨迹的实际保证（自证：整段跳过 mc_restore 则
+ * corridor_white=168 result=0，恢复后 0/28 result=1）。
+ * 其后的显式 blit 仅在 hide 处于影子沉降态时才生效，是同语义的零成本防御：旧位置在
+ * 本帧合成之前擦，随后被本帧合成覆盖。有毒的是"合成之后回拷旧存底"，那是 #229 原病。
  * mc_restore 清 mc_valid，但保留 mc_x/mc_y 供帧后 show 重采。 */
 static void v24_mouse_cursor_hide(void) {
     if (!mc_visible) return;
