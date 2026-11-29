@@ -228,6 +228,13 @@ static void t_render(block_id id) {
     uint32_t fg = tok->fg, bg = tok->panel, accent = tok->accent;
     gui_fill_rect(b->x, b->y, b->w, b->h, bg);
 
+    /* P3-b2c 判别 3：render 时刻几何取证（w/h 若为 0 则空画、行循环 0 次）。 */
+    ser_write("TR:render id="); t_ser_dec((uint32_t)id);
+    ser_write(" w="); t_ser_dec((uint32_t)b->w);
+    ser_write(" h="); t_ser_dec((uint32_t)b->h);
+    ser_write(" show_limit="); t_ser_dec((uint32_t)t_show_rows());
+    ser_write("\n");
+
     /* 输出区：按 view_top 起画 show_limit 行；回看态固定首行，跟随态贴底。
      * 输入行恒在底行（show_limit），不随回看滚动。 */
     t_layout(t);

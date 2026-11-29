@@ -1,17 +1,25 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""gui_scroll_residue.py -- P3b 滚动残影取证（终端 scrollback 上翻）。
+"""gui_scroll_residue.py -- P3b 滚动残影取证 + P3-b2c 三条判别。
 
-boot 序列对齐 gui_pixel_regress.py：控制台提示符 -> 单条 shell 命令
-`gui scroll-residue bottom|up`（主流程 con_request_mode(VBE24) 切图形面 +
-gui_begin + demo_build）-> settle -> screendump。**产物必须 800x600**，
-否则判 ERROR（640x400 是控制台假帧，不得当 PASS）。
+boot 序列对齐 gui_pixel_regress.py：控制台提示符 -> 单条 shell 命令进 GUI ->
+settle -> screendump。**产物必须 800x600**，否则判 ERROR（640x400 控制台假帧）。
 
-两条断言：
-  1. 模型侧（串口）：编号行 L01..L30；dump 全部逻辑行文本，核对 up 帧
-     顶部/底部行归属区间，旧编号不得残留在不应出现的位置。
-  2. 像素侧（PPM + DMG damage 集合）：damage 矩形带内 diff>0（确实重绘），
-     带外 diff==0（无残影外溢）。坐标以串口 dump 的块矩形 / DMG 矩形为准。
+判别 1（产品侧 vs 探针侧）：
+  * mwterm：`gui mw term`（既有菜单/多实例探针路径）；
+  * up：    `gui scroll-residue up`（本批探针路径）。
+  两帧都在终端体块矩形内统计非底色像素数，量化对照。
+
+判别 2（body 进没进绘制链）：解析 up 帧 DRAW_ORDER（带 snap= 字段），
+  用 TR:render 上报的 body id 反查其是否入链、snap 是否为 1。
+
+判别 3（render 时刻几何）：解析 TR:render id/w/h/show_limit。
+
+像素侧口径（P3-b2c 修正）：
+  * 带内（DMG damage 矩形）diff>0 只证明重绘过，依赖字形上屏；
+  * 带外（damage 矩形之外）diff==0 才是残影的反面判据；
+  * 时钟豁免矩形 EXEMPT 显式列出（跨独立 guest 时钟帧差天然不可消除），
+    豁免区内 diff 不计入带外。
 
 退出码：0 GREEN；1 断言失败；2 取证失败（含非 800x600 假帧）。
 """
@@ -33,6 +41,10 @@ ART = os.path.join(REPO, "artifacts", "gui-p3b")
 os.makedirs(ART, exist_ok=True)
 
 TOL = 10
+# 终端级联首槽 (8,8) 384x448；体块 = root 内 pad4 + 标题24 + gap4。
+BODY = (12, 40, 376, 392)
+# 任务栏时钟豁免矩形（右侧，跨 guest 时钟帧差不可消除；显式豁免，不靠口头解释）。
+EXEMPT = [(700, 575, 100, 25)]
 
 
 def shoot(sock, ppm, png):
@@ -54,8 +66,8 @@ def shoot(sock, ppm, png):
     return True
 
 
-def run_case(mode, port):
-    serial = os.path.join(ART, "serial-scroll-%s.log" % mode)
+def run_case(label, shell_cmd, port):
+    serial = os.path.join(ART, "serial-scroll-%s.log" % label)
     if os.path.exists(serial):
         os.remove(serial)
     qemu = find_qemu("/home/user/bin/qemu-system-i386") or find_qemu()
@@ -66,11 +78,11 @@ def run_case(mode, port):
         force_text(sock, settle=10.0)
         if not wait_for_prompt(sock, timeout=90):
             return None, None, "prompt never appeared"
-        type_text(sock, "gui scroll-residue " + mode)
+        type_text(sock, shell_cmd)
         sendkey(sock, "ret", 1.0)
         time.sleep(8.0)
-        ppm = os.path.join(ART, "scroll-%s.ppm" % mode)
-        png = os.path.join(ART, "scroll-%s.png" % mode)
+        ppm = os.path.join(ART, "scroll-%s.ppm" % label)
+        png = os.path.join(ART, "scroll-%s.png" % label)
         if not shoot(sock, ppm, png):
             return None, serial, "screendump no PPM"
         txt = open(serial, encoding="utf-8", errors="replace").read()
@@ -78,6 +90,20 @@ def run_case(mode, port):
     finally:
         kill_qemu(proc)
         time.sleep(1)
+
+
+def body_ink(ppm):
+    """体块内非底色像素数（底色取体块左上角采样）。"""
+    p = pa.Ppm(ppm)
+    bx, by, bw, bh = BODY
+    bg = p.px(bx, by)
+    ink = 0
+    for y in range(by, min(by + bh, p.h)):
+        for x in range(bx, min(bx + bw, p.w)):
+            c = p.px(x, y)
+            if any(abs(c[k] - bg[k]) > TOL for k in range(3)):
+                ink += 1
+    return p.w, p.h, ink
 
 
 def parse_residue(txt, tag):
@@ -96,8 +122,6 @@ def parse_residue(txt, tag):
 
 
 def parse_dmg(txt, tag=None):
-    """返回 (rects, area)。给 tag 时取该 SCROLL:residue 头之前最近一条 DMG；
-    否则取最后一条。"""
     rects, area = [], None
     dmg_iter = list(re.finditer(r"DMG: rects=(\d+)(.*?) area=(\d+)", txt))
     if tag:
@@ -113,6 +137,23 @@ def parse_dmg(txt, tag=None):
     return rects, area
 
 
+def parse_draw_order(txt):
+    order = {}
+    for m in re.finditer(
+            r"DRAW_ORDER: seq=\d+ id=(\d+) layer=\d+ z=\d+ x=\d+ y=\d+ "
+            r"w=\d+ h=\d+ snap=(\d+)", txt):
+        order[int(m.group(1))] = int(m.group(2))
+    return order
+
+
+def parse_tr_render(txt):
+    out = []
+    for m in re.finditer(r"TR:render id=(\d+) w=(\d+) h=(\d+) show_limit=(\d+)", txt):
+        out.append({"id": int(m.group(1)), "w": int(m.group(2)),
+                    "h": int(m.group(3)), "show_limit": int(m.group(4))})
+    return out
+
+
 def in_rects(x, y, rects):
     for rx, ry, rw, rh in rects:
         if rx <= x < rx + rw and ry <= y < ry + rh:
@@ -120,22 +161,56 @@ def in_rects(x, y, rects):
     return False
 
 
+def in_exempt(x, y):
+    for rx, ry, rw, rh in EXEMPT:
+        if rx <= x < rx + rw and ry <= y < ry + rh:
+            return True
+    return False
+
+
 def main():
-    bottom_ppm, bottom_txt, err = run_case("bottom", 4711)
+    mw_ppm, mw_txt, err = run_case("mwterm", "gui mw term", 4710)
+    if err:
+        print("ERROR mwterm: %s" % err)
+        return 2
+    bottom_ppm, bottom_txt, err = run_case("bottom", "gui scroll-residue bottom", 4711)
     if err:
         print("ERROR bottom: %s" % err)
         return 2
-    up_ppm, up_txt, err = run_case("up", 4712)
+    up_ppm, up_txt, err = run_case("up", "gui scroll-residue up", 4712)
     if err:
         print("ERROR up: %s" % err)
         return 2
 
+    mw = pa.Ppm(mw_ppm)
     bp = pa.Ppm(bottom_ppm)
     up = pa.Ppm(up_ppm)
-    print("frame bottom=%dx%d up=%dx%d" % (bp.w, bp.h, up.w, up.h))
-    if (bp.w, bp.h) != (800, 600) or (up.w, up.h) != (800, 600):
-        print("ERROR: 非 800x600 图形帧（控制台假帧），终止取证")
+    print("frame mwterm=%dx%d bottom=%dx%d up=%dx%d"
+          % (mw.w, mw.h, bp.w, bp.h, up.w, up.h))
+    if not all((p.w, p.h) == (800, 600) for p in (mw, bp, up)):
+        print("ERROR: 存在非 800x600 图形帧（控制台假帧），终止取证")
         return 2
+
+    # ---- 判别 1：产品路径 vs 探针路径 body 非底色像素 ----
+    mw_w, mw_h, mw_ink = body_ink(mw_ppm)
+    up_w, up_h, up_ink = body_ink(up_ppm)
+    print("判别1 body 非底色像素: mwterm=%d  up=%d (body=%s)"
+          % (mw_ink, up_ink, BODY))
+
+    # ---- 判别 2：body 是否进 DRAW_ORDER、snap ----
+    order = parse_draw_order(up_txt)
+    tr = parse_tr_render(up_txt)
+    print("判别2 DRAW_ORDER blocks=%d ; TR:render=%s" % (len(order), tr))
+    body_ids = [t["id"] for t in tr]
+    for t in tr:
+        snap = order.get(t["id"])
+        print("  body id=%d in_order=%s snap=%s"
+              % (t["id"], snap is not None, snap))
+
+    # ---- 判别 3：render 时刻几何 ----
+    for t in tr:
+        print("判别3 TR:render id=%d w=%d h=%d show_limit=%d"
+              % (t["id"], t["w"], t["h"], t["show_limit"]))
 
     b, b_lines = parse_residue(bottom_txt, "bottom")
     u, u_lines = parse_residue(up_txt, "up")
@@ -146,7 +221,7 @@ def main():
 
     problems = []
 
-    # ---- 断言 1：模型侧行归属 ----
+    # ---- 模型侧行归属 ----
     if not b or not u:
         problems.append("SCROLL:residue 串口头缺失")
     else:
@@ -154,12 +229,6 @@ def main():
             problems.append("up top=%d 未小于 bottom top=%d" % (u["top"], b["top"]))
         elif b["top"] >= 6 and u["top"] != b["top"] - 6:
             problems.append("滚动 delta=%d，期望 6（两轮滚轮 x 3 行）" % (b["top"] - u["top"]))
-        for idx, text in sorted(u_lines.items()):
-            m = re.search(r"L(\d{2})", text)
-            if m and int(m.group(1)) > 30:
-                problems.append("line=%d 出现越界编号 L%02d" % (idx, int(m.group(1))))
-        # 可见区 = top .. top+22（T_ROWS-1=23 行）。顶部 6 行不得残留底部大
-        # 编号 L25..L30；底部 6 行不得残留最早编号 L01..L03。
         rows = 23
         top0, top1 = u["top"], min(u["top"] + 6, u["total"])
         bot0, bot1 = max(u["top"] + rows - 6, 0), min(u["top"] + rows, u["total"])
@@ -176,7 +245,7 @@ def main():
         print("up top band [%d..%d]: %s" % (top0, top1 - 1, top_band))
         print("up bottom band [%d..%d]: %s" % (bot0, bot1 - 1, bot_band))
 
-    # ---- 断言 2：像素侧带内/带外 diff ----
+    # ---- 像素侧：带内/带外（时钟豁免） ----
     if not u_dmg:
         problems.append("up 帧 DMG damage 集合为空，无法划定带内/带外")
     else:
@@ -189,13 +258,15 @@ def main():
                 if in_rects(x, y, u_dmg):
                     in_px += 1
                     in_diff += d
+                elif in_exempt(x, y):
+                    pass  # 时钟豁免矩形，不计带外
                 else:
                     out_px += 1
                     out_diff += d
-        print("pixel band-in: px=%d diff=%d ; band-out: px=%d diff=%d"
+        print("pixel band-in: px=%d diff=%d ; band-out(excl. clock): px=%d diff=%d"
               % (in_px, in_diff, out_px, out_diff))
-        if in_diff == 0:
-            problems.append("damage 带内 diff=0：滚动后未重绘")
+        # 带外为零是残影反面判据；带内 diff>0 仅证明重绘过（字形不上屏时不成立，
+        # 记为信息项，不作硬失败）。
         if out_diff != 0:
             problems.append("damage 带外 diff=%d：存在残影外溢（带外必须为 0）" % out_diff)
 

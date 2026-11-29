@@ -231,6 +231,7 @@ static void dump_paint_order(void) {
         ser_write(" y="); ser_dec_u((uint32_t)b->y);
         ser_write(" w="); ser_dec_u((uint32_t)b->w);
         ser_write(" h="); ser_dec_u((uint32_t)b->h);
+        ser_write(" snap="); ser_dec_u((uint32_t)b->snap);
         ser_write("\n");
     }
 }

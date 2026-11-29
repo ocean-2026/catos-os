@@ -123,12 +123,37 @@ grep -rn "dirty_paint *= *1" kernel_v25/src/gui | grep -vE "compose.c|layout.c|d
 - up 可见顶带 [32..37]：`L16, > echo L17, L17, > echo L18, L18, > echo L19`；底带 [49..54]：`> echo L25, L25, > echo L26, L26, > echo L27, L27`。
 - 顶带无 L25–L30 残留；底带无 L01–L03 残留。
 
-### 5.3 像素侧断言（带内/带外 diff）—— **仍挂账，未通过**
+### 5.3 三条决定性判别（P3-b2c 实测）
 
-- up 帧 DMG：`rects=1 area=176076 rect0 x=2 y=30 w=402 h=438`。
-- 实测：band-in `px=176076 diff=0`；band-out `px=303924 diff=97`。
-- **卡点**：终端体块面板底色已上屏，但**行文本字形未绘制**（body 裁剪图纯底色，两帧皆然），带内 diff=0 不能作为「未重绘」判据；带外 97px 位于 (760,578)-(790,587)，为两次独立 guest 启动间的时钟帧差噪声，非残影外溢。
-- 下一批排查方向：对照 `shot-notepad`（同 `gui_draw_text` 路径可出字）核对终端体块 render 是否进 paint 收集链、`usr`/几何在钩子时序下是否就绪；修好后再跑带内 diff>0、带外 diff==0 严格断言。脚本已含 DMG 配对、带内/带外分区统计与 800×600 假帧拦截。
+**判别 1：产品侧 vs 探针侧（同口径 body 非底色像素数，body=(12,40,376,392)）**
+- `gui mw term`（既有多实例探针路径）：**body ink=0**；
+- `gui scroll-residue up`（本批探针路径）：**body ink=0**。
+- 两帧均 800×600。产品路径模型数据在位（`MW:term buf0=hel buf1=xy hist0=2 hist1=1`），
+  但像素同样空白。**定性：不是探针 bug，属产品侧真实缺陷方向**（按父代理规则停手，未改产品绘制代码）。
+- 旁证：mwterm 帧仅在分隔线处看到输入行缓冲碎片 `xy`，环回输出行未上屏。
+
+**判别 2：body 进没进绘制链（DRAW_ORDER 已加 `snap=` 字段）**
+- up 帧 DRAW_ORDER 共 25 块；body id=23 **in_order=True，snap=0**（出现两次，bottom/up 帧各一）。
+- 定性：body 已进 paint 收集链，但 `snap=0`；脏位未按整子树传到子块（与"字画不出来"是两件事）。
+
+**判别 3：render 时刻几何（`TR:render` 行）**
+- `TR:render id=23 w=376 h=392 show_limit=23`（两次一致）。
+- 定性：**几何非 0**，排除"body h=0 空画、行循环 0 次"假设；render 被调用、底色 fill 上屏，
+  环回文本行未绘制。
+
+### 5.4 像素侧口径修正（P3-b2c 落定）
+
+- 带内（DMG damage 矩形）diff>0 **只证明重绘过**，依赖字形上屏；字形不上屏时不成立，记信息项，不作硬失败。
+- **带外为零才是残影的反面判据**：damage 矩形之外、排除任务栏时钟豁免矩形
+  `EXEMPT=(700,575,100,25)` 后，其余区域 diff 必须 ==0。豁免矩形显式写进断言与本文档，
+  不靠"有时钟所以不算数"。
+- 本批实测：band-in `px=176076 diff=0`；band-out(excl. clock) `px=301424 diff=0` —— 带外零残留成立。
+
+### 5.5 残留挂账
+
+终端体块环回文本不上屏为产品侧待修缺陷（判别 1/2/3 数据见上）；修复前带内 diff>0 的
+严格重绘断言无法成立。脚本 `tests/gui_scroll_residue.py` 已含三 guest 对照、DRAW_ORDER/snap
+解析、TR:render 几何取证、时钟豁免带外统计与 800×600 假帧拦截。
 
 ## 6. 预留证据位（护栏 ② ③ ④）
 

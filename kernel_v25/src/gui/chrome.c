@@ -3045,6 +3045,7 @@ static void scroll_residue_run(const char *mode) {
     block *tb = btable_get(gui_term_root(0));
     int tcx = tb ? tb->x + tb->w / 2 : 0, tcy = tb ? tb->y + tb->h / 2 : 0;
     gui_probe_dmg_dump(1);
+    gui_probe_order_dump(1);   /* P3-b2c 判别 2：DRAW_ORDER 带 snap 字段，查 body 是否入链 */
     gui_force_next_frame();
     layout_run(); gui_frame();
     scroll_residue_dump("bottom");
