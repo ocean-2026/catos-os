@@ -1,0 +1,324 @@
+
+===== 00_boot  cmd= =====
+  text: back to 80x25 text mode (CJK via dynamic font slots)
+root@catos:/#
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== 01_format  cmd= =====
+  text: back to 80x25 text mode (CJK via dynamic font slots)
+root@catos:/#
+root@catos:/# format
+  Format FAT32 volume?  This erases ALL files.
+  Disk: 64 MiB IDE, FAT32, 512B/sector 8 sectors/cluster.
+  Proceed? (y/n) y
+  FAT32 volume formatted.
+  Top-level dirs: /dev /etc /bin /sbin /lib /usr /home
+                  /root /tmp /var /proc /sys /mnt /boot
+  Installed missing built-in app(s)/doc(s) from kernel image.
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== 02_ls_root  cmd=ls / =====
+  home
+  lib
+  mnt
+  pkg
+  proc
+  root
+  sbin
+  sys
+  tmp
+  usr
+  var
+  --- 16 entries
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== 03_ls_appdevelop  cmd=ls /appdevelop =====
+  root
+  sbin
+  sys
+  tmp
+  usr
+  var
+  --- 16 entries
+root@catos:/# ls /appdevelop
+  api.txt
+  ceformat.txt
+  hello.c
+  --- 3 entries
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== 04_mkdir_foo  cmd=mkdir /foo =====
+  sbin
+  sys
+  tmp
+  usr
+  var
+  --- 16 entries
+root@catos:/# ls /appdevelop
+  api.txt
+  ceformat.txt
+  hello.c
+  --- 3 entries
+root@catos:/# mkdir /foo
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== 05_ls_foo  cmd=ls /foo =====
+  tmp
+  usr
+  var
+  --- 16 entries
+root@catos:/# ls /appdevelop
+  api.txt
+  ceformat.txt
+  hello.c
+  --- 3 entries
+root@catos:/# mkdir /foo
+root@catos:/# ls /foo
+  --- 0 entries
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== 06_write_a  cmd=echo x > /foo/a.txt =====
+  var
+  --- 16 entries
+root@catos:/# ls /appdevelop
+  api.txt
+  ceformat.txt
+  hello.c
+  --- 3 entries
+root@catos:/# mkdir /foo
+root@catos:/# ls /foo
+  --- 0 entries
+root@catos:/# echo x > /foo/a.txt
+  x
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== 07_read_a  cmd=edit -c /foo/a.txt =====
+root@catos:/# ls /appdevelop
+  api.txt
+  ceformat.txt
+  hello.c
+  --- 3 entries
+root@catos:/# mkdir /foo
+root@catos:/# ls /foo
+  --- 0 entries
+root@catos:/# echo x > /foo/a.txt
+  x
+root@catos:/# edit -c /foo/a.txt
+  x
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== 08_mkdir_long  cmd=mkdir /verylongdirectoryname =====
+  api.txt
+  ceformat.txt
+  hello.c
+  --- 3 entries
+root@catos:/# mkdir /foo
+root@catos:/# ls /foo
+  --- 0 entries
+root@catos:/# echo x > /foo/a.txt
+  x
+root@catos:/# edit -c /foo/a.txt
+  x
+root@catos:/# mkdir /verylongdirectoryname
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== 09_ls_long  cmd=ls /verylongdirectoryname =====
+  hello.c
+  --- 3 entries
+root@catos:/# mkdir /foo
+root@catos:/# ls /foo
+  --- 0 entries
+root@catos:/# echo x > /foo/a.txt
+  x
+root@catos:/# edit -c /foo/a.txt
+  x
+root@catos:/# mkdir /verylongdirectoryname
+root@catos:/# ls /verylongdirectoryname
+  --- 0 entries
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== 10_ls_bin  cmd=ls /bin =====
+  mmaptest.ce
+  netinfo.ce
+  ocntools.ce
+  perms.ce
+  punctest.ce
+  sink_ce.ce
+  sndtest.ce
+  spinner.ce
+  sysinfo.ce
+  vprobe.ce
+  zhdemo.ce
+  --- 32 entries
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== 11_ls_etc  cmd=ls /etc =====
+  perms.ce
+  punctest.ce
+  sink_ce.ce
+  sndtest.ce
+  spinner.ce
+  sysinfo.ce
+  vprobe.ce
+  zhdemo.ce
+  --- 32 entries
+root@catos:/# ls /etc
+  builtin.ver
+  --- 1 entries
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+

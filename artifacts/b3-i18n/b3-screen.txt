@@ -1,0 +1,1 @@
+ clip: ? ? ? ? ? ? root@catos:/# autostart --install gui autostart: ? ? ? /etc/autostart (gui) root@catos:/# fsck fsck: FAT ? ? ? ? fsck: ? ? ? ? ? root@catos:/# passwd root catos123 ? ? ? ? ? root@catos:/# useradd b3user 1020 1020 0 ? ? ? ? ? ? ? ? ? /etc/passwd? root@catos:/# groupadd b3grp ? 'b3grp' gid 100 root@catos:/# 

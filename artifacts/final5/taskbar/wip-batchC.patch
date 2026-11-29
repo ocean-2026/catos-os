@@ -1,0 +1,2129 @@
+diff --git a/kernel_v25/include/gui/gui.h b/kernel_v25/include/gui/gui.h
+index b5894cf..da5cbd9 100644
+--- a/kernel_v25/include/gui/gui.h
++++ b/kernel_v25/include/gui/gui.h
+@@ -75,12 +75,14 @@ void      gui_notepad_open(const char *path);
+ void      gui_notepad_close(void);
+ int       gui_notepad_active(void);
+ int       gui_notepad_lines(void);
++int       gui_notepad_scroll_top(void);
+ int       gui_notepad_col(void);
+ int       gui_notepad_dirty(void);
+ int       gui_notepad_full(void);
+ int       gui_notepad_len(void);
+ const char *gui_notepad_text(void);
+ block_id  gui_notepad_root(void);
++void      gui_notepad_focus(void);
+ 
+ /* 画布兼容层 */
+ block_id  b_canvas(block_id parent, const blk_spec *s, int w, int h);
+@@ -109,6 +111,10 @@ const char *gui_fm_cwd_inst(int slot);
+ int       gui_fm_count_inst(int slot);
+ int       gui_fm_sel_inst(int slot);
+ void      gui_fm_select(int slot, int i);
++/* 任务栏实例按钮查询口径（内部，不进 CE ABI） */
++int       gui_fm_in_use(int slot);
++block_id  gui_fm_root(int slot);
++int       gui_fm_active_slot(void);
+ 
+ /* 图片查看器 */
+ void      gui_images_open(const char *path);
+@@ -119,7 +125,7 @@ int       gui_images_w(void);
+ int       gui_images_h(void);
+ const char *gui_images_name(void);
+ 
+-/* ---- 浏览器 v0（块子树，自写瘦流式 tokenizer） ---- */
++/* ---- 浏览器 v0（块子树，自写瘦流式 tokenizer；多实例池） ---- */
+ void      gui_browser_open(const char *url);
+ void      gui_browser_close(void);
+ void      gui_browser_probe_sample(void);
+@@ -128,6 +134,20 @@ int       gui_browser_ok(void);
+ int       gui_browser_bytes(void);
+ int       gui_browser_nodes(void);
+ int       gui_browser_blocks(void);
++/* 多实例池 / 任务栏按钮查询口径（内部，不进 CE ABI） */
++void      gui_br_focus(int slot);
++int       gui_br_count(void);
++int       gui_br_active_idx(void);
++block_id  gui_br_root(int slot);
++const char *gui_br_url(int slot);
++int       gui_br_hist_len(int slot);
++const char *gui_br_addr(int slot);
++void      gui_br_type(int slot, const char *s);
++void      gui_br_submit(int slot);
++void      gui_br_open_sample(const char *url);
++void      gui_br_back(int slot);
++void      gui_br_fwd(int slot);
++void      gui_br_reload(int slot);
+ 
+ /* ---- v2.81 隔离式画布通道（应用唯一合法像素出口） ----
+  * gui_cvchan_probe(): `gui cvchan` 自检一轮（建画布/写棋盘/present/销毁）。
+@@ -151,6 +171,7 @@ int       gui_term_active_idx(void);
+ const char *gui_term_cwd(int i);
+ const char *gui_term_last_line(int i);
+ int       gui_term_lines(int i);
++int       gui_term_scroll_top(int i);
+ const char *gui_term_line(int i, int idx);
+ void      gui_term_run(int i, const char *cmd);
+ /* 多实例隔离探针口径（内部，不进 CE ABI） */
+diff --git a/kernel_v25/src/gui/browser.c b/kernel_v25/src/gui/browser.c
+index 264b851..019f68a 100644
+--- a/kernel_v25/src/gui/browser.c
++++ b/kernel_v25/src/gui/browser.c
+@@ -9,6 +9,10 @@
+  *
+  * v0 砍项：CSS 选择器、表格复杂规则、内联图片网络拉取（stb_image 解码
+  * 留待下一版）、滚动整页重建、历史会话恢复。
++ *
++ * 多实例：BR_MAX 个槽位，整实例结构 kvmalloc 堆分配（不进 .bss），每实例
++ * 独立 URL / 地址栏编辑缓冲 / 历史栈 / HTML 帧池 / 文本池；实例可变状态
++ * 全部挂在实例结构上，静态 .bss 只留指针池与 active 索引。
+  */
+ #include "gui/gui.h"
+ #include "gui_int.h"
+@@ -17,6 +21,7 @@
+ #include "paging.h"
+ #include "serial_log.h"
+ #include "fs.h"
++#include "kvheap.h"
+ 
+ extern uint32_t uptime_ms(void);
+ #include "keyboard.h"
+@@ -34,47 +39,83 @@ extern uint32_t uptime_ms(void);
+ #define BR_RUN_MAX   256
+ #define BR_VP_W      560
+ #define BR_VP_H      300
+-
+-static int         br_active;
+-static int         br_key(int code, void *ud);
+-static int         br_ok;
+-static int         br_bytes;
+-static int         br_nodes;
+-static int         br_blocks;
+-static int         br_status_code;
+-static uint32_t    br_elapsed_ms;
+-static int         br_stopping;
+-
+-static char        br_url[BR_URL_MAX];
+-static char        br_status[BR_STATUS_MAX];
+-
+-static block_id    br_root;
+-static block_id    br_addr_blk;
+-static block_id    br_content;
+-static block_id    br_status_blk;
+-
+-/* HTML 帧缓冲（运行时页分配，不入 .bss 静态数组）。 */
+-static uint32_t    br_phys[BR_MAX_PAGES];
+-static int         br_pages;
+-static uint8_t    *br_html;
+-
+-/* 解码图片帧缓冲（24bpp RGB，运行时页分配；PNG/JPEG 浮点路径不在本内核支持范围）。 */
+ #define BR_IMG_MAX_PAGES 400
+-static uint32_t    br_img_phys[BR_IMG_MAX_PAGES];
+-static int         br_img_pages;
+-static uint8_t    *br_img_buf;
+-static int         br_img_w, br_img_h;
++#define BR_MAX       2                       /* 实例池上限：每实例 HTML 池 ≤288KiB，
++                                               * 图片帧池按需 400 页；2 实例在
++                                               * 256MiB 映像内堆/帧压力可控，
++                                               * 更多实例留待后续。 */
+ 
+-/* 持久文本池：块文本按引用保存，不能指向栈/run 临时缓冲。 */
+-static char        br_pool[BR_POOL];
+-static int         br_pool_n;
+-
+-static char        br_run[BR_RUN_MAX];
+-static int         br_run_n;
++/* 极简 CSS 内联样式（v0.1 盒模型最小集）。 */
++struct br_css {
++    uint32_t fg, bg;
++    int32_t  pad_l, pad_r, pad_t, pad_b;
++    uint8_t  border_w;
++    uint8_t  align;
++    int32_t  req_w, req_h;
++    int32_t  req_w_pct, req_h_pct;
++    int32_t  max_w;
++};
+ 
+-static char        br_hist[BR_HIST_MAX][BR_URL_MAX];
+-static int         br_hist_n;
+-static int         br_hist_cur;
++typedef struct br_inst {
++    int       in_use;
++    int       slot;
++
++    char      url[BR_URL_MAX];           /* 当前页 URL（规范化后） */
++    char      addr[BR_URL_MAX];          /* 地址栏编辑缓冲 */
++    int       addr_len, addr_pos;
++    int       addr_focused;
++
++    char      status[BR_STATUS_MAX];
++    char      err_msg[BR_STATUS_MAX];
++
++    block_id  root;
++    block_id  addr_blk;
++    block_id  content;
++    block_id  status_blk;
++
++    int       ok;
++    int       bytes;
++    int       nodes;
++    int       blocks;
++    int       status_code;
++    uint32_t  elapsed_ms;
++    int       error;                     /* 1 = 当前页是错误页 */
++
++    /* HTML 帧缓冲（运行时页分配，不入 .bss 静态数组）。 */
++    uint32_t *phys;
++    int       pages;
++    uint8_t  *html;
++
++    /* 解码图片帧缓冲（24bpp RGB；PNG/JPEG 浮点路径不在本内核支持范围）。 */
++    uint32_t *img_phys;
++    int       img_pages;
++    uint8_t  *img_buf;
++    int       img_w, img_h;
++
++    /* 持久文本池：块文本按引用保存，不能指向栈/run 临时缓冲。 */
++    char     *pool;
++    int       pool_n;
++
++    char      run[BR_RUN_MAX];
++    int       run_n;
++
++    /* 每实例独立历史栈。 */
++    char    (*hist)[BR_URL_MAX];
++    int       hist_n;
++    int       hist_cur;
++
++    /* 解析态。 */
++    int       pos;
++    int       accent;
++    block_id  cur_row;
++    struct br_css css_cur;
++} br_inst_t;
++
++static br_inst_t *pool[BR_MAX] = { 0 };
++static int        br_active = -1;
++
++static int  br_key(int code, void *ud);
++static void br_focus(int slot);
+ 
+ /* ---- 小字符串助手 ------------------------------------------------------- */
+ 
+@@ -105,54 +146,66 @@ static void br_dec(uint32_t v) {
+     while (n) ser_putc(tmp[--n]);
+ }
+ 
++static br_inst_t *br_active_inst(void) {
++    if (br_active >= 0 && br_active < BR_MAX &&
++        pool[br_active] && pool[br_active]->in_use)
++        return pool[br_active];
++    return 0;
++}
++
++static br_inst_t *br_slot_inst(int slot) {
++    if (slot < 0 || slot >= BR_MAX || !pool[slot] || !pool[slot]->in_use) return 0;
++    return pool[slot];
++}
++
+ /* ---- HTML 帧缓冲 -------------------------------------------------------- */
+ 
+-static void br_free_html(void) {
+-    for (int p = 0; p < br_pages; p++) frame_free(br_phys[p]);
+-    br_pages = 0; br_html = 0;
++static void br_free_html(br_inst_t *b) {
++    for (int p = 0; p < b->pages; p++) frame_free(b->phys[p]);
++    b->pages = 0; b->html = 0;
+ }
+ 
+-static int br_alloc_html(void) {
+-    br_free_html();
++static int br_alloc_html(br_inst_t *b) {
++    br_free_html(b);
+     uint32_t pa = frame_alloc();
+     if (!pa) return -1;
+-    br_phys[0] = pa;
+-    br_pages = 1;
+-    br_html = (uint8_t *)pa;
++    b->phys[0] = pa;
++    b->pages = 1;
++    b->html = (uint8_t *)pa;
+     return 0;
+ }
+ 
+ /* 流式接收器：把响应体追加进动态 HTML 缓冲，跨页按需增长。 */
+ static int br_stream_sink(void *ud, const uint8_t *p, int len) {
+-    (void)ud;
++    br_inst_t *b = (br_inst_t *)ud;
+     for (int i = 0; i < len; i++) {
+-        int off = br_bytes + i;
++        int off = b->bytes + i;
+         if (off >= BR_HTML_CAP) return -1;
+         int pg = off >> 12;
+-        if (pg >= br_pages) {
++        if (pg >= b->pages) {
+             uint32_t pa = frame_alloc();
+             if (!pa) return -1;
+-            br_phys[pg] = pa;
+-            br_pages = pg + 1;
++            b->phys[pg] = pa;
++            b->pages = pg + 1;
+         }
+-        br_html[off] = p[i];
++        b->html[off] = p[i];
+     }
+-    br_bytes += len;
++    b->bytes += len;
+     return 0;
+ }
+ 
+ /* ---- 持久文本池 --------------------------------------------------------- */
+ 
+-static const char *pool_put(const char *s, int n) {
++static const char *pool_put(br_inst_t *b, const char *s, int n) {
+     if (n < 0) n = 0;
+     /* 每条串独立 NUL 终止：游标按 n+1 推进，否则下一次追加会覆盖上一条
+-     * 串尾的 NUL，块文本读出累计尾巴（D3：串界不清导致宽度/归属错乱）。 */
+-    if (br_pool_n + n + 1 >= BR_POOL) n = BR_POOL - 1 - br_pool_n;
++     * 串尾的 NUL，块文本读出累计尾巴。 */
++    if (b->pool_n + n + 1 >= BR_POOL) n = BR_POOL - 1 - b->pool_n;
+     if (n <= 0) return "";
+-    char *p = br_pool + br_pool_n;
++    char *p = b->pool + b->pool_n;
+     for (int i = 0; i < n; i++) p[i] = s[i];
+     p[n] = 0;
+-    br_pool_n += n + 1;
++    b->pool_n += n + 1;
+     return p;
+ }
+ 
+@@ -173,17 +226,6 @@ static blk_spec br_panel(uint16_t layer, int32_t w, int32_t h, uint8_t border) {
+ 
+ /* ---- 极简 CSS 内联样式（v0.1 盒模型最小集） ----------------------------- */
+ 
+-struct br_css {
+-    uint32_t fg, bg;
+-    int32_t  pad_l, pad_r, pad_t, pad_b;
+-    uint8_t  border_w;
+-    uint8_t  align;
+-    int32_t  req_w, req_h;          /* px；0 = auto */
+-    int32_t  req_w_pct, req_h_pct;  /* 相对父宽/高的百分比；0 = 未声明 */
+-    int32_t  max_w;                 /* px 上限；0 = 不限 */
+-};
+-static struct br_css br_css_cur;
+-
+ static int css_eq(const char *a, const char *b) {
+     while (*b) {
+         char x = *a, y = *b;
+@@ -241,52 +283,53 @@ static int css_size(const char *v, int *pct) {
+     return n;
+ }
+ 
+-static void css_reset(void) {
+-    br_css_cur.fg = INHERIT_COLOR; br_css_cur.bg = INHERIT_COLOR;
+-    br_css_cur.pad_l = br_css_cur.pad_r = 0;
+-    br_css_cur.pad_t = br_css_cur.pad_b = 0;
+-    br_css_cur.border_w = 0; br_css_cur.align = 0;
+-    br_css_cur.req_w = 0; br_css_cur.req_h = 0;
+-    br_css_cur.req_w_pct = 0; br_css_cur.req_h_pct = 0;
+-    br_css_cur.max_w = 0;
++static void css_reset(br_inst_t *b) {
++    struct br_css *c = &b->css_cur;
++    c->fg = INHERIT_COLOR; c->bg = INHERIT_COLOR;
++    c->pad_l = c->pad_r = 0;
++    c->pad_t = c->pad_b = 0;
++    c->border_w = 0; c->align = 0;
++    c->req_w = 0; c->req_h = 0;
++    c->req_w_pct = 0; c->req_h_pct = 0;
++    c->max_w = 0;
+ }
+ 
+-static void css_set_prop(const char *p, const char *v) {
++static void css_set_prop(br_inst_t *b, const char *p, const char *v) {
++    struct br_css *c = &b->css_cur;
+     p = css_trim(p); v = css_trim(v);
+-    if (css_eq(p, "color")) br_css_cur.fg = css_color(v);
++    if (css_eq(p, "color")) c->fg = css_color(v);
+     else if (css_eq(p, "background-color") || css_eq(p, "background"))
+-        br_css_cur.bg = css_color(v);
++        c->bg = css_color(v);
+     else if (css_eq(p, "padding") || css_eq(p, "margin")) {
+         int q = css_px(v);
+-        br_css_cur.pad_l = br_css_cur.pad_r = q;
+-        br_css_cur.pad_t = br_css_cur.pad_b = q;
+-    }
+-    else if (css_eq(p, "padding-left") || css_eq(p, "margin-left")) br_css_cur.pad_l = css_px(v);
+-    else if (css_eq(p, "padding-right") || css_eq(p, "margin-right")) br_css_cur.pad_r = css_px(v);
+-    else if (css_eq(p, "padding-top") || css_eq(p, "margin-top")) br_css_cur.pad_t = css_px(v);
+-    else if (css_eq(p, "padding-bottom") || css_eq(p, "margin-bottom")) br_css_cur.pad_b = css_px(v);
+-    else if (css_eq(p, "border")) br_css_cur.border_w = (uint8_t)css_px(v);
++        c->pad_l = c->pad_r = q;
++        c->pad_t = c->pad_b = q;
++    }
++    else if (css_eq(p, "padding-left") || css_eq(p, "margin-left")) c->pad_l = css_px(v);
++    else if (css_eq(p, "padding-right") || css_eq(p, "margin-right")) c->pad_r = css_px(v);
++    else if (css_eq(p, "padding-top") || css_eq(p, "margin-top")) c->pad_t = css_px(v);
++    else if (css_eq(p, "padding-bottom") || css_eq(p, "margin-bottom")) c->pad_b = css_px(v);
++    else if (css_eq(p, "border")) c->border_w = (uint8_t)css_px(v);
+     else if (css_eq(p, "text-align")) {
+-        if (css_eq(v, "center")) br_css_cur.align = ALN_CENTER;
+-        else if (css_eq(v, "right") || css_eq(v, "end")) br_css_cur.align = ALN_END;
+-        else br_css_cur.align = ALN_START;
++        if (css_eq(v, "center")) c->align = ALN_CENTER;
++        else if (css_eq(v, "right") || css_eq(v, "end")) c->align = ALN_END;
++        else c->align = ALN_START;
+     }
+     else if (css_eq(p, "width")) {
+         int pct = 0; int q = css_size(v, &pct);
+-        if (pct) br_css_cur.req_w_pct = q;
+-        else if (q > 0) br_css_cur.req_w = q;
++        if (pct) c->req_w_pct = q;
++        else if (q > 0) c->req_w = q;
+     }
+     else if (css_eq(p, "height")) {
+         int pct = 0; int q = css_size(v, &pct);
+-        if (pct) br_css_cur.req_h_pct = q;
+-        else if (q > 0) br_css_cur.req_h = q;
++        if (pct) c->req_h_pct = q;
++        else if (q > 0) c->req_h = q;
+     }
+-    else if (css_eq(p, "max-width")) { int q = css_px(v); if (q > 0) br_css_cur.max_w = q; }
+-    /* font-weight:bold 由 <b>/<strong> 承担；display 折行见标签块级/行内判定。 */
++    else if (css_eq(p, "max-width")) { int q = css_px(v); if (q > 0) c->max_w = q; }
+ }
+ 
+-static void css_parse(const char *style) {
+-    css_reset();
++static void css_parse(br_inst_t *b, const char *style) {
++    css_reset(b);
+     if (!style || !*style) return;
+     char buf[BR_RUN_MAX]; int bn = 0;
+     while (*style && bn < BR_RUN_MAX - 1) buf[bn++] = *style++;
+@@ -300,50 +343,66 @@ static void css_parse(const char *style) {
+         char *vstart = s;
+         while (*s && *s != ';') s++;
+         if (*s == ';') { *s = 0; s++; }
+-        if (colon) css_set_prop(pstart, vstart);
++        if (colon) css_set_prop(b, pstart, vstart);
+     }
+ }
+ 
+ /* ---- 导航 / 历史 --------------------------------------------------------- */
+ 
+-static void br_hist_push(const char *url) {
++static void br_hist_push(br_inst_t *b, const char *url) {
+     if (!url || !*url) return;
+-    if (br_hist_n > 0 && br_hist_cur < br_hist_n - 1) {
++    if (b->hist_n > 0 && b->hist_cur < b->hist_n - 1) {
+         /* 截断前进分支。 */
+-        br_hist_n = br_hist_cur + 1;
++        b->hist_n = b->hist_cur + 1;
+     }
+-    if (br_hist_n >= BR_HIST_MAX) {
++    if (b->hist_n >= BR_HIST_MAX) {
+         for (int i = 1; i < BR_HIST_MAX; i++)
+-            xcopy(br_hist[i - 1], BR_URL_MAX, br_hist[i]);
+-        br_hist_n = BR_HIST_MAX - 1;
++            xcopy(b->hist[i - 1], BR_URL_MAX, b->hist[i]);
++        b->hist_n = BR_HIST_MAX - 1;
+     }
+-    xcopy(br_hist[br_hist_n], BR_URL_MAX, url);
+-    br_hist_n++;
+-    br_hist_cur = br_hist_n - 1;
++    xcopy(b->hist[b->hist_n], BR_URL_MAX, url);
++    b->hist_n++;
++    b->hist_cur = b->hist_n - 1;
++}
++
++/* URL 规范化：去首尾空白；无 scheme 补 http://；空串留空（调用方判定回到当前页）。 */
++static void br_normalize(char *out, int cap, const char *in) {
++    out[0] = 0;
++    if (!in) return;
++    int n = xlen(in), l = 0, r = n - 1;
++    while (l < n && (in[l] == ' ' || in[l] == '\t')) l++;
++    while (r >= l && (in[r] == ' ' || in[r] == '\t')) r--;
++    if (r < l) return;
++    int has_scheme = 0;
++    for (int k = l; k <= r && k < l + 12; k++)
++        if (in[k] == ':' && in[k + 1] == '/' && in[k + 2] == '/') { has_scheme = 1; break; }
++    if (!has_scheme) xcat(out, cap, "http://");
++    for (int k = l; k <= r && xlen(out) < cap - 1; k++) out[xlen(out)] = in[k];
++    out[xlen(out)] = 0;
+ }
+ 
+ /* ---- 状态行 ------------------------------------------------------------- */
+ 
+-static void br_set_status(const char *msg) {
+-    xcopy(br_status, sizeof(br_status), msg);
+-    block *st = btable_get(br_status_blk);
+-    if (st) { st->text = br_status; st->dirty_paint = 1; }
++static void br_set_status(br_inst_t *b, const char *msg) {
++    xcopy(b->status, sizeof(b->status), msg);
++    block *st = btable_get(b->status_blk);
++    if (st) { st->text = b->status; st->dirty_paint = 1; }
+ }
+ 
+-static void br_compose_status(void) {
+-    xcopy(br_status, sizeof(br_status), br_url);
+-    xcat(br_status, sizeof(br_status), "  status=");
+-    xnum(br_status, sizeof(br_status), (uint32_t)br_status_code);
+-    xcat(br_status, sizeof(br_status), "  bytes=");
+-    xnum(br_status, sizeof(br_status), (uint32_t)br_bytes);
+-    xcat(br_status, sizeof(br_status), "  ");
+-    xnum(br_status, sizeof(br_status), br_elapsed_ms);
+-    xcat(br_status, sizeof(br_status), "ms  nodes=");
+-    xnum(br_status, sizeof(br_status), (uint32_t)br_nodes);
+-    xcat(br_status, sizeof(br_status), "  blocks=");
+-    xnum(br_status, sizeof(br_status), (uint32_t)br_blocks);
+-    block *st = btable_get(br_status_blk);
+-    if (st) { st->text = br_status; st->dirty_paint = 1; }
++static void br_compose_status(br_inst_t *b) {
++    xcopy(b->status, sizeof(b->status), b->url);
++    xcat(b->status, sizeof(b->status), "  status=");
++    xnum(b->status, sizeof(b->status), (uint32_t)b->status_code);
++    xcat(b->status, sizeof(b->status), "  bytes=");
++    xnum(b->status, sizeof(b->status), (uint32_t)b->bytes);
++    xcat(b->status, sizeof(b->status), "  ");
++    xnum(b->status, sizeof(b->status), b->elapsed_ms);
++    xcat(b->status, sizeof(b->status), "ms  nodes=");
++    xnum(b->status, sizeof(b->status), (uint32_t)b->nodes);
++    xcat(b->status, sizeof(b->status), "  blocks=");
++    xnum(b->status, sizeof(b->status), (uint32_t)b->blocks);
++    block *st = btable_get(b->status_blk);
++    if (st) { st->text = b->status; st->dirty_paint = 1; }
+ }
+ 
+ /* ---- HTML 流式解析（不建树） --------------------------------------------- */
+@@ -356,11 +415,7 @@ enum {
+     TK_META, TK_LINK
+ };
+ 
+-static int   br_pos;
+-static int   br_accent;
+-static block_id br_cur_row;
+-
+-static int br_hlen(void) { return br_pages ? br_pages * 4096 : 0; }
++static int br_hlen(br_inst_t *b) { return b->pages ? b->pages * 4096 : 0; }
+ 
+ static int tk_name(const char *n) {
+     struct { const char *k; int v; } map[] = {
+@@ -382,70 +437,71 @@ static int tk_name(const char *n) {
+     return TK_OTHER;
+ }
+ 
+-static void run_push(char c) {
+-    if (br_run_n < BR_RUN_MAX - 1) br_run[br_run_n++] = c;
++static void run_push(br_inst_t *b, char c) {
++    if (b->run_n < BR_RUN_MAX - 1) b->run[b->run_n++] = c;
+ }
+ 
+-static void run_entity(const char *ent, int n) {
+-    if (n == 4 && ent[1] == 'a' && ent[2] == 'm' && ent[3] == 'p') run_push('&');
+-    else if (n == 3 && ent[1] == 'l' && ent[2] == 't') run_push('<');
+-    else if (n == 3 && ent[1] == 'g' && ent[2] == 't') run_push('>');
+-    else if (n == 5 && ent[1] == 'q' && ent[2] == 'u' && ent[3] == 'o' && ent[4] == 't') run_push('"');
+-    else if (n == 5 && ent[1] == '#' && ent[2] == '3' && ent[3] == '9') run_push('\'');
+-    else if (n == 5 && ent[1] == 'n' && ent[2] == 'b' && ent[3] == 's' && ent[4] == 'p') run_push(' ');
++static void run_entity(br_inst_t *b, const char *ent, int n) {
++    if (n == 4 && ent[1] == 'a' && ent[2] == 'm' && ent[3] == 'p') run_push(b, '&');
++    else if (n == 3 && ent[1] == 'l' && ent[2] == 't') run_push(b, '<');
++    else if (n == 3 && ent[1] == 'g' && ent[2] == 't') run_push(b, '>');
++    else if (n == 5 && ent[1] == 'q' && ent[2] == 'u' && ent[3] == 'o' && ent[4] == 't') run_push(b, '"');
++    else if (n == 5 && ent[1] == '#' && ent[2] == '3' && ent[3] == '9') run_push(b, '\'');
++    else if (n == 5 && ent[1] == 'n' && ent[2] == 'b' && ent[3] == 's' && ent[4] == 'p') run_push(b, ' ');
+ }
+ 
+-static void run_flush(int scale) {
+-    if (br_run_n == 0) return;
++static void run_flush(br_inst_t *b, int scale) {
++    if (b->run_n == 0) return;
+     /* 折叠段内空白。 */
+     char out[BR_RUN_MAX]; int o = 0; int sp = 1;
+-    for (int i = 0; i < br_run_n; i++) {
+-        char c = br_run[i];
++    for (int i = 0; i < b->run_n; i++) {
++        char c = b->run[i];
+         if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+             if (!sp) { out[o++] = ' '; sp = 1; }
+         } else { out[o++] = c; sp = 0; }
+     }
+     if (o && out[o - 1] == ' ') o--;
+-    const char *txt = pool_put(out, o);
++    const char *txt = pool_put(b, out, o);
+     blk_spec t = br_panel(LAYER_CONTENT, -1, -1, 0);
+     t.scale = (uint8_t)scale;
+-    t.role_accent = br_accent ? ROLE_ACCENT : ROLE_NONE;
++    t.role_accent = b->accent ? ROLE_ACCENT : ROLE_NONE;
+     t.pad_l = 2; t.pad_r = 2;
+     /* v0.1 内联 CSS 盒模型最小集（未声明项保持角色继承）。 */
+-    if (br_css_cur.fg != INHERIT_COLOR) { t.role_fg = ROLE_NONE; t.fg = br_css_cur.fg; }
+-    if (br_css_cur.bg != INHERIT_COLOR) { t.role_bg = ROLE_NONE; t.bg = br_css_cur.bg; }
+-    t.pad_l += br_css_cur.pad_l; t.pad_r += br_css_cur.pad_r;
+-    t.pad_t += br_css_cur.pad_t; t.pad_b += br_css_cur.pad_b;
+-    if (br_css_cur.border_w) t.border_w = br_css_cur.border_w;
+-    if (br_css_cur.align) t.align_main = br_css_cur.align;
+-    if (br_css_cur.req_w > 0) t.req_w = br_css_cur.req_w;
+-    else if (br_css_cur.req_w_pct > 0)
+-        t.req_w = (BR_VP_W - 16) * br_css_cur.req_w_pct / 100;
+-    if (br_css_cur.req_h > 0) t.req_h = br_css_cur.req_h;
+-    else if (br_css_cur.req_h_pct > 0)
+-        t.req_h = BR_VP_H * br_css_cur.req_h_pct / 100;
+-    if (br_css_cur.max_w > 0 && t.req_w > br_css_cur.max_w)
+-        t.req_w = br_css_cur.max_w;
+-    block_id parent = br_cur_row ? br_cur_row : br_content;
++    struct br_css *c = &b->css_cur;
++    if (c->fg != INHERIT_COLOR) { t.role_fg = ROLE_NONE; t.fg = c->fg; }
++    if (c->bg != INHERIT_COLOR) { t.role_bg = ROLE_NONE; t.bg = c->bg; }
++    t.pad_l += c->pad_l; t.pad_r += c->pad_r;
++    t.pad_t += c->pad_t; t.pad_b += c->pad_b;
++    if (c->border_w) t.border_w = c->border_w;
++    if (c->align) t.align_main = c->align;
++    if (c->req_w > 0) t.req_w = c->req_w;
++    else if (c->req_w_pct > 0)
++        t.req_w = (BR_VP_W - 16) * c->req_w_pct / 100;
++    if (c->req_h > 0) t.req_h = c->req_h;
++    else if (c->req_h_pct > 0)
++        t.req_h = BR_VP_H * c->req_h_pct / 100;
++    if (c->max_w > 0 && t.req_w > c->max_w)
++        t.req_w = c->max_w;
++    block_id parent = b->cur_row ? b->cur_row : b->content;
+     b_text(parent, &t, txt);
+-    br_blocks++;
+-    br_run_n = 0;
++    b->blocks++;
++    b->run_n = 0;
+ }
+ 
+-static void br_new_row(void) {
++static void br_new_row(br_inst_t *b) {
+     blk_spec r = br_panel(LAYER_CONTENT, -1, -1, 0);
+     r.gap = 2;
+-    br_cur_row = b_row(br_content, &r);
+-    br_blocks++;
++    b->cur_row = b_row(b->content, &r);
++    b->blocks++;
+ }
+ 
+-static void br_add_text_block(const char *txt, int scale, int accent) {
++static void br_add_text_block(br_inst_t *b, const char *txt, int scale, int accent) {
+     blk_spec t = br_panel(LAYER_CONTENT, -1, -1, 0);
+     t.scale = (uint8_t)scale;
+     t.role_accent = accent ? ROLE_ACCENT : ROLE_NONE;
+-    const char *p = pool_put(txt, xlen(txt));
+-    b_text(br_content, &t, p);
+-    br_blocks++;
++    const char *p = pool_put(b, txt, xlen(txt));
++    b_text(b->content, &t, p);
++    b->blocks++;
+ }
+ 
+ /* ---- 图片解码（BMP/PPM 内存/FS 路径；PNG/JPEG 浮点路径本内核不支持） ------ */
+@@ -458,28 +514,28 @@ static int32_t br_rd_i32(const uint8_t *p) {
+                      ((uint32_t)p[3] << 24));
+ }
+ 
+-static void br_free_img(void) {
+-    for (int p = 0; p < br_img_pages; p++) frame_free(br_img_phys[p]);
+-    br_img_pages = 0; br_img_buf = 0; br_img_w = br_img_h = 0;
++static void br_free_img(br_inst_t *b) {
++    for (int p = 0; p < b->img_pages; p++) frame_free(b->img_phys[p]);
++    b->img_pages = 0; b->img_buf = 0; b->img_w = b->img_h = 0;
+ }
+ 
+-static int br_img_alloc(int w, int h) {
++static int br_img_alloc(br_inst_t *b, int w, int h) {
+     int bytes = w * h * 3;
+     int pages = (bytes + 4095) / 4096;
+     if (pages > BR_IMG_MAX_PAGES) return -1;
+     for (int p = 0; p < pages; p++) {
+         uint32_t pa = frame_alloc();
+-        if (!pa) { br_free_img(); return -1; }
+-        br_img_phys[p] = pa;
++        if (!pa) { br_free_img(b); return -1; }
++        b->img_phys[p] = pa;
+     }
+-    br_img_pages = pages;
+-    br_img_buf = (uint8_t *)br_img_phys[0];
+-    memset(br_img_buf, 0, bytes);
+-    br_img_w = w; br_img_h = h;
++    b->img_pages = pages;
++    b->img_buf = (uint8_t *)b->img_phys[0];
++    memset(b->img_buf, 0, bytes);
++    b->img_w = w; b->img_h = h;
+     return 0;
+ }
+ 
+-static int br_decode_bmp_path(const char *path) {
++static int br_decode_bmp_path(br_inst_t *b, const char *path) {
+     uint8_t hdr[64];
+     int n = fs_read_at(path, (char *)hdr, 0, sizeof(hdr));
+     if (n < 34) return -1;
+@@ -500,7 +556,7 @@ static int br_decode_bmp_path(const char *path) {
+ 
+     int bpc = bpp / 8;
+     int stride = ((w * bpc + 3) & ~3);
+-    if (br_img_alloc(w, h) < 0) return -1;
++    if (br_img_alloc(b, w, h) < 0) return -1;
+     static uint8_t row[3204];
+     for (int y = 0; y < h; y++) {
+         int got = fs_read_at(path, (char *)row, data_off + y * stride, stride);
+@@ -510,14 +566,14 @@ static int br_decode_bmp_path(const char *path) {
+             uint8_t B = row[x * bpc];
+             uint8_t G = row[x * bpc + 1];
+             uint8_t R = row[x * bpc + 2];
+-            uint8_t *d = br_img_buf + (dst * w + x) * 3;
++            uint8_t *d = b->img_buf + (dst * w + x) * 3;
+             d[0] = R; d[1] = G; d[2] = B;
+         }
+     }
+     return 0;
+ }
+ 
+-static int br_decode_ppm_path(const char *path) {
++static int br_decode_ppm_path(br_inst_t *b, const char *path) {
+     char hdr[256];
+     int n = fs_read_at(path, hdr, 0, sizeof(hdr) - 1);
+     if (n < 5) return -1;
+@@ -538,34 +594,34 @@ static int br_decode_ppm_path(const char *path) {
+     int w = vals[0], h = vals[1];
+     if (w <= 0 || h <= 0 || w > 800 || h > 600) return -1;
+     int data_off = p;
+-    if (br_img_alloc(w, h) < 0) return -1;
++    if (br_img_alloc(b, w, h) < 0) return -1;
+     static uint8_t row[3204];
+     for (int y = 0; y < h; y++) {
+         int got = fs_read_at(path, (char *)row, data_off + y * w * 3, w * 3);
+         if (got < w * 3) return -1;
+         for (int x = 0; x < w; x++) {
+-            uint8_t *d = br_img_buf + (y * w + x) * 3;
++            uint8_t *d = b->img_buf + (y * w + x) * 3;
+             d[0] = row[x * 3]; d[1] = row[x * 3 + 1]; d[2] = row[x * 3 + 2];
+         }
+     }
+     return 0;
+ }
+ 
+-static void br_img_embed(const char *src) {
+-    block *b = btable_alloc(BLK_CANVAS);
+-    if (!b) return;
+-    block_id parent = br_cur_row ? br_cur_row : br_content;
+-    tree_attach(btable_get(parent), b);
+-    int dw = br_img_w, dh = br_img_h;
++static void br_img_embed(br_inst_t *b, const char *src) {
++    block *bl = btable_alloc(BLK_CANVAS);
++    if (!bl) return;
++    block_id parent = b->cur_row ? b->cur_row : b->content;
++    tree_attach(btable_get(parent), bl);
++    int dw = b->img_w, dh = b->img_h;
+     if (dw > BR_VP_W - 16) { dh = dh * (BR_VP_W - 16) / dw; dw = BR_VP_W - 16; }
+-    b->req_w = dw; b->req_h = dh;
+-    b->pix_w = br_img_w; b->pix_h = br_img_h;
+-    b->buf = br_img_buf;
+-    b->layer = LAYER_CONTENT; b->visible = 1; b->dirty_layout = 1;
+-    br_blocks++;
++    bl->req_w = dw; bl->req_h = dh;
++    bl->pix_w = b->img_w; bl->pix_h = b->img_h;
++    bl->buf = b->img_buf;
++    bl->layer = LAYER_CONTENT; bl->visible = 1; bl->dirty_layout = 1;
++    b->blocks++;
+     ser_write("GUI:br img "); ser_write(src);
+-    ser_write(" w="); br_dec((uint32_t)br_img_w);
+-    ser_write(" h="); br_dec((uint32_t)br_img_h);
++    ser_write(" w="); br_dec((uint32_t)b->img_w);
++    ser_write(" h="); br_dec((uint32_t)b->img_h);
+     ser_write("\n");
+ }
+ 
+@@ -582,8 +638,8 @@ static int br_ext_is(const char *src, const char *ext) {
+     return 1;
+ }
+ 
+-static void br_img_handle(const char *src) {
+-    if (!src || !*src) { br_add_text_block("[img: ?]", 1, 0); return; }
++static void br_img_handle(br_inst_t *b, const char *src) {
++    if (!src || !*src) { br_add_text_block(b, "[img: ?]", 1, 0); return; }
+     int is_bmp = br_ext_is(src, ".bmp");
+     int is_ppm = br_ext_is(src, ".ppm");
+     int is_png = br_ext_is(src, ".png");
+@@ -594,104 +650,102 @@ static void br_img_handle(const char *src) {
+         char ph[BR_URL_MAX + 16];
+         xcopy(ph, sizeof(ph), "[img: unsupported ");
+         xcat(ph, sizeof(ph), src); xcat(ph, sizeof(ph), "]");
+-        br_add_text_block(ph, 1, 0);
++        br_add_text_block(b, ph, 1, 0);
+         return;
+     }
+     /* 本地 FS 路径：直接解码 BMP/PPM。 */
+     if (src[0] == '/' && (is_bmp || is_ppm)) {
+-        int rc = is_bmp ? br_decode_bmp_path(src) : br_decode_ppm_path(src);
+-        if (rc == 0) { br_img_embed(src); return; }
++        int rc = is_bmp ? br_decode_bmp_path(b, src) : br_decode_ppm_path(b, src);
++        if (rc == 0) { br_img_embed(b, src); return; }
+     }
+     /* http(s) 同源图片本轮未接入内存解码；占位保留。 */
+     char ph[BR_URL_MAX + 12];
+     xcopy(ph, sizeof(ph), "[img: ");
+     xcat(ph, sizeof(ph), src); xcat(ph, sizeof(ph), "]");
+-    br_add_text_block(ph, 1, 0);
++    br_add_text_block(b, ph, 1, 0);
+ }
+ 
+ /* 解析一个标签；返回 1 表示消费到 '>'。 */
+-static int br_parse_tag(void) {
+-    /* br_pos 指向 '<' */
++static int br_parse_tag(br_inst_t *b) {
++    /* b->pos 指向 '<' */
+     int close = 0;
+-    int i = br_pos + 1;
+-    if (i < br_hlen() && br_html[i] == '/') { close = 1; i++; }
++    int i = b->pos + 1;
++    if (i < br_hlen(b) && b->html[i] == '/') { close = 1; i++; }
+ 
+     char name[32]; int nn = 0;
+-    while (i < br_hlen() && br_html[i] > ' ' && br_html[i] != '>'
+-           && br_html[i] != '/' && nn < 31) {
+-        name[nn++] = (char)br_html[i]; i++;
++    while (i < br_hlen(b) && b->html[i] > ' ' && b->html[i] != '>'
++           && b->html[i] != '/' && nn < 31) {
++        name[nn++] = (char)b->html[i]; i++;
+     }
+     name[nn] = 0;
+     int kind = tk_name(name);
+ 
+     /* 属性（v0 只取 a[href] / img[src]，收集到局部，不建属性表）。 */
+-    char href[BR_URL_MAX]; href[0] = 0;
+     char src[BR_URL_MAX]; src[0] = 0;
+     char style[BR_URL_MAX]; style[0] = 0;
+-    while (i < br_hlen() && br_html[i] != '>') {
+-        while (i < br_hlen() && (br_html[i] == ' ' || br_html[i] == '/')) i++;
+-        if (i >= br_hlen() || br_html[i] == '>') break;
++    while (i < br_hlen(b) && b->html[i] != '>') {
++        while (i < br_hlen(b) && (b->html[i] == ' ' || b->html[i] == '/')) i++;
++        if (i >= br_hlen(b) || b->html[i] == '>') break;
+         char key[24]; int nk = 0;
+-        while (i < br_hlen() && br_html[i] != '=' &&
+-               br_html[i] != ' ' && br_html[i] != '/' && br_html[i] != '>' && nk < 23) {
+-            key[nk++] = (char)br_html[i]; i++;
++        while (i < br_hlen(b) && b->html[i] != '=' &&
++               b->html[i] != ' ' && b->html[i] != '/' && b->html[i] != '>' && nk < 23) {
++            key[nk++] = (char)b->html[i]; i++;
+         }
+         key[nk] = 0;
+-        while (i < br_hlen() && (br_html[i] == ' ' || br_html[i] == '/')) i++;
+-        if (i < br_hlen() && br_html[i] == '=') i++;
+-        while (i < br_hlen() && br_html[i] == ' ') i++;
++        while (i < br_hlen(b) && (b->html[i] == ' ' || b->html[i] == '/')) i++;
++        if (i < br_hlen(b) && b->html[i] == '=') i++;
++        while (i < br_hlen(b) && b->html[i] == ' ') i++;
+         char val[BR_URL_MAX]; int nv = 0;
+-        if (i < br_hlen() && (br_html[i] == '"' || br_html[i] == '\'')) {
+-            char q = br_html[i++];
+-            while (i < br_hlen() && br_html[i] != q && nv < BR_URL_MAX - 1)
+-                val[nv++] = (char)br_html[i++];
+-            if (i < br_hlen()) i++;
++        if (i < br_hlen(b) && (b->html[i] == '"' || b->html[i] == '\'')) {
++            char q = b->html[i++];
++            while (i < br_hlen(b) && b->html[i] != q && nv < BR_URL_MAX - 1)
++                val[nv++] = (char)b->html[i++];
++            if (i < br_hlen(b)) i++;
+         } else {
+-            while (i < br_hlen() && br_html[i] != ' ' && br_html[i] != '>' && nv < BR_URL_MAX - 1)
+-                val[nv++] = (char)br_html[i++];
++            while (i < br_hlen(b) && b->html[i] != ' ' && b->html[i] != '>' && nv < BR_URL_MAX - 1)
++                val[nv++] = (char)b->html[i++];
+         }
+         val[nv] = 0;
+-        if ((key[0] == 'h' || key[0] == 'H') && key[1] == 'r') xcopy(href, sizeof(href), val);
+         if ((key[0] == 's' || key[0] == 'S') && key[1] == 'r') xcopy(src, sizeof(src), val);
+         if ((key[0] == 's' || key[0] == 'S') && key[1] == 't' && key[2] == 'y')
+             xcopy(style, sizeof(style), val);
+     }
+-    if (i < br_hlen()) i++;      /* '>' */
+-    br_pos = i;
++    if (i < br_hlen(b)) i++;      /* '>' */
++    b->pos = i;
+ 
+-    if (!close) br_nodes++;
+-    if (!close) css_parse(style);
++    if (!close) b->nodes++;
++    if (!close) css_parse(b, style);
+ 
+     switch (kind) {
+-    case TK_H1: run_flush(1); break;
+-    case TK_H2: case TK_H3: run_flush(1); break;
+-    case TK_P: run_flush(1); break;
++    case TK_H1: run_flush(b, 1); break;
++    case TK_H2: case TK_H3: run_flush(b, 1); break;
++    case TK_P: run_flush(b, 1); break;
+     case TK_LI:
+-        run_flush(1);
+-        br_new_row();
+-        run_push('-'); run_push(' ');
++        run_flush(b, 1);
++        br_new_row(b);
++        run_push(b, '-'); run_push(b, ' ');
+         break;
+-    case TK_BR: run_flush(1); break;
+-    case TK_TR: run_flush(1); br_new_row(); break;
+-    case TK_TD: case TK_TH: run_flush(1); break;
+-    case TK_A: br_accent = 1; break;
++    case TK_BR: run_flush(b, 1); break;
++    case TK_TR: run_flush(b, 1); br_new_row(b); break;
++    case TK_TD: case TK_TH: run_flush(b, 1); break;
++    case TK_A: b->accent = 1; break;
+     case TK_IMG: {
+-        run_flush(1);
+-        br_img_handle(src);
++        run_flush(b, 1);
++        br_img_handle(b, src);
+         break;
+     }
+     case TK_SCRIPT: case TK_STYLE: {
+         /* 跳过 RCDATA 正文直到对应闭合标签。 */
+         const char *stop = kind == TK_SCRIPT ? "</script" : "</style";
+         int sl = kind == TK_SCRIPT ? 8 : 7;
+-        int j = br_pos;
+-        while (j + sl <= br_hlen()) {
++        int j = b->pos;
++        while (j + sl <= br_hlen(b)) {
+             int m = 1;
+             for (int k = 0; k < sl; k++) {
+-                char c = br_html[j + k];
++                char c = b->html[j + k];
+                 if (c != stop[k] && c != stop[k] - 32) { m = 0; break; }
+             }
+-            if (m) { while (j < br_hlen() && br_html[j] != '>') j++; br_pos = j + 1; break; }
++            if (m) { while (j < br_hlen(b) && b->html[j] != '>') j++; b->pos = j + 1; break; }
+             j++;
+         }
+         break;
+@@ -702,73 +756,72 @@ static int br_parse_tag(void) {
+     if (close) {
+         switch (kind) {
+         case TK_H1: case TK_H2: case TK_H3: case TK_P: case TK_LI:
+-        case TK_TD: case TK_TH: run_flush(1); break;
+-        case TK_TR: case TK_TABLE: br_cur_row = 0; break;
+-        case TK_A: br_accent = 0; break;
++        case TK_TD: case TK_TH: run_flush(b, 1); break;
++        case TK_TR: case TK_TABLE: b->cur_row = 0; break;
++        case TK_A: b->accent = 0; break;
+         default: break;
+         }
+     }
+-    (void)href;
+     return 1;
+ }
+ 
+-static void br_parse_html(const uint8_t *html, int len) {
+-    br_pool_n = 0; br_run_n = 0;
+-    css_reset();
+-    br_pos = 0; br_accent = 0; br_cur_row = 0;
+-    br_nodes = 0; br_blocks = 0;
+-
+-    while (br_pos < len) {
+-        if (html[br_pos] == '<') {
+-            if (br_pos + 3 < len && html[br_pos + 1] == '!' &&
+-                html[br_pos + 2] == '-' && html[br_pos + 3] == '-') {
+-                int j = br_pos + 4;
++static void br_parse_html(br_inst_t *b, const uint8_t *html, int len) {
++    b->pool_n = 0; b->run_n = 0;
++    css_reset(b);
++    b->pos = 0; b->accent = 0; b->cur_row = 0;
++    b->nodes = 0; b->blocks = 0;
++
++    while (b->pos < len) {
++        if (html[b->pos] == '<') {
++            if (b->pos + 3 < len && html[b->pos + 1] == '!' &&
++                html[b->pos + 2] == '-' && html[b->pos + 3] == '-') {
++                int j = b->pos + 4;
+                 while (j + 3 <= len && !(html[j] == '-' && html[j + 1] == '-' && html[j + 2] == '>')) j++;
+-                br_pos = j + 3 <= len ? j + 3 : len;
++                b->pos = j + 3 <= len ? j + 3 : len;
+                 continue;
+             }
+-            if (br_pos + 1 < len && (html[br_pos + 1] == '!' || html[br_pos + 1] == '?')) {
+-                while (br_pos < len && html[br_pos] != '>') br_pos++;
+-                if (br_pos < len) br_pos++;
++            if (b->pos + 1 < len && (html[b->pos + 1] == '!' || html[b->pos + 1] == '?')) {
++                while (b->pos < len && html[b->pos] != '>') b->pos++;
++                if (b->pos < len) b->pos++;
+                 continue;
+             }
+-            br_parse_tag();
++            br_parse_tag(b);
+         } else {
+-            char c = html[br_pos];
++            char c = html[b->pos];
+             if (c == '&') {
+-                int e = br_pos + 1;
+-                while (e < len && html[e] != ';' && html[e] != '<' && html[e] != ' ' && e - br_pos < 8) e++;
++                int e = b->pos + 1;
++                while (e < len && html[e] != ';' && html[e] != '<' && html[e] != ' ' && e - b->pos < 8) e++;
+                 if (e < len && html[e] == ';') {
+-                    run_entity((const char *)html + br_pos, e - br_pos + 1);
+-                    br_pos = e + 1;
++                    run_entity(b, (const char *)html + b->pos, e - b->pos + 1);
++                    b->pos = e + 1;
+                     continue;
+                 }
+             }
+-            if (c == ' ' || c == '\t' || c == '\n' || c == '\r') run_push(' ');
+-            else run_push((char)c);
+-            br_pos++;
++            if (c == ' ' || c == '\t' || c == '\n' || c == '\r') run_push(b, ' ');
++            else run_push(b, c);
++            b->pos++;
+         }
+     }
+-    run_flush(1);
++    run_flush(b, 1);
+ }
+ 
+ /* ---- 取页 ---------------------------------------------------------------- */
+ 
+-static int br_fetch(const char *url) {
+-    br_ok = 0; br_bytes = 0; br_status_code = 0; br_elapsed_ms = 0;
+-    if (br_alloc_html() < 0) { br_set_status("out of memory"); return -1; }
++static int br_fetch(br_inst_t *b, const char *url) {
++    b->ok = 0; b->bytes = 0; b->status_code = 0; b->elapsed_ms = 0;
++    if (br_alloc_html(b) < 0) { br_set_status(b, "out of memory"); return -1; }
+ 
+-    if (!net_up()) { br_set_status("network not ready"); return -1; }
++    if (!net_up()) { br_set_status(b, "network not ready"); return -1; }
+ 
+     uint32_t t0 = uptime_ms();
+     int status = 0; long total = 0;
+-    int n = net_http_download_stream(url, 0, br_stream_sink, 0,
++    int n = net_http_download_stream(url, 0, br_stream_sink, b,
+                                      &status, &total);
+     uint32_t t1 = uptime_ms();
+-    br_elapsed_ms = t1 > t0 ? t1 - t0 : 0;
++    b->elapsed_ms = t1 > t0 ? t1 - t0 : 0;
+ 
+     if (n < 0) {
+-        br_bytes = 0;
++        b->bytes = 0;
+         char msg[BR_STATUS_MAX];
+         const char *why;
+         switch (n) {
+@@ -786,24 +839,25 @@ static int br_fetch(const char *url) {
+         xcat(msg, sizeof(msg), " (");
+         xnum(msg, sizeof(msg), (uint32_t)(-n));
+         xcat(msg, sizeof(msg), ")");
+-        br_set_status(msg);
++        xcopy(b->err_msg, sizeof(b->err_msg), msg);
++        br_set_status(b, msg);
+         return n;
+     }
+-    br_bytes = (int)total;
+-    br_status_code = status;
+-    br_ok = 1;
++    b->bytes = (int)total;
++    b->status_code = status;
++    b->ok = 1;
+     return 0;
+ }
+ 
+ /* ---- 子树重建 ------------------------------------------------------------ */
+ 
+-static void br_close_subtree(void) {
++static void br_close_subtree(br_inst_t *b) {
+     int rx = 0, ry = 0, rw = 0, rh = 0;
+-    block *pr = btable_get(br_root);
++    block *pr = btable_get(b->root);
+     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
+-    if (br_root) { b_remove(br_root); br_root = 0; }
+-    br_addr_blk = br_content = br_status_blk = 0;
+-    br_free_img();
++    if (b->root) { b_remove(b->root); b->root = 0; }
++    b->addr_blk = b->content = b->status_blk = 0;
++    br_free_img(b);
+     gui_mark_dirty_union(0, rx, ry, rw, rh);
+ }
+ 
+@@ -811,173 +865,458 @@ static void br_click_back(block_id id, int32_t lx, int32_t ly);
+ static void br_click_fwd(block_id id, int32_t lx, int32_t ly);
+ static void br_click_refresh(block_id id, int32_t lx, int32_t ly);
+ static void br_click_stop(block_id id, int32_t lx, int32_t ly);
++static void br_addr_click(block_id id, int32_t lx, int32_t ly);
++
++/* 地址栏自绘：编辑缓冲 + 光标竖线。 */
++static void br_addr_render(block_id id) {
++    block *bl = btable_get(id);
++    if (!bl) return;
++    br_inst_t *b = (br_inst_t *)bl->usr;
++    if (!b) return;
++    const struct style *tok = gui_active_style();
++    int x = bl->x + bl->pad_l;
++    int y = bl->y + (bl->h - 16) / 2;
++    gui_draw_text(x, y, b->addr, tok->fg, 1);
++    if (b->addr_focused) {
++        int cx = x + 8 * b->addr_pos;
++        gui_fill_rect(cx, y, 2, 16, tok->accent);
++    }
++}
+ 
+ /* 点击窗口任意位置：raise 置前 + 切回浏览器自己的键盘钩子。 */
+ static void br_root_click(block_id id, int32_t lx, int32_t ly) {
+     (void)id; (void)lx; (void)ly;
+-    if (!br_active) return;
+-    gui_raise_to_front(br_root);
+-    gui_set_key_hook(br_key, 0);
+-    ser_write("FOCUS:kind=browser idx=0\n");
++    block *bl = btable_get(id);
++    br_inst_t *b = bl ? (br_inst_t *)bl->usr : 0;
++    if (!b || !b->in_use) return;
++    br_focus(b->slot);
++    b->addr_focused = 0;
++    block *ab = btable_get(b->addr_blk);
++    if (ab) ab->dirty_paint = 1;
+ }
+ 
+-static void br_build_ui(void) {
++static void br_build_ui(br_inst_t *b) {
+     block_id root_id = gui_root_block()->id;
+     blk_spec root = br_panel(LAYER_WORK, BR_VP_W + 16, BR_VP_H + 56, 1);
+     root.pad_l = 8; root.pad_r = 8; root.pad_t = 8; root.pad_b = 8;
+     root.gap = 4; root.focusable = 1;
+     root.on_click = br_root_click;
+-    br_root = b_column(root_id, &root);
+-    block *pr = btable_get(br_root);
++    root.usr = b;
++    b->root = b_column(root_id, &root);
++    block *pr = btable_get(b->root);
+     pr->x = 112; pr->y = 48; pr->moved = 1;
+     pr->st.corner_radius = 16;   /* §16.1 外框 r16 */
+ 
+     /* 工具栏：Back / Fwd / Refresh / Stop + 地址栏。 */
+     blk_spec bar = br_panel(LAYER_WORK, BR_VP_W, 22, 0);
+     bar.gap = 4;
+-    block_id toolbar = b_row(br_root, &bar);
++    block_id toolbar = b_row(b->root, &bar);
+ 
+     static const char *btns[4] = { "Back", "Fwd", "Refresh", "Stop" };
+     static void (*bclick[4])(block_id, int32_t, int32_t) = {
+         br_click_back, br_click_fwd, br_click_refresh, br_click_stop
+     };
+     for (int i = 0; i < 4; i++) {
+-        blk_spec b = br_panel(LAYER_WORK, 56, 20, 1);
+-        b.on_click = bclick[i];
+-        block_id bid = b_row(toolbar, &b);
++        blk_spec btn = br_panel(LAYER_WORK, 56, 20, 1);
++        btn.on_click = bclick[i];
++        btn.usr = b;
++        block_id bid = b_row(toolbar, &btn);
+         b_text(bid, 0, btns[i]);
+-        br_blocks++;
++        b->blocks++;
+     }
+ 
+-    blk_spec addr = br_panel(LAYER_WORK, -1, 20, 0);
++    blk_spec addr = br_panel(LAYER_WORK, -1, 20, 1);
+     addr.role_bg = ROLE_BG;
+-    br_addr_blk = b_text(toolbar, &addr, br_url);
++    addr.on_click = br_addr_click;
++    addr.usr = b;
++    addr.render = br_addr_render;
++    b->addr_blk = b_text(toolbar, &addr, b->addr);
+ 
+     /* 内容视口：v0 顶部排布，超出由裁剪栈裁掉。 */
+     blk_spec view = br_panel(LAYER_CONTENT, BR_VP_W, BR_VP_H, 0);
+     view.gap = 3; view.pad_l = 4; view.pad_r = 4; view.pad_t = 4; view.pad_b = 4;
+-    br_content = b_column(br_root, &view);
++    b->content = b_column(b->root, &view);
+ 
+     blk_spec st = br_panel(LAYER_WORK, BR_VP_W, 16, 0);
+-    br_status_blk = b_text(br_root, &st, br_status);
++    b->status_blk = b_text(b->root, &st, b->status);
++}
++
++/* 离线样本页（探针用，不起网络）。 */
++static const char sample_a[] =
++    "<html><body>"
++    "<h1>CatOS Browser</h1>"
++    "<p>v0 offline sample page rendered from an embedded document.</p>"
++    "<ul><li>text block</li><li>link <a href=\"http://example/\">example</a></li></ul>"
++    "<p>Second paragraph with <b>bold</b> words and a <a href=\"#\">anchor</a>.</p>"
++    "<img src=\"/samples/desktop.bmp\">"
++    "</body></html>";
++
++static const char sample_b[] =
++    "<html><body>"
++    "<h1>CatOS Browser - Page 2</h1>"
++    "<p>Second offline document for history back/forward isolation.</p>"
++    "<ul><li>history entry B</li></ul>"
++    "</body></html>";
++
++static int br_is_sample_url(const char *u) {
++    return u && u[0] == 's' && u[1] == 'a' && u[2] == 'm' && u[3] == 'p' &&
++           u[4] == 'l' && u[5] == 'e' && u[6] == ':';
+ }
+ 
+-static void br_navigate(const char *url, int push_hist) {
+-    xcopy(br_url, sizeof(br_url), url && *url ? url : "http://example.com/");
+-    if (push_hist) br_hist_push(br_url);
++/* 错误页：文字说明 + 返回入口（有历史走 Back，否则 Reload）。 */
++static void br_build_error_page(br_inst_t *b) {
++    br_add_text_block(b, "Navigation failed", 1, 0);
++    br_add_text_block(b, b->err_msg, 1, 0);
++    br_add_text_block(b, b->url, 1, 0);
++    blk_spec row = br_panel(LAYER_CONTENT, -1, 20, 0);
++    block_id brow = b_row(b->content, &row);
++    blk_spec back = br_panel(LAYER_CONTENT, 72, 18, 1);
++    back.usr = b;
++    if (b->hist_cur > 0) {
++        back.on_click = br_click_back;
++        b_button(brow, &back, "Back");
++    } else {
++        back.on_click = br_click_refresh;
++        b_button(brow, &back, "Reload");
++    }
++    b->blocks++;
++}
++
++static void br_navigate(br_inst_t *b, const char *url, int push_hist) {
++    xcopy(b->url, sizeof(b->url), url && *url ? url : "http://example.com/");
++    xcopy(b->addr, sizeof(b->addr), b->url);
++    b->addr_len = xlen(b->addr); b->addr_pos = b->addr_len;
++    b->addr_focused = 0;
++    b->error = 0;
++    if (push_hist) br_hist_push(b, b->url);
++
++    br_close_subtree(b);
++    br_build_ui(b);
++
++    int rc;
++    if (br_is_sample_url(b->url)) {
++        /* 内嵌样本页：不起网络。 */
++        if (br_alloc_html(b) < 0) { br_build_error_page(b); xcopy(b->err_msg, sizeof(b->err_msg), "out of memory"); br_compose_status(b); return; }
++        const char *doc = (xlen(b->url) > 13 && b->url[13] == '2') ? sample_b : sample_a;
++        int len = xlen(doc);
++        for (int i = 0; i < len && i < BR_HTML_CAP - 1; i++) b->html[i] = (uint8_t)doc[i];
++        b->bytes = len; b->status_code = 0; b->elapsed_ms = 0; b->ok = 1;
++        rc = 0;
++    } else {
++        rc = br_fetch(b, b->url);
++    }
+ 
+-    br_close_subtree();
+-    br_build_ui();
++    if (rc == 0) {
++        br_parse_html(b, b->html, b->bytes);
++    } else {
++        b->error = 1;
++        br_build_error_page(b);
++    }
++    br_compose_status(b);
+ 
+-    int rc = br_fetch(br_url);
+-    if (rc == 0) br_parse_html(br_html, br_bytes);
+-    br_compose_status();
++    ser_write("BROWSER:nav idx="); br_dec((uint32_t)b->slot);
++    ser_write(" url="); ser_write(b->url); ser_write("\n");
++    ser_write("BROWSER:hist idx="); br_dec((uint32_t)b->slot);
++    ser_write(" len="); br_dec((uint32_t)b->hist_n); ser_write("\n");
+ 
+     if (rc == 0) {
+-        ser_write("GUI:br bytes="); br_dec((uint32_t)br_bytes);
+-        ser_write(" nodes="); br_dec((uint32_t)br_nodes);
+-        ser_write(" blocks="); br_dec((uint32_t)br_blocks);
+-        ser_write(" ms="); br_dec(br_elapsed_ms);
+-        ser_write(" status="); br_dec((uint32_t)br_status_code);
++        ser_write("GUI:br bytes="); br_dec((uint32_t)b->bytes);
++        ser_write(" nodes="); br_dec((uint32_t)b->nodes);
++        ser_write(" blocks="); br_dec((uint32_t)b->blocks);
++        ser_write(" ms="); br_dec(b->elapsed_ms);
++        ser_write(" status="); br_dec((uint32_t)b->status_code);
+         ser_write(" active=1 result=1\n");
+     } else {
+         /* 未通路（网络/https）不发 GUI:br 验收记录：门禁按 SKIP 归类，
+          * 原因落状态条，避免把未完成通路误判成像素/解析失败。 */
+         ser_write("br: fetch rc="); br_dec((uint32_t)(-rc));
+-        ser_write(" status="); br_dec((uint32_t)br_status_code);
++        ser_write(" status="); br_dec((uint32_t)b->status_code);
+         ser_write("\n");
+     }
+ 
+     layout_run();
+-    gui_raise_to_front(br_root);
++    gui_raise_to_front(b->root);
++}
++
++static void br_focus(int slot) {
++    br_inst_t *b = br_slot_inst(slot);
++    if (!b) return;
++    int prev = br_active;
++    br_active = slot;
++    gui_set_key_hook(br_key, b);
++    gui_raise_to_front(b->root);
++    if (prev >= 0) {
++        br_inst_t *pb = br_slot_inst(prev);
++        if (pb) {
++            pb->addr_focused = 0;
++            block *ab = btable_get(pb->addr_blk);
++            if (ab) ab->dirty_paint = 1;
++        }
++    }
++    block *nb = btable_get(b->addr_blk);
++    if (nb) nb->dirty_paint = 1;
++    ser_write("BROWSER:focus idx="); br_dec((uint32_t)slot); ser_write("\n");
++    ser_write("FOCUS:kind=browser idx="); br_dec((uint32_t)slot); ser_write("\n");
+ }
+ 
+ static void br_click_back(block_id id, int32_t lx, int32_t ly) {
+     (void)id; (void)lx; (void)ly;
+-    if (br_hist_cur > 0) { br_hist_cur--; br_navigate(br_hist[br_hist_cur], 0); }
++    block *bl = btable_get(id);
++    br_inst_t *b = bl ? (br_inst_t *)bl->usr : 0;
++    if (!b || !b->in_use) return;
++    br_focus(b->slot);
++    if (b->hist_cur > 0) { b->hist_cur--; br_navigate(b, b->hist[b->hist_cur], 0); }
+ }
+ static void br_click_fwd(block_id id, int32_t lx, int32_t ly) {
+     (void)id; (void)lx; (void)ly;
+-    if (br_hist_cur < br_hist_n - 1) { br_hist_cur++; br_navigate(br_hist[br_hist_cur], 0); }
++    block *bl = btable_get(id);
++    br_inst_t *b = bl ? (br_inst_t *)bl->usr : 0;
++    if (!b || !b->in_use) return;
++    br_focus(b->slot);
++    if (b->hist_cur < b->hist_n - 1) { b->hist_cur++; br_navigate(b, b->hist[b->hist_cur], 0); }
+ }
+ static void br_click_refresh(block_id id, int32_t lx, int32_t ly) {
+     (void)id; (void)lx; (void)ly;
+-    br_navigate(br_url, 0);
++    block *bl = btable_get(id);
++    br_inst_t *b = bl ? (br_inst_t *)bl->usr : 0;
++    if (!b || !b->in_use) return;
++    br_focus(b->slot);
++    br_navigate(b, b->url, 0);
+ }
+ static void br_click_stop(block_id id, int32_t lx, int32_t ly) {
+     (void)id; (void)lx; (void)ly;
++    block *bl = btable_get(id);
++    br_inst_t *b = bl ? (br_inst_t *)bl->usr : 0;
+     /* v0：单条阻塞请求，无异步中止；停止位仅记录状态。 */
+-    br_stopping = 1;
+-    br_set_status("stop: v0 single request");
+-    br_stopping = 0;
++    if (b) br_set_status(b, "stop: v0 single request");
++}
++
++static void br_addr_click(block_id id, int32_t lx, int32_t ly) {
++    (void)lx; (void)ly;
++    block *bl = btable_get(id);
++    br_inst_t *b = bl ? (br_inst_t *)bl->usr : 0;
++    if (!b || !b->in_use) return;
++    br_focus(b->slot);
++    /* 地址栏聚焦：本实例接管编辑；其余实例地址栏失焦。 */
++    for (int i = 0; i < BR_MAX; i++) {
++        br_inst_t *o = pool[i];
++        if (o && o->in_use) {
++            o->addr_focused = (o == b);
++            block *ob = btable_get(o->addr_blk);
++            if (ob) ob->dirty_paint = 1;
++        }
++    }
++}
++
++/* ---- 实例生命周期 --------------------------------------------------------- */
++
++static br_inst_t *br_inst_alloc(int slot) {
++    br_inst_t *b = kvmalloc(sizeof(br_inst_t), 16);
++    if (!b) return 0;
++    memset(b, 0, sizeof(*b));
++    b->phys = kvmalloc(BR_MAX_PAGES * 4, 16);
++    b->img_phys = kvmalloc(BR_IMG_MAX_PAGES * 4, 16);
++    b->pool = kvmalloc(BR_POOL, 16);
++    b->hist = kvmalloc(BR_HIST_MAX * BR_URL_MAX, 16);
++    if (!b->phys || !b->img_phys || !b->pool || !b->hist) {
++        kvmfree(b->phys); kvmfree(b->img_phys); kvmfree(b->pool);
++        kvmfree(b->hist); kvmfree(b);
++        return 0;
++    }
++    b->in_use = 1;
++    b->slot = slot;
++    return b;
++}
++
++static void br_close_inst(int slot, int report) {
++    if (slot < 0 || slot >= BR_MAX) return;
++    br_inst_t *b = pool[slot];
++    if (!b || !b->in_use) return;
++    int rx = 0, ry = 0, rw = 0, rh = 0;
++    block *pr = btable_get(b->root);
++    if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
++    br_close_subtree(b);
++    br_free_html(b);
++    kvmfree(b->phys); kvmfree(b->img_phys); kvmfree(b->pool); kvmfree(b->hist);
++    b->phys = 0; b->img_phys = 0; b->pool = 0; b->hist = 0;
++    b->in_use = 0;
++    kvmfree(b);
++    pool[slot] = 0;
++    if (report) { ser_write("BROWSER:close idx="); br_dec((uint32_t)slot); ser_write("\n"); }
++    if (br_active == slot) {
++        br_active = -1;
++        for (int i = 0; i < BR_MAX; i++)
++            if (pool[i]) { br_active = i; break; }
++        if (br_active >= 0) gui_set_key_hook(br_key, pool[br_active]);
++        else gui_set_key_hook(0, 0);
++    }
++    gui_mark_dirty_union(0, rx, ry, rw, rh);
+ }
+ 
+ /* ---- 对外接口 ------------------------------------------------------------ */
+ 
+ void gui_browser_close(void) {
+-    if (!br_active) return;
+-    gui_set_key_hook(0, 0);
+-    br_close_subtree();
+-    br_free_html();
+-    br_active = 0;
++    for (int i = BR_MAX - 1; i >= 0; i--) br_close_inst(i, 0);
++}
++
++static void br_addr_insert(br_inst_t *b, char c) {
++    if (b->addr_len >= BR_URL_MAX - 1) return;
++    for (int i = b->addr_len; i > b->addr_pos; i--) b->addr[i] = b->addr[i - 1];
++    b->addr[b->addr_pos++] = c;
++    b->addr_len++;
++    b->addr[b->addr_len] = 0;
++}
++
++static void br_addr_backspace(br_inst_t *b) {
++    if (b->addr_pos <= 0) return;
++    for (int i = b->addr_pos - 1; i < b->addr_len - 1; i++) b->addr[i] = b->addr[i + 1];
++    b->addr_len--; b->addr_pos--;
++    b->addr[b->addr_len] = 0;
++}
++
++static void br_submit(br_inst_t *b) {
++    char norm[BR_URL_MAX];
++    br_normalize(norm, sizeof(norm), b->addr);
++    if (norm[0] == 0) {
++        /* 空输入：不导航，回到当前页；地址栏回填当前 URL。 */
++        xcopy(b->addr, sizeof(b->addr), b->url);
++        b->addr_len = xlen(b->addr); b->addr_pos = b->addr_len;
++        block *ab = btable_get(b->addr_blk);
++        if (ab) ab->dirty_paint = 1;
++        return;
++    }
++    br_navigate(b, norm, 1);
+ }
+ 
+ static int br_key(int code, void *ud) {
+-    (void)ud;
+-    if (!br_active) return 0;
+-    if (code == 27) { gui_browser_close(); return 1; }
+-    return 0;
++    br_inst_t *b = (br_inst_t *)ud;
++    if (!b || !b->in_use) return 0;
++
++    if (code == 27) { br_close_inst(b->slot, 1); return 1; }      /* Esc 关闭 */
++    if (!b->addr_focused) return 0;
++
++    switch (code) {
++    case 10:  br_submit(b); break;
++    case 8:   br_addr_backspace(b); break;
++    case KB_LEFT:  if (b->addr_pos > 0) b->addr_pos--; break;
++    case KB_RIGHT: if (b->addr_pos < b->addr_len) b->addr_pos++; break;
++    case KB_HOME:  b->addr_pos = 0; break;
++    case KB_END:   b->addr_pos = b->addr_len; break;
++    default:
++        if (code >= 0x20 && code <= 0x7E) br_addr_insert(b, (char)code);
++        else return 0;
++    }
++    block *ab = btable_get(b->addr_blk);
++    if (ab) ab->dirty_paint = 1;
++    return 1;
+ }
+ 
+-static int br_is_sample_url(const char *u) {
+-    return u && u[0] == 's' && u[1] == 'a' && u[2] == 'm' && u[3] == 'p' &&
+-           u[4] == 'l' && u[5] == 'e' && u[6] == ':';
++static void br_open_instance(const char *url, int push_hist) {
++    int slot = -1;
++    for (int i = 0; i < BR_MAX; i++)
++        if (!pool[i]) { slot = i; break; }
++    if (slot < 0) { br_focus(br_active); return; }   /* 到上限：聚焦现有实例，不崩 */
++
++    br_inst_t *b = br_inst_alloc(slot);
++    if (!b) return;
++    pool[slot] = b;
++
++    br_navigate(b, url, push_hist);
++    br_active = slot;
++    gui_set_key_hook(br_key, b);
++    ser_write("BROWSER:open idx="); br_dec((uint32_t)slot); ser_write("\n");
+ }
+ 
+ void gui_browser_open(const char *url) {
++    if (!url || !*url) { br_open_instance("sample://local", 1); return; }
+     if (br_is_sample_url(url)) { gui_browser_probe_sample(); return; }
+-    gui_browser_close();
+-    br_active = 1;
+-    br_hist_n = 0; br_hist_cur = -1;
+-    br_navigate(url, 1);
+-    gui_set_key_hook(br_key, 0);
++    br_open_instance(url, 1);
+ }
+ 
+ /* 离线样本（探针用，不起网络）：解析内嵌 HTML，验证 tokenizer → 块树链路。 */
+ void gui_browser_probe_sample(void) {
+-    static const char sample[] =
+-        "<html><body>"
+-        "<h1>CatOS Browser</h1>"
+-        "<p>v0 offline sample page rendered from an embedded document.</p>"
+-        "<ul><li>text block</li><li>link <a href=\"http://example/\">example</a></li></ul>"
+-        "<p>Second paragraph with <b>bold</b> words and a <a href=\"#\">anchor</a>.</p>"
+-        "<img src=\"/samples/desktop.bmp\">"
+-        "</body></html>";
+-
+     gui_browser_close();
+-    br_active = 1;
+-    xcopy(br_url, sizeof(br_url), "sample://local");
+-    br_alloc_html();
+-    int len = xlen(sample);
+-    for (int i = 0; i < len && i < BR_HTML_CAP - 1; i++) br_html[i] = (uint8_t)sample[i];
+-    br_bytes = len; br_status_code = 0; br_elapsed_ms = 0; br_ok = 1;
+-
+-    br_close_subtree();
+-    br_build_ui();
+-    br_parse_html(br_html, br_bytes);
+-    br_compose_status();
+-    layout_run();
+-    gui_mark_dirty(br_root);
+-    gui_set_key_hook(br_key, 0);
++    br_open_instance("sample://local", 1);
++}
++
++/* ---- 探针 / 任务栏查询口径（内部，不进 CE ABI） --------------------------- */
+ 
+-    ser_write("GUI:br bytes="); br_dec((uint32_t)br_bytes);
+-    ser_write(" nodes="); br_dec((uint32_t)br_nodes);
+-    ser_write(" blocks="); br_dec((uint32_t)br_blocks);
+-    ser_write(" ms=0 status=0 active=1 result=1\n");
++int         gui_browser_active(void) { return br_active_inst() ? 1 : 0; }
++int         gui_browser_ok(void)     { br_inst_t *b = br_active_inst(); return b ? b->ok : 0; }
++int         gui_browser_bytes(void)  { br_inst_t *b = br_active_inst(); return b ? b->bytes : 0; }
++int         gui_browser_nodes(void)  { br_inst_t *b = br_active_inst(); return b ? b->nodes : 0; }
++int         gui_browser_blocks(void)  { br_inst_t *b = br_active_inst(); return b ? b->blocks : 0; }
++
++void gui_br_focus(int slot) { br_focus(slot); }
++
++int gui_br_count(void) {
++    int n = 0;
++    for (int i = 0; i < BR_MAX; i++) if (pool[i] && pool[i]->in_use) n++;
++    return n;
++}
++
++int gui_br_active_idx(void) { return br_active; }
++
++block_id gui_br_root(int slot) {
++    br_inst_t *b = br_slot_inst(slot);
++    return b ? b->root : 0;
++}
++
++const char *gui_br_url(int slot) {
++    br_inst_t *b = br_slot_inst(slot);
++    return b ? b->url : "";
++}
++
++int gui_br_hist_len(int slot) {
++    br_inst_t *b = br_slot_inst(slot);
++    return b ? b->hist_n : 0;
++}
++
++const char *gui_br_addr(int slot) {
++    br_inst_t *b = br_slot_inst(slot);
++    return b ? b->addr : "";
++}
++
++void gui_br_type(int slot, const char *s) {
++    br_inst_t *b = br_slot_inst(slot);
++    if (!b || !s) return;
++    br_focus(slot);
++    b->addr_focused = 1;
++    while (*s) { br_addr_insert(b, *s); s++; }
++    block *ab = btable_get(b->addr_blk);
++    if (ab) ab->dirty_paint = 1;
++}
++
++void gui_br_submit(int slot) {
++    br_inst_t *b = br_slot_inst(slot);
++    if (!b) return;
++    br_focus(slot);
++    b->addr_focused = 1;
++    br_submit(b);
++}
++
++/* 探针用：直接开一个离线样本实例（不走 close-all，保证多实例取证独立）。 */
++void gui_br_open_sample(const char *url) {
++    br_open_instance(url && *url ? url : "sample://local", 1);
++}
++
++void gui_br_back(int slot) {
++    br_inst_t *b = br_slot_inst(slot);
++    if (!b) return;
++    br_focus(slot);
++    if (b->hist_cur > 0) { b->hist_cur--; br_navigate(b, b->hist[b->hist_cur], 0); }
+ }
+ 
+-int         gui_browser_active(void) { return br_active; }
+-int         gui_browser_ok(void)     { return br_ok; }
+-int         gui_browser_bytes(void)  { return br_bytes; }
+-int         gui_browser_nodes(void)  { return br_nodes; }
+-int         gui_browser_blocks(void) { return br_blocks; }
++void gui_br_fwd(int slot) {
++    br_inst_t *b = br_slot_inst(slot);
++    if (!b) return;
++    br_focus(slot);
++    if (b->hist_cur < b->hist_n - 1) { b->hist_cur++; br_navigate(b, b->hist[b->hist_cur], 0); }
++}
++
++void gui_br_reload(int slot) {
++    br_inst_t *b = br_slot_inst(slot);
++    if (!b) return;
++    br_focus(slot);
++    br_navigate(b, b->url, 0);
++}
+diff --git a/kernel_v25/src/gui/chrome.c b/kernel_v25/src/gui/chrome.c
+index 2d131e5..104e635 100644
+--- a/kernel_v25/src/gui/chrome.c
++++ b/kernel_v25/src/gui/chrome.c
+@@ -116,6 +116,22 @@ static int      taskbar_h   = 32;
+ static int      probe_tb_high = 0;
+ static int      probe_menu_tall = 0;
+ 
++/* C1：任务栏运行实例按钮注册表。每个在跑实例一个按钮（标题沿用实例池
++ * 现有编号，不重排）；点击 = 聚焦 + raise + 键盘路由回该实例 hook；活动项
++ * 高亮口径与点窗口聚焦一致。开始菜单只做启动器，不再列运行实例。 */
++enum { TB_KIND_TERM = 1, TB_KIND_FM = 2, TB_KIND_BR = 3, TB_KIND_NP = 4 };
++typedef struct {
++    int       kind;
++    int       idx;
++    block_id  btn;
++    char      label[24];
++} tb_entry_t;
++#define TB_MAX 12
++static tb_entry_t tb_ent[TB_MAX];
++static int        tb_n;
++static block_id   tb_slot;            /* 任务栏实例按钮容器行 */
++static uint32_t   tb_sig;
++
+ /* 菜单键盘选择：可点行按显示顺序常驻索引。 */
+ static block_id menu_row_ids[32];
+ static int      menu_row_n   = 0;
+@@ -1156,6 +1172,140 @@ static void build_desktop_icons(block_id root_id) {
+     ser_write("GUI:desk items="); ser_dec((uint32_t)n); ser_write("\n");
+ }
+ 
++/* ---- C1 任务栏实例按钮 --------------------------------------------------- */
++
++static int tb_xlen(const char *s) { int n = 0; if (s) while (s[n]) n++; return n; }
++
++static void tb_make_label(char *out, int cap, const char *prefix, int idx) {
++    xcopy_local(out, cap, prefix);
++    int o = tb_xlen(out);
++    int num = idx + 1;
++    char tmp[12]; int m = 0;
++    if (num == 0) tmp[m++] = '0';
++    while (num) { tmp[m++] = (char)('0' + num % 10); num /= 10; }
++    while (m && o < cap - 1) out[o++] = tmp[--m];
++    out[o] = 0;
++}
++
++static int tb_is_active(int kind, int idx) {
++    switch (kind) {
++    case TB_KIND_TERM: return gui_term_active_idx() == idx;
++    case TB_KIND_FM:   return gui_fm_active_slot() == idx;
++    case TB_KIND_BR:   return gui_br_active_idx() == idx;
++    case TB_KIND_NP:   return gui_notepad_active();
++    }
++    return 0;
++}
++
++static const char *tb_kind_name(int kind) {
++    switch (kind) {
++    case TB_KIND_TERM: return "term";
++    case TB_KIND_FM:   return "files";
++    case TB_KIND_BR:   return "browser";
++    case TB_KIND_NP:   return "notepad";
++    }
++    return "?";
++}
++
++/* 汇总当前在跑实例（编号沿用各实例池槽位，不重排）。 */
++static int tb_collect(int *kind, int *idx, char (*labels)[24], int cap) {
++    int n = 0;
++    for (int i = 0; i < 8 && n < cap; i++)
++        if (gui_term_root(i)) {
++            kind[n] = TB_KIND_TERM; idx[n] = i;
++            tb_make_label(labels[n], 24, "Terminal ", i); n++;
++        }
++    for (int i = 0; i < 8 && n < cap; i++)
++        if (gui_fm_in_use(i)) {
++            kind[n] = TB_KIND_FM; idx[n] = i;
++            tb_make_label(labels[n], 24, "Files ", i); n++;
++        }
++    for (int i = 0; i < 8 && n < cap; i++)
++        if (gui_br_root(i)) {
++            kind[n] = TB_KIND_BR; idx[n] = i;
++            tb_make_label(labels[n], 24, "Browser ", i); n++;
++        }
++    if (gui_notepad_active() && n < cap) {
++        kind[n] = TB_KIND_NP; idx[n] = 0;
++        xcopy_local(labels[n], 24, "Notepad"); n++;
++    }
++    return n;
++}
++
++static void tb_btn_click(block_id id, int32_t lx, int32_t ly) {
++    (void)lx; (void)ly;
++    block *bl = btable_get(id);
++    tb_entry_t *e = bl ? (tb_entry_t *)bl->usr : 0;
++    if (!e) return;
++    switch (e->kind) {
++    case TB_KIND_TERM: gui_term_focus(e->idx); break;
++    case TB_KIND_FM:   gui_fm_focus(e->idx); break;
++    case TB_KIND_BR:   gui_br_focus(e->idx); break;
++    case TB_KIND_NP:   gui_notepad_focus(); break;
++    }
++}
++
++static void tb_rebuild(void) {
++    if (!taskbar_id || !tb_slot) return;
++    block *slot = btable_get(tb_slot);
++    if (slot) {
++        while (slot->first_child) b_remove(slot->first_child->id);
++    }
++    tb_n = 0;
++    int kind[TB_MAX], idx[TB_MAX];
++    char labels[TB_MAX][24];
++    int n = tb_collect(kind, idx, labels, TB_MAX);
++    for (int i = 0; i < n; i++) {
++        blk_spec b = spec_panel(LAYER_CHROME, 0, 24, 1);
++        b.pad_l = 6; b.pad_r = 6;
++        b.align_cross = XALN_CENTER;
++        b.on_click = tb_btn_click;
++        tb_ent[tb_n].kind = kind[i];
++        tb_ent[tb_n].idx = idx[i];
++        xcopy_local(tb_ent[tb_n].label, 24, labels[i]);
++        b.usr = &tb_ent[tb_n];
++        tb_ent[tb_n].btn = b_button(tb_slot, &b, tb_ent[tb_n].label);
++        tb_n++;
++    }
++    layout_run();
++}
++
++/* 每帧轮询：实例集合变化才重建按钮；否则只刷新活动高亮。 */
++static void tb_poll(void) {
++    if (!taskbar_id) return;
++    int kind[TB_MAX], idx[TB_MAX];
++    char labels[TB_MAX][24];
++    int n = tb_collect(kind, idx, labels, TB_MAX);
++    uint32_t sig = 2166136261u;
++    for (int i = 0; i < n; i++) {
++        sig = sig * 31u + (uint32_t)kind[i];
++        sig = sig * 131u + (uint32_t)idx[i];
++        for (const char *p = labels[i]; *p; p++) sig = sig * 33u + (uint32_t)*p;
++    }
++    if (sig != tb_sig) {
++        tb_rebuild();
++        tb_sig = sig;
++    }
++    for (int i = 0; i < tb_n; i++) {
++        block *bb = btable_get(tb_ent[i].btn);
++        if (!bb) continue;
++        int act = tb_is_active(tb_ent[i].kind, tb_ent[i].idx);
++        if (bb->focused != act) { bb->focused = act; bb->dirty_paint = 1; }
++    }
++}
++
++/* 探针打点：转储当前任务栏条目（kind / 编号 / 标签 / 活动）。 */
++static void tb_dump(void) {
++    for (int i = 0; i < tb_n; i++) {
++        ser_write("TB:entry kind=");
++        ser_write(tb_kind_name(tb_ent[i].kind));
++        ser_write(" idx="); ser_dec((uint32_t)tb_ent[i].idx);
++        ser_write(" label="); ser_write(tb_ent[i].label);
++        ser_write(" active="); ser_dec(tb_is_active(tb_ent[i].kind, tb_ent[i].idx) ? 1 : 0);
++        ser_write("\n");
++    }
++}
++
+ static void clock_refresh(int force) {
+     rtc_time_t t;
+     rtc_read(&t);
+@@ -1223,6 +1373,12 @@ void gui_demo_build(void) {
+     start_txt.align_cross = XALN_CENTER;
+     b_text(start_id, &start_txt, "Start");
+ 
++    /* C1：运行实例按钮容器（Start 与时钟之间）；按钮由 tb_poll 按在跑实例填充。 */
++    blk_spec tb_s = spec_panel(LAYER_CHROME, 0, 24, 0);
++    tb_s.gap = 4;
++    tb_s.align_cross = XALN_CENTER;
++    tb_slot = b_row(taskbar_id, &tb_s);
++
+     blk_spec clk_s = spec_panel(LAYER_CHROME, 80, 24, 0);
+     clk_s.align_main = ALN_END;
+     clk_s.align_cross = XALN_CENTER;
+@@ -1385,20 +1541,8 @@ void gui_menu_open(void) {
+     mr->moved = 1;   /* 浮层固定锚点，根 STACK 布局不得改写其绝对位置 */
+     mr->st.corner_radius = 16;   /* §16.1 菜单外框 r16 */
+ 
++    /* C1：开始菜单只做启动器，不再列运行实例（运行态归任务栏按钮承载）。 */
+     menu_row_n = 0;
+-    block_id menu_ids[32];
+-    int n = menu_collect(menu_ids, 32);
+-    static char menu_labels[32][24];   /* 条目标签常驻，避免栈缓冲悬空 */
+-    for (int i = 0; i < n; i++) {
+-        blk_spec row = spec_panel(LAYER_OVERLAY, 172, 24, 1);
+-        row.on_click = on_menu_row;
+-        row.z = (int32_t)menu_ids[i];
+-        block_id rid = b_row(menu_root, &row);
+-        { block *rb = btable_get(rid); if (rb) rb->click_on_up = 1; }
+-        if (menu_row_n < 32) menu_row_ids[menu_row_n++] = rid;
+-        id_label(menu_ids[i], menu_labels[i]);
+-        b_text(rid, 0, menu_labels[i]);
+-    }
+ 
+     static const char *app_labels[7] = { "&Notepad", "&Canvas demo", "&Files", "&Images", "&Browser", "&Settings", "&Terminal" };
+     for (int a = 0; a < 7; a++) {
+@@ -2787,6 +2931,55 @@ static void gui_probe_note(void) {
+     gui_end();
+ }
+ 
++/* 终端滚动自检：灌 >屏 输出；mid=1 滚轮上翻到中段留屏，mid=0 贴底跟随。
++ * 串口打印 SCROLL:term top/total，供回归与截图核验。 */
++static void gui_probe_term_scroll(int mid) {
++    gui_begin();
++    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
++    gui_demo_build();
++    layout_run();
++
++    gui_term_open();
++    for (int i = 0; i < 30; i++) gui_term_run(0, "echo scroll-line");
++    block *tb = btable_get(gui_term_root(0));
++    int tcx = tb ? tb->x + tb->w / 2 : 0, tcy = tb ? tb->y + tb->h / 2 : 0;
++    gui_frame();
++    ser_write("SCROLL:term seed total="); ser_dec(gui_term_lines(0)); ser_write("\n");
++    if (mid) {
++        gui_inject_wheel(tcx, tcy, -1);
++        gui_inject_wheel(tcx, tcy, -1);
++        gui_frame();
++        ser_write("SCROLL:term up top="); ser_dec(gui_term_scroll_top(0));
++        ser_write(" total="); ser_dec(gui_term_lines(0)); ser_write("\n");
++    } else {
++        gui_frame();
++        ser_write("SCROLL:term bottom top="); ser_dec(gui_term_scroll_top(0));
++        ser_write(" total="); ser_dec(gui_term_lines(0)); ser_write("\n");
++    }
++    gui_end();
++}
++
++/* 记事本滚动自检：灌 60 行，滚轮上翻到中段留屏；串口 SCROLL:note top/total。 */
++static void gui_probe_note_scroll(void) {
++    gui_begin();
++    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
++    gui_demo_build();
++    layout_run();
++
++    gui_notepad_open("/notes.txt");
++    for (int i = 0; i < 59; i++) { gui_inject_key(10); gui_inject_key('x'); }
++    block *nb = btable_get(gui_notepad_root());
++    int ncx = nb ? nb->x + nb->w / 2 : 0, ncy = nb ? nb->y + nb->h / 2 : 0;
++    gui_frame();
++    ser_write("SCROLL:note seed total="); ser_dec(gui_notepad_lines()); ser_write("\n");
++    gui_inject_wheel(ncx, ncy, -1);
++    gui_inject_wheel(ncx, ncy, -1);
++    gui_frame();
++    ser_write("SCROLL:note up top="); ser_dec(gui_notepad_scroll_top());
++    ser_write(" total="); ser_dec(gui_notepad_lines()); ser_write("\n");
++    gui_end();
++}
++
+ static void gui_probe_cv(void) {
+     gui_begin();
+     gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+@@ -2840,6 +3033,56 @@ static void gui_probe_br(void) {
+     gui_end();
+ }
+ 
++/* C2 浏览器取证探针族：edit 地址栏编辑 / hist 后退前进 / error 错误页 /
++ * two 双实例历史独立。串口打点见 BROWSER:open/nav/hist 与 BR:* 行。 */
++static void gui_probe_brcase(const char *mode) {
++    gui_begin();
++    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
++
++    if (!strcmp_probe(mode, "edit")) {
++        gui_browser_probe_sample();
++        gui_br_type(0, "example.com/x");
++        const char *a = gui_br_addr(0);
++        ser_write("BR:edit addr="); ser_write(a);
++        ser_write(" len="); ser_dec(tb_xlen(a));
++        ser_write(" active="); ser_dec(gui_browser_active());
++        ser_write("\n");
++    } else if (!strcmp_probe(mode, "hist")) {
++        gui_browser_probe_sample();
++        gui_br_type(0, "sample://page2");
++        gui_br_submit(0);
++        ser_write("BR:hist after-nav len="); ser_dec(gui_br_hist_len(0));
++        ser_write(" url="); ser_write(gui_br_url(0)); ser_write("\n");
++        gui_br_back(0);
++        ser_write("BR:back url="); ser_write(gui_br_url(0));
++        ser_write(" hist="); ser_dec(gui_br_hist_len(0)); ser_write("\n");
++        gui_br_fwd(0);
++        ser_write("BR:fwd url="); ser_write(gui_br_url(0));
++        ser_write(" hist="); ser_dec(gui_br_hist_len(0)); ser_write("\n");
++    } else if (!strcmp_probe(mode, "error")) {
++        gui_browser_probe_sample();
++        gui_br_type(0, "http://127.0.0.1:9/nope");
++        gui_br_submit(0);
++        ser_write("BR:error active="); ser_dec(gui_browser_active());
++        ser_write(" url="); ser_write(gui_br_url(0));
++        ser_write(" hist="); ser_dec(gui_br_hist_len(0));
++        ser_write("\n");
++    } else if (!strcmp_probe(mode, "two")) {
++        gui_browser_probe_sample();
++        gui_br_open_sample("sample://page2");
++        for (int i = 0; i < 2; i++) {
++            ser_write("BROWSER:inst idx="); ser_dec((uint32_t)i);
++            ser_write(" url="); ser_write(gui_br_url(i));
++            ser_write(" hist="); ser_dec(gui_br_hist_len(i));
++            ser_write(" active="); ser_dec(gui_br_active_idx() == i ? 1 : 0);
++            ser_write("\n");
++        }
++    }
++    layout_run();
++    gui_frame();
++    gui_end();
++}
++
+ /* ---- style 档位探针（app / calm） --------------------------------------- */
+ 
+ static int style_contains(const char *s, const char *needle) {
+@@ -3186,6 +3429,26 @@ static void gui_probe_mw(const char *mode) {
+         ser_write(" np_text="); ser_write(ntext);
+         ser_write(" tb_after="); ser_write(ta);
+         ser_write(" iso="); ser_dec(iso); ser_write("\n");
++    } else if (!strcmp_probe(mode, "tb")) {
++        /* C1：终端 + 文件管理器各一实例，任务栏各出一个按钮。 */
++        gui_term_open();
++        gui_filemgr_open("/");
++        tb_poll();
++        tb_dump();
++    } else if (!strcmp_probe(mode, "tbactive")) {
++        /* C1：两个终端实例，聚焦第二个，任务栏活动项高亮口径与窗口一致。 */
++        gui_term_open();
++        gui_term_open();
++        gui_term_focus(1);
++        tb_poll();
++        tb_dump();
++    } else if (!strcmp_probe(mode, "tbclose")) {
++        /* C1：关掉终端实例后，其任务栏按钮立即移除。 */
++        gui_term_open();
++        gui_filemgr_open("/");
++        gui_term_close_inst(0);
++        tb_poll();
++        tb_dump();
+     }
+     layout_run();
+     gui_frame();
+@@ -3265,6 +3528,9 @@ void gui_chrome_reset(void) {
+     clock_row = 0;
+     clock_text_blk = 0;
+     clock_last[0] = 0;
++    tb_slot = 0;
++    tb_n = 0;
++    tb_sig = 0;
+     s_idle_frame_tick = 0;
+     gui_sak_reset();
+ }
+@@ -3272,6 +3538,7 @@ void gui_chrome_reset(void) {
+ static int gui_idle_step(void) {
+     gui_sak_poll();
+     gui_pump_input();
++    tb_poll();
+     clock_refresh(0);
+     if (timer_ticks - s_idle_frame_tick < 3)
+         return 0;
+@@ -3316,10 +3583,18 @@ void gui_shell_cmd(const char *arg) {
+         if (!strcmp_probe(arg, "gesture")) { gui_probe_gesture(); return; }
+         if (!strcmp_probe(arg, "resize"))  { gui_probe_resize(); return; }
+         if (!strcmp_probe(arg, "note"))    { gui_probe_note(); return; }
++        if (!strcmp_probe(arg, "scroll-term"))  { gui_probe_term_scroll(1); return; }
++        if (!strcmp_probe(arg, "scroll-term-bottom")) { gui_probe_term_scroll(0); return; }
++        if (!strcmp_probe(arg, "scroll-note"))  { gui_probe_note_scroll(); return; }
+         if (!strcmp_probe(arg, "cv"))      { gui_probe_cv(); return; }
+         if (!strcmp_probe(arg, "fm"))      { gui_probe_fm(); return; }
+         if (!strcmp_probe(arg, "img"))     { gui_probe_img(); return; }
+         if (!strcmp_probe(arg, "br"))      { gui_probe_br(); return; }
++        {
++            char bw[16]; const char *br2 = 0;
++            split_word(arg, bw, sizeof(bw), &br2);
++            if (!strcmp_probe(bw, "brcase")) { gui_probe_brcase(br2 ? br2 : "edit"); return; }
++        }
+         if (!strcmp_probe(arg, "cvchan"))  { gui_cvchan_probe(); return; }
+         if (!strcmp_probe(arg, "sak"))     { gui_sak_probe(); return; }
+         if (!strcmp_probe(arg, "decl"))    { decl_self_test(); return; }
+diff --git a/kernel_v25/src/gui/filemgr.c b/kernel_v25/src/gui/filemgr.c
+index c984684..53c7acc 100644
+--- a/kernel_v25/src/gui/filemgr.c
++++ b/kernel_v25/src/gui/filemgr.c
+@@ -464,3 +464,14 @@ void gui_fm_select(int slot, int i) {
+         if (rb) { rb->text = f->labels[k]; rb->dirty_paint = 1; }
+     }
+ }
++
++/* ---- 任务栏实例按钮查询口径（内部，不进 CE ABI） -------------------------- */
++
++int gui_fm_in_use(int slot) { return fm_slot_inst(slot) ? 1 : 0; }
++
++block_id gui_fm_root(int slot) {
++    fm_inst_t *f = fm_slot_inst(slot);
++    return f ? f->root : 0;
++}
++
++int gui_fm_active_slot(void) { return fm_active; }
+diff --git a/kernel_v25/src/gui/notepad.c b/kernel_v25/src/gui/notepad.c
+index 531f19d..f22a755 100644
+--- a/kernel_v25/src/gui/notepad.c
++++ b/kernel_v25/src/gui/notepad.c
+@@ -31,6 +31,7 @@ static int         np_dirty;
+ static int         np_full;
+ static int         np_active;
+ static int         np_key(int code, void *ud);
++static int         np_wheel(int dz, void *ud);
+ static char        np_path[FS_PATH_MAX];
+ static char        np_title[80];
+ static char        np_status[120];
+@@ -53,6 +54,13 @@ static void xcat(char *d, int cap, const char *s) {
+     for (int i = 0; i < n && o < cap - 1; i++) d[o++] = s[i];
+     d[o] = 0;
+ }
++static void np_ser_dec(int v) {
++    char tmp[12]; int n = 0;
++    if (v <= 0) { ser_putc('0'); return; }
++    while (v > 0) { tmp[n++] = (char)('0' + v % 10); v /= 10; }
++    while (n) ser_putc(tmp[--n]);
++}
++
+ static void xnum(char *d, int cap, int v) {
+     char tmp[12]; int n = 0;
+     if (v == 0) tmp[n++] = '0';
+@@ -87,6 +95,19 @@ static int np_line_len(int row) {
+     return e - s;
+ }
+ 
++static int np_rows_visible(void) { return NP_BODY_H / 16; }
++
++static int np_max_scroll(void) {
++    int m = np_line_count() - np_rows_visible();
++    return m < 0 ? 0 : m;
++}
++
++static void np_clamp_scroll(void) {
++    if (np_scroll < 0) np_scroll = 0;
++    int m = np_max_scroll();
++    if (np_scroll > m) np_scroll = m;
++}
++
+ /* 由绝对光标下标重算行列；边界钳制，滚动跟随光标。 */
+ static void np_recompute_cursor(void) {
+     if (np_pos < 0) np_pos = 0;
+@@ -96,17 +117,27 @@ static void np_recompute_cursor(void) {
+         if (np_buf[i] == '\n') { np_row++; np_col = 0; }
+         else np_col++;
+     }
+-    int rows_visible = NP_BODY_H / 16;
++    int rows_visible = np_rows_visible();
+     if (np_row < np_scroll) np_scroll = np_row;
+     if (np_row >= np_scroll + rows_visible)
+         np_scroll = np_row - rows_visible + 1;
+-    if (np_scroll < 0) np_scroll = 0;
++    np_clamp_scroll();
++}
++
++/* 串口滚动口径：首行(0 起) / 总行数，供探针核验。 */
++static void np_scroll_dump(void) {
++    np_clamp_scroll();
++    ser_write("SCROLL:note top="); np_ser_dec(np_scroll);
++    ser_write(" total="); np_ser_dec(np_line_count());
++    ser_write("\n");
+ }
+ 
+ static void np_update_status(void) {
+     xcopy(np_status, sizeof(np_status), np_path);
+-    xcat(np_status, sizeof(np_status), "  R");
++    xcat(np_status, sizeof(np_status), "  行");
+     xnum(np_status, sizeof(np_status), np_row + 1);
++    xcat(np_status, sizeof(np_status), "/");
++    xnum(np_status, sizeof(np_status), np_line_count());
+     xcat(np_status, sizeof(np_status), " C");
+     xnum(np_status, sizeof(np_status), np_col + 1);
+     xcat(np_status, sizeof(np_status), np_dirty ? "  dirty" : "  saved");
+@@ -188,6 +219,7 @@ static void np_root_click(block_id id, int32_t lx, int32_t ly) {
+ void gui_notepad_close(void) {
+     if (!np_active) return;
+     gui_set_key_hook(0, 0);
++    gui_set_wheel_hook(0, 0);
+     int rx = 0, ry = 0, rw = 0, rh = 0;
+     block *pr = btable_get(np_root);
+     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
+@@ -199,7 +231,10 @@ void gui_notepad_close(void) {
+ }
+ 
+ static void gui_notepad_attach_keys(void) {
+-    if (np_active) gui_set_key_hook(np_key, 0);
++    if (np_active) {
++        gui_set_key_hook(np_key, 0);
++        gui_set_wheel_hook(np_wheel, 0);
++    }
+ }
+ 
+ static void np_load(const char *path) {
+@@ -300,7 +335,7 @@ static int np_key(int code, void *ud) {
+     if (code == 27) { gui_notepad_close(); return 1; }      /* Esc 关闭 */
+     if (code == 19) { np_save(); np_update_status(); return 1; } /* Ctrl+S */
+ 
+-    int rows_visible = NP_BODY_H / 16;
++    int rows_visible = np_rows_visible();
+ 
+     switch (code) {
+     case 10: np_insert('\n'); break;                        /* Enter */
+@@ -333,15 +368,34 @@ static int np_key(int code, void *ud) {
+     block *b = btable_get(np_body);
+     if (b) b->dirty_paint = 1;
+     np_update_status();
++    np_scroll_dump();
++    return 1;
++}
++
++static int np_wheel(int dz, void *ud) {
++    (void)ud;
++    if (!np_active) return 0;
++    np_scroll += dz > 0 ? 3 : -3;
++    np_clamp_scroll();
++    block *b = btable_get(np_body);
++    if (b) b->dirty_paint = 1;
++    np_update_status();
++    np_scroll_dump();
+     return 1;
+ }
+ 
+ /* 探针读取口径（chrome.c 探针打点使用）。 */
+ int  gui_notepad_active(void)  { return np_active; }
+ int  gui_notepad_lines(void)   { return np_line_count(); }
++int  gui_notepad_scroll_top(void) { np_clamp_scroll(); return np_scroll; }
+ int  gui_notepad_col(void)      { return np_col; }
+ int  gui_notepad_dirty(void)    { return np_dirty; }
+ int  gui_notepad_full(void)     { return np_full; }
+ int       gui_notepad_len(void)    { return np_len; }
+ const char *gui_notepad_text(void) { return np_buf; }
+ block_id  gui_notepad_root(void)   { return np_root; }
++
++/* 任务栏按钮聚焦：复用根块点击路径（raise + 切回记事本键盘钩子）。 */
++void gui_notepad_focus(void) {
++    if (np_active) np_root_click(np_root, 0, 0);
++}

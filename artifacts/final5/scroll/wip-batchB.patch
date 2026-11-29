@@ -1,0 +1,889 @@
+diff --git a/kernel_v25/include/gui/gui.h b/kernel_v25/include/gui/gui.h
+index b5894cf..da5cbd9 100644
+--- a/kernel_v25/include/gui/gui.h
++++ b/kernel_v25/include/gui/gui.h
+@@ -75,12 +75,14 @@ void      gui_notepad_open(const char *path);
+ void      gui_notepad_close(void);
+ int       gui_notepad_active(void);
+ int       gui_notepad_lines(void);
++int       gui_notepad_scroll_top(void);
+ int       gui_notepad_col(void);
+ int       gui_notepad_dirty(void);
+ int       gui_notepad_full(void);
+ int       gui_notepad_len(void);
+ const char *gui_notepad_text(void);
+ block_id  gui_notepad_root(void);
++void      gui_notepad_focus(void);
+ 
+ /* 画布兼容层 */
+ block_id  b_canvas(block_id parent, const blk_spec *s, int w, int h);
+@@ -109,6 +111,10 @@ const char *gui_fm_cwd_inst(int slot);
+ int       gui_fm_count_inst(int slot);
+ int       gui_fm_sel_inst(int slot);
+ void      gui_fm_select(int slot, int i);
++/* 任务栏实例按钮查询口径（内部，不进 CE ABI） */
++int       gui_fm_in_use(int slot);
++block_id  gui_fm_root(int slot);
++int       gui_fm_active_slot(void);
+ 
+ /* 图片查看器 */
+ void      gui_images_open(const char *path);
+@@ -119,7 +125,7 @@ int       gui_images_w(void);
+ int       gui_images_h(void);
+ const char *gui_images_name(void);
+ 
+-/* ---- 浏览器 v0（块子树，自写瘦流式 tokenizer） ---- */
++/* ---- 浏览器 v0（块子树，自写瘦流式 tokenizer；多实例池） ---- */
+ void      gui_browser_open(const char *url);
+ void      gui_browser_close(void);
+ void      gui_browser_probe_sample(void);
+@@ -128,6 +134,20 @@ int       gui_browser_ok(void);
+ int       gui_browser_bytes(void);
+ int       gui_browser_nodes(void);
+ int       gui_browser_blocks(void);
++/* 多实例池 / 任务栏按钮查询口径（内部，不进 CE ABI） */
++void      gui_br_focus(int slot);
++int       gui_br_count(void);
++int       gui_br_active_idx(void);
++block_id  gui_br_root(int slot);
++const char *gui_br_url(int slot);
++int       gui_br_hist_len(int slot);
++const char *gui_br_addr(int slot);
++void      gui_br_type(int slot, const char *s);
++void      gui_br_submit(int slot);
++void      gui_br_open_sample(const char *url);
++void      gui_br_back(int slot);
++void      gui_br_fwd(int slot);
++void      gui_br_reload(int slot);
+ 
+ /* ---- v2.81 隔离式画布通道（应用唯一合法像素出口） ----
+  * gui_cvchan_probe(): `gui cvchan` 自检一轮（建画布/写棋盘/present/销毁）。
+@@ -151,6 +171,7 @@ int       gui_term_active_idx(void);
+ const char *gui_term_cwd(int i);
+ const char *gui_term_last_line(int i);
+ int       gui_term_lines(int i);
++int       gui_term_scroll_top(int i);
+ const char *gui_term_line(int i, int idx);
+ void      gui_term_run(int i, const char *cmd);
+ /* 多实例隔离探针口径（内部，不进 CE ABI） */
+diff --git a/kernel_v25/src/gui/chrome.c b/kernel_v25/src/gui/chrome.c
+index 2d131e5..104e635 100644
+--- a/kernel_v25/src/gui/chrome.c
++++ b/kernel_v25/src/gui/chrome.c
+@@ -116,6 +116,22 @@ static int      taskbar_h   = 32;
+ static int      probe_tb_high = 0;
+ static int      probe_menu_tall = 0;
+ 
++/* C1：任务栏运行实例按钮注册表。每个在跑实例一个按钮（标题沿用实例池
++ * 现有编号，不重排）；点击 = 聚焦 + raise + 键盘路由回该实例 hook；活动项
++ * 高亮口径与点窗口聚焦一致。开始菜单只做启动器，不再列运行实例。 */
++enum { TB_KIND_TERM = 1, TB_KIND_FM = 2, TB_KIND_BR = 3, TB_KIND_NP = 4 };
++typedef struct {
++    int       kind;
++    int       idx;
++    block_id  btn;
++    char      label[24];
++} tb_entry_t;
++#define TB_MAX 12
++static tb_entry_t tb_ent[TB_MAX];
++static int        tb_n;
++static block_id   tb_slot;            /* 任务栏实例按钮容器行 */
++static uint32_t   tb_sig;
++
+ /* 菜单键盘选择：可点行按显示顺序常驻索引。 */
+ static block_id menu_row_ids[32];
+ static int      menu_row_n   = 0;
+@@ -1156,6 +1172,140 @@ static void build_desktop_icons(block_id root_id) {
+     ser_write("GUI:desk items="); ser_dec((uint32_t)n); ser_write("\n");
+ }
+ 
++/* ---- C1 任务栏实例按钮 --------------------------------------------------- */
++
++static int tb_xlen(const char *s) { int n = 0; if (s) while (s[n]) n++; return n; }
++
++static void tb_make_label(char *out, int cap, const char *prefix, int idx) {
++    xcopy_local(out, cap, prefix);
++    int o = tb_xlen(out);
++    int num = idx + 1;
++    char tmp[12]; int m = 0;
++    if (num == 0) tmp[m++] = '0';
++    while (num) { tmp[m++] = (char)('0' + num % 10); num /= 10; }
++    while (m && o < cap - 1) out[o++] = tmp[--m];
++    out[o] = 0;
++}
++
++static int tb_is_active(int kind, int idx) {
++    switch (kind) {
++    case TB_KIND_TERM: return gui_term_active_idx() == idx;
++    case TB_KIND_FM:   return gui_fm_active_slot() == idx;
++    case TB_KIND_BR:   return gui_br_active_idx() == idx;
++    case TB_KIND_NP:   return gui_notepad_active();
++    }
++    return 0;
++}
++
++static const char *tb_kind_name(int kind) {
++    switch (kind) {
++    case TB_KIND_TERM: return "term";
++    case TB_KIND_FM:   return "files";
++    case TB_KIND_BR:   return "browser";
++    case TB_KIND_NP:   return "notepad";
++    }
++    return "?";
++}
++
++/* 汇总当前在跑实例（编号沿用各实例池槽位，不重排）。 */
++static int tb_collect(int *kind, int *idx, char (*labels)[24], int cap) {
++    int n = 0;
++    for (int i = 0; i < 8 && n < cap; i++)
++        if (gui_term_root(i)) {
++            kind[n] = TB_KIND_TERM; idx[n] = i;
++            tb_make_label(labels[n], 24, "Terminal ", i); n++;
++        }
++    for (int i = 0; i < 8 && n < cap; i++)
++        if (gui_fm_in_use(i)) {
++            kind[n] = TB_KIND_FM; idx[n] = i;
++            tb_make_label(labels[n], 24, "Files ", i); n++;
++        }
++    for (int i = 0; i < 8 && n < cap; i++)
++        if (gui_br_root(i)) {
++            kind[n] = TB_KIND_BR; idx[n] = i;
++            tb_make_label(labels[n], 24, "Browser ", i); n++;
++        }
++    if (gui_notepad_active() && n < cap) {
++        kind[n] = TB_KIND_NP; idx[n] = 0;
++        xcopy_local(labels[n], 24, "Notepad"); n++;
++    }
++    return n;
++}
++
++static void tb_btn_click(block_id id, int32_t lx, int32_t ly) {
++    (void)lx; (void)ly;
++    block *bl = btable_get(id);
++    tb_entry_t *e = bl ? (tb_entry_t *)bl->usr : 0;
++    if (!e) return;
++    switch (e->kind) {
++    case TB_KIND_TERM: gui_term_focus(e->idx); break;
++    case TB_KIND_FM:   gui_fm_focus(e->idx); break;
++    case TB_KIND_BR:   gui_br_focus(e->idx); break;
++    case TB_KIND_NP:   gui_notepad_focus(); break;
++    }
++}
++
++static void tb_rebuild(void) {
++    if (!taskbar_id || !tb_slot) return;
++    block *slot = btable_get(tb_slot);
++    if (slot) {
++        while (slot->first_child) b_remove(slot->first_child->id);
++    }
++    tb_n = 0;
++    int kind[TB_MAX], idx[TB_MAX];
++    char labels[TB_MAX][24];
++    int n = tb_collect(kind, idx, labels, TB_MAX);
++    for (int i = 0; i < n; i++) {
++        blk_spec b = spec_panel(LAYER_CHROME, 0, 24, 1);
++        b.pad_l = 6; b.pad_r = 6;
++        b.align_cross = XALN_CENTER;
++        b.on_click = tb_btn_click;
++        tb_ent[tb_n].kind = kind[i];
++        tb_ent[tb_n].idx = idx[i];
++        xcopy_local(tb_ent[tb_n].label, 24, labels[i]);
++        b.usr = &tb_ent[tb_n];
++        tb_ent[tb_n].btn = b_button(tb_slot, &b, tb_ent[tb_n].label);
++        tb_n++;
++    }
++    layout_run();
++}
++
++/* 每帧轮询：实例集合变化才重建按钮；否则只刷新活动高亮。 */
++static void tb_poll(void) {
++    if (!taskbar_id) return;
++    int kind[TB_MAX], idx[TB_MAX];
++    char labels[TB_MAX][24];
++    int n = tb_collect(kind, idx, labels, TB_MAX);
++    uint32_t sig = 2166136261u;
++    for (int i = 0; i < n; i++) {
++        sig = sig * 31u + (uint32_t)kind[i];
++        sig = sig * 131u + (uint32_t)idx[i];
++        for (const char *p = labels[i]; *p; p++) sig = sig * 33u + (uint32_t)*p;
++    }
++    if (sig != tb_sig) {
++        tb_rebuild();
++        tb_sig = sig;
++    }
++    for (int i = 0; i < tb_n; i++) {
++        block *bb = btable_get(tb_ent[i].btn);
++        if (!bb) continue;
++        int act = tb_is_active(tb_ent[i].kind, tb_ent[i].idx);
++        if (bb->focused != act) { bb->focused = act; bb->dirty_paint = 1; }
++    }
++}
++
++/* 探针打点：转储当前任务栏条目（kind / 编号 / 标签 / 活动）。 */
++static void tb_dump(void) {
++    for (int i = 0; i < tb_n; i++) {
++        ser_write("TB:entry kind=");
++        ser_write(tb_kind_name(tb_ent[i].kind));
++        ser_write(" idx="); ser_dec((uint32_t)tb_ent[i].idx);
++        ser_write(" label="); ser_write(tb_ent[i].label);
++        ser_write(" active="); ser_dec(tb_is_active(tb_ent[i].kind, tb_ent[i].idx) ? 1 : 0);
++        ser_write("\n");
++    }
++}
++
+ static void clock_refresh(int force) {
+     rtc_time_t t;
+     rtc_read(&t);
+@@ -1223,6 +1373,12 @@ void gui_demo_build(void) {
+     start_txt.align_cross = XALN_CENTER;
+     b_text(start_id, &start_txt, "Start");
+ 
++    /* C1：运行实例按钮容器（Start 与时钟之间）；按钮由 tb_poll 按在跑实例填充。 */
++    blk_spec tb_s = spec_panel(LAYER_CHROME, 0, 24, 0);
++    tb_s.gap = 4;
++    tb_s.align_cross = XALN_CENTER;
++    tb_slot = b_row(taskbar_id, &tb_s);
++
+     blk_spec clk_s = spec_panel(LAYER_CHROME, 80, 24, 0);
+     clk_s.align_main = ALN_END;
+     clk_s.align_cross = XALN_CENTER;
+@@ -1385,20 +1541,8 @@ void gui_menu_open(void) {
+     mr->moved = 1;   /* 浮层固定锚点，根 STACK 布局不得改写其绝对位置 */
+     mr->st.corner_radius = 16;   /* §16.1 菜单外框 r16 */
+ 
++    /* C1：开始菜单只做启动器，不再列运行实例（运行态归任务栏按钮承载）。 */
+     menu_row_n = 0;
+-    block_id menu_ids[32];
+-    int n = menu_collect(menu_ids, 32);
+-    static char menu_labels[32][24];   /* 条目标签常驻，避免栈缓冲悬空 */
+-    for (int i = 0; i < n; i++) {
+-        blk_spec row = spec_panel(LAYER_OVERLAY, 172, 24, 1);
+-        row.on_click = on_menu_row;
+-        row.z = (int32_t)menu_ids[i];
+-        block_id rid = b_row(menu_root, &row);
+-        { block *rb = btable_get(rid); if (rb) rb->click_on_up = 1; }
+-        if (menu_row_n < 32) menu_row_ids[menu_row_n++] = rid;
+-        id_label(menu_ids[i], menu_labels[i]);
+-        b_text(rid, 0, menu_labels[i]);
+-    }
+ 
+     static const char *app_labels[7] = { "&Notepad", "&Canvas demo", "&Files", "&Images", "&Browser", "&Settings", "&Terminal" };
+     for (int a = 0; a < 7; a++) {
+@@ -2787,6 +2931,55 @@ static void gui_probe_note(void) {
+     gui_end();
+ }
+ 
++/* 终端滚动自检：灌 >屏 输出；mid=1 滚轮上翻到中段留屏，mid=0 贴底跟随。
++ * 串口打印 SCROLL:term top/total，供回归与截图核验。 */
++static void gui_probe_term_scroll(int mid) {
++    gui_begin();
++    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
++    gui_demo_build();
++    layout_run();
++
++    gui_term_open();
++    for (int i = 0; i < 30; i++) gui_term_run(0, "echo scroll-line");
++    block *tb = btable_get(gui_term_root(0));
++    int tcx = tb ? tb->x + tb->w / 2 : 0, tcy = tb ? tb->y + tb->h / 2 : 0;
++    gui_frame();
++    ser_write("SCROLL:term seed total="); ser_dec(gui_term_lines(0)); ser_write("\n");
++    if (mid) {
++        gui_inject_wheel(tcx, tcy, -1);
++        gui_inject_wheel(tcx, tcy, -1);
++        gui_frame();
++        ser_write("SCROLL:term up top="); ser_dec(gui_term_scroll_top(0));
++        ser_write(" total="); ser_dec(gui_term_lines(0)); ser_write("\n");
++    } else {
++        gui_frame();
++        ser_write("SCROLL:term bottom top="); ser_dec(gui_term_scroll_top(0));
++        ser_write(" total="); ser_dec(gui_term_lines(0)); ser_write("\n");
++    }
++    gui_end();
++}
++
++/* 记事本滚动自检：灌 60 行，滚轮上翻到中段留屏；串口 SCROLL:note top/total。 */
++static void gui_probe_note_scroll(void) {
++    gui_begin();
++    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
++    gui_demo_build();
++    layout_run();
++
++    gui_notepad_open("/notes.txt");
++    for (int i = 0; i < 59; i++) { gui_inject_key(10); gui_inject_key('x'); }
++    block *nb = btable_get(gui_notepad_root());
++    int ncx = nb ? nb->x + nb->w / 2 : 0, ncy = nb ? nb->y + nb->h / 2 : 0;
++    gui_frame();
++    ser_write("SCROLL:note seed total="); ser_dec(gui_notepad_lines()); ser_write("\n");
++    gui_inject_wheel(ncx, ncy, -1);
++    gui_inject_wheel(ncx, ncy, -1);
++    gui_frame();
++    ser_write("SCROLL:note up top="); ser_dec(gui_notepad_scroll_top());
++    ser_write(" total="); ser_dec(gui_notepad_lines()); ser_write("\n");
++    gui_end();
++}
++
+ static void gui_probe_cv(void) {
+     gui_begin();
+     gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+@@ -2840,6 +3033,56 @@ static void gui_probe_br(void) {
+     gui_end();
+ }
+ 
++/* C2 浏览器取证探针族：edit 地址栏编辑 / hist 后退前进 / error 错误页 /
++ * two 双实例历史独立。串口打点见 BROWSER:open/nav/hist 与 BR:* 行。 */
++static void gui_probe_brcase(const char *mode) {
++    gui_begin();
++    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
++
++    if (!strcmp_probe(mode, "edit")) {
++        gui_browser_probe_sample();
++        gui_br_type(0, "example.com/x");
++        const char *a = gui_br_addr(0);
++        ser_write("BR:edit addr="); ser_write(a);
++        ser_write(" len="); ser_dec(tb_xlen(a));
++        ser_write(" active="); ser_dec(gui_browser_active());
++        ser_write("\n");
++    } else if (!strcmp_probe(mode, "hist")) {
++        gui_browser_probe_sample();
++        gui_br_type(0, "sample://page2");
++        gui_br_submit(0);
++        ser_write("BR:hist after-nav len="); ser_dec(gui_br_hist_len(0));
++        ser_write(" url="); ser_write(gui_br_url(0)); ser_write("\n");
++        gui_br_back(0);
++        ser_write("BR:back url="); ser_write(gui_br_url(0));
++        ser_write(" hist="); ser_dec(gui_br_hist_len(0)); ser_write("\n");
++        gui_br_fwd(0);
++        ser_write("BR:fwd url="); ser_write(gui_br_url(0));
++        ser_write(" hist="); ser_dec(gui_br_hist_len(0)); ser_write("\n");
++    } else if (!strcmp_probe(mode, "error")) {
++        gui_browser_probe_sample();
++        gui_br_type(0, "http://127.0.0.1:9/nope");
++        gui_br_submit(0);
++        ser_write("BR:error active="); ser_dec(gui_browser_active());
++        ser_write(" url="); ser_write(gui_br_url(0));
++        ser_write(" hist="); ser_dec(gui_br_hist_len(0));
++        ser_write("\n");
++    } else if (!strcmp_probe(mode, "two")) {
++        gui_browser_probe_sample();
++        gui_br_open_sample("sample://page2");
++        for (int i = 0; i < 2; i++) {
++            ser_write("BROWSER:inst idx="); ser_dec((uint32_t)i);
++            ser_write(" url="); ser_write(gui_br_url(i));
++            ser_write(" hist="); ser_dec(gui_br_hist_len(i));
++            ser_write(" active="); ser_dec(gui_br_active_idx() == i ? 1 : 0);
++            ser_write("\n");
++        }
++    }
++    layout_run();
++    gui_frame();
++    gui_end();
++}
++
+ /* ---- style 档位探针（app / calm） --------------------------------------- */
+ 
+ static int style_contains(const char *s, const char *needle) {
+@@ -3186,6 +3429,26 @@ static void gui_probe_mw(const char *mode) {
+         ser_write(" np_text="); ser_write(ntext);
+         ser_write(" tb_after="); ser_write(ta);
+         ser_write(" iso="); ser_dec(iso); ser_write("\n");
++    } else if (!strcmp_probe(mode, "tb")) {
++        /* C1：终端 + 文件管理器各一实例，任务栏各出一个按钮。 */
++        gui_term_open();
++        gui_filemgr_open("/");
++        tb_poll();
++        tb_dump();
++    } else if (!strcmp_probe(mode, "tbactive")) {
++        /* C1：两个终端实例，聚焦第二个，任务栏活动项高亮口径与窗口一致。 */
++        gui_term_open();
++        gui_term_open();
++        gui_term_focus(1);
++        tb_poll();
++        tb_dump();
++    } else if (!strcmp_probe(mode, "tbclose")) {
++        /* C1：关掉终端实例后，其任务栏按钮立即移除。 */
++        gui_term_open();
++        gui_filemgr_open("/");
++        gui_term_close_inst(0);
++        tb_poll();
++        tb_dump();
+     }
+     layout_run();
+     gui_frame();
+@@ -3265,6 +3528,9 @@ void gui_chrome_reset(void) {
+     clock_row = 0;
+     clock_text_blk = 0;
+     clock_last[0] = 0;
++    tb_slot = 0;
++    tb_n = 0;
++    tb_sig = 0;
+     s_idle_frame_tick = 0;
+     gui_sak_reset();
+ }
+@@ -3272,6 +3538,7 @@ void gui_chrome_reset(void) {
+ static int gui_idle_step(void) {
+     gui_sak_poll();
+     gui_pump_input();
++    tb_poll();
+     clock_refresh(0);
+     if (timer_ticks - s_idle_frame_tick < 3)
+         return 0;
+@@ -3316,10 +3583,18 @@ void gui_shell_cmd(const char *arg) {
+         if (!strcmp_probe(arg, "gesture")) { gui_probe_gesture(); return; }
+         if (!strcmp_probe(arg, "resize"))  { gui_probe_resize(); return; }
+         if (!strcmp_probe(arg, "note"))    { gui_probe_note(); return; }
++        if (!strcmp_probe(arg, "scroll-term"))  { gui_probe_term_scroll(1); return; }
++        if (!strcmp_probe(arg, "scroll-term-bottom")) { gui_probe_term_scroll(0); return; }
++        if (!strcmp_probe(arg, "scroll-note"))  { gui_probe_note_scroll(); return; }
+         if (!strcmp_probe(arg, "cv"))      { gui_probe_cv(); return; }
+         if (!strcmp_probe(arg, "fm"))      { gui_probe_fm(); return; }
+         if (!strcmp_probe(arg, "img"))     { gui_probe_img(); return; }
+         if (!strcmp_probe(arg, "br"))      { gui_probe_br(); return; }
++        {
++            char bw[16]; const char *br2 = 0;
++            split_word(arg, bw, sizeof(bw), &br2);
++            if (!strcmp_probe(bw, "brcase")) { gui_probe_brcase(br2 ? br2 : "edit"); return; }
++        }
+         if (!strcmp_probe(arg, "cvchan"))  { gui_cvchan_probe(); return; }
+         if (!strcmp_probe(arg, "sak"))     { gui_sak_probe(); return; }
+         if (!strcmp_probe(arg, "decl"))    { decl_self_test(); return; }
+diff --git a/kernel_v25/src/gui/gui_int.h b/kernel_v25/src/gui/gui_int.h
+index edb4c67..1f8f7a1 100644
+--- a/kernel_v25/src/gui/gui_int.h
++++ b/kernel_v25/src/gui/gui_int.h
+@@ -62,6 +62,8 @@ void      cv_dirty_clear(block *b);
+ 
+ /* input.c 组件键盘钩子 */
+ void      gui_set_key_hook(int (*fn)(int code, void *ud), void *ud);
++/* input.c 组件滚轮钩子（自绘组件：终端 / 记事本；返回 1 表示消费该 notch）。 */
++void      gui_set_wheel_hook(int (*fn)(int dz, void *ud), void *ud);
+ 
+ /* layout.c */
+ void      layout_run(void);
+@@ -143,6 +145,7 @@ void      gui_inject_hover(int x, int y);
+ void      gui_inject_press_block(block_id id);
+ void      gui_inject_hover_block(block_id id);
+ void      gui_inject_key(int code);
++void      gui_inject_wheel(int x, int y, int dz);
+ block_id  gui_hit_test(int x, int y);
+ int       gui_interaction_at(int x, int y, block_id *out, uint8_t *rdir);
+ #define GUI_IT_NONE   0
+diff --git a/kernel_v25/src/gui/input.c b/kernel_v25/src/gui/input.c
+index ba1a357..0efd5b3 100644
+--- a/kernel_v25/src/gui/input.c
++++ b/kernel_v25/src/gui/input.c
+@@ -75,6 +75,11 @@ block *gui_press_target(void) { return pressed_block; }
+ static int       (*key_hook)(int code, void *ud);
+ static void     *key_ud;
+ 
++/* 组件滚轮钩子：自绘组件（终端 / 记事本）在没有 OVF_SCROLL 滚动条时接管
++ * notch；返回 1 表示消费，不再走 owner 兜底回投。 */
++static int       (*wheel_hook)(int dz, void *ud);
++static void     *wheel_ud;
++
+ /* popover.c 内部入口（gui_int.h 冻结清单之外）。 */
+ extern void pop_bridge_note(int x, int y);
+ 
+@@ -87,6 +92,11 @@ void gui_set_key_hook(int (*fn)(int code, void *ud), void *ud) {
+     key_ud = ud;
+ }
+ 
++void gui_set_wheel_hook(int (*fn)(int dz, void *ud), void *ud) {
++    wheel_hook = fn;
++    wheel_ud = ud;
++}
++
+ static int inside(block *b, int x, int y) {
+     return x >= b->x && x < b->x + b->w &&
+            y >= b->y && y < b->y + b->h;
+@@ -263,6 +273,9 @@ static void on_wheel(int x, int y, int dz) {
+         gui_mark_dirty(sc->id);
+         return;
+     }
++    /* 自绘组件（终端 / 记事本）单槽滚轮钩子：无滚动条容器时优先交给当前活动
++     * 组件；钩子消费（返回 1）即不再回投 owner。 */
++    if (wheel_hook && wheel_hook(dz, wheel_ud)) return;
+     block *own = b;
+     while (own && !own->owner) own = own->parent;
+     if (own) decl_post_wheel(own, 0, dz * 3);
+@@ -563,6 +576,8 @@ void gui_input_reset(void) {
+     press_dragged = 0;
+     key_hook = 0;
+     key_ud = 0;
++    wheel_hook = 0;
++    wheel_ud = 0;
+     sb_state_reset();
+ }
+ 
+diff --git a/kernel_v25/src/gui/notepad.c b/kernel_v25/src/gui/notepad.c
+index 531f19d..f22a755 100644
+--- a/kernel_v25/src/gui/notepad.c
++++ b/kernel_v25/src/gui/notepad.c
+@@ -31,6 +31,7 @@ static int         np_dirty;
+ static int         np_full;
+ static int         np_active;
+ static int         np_key(int code, void *ud);
++static int         np_wheel(int dz, void *ud);
+ static char        np_path[FS_PATH_MAX];
+ static char        np_title[80];
+ static char        np_status[120];
+@@ -53,6 +54,13 @@ static void xcat(char *d, int cap, const char *s) {
+     for (int i = 0; i < n && o < cap - 1; i++) d[o++] = s[i];
+     d[o] = 0;
+ }
++static void np_ser_dec(int v) {
++    char tmp[12]; int n = 0;
++    if (v <= 0) { ser_putc('0'); return; }
++    while (v > 0) { tmp[n++] = (char)('0' + v % 10); v /= 10; }
++    while (n) ser_putc(tmp[--n]);
++}
++
+ static void xnum(char *d, int cap, int v) {
+     char tmp[12]; int n = 0;
+     if (v == 0) tmp[n++] = '0';
+@@ -87,6 +95,19 @@ static int np_line_len(int row) {
+     return e - s;
+ }
+ 
++static int np_rows_visible(void) { return NP_BODY_H / 16; }
++
++static int np_max_scroll(void) {
++    int m = np_line_count() - np_rows_visible();
++    return m < 0 ? 0 : m;
++}
++
++static void np_clamp_scroll(void) {
++    if (np_scroll < 0) np_scroll = 0;
++    int m = np_max_scroll();
++    if (np_scroll > m) np_scroll = m;
++}
++
+ /* 由绝对光标下标重算行列；边界钳制，滚动跟随光标。 */
+ static void np_recompute_cursor(void) {
+     if (np_pos < 0) np_pos = 0;
+@@ -96,17 +117,27 @@ static void np_recompute_cursor(void) {
+         if (np_buf[i] == '\n') { np_row++; np_col = 0; }
+         else np_col++;
+     }
+-    int rows_visible = NP_BODY_H / 16;
++    int rows_visible = np_rows_visible();
+     if (np_row < np_scroll) np_scroll = np_row;
+     if (np_row >= np_scroll + rows_visible)
+         np_scroll = np_row - rows_visible + 1;
+-    if (np_scroll < 0) np_scroll = 0;
++    np_clamp_scroll();
++}
++
++/* 串口滚动口径：首行(0 起) / 总行数，供探针核验。 */
++static void np_scroll_dump(void) {
++    np_clamp_scroll();
++    ser_write("SCROLL:note top="); np_ser_dec(np_scroll);
++    ser_write(" total="); np_ser_dec(np_line_count());
++    ser_write("\n");
+ }
+ 
+ static void np_update_status(void) {
+     xcopy(np_status, sizeof(np_status), np_path);
+-    xcat(np_status, sizeof(np_status), "  R");
++    xcat(np_status, sizeof(np_status), "  行");
+     xnum(np_status, sizeof(np_status), np_row + 1);
++    xcat(np_status, sizeof(np_status), "/");
++    xnum(np_status, sizeof(np_status), np_line_count());
+     xcat(np_status, sizeof(np_status), " C");
+     xnum(np_status, sizeof(np_status), np_col + 1);
+     xcat(np_status, sizeof(np_status), np_dirty ? "  dirty" : "  saved");
+@@ -188,6 +219,7 @@ static void np_root_click(block_id id, int32_t lx, int32_t ly) {
+ void gui_notepad_close(void) {
+     if (!np_active) return;
+     gui_set_key_hook(0, 0);
++    gui_set_wheel_hook(0, 0);
+     int rx = 0, ry = 0, rw = 0, rh = 0;
+     block *pr = btable_get(np_root);
+     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
+@@ -199,7 +231,10 @@ void gui_notepad_close(void) {
+ }
+ 
+ static void gui_notepad_attach_keys(void) {
+-    if (np_active) gui_set_key_hook(np_key, 0);
++    if (np_active) {
++        gui_set_key_hook(np_key, 0);
++        gui_set_wheel_hook(np_wheel, 0);
++    }
+ }
+ 
+ static void np_load(const char *path) {
+@@ -300,7 +335,7 @@ static int np_key(int code, void *ud) {
+     if (code == 27) { gui_notepad_close(); return 1; }      /* Esc 关闭 */
+     if (code == 19) { np_save(); np_update_status(); return 1; } /* Ctrl+S */
+ 
+-    int rows_visible = NP_BODY_H / 16;
++    int rows_visible = np_rows_visible();
+ 
+     switch (code) {
+     case 10: np_insert('\n'); break;                        /* Enter */
+@@ -333,15 +368,34 @@ static int np_key(int code, void *ud) {
+     block *b = btable_get(np_body);
+     if (b) b->dirty_paint = 1;
+     np_update_status();
++    np_scroll_dump();
++    return 1;
++}
++
++static int np_wheel(int dz, void *ud) {
++    (void)ud;
++    if (!np_active) return 0;
++    np_scroll += dz > 0 ? 3 : -3;
++    np_clamp_scroll();
++    block *b = btable_get(np_body);
++    if (b) b->dirty_paint = 1;
++    np_update_status();
++    np_scroll_dump();
+     return 1;
+ }
+ 
+ /* 探针读取口径（chrome.c 探针打点使用）。 */
+ int  gui_notepad_active(void)  { return np_active; }
+ int  gui_notepad_lines(void)   { return np_line_count(); }
++int  gui_notepad_scroll_top(void) { np_clamp_scroll(); return np_scroll; }
+ int  gui_notepad_col(void)      { return np_col; }
+ int  gui_notepad_dirty(void)    { return np_dirty; }
+ int  gui_notepad_full(void)     { return np_full; }
+ int       gui_notepad_len(void)    { return np_len; }
+ const char *gui_notepad_text(void) { return np_buf; }
+ block_id  gui_notepad_root(void)   { return np_root; }
++
++/* 任务栏按钮聚焦：复用根块点击路径（raise + 切回记事本键盘钩子）。 */
++void gui_notepad_focus(void) {
++    if (np_active) np_root_click(np_root, 0, 0);
++}
+diff --git a/kernel_v25/src/gui/term.c b/kernel_v25/src/gui/term.c
+index cfd0cc6..9fa2805 100644
+--- a/kernel_v25/src/gui/term.c
++++ b/kernel_v25/src/gui/term.c
+@@ -53,7 +53,8 @@ typedef struct {
+     char      title_buf[32];            /* b_text 只存指针：标题/状态必须常驻 */
+     char      status_buf[T_COLS];
+     int       len, pos;
+-    int       view_top;                 /* 0 = 跟随末尾 */
++    int       view_top;                 /* 回看：首行逻辑行号（ring 下标） */
++    int       follow;                   /* 1 = 贴底跟随新输出；0 = 回看位置固定 */
+ } term_t;
+ 
+ static term_t terms[TERM_MAX];
+@@ -70,6 +71,14 @@ static void t_ser_dec(uint32_t v) {
+     while (n) ser_putc(buf[--n]);
+ }
+ static int t_len(const char *s) { int n = 0; if (s) while (s[n]) n++; return n; }
++static void t_num(char *d, int cap, int v) {
++    char tmp[12]; int n = 0;
++    if (v <= 0) tmp[n++] = '0';
++    while (v > 0) { tmp[n++] = (char)('0' + v % 10); v /= 10; }
++    int o = t_len(d);
++    while (n && o < cap - 1) d[o++] = tmp[--n];
++    d[o] = 0;
++}
+ static void t_copy(char *d, int cap, const char *s) {
+     int n = t_len(s); if (n > cap - 1) n = cap - 1;
+     for (int i = 0; i < n; i++) d[i] = s[i];
+@@ -127,6 +136,22 @@ static const char *t_ring_at(term_t *t, int logical) {
+     return t->ring[(t->ring_tail - t->ring_n + logical + T_RING) % T_RING];
+ }
+ 
++/* 可见输出行数（不含底行输入）。 */
++static int t_show_rows(void) { return T_ROWS - 1; }
++
++/* 首行可落的最大逻辑行号。 */
++static int t_max_top(term_t *t) {
++    int m = t->ring_n - t_show_rows();
++    return m < 0 ? 0 : m;
++}
++
++/* 跟随态贴到底；再把 view_top 钳进合法区间。 */
++static void t_layout(term_t *t) {
++    if (t->follow) t->view_top = t_max_top(t);
++    if (t->view_top < 0) t->view_top = 0;
++    if (t->view_top > t_max_top(t)) t->view_top = t_max_top(t);
++}
++
+ static int strcmp_(const char *a, const char *b) {
+     while (*a && *a == *b) { a++; b++; }
+     return (unsigned char)*a - (unsigned char)*b;
+@@ -139,6 +164,7 @@ static const char *t_digit(int v) {
+     return (v >= 0 && v <= 4) ? d[v] : "?";
+ }
+ static int  t_key(int code, void *ud);
++static int  t_wheel(int dz, void *ud);
+ 
+ /* ---- 内置命令 ----------------------------------------------------------- */
+ 
+@@ -161,6 +187,7 @@ static void t_exec(term_t *t, const char *raw) {
+     /* clear/cls 只清本会话行环；其余命令交 shell.c 全内置分发。 */
+     if (!strcmp_(line, "clear") || !strcmp_(line, "cls")) {
+         t_ring_clear(t);
++        t->view_top = 0; t->follow = 1;
+         return;
+     }
+ 
+@@ -200,23 +227,24 @@ static void t_render(block_id id) {
+     uint32_t fg = tok->fg, bg = tok->panel, accent = tok->accent;
+     gui_fill_rect(b->x, b->y, b->w, b->h, bg);
+ 
+-    /* 输出区行数按已产出内容动态计：输入行紧跟最后一行输出（真实 shell
+-     * 语义），窗口空时输入行在第 0 行；内容满屏后取最后 T_ROWS-1 行，
+-     * 输入行自然停在底行，等价于整体上滚。此前固定 29 行输出 + 底行输入，
+-     * 空会话时输入行悬在窗口底部、中间一片空白。 */
+-    int show_limit = T_ROWS - 1;
+-    int used = t->ring_n < show_limit ? t->ring_n : show_limit;
+-    int first = t->ring_n - used;
++    /* 输出区：按 view_top 起画 show_limit 行；回看态固定首行，跟随态贴底。
++     * 输入行恒在底行（show_limit），不随回看滚动。 */
++    t_layout(t);
++    int show_limit = t_show_rows();
++    int first = t->view_top;
+     char line[T_COLS + 2];
+ 
+-    for (int v = 0; v < used; v++) {
+-        const char *src = t_ring_at(t, first + v);
++    for (int v = 0; v < show_limit; v++) {
++        int logical = first + v;
++        if (logical >= t->ring_n) break;
++        const char *src = t_ring_at(t, logical);
+         t_copy(line, sizeof(line), src);
+         gui_draw_text(b->x + T_PAD, b->y + T_PAD + v * 16, line, fg, 1);
+     }
+ 
+-    /* 输入行：提示符 + 编辑缓冲 + 光标竖线。 */
+-    int row = used;
++    /* 输入行：跟随态紧跟最后一行输出；回看态钉在框底，不随输出滚走。 */
++    int row = t->follow ? (t->ring_n < show_limit ? t->ring_n : show_limit)
++                        : show_limit;
+     char prompt[T_COLS];
+     t_copy(prompt, sizeof(prompt), "");       /* Windows 风格：输入行只留 ">"，cwd 见状态行 */
+     t_cat(prompt, sizeof(prompt), "> ");
+@@ -230,17 +258,31 @@ static void t_render(block_id id) {
+     gui_fill_rect(cx, cy, 2, 16, accent);
+ }
+ 
++/* 串口滚动口径：当前首行(1 起) / 总行数，供探针核验。 */
++static void t_scroll_dump(term_t *t) {
++    t_layout(t);
++    ser_write("SCROLL:term top="); t_ser_dec((uint32_t)t->view_top + 1);
++    ser_write(" total="); t_ser_dec((uint32_t)t->ring_n);
++    ser_write(" follow="); t_ser_dec((uint32_t)t->follow);
++    ser_write("\n");
++}
++
+ static void t_update_status(term_t *t) {
+     block *st = btable_get(t->status);
+     if (!st) return;
+     char *buf = t->status_buf;
+     int used = 0;
+     for (int i = 0; i < TERM_MAX; i++) if (terms[i].in_use) used++;
++    t_layout(t);
+     t_copy(buf, sizeof(t->status_buf), "Terminal ");
+     t_cat(buf, sizeof(t->status_buf), t_digit(t->num));
+     t_cat(buf, sizeof(t->status_buf), "/");
+-    t_cat(buf, sizeof(t->status_buf), t_digit(used));
+-    t_cat(buf, sizeof(t->status_buf), "   ");
++    t_num(buf, sizeof(t->status_buf), used);
++    t_cat(buf, sizeof(t->status_buf), "  ↑");
++    t_num(buf, sizeof(t->status_buf), t->view_top + 1);
++    t_cat(buf, sizeof(t->status_buf), "/");
++    t_num(buf, sizeof(t->status_buf), t->ring_n);
++    t_cat(buf, sizeof(t->status_buf), "  ");
+     t_cat(buf, sizeof(t->status_buf), t->cwd);
+     st->text = buf;
+     st->dirty_paint = 1;
+@@ -263,6 +305,7 @@ static void t_focus(int idx) {
+     int prev = active;
+     active = idx;
+     gui_set_key_hook(t_key, &terms[idx]);
++    gui_set_wheel_hook(t_wheel, &terms[idx]);
+     gui_raise_to_front(terms[idx].root);
+     if (prev >= 0 && terms[prev].in_use) {
+         block *pb = btable_get(terms[prev].title_blk);
+@@ -297,8 +340,13 @@ static void t_close_inst(int idx) {
+         active = -1;
+         for (int i = 0; i < TERM_MAX; i++)
+             if (terms[i].in_use) { active = i; break; }
+-        if (active >= 0) gui_set_key_hook(t_key, &terms[active]);
+-        else gui_set_key_hook(0, 0);
++        if (active >= 0) {
++            gui_set_key_hook(t_key, &terms[active]);
++            gui_set_wheel_hook(t_wheel, &terms[active]);
++        } else {
++            gui_set_key_hook(0, 0);
++            gui_set_wheel_hook(0, 0);
++        }
+     }
+     gui_mark_dirty_union(0, rx, ry, rw, rh);
+ }
+@@ -386,12 +434,13 @@ void gui_term_open(void) {
+     t->ring_tail = 0; t->ring_n = 0;
+     t->hist_n = 0; t->hist_idx = 0;
+     t->len = 0; t->pos = 0; t->line[0] = 0;
+-    t->view_top = 0;
++    t->view_top = 0; t->follow = 1;
+     if (t->cwd[0] == 0) t_copy(t->cwd, sizeof(t->cwd), "/");
+     t_ring_push(t, "CatOS block terminal (builtins: help pwd ls cd echo clear history)");
+     t_build(idx);
+     active = idx;
+     gui_set_key_hook(t_key, t);
++    gui_set_wheel_hook(t_wheel, t);
+     layout_run();
+     gui_raise_to_front(t->root);
+     block *pr = btable_get(t->root);
+@@ -431,6 +480,26 @@ static void t_submit(term_t *t) {
+     t_update_status(t);
+ }
+ 
++/* 翻页 / 滚轮：delta>0 向下、<0 向上。跟随态先脱跟随到底部再动；落在底部
++ * 重新进入跟随。回看态收到新输出不跳位（见 t_layout）。 */
++static void t_scroll_by(term_t *t, int delta) {
++    if (t->follow) { t->follow = 0; t->view_top = t_max_top(t); }
++    t->view_top += delta;
++    t_layout(t);
++    t->follow = (t->view_top >= t_max_top(t));
++    t_update_status(t);
++    block *b = btable_get(t->body);
++    if (b) b->dirty_paint = 1;
++    t_scroll_dump(t);
++}
++
++static int t_wheel(int dz, void *ud) {
++    term_t *t = (term_t *)ud;
++    if (!t || !t->in_use) return 0;
++    t_scroll_by(t, dz > 0 ? 3 : -3);
++    return 1;
++}
++
+ static int t_key(int code, void *ud) {
+     term_t *t = (term_t *)ud;
+     if (!t || !t->in_use) return 0;
+@@ -445,6 +514,8 @@ static int t_key(int code, void *ud) {
+     case KB_RIGHT: if (t->pos < t->len) t->pos++; break;
+     case KB_HOME:  t->pos = 0; break;
+     case KB_END:   t->pos = t->len; break;
++    case KB_PGUP:  t_scroll_by(t, -t_show_rows()); break;
++    case KB_PGDN:  t_scroll_by(t,  t_show_rows()); break;
+     case KB_UP:
+         if (t->hist_idx > 0) {
+             t->hist_idx--;
+@@ -504,6 +575,12 @@ int gui_term_lines(int i) {
+     return terms[i].ring_n;
+ }
+ 
++int gui_term_scroll_top(int i) {
++    if (i < 0 || i >= TERM_MAX || !terms[i].in_use) return 0;
++    t_layout(&terms[i]);
++    return terms[i].view_top;
++}
++
+ const char *gui_term_line(int i, int idx) {
+     if (i < 0 || i >= TERM_MAX || !terms[i].in_use) return "";
+     return t_ring_at(&terms[i], idx);
+@@ -550,4 +627,5 @@ void gui_term_reset(void) {
+     }
+     active = -1;
+     gui_set_key_hook(0, 0);
++    gui_set_wheel_hook(0, 0);
+ }

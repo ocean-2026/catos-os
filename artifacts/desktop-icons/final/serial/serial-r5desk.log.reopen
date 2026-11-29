@@ -1,0 +1,45 @@
+[btime] 0ms K0 kernel_main enter
+[btime] 0ms K1 vga+kbd init
+[btime] 0ms K2 paging
+[intr] serial breadcrumb channel up
+[fpu] caps=0000000f  cr4=00000610  cr0=80000019 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=02146000  pid=00000000 
+[guard] static-slot guard rejected=1 intact=1 result=1
+kvheap selftest: PASS total=13 free=0 bytes=0
+[btime] 10ms K3 intr+tasks+sti
+[btime] 110ms K4 mem+cpu calibrate
+[btime] 110ms K5 snd_init
+[btime] 110ms K6 usb_start
+
+[net] init begin
+[net] FAIL: no PCnet; PCI bus has 5 dev(s): 0x00008086:0x00001237:0x00060000 0x00008086:0x00007000:0x00060100 0x00008086:0x00007010:0x00010180 0x00008086:0x00007113:0x00068000 0x000015AD:0x00000405:0x00030000
+[btime] 110ms K7 net_init
+[btime] 110ms K7b mouse_init
+[btime] 110ms S0 shell_run enter
+[btime] 110ms F0 fs_init enter
+[btime] 110ms F1 before fat_probe
+[btime] 110ms A0 ata_scan 4 slots
+[btime] 110ms A10 1
+[btime] 110ms A11 0
+[btime] 110ms A12 0
+[btime] 110ms A13 0
+[btime] 110ms A2 ata_scan done
+[btime] 110ms V0 probe_volume enter
+[btime] 120ms V1 FAT cache loaded
+[btime] 120ms V2 mirror verify done
+[btime] 120ms F2 fat_probe done
+[btime] 120ms F3 part_scan done
+[btime] 120ms S1 fs_init done
+[btime] 160ms S2 lang_init
+[btime] 160ms S3 env_init
+[btime] 170ms S4 ce_init
+[btime] 210ms S5 user/acl/session
+[btime] 210ms B0 builtins resolve+seed
+[btime] 560ms B1 builtins done
+[btime] 560ms S6 builtins installed
+[btime] 570ms P0 pkg repo resolve+seed
+[btime] 570ms S7 pkg repo seeded
+[btime] 590ms S8 autostart done
+[btime] 600ms S9 shell prompt ready
+GUI:desk items=6
+GUI:frame first=1 us=14693 rects=1 area=480000 frame_us=14693

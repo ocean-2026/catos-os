@@ -1,0 +1,14 @@
+PASS ls /dev lists 8 nodes        all present
+PASS cat /dev/version             full meminfo null random uptime version zero --- 8 entries root@catos:/# edit -c /dev/version CatOS v2.82 root@catos:/# 
+PASS cat /dev/meminfo             root@catos:/# edit -c /dev/meminfo disk : 267K used, 64228K free heap : 0 objs, 0K bytes root@catos:/# 
+PASS cat /dev/uptime              root@catos:/# edit -c /dev/uptime 60480 ms root@catos:/# 
+PASS echo > /dev/null silent, no disk entry err=False landed=False
+PASS echo > /dev/full errors ENOSPC root@catos:/# echo hi > /dev/full hi bash: /dev/full: no space left on device root@catos:/# 
+PASS cat /dev/zero bounded, no hang 
+PASS create /dev/foo refused      root@catos:/# edit /dev/foo edit: cannot create/open file root@catos:/# 
+PASS no stray /dev/foo node       root@catos:/# ls /dev console full meminfo null random uptime version zero --- 8 entries root@catos:/# 
+PASS cp -> /dev refused           root@catos:/# cp /bin/hello.ce /dev/foo cp: /dev: read-only virtual device root@catos:/# 
+PASS rm /dev/null refused         root@catos:/# rm /dev/null rm: /dev: read-only virtual device root@catos:/# 
+PASS cat /dev/random bounded, no hang 
+shot: /home/user/Doubao/chats/38453665424926722/CatOs/artifacts/a74-dev/dev-term.png
+steps=12 ok=12 fail=0
