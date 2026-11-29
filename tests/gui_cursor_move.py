@@ -115,6 +115,10 @@ def main():
         # 走廊：水平带 y ∈ [bb1.y, bb1.y+12]，x ∈ [bb0.x, bb1.x+12]。
         cy0, cy1 = bb1[1], bb1[1] + MC_H
         cx0, cx1 = bb0[0], bb1[2] + 1
+        # 终点箭头矩形 = 最右 12 列（轨迹存在时 bbox 会把旧箭头并入，不能按合并
+        # bbox 整体排除，否则走廊扫描被一起抹掉）。
+        fx0 = bb1[2] - MC_W + 1
+        fy0 = bb1[1]
         corridor_white = 0
         corridor_pts = []
         for y in range(cy0, min(cy1, p1.h)):
@@ -122,16 +126,16 @@ def main():
                 if in_exempt(x, y):
                     continue
                 # 排除终点箭头矩形本身。
-                if bb1[0] <= x <= bb1[2] and bb1[1] <= y <= bb1[3]:
+                if fx0 <= x <= bb1[2] and fy0 <= y <= bb1[3]:
                     continue
                 if is_white(p1.px(x, y)):
                     corridor_white += 1
                     corridor_pts.append((x, y))
 
-        # 终点箭头白像素数。
+        # 终点箭头白像素数（最右 12x12）。
         end_white = 0
-        for y in range(bb1[1], min(bb1[1] + MC_H, p1.h)):
-            for x in range(bb1[0], min(bb1[0] + MC_W, p1.w)):
+        for y in range(fy0, min(fy0 + MC_H, p1.h)):
+            for x in range(fx0, min(fx0 + MC_W, p1.w)):
                 if is_white(p1.px(x, y)):
                     end_white += 1
 
