@@ -35,7 +35,7 @@ static int         im_w, im_h;
 static int         im_ok;
 static int         im_off_x, im_off_y;
 static uint32_t    im_dec_us;
-static int         im_active;
+static uint32_t    im_inst_id;         /* registry 登记句柄，0 = 未登记（P4-c） */
 static int         im_key(int code, void *ud);
 
 static block_id    im_root;
@@ -44,6 +44,9 @@ static block_id    im_status_blk;
 static uint8_t    *im_buf;
 static uint32_t    im_phys[IM_MAX_PAGES];
 static int         im_pages;
+
+/* 在开判定：活跃身份只认 registry 登记句柄（04-C3.3 F-1），不另存私有 active。 */
+static int im_is_open(void) { return im_inst_id != 0; }
 
 /* ---- 小字符串助手 ------------------------------------------------------- */
 
@@ -238,28 +241,31 @@ static blk_spec im_panel(uint16_t layer, int32_t w, int32_t h, uint8_t border) {
 /* 点击窗口任意位置：raise 置前 + 切回图片查看器自己的键盘钩子。 */
 static void im_root_click(block_id id, int32_t lx, int32_t ly) {
     (void)id; (void)lx; (void)ly;
-    if (!im_active) return;
-    gui_raise_to_front(im_root);
-    gui_set_key_hook(im_key, 0);
+    if (!im_is_open()) return;
+    gui_focus_set(im_inst_id);
     ser_write("FOCUS:kind=images idx=0\n");
 }
 
 void gui_images_close(void) {
-    if (!im_active) return;
-    gui_set_key_hook(0, 0);
+    if (!im_is_open()) return;
     int rx = 0, ry = 0, rw = 0, rh = 0;
     block *pr = btable_get(im_root);
     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
+    uint32_t iid = im_inst_id;
     if (im_root) { b_remove(im_root); im_root = 0; }
     im_img_blk = im_status_blk = 0;
     im_free_buf();
-    im_active = 0;
+    im_inst_id = 0;
+    if (iid) inst_unregister(iid);
+    /* focus 移交由唯一入口统一完成（04-C3.3 F-4）：跨 kind 取在跑最靠前实例接管；
+     * 全表空才清钩子。图片查看器不再私有扫描补位。 */
+    gui_focus_set(inst_focus_topmost());
     gui_mark_dirty_union(0, rx, ry, rw, rh);
 }
 
 static int im_key(int code, void *ud) {
     (void)ud;
-    if (!im_active) return 0;
+    if (!im_is_open()) return 0;
     if (code == 27) { gui_images_close(); return 1; }
     if (!im_ok) return 1;
     switch (code) {
@@ -331,15 +337,26 @@ void gui_images_open(const char *path) {
     im_off_y = im_ok ? (VP_H - im_h) / 2 : 0;
     if (b) { b->x = 152 + im_off_x; b->y = 72 + im_off_y; }
     im_update_status();
-
-    im_active = 1;
-    gui_set_key_hook(im_key, 0);
     layout_run();
-    gui_raise_to_front(im_root);
+
+    /* 登记 registry（04-C2）：root/title/focus_ud 落库，owner=0 内核实例。 */
+    im_inst_id = inst_register(INST_KIND_IM, im_root, im_name, (void *)im_root, 0);
+    if (!im_inst_id) {
+        /* 描述符满：半初始化子树拆除，不开新槽（04-C6.2）。 */
+        if (im_root) b_remove(im_root);
+        im_root = im_img_blk = im_status_blk = 0;
+        im_free_buf();
+        return;
+    }
+    /* build → layout → register → focus_set；置前/标脏由 focus 唯一入口完成，open 不二次 raise。 */
+    gui_focus_set(im_inst_id);
 }
 
-int       gui_images_active(void) { return im_active; }
+int       gui_images_active(void) { return im_is_open(); }
 int       gui_images_ok(void)     { return im_ok; }
 int       gui_images_w(void)      { return im_w; }
 int       gui_images_h(void)      { return im_h; }
 const char *gui_images_name(void) { return im_name; }
+
+/* 钩子函数句柄导出：gui_focus_set 按 kind 取回（04-C3.1）；不把钩子指针存进组件私有态。 */
+int  (*gui_im_key_fn(void))(int code, void *ud) { return im_key; }

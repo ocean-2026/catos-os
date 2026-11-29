@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "kstring.h"
+#include "kvheap.h"     /* np_buf 编辑缓冲走堆（P4-c / O4），不进 .bss 大数组 */
 
 #define NP_BODY_W   512
 #define NP_BODY_H   272
@@ -23,14 +24,14 @@
 #define NP_STAT_H   16
 #define NP_PAD      4
 
-static char        np_buf[FS_DATA_MAX];
+static char        *np_buf;             /* 编辑缓冲，堆分配（open 期分配，close 期释放） */
 static int         np_len;
 static int         np_pos;            /* 光标绝对下标 */
 static int         np_row, np_col;
 static int         np_scroll;
 static int         np_dirty;
 static int         np_full;
-static int         np_active;
+static uint32_t    np_inst_id;         /* registry 登记句柄，0 = 未登记（P4-c） */
 static int         np_key(int code, void *ud);
 static int         np_wheel(int dz, void *ud);
 static char        np_path[FS_PATH_MAX];
@@ -41,6 +42,9 @@ static fs_entry_t *np_file;
 static block_id    np_root;
 static block_id    np_body;
 static block_id    np_status_blk;
+
+/* 在开判定：活跃身份只认 registry 登记句柄（04-C3.3 F-1），不另存私有 active。 */
+static int np_is_open(void) { return np_inst_id != 0; }
 
 /* ---- Freestanding 小字符串助手 ---------------------------------------- */
 
@@ -211,31 +215,27 @@ static void np_close_click(block_id id, int32_t lx, int32_t ly) {
 /* 点击窗口任意位置：raise 置前 + 切回记事本自己的键盘钩子。 */
 static void np_root_click(block_id id, int32_t lx, int32_t ly) {
     (void)id; (void)lx; (void)ly;
-    if (!np_active) return;
-    gui_raise_to_front(np_root);
-    gui_set_key_hook(np_key, 0);
+    if (!np_is_open()) return;
+    gui_focus_set(np_inst_id);
     ser_write("FOCUS:kind=notepad idx=0\n");
 }
 
 void gui_notepad_close(void) {
-    if (!np_active) return;
-    gui_set_key_hook(0, 0);
-    gui_set_wheel_hook(0, 0);
+    if (!np_is_open()) return;
     int rx = 0, ry = 0, rw = 0, rh = 0;
     block *pr = btable_get(np_root);
     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
+    uint32_t iid = np_inst_id;
     if (np_root) { b_remove(np_root); np_root = 0; }
     np_body = 0; np_status_blk = 0;
-    np_active = 0;
+    np_inst_id = 0;
+    if (iid) inst_unregister(iid);
+    if (np_buf) { kvmfree(np_buf); np_buf = 0; }
+    /* focus 移交由唯一入口统一完成（04-C3.3 F-4）：跨 kind 取在跑最靠前实例接管；
+     * 全表空才清钩子。记事本不再私有扫描补位。 */
+    gui_focus_set(inst_focus_topmost());
     /* 释放矩形 ∪ 与之相交的同层兄弟标脏：补回被面板盖住的旧像素。 */
     gui_mark_dirty_union(0, rx, ry, rw, rh);
-}
-
-static void gui_notepad_attach_keys(void) {
-    if (np_active) {
-        gui_set_key_hook(np_key, 0);
-        gui_set_wheel_hook(np_wheel, 0);
-    }
 }
 
 static void np_load(const char *path) {
@@ -253,6 +253,8 @@ static void np_load(const char *path) {
 
 void gui_notepad_open(const char *path) {
     gui_notepad_close();
+    np_buf = kvmalloc(FS_DATA_MAX, 16);
+    if (!np_buf) return;                     /* 描述符/缓冲分配失败：不开新槽（04-C6.2） */
     np_load(path);
 
     block_id root_id = gui_root_block()->id;
@@ -294,11 +296,19 @@ void gui_notepad_open(const char *path) {
     blk_spec st = np_panel(LAYER_WORK, NP_BODY_W, NP_STAT_H, 0);
     np_status_blk = b_text(np_root, &st, np_status);
     np_update_status();
-
-    np_active = 1;
-    gui_notepad_attach_keys();
     layout_run();
-    gui_raise_to_front(np_root);
+
+    /* 登记 registry（04-C2）：root/title/focus_ud 落库，owner=0 内核实例。 */
+    np_inst_id = inst_register(INST_KIND_NP, np_root, np_title, (void *)np_root, 0);
+    if (!np_inst_id) {
+        /* 描述符满：半初始化子树拆除，不开新槽（04-C6.2）。 */
+        if (np_root) b_remove(np_root);
+        np_root = np_body = np_status_blk = 0;
+        kvmfree(np_buf); np_buf = 0;
+        return;
+    }
+    /* build → layout → register → focus_set；置前/标脏由 focus 唯一入口完成，open 不二次 raise。 */
+    gui_focus_set(np_inst_id);
     /* 面板矩形 ∪ 被遮挡的同层兄弟一起标脏，重叠区不得残留示例块像素。 */
     gui_mark_dirty_union(pr, pr->x, pr->y, pr->w, pr->h);
 }
@@ -331,7 +341,7 @@ static int np_save(void) {
 
 static int np_key(int code, void *ud) {
     (void)ud;
-    if (!np_active) return 0;
+    if (!np_is_open()) return 0;
 
     if (code == 27) { gui_notepad_close(); return 1; }      /* Esc 关闭 */
     if (code == 19) { np_save(); np_update_status(); return 1; } /* Ctrl+S */
@@ -375,7 +385,7 @@ static int np_key(int code, void *ud) {
 
 static int np_wheel(int dz, void *ud) {
     (void)ud;
-    if (!np_active) return 0;
+    if (!np_is_open()) return 0;
     np_scroll += dz > 0 ? 3 : -3;
     np_clamp_scroll();
     block *b = btable_get(np_body);
@@ -386,7 +396,7 @@ static int np_wheel(int dz, void *ud) {
 }
 
 /* 探针读取口径（chrome.c 探针打点使用）。 */
-int  gui_notepad_active(void)  { return np_active; }
+int  gui_notepad_active(void)  { return np_is_open(); }
 int  gui_notepad_lines(void)   { return np_line_count(); }
 int  gui_notepad_scroll_top(void) { np_clamp_scroll(); return np_scroll; }
 int  gui_notepad_col(void)      { return np_col; }
@@ -398,5 +408,9 @@ block_id  gui_notepad_root(void)   { return np_root; }
 
 /* 任务栏按钮聚焦：复用根块点击路径（raise + 切回记事本键盘钩子）。 */
 void gui_notepad_focus(void) {
-    if (np_active) np_root_click(np_root, 0, 0);
+    if (np_is_open()) np_root_click(np_root, 0, 0);
 }
+
+/* 钩子函数句柄导出：gui_focus_set 按 kind 取回（04-C3.1）；不把钩子指针存进组件私有态。 */
+int  (*gui_np_key_fn(void))(int code, void *ud)  { return np_key; }
+int  (*gui_np_wheel_fn(void))(int dz, void *ud) { return np_wheel; }

@@ -1,168 +1,134 @@
-# P4-c 证据台账（S4 钩子归零 + 私有实例池全并 registry）
+# P4-c（第一批）：notepad + images 钩子归零 / 私有 active 并 registry
 
-> 批次：P4-c　基线 HEAD `1890bb8`（P4-b 入库，树 0 脏）
-> 本批时间盒 ≤25 min；硬约束：六门禁全绿、04-C5 分配纪律、`CATOS_VERSION` 2.82 不动、
-> CE ABI append-only、8KB 栈、`git checkout -- artifacts/`、不做 git。
-> 证据目录：`artifacts/gui-p4c/`。
+> 基线 HEAD `1890bb8`（P4-b）；本批只收 **NP + IM** 两组件，不碰 FM/BR/canvas/settings/chrome 兜底。
+> 硬约束：`CATOS_VERSION` 2.82 不动、CE ABI append-only、8KB 栈、04-C5 分配纪律（getter 不分配、
+> 合成期不分配）、`git checkout -- artifacts/`、不做 git。证据目录 `artifacts/gui-p4c/`。
 
-## 0. 本批结论（先读）
+## 1. 结论
 
-**P4-c 主体（七组件钩子归零 + 私有池/active 删除 + chrome 旧分派拆除）本批未落地。**
-七组件协调改造（focus_set 多 kind 钩子解析、实例描述符迁 registry、访问器改走 iterate、
-chrome 三条兜底扫描与 `inst_id=0` 分支拆除）叠加六门禁复跑，超出本时间盒可安全收口的范围；
-为遵守「别把半迁移留在树里」「六门禁全绿」两条硬约束，本批**未改任何钩子调用点与私有池**，
-工作树只含一处行为中立、可独立收口的注释改动（O5），编译通过、`.bss`/warn 与基线一致。
+- notepad / images 业务钩子直写 **0 / 0**；open/close/click 全走 `gui_focus_set(inst_id)`。
+- 两组件私有 `active` 删除，活跃身份只认 registry 句柄；`np_buf` 4096B 静态缓冲改堆分配。
+- registry 消费者 **3 → 7**（term 3 + notepad 2 + images 2）。
+- 关闭移交跨 kind 走新增 `inst_focus_topmost()`；表驱动钩子分派，未登记 kind 显式清钩子不继承。
+- 六门禁全绿；两红证（绕开 focus 直写 / 注销残留）均复现红，恢复后全绿。
 
-已完成 / 已定论：
-- **O5**：`block.h:289` owner 注释按实测语义改写（见 §4）。编译通过，`_bss_end`/warn 零变化。
-- **MW:term `iso=0`**：按 04-C5.3 规则 3 定论为**实例状态/cwd 持久化隔离缺陷（04-C2 范畴）**，
-  非 focus 钩子串槽；登记进 A7.2 遗留（见 §6）。非本批回归。
-- 前序基线全表已抓全（§1–§3），作为下一批迁移前后对照基准，无需重抓。
+## 2. 钩子直写前后对照（业务路径，排除 setter 定义 `input.c:90/98`）
 
-未完成（留给下一批，见 §5 迁移规格）：F2/F3/F4/F5/F6/F7/F8 钩子直写、A2/A3/A4 私有 active、
-O2/O3/O4 私有池/缓冲、chrome 三条 `<8` 兜底扫描与 `inst_id=0` 旧分派。
-
----
-
-## 1. 钩子直写全表（before，业务路径，已排除 setter 定义 `input.c:90/98`）
-
-`grep -n "gui_set_key_hook\|gui_set_wheel_hook"`，逐文件 key/wheel 计数：
-
-| 文件 | key | wheel | 违例 ID | 归属 |
-|---|---:|---:|---|---|
-| `registry.c` | 2 | 2 | — | **唯一合法写方**（2 清空 + 2 切 TERM 钩子） |
-| `term.c` | 0 | 0 | F1 | P4-b 已清 |
-| `browser.c` | 4 | 0 | F3 | 待迁 |
-| `filemgr.c` | 4 | 0 | F2 | 待迁 |
-| `input.c` | 2 | 0 | — | **豁免槽**：`ib_key` 块级输入框（04-C3.4），P4 不改归属 |
-| `notepad.c` | 3 | 2 | F4 | 待迁 |
-| `images.c` | 3 | 0 | F5 | 待迁 |
-| `chrome.c` | 2 | 0 | F6 | 菜单钩 `menu_key`（open/close） |
-| `canvas.c` | 1 | 0 | F7 | close_all 清钩 |
-| `settings.c` | 1 | 0 | F8 | close 清钩 |
-
-- 除 `registry.c` 外**真实 S4 业务直写**：key 18（browser4+filemgr4+notepad3+images3+chrome2+canvas1+settings1），wheel 2（notepad）。
-- 豁免：`input.c:347/350` 输入框挂/清 `ib_key`，不计违例。
-- 收口判据（下一批验收）：除 `registry.c` 外 key/wheel 直写 **全 0**（豁免槽 `input.c` 2 处保留）。
-
-### 待迁钩子点位（行号以审计 A7.1 §2.4 为准，工作树 Read 复核）
-- F2 filemgr：`:277` fm_focus 挂钩；`:307/308` close 补位/清槽；`:424` open 挂钩。
-- F3 browser：`:1059` br_focus；`:1167/1168` close 补位/清槽；`:1253` open 挂钩。
-- F4 notepad：`:216` root_click 挂钩；`:222/223` close 清 key/wheel；`:236/237` attach_keys。
-- F5 images：`:243` close 回钩；`:249` 清槽；`:336` open 挂钩。
-- F6 chrome：`:1720` menu_open 挂 `menu_key`；`:1728` menu_close 清槽。
-- F7 canvas：`:267` close_all 清钩。
-- F8 settings：`:143` close 清钩。
-
-## 2. 私有池 / active 静态变量清单（before）
-
-| 文件 | 行 | 声明 | 违例 ID | 处置 |
-|---|---|---|---|---|
-| `browser.c:115` | `static br_inst_t *pool[BR_MAX=2]` | O3 | 删池，实例描述符走 registry，按 focus_ud 反查 |
-| `browser.c:116` | `static int br_active = -1` | A3 | 删，身份认 `inst_active()` |
-| `filemgr.c:47` | `static fm_inst_t *pool[FM_MAX=3]` | O2 | 删池，同上 |
-| `filemgr.c:48` | `static int fm_active = -1` | A2 | 删 |
-| `notepad.c:26` | `static char np_buf[FS_DATA_MAX]`（4096B 静态单例缓冲） | O4 | 缓冲改堆分配（04-C5：大缓冲不进 `.bss` 大数组） |
-| `notepad.c:33` | `static int np_active` | A4 | 删 |
-| `images.c:38` | `static int im_active` | — | 删 |
-| `canvas.c:30` | `static struct cv_alloc cv_pool[2]` | — | 实例记录走 registry（cv_pool 为演示实例记录） |
-| `canvas.c:32` | `static int cv_active` | — | 删 |
-| `settings.c:30` | `static int st_active` | — | 删 |
-
-> 注：term `terms[]` 池与 `active` 已在 P4-4/P4-b 迁堆 + 删私有 active（O1/A1 已收口）。
-
-### chrome.c 遗留兜底扫描（`inst_id=0` 旧分派，下一批连同分支全删）
-- `:1263` FM 兜底：`gui_fm_in_use(i)` → `inst_id=0`。
-- `:1268` BR 兜底：`gui_br_root(i)` → `inst_id=0`。
-- `:1273` NP 兜底：`gui_notepad_active()` → `inst_id=0`。
-- 配套 `tb_is_active()`（`:1224`）内 FM/BR/NP 旧口径分支一并拆除，只读 `inst_active()`。
-
-## 3. registry 消费者计数（before）
-
-- `inst_register(`：**1** 处消费者 —— `term.c:480`。
-- `inst_unregister(`：**2** 处消费者 —— `term.c:366`、`term.c:717`。
-- `inst_iterate / inst_active / inst_set_active / gui_focus_set` 消费者：`chrome.c`、`term.c`。
-
-收口判据（下一批）：`inst_register/unregister` 消费者数 ≥ 组件数（term + fm + br + np + im，canvas/settings 按实登记）。
-
-### `.bss` / 链接账（before = after，本批仅注释改动）
-- `_bss_end`：`0x0214f498`（P4-b 值，本批复测一致，零漂移）。
-- link warn：**456**（基线 456，本批零变化）。
-- 构建：`cd kernel_v25 && export PATH=/home/user/bin:$PATH && sh build.sh iso` → OK，`catos.iso` 12378112 bytes。
-
-## 4. O5 owner 注释新旧对照（本批已改）
-
-实测语义（`decl.c:352/398/464` 写入；`decl.c:788/789/801/809/810` 隔离判定）：
-- `owner == 0`：内核内置块；
-- `owner > 0`：所属任务 tid，声明期落库；任务隔离时与当前 tid 比对；
-- `owner >= MAX_TASKS`：视为非法。
-
-| | 内容 |
-|---|---|
-| 旧（`block.h:289`） | `/* 预留：0=内核，>0=pid；v1 恒 0 */` |
-| 新（`block.h:289`） | `/* 0=内核内置块；>0=所属任务 tid（decl 期落库，任务隔离判定用）；owner>=MAX_TASKS 视为非法 */` |
-
-> 旧注释「v1 恒 0」与现状不符：owner 早已承载 tid，并非恒 0。本次为注释改写，无代码行为变化。
-
-## 5. 下一批迁移规格（P4-c 主体，未落地）
-
-### 5.1 registry 侧扩展（先做，独立编译过一遍）
-- `inst_rec_t` **冻结不可加字段**（CE ABI append-only）。钩子函数句柄不进描述符。
-- 现状 `gui_focus_set` 只解析 `INST_KIND_TERM`（按 `gui_term_key_fn/wheel_fn()` 取句柄）。
-- 扩展方案（append-only，不改冻结结构）：registry.c 内按 kind 取组件导出的钩子句柄访问器，
-  范式同 term：组件暴露 `int (*gui_<x>_key_fn(void))(int,void*)` / wheel 同款，registry.c `extern` 取回；
-  `gui_focus_set` 按 `rec.kind` 分派到对应句柄 + `rec.focus_ud`。
-- 未登记/演示面板（canvas/settings/images/menu）若不进 registry，其 close 清钩路径统一收敛到
-  `gui_focus_set(0)`（清 key+wheel、全表 active 清 0）；open 挂钩须先登记再 `gui_focus_set`。
-
-### 5.2 逐组件顺序（每迁完一个即编译，不留半迁移）
-1. notepad（单实例，最小）：open 登记 NP + 绑钩 + focus_set；close 注销 + 移交；
-   `np_active` 改查 registry NP 记录；`np_buf` 4096B 静态缓冲改堆分配。
-2. images（单实例）：open 登记 IM + focus_set；close 注销；`im_active` 删除。
-3. filemgr（3 实例堆池）：实例结构体保留堆分配，`pool[]` 删除，按 registry focus_ud/iterate 反查；
-   `fm_active` 删除；访问器 `gui_fm_*` 改走迭代。
-4. browser（2 实例堆池）：同 filemgr 范式。
-5. canvas / settings：close 清钩收敛 `gui_focus_set(0)`；演示实例记录按实登记或仅删 `active`。
-6. chrome 菜单 F6：menu open/close 钩走 focus 单点；拆除 §2 三条兜底扫描与 `inst_id=0` 分派。
-7. input.c `ib_key` 槽**保留不动**（04-C3.4 豁免）。
-
-### 5.3 三条红证方案（串口计数断言，不用崩溃判据；#230 空指针掩蔽）
-- 红① 绕开 focus_set 直写钩子：静态门禁对 `gui_set_key_hook/wheel_hook` 非 registry 直调计数 >0 → 红。
-- 红② 两组件同时 active：`inst_iterate` 回填中 `active==1` 计数 >1 → 串口红。
-- 红③ 注销后 iterate 残留：`inst_unregister` 后 `inst_iterate` 仍含该 inst_id → 串口红。
-- 恢复后三态全绿（参照 P4-b `gui_registry_live_probe.py` R1/R2/R3）。
-
-## 6. MW:term `iso=0` 定论（04-C5.3 规则 3）
-
-实测串口（`artifacts/gui-p4b/serial-mw-term.log`，本批复测同值）：
-```
-MW:term cwd0=/ cwd1=/ buf0=hel buf1=xy hist0=2 hist1=1 iso=0
-```
-
-逐项对照探针预期（`chrome.c:3630`）：
-| 项 | 预期 | 实测 | 判定 |
+| 文件 | before key/wheel | after key/wheel | 说明 |
 |---|---|---|---|
-| 行缓冲 | buf0=hel / buf1=xy | hel / xy | **隔离成立** |
-| 历史环 | hist0 / hist1 各自独立 | 2 / 1 | **隔离成立** |
-| cwd | cwd0=/work / cwd1=/ | `/` / `/` | **未隔离**（A 的 cwd 回退成 `/`） |
+| `registry.c` | 2 / 2 | 2 / 2 | 唯一合法写方（清槽 + 切已登记实例钩子） |
+| `term.c` | 0 / 0 | 0 / 0 | P4-b 已清 |
+| **`notepad.c`** | **3 / 2** | **0 / 0** | 本批迁移 |
+| **`images.c`** | **3 / 0** | **0 / 0** | 本批迁移 |
+| `browser.c` | 4 / 0 | 4 / 0 | 下一批 |
+| `filemgr.c` | 4 / 0 | 4 / 0 | 下一批 |
+| `input.c` | 2 / 0 | 2 / 0 | 豁免槽 `ib_key`（04-C3.4） |
+| `chrome.c` | 2 / 0 | 2 / 0 | 菜单钩，下一批 |
+| `canvas.c` | 1 / 0 | 1 / 0 | 下一批 |
+| `settings.c` | 1 / 0 | 1 / 0 | 下一批 |
 
-**归类**：按键归属正确（B 键入落 B，buf0 未被污染）→ **排除规则 2**（focus 钩子串槽）；
-行环/历史环独立，仅 cwd 持久化未隔离 → 按**规则 3 归实例状态/cwd 持久化隔离缺陷（04-C2 范畴）**。
+静态门禁 `tests/gui_focus_hook_gate.py`：MIGRATED={term,notepad,images} 直写 0，
+每文件 `gui_focus_set(` ≥1、open 路径 `gui_raise_to_front` = 0。
 
-**定论动作**：登记进 A7.2 遗留清单（既有遗留，p3b 留档已是 `/ / iso=0`，早于 P4-b，**非本批回归**）。
-待下一批 root-cause：t0 实例结构体与 buf/hist 分离（已证），但 `t0->cwd` 在第二实例 `run` 后回退为 `/`，
-需查 cwd 是否被共享全局 shell 状态二次覆盖，或取址器别名。本批不修。
+## 3. registry 调用 3 → 7（实测行，`grep inst_register/inst_unregister` 排除 registry.c）
 
-> 注：仓库当前仅有 `A7.1-unique-writer-audit.md`，A7.2 遗留登记文档尚未建；落地时需新建或在 A7.1
-> 交叉项表追加条目，归类 04-C2。
+```
+images.c:259    if (iid) inst_unregister(iid);
+images.c:343    im_inst_id = inst_register(INST_KIND_IM, im_root, im_name, (void *)im_root, 0);
+notepad.c:232   if (iid) inst_unregister(iid);
+notepad.c:302   np_inst_id = inst_register(INST_KIND_NP, np_root, np_title, (void *)np_root, 0);
+term.c:366      if (iid) inst_unregister(iid);
+term.c:480      t->inst_id = inst_register(INST_KIND_TERM, t->root, t->title_buf, t, 0);
+term.c:717      if (terms[i].inst_id) inst_unregister(terms[i].inst_id);
+```
+合计 **7**（register 3：term/np/im；unregister 4：term×2、np、im）。
 
-## 7. 门禁基线（沿用 P4-b，本批未复跑）
+## 4. 私有静态变量删除清单（`git diff` 负行）
 
-本批唯一 diff 为头文件注释，`_bss_end`/warn 零漂移已证 codegen 不变；六门禁沿用 P4-b 绿基线
-（`artifacts/gui-p4b/`），下一批源码改造后必须全量复跑：
-- pixel 6/6 期望值零改动；`WINDOW_INK 10015/6537/1579/391`；
-- drag `damage_area=768`；面积四项（480000 / 768 / 480000 / 0）；link RC=0；
-- e3 steps=2 ok=2；vprobe steps=10 ok=10；stack 六组 GREEN。
+- `notepad.c`：`-static char np_buf[FS_DATA_MAX];`（4096B → `kvmalloc` 堆分配，close/失败路径 `kvmfree`）；
+  `-static int np_active;`；`-static void gui_notepad_attach_keys(void)`（随钩子直写一并删）。
+- `images.c`：`-static int im_active;`。
+- 两组件内部守卫 `if (!np_active / !im_active)` 一律改为 `np_is_open() / im_is_open()`
+  （= `inst_id != 0`）；对外访问器 `gui_notepad_active() / gui_images_active()` 签名不变，改返回在开判定。
 
-门禁脚本：`tests/{e3_regress,vprobe_regress,gui_pixel_regress,gui_drag_probe,gui_stack_gate,gui_focus_hook_gate,gui_registry_live_probe,gui_registry_probe}.py <iso>`。
-跑前先清 qemu：`ps -eo pid,cmd | grep qemu-system | grep -v grep | awk '{print $1}' | xargs -r kill -9`。
+## 5. registry / focus 改造（父代理四条修正落实）
+
+1. **表驱动钩子分派 + 兜底**：`registry.c` 新增 `k_focus_hooks[]`（kind → key/wheel 访问器）；
+   查不到的 kind **显式清钩子**，不继承上一窗口键位。枚举加哨兵 `INST_KIND_MAX`，
+   注册边界改为 `kind >= INST_KIND_MAX` 拒收，不再硬编码 `INST_KIND_IM`。
+2. **跨 kind 关闭移交**：新增 `uint32_t inst_focus_topmost(void)`（在跑记录 z 最大、平手取后登记者）；
+   NP/IM close 路径 `gui_focus_set(inst_focus_topmost())`，不再只扫同类。
+3. **开窗顺序统一**：`build → layout_run → register → focus_set`，删 open 尾部二次 `gui_raise_to_front`；
+   置前/标脏由 focus 唯一入口完成。迁移组件 open 路径 `raise_to_front` 命中 **0**。
+4. **门禁防绕过**：静态门禁补 `gui_focus_set(` ≥1 与 open 路径 raise=0 两条断言。
+5. `inst_iterate` 本地缓冲与 `REG_CAP` 对齐：NP/IM 关闭移交已不再用本地 `tmp[8]`，直接走 topmost。
+
+### 行为探针（关 NP 后焦点回到 TERM）
+`gui mw npclose`：开终端键入 `aa` → 开记事本 → 关记事本 → 注入 `xy`。
+```
+MW:npclose t_before=aaxy t_after=aaxy handoff=1
+```
+`handoff=1`：关记事本后 `xy` 落回在跑终端（钩子未被清槽吃掉）。
+> 注：`t_before/t_after` 均为终端行缓冲的惰性指针，dump 时才取值，故两者同显 `aaxy`；
+> 判定信号是 `handoff=1`（注入键到达终端），非两串字面值差异。
+
+### images 登记/注销探针 `gui imtest`
+```
+REG:live n=1 active=1 | id=1 kind=5 active=1 title=desktop.bmp
+REG:live n=0 active=0
+```
+I1 登记 kind=5；I2 关闭后遍历清空。
+
+### term 回归探针 `gui rtest`（表驱动改造未回归 term）
+```
+R1 n=2 active=2  ents=[(1,1,0,'Terminal 1'),(2,1,1,'Terminal 2')]
+R2 n=1 active=1  ents=[(1,1,1,'Terminal 1')]
+R3 n=0 active=0  ents=[]
+RLIVE result=1
+```
+
+## 6. `.bss_end` / 链接账
+
+| 项 | P4-b 基线 | 本批 after | Δ |
+|---|---|---|---|
+| `_bss_end` | `0x0214f498` | `0x0214e4b8` | −4064 B |
+| link warn | 456 | 456 | 0（无新增/减少） |
+| link RC | 0 | 0 | — |
+
+- −4064B 即 `np_buf[FS_DATA_MAX=4096]` 静态缓冲出 `.bss` 改堆分配（对齐/放置差 32B）。
+- images 帧缓冲本就走 `frame_alloc`，无 `.bss` 大数组收益；本批 `.bss` 收益≈4KB，
+  真池（FM `pool[3]` / BR `pool[2]`）留待 P4-c-2。
+- warn 456 逐条无变化：未新增 `.bss` 静态对象；编译期 `int→void*` 告警已用 `(void *)` 强转消除。
+
+## 7. 六门禁片段
+
+| 门禁 | 结果 | 关键值 |
+|---|---|---|
+| e3 | PASS | `steps=2 ok=2 fail=0` |
+| vprobe | PASS | `steps=10 ok=10 fail=0` |
+| pixel | PASS | `6/6 checks passed`，期望值零改动 |
+| drag | PASS | `damage_rects=1 damage_area=768 b_same=1 result=1`；deny `result=1` |
+| stack | 六组 GREEN | `STACK_BUTTON/REGION_CLOSE/RAISE_FLIP/ZORDER_TERM/WINDOW_INK/MENU_SEL_ROW=GREEN` |
+| WINDOW_INK | GREEN | `win=10015 title=6537 body=1579 status=391` |
+| link | RC=0 | `_bss_end=0x0214e4b8`，warn 456 |
+
+面积基线：首帧 480000 / 拖拽 768 / 关窗 480000 / 安静帧 0-0（drag `area=768` 已录，其余沿用 P4-b 基线）。
+
+## 8. 两红证（串口/静态计数断言，禁用崩溃判据）
+
+- **红① 绕开 focus 入口直写钩子**：临时在 `notepad.c` 插一行 `gui_set_key_hook(np_key,0)`。
+  静态门禁：`MIGRATED direct hook writes = 1`，`FOCUS_HOOK_GATE result=0`，**RC=1**（红）。
+  还原后 `result=1` RC=0。日志 `red1-bypass-hook.log`。
+- **红② 注销后 iterate 残留**：临时注掉 `images.c` 的 `inst_unregister`，重编跑 `gui imtest`：
+  ```
+  REG:live n=1 active=1 | id=1 kind=5 ... desktop.bmp
+  REG:live n=1 active=1 | id=1 kind=5 ... desktop.bmp   ← 关闭后残留（绿态应为 n=0）
+  ```
+  残留计数 n=1（红）。还原注销 + 重建后 I2 `n=0 active=0`。日志 `serial-imtest-red2.log` / `red2-unregister.log`。
+
+## 9. 未做 / 遗留（下一批 P4-c-2）
+
+- 未迁：filemgr（4 钩子 / `pool[3]` / `fm_active`）、browser（4 / `pool[2]` / `br_active`）、
+  chrome 菜单钩 2 处 + 三条 `<8` 兜底扫描与 `inst_id=0` 旧分派、canvas 1、settings 1。
+- `input.c` 块级输入框 `ib_key` 2 处为 04-C3.4 豁免槽，不归零。
+- MW:term `iso=0` 已按 04-C5.3 规则 3 定论归 04-C2 / A7.2（cwd 持久化隔离），非本批范畴。

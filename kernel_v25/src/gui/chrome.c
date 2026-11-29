@@ -3597,6 +3597,26 @@ static void gui_probe_rtest(void) {
     gui_probe_rlive();                 /* R3: n=0, active=0 */
 }
 
+/* P4-c images 登记/注销取证：开图片 -> I1 dump(n=1,kind=5)；关图片 -> I2 dump(n=0)。 */
+static void gui_probe_imtest(void) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("IMTEST:result=0 reason=mode\n");
+        con_set_gui_mode(0);
+        return;
+    }
+    gui_begin();
+    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_demo_build();
+    layout_run();
+    gui_frame();
+
+    gui_images_open(0);
+    gui_probe_rlive();                 /* I1: n=1, kind=5 */
+    gui_images_close();
+    gui_probe_rlive();                 /* I2: n=0, active=0 */
+}
+
 /* 多窗口隔离取证探针：`gui mw <term|fm|focus|cap|close>`。各模式自建帧并保留
  * 供 screendump；串口打点见 REPORT.md。复用真实 open/focus/close 路径。 */
 static void gui_probe_mw(const char *mode) {
@@ -3784,6 +3804,20 @@ static void gui_probe_mw(const char *mode) {
         ser_write(" np_text="); ser_write(ntext);
         ser_write(" tb_after="); ser_write(ta);
         ser_write(" iso="); ser_dec(iso); ser_write("\n");
+    } else if (!strcmp_probe(mode, "npclose")) {
+        /* P4-c 关闭移交：开终端 + 记事本，关记事本后焦点跨 kind 回到在跑终端；
+         * 注入 xy 应落进终端行缓冲（终端行数/缓冲增长），而非被清钩子吃掉。 */
+        gui_term_open();
+        gui_term_type(0, "aa");
+        const char *tb0 = gui_term_line_buf(0);
+        gui_notepad_open(0);
+        gui_notepad_close();
+        gui_inject_key('x'); gui_inject_key('y');
+        const char *tb1 = gui_term_line_buf(0);
+        int handoff = strcmp_probe(tb1, "aaxy") == 0;
+        ser_write("MW:npclose t_before="); ser_write(tb0);
+        ser_write(" t_after="); ser_write(tb1);
+        ser_write(" handoff="); ser_dec(handoff); ser_write("\n");
     } else if (!strcmp_probe(mode, "tb")) {
         /* C1：终端 + 文件管理器各一实例，任务栏各出一个按钮。 */
         gui_term_open();
@@ -3956,6 +3990,7 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "registry")) { registry_selftest(); return; }
         if (!strcmp_probe(arg, "rlive")) { gui_probe_rlive(); return; }
         if (!strcmp_probe(arg, "rtest"))  { gui_probe_rtest(); return; }
+        if (!strcmp_probe(arg, "imtest")) { gui_probe_imtest(); return; }
         if (!strcmp_probe(arg, "blkdbg")) {
             for (int i = 0; i < 16; i++) decl_dump_pid(i);
             return;

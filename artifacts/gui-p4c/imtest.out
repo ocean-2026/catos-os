@@ -1,0 +1,2 @@
+REG:live n=1 active=1 | id=1 kind=5 active=1 title=desktop.bmp
+REG:live n=0 active=0

@@ -20,26 +20,49 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GUI = os.path.join(REPO, "kernel_v25", "src", "gui")
 HOOK = re.compile(r"gui_set_key_hook|gui_set_wheel_hook")
+FOCUS = re.compile(r"gui_focus_set\(")
+RAISE = re.compile(r"gui_raise_to_front")
 ALLOWED = {"registry.c", "input.c"}
-MIGRATED = {"term.c"}
+MIGRATED = {"term.c", "notepad.c", "images.c"}
 
 forbidden = {}
+focus_cnt = {}
+raise_cnt = {}
 for fn in sorted(os.listdir(GUI)):
     if not fn.endswith(".c") or fn in ALLOWED:
         continue
-    cnt = 0
+    hook = focus = raise_ = 0
     with open(os.path.join(GUI, fn), encoding="utf-8", errors="replace") as fh:
         for line in fh:
-            if HOOK.search(line) and not line.strip().startswith(("/*", "*", "//")):
-                cnt += 1
-    if cnt:
-        forbidden[fn] = cnt
+            code = not line.strip().startswith(("/*", "*", "//"))
+            if code and HOOK.search(line):
+                hook += 1
+            if code and FOCUS.search(line):
+                focus += 1
+            if code and RAISE.search(line):
+                raise_ += 1
+    if fn in MIGRATED:
+        focus_cnt[fn] = focus
+        raise_cnt[fn] = raise_
+    if hook:
+        forbidden[fn] = hook
 
-term = forbidden.pop("term.c", 0)
-print("TERM direct hook writes = %d" % term)
+migrated_cnt = 0
+for fn in MIGRATED:
+    migrated_cnt += forbidden.pop(fn, 0)
+print("MIGRATED direct hook writes = %d" % migrated_cnt)
+for fn in sorted(MIGRATED):
+    print("  %s focus_set=%d raise=%d" % (fn, focus_cnt[fn], raise_cnt[fn]))
 for fn, cnt in sorted(forbidden.items()):
     print("  pending-migration %s: %d" % (fn, cnt))
 
-ok = term == 0
+ok = migrated_cnt == 0
+# 防绕过：已迁组件必须真的走 focus 入口（≥1），且 open 路径不得二次 raise（=0）。
+for fn in MIGRATED:
+    if focus_cnt[fn] < 1:
+        print("FAIL %s: gui_focus_set() < 1" % fn); ok = False
+    if raise_cnt[fn] != 0:
+        print("FAIL %s: raise_to_front = %d (want 0)" % (fn, raise_cnt[fn])); ok = False
+
 print("FOCUS_HOOK_GATE result=%d" % (1 if ok else 0))
 sys.exit(0 if ok else 1)

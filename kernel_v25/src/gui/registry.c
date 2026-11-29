@@ -39,7 +39,7 @@ static int reg_ensure(void) {
 uint32_t inst_register(inst_kind kind, block_id root, const char *title,
                        void *focus_ud, uint8_t owner) {
     if (!root) return 0;
-    if (kind < INST_KIND_TERM || kind > INST_KIND_NP) return 0;
+    if (kind < INST_KIND_TERM || kind >= INST_KIND_MAX) return 0;
     if (!reg_ensure()) return 0;
 
     int slot = -1;
@@ -103,9 +103,46 @@ int inst_set_active(uint32_t inst_id) {
     return 1;
 }
 
-/* term.c 钩子函数句柄导出（04-C3.1：focus 入口按 kind 取组件钩子；term 为首个登记人）。 */
+/* 关闭移交（04-C3.3 F-4）：在跑记录里取 z 最大（最靠前）的实例；z 平手取后登记者
+ * （inst_id 更大）；空表返回 0。跨 kind 移交——关掉记事本，键盘回到还开着的终端。 */
+uint32_t inst_focus_topmost(void) {
+    if (!g_recs) return 0;
+    uint32_t best = 0;
+    int32_t best_z = -1;
+    for (int i = 0; i < REG_CAP; i++) {
+        if (g_recs[i].inst_id == 0) continue;
+        block *b = btable_get(g_recs[i].root);
+        int32_t z = b ? b->z : 0;
+        if (z > best_z || (z == best_z && g_recs[i].inst_id > best)) {
+            best = g_recs[i].inst_id;
+            best_z = z;
+        }
+    }
+    return best;
+}
+
+/* 组件钩子句柄访问器导出（04-C3.1：focus 入口按 kind 取组件钩子；钩子指针不进描述符）。 */
 extern int  (*gui_term_key_fn(void))(int code, void *ud);
 extern int  (*gui_term_wheel_fn(void))(int dz, void *ud);
+extern int  (*gui_np_key_fn(void))(int code, void *ud);
+extern int  (*gui_np_wheel_fn(void))(int dz, void *ud);
+extern int  (*gui_im_key_fn(void))(int code, void *ud);
+
+typedef int (*hook_key_fn)(int, void *);
+typedef int (*hook_wheel_fn)(int, void *);
+typedef hook_key_fn (*key_acc)(void);
+typedef hook_wheel_fn (*wheel_acc)(void);
+
+/* kind → 钩子访问器表驱动；未登记 kind 查不到时显式清钩子，绝不继承上一窗口键位。 */
+static const struct {
+    inst_kind  kind;
+    key_acc    key;
+    wheel_acc  wheel;
+} k_focus_hooks[] = {
+    { INST_KIND_TERM, gui_term_key_fn, gui_term_wheel_fn },
+    { INST_KIND_NP,   gui_np_key_fn,   gui_np_wheel_fn   },
+    { INST_KIND_IM,   gui_im_key_fn,   0                 },
+};
 
 /* 04-C3.1 全局 focus 唯一入口。职责顺序固定：
  *   1. 旧活跃记录 active=0；2. 新记录 active=1；
@@ -134,10 +171,16 @@ int gui_focus_set(uint32_t inst_id) {
             g_recs[i].active = 0;
     g_recs[target].active = 1;
 
-    if (g_recs[target].kind == INST_KIND_TERM) {
-        gui_set_key_hook(gui_term_key_fn(), g_recs[target].focus_ud);
-        gui_set_wheel_hook(gui_term_wheel_fn(), g_recs[target].focus_ud);
+    hook_key_fn kf = 0; hook_wheel_fn wf = 0;
+    for (unsigned j = 0; j < sizeof(k_focus_hooks) / sizeof(k_focus_hooks[0]); j++) {
+        if (k_focus_hooks[j].kind == g_recs[target].kind) {
+            kf = k_focus_hooks[j].key   ? k_focus_hooks[j].key()   : 0;
+            wf = k_focus_hooks[j].wheel ? k_focus_hooks[j].wheel() : 0;
+            break;
+        }
     }
+    gui_set_key_hook(kf, g_recs[target].focus_ud);
+    gui_set_wheel_hook(wf, g_recs[target].focus_ud);
     gui_raise_to_front(g_recs[target].root);
     gui_mark_dirty(g_recs[target].root);
     return 1;

@@ -210,7 +210,8 @@ void      gui_style_load(void);
 /* registry.c 通用实例登记表（04-C2 / P4-a）。描述符表 16 槽走堆，不进 .bss。 */
 typedef enum {
     INST_KIND_TERM = 1, INST_KIND_FM = 2,
-    INST_KIND_BR   = 3, INST_KIND_NP = 4
+    INST_KIND_BR   = 3, INST_KIND_NP = 4, INST_KIND_IM = 5,
+    INST_KIND_MAX                       /* 哨兵：合法 kind < INST_KIND_MAX */
 } inst_kind;
 
 typedef struct {
@@ -229,6 +230,8 @@ void      inst_unregister(uint32_t inst_id);
 int       inst_iterate(inst_rec_t *out, int cap);
 const inst_rec_t *inst_active(void);
 int       inst_set_active(uint32_t inst_id);
+/* 关闭移交：返回在跑记录里 z 最大（最靠前）的实例 id；平手取后登记者；空表返回 0。 */
+uint32_t  inst_focus_topmost(void);
 void      registry_selftest(void);
 
 /* 04-C3.1 focus 唯一入口：切换全局 focus 实例（registry active 位 + 单键/滚轮钩子 +
