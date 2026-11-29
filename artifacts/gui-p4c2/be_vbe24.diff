@@ -1,0 +1,23 @@
+diff --git a/kernel_v25/src/be_vbe24.c b/kernel_v25/src/be_vbe24.c
+index 86d4f43..1177e1a 100644
+--- a/kernel_v25/src/be_vbe24.c
++++ b/kernel_v25/src/be_vbe24.c
+@@ -388,12 +388,17 @@ static void v24_mouse_cursor(int x, int y, int visible) {
+     }
+ }
+ 
+-/* 帧前 hide：把上一帧存底还原进影子（不回拷 LFB），让本帧新内容画在干净底色上。
++/* 帧前 hide：把上一帧存底还原进影子，并立刻把旧位置干净底色回拷 LFB，防光标
++ * 移动后旧位置白箭头残留成轨迹（旧位置在本帧合成之前擦，随后会被本帧合成覆盖，
++ * 安全；有毒的是"合成之后回拷旧存底"，那才是 #229 原病）。
+  * mc_restore 清 mc_valid，但保留 mc_x/mc_y 供帧后 show 重采。 */
+ static void v24_mouse_cursor_hide(void) {
+     if (!mc_visible) return;
+     if (!lfb && !dst_is_shadow()) return;
++    int ox = mc_x, oy = mc_y;
+     mc_restore();
++    if (dst_is_shadow())
++        vbe24_shadow_blit_rect(ox, oy, MC_W, MC_H);
+ }
+ 
+ /* 帧后 show：从影子重采最新底色、重画白箭头，仅回拷箭头矩形（dmg 矩形已先到）。
