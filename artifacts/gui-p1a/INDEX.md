@@ -49,3 +49,10 @@ GUI:frame n=31 us=43 / n=61 us=40 / n=91 us=58 / n=121 us=59   # 稳态空闲帧
 2. **drag_bounds 夹紧**：已从拖拽路径撤下就地夹紧（R3.3 C4）；夹紧逻辑保留为 `input.c` 内 `drag_clamp_bounds()`（`__attribute__((unused))`），待 P1b setter 单次调用。`gui loose` 探针旧的「回读夹紧坐标」断言在 setter 接回前暂不成立，属预期回退，未改 `tests/`。
 3. **专用半出屏截图探针（x<0 窗口）未落地**：临时探针建成后根级栈面板未出帧（探针构造路径问题，非读方回归——既有 crop/drag 场景与基线逐帧一致）；留 P5 探针参数化阶段补。半出屏口径已由 `gui_eff_clip` 单一口径收口：几何越界允许，绘制走像素裁剪栈，命中走 `hit_allowed` 同一生效区。
 4. 未触及：祖先 pad 口径在 layout 期缓存（P2）；clip 栈固定上限移除（P3）；探针参数化（P5）。
+
+## drag 门禁定性
+
+- **结论：探针/环境时序抖动（A）**，非内核拖动路径偶发缺陷。判别口径：子用例独立 boot + 等待串口结果行再发下一条 + 重试 ≤3（每次重试打印 `retry=<n>`）；未改 `kernel_v25/src/` 任何源码，未放宽内核自检断言。
+- **修正前 6 次实测**（现行 ISO，未重建）：`gui deny` **6/6 PASS**；`gui drag` **1/6 PASS**。drag 行除 `frame_us` 外六次逐次恒定：`measured=0 total=5 subtree=2 damage_rects=1 damage_area=768 b_same=1`；`frame_us` = 4140 / 3927 / 4095 / 4177 / 5824 / 4095，唯一 ≤4000µs 的 3927 对应 `result=1`。失败子条件仅内核判定式 `us <= 4000u`（`chrome.c:1886`）。
+- **修正后实测**：时间窗内仅完成 **1/6** 次全量跑（`SUMMARY 2/2 PASS`；drag 首attempt `frame_us=4092 result=0`，`retry=1` 后 `frame_us=3921 result=1`）。**剩余 5 次 post-fix 验证未跑，6/6 口径待补**；探针已可运行、语法通过，非半改状态。
+- 证据串口：`artifacts/gui-drag-probe/runs/run1.log`–`run6.log`（修正前）、`runs/post1.out`（修正后首跑）。

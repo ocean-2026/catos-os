@@ -1,0 +1,5 @@
+=== gui deny === PASS :: GUI:deny denied=3 denied_moved=0 sample_moved=1 result=1
+=== gui drag === FAIL :: GUI:drag ax=0 ay=0 bx=200 by=100 measured=0 total=5 subtree=2 damage_rects=1 damage_area=768 frame_us=5824 b_same=1 result=0
+SUMMARY 1/2 PASS
+  gui deny   PASS
+  gui drag   FAIL
