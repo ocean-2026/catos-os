@@ -241,3 +241,60 @@ grep -rn "dirty_paint *= *1" kernel_v25/src/gui | grep -vE "compose.c|layout.c|d
 WINDOW_INK 复跑 ink `win=10015 title=6537 body=1579 status=391`，与 P3-c 修后基线一致，收口未碰坏结构序/body 脏位。
 
 串口归档：`serial-stack-b3.log` / `serial-pixel-b3.log` / `serial-drag-b3.log` / `serial-e3-b3.log` / `serial-vprobe-b3.log` / `serial-link-b3.log`（本目录）。
+
+## 9. P3-b4：browser.c 9 处脏位收口 + 长→短旧尾帧差探针
+
+### 9.1 收口对照表（终态 `grep -rn "dirty_paint *= *1" kernel_v25/src/gui | grep -vE "compose.c|layout.c|desc.c|canvas.c" | wc -l`：15 → **6**）
+
+| # | 行号（收口后） | 原语义 | 文本/几何 | 新入口 | 是否改脏区范围 |
+|---|---|---|---|---|---|
+| 1 | `browser.c:398` `br_set_status` | 状态行消息文本替换 | 文本 | `gui_mark_dirty(st->id)`（状态行固定 BR_VP_W×16 矩形容器） | 否（固定整行） |
+| 2 | `browser.c:415` `br_compose_status` | 状态行 URL/计数拼装文本 | 文本 | `gui_mark_dirty(st->id)`（同一固定状态行） | 否（固定整行） |
+| 3 | `browser.c:906` `br_root_click` | 点窗置前，地址栏失焦光标翻转 | 渲染态（文本未变） | `gui_mark_dirty(ab->id)`（地址栏面板整块） | 否（整块） |
+| 4 | `browser.c:1067` `br_focus` 旧实例 | 失焦光标翻转 | 渲染态（文本未变） | `gui_mark_dirty(ab->id)`（整块） | 否（整块） |
+| 5 | `browser.c:1072` `br_focus` 新实例 | 聚焦光标翻转 | 渲染态（文本未变） | `gui_mark_dirty(nb->id)`（整块） | 否（整块） |
+| 6 | `browser.c:1122` `br_addr_click` | 各实例聚焦光标翻转 | 渲染态（文本未变） | `gui_mark_dirty(ob->id)`（整块） | 否（整块） |
+| 7 | `browser.c:1211` `br_submit` 空输入回填 | 地址栏文本回填当前 URL | 文本 | `gui_mark_dirty(ab->parent->id)`（固定工具栏行 BR_VP_W×22） | 否（固定父容器整行） |
+| 8 | `browser.c:1237` `br_key` | 地址栏键入/退格/光标移动 | 文本 + 渲染态 | `gui_mark_dirty(ab->parent->id)`（固定工具栏行） | 否（固定父容器整行） |
+| 9 | `browser.c:1326` `gui_br_type` | 探针批量键入地址栏 | 文本 | `gui_mark_dirty(ab->parent->id)`（固定工具栏行） | 否（固定父容器整行） |
+
+**文本陷阱处置（父代理点名）**：地址栏块 `addr` 声明 `req_w=-1`，行布局不做弹性分配，块宽随文本自然宽收紧；纯文本变更只清 paint 脏位、不重排几何，块宽冻结。若只标地址栏块，改短后旧长文本尾部落在新块矩形之外，damage 矩形覆盖不到 → 文字残影。故 #7/#8/#9 改标其父级固定工具栏行（`ab->parent`，BR_VP_W×22），整行底色补齐旧尾。#1/#2 状态行本身即固定 BR_VP_W×16 容器，标自身整行即可。#3–#6 文本未变、仅光标竖线翻转，光标位置落在当前文本块矩形内，标地址栏整块即可。未用 `gui_mark_dirty_union`（无旧∪新矩形并集需求）；脏区范围未顺手放大。
+
+### 9.2 长→短旧尾帧差证据（`tests/br_tail_probe.py`，探针 `gui brcase tail`）
+
+探针（chrome.c 夹具，非运行期路径）：样本页起浏览器 → 地址栏键入 32 字符长文本出帧 → 改写短文本 `ab` 再出帧；串口回打两帧地址栏块与工具栏行矩形。宿主 screendump 短文本帧，在「短文本右缘 +4px（避光标竖线）→ 长文本视觉右缘」条带内逐像素比对工具栏底色。
+
+实测（`artifacts/gui-p3b/br-tail-short.ppm` / `.png`，串口 `br-tail-serial.log`）：
+
+```
+long ab=(360,56,112,20) len=32 visual_right=616
+short ab=(360,56,112,20) len=2
+bar=(120,56,560,22) bg=(42,42,52) region x=[476,616) y=[58,76)
+residue_non_bg=0
+PASS long text reached inspected strip    visual_right=616 region_left=476
+PASS old tail zero residue after shorten  residue=0 expect=0
+```
+
+旧尾残留非底色像素数 = **0**；长文本视觉右缘 616 越过被检区左界 476，对照有效。
+
+### 9.3 六门禁复验（ISO 21:34:53，产物 mtime 晚于本批源码改动 21:33:40）
+
+| 门禁 | 结果 | 原始读数 | RC |
+|---|---|---|---:|
+| link `--strict` | PASS | 仅既有 arena warn（453 条基线 warn） | 0 |
+| pixel | 6/6 PASS | 首帧 `rects=1 area=480000` | 0 |
+| drag | 2/2 PASS | `damage_rects=1 damage_area=768 b_same=1 result=1` | 0 |
+| e3 | 2/2 PASS | badptr / conc | 0 |
+| vprobe | 10/10 PASS | steps=10 ok=10 fail=0 | 0 |
+| stack_gate all | 5/5 GREEN | STACK_BUTTON / REGION_CLOSE / RAISE_FLIP / ZORDER_TERM / WINDOW_INK | 0 |
+
+面积口径三项照旧：首帧 `480000/1`；拖拽 `768/1 b_same=1`；关窗 `DMG rects=1 area=480000`。
+WINDOW_INK 复跑 `win=10015 title=6537 body=1579 status=391`，与 P3-c/b3 基线一致，收口未碰坏结构序/body 脏位。
+
+串口归档：`serial-stack-b4.log` / `serial-pixel-b4.log` / `serial-drag-b4.log` / `serial-e3-b4.log` / `serial-vprobe-b4.log` / `serial-link-b4.log` / `br-tail-probe.log`（本目录）。
+
+### 9.4 改动面与残留
+
+- 源码：`browser.c`（9 处收口 + 新增内部 getter `gui_br_addr_blk`）；`chrome.c`（`brcase tail` 探针分支，VBE24 留帧供截屏）；`include/gui/gui.h`（getter 内部声明，非 CE ABI）；新增 `tests/br_tail_probe.py`。
+- 未改几何 setter/clip/光标/版本号/CE ABI/pixel 期望值；未做 git。
+- 终态剩余违例 **6**：images 2 / inputbox 1 / popover 1 / settings 1 / anim 1；browser 已清零。

@@ -3122,6 +3122,17 @@ static void gui_probe_br(void) {
 /* C2 浏览器取证探针族：edit 地址栏编辑 / hist 后退前进 / error 错误页 /
  * two 双实例历史独立。串口打点见 BROWSER:open/nav/hist 与 BR:* 行。 */
 static void gui_probe_brcase(const char *mode) {
+    int tail = !strcmp_probe(mode, "tail");
+    /* tail 帧差取证需留在 VBE24 GUI 帧里供主机截屏（同 mw 探针口径）；
+     * 其余 brcase 为串口探针，跑完经 gui_end 退回控制台。 */
+    if (tail) {
+        con_set_gui_mode(1);
+        if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+            ser_write("BR:tail result=0 reason=mode\n");
+            con_set_gui_mode(0);
+            return;
+        }
+    }
     gui_begin();
     gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
 
@@ -3163,10 +3174,34 @@ static void gui_probe_brcase(const char *mode) {
             ser_write(" active="); ser_dec(gui_br_active_idx() == i ? 1 : 0);
             ser_write("\n");
         }
+    } else if (!strcmp_probe(mode, "tail")) {
+        /* 夹具，非运行期路径：长文本 -> 短文本帧差，核验旧长文本尾部零残留。 */
+        gui_browser_probe_sample();
+        gui_br_type(0, "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww");
+        gui_frame();
+        block *abL = btable_get(gui_br_addr_blk(0));
+        if (abL && abL->parent) {
+            block *pr = abL->parent;
+            ser_write("BR:tail-long len="); ser_dec(tb_xlen(gui_br_addr(0)));
+            ser_write(" ab="); ser_dec(abL->x); ser_write(","); ser_dec(abL->y);
+            ser_write(","); ser_dec(abL->w); ser_write(","); ser_dec(abL->h);
+            ser_write(" bar="); ser_dec(pr->x); ser_write(","); ser_dec(pr->y);
+            ser_write(","); ser_dec(pr->w); ser_write(","); ser_dec(pr->h);
+            ser_write("\n");
+        }
+        gui_br_type(0, "ab");
+        gui_frame();
+        block *abS = btable_get(gui_br_addr_blk(0));
+        if (abS) {
+            ser_write("BR:tail-short len="); ser_dec(tb_xlen(gui_br_addr(0)));
+            ser_write(" ab="); ser_dec(abS->x); ser_write(","); ser_dec(abS->y);
+            ser_write(","); ser_dec(abS->w); ser_write(","); ser_dec(abS->h);
+            ser_write("\n");
+        }
     }
     layout_run();
     gui_frame();
-    gui_end();
+    if (!tail) gui_end();
 }
 
 /* ---- style 档位探针（app / calm） --------------------------------------- */

@@ -394,7 +394,8 @@ static void br_normalize(char *out, int cap, const char *in) {
 static void br_set_status(br_inst_t *b, const char *msg) {
     xcopy(b->status, sizeof(b->status), msg);
     block *st = btable_get(b->status_blk);
-    if (st) { st->text = b->status; st->dirty_paint = 1; }
+    /* 文本变更：状态行是固定 BR_VP_W×16 矩形容器，整行标脏让底色补齐旧尾。 */
+    if (st) { st->text = b->status; gui_mark_dirty(st->id); }
 }
 
 static void br_compose_status(br_inst_t *b) {
@@ -410,7 +411,8 @@ static void br_compose_status(br_inst_t *b) {
     xcat(b->status, sizeof(b->status), trs("  blocks=", "  块="));
     xnum(b->status, sizeof(b->status), (uint32_t)b->blocks);
     block *st = btable_get(b->status_blk);
-    if (st) { st->text = b->status; st->dirty_paint = 1; }
+    /* 文本变更：状态行固定宽容器，整行标脏（口径同 br_set_status）。 */
+    if (st) { st->text = b->status; gui_mark_dirty(st->id); }
 }
 
 /* ---- HTML 流式解析（不建树） --------------------------------------------- */
@@ -900,7 +902,8 @@ static void br_root_click(block_id id, int32_t lx, int32_t ly) {
     br_focus(b->slot);
     b->addr_focused = 0;
     block *ab = btable_get(b->addr_blk);
-    if (ab) ab->dirty_paint = 1;
+    /* 失焦光标翻转：文本未变，仅地址栏面板自身重绘（整块）。 */
+    if (ab) gui_mark_dirty(ab->id);
 }
 
 static void br_build_ui(br_inst_t *b) {
@@ -1060,11 +1063,13 @@ static void br_focus(int slot) {
         if (pb) {
             pb->addr_focused = 0;
             block *ab = btable_get(pb->addr_blk);
-            if (ab) ab->dirty_paint = 1;
+            /* 旧实例失焦光标翻转：整块重绘（文本未变）。 */
+            if (ab) gui_mark_dirty(ab->id);
         }
     }
     block *nb = btable_get(b->addr_blk);
-    if (nb) nb->dirty_paint = 1;
+    /* 新实例聚焦光标翻转：整块重绘（文本未变）。 */
+    if (nb) gui_mark_dirty(nb->id);
     ser_write("BROWSER:focus idx="); br_dec((uint32_t)slot); ser_write("\n");
     ser_write("FOCUS:kind=browser idx="); br_dec((uint32_t)slot); ser_write("\n");
 }
@@ -1113,7 +1118,8 @@ static void br_addr_click(block_id id, int32_t lx, int32_t ly) {
         if (o && o->in_use) {
             o->addr_focused = (o == b);
             block *ob = btable_get(o->addr_blk);
-            if (ob) ob->dirty_paint = 1;
+            /* 各实例聚焦光标翻转：整块重绘（文本未变）。 */
+            if (ob) gui_mark_dirty(ob->id);
         }
     }
     br_addr_clear(b);
@@ -1200,7 +1206,9 @@ static void br_submit(br_inst_t *b) {
         xcopy(b->addr, sizeof(b->addr), b->url);
         b->addr_len = xlen(b->addr); b->addr_pos = b->addr_len;
         block *ab = btable_get(b->addr_blk);
-        if (ab) ab->dirty_paint = 1;
+        /* 文本变更：地址栏块宽随文本收紧，旧尾落在块外；标固定工具栏行
+         * （地址栏父容器，BR_VP_W×22）整行重绘，底色补齐旧尾。 */
+        if (ab && ab->parent) gui_mark_dirty(ab->parent->id);
         return;
     }
     br_navigate(b, norm, 1);
@@ -1225,7 +1233,8 @@ static int br_key(int code, void *ud) {
         else return 0;
     }
     block *ab = btable_get(b->addr_blk);
-    if (ab) ab->dirty_paint = 1;
+    /* 文本/光标变更：标固定工具栏行（父容器）整行重绘，防旧长文本尾部残留。 */
+    if (ab && ab->parent) gui_mark_dirty(ab->parent->id);
     return 1;
 }
 
@@ -1300,6 +1309,11 @@ const char *gui_br_addr(int slot) {
     return b ? b->addr : "";
 }
 
+block_id gui_br_addr_blk(int slot) {
+    br_inst_t *b = br_slot_inst(slot);
+    return b ? b->addr_blk : 0;
+}
+
 void gui_br_type(int slot, const char *s) {
     br_inst_t *b = br_slot_inst(slot);
     if (!b || !s) return;
@@ -1308,7 +1322,8 @@ void gui_br_type(int slot, const char *s) {
     br_addr_clear(b);
     while (*s) { br_addr_insert(b, *s); s++; }
     block *ab = btable_get(b->addr_blk);
-    if (ab) ab->dirty_paint = 1;
+    /* 文本变更（探针键入）：标固定工具栏行（父容器）整行重绘，防旧尾残留。 */
+    if (ab && ab->parent) gui_mark_dirty(ab->parent->id);
 }
 
 void gui_br_submit(int slot) {

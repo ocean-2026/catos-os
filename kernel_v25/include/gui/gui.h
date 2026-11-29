@@ -144,6 +144,7 @@ block_id  gui_br_root(int slot);
 const char *gui_br_url(int slot);
 int       gui_br_hist_len(int slot);
 const char *gui_br_addr(int slot);
+block_id  gui_br_addr_blk(int slot);
 void      gui_br_type(int slot, const char *s);
 void      gui_br_submit(int slot);
 void      gui_br_open_sample(const char *url);
