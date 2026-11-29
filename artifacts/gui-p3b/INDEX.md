@@ -110,13 +110,25 @@ grep -rn "dirty_paint *= *1" kernel_v25/src/gui | grep -vE "compose.c|layout.c|d
 
 ## 5. 滚动残影证据位（`artifacts/gui-p3b/scroll-residue.*`）
 
-- 探针：`gui scroll-residue bottom|up`（chrome.c，留活会话供主机截屏）；串口 `SCROLL:residue` 行。
-- 种子已改为编号行 `L01..L30`（同文 `echo scroll-line` 方案已废弃）。
-- 实测串口（本批构建后）：bottom `top=38 total=61 follow=1`；up `top=32 total=61 follow=0` —— 模型上翻 6 行（delta=6，两轮滚轮 × 3 行），串行位置断言成立。
-- 帧：`scroll-bottom.ppm/png`、`scroll-up.ppm/png`；串口：`serial-scroll-bottom.log`、`serial-scroll-up.log`。
-- **严格逐行残留像素断言：仍挂账（未通过，不许记 GREEN）。**
-  - 卡点：本批两份 screendump 均为 **640×400**（guest 未切到 GUI 800×600 扫描面），两帧整帧 diff=0；与 region/offscreen 门禁 800×600 出图路径不一致。串口已证明模型滚动到新 top，但主机侧拿不到 800×600 的 GUI 帧做行框/字形模板比对。
-  - 下一批排查方向：对比 `gui mw open2` 工作 guest 的 boot/shot 时序与 VGA 模式切换点（vmware vga FIFO / 首帧 mode-set 时序），确认探针 guest 为何扫出 640×400；模式面修好后再落地「上翻后底部行 ∈ L15–L30 区间、顶部 6 行无 L01–L06 残影」的逐行断言。脚本 `tests/gui_scroll_residue.py` 已含 top delta=6 校验与 body diff 框架。
+- 探针：`gui scroll-residue bottom|up`（chrome.c 主流程钩子，留活会话进 idle_loop 供截屏）；串口 `SCROLL:residue` 行。
+- 种子编号行 `L01..L30`；帧 `scroll-bottom/up.ppm/png`；串口 `serial-scroll-bottom/up.log`。
+
+### 5.1 取帧路径（P3-b2b 重写，对齐 `gui_pixel_regress.py`）
+
+控制台提示符 → 单条 shell 命令 `gui scroll-residue bottom|up`（主流程 `con_request_mode(CON_MODE_VBE24)` 切图形面 → `gui_begin` → `demo_build` → 钩子开终端灌编号行）→ settle 8s → screendump。脚本硬校验 PPM 必须 **800×600**，否则判 ERROR（640×400 控制台假帧不再计入）。实测两帧均 `800x600`。
+
+### 5.2 模型侧断言（串口）—— GREEN
+
+- bottom `top=38 total=61 follow=1`；up `top=32 total=61 follow=0`，delta=6（两轮滚轮 ×3 行）；块矩形 `(8,8,384,448)`。
+- up 可见顶带 [32..37]：`L16, > echo L17, L17, > echo L18, L18, > echo L19`；底带 [49..54]：`> echo L25, L25, > echo L26, L26, > echo L27, L27`。
+- 顶带无 L25–L30 残留；底带无 L01–L03 残留。
+
+### 5.3 像素侧断言（带内/带外 diff）—— **仍挂账，未通过**
+
+- up 帧 DMG：`rects=1 area=176076 rect0 x=2 y=30 w=402 h=438`。
+- 实测：band-in `px=176076 diff=0`；band-out `px=303924 diff=97`。
+- **卡点**：终端体块面板底色已上屏，但**行文本字形未绘制**（body 裁剪图纯底色，两帧皆然），带内 diff=0 不能作为「未重绘」判据；带外 97px 位于 (760,578)-(790,587)，为两次独立 guest 启动间的时钟帧差噪声，非残影外溢。
+- 下一批排查方向：对照 `shot-notepad`（同 `gui_draw_text` 路径可出字）核对终端体块 render 是否进 paint 收集链、`usr`/几何在钩子时序下是否就绪；修好后再跑带内 diff>0、带外 diff==0 严格断言。脚本已含 DMG 配对、带内/带外分区统计与 800×600 假帧拦截。
 
 ## 6. 预留证据位（护栏 ② ③ ④）
 

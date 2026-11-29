@@ -3004,17 +3004,35 @@ static void gui_probe_note_scroll(void) {
     gui_end();
 }
 
-/* P3b 滚动残影取证探针：`gui scroll-residue bottom|up`。灌 30 行 echo；
- * bottom 贴底跟随，up 滚轮上翻两格；留 GUI 不退出，供 host screendump 比对
- * 两帧滚动区（旧行不得残留在新位置）。复用真实 term 开/滚轮路径，不改绘制。 */
-static void gui_probe_scroll_residue(const char *mode) {
-    gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
-    gui_demo_build();
-    layout_run();
+/* P3b 滚动残影取证：由 gui_shell_cmd 主流程在 con_request_mode(VBE24) + gui_begin +
+ * demo_build 之后调用（会话已在图形模式，不在此函数内 gui_begin）。灌 30 行编号
+ * echo；bottom 贴底跟随，up 滚轮上翻两格；逐逻辑行 dump 文本与块矩形，打开
+ * damage 串口转储；会话留活进 gui_idle_loop，供 host screendump 比对。 */
+static void scroll_residue_dump(const char *tag) {
+    int top = gui_term_scroll_top(0);
+    int total = gui_term_lines(0);
+    block *tb = btable_get(gui_term_root(0));
+    ser_write("SCROLL:residue "); ser_write(tag);
+    ser_write(" top="); ser_dec(top);
+    ser_write(" total="); ser_dec(total);
+    ser_write(" follow="); ser_dec(gui_term_follow(0));
+    if (tb) {
+        ser_write(" rect x="); ser_dec(tb->x);
+        ser_write(" y="); ser_dec(tb->y);
+        ser_write(" w="); ser_dec(tb->w);
+        ser_write(" h="); ser_dec(tb->h);
+    }
+    ser_write("\n");
+    for (int idx = 0; idx < total; idx++) {
+        ser_write("SCROLL:residue line="); ser_dec(idx);
+        ser_write(" text="); ser_write(gui_term_line(0, idx));
+        ser_write("\n");
+    }
+}
 
+static void scroll_residue_run(const char *mode) {
     gui_term_open();
-    /* 编号行种子 L01..L30：各行字形可区分，供滚动残影逐行比对（同文种子无法分辨残留）。 */
+    /* 编号行种子 L01..L30：各行字形/文本可区分，供逐行残影比对。 */
     static const char *seed30[30] = {
         "echo L01", "echo L02", "echo L03", "echo L04", "echo L05",
         "echo L06", "echo L07", "echo L08", "echo L09", "echo L10",
@@ -3026,25 +3044,17 @@ static void gui_probe_scroll_residue(const char *mode) {
     for (int i = 0; i < 30; i++) gui_term_run(0, seed30[i]);
     block *tb = btable_get(gui_term_root(0));
     int tcx = tb ? tb->x + tb->w / 2 : 0, tcy = tb ? tb->y + tb->h / 2 : 0;
+    gui_probe_dmg_dump(1);
     gui_force_next_frame();
     layout_run(); gui_frame();
-    ser_write("SCROLL:residue seed total="); ser_dec(gui_term_lines(0));
-    ser_write(" follow="); ser_dec(gui_term_follow(0)); ser_write("\n");
+    scroll_residue_dump("bottom");
 
     if (!strcmp_probe(mode, "up")) {
         gui_inject_wheel(tcx, tcy, -1);
         gui_inject_wheel(tcx, tcy, -1);
         gui_force_next_frame();
         layout_run(); gui_frame();
-        ser_write("SCROLL:residue up top="); ser_dec(gui_term_scroll_top(0));
-        ser_write(" total="); ser_dec(gui_term_lines(0));
-        ser_write(" follow="); ser_dec(gui_term_follow(0)); ser_write("\n");
-    } else {
-        gui_force_next_frame();
-        layout_run(); gui_frame();
-        ser_write("SCROLL:residue bottom top="); ser_dec(gui_term_scroll_top(0));
-        ser_write(" total="); ser_dec(gui_term_lines(0));
-        ser_write(" follow="); ser_dec(gui_term_follow(0)); ser_write("\n");
+        scroll_residue_dump("up");
     }
 }
 
@@ -3800,13 +3810,6 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "scroll-term"))  { gui_probe_term_scroll(1); return; }
         if (!strcmp_probe(arg, "scroll-term-bottom")) { gui_probe_term_scroll(0); return; }
         if (!strcmp_probe(arg, "scroll-note"))  { gui_probe_note_scroll(); return; }
-        {
-            char sw[16]; const char *sr = 0;
-            split_word(arg, sw, sizeof(sw), &sr);
-            if (!strcmp_probe(sw, "scroll-residue")) {
-                gui_probe_scroll_residue(sr ? sr : "bottom"); return;
-            }
-        }
         if (!strcmp_probe(arg, "cv"))      { gui_probe_cv(); return; }
         if (!strcmp_probe(arg, "fm"))      { gui_probe_fm(); return; }
         if (!strcmp_probe(arg, "img"))     { gui_probe_img(); return; }
@@ -3902,8 +3905,10 @@ void gui_shell_cmd(const char *arg) {
     int app_open = APP_NONE;
     char app_path[160]; app_path[0] = 0;
     const char *rest = 0;
+    const char *sr_mode = 0;   /* P3b 滚动残影探针：bottom|up，空=未启用 */
     char word[24];
     split_word(arg, word, sizeof(word), &rest);
+    if (!strcmp_probe(word, "scroll-residue")) sr_mode = rest ? rest : "bottom";
     if (!strcmp_probe(word, "shot-menu"))  { shot_menu = 1; probe_menu_raise = 1; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-menu-geo")) { shot_menu = 1; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-controls")) { shot_controls = 1; probe_no_sample = 1; }
@@ -4036,6 +4041,7 @@ void gui_shell_cmd(const char *arg) {
     if (shot_icons_bad)  shot_icons_build(1, 0);
     if (shot_icons_hover) shot_icons_build(0, 1);
     if (shot_decl_img)   shot_decl_img_build();
+    if (sr_mode) scroll_residue_run(sr_mode);
     if (!shot_crop && !shot_drag && !free_sample) gui_frame();
     if (shot_hov && desk_n > 0) {
         block *b0 = btable_get(desk_item_blk[0]);
