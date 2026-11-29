@@ -120,7 +120,7 @@ static int      probe_menu_tall = 0;
 /* C1：任务栏运行实例按钮注册表。每个在跑实例一个按钮（标题沿用实例池
  * 现有编号，不重排）；点击 = 聚焦 + raise + 键盘路由回该实例 hook；活动项
  * 高亮口径与点窗口聚焦一致。开始菜单只做启动器，不再列运行实例。 */
-enum { TB_KIND_TERM = 1, TB_KIND_FM = 2, TB_KIND_BR = 3, TB_KIND_NP = 4 };
+enum { TB_KIND_TERM = 1, TB_KIND_FM = 2, TB_KIND_BR = 3, TB_KIND_NP = 4, TB_KIND_IM = 5 };
 typedef struct {
     int       kind;
     int       idx;
@@ -1216,6 +1216,7 @@ static int tb_kind_from_reg(inst_kind k) {
     case INST_KIND_FM:   return TB_KIND_FM;
     case INST_KIND_BR:   return TB_KIND_BR;
     case INST_KIND_NP:   return TB_KIND_NP;
+    case INST_KIND_IM:   return TB_KIND_IM;
     }
     return 0;
 }
@@ -1231,7 +1232,6 @@ static int tb_is_active(int kind, int idx, uint32_t inst_id) {
                                gui_key_hook_owner() == gui_fm_focus_ud(idx);
     case TB_KIND_BR:   return gui_br_active_idx() == idx &&
                                gui_key_hook_owner() == gui_br_focus_ud(idx);
-    case TB_KIND_NP:   return gui_notepad_active();
     }
     return 0;
 }
@@ -1242,6 +1242,7 @@ static const char *tb_kind_name(int kind) {
     case TB_KIND_FM:   return "files";
     case TB_KIND_BR:   return "browser";
     case TB_KIND_NP:   return "notepad";
+    case TB_KIND_IM:   return "image";
     }
     return "?";
 }
@@ -1269,10 +1270,6 @@ static int tb_collect(int *kind, int *idx, uint32_t *inst_id, char (*labels)[24]
             kind[n] = TB_KIND_BR; idx[n] = i; inst_id[n] = 0;
             tb_make_label(labels[n], 24, trs("Browser ", "浏览器 "), i); n++;
         }
-    if (gui_notepad_active() && n < cap) {
-        kind[n] = TB_KIND_NP; idx[n] = 0; inst_id[n] = 0;
-        xcopy_local(labels[n], 24, trs("Notepad", "记事本")); n++;
-    }
     return n;
 }
 
@@ -3831,6 +3828,30 @@ static void gui_probe_mw(const char *mode) {
         gui_term_focus(1);
         tb_poll();
         tb_dump();
+    } else if (!strcmp_probe(mode, "tbdedup")) {
+        /* P4-c-1 收尾：记事本只应有 1 个任务栏按钮、图片有 1 个且点击可聚焦，
+         * 且不得出现 kind=? 的死按钮（tb_kind_from_reg 漏 kind 的症状）。 */
+        gui_notepad_open(0);
+        gui_images_open(0);
+        tb_poll();
+        tb_dump();
+        int np = 0, im = 0, unk = 0;
+        block_id imbtn = 0;
+        for (int i = 0; i < tb_n; i++) {
+            if (tb_ent[i].kind == TB_KIND_NP) np++;
+            if (tb_ent[i].kind == TB_KIND_IM) { im++; imbtn = tb_ent[i].btn; }
+            if (tb_ent[i].kind == 0) unk++;
+        }
+        if (imbtn) tb_btn_click(imbtn, 1, 1);
+        const inst_rec_t *a = inst_active();
+        int click_im = (a && a->kind == INST_KIND_IM);
+        ser_write("TB:dedup np="); ser_dec((uint32_t)np);
+        ser_write(" im="); ser_dec((uint32_t)im);
+        ser_write(" unknown="); ser_dec((uint32_t)unk);
+        ser_write(" click_im="); ser_dec(click_im ? 1 : 0);
+        ser_write(" result=");
+        ser_dec((np == 1 && im == 1 && unk == 0 && click_im) ? 1 : 0);
+        ser_write("\n");
     } else if (!strcmp_probe(mode, "tbclose")) {
         /* C1：关掉终端实例后，其任务栏按钮立即移除。 */
         gui_term_open();
