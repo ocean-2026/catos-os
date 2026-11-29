@@ -166,7 +166,7 @@ void gui_settings_open(void) {
     root.on_click = st_root_click;
     st_root = b_column(root_id, &root);
     block *pr = btable_get(st_root);
-    pr->x = 140; pr->y = 64; pr->moved = 1;
+    gui_set_pos(pr, 140, 64);
     pr->st.corner_radius = 16;   /* §16.1 外框 r16 */
 
     /* 标题条：标签 + 关闭块。 */

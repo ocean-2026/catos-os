@@ -1147,10 +1147,9 @@ static void build_desktop_icons(block_id root_id) {
              * 绝对几何。兜底位置也显式落 x/y + moved=1，与可拖窗口同口径。 */
             int ix = saved ? sx : fx;
             int iy = saved ? sy : fy0 + i * pitch;
-            pi->x = ix; pi->y = iy;
-            pi->pos_x = ix; pi->pos_y = iy;
+            /* 条目摆放只走声明位置 setter；px_x/px_y 为锚点偏移声明，保留直写。 */
+            gui_set_pos(pi, ix, iy);
             pi->px_x = ix; pi->px_y = iy;
-            pi->moved = 1;
 
             blk_spec ic = spec_panel(LAYER_WORK, 32, 32, 0);
             ic.align_cross = XALN_CENTER;
@@ -1938,6 +1937,7 @@ void gui_probe_deny(void) {
         gui_inject_press(224, 76);
         gui_inject_move(320, 140);
         gui_inject_release();
+        layout_run();   /* setter 只标脏；泵一帧落绝对几何后再回读。 */
     }
     int sample_moved = sample &&
         (sample->x != sample_before_x || sample->y != sample_before_y);
@@ -2111,12 +2111,14 @@ static void gui_probe_loose(void) {
     gui_inject_press(b->x + w / 2, b->y + h / 2);
     gui_inject_move(-300, -300);
     gui_inject_release();
+    layout_run();   /* setter 只标脏；泵一帧让 layout 把 pos 落成绝对几何再回读。 */
     int lx = b->x, ly = b->y;
     /* 复位到中央，再拖右下出屏（避免上一步把按压点带出屏外导致二次命中失败）。 */
     b->x = 300; b->y = 200; b->pos_x = 300; b->pos_y = 200;
     gui_inject_press(b->x + w / 2, b->y + h / 2);
     gui_inject_move(GFX24_W + 300, GFX24_H + 300);
     gui_inject_release();
+    layout_run();
     int rx = b->x, ry = b->y;
 
     int top_in  = (ly >= 0) && (ly + th <= GFX24_H);
@@ -3363,6 +3365,60 @@ static void gui_probe_r5dbl(void) {
     ser_write("\n");
 }
 
+/* P1b 半出屏取证探针：`gui offscreen before|after`。
+ * 复用真实记事本实例（gui_notepad_open），经 gui_inject_press/move/release
+ * 真实拖拽路径把窗口拖到 x=-120；保留帧供 HMP screendump。
+ * before：窗口在 x>=0；after：左缘出屏，并回读命中探针——被裁左段未命中，
+ * 屏内右段仍命中本窗。drag_mode/drag_bounds 为本探针注入，非生产范式。 */
+static void gui_probe_offscreen(const char *mode) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("GUI:offscreen result=0 reason=mode\n");
+        con_set_gui_mode(0);
+        return;
+    }
+    gui_begin();
+    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_notepad_open(0);
+    block *pr = btable_get(gui_notepad_root());
+    if (!pr) {
+        ser_write("GUI:offscreen result=0 reason=root\n");
+        return;
+    }
+    pr->drag_mode = DRAG_TITLE;       /* 探针注入：真实实例放开标题拖拽 */
+    pr->drag_bounds = BOUND_LOOSE;
+    gui_frame();
+
+    if (!strcmp_probe(mode, "after")) {
+        int x0 = pr->x, y0 = pr->y, w = pr->w, h = pr->h;
+        int want_x = -120;
+        int cx = x0 + w / 2, cy = y0 + 10;
+        gui_inject_press(cx, cy);
+        gui_inject_move(want_x + w / 2, y0 + 10);
+        gui_inject_release();
+        gui_frame();
+        int ox = pr->x + 4, oy = pr->y + 10;
+        int out_id = gui_hit_test(ox, oy);
+        int in_id  = gui_hit_test(pr->x + w - 20, pr->y + 10);
+        ser_write("GUI:offscreen after x="); ser_dec(pr->x);
+        ser_write(" y="); ser_dec(pr->y);
+        ser_write(" w="); ser_dec(pr->w);
+        ser_write(" h="); ser_dec(pr->h);
+        ser_write(" ox="); ser_dec(ox);
+        ser_write(" oy="); ser_dec(oy);
+        ser_write(" hit_out="); ser_dec(out_id);
+        ser_write(" hit_in="); ser_dec(in_id);
+        ser_write(" target="); ser_dec(pr->id);
+        ser_write("\n");
+    } else {
+        ser_write("GUI:offscreen before x="); ser_dec(pr->x);
+        ser_write(" y="); ser_dec(pr->y);
+        ser_write(" w="); ser_dec(pr->w);
+        ser_write(" h="); ser_dec(pr->h);
+        ser_write("\n");
+    }
+}
+
 /* 多窗口隔离取证探针：`gui mw <term|fm|focus|cap|close>`。各模式自建帧并保留
  * 供 screendump；串口打点见 REPORT.md。复用真实 open/focus/close 路径。 */
 static void gui_probe_mw(const char *mode) {
@@ -3639,6 +3695,11 @@ void gui_shell_cmd(const char *arg) {
             char mw[16]; const char *mr = 0;
             split_word(arg, mw, sizeof(mw), &mr);
             if (!strcmp_probe(mw, "mw")) { gui_probe_mw(mr ? mr : "term"); return; }
+        }
+        {
+            char ow[16]; const char *om = 0;
+            split_word(arg, ow, sizeof(ow), &om);
+            if (!strcmp_probe(ow, "offscreen")) { gui_probe_offscreen(om ? om : "before"); return; }
         }
         if (!strcmp_probe(arg, "r5desk"))  { gui_probe_r5desk(); return; }
         if (!strcmp_probe(arg, "r5dbl"))   { gui_probe_r5dbl(); return; }

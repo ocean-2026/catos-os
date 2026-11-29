@@ -912,7 +912,7 @@ static void br_build_ui(br_inst_t *b) {
     root.usr = b;
     b->root = b_column(root_id, &root);
     block *pr = btable_get(b->root);
-    pr->x = 112; pr->y = 48; pr->moved = 1;
+    gui_set_pos(pr, 112, 48);
     pr->st.corner_radius = 16;   /* §16.1 外框 r16 */
 
     /* 工具栏：Back / Fwd / Refresh / Stop + 地址栏。 */

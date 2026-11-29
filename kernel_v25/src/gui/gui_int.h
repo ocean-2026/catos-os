@@ -71,6 +71,12 @@ void      layout_run(void);
 void      layout_popover(block *b);
 /* R2 生效区唯一出处：paint/input 只读；返回自身内容框与祖先链生效裁剪的交集。 */
 void      gui_eff_clip(const block *b, int *x, int *y, int *w, int *h);
+/* R1.1 声明几何 setter：事件/组件路径改几何的唯一入口。只写声明属性并标脏，
+ * 不直接落绝对 x/y/w/h；绝对几何由下一帧 layout_run 落。
+ * gui_set_pos 写 pos_x/pos_y（drag_bounds 约束单次在此应用）；
+ * gui_set_geom 写声明尺寸 req_w/req_h。 */
+void      gui_set_pos(block *b, int x, int y);
+void      gui_set_geom(block *b, int w, int h);
 
 /* ---- cap2 跨模块接线（签名冻结；实现分散在各自 .c，任何模块只许 append） ---- */
 /* textlayout.c：文本度量 / 折行 / 省略 / 字号 / 伪粗 / 等宽数字 */

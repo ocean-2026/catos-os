@@ -453,7 +453,8 @@ void ui_cascade_place(block *b, int idx, int w, int h, int gap) {
     int y = M + row * (h + gap);
     if (x + w > Rw - M) { x = Rw - M - w; if (x < M) x = M; }
     if (y + h > avail_h) { x = M; y = M; }
-    b->x = x; b->y = y; b->moved = 1;
+    /* 级联摆放只写声明位置属性，绝对几何交下一帧 layout 落（R1.1）。 */
+    gui_set_pos(b, x, y);
 }
 
 /* 同层当前最大 z：新开面板据此取 max+1，避免与既有工作面板同层同序。 */

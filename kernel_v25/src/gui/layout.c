@@ -228,7 +228,9 @@ static void layout_stack(block *b,
         if (c->align_cross == XALN_STRETCH)   c->h = oh;
         else if (c->align_cross == XALN_CENTER) ccy = oy + (oh - c->h) / 2;
         else if (c->align_cross == XALN_END)   ccy = oy + oh - c->h;
-        if (!c->moved) { c->x = ccx; c->y = ccy; }
+        /* moved 块：绝对几何由声明位置属性 pos_x/pos_y 落（R1.1），跨帧保持。 */
+        if (c->moved) { c->x = c->pos_x; c->y = c->pos_y; }
+        else          { c->x = ccx;     c->y = ccy; }
         clamp_child(b, c, ox, oy, ow, oh);
         layout_node(c, c->x, c->y, c->w, c->h);
     }
@@ -315,8 +317,9 @@ void layout_node(block *b, int ax, int ay, int aw, int ah) {
         b->kind != BLK_FREE) {
         int lx = b->x + pad_l, ly = b->y + pad_t;
         for (block *c = b->first_child; c; c = c->next_sibling) {
-            /* 拖拽/缩放收敛为 moved 几何：跨帧保留绝对位置，不被父内容框重置。 */
-            if (!c->moved) { c->x = lx; c->y = ly; }
+            /* 拖拽/缩放收敛为 moved 几何：绝对位置由 pos_x/pos_y 落，跨帧不重置。 */
+            if (c->moved) { c->x = c->pos_x; c->y = c->pos_y; }
+            else          { c->x = lx;       c->y = ly; }
             clamp_child(b, c, lx, ly, b->w - pad_l - pad_r,
                         b->h - pad_t - pad_b);
             layout_node(c, c->x, c->y, c->w, c->h);
@@ -396,6 +399,69 @@ void gui_eff_clip(const block *b, int *ox, int *oy, int *ow, int *oh) {
     if (x1 < x0) x1 = x0;
     if (y1 < y0) y1 = y0;
     *ox = x0; *oy = y0; *ow = x1 - x0; *oh = y1 - y0;
+}
+
+/* R3.1 / R3.3 C4：drag_bounds 声明约束的唯一收敛落点。只在声明几何 setter
+ * 内单次调用；input 拖拽路径不就地夹紧、不回写几何。几何允许越界，绘制由
+ * 像素裁剪栈、命中由 hit_allowed 按生效区分别收口。 */
+static void drag_clamp_bounds(block *b, int *nx, int *ny) {
+    if (!b) return;
+    if (b->drag_bounds == BOUND_SCREEN) {
+        if (*nx < 0) *nx = 0;
+        if (*ny < 0) *ny = 0;
+        if (*nx + b->w > GFX24_W) *nx = GFX24_W - b->w;
+        if (*ny + b->h > GFX24_H) *ny = GFX24_H - b->h;
+    } else if (b->drag_bounds == BOUND_LOOSE) {
+        /* 宽松：顶部标题条（高 24，块更矮时取块高）必须在屏内；水平至少留
+         * 6px 可见；块的其余部分允许出屏。 */
+        int th = b->h < 24 ? b->h : 24;
+        if (*nx < -(b->w - 6)) *nx = -(b->w - 6);
+        if (*nx > GFX24_W - 6) *nx = GFX24_W - 6;
+        if (*ny < 0) *ny = 0;
+        if (*ny + th > GFX24_H) *ny = GFX24_H - th;
+    } else if (b->drag_bounds == BOUND_PARENT && b->parent) {
+        block *p = b->parent;
+        int px = p->x + p->pad_l, py = p->y + p->pad_t;
+        int pw = p->w - p->pad_l - p->pad_r;
+        int ph = p->h - p->pad_t - p->pad_b;
+        if (*nx < px) *nx = px;
+        if (*ny < py) *ny = py;
+        if (*nx + b->w > px + pw) *nx = px + pw - b->w;
+        if (*ny + b->h > py + ph) *ny = py + ph - b->h;
+    }
+}
+
+/* R1.1 声明几何 setter：事件 / 组件路径改几何的唯一入口。
+ *
+ * 共同规则：只写声明属性，不直接落绝对 x/y/w/h；置 moved=1、标脏，绝对几何
+ * 由下一帧 layout_run 按 pos / req 落。setter 不出帧、不触发布局。
+ *
+ * gui_set_pos：写拖拽收敛的偏移属性 pos_x/pos_y（跨帧保持）；drag_bounds
+ * 约束在此单次应用。
+ * gui_set_geom：写声明尺寸 req_w/req_h（-1 = auto），不写位置。 */
+void gui_set_pos(block *b, int x, int y) {
+    if (!b) return;
+    int nx = x, ny = y;
+    drag_clamp_bounds(b, &nx, &ny);
+    b->pos_x = nx;
+    b->pos_y = ny;
+    b->moved = 1;
+    b->dirty_layout = 1;
+    b->dirty_paint = 1;
+}
+
+/* gui_set_geom：只写声明尺寸 req_w/req_h（-1 = auto），不写位置、不置 moved。
+ *
+ * moved 的语义是「位移已定，绝对 x/y 取 pos_x/pos_y」，只有 gui_set_pos 能置位。
+ * 尺寸变更不应顺带把位置切到 pos 默认值（0,0）：单调用本 setter 的块会立刻跳到
+ * 左上角。改尺寸的调用方必须与本块的 gui_set_pos 成对调用（resize 路径即
+ * input.c 先 gui_set_geom 再 gui_set_pos），否则位置语义不成立。 */
+void gui_set_geom(block *b, int w, int h) {
+    if (!b) return;
+    b->req_w = w;
+    b->req_h = h;
+    b->dirty_layout = 1;
+    b->dirty_paint = 1;
 }
 
 /* 普通布局之后：锚定浮层按锚点矩形做第二趟 place（measure 自然高 -> 翻转/钳制）。 */
