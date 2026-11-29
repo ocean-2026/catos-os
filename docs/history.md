@@ -206,3 +206,6 @@ CatOS[易错点] GUI `gui <shot-xxx>` 探针会话进入 `gui_idle_loop` 后**�
 CatOS[易错点] 几何 setter 只写声明属性并标脏、不落绝对几何后，注入路径上同步回读 `b->x/b->y` 的探针会读到陈旧值：`gui_inject_press/move/release` 之间没有帧泵，setter 写的 `pos_x/pos_y` 要等下一帧 `layout_run()` 才落成绝对 x/y。探针在回读前必须补一次 `layout_run()`（或 `gui_frame()`），否则夹紧/位移断言假性失败；这是探针泵帧，不是断言语义回改。
 CatOS[易错点] `hit_allowed()` 的「层高于父级逃逸父框」规则不能连带跳过根屏天花板：WORK(200) 级浮层的父是 BLK_ROOT(LAYER_BG=0)，`b->layer > p->layer` 直接 continue 会把根的屏幕裁剪一并绕过，x<0 半出屏段被误判命中。判据：命中循环里对 `p->kind == BLK_ROOT` 单独按 `[0,GFX24_W)×[0,GFX24_H)` 裁剪，不参与层逃逸。
 CatOS[易错点] 内核串口 `ser_dec` 按无符号回绕打印：负坐标 -120 出来是 `4294967176`。主机侧 Python 断言先按 int32 还原（`v - 2^32 if v >= 2^31`）再比 `<0`，直接拿无符号串跟 0 比会误判 `x>=0` FAIL。
+CatOS[易错点] 探针里新 `b_rect/b_stack` 挂树的块**不会自己上屏**：帧内绘制按脏位筛选，未标脏的块被整块跳过，几何/z 回读全对但帧里只有桌面底色（RAISE_FLIP 路径一连续两次取样落 DARK_BG 的真因）。做法：出帧前 `mark_subtree_paint(gui_root_block())`。
+CatOS[易错点] 同一 tick 内连续调两次 `gui_frame()` 会被双提交门控早退，`sort_paint()` 根本不执行——探针第二帧的绘制顺序表因此为空。做法：两次出帧之间插一次 `gui_force_next_frame()` 把门控拆掉，否则 DRAW_ORDER 行缺失被误判成排序失效。
+CatOS[易错点] 探针造块用 `b_stack(0, …)` 直接挂根会走根流式布局，300×220 的面板被内容自动收缩成左上角约 40×40 小框、取点落桌面底色。做法：照 `chrome.c` `shot_e2_z_build` 先 `b_free(0,&fr)` 建全屏包装帧 F，面板用 `b_rect(F,…)` 挂入，设 `x/y/moved=1` 后 `layout_run()`；且 `b_rect` 会把 `spec.z`（默认 0）抄进块，必须再显式 `ui_z_front()` 才拿到层内 max+1。

@@ -3483,34 +3483,62 @@ static void gui_probe_mw(const char *mode) {
         ser_write(" layer="); ser_dec(z1 ? z1->layer : 0);
         ser_write(" z="); ser_dec(z1 ? (uint32_t)z1->z : 0);
         ser_write("\n");
-    } else if (!strcmp_probe(mode, "ovl")) {
-        /* P2b 重叠翻转取证：A=终端（级联首槽 8,8），B=记事本固定 140,64，
-         * 两 WORK 窗矩形部分重叠。先开 A 后开 B → B 置前；再 gui_term_focus(0)
-         * 走真实聚焦路径抬 A。按 02-C9.2：开窗 z=本层 max+1；抬块 z=本层 max+1，
-         * 其余块 z 不变。转储两窗 rect+z 供门禁交叉验证。 */
-        gui_term_open();
-        gui_notepad_open(0);
-        block *oa = btable_get(gui_term_root(0));
-        block *ob = btable_get(gui_notepad_root());
-        layout_run(); gui_frame();
-        ser_write("MW:ovl before Az="); ser_dec(oa ? (uint32_t)oa->z : 0);
-        ser_write(" Ax="); ser_dec(oa ? (uint32_t)oa->x : 0);
-        ser_write(" Ay="); ser_dec(oa ? (uint32_t)oa->y : 0);
-        ser_write(" Aw="); ser_dec(oa ? (uint32_t)oa->w : 0);
-        ser_write(" Ah="); ser_dec(oa ? (uint32_t)oa->h : 0);
-        ser_write(" Bz="); ser_dec(ob ? (uint32_t)ob->z : 0);
-        ser_write(" Bx="); ser_dec(ob ? (uint32_t)ob->x : 0);
-        ser_write(" By="); ser_dec(ob ? (uint32_t)ob->y : 0);
-        ser_write(" Bw="); ser_dec(ob ? (uint32_t)ob->w : 0);
-        ser_write(" Bh="); ser_dec(ob ? (uint32_t)ob->h : 0);
-        ser_write("\n");
-        gui_term_focus(0);                 /* 抬 A（真实点击聚焦路径） */
-        layout_run(); gui_frame();
-        oa = btable_get(gui_term_root(0));
-        ob = btable_get(gui_notepad_root());
-        ser_write("MW:ovl after Az="); ser_dec(oa ? (uint32_t)oa->z : 0);
-        ser_write(" Bz="); ser_dec(ob ? (uint32_t)ob->z : 0);
-        ser_write("\n");
+    } else if (!strcmp_probe(mode, "ovl0") || !strcmp_probe(mode, "ovl")) {
+        /* P2b 合成链表序翻转取证（路径二，非像素口径）：全屏 BLK_FREE 包装帧 F
+         * 内挂两个异色纯 WORK 面板 A(8,8,300x220, PANEL) / B(140,64,300x220,
+         * BAR)，各自挂树后显式 ui_z_front()。开 gui_probe_order_dump 开关，把
+         * sort_paint() 输出的绘制顺序表打成 DRAW_ORDER 串口行。
+         * ovl0 出 before 表（B 后开在上）；ovl 经 gui_raise_to_front 抬 A 后出
+         * after 表。门禁按链表次序断言 A/B 相对次序翻转、其余块次序不动。 */
+        gui_probe_order_dump(1);
+        blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+        block_id F = b_free(0, &fr);
+
+        blk_spec sa = spec_panel(LAYER_WORK, 300, 220, 0);
+        sa.role_bg = ROLE_PANEL;
+        block_id aid = b_rect(F, &sa);
+        block *oa = btable_get(aid);
+        oa->x = 8;  oa->y = 8;  oa->moved = 1;
+        ui_z_front(oa);
+
+        blk_spec sb = spec_panel(LAYER_WORK, 300, 220, 0);
+        sb.role_bg = ROLE_BAR;
+        block_id bid = b_rect(F, &sb);
+        block *ob = btable_get(bid);
+        ob->x = 140; ob->y = 64; ob->moved = 1;
+        ui_z_front(ob);
+
+        int raise = !strcmp_probe(mode, "ovl");
+        gui_force_next_frame();          /* 拆掉同 tick 双提交门控，确保本帧过 sort_paint */
+        layout_run();
+        mark_subtree_paint(gui_root_block());
+        gui_frame();
+        if (!raise) {
+            ser_write("MW:ovl before Aid="); ser_dec(aid);
+            ser_write(" Az="); ser_dec(oa ? (uint32_t)oa->z : 0);
+            ser_write(" Ax="); ser_dec(oa ? (uint32_t)oa->x : 0);
+            ser_write(" Ay="); ser_dec(oa ? (uint32_t)oa->y : 0);
+            ser_write(" Aw="); ser_dec(oa ? (uint32_t)oa->w : 0);
+            ser_write(" Ah="); ser_dec(oa ? (uint32_t)oa->h : 0);
+            ser_write(" Bid="); ser_dec(bid);
+            ser_write(" Bz="); ser_dec(ob ? (uint32_t)ob->z : 0);
+            ser_write(" Bx="); ser_dec(ob ? (uint32_t)ob->x : 0);
+            ser_write(" By="); ser_dec(ob ? (uint32_t)ob->y : 0);
+            ser_write(" Bw="); ser_dec(ob ? (uint32_t)ob->w : 0);
+            ser_write(" Bh="); ser_dec(ob ? (uint32_t)ob->h : 0);
+            ser_write("\n");
+        } else {
+            gui_raise_to_front(aid);        /* 抬 A（真实置前路径） */
+            gui_force_next_frame();
+            layout_run(); gui_frame();
+            oa = btable_get(aid);
+            ob = btable_get(bid);
+            ser_write("MW:ovl after Aid="); ser_dec(aid);
+            ser_write(" Az="); ser_dec(oa ? (uint32_t)oa->z : 0);
+            ser_write(" Bid="); ser_dec(bid);
+            ser_write(" Bz="); ser_dec(ob ? (uint32_t)ob->z : 0);
+            ser_write("\n");
+        }
     } else if (!strcmp_probe(mode, "cap")) {
         gui_term_open(); gui_term_open(); gui_term_open(); gui_term_open();
         gui_term_open();                       /* 第 5 个：到上限，回提示行不崩 */

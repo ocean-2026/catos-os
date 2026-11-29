@@ -149,6 +149,11 @@ static void dmg_coalesce(void) {
 static block *paint_list[GUI_PAINT_MAX];
 static int paint_count;
 
+/* 路径二只读导出：探针开关，转储 sort_paint() 输出的绘制顺序表（不改既有
+ * 绘制逻辑）。1 时在排序后把 paint_list 逐项打成 DRAW_ORDER 串口行。 */
+static int s_probe_order_dump = 0;
+void gui_probe_order_dump(int on) { s_probe_order_dump = on ? 1 : 0; }
+
 static void anim_apply_walk(block *b) {
     if (!b) return;
     anim_apply(b);
@@ -194,6 +199,21 @@ static void ser_dec_u(uint32_t v) {
     if (v == 0) { ser_write("0"); return; }
     while (v) { buf[n++] = (char)('0' + v % 10); v /= 10; }
     while (n) ser_putc(buf[--n]);
+}
+
+static void dump_paint_order(void) {
+    for (int i = 0; i < paint_count; i++) {
+        block *b = paint_list[i];
+        ser_write("DRAW_ORDER: seq="); ser_dec_u((uint32_t)i);
+        ser_write(" id="); ser_dec_u(b->id);
+        ser_write(" layer="); ser_dec_u(b->layer);
+        ser_write(" z="); ser_dec_u((uint32_t)b->z);
+        ser_write(" x="); ser_dec_u((uint32_t)b->x);
+        ser_write(" y="); ser_dec_u((uint32_t)b->y);
+        ser_write(" w="); ser_dec_u((uint32_t)b->w);
+        ser_write(" h="); ser_dec_u((uint32_t)b->h);
+        ser_write("\n");
+    }
 }
 
 /* ---- 统计 --------------------------------------------------------------- */
@@ -309,6 +329,7 @@ void gui_frame(void) {
     paint_count = 0;
     collect(gui_root_block());
     sort_paint();
+    if (s_probe_order_dump) dump_paint_order();
 
     /* 布局清位前先快照本帧脏块；布局阶段会清 dirty_layout，绘制以快照为准。 */
     for (int i = 0; i < paint_count; i++)

@@ -358,83 +358,149 @@ def run_region():
 
 
 # ---------------------------------------------------------------- 重叠翻转
-def run_flip():
-    """RAISE_FLIP：A=终端(8,8)，B=记事本(140,64)，两 WORK 窗部分重叠。
+def _parse_order(txt, marker):
+    """取 marker 行之后的 DRAW_ORDER 块，按 seq 顺序返回 [(id, layer, z, x,y,w,h)]。
 
-    先开 A 后开 B → B 置前；再 `gui mw ovl` 内 gui_term_focus(0) 抬 A。
-    按 02-C9.2 规则推算（M = demo 静态 WORK 块最大 z）：
-      A 开窗 Az0 = M+1；B 开窗 Bz0 = Az0+1（≥ M+2）；
-      抬 A  Az1 = max(Az0,Bz0)+1 = Bz0+1；Bz 不变。
-    门禁断言：矩形相交；before Bz > Az；after Az > Bz；Bz 抬前抬后不变（A4）。
-    像素：重叠中点取样前后各一帧；两窗主体同面板色时归属以 z/rect 交叉验证为准。
+    尾帧会再 dump 一次同序表；按 id 首次出现去重，rank 以首次出现次序为准。
     """
-    print("== RAISE_FLIP 重叠翻转（B 后开在上；抬 A 后叠序翻转） ==")
-    serial = os.path.join(ART, "serial-flip.log")
-    ppm = os.path.join(ART, "flip.ppm")
-    png = os.path.join(ART, "flip.png")
-    proc, sock = boot_guest(4704, "serial-flip.log")
+    rows = []
+    seen = set()
+    on = False
+    for ln in txt.splitlines():
+        if marker in ln:
+            on = True
+            continue
+        if not on:
+            continue
+        m = re.match(r"DRAW_ORDER: seq=(\d+) id=(\d+) layer=(\d+) z=(\d+) "
+                     r"x=(-?\d+) y=(-?\d+) w=(\d+) h=(\d+)", ln)
+        if m:
+            seq, iid, layer, z, x, y, w, h = (int(g) for g in m.groups())
+            if iid in seen:
+                continue
+            seen.add(iid)
+            rows.append((iid, layer, z, x, y, w, h))
+    return rows
+
+
+def run_flip():
+    """RAISE_FLIP：合成链表序翻转（口径：sort_paint 输出的绘制顺序表，非像素）。
+
+    探针 `gui mw ovl0`：全屏 BLK_FREE 包装帧内挂两个 WORK 面板
+      A=(8,8,300x220) PANEL；B=(140,64,300x220) BAR；各自挂树后 ui_z_front()，
+      B 后开在上；转储 before 绘制顺序表。
+    探针 `gui mw ovl`：同构场景，gui_raise_to_front(A) 抬 A；转储 after 顺序表。
+    门禁断言（等价性高于字段翻转）：
+      1) 两矩形相交；
+      2) before 表中 B 排在 A 后（B 后画在上）；after 表中 A 排在 B 后；
+      3) Bz 抬前抬后不变（A4）；
+      4) 除 A/B 外其余块的相对次序前后一致（第三人不动）。
+    """
+    print("== RAISE_FLIP 重叠翻转（B 后开在上；抬 A 后合成链表序翻转） ==")
+    ser0 = os.path.join(ART, "serial-flip-before.log")
+    ppm0 = os.path.join(ART, "flip-before.ppm")
+    png0 = os.path.join(ART, "flip-before.png")
+    ser1 = os.path.join(ART, "serial-flip.log")
+    ppm1 = os.path.join(ART, "flip-after.ppm")
+    png1 = os.path.join(ART, "flip-after.png")
+
+    proc, sock = boot_guest(4704, "serial-flip-before.log")
     if proc is None:
-        return "ERROR", "boot flip failed"
+        return "ERROR", "boot flip-before failed"
     try:
-        if not enter_gui_probe(sock, "gui mw ovl", settle=6.0):
-            return "ERROR", "flip prompt never appeared"
-        shoot(sock, ppm, png)
+        if not enter_gui_probe(sock, "gui mw ovl0", settle=6.0):
+            return "ERROR", "flip-before prompt never appeared"
+        shoot(sock, ppm0, png0)
     finally:
         kill_qemu(proc)
         time.sleep(1)
 
-    txt = read_serial(serial)
+    proc, sock = boot_guest(4706, "serial-flip.log")
+    if proc is None:
+        return "ERROR", "boot flip-after failed"
+    try:
+        if not enter_gui_probe(sock, "gui mw ovl", settle=6.0):
+            return "ERROR", "flip-after prompt never appeared"
+        shoot(sock, ppm1, png1)
+    finally:
+        kill_qemu(proc)
+        time.sleep(1)
+
+    txt0 = read_serial(ser0)
+    txt1 = read_serial(ser1)
     before = after = None
-    for ln in txt.splitlines():
-        m = re.match(r"MW:ovl before Az=(\d+) Ax=(\d+) Ay=(\d+) Aw=(\d+) Ah=(\d+) "
-                     r"Bz=(\d+) Bx=(\d+) By=(\d+) Bw=(\d+) Bh=(\d+)", ln)
+    for ln in txt0.splitlines():
+        m = re.match(r"MW:ovl before Aid=(\d+) Az=(\d+) Ax=(\d+) Ay=(\d+) Aw=(\d+) "
+                     r"Ah=(\d+) Bid=(\d+) Bz=(\d+) Bx=(\d+) By=(\d+) Bw=(\d+) Bh=(\d+)", ln)
         if m:
             before = [int(x) for x in m.groups()]
-        m = re.match(r"MW:ovl after Az=(\d+) Bz=(\d+)", ln)
+    for ln in txt1.splitlines():
+        m = re.match(r"MW:ovl after Aid=(\d+) Az=(\d+) Bid=(\d+) Bz=(\d+)", ln)
         if m:
             after = [int(x) for x in m.groups()]
 
     if not before or not after:
         print("FAIL: ovl before/after line missing")
-        for ln in txt.splitlines():
+        for ln in txt0.splitlines() + txt1.splitlines():
             if "MW:ovl" in ln:
                 print("  " + ln)
         return "ERROR", "ovl serial line missing"
 
-    az0, ax, ay, aw, ah, bz0, bx, by, bw, bh = before
-    az1, bz1 = after
+    aid, az0, ax, ay, aw, ah, bid, bz0, bx, by, bw, bh = before
+    aid1, az1, bid1, bz1 = after
+    order0 = _parse_order(txt0, "MW:ovl before")
+    order1 = _parse_order(txt1, "MW:ovl after")
+    rank0 = {r[0]: i for i, r in enumerate(order0)}
+    rank1 = {r[0]: i for i, r in enumerate(order1)}
+
     ix0, iy0 = max(ax, bx), max(ay, by)
     ix1, iy1 = min(ax + aw, bx + bw), min(ay + ah, by + bh)
     overlap = ix1 > ix0 and iy1 > iy0
-    px, py = (ix0 + ix1) // 2, (iy0 + iy1) // 2
 
-    px_after = None
-    if os.path.exists(ppm) and os.path.getsize(ppm) > 0:
-        obj = pa.Ppm(ppm)
-        px_after = obj.px(px, py)   # 帧为抬 A 之后；before 归属由 z/rect 推
+    third0 = [r[0] for r in order0 if r[0] not in (aid, bid)]
+    third1 = [r[0] for r in order1 if r[0] not in (aid1, bid1)]
+    third_stable = third0 == third1
 
+    a0 = rank0.get(aid); b0 = rank0.get(bid)
+    a1 = rank1.get(aid1); b1 = rank1.get(bid1)
     checks = [
         ("rects overlap", overlap),
+        ("before B after A in draw list (B on top)",
+         a0 is not None and b0 is not None and b0 > a0),
+        ("after A after B in draw list (A on top)",
+         a1 is not None and b1 is not None and a1 > b1),
         ("before Bz > Az (later B on top)", bz0 > az0),
         ("after Az > Bz (A raised on top)", az1 > bz1),
         ("Bz unchanged by raise (A4)", bz1 == bz0),
+        ("third-party draw order unchanged", third_stable),
     ]
     bad = [name for name, ok in checks if not ok]
     result = "RED" if bad else "GREEN"
 
-    print("rect A=(%d,%d %dx%d) z0=%d ; B=(%d,%d %dx%d) z0=%d"
-          % (ax, ay, aw, ah, az0, bx, by, bw, bh, bz0))
-    print("overlap=(%d,%d)-(%d,%d) sample=(%d,%d) after-px=%s"
-          % (ix0, iy0, ix1, iy1, px, py, px_after))
+    print("rect A=(%d,%d %dx%d) id=%d z0=%d ; B=(%d,%d %dx%d) id=%d z0=%d"
+          % (ax, ay, aw, ah, aid, az0, bx, by, bw, bh, bid, bz0))
+    print("overlap=(%d,%d)-(%d,%d)" % (ix0, iy0, ix1, iy1))
+    print("before rank: A=%s B=%s | after rank: A=%s B=%s" % (a0, b0, a1, b1))
     print("before: Az=%d Bz=%d | after: Az=%d Bz=%d" % (az0, bz0, az1, bz1))
+    print("third-party order before=%s" % third0)
+    print("third-party order after =%s" % third1)
+    print("before draw list: %s" %
+          ["id=%d z=%d" % (r[0], r[2]) for r in order0])
+    print("after  draw list: %s" %
+          ["id=%d z=%d" % (r[0], r[2]) for r in order1])
     for name, ok in checks:
         print("  %s :: %s" % ("PASS" if ok else "FAIL", name))
     print("RAISE_FLIP result=%s" % result)
 
     detail = {"rectA": (ax, ay, aw, ah), "rectB": (bx, by, bw, bh),
-              "overlap": (ix0, iy0, ix1, iy1), "sample": (px, py),
+              "overlap": (ix0, iy0, ix1, iy1),
+              "aid": aid, "bid": bid, "aid1": aid1, "bid1": bid1,
+              "rank0": (a0, b0), "rank1": (a1, b1),
               "az0": az0, "bz0": bz0, "az1": az1, "bz1": bz1,
-              "px_after": px_after, "checks": checks, "bad": bad}
+              "order0": [(r[0], r[2]) for r in order0],
+              "order1": [(r[0], r[2]) for r in order1],
+              "third0": third0, "third1": third1,
+              "checks": checks, "bad": bad}
     return result, detail
 
 
@@ -600,7 +666,8 @@ def write_index(stack_res, stack_detail, region_res, region_detail,
     lines.append("## 3. 证据文件清单")
     for f in ["stack-full.png", "stack-btn-crop.png", "region-base.png",
               "region-after.png", "serial-stack.log", "serial-region.log",
-              "serial-base.log", "flip.png", "serial-flip.log",
+              "serial-base.log", "flip-before.png", "flip-after.png",
+              "serial-flip-before.log", "serial-flip.log",
               "serial-ztwo.log"]:
         p = os.path.join(ART, f)
         lines.append("- `artifacts/gui-p2/%s`%s" %
@@ -634,23 +701,29 @@ def write_index(stack_res, stack_detail, region_res, region_detail,
 
     # ---- 批次 D 新增：重叠 raise 翻转 / 双终端 z 序 ----
     lines.append("")
-    lines.append("## 7. RAISE_FLIP 重叠翻转（批次 D 新增）")
+    lines.append("## 7. RAISE_FLIP 重叠翻转（批次 D 新增；口径：合成链表序判别）")
     if isinstance(flip_detail, dict):
         d = flip_detail
         lines.append("- 结论：**%s**" % flip_res)
-        lines.append("- 场景：A=终端首槽 `%s`；B=记事本 `%s`；重叠区 `%s`，取样点 `%s`。"
-                     % (d["rectA"], d["rectB"], d["overlap"], d["sample"]))
+        lines.append("- 口径：**合成链表序翻转证据**（非像素）。探针全屏 BLK_FREE 包装帧内"
+                     "挂两个 WORK 面板：A=`%s`；B=`%s`；重叠区 `%s`。开启只读转储开关 "
+                     "`gui_probe_order_dump`，把 `sort_paint()` 输出的绘制顺序表逐项打成 "
+                     "`DRAW_ORDER` 串口行（seq/id/layer/z/x/y/w/h）。"
+                     % (d["rectA"], d["rectB"], d["overlap"]))
         lines.append("")
-        lines.append("| 阶段 | 按规则推算期望（M=demo 静态 WORK 最大 z） | 实测 z | 重叠区归属 |")
+        lines.append("| 阶段 | 期望（按 layer→z→id 排序合成） | 实测 z | 链表 rank（A/B） |")
         lines.append("|---|---|---|---|")
-        lines.append("| before（B 后开） | Az0=M+1；Bz0≥Az0+1（B 挂树取 max+1，开窗尾部"
-                     "又经 raise 入口置前一次；仍 Bz>Az） | "
-                     "Az=%d，Bz=%d | B（z 大者后画） |" % (d["az0"], d["bz0"]))
-        lines.append("| after（抬 A） | Az1=max(Az0,Bz0)+1=Bz0+1；Bz1=Bz0 不变（A4） | "
-                     "Az=%d，Bz=%d | A（z 大者后画） |" % (d["az1"], d["bz1"]))
+        lines.append("| before（B 后开在上） | Bz0>Az0，B 排在 A 后（后画覆盖） | "
+                     "Az=%d，Bz=%d | A=%s，B=%s |"
+                     % (d["az0"], d["bz0"], d["rank0"][0], d["rank0"][1]))
+        lines.append("| after（gui_raise_to_front 抬 A） | Az1>Bz0；Bz1=Bz0 不变；"
+                     "A 排在 B 后 | Az=%d，Bz=%d | A=%s，B=%s |"
+                     % (d["az1"], d["bz1"], d["rank1"][0], d["rank1"][1]))
         lines.append("")
-        lines.append("- 取样点抬后帧像素：`%s`（两窗主体同为面板色 DARK_PANEL，归属以 "
-                     "rect+z 交叉验证为准，未改既有像素断言）。" % (d["px_after"],))
+        lines.append("- before 链表序（id,z）：%s" % (d["order0"],))
+        lines.append("- after  链表序（id,z）：%s" % (d["order1"],))
+        lines.append("- 第三人次序：before=%s；after=%s（一致即未被抬块带动）"
+                     % (d["third0"], d["third1"]))
         for name, ok in d["checks"]:
             lines.append("- %s：%s" % ("PASS" if ok else "FAIL", name))
     else:

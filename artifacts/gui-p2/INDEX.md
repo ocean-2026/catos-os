@@ -53,7 +53,9 @@
 - `artifacts/gui-p2/serial-stack.log`（存在）
 - `artifacts/gui-p2/serial-region.log`（存在）
 - `artifacts/gui-p2/serial-base.log`（存在）
-- `artifacts/gui-p2/flip.png`（存在）
+- `artifacts/gui-p2/flip-before.png`（存在）
+- `artifacts/gui-p2/flip-after.png`（存在）
+- `artifacts/gui-p2/serial-flip-before.log`（存在）
 - `artifacts/gui-p2/serial-flip.log`（存在）
 - `artifacts/gui-p2/serial-ztwo.log`（存在）
 
@@ -74,20 +76,25 @@
 - 已试路径：`gui mw tb`（term+fm）、`gui mw tbactive`（双终端聚焦切换）、`gui shot-notepad`（空闲循环内建打开），三条路径按钮均可见。
 - 背景：提交 4e9bd2c「任务栏实例按钮上屏（根因）」已落地 z 跟随父 slot （chrome.c:1274-1283）+ 按钮 role_bg=ROLE_PANEL（chrome.c:1264）；reorder_z 同层 z 重排（compose.c:492-501）的根因收口仍在待办，当前由该症状级补丁在已测路径上掩盖。本门禁保留为回归守卫：补丁失效 / 根因回潮时按钮内部重新铺满 BAR，STACK_BUTTON 即翻 RED。
 
-## 7. RAISE_FLIP 重叠翻转（批次 D 新增）
+## 7. RAISE_FLIP 重叠翻转（批次 D 新增；口径：合成链表序判别）
 - 结论：**GREEN**
-- 场景：A=终端首槽 `(8, 8, 384, 448)`；B=记事本 `(140, 64, 520, 328)`；重叠区 `(140, 64, 392, 392)`，取样点 `(266, 228)`。
+- 口径：**合成链表序翻转证据**（非像素）。探针全屏 BLK_FREE 包装帧内挂两个 WORK 面板：A=`(8, 8, 300, 220)`；B=`(140, 64, 300, 220)`；重叠区 `(140, 64, 308, 228)`。开启只读转储开关 `gui_probe_order_dump`，把 `sort_paint()` 输出的绘制顺序表逐项打成 `DRAW_ORDER` 串口行（seq/id/layer/z/x/y/w/h）。
 
-| 阶段 | 按规则推算期望（M=demo 静态 WORK 最大 z） | 实测 z | 重叠区归属 |
+| 阶段 | 期望（按 layer→z→id 排序合成） | 实测 z | 链表 rank（A/B） |
 |---|---|---|---|
-| before（B 后开） | Az0=M+1；Bz0≥Az0+1（B 挂树取 max+1，开窗尾部又经 raise 入口置前一次；仍 Bz>Az） | Az=2，Bz=4 | B（z 大者后画） |
-| after（抬 A） | Az1=max(Az0,Bz0)+1=Bz0+1；Bz1=Bz0 不变（A4） | Az=5，Bz=4 | A（z 大者后画） |
+| before（B 后开在上） | Bz0>Az0，B 排在 A 后（后画覆盖） | Az=1，Bz=2 | A=12，B=13 |
+| after（gui_raise_to_front 抬 A） | Az1>Bz0；Bz1=Bz0 不变；A 排在 B 后 | Az=3，Bz=2 | A=13，B=12 |
 
-- 取样点抬后帧像素：`(42, 42, 52)`（两窗主体同为面板色 DARK_PANEL，归属以 rect+z 交叉验证为准，未改既有像素断言）。
+- before 链表序（id,z）：[(1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, 0), (7, 0), (8, 0), (9, 0), (16, 0), (17, 0), (18, 0), (19, 1), (20, 2), (10, 0), (11, 0), (12, 0), (13, 0), (14, 0), (15, 0)]
+- after  链表序（id,z）：[(1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, 0), (7, 0), (8, 0), (9, 0), (16, 0), (17, 0), (18, 0), (20, 2), (19, 3), (10, 0), (11, 0), (12, 0), (13, 0), (14, 0), (15, 0)]
+- 第三人次序：before=[1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 17, 18, 10, 11, 12, 13, 14, 15]；after=[1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 17, 18, 10, 11, 12, 13, 14, 15]（一致即未被抬块带动）
 - PASS：rects overlap
+- PASS：before B after A in draw list (B on top)
+- PASS：after A after B in draw list (A on top)
 - PASS：before Bz > Az (later B on top)
 - PASS：after Az > Bz (A raised on top)
 - PASS：Bz unchanged by raise (A4)
+- PASS：third-party draw order unchanged
 
 ## 8. ZORDER_TERM 双终端叠序（批次 D 新增）
 - 结论：**GREEN**
