@@ -132,12 +132,12 @@ FULLSET_RUN=0
 [ -z "$SUBSET" ] && FULLSET_RUN=1
 
 want ce      && run ce      60  python3 tests/ce_single_source_gate.py
-run e3      120 python3 tests/e3_regress.py "$ISO"
-run vprobe  180 python3 tests/vprobe_regress.py "$ISO"
-run pixel   240 python3 tests/gui_pixel_regress.py "$ISO"
-run drag    240 python3 tests/gui_drag_probe.py
-run dedup   240 python3 tests/gui_taskbar_dedup.py "$ISO"
-run kinds   240 python3 tests/gui_kinds_probe.py "$ISO"
+want e3 && run e3      120 python3 tests/e3_regress.py "$ISO"
+want vprobe && run vprobe  180 python3 tests/vprobe_regress.py "$ISO"
+want pixel && run pixel   240 python3 tests/gui_pixel_regress.py "$ISO"
+want drag && run drag    240 python3 tests/gui_drag_probe.py
+want dedup && run dedup   240 python3 tests/gui_taskbar_dedup.py "$ISO"
+want kinds && run kinds   240 python3 tests/gui_kinds_probe.py "$ISO"
 # stack 必须分组跑：整篇 all 容易超过单命令上限；分组时其余组是 SKIP（rc=2），
 # 故加 --allow-skip 放行，再单独断言本组摘要必须是 GREEN —— 两道都要过。
 for g in stack region flip ztwo window menu; do
