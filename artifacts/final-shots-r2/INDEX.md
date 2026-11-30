@@ -1,4 +1,4 @@
-# 评审取证帧（**当前二进制**：payload 4acef0d6 / ISO e65ebca2 / commit cd858f8）
+# 评审取证帧（**当前成品**：payload bb3adf22 / ISO 33c7cb85 / gate 20261130-161858 14/14 GREEN）
 
 单次 boot / 单场景，每帧同时留串口（`serial-<name>.log`，仅进 bundle，不入库）。
 

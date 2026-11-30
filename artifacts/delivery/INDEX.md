@@ -1,6 +1,7 @@
 # 交付索引（CatOS GUI 稳定性重构 v2.82）
 
-- **当前成品镜像** `catos-v2.82.iso`：12,382,208B，sha256 `e65ebca2b4fa4de7a0d1ce43f93fca7e532652430e2fb6dbe41d63cc7d7331b5`；载荷 sha256 `4acef0d6e4f0819330687088e57d2724589dae299ef110499865c4e208f888b0`（`OFFSET=10725376 SIZE=1654972`，`RESULT=MATCH`）；源码 commit `cd858f8`。
+- **当前成品镜像** `catos-v2.82.iso`：12,382,208B，sha256 `33c7cb8547eeddcb6d5f33fe33d70c01e00cb56cbcc944b5c7370e38a97e6099`；载荷 sha256 `bb3adf2298a8e3ba26ebff9b9feef495036678ebafe9fdab211bcad6385c26a0`（`OFFSET=10725376 SIZE=1654972`，`RESULT=MATCH`）；源码 commit `7ba78bf`（源码内容 = `cd858f8`）。
+- 单次全量门禁 `artifacts/gate/20261130-161858`：`logs verified = 14/14`、`RESULT = GREEN`，脚本自带 stamp（无人工干预）。
 - 旧版对照（整改前，非成品）：`171264e2…` / payload `f70025c7…`（gate 140059）；`caa48237…` / `7db7ea8c…`（gate 134249）。
 - 门禁（同一载荷 4acef0d6）：分段跑 `145108`（现改名 `-aborted`，因沙箱 10 分钟硬杀后按组补跑）14 组全 PASS；`153053` 为本轮完整重跑（进行中/未收尾时点见其 SUMMARY）。
 - 审查：`artifacts/review/functional-review.md`（0 阻塞）、`aesthetic-review-1.md`（REVISE→已整改）、`aesthetic-review-2.md`（REVISE→已整改）。第 3 轮评审待开。
