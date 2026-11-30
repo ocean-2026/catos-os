@@ -2,10 +2,10 @@
  * icons.c -- cap2 内置单色图标（16 档位图；≥24px 块 2× 放大到 32 档）+ tint 着色。
  *
  * 图标号（b->icon）：0 menu / 1 search / 2 settings / 3 file / 4 folder /
- * 5 warn / 6 info / 7 close。tint_role：0=不自着色(走 fg) 1=fg 2=bg
+ * 5 warn / 6 info / 7 close / 8 catos（CatOS 猫头 logo，品牌）。tint_role：0=不自着色(走 fg) 1=fg 2=bg
  * 3=accent 4=border。逐像素经 blk_cov 覆盖率混合。
  *
- * 位图存储：8 图标 × 16 行 × 16bit = 256B 静态，未越 4KiB 红线。
+ * 位图存储：9 图标 × 16 行 × 16bit = 288B 静态，未越 4KiB 红线。
  */
 #include "gui/block.h"
 #include "gui/tokens.h"
@@ -13,7 +13,7 @@
 #include "gfx24.h"
 
 /* 每行 16 位：col c 对应位 (15-c)。 */
-static const uint16_t ICON_GLYPH[8][16] = {
+static const uint16_t ICON_GLYPH[9][16] = {
     /* 0 menu：三条横杠 */
     { 0x0000,0x0000,0x0000,0x0000,
       0xFFF8,0x0000,0x0000,0xFFF8,
@@ -53,7 +53,12 @@ static const uint16_t ICON_GLYPH[8][16] = {
     { 0x0000,0x0000,0x0000,0x0000,
       0x0810,0x0420,0x0240,0x0180,
       0x0180,0x0240,0x0420,0x0810,
-      0x0000,0x0000,0x0000,0x0000 }
+      0x0000,0x0000,0x0000,0x0000 },
+    /* 8 catos：猫头（CatOS_Logo_Pixel 16×16，bit15=col0） */
+    { 0x0000,0x0240,0x0660,0x0FF0,
+      0x17E8,0x3BDC,0x7C3E,0xFDFF,
+      0xFDFF,0x7C3E,0x3BDC,0x17E8,
+      0x0FF0,0x07E0,0x03C0,0x0180 }
 };
 
 void icon_draw(block *b, uint32_t fg, uint32_t accent) {
@@ -69,7 +74,7 @@ void icon_draw(block *b, uint32_t fg, uint32_t accent) {
     }
 
     uint8_t ic = b->icon;
-    if (ic >= 8) ic = 0;
+    if (ic >= 9) ic = 0;
     const uint16_t *glyph = ICON_GLYPH[ic];
 
     if (b->icon_fit) {
@@ -128,4 +133,28 @@ void icon_draw(block *b, uint32_t fg, uint32_t accent) {
         }
     }
     (void)accent;
+}
+
+/* 品牌/复用入口：在块 b 的 (x0,y0) 起按 scale 画第 idx 号内置字形。
+ * 与 icon_draw 共用同一张表与同一套混合路径，调用方不要再抄一份循环。
+ * 返回占用宽度 16*scale（像素），越界由 blk_cov 钳制。 */
+int icon_glyph_run(block *b, uint8_t idx, uint32_t color, int x0, int y0, int scale) {
+    if (!b || scale <= 0) return 0;
+    if (idx >= 9) idx = 0;
+    const uint16_t *glyph = ICON_GLYPH[idx];
+    for (int row = 0; row < 16; row++) {
+        uint16_t bits = glyph[row];
+        if (!bits) continue;
+        for (int col = 0; col < 16; col++) {
+            if (!(bits & (1u << (15 - col)))) continue;
+            for (int sy = 0; sy < scale; sy++)
+                for (int sx = 0; sx < scale; sx++) {
+                    int px = x0 + col * scale + sx;
+                    int py = y0 + row * scale + sy;
+                    int cov = blk_cov(b, px, py);
+                    blk_px_blend(px, py, color, cov);
+                }
+        }
+    }
+    return 16 * scale;
 }

@@ -107,6 +107,7 @@ int       gui_text_trim(const char *txt, int max_w, uint8_t scale,
 
 /* icons.c：内置单色图标（16/32 两档） + tint 令牌着色 */
 void      icon_draw(block *b, uint32_t fg, uint32_t accent);
+int       icon_glyph_run(block *b, uint8_t idx, uint32_t color, int x0, int y0, int scale);
 
 /* sb.c：标准滚动条（track + thumb + 滚轮 + 拖 thumb） */
 int       sb_visible(block *b);

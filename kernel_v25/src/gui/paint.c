@@ -1033,6 +1033,14 @@ void paint_node_body(block *b) {
             /* 缓存命中 O(槽数) 哈希比对；失败/回落已在 svg.c 内打点一次。 */
             const struct svg_icon *ic = svg_resolve(b->img, b->icon_sz, 0);
             l_inset = button_icon_blit(b, ic, fgc);
+        } else if (b->icon) {
+            /* 品牌/内置字形：按钮也能带 16px 图标，着色跟 fgc（聚焦反色时随之反转） */
+            int ix = b->x + (b->pad_l ? b->pad_l : 4);
+            int iy = b->y + (b->h - 16) / 2;
+            if (ix + 16 > b->x + b->w) ix = b->x + b->w - 16;
+            if (iy < b->y) iy = b->y;
+            icon_glyph_run(b, (uint8_t)b->icon, fgc, ix, iy, 1);
+            l_inset = 16 + 3;
         }
         txt_draw_block_lr(b, fgc, l_inset, 0);  /* 文字区让出左侧图标位 */
         break;

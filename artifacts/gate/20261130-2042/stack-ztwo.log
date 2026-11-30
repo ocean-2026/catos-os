@@ -1,0 +1,13 @@
+SHA256 2c6c2c46917d9c677f07d9ba9f0351ae2f80038c3068ebe1c4524e6b6dfb1ae8  stack-ztwo  20:56:48
+# 批次 C 像素门禁（gui_stack_gate.py）
+# 本批预期：层叠组 STACK_BUTTON = RED（红即修复前证据）；
+#           区域组 REGION_CLOSE = GREEN（对照基线）。
+# VGA: vmware（与 gui_pixel_regress.capture 对齐）；帧 800x600。
+== ZORDER_TERM 双终端叠序（后开 t1 在上） ==
+active=1 t0 id=17 layer=200 z=2 | t1 id=23 layer=200 z=5
+  PASS :: same layer WORK=200
+  PASS :: ids differ
+  PASS :: t1 z > t0 z (later on top)
+  PASS :: active == 1
+ZORDER_TERM result=GREEN
+== SUMMARY: STACK_BUTTON=SKIP REGION_CLOSE=SKIP RAISE_FLIP=SKIP ZORDER_TERM=GREEN WINDOW_INK=SKIP MENU_SEL_ROW=SKIP ==

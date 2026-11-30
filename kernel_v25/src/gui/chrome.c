@@ -1404,8 +1404,9 @@ void gui_demo_build(void) {
     taskbar->align_main = ALN_SPACE_BETWEEN;
 
     /* P1-4：Start 走按钮语汇（panel 底 + 1px 描边），与任务钮同一套控件形态 */
-    blk_spec start = spec_panel(LAYER_CHROME, 64, 24, 0);
-    start.pad_l = 0;
+    blk_spec start = spec_panel(LAYER_CHROME, 72, 24, 0);
+    start.pad_l = 4;
+    start.icon = 8;   /* 品牌：CatOS 猫头入 Start 按钮（icon_glyph_run 统一绘制） */
     start.align_cross = XALN_CENTER;
     start.role_bg = ROLE_PANEL;
     start.border_w = 1;
