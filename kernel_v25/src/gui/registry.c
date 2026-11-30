@@ -21,7 +21,7 @@
 #include <stddef.h>
 #include "kstring.h"
 
-#define REG_CAP 16
+#define REG_CAP GUI_REG_CAP
 
 /* 描述符表堆指针 + 单调 id 计数；均为标量，不构成 `.bss` 大数组。 */
 static inst_rec_t *g_recs = 0;
@@ -128,6 +128,7 @@ extern int  (*gui_np_key_fn(void))(int code, void *ud);
 extern int  (*gui_np_wheel_fn(void))(int dz, void *ud);
 extern int  (*gui_im_key_fn(void))(int code, void *ud);
 extern int  (*gui_fm_key_fn(void))(int code, void *ud);
+extern int  (*gui_br_key_fn(void))(int code, void *ud);
 
 typedef int (*hook_key_fn)(int, void *);
 typedef int (*hook_wheel_fn)(int, void *);
@@ -144,6 +145,7 @@ static const struct {
     { INST_KIND_NP,   gui_np_key_fn,   gui_np_wheel_fn   },
     { INST_KIND_IM,   gui_im_key_fn,   0                 },
     { INST_KIND_FM,   gui_fm_key_fn,   0                 },
+    { INST_KIND_BR,   gui_br_key_fn,   0                 },
 };
 
 /* 04-C3.1 全局 focus 唯一入口。职责顺序固定：

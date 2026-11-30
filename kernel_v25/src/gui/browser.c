@@ -113,7 +113,10 @@ typedef struct br_inst {
 } br_inst_t;
 
 static br_inst_t *pool[BR_MAX] = { 0 };
-static int        br_active = -1;
+/* 活跃槽不再私有存储：由 registry 的唯一 active 决定（04-C3.1 F-1）。
+ * br_inst_id[slot] 是实例在 registry 的句柄，0 = 未登记。 */
+static uint32_t    br_inst_id[BR_MAX] = { 0 };
+static char        br_title[BR_MAX][24];
 
 static int  br_key(int code, void *ud);
 static void br_focus(int slot);
@@ -148,11 +151,22 @@ static void br_dec(uint32_t v) {
     while (n) ser_putc(tmp[--n]);
 }
 
-static br_inst_t *br_active_inst(void) {
-    if (br_active >= 0 && br_active < BR_MAX &&
-        pool[br_active] && pool[br_active]->in_use)
-        return pool[br_active];
+static int br_reg_slot(void);
+
+static br_inst_t *br_cur_inst(void) {
+    int sl = br_reg_slot();
+    if (sl >= 0 && pool[sl] && pool[sl]->in_use) return pool[sl];
     return 0;
+}
+
+/* 活跃槽唯一来源：registry 的 active 记录（focus_ud 即 br_inst_t*）。
+ * 私有 br_active 已删除，避免"槽索引 = 身份"的第二真相源。 */
+static int br_reg_slot(void) {
+    const inst_rec_t *a = inst_active();
+    if (!a || a->kind != INST_KIND_BR) return -1;
+    br_inst_t *t = (br_inst_t *)a->focus_ud;
+    if (!t || !t->in_use) return -1;
+    return t->slot;
 }
 
 static br_inst_t *br_slot_inst(int slot) {
@@ -1048,16 +1062,14 @@ static void br_navigate(br_inst_t *b, const char *url, int push_hist) {
     }
 
     layout_run();
-    gui_raise_to_front(b->root);
+    /* 置前统一由 gui_focus_set（register 后调用）完成，此处不再二次 raise。 */
 }
 
 static void br_focus(int slot) {
     br_inst_t *b = br_slot_inst(slot);
     if (!b) return;
-    int prev = br_active;
-    br_active = slot;
-    gui_set_key_hook(br_key, b);
-    gui_raise_to_front(b->root);
+    int prev = br_reg_slot();
+    if (br_inst_id[slot]) gui_focus_set(br_inst_id[slot]);   /* 唯一焦点入口：切钩子+置前+补脏 */
     if (prev >= 0) {
         br_inst_t *pb = br_slot_inst(prev);
         if (pb) {
@@ -1152,6 +1164,7 @@ static void br_close_inst(int slot, int report) {
     int rx = 0, ry = 0, rw = 0, rh = 0;
     block *pr = btable_get(b->root);
     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
+    uint32_t iid = br_inst_id[slot];
     br_close_subtree(b);
     br_free_html(b);
     kvmfree(b->phys); kvmfree(b->img_phys); kvmfree(b->pool); kvmfree(b->hist);
@@ -1159,14 +1172,11 @@ static void br_close_inst(int slot, int report) {
     b->in_use = 0;
     kvmfree(b);
     pool[slot] = 0;
+    br_inst_id[slot] = 0;
+    if (iid) inst_unregister(iid);
     if (report) { ser_write("BROWSER:close idx="); br_dec((uint32_t)slot); ser_write("\n"); }
-    if (br_active == slot) {
-        br_active = -1;
-        for (int i = 0; i < BR_MAX; i++)
-            if (pool[i]) { br_active = i; break; }
-        if (br_active >= 0) gui_set_key_hook(br_key, pool[br_active]);
-        else gui_set_key_hook(0, 0);
-    }
+    /* 关闭移交：不用同类补位，交给 z 最靠前的在跑实例（跨 kind） */
+    gui_focus_set(inst_focus_topmost());
     gui_mark_dirty_union(0, rx, ry, rw, rh);
 }
 
@@ -1242,15 +1252,23 @@ static void br_open_instance(const char *url, int push_hist) {
     int slot = -1;
     for (int i = 0; i < BR_MAX; i++)
         if (!pool[i]) { slot = i; break; }
-    if (slot < 0) { br_focus(br_active); return; }   /* 到上限：聚焦现有实例，不崩 */
+    if (slot < 0) { int sl = br_reg_slot(); if (sl >= 0) br_focus(sl); return; }  /* 到上限：聚焦现有实例，不崩 */
 
     br_inst_t *b = br_inst_alloc(slot);
     if (!b) return;
     pool[slot] = b;
 
     br_navigate(b, url, push_hist);
-    br_active = slot;
-    gui_set_key_hook(br_key, b);
+    /* 标题：任务栏投影直接用此串（"Browser 1"/"Browser 2"）。 */
+    {
+        char *d = br_title[slot]; int k = 0;
+        const char *src = "Browser ";
+        while (*src && k < 22) d[k++] = *src++;
+        d[k++] = (char)('1' + slot);
+        d[k] = 0;
+    }
+    br_inst_id[slot] = inst_register(INST_KIND_BR, b->root, br_title[slot], b, 0);
+    if (br_inst_id[slot]) gui_focus_set(br_inst_id[slot]);
     ser_write("BROWSER:open idx="); br_dec((uint32_t)slot); ser_write("\n");
 }
 
@@ -1268,13 +1286,14 @@ void gui_browser_probe_sample(void) {
 
 /* ---- 探针 / 任务栏查询口径（内部，不进 CE ABI） --------------------------- */
 
-int         gui_browser_active(void) { return br_active_inst() ? 1 : 0; }
-int         gui_browser_ok(void)     { br_inst_t *b = br_active_inst(); return b ? b->ok : 0; }
-int         gui_browser_bytes(void)  { br_inst_t *b = br_active_inst(); return b ? b->bytes : 0; }
-int         gui_browser_nodes(void)  { br_inst_t *b = br_active_inst(); return b ? b->nodes : 0; }
-int         gui_browser_blocks(void)  { br_inst_t *b = br_active_inst(); return b ? b->blocks : 0; }
+int         gui_browser_active(void) { return br_cur_inst() ? 1 : 0; }
+int         gui_browser_ok(void)     { br_inst_t *b = br_cur_inst(); return b ? b->ok : 0; }
+int         gui_browser_bytes(void)  { br_inst_t *b = br_cur_inst(); return b ? b->bytes : 0; }
+int         gui_browser_nodes(void)  { br_inst_t *b = br_cur_inst(); return b ? b->nodes : 0; }
+int         gui_browser_blocks(void)  { br_inst_t *b = br_cur_inst(); return b ? b->blocks : 0; }
 
 void gui_br_focus(int slot) { br_focus(slot); }
+int  (*gui_br_key_fn(void))(int code, void *ud) { return br_key; }
 
 int gui_br_count(void) {
     int n = 0;
@@ -1282,7 +1301,8 @@ int gui_br_count(void) {
     return n;
 }
 
-int gui_br_active_idx(void) { return br_active; }
+int gui_br_active_idx(void) { return br_reg_slot(); }
+uint32_t gui_br_inst_id(int slot) { return (slot >= 0 && slot < BR_MAX) ? br_inst_id[slot] : 0; }
 
 void *gui_br_focus_ud(int slot) {
     br_inst_t *b = br_slot_inst(slot);

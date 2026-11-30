@@ -133,6 +133,7 @@ int       gui_browser_blocks(void);
 void      gui_br_focus(int slot);
 int       gui_br_count(void);
 int       gui_br_active_idx(void);
+uint32_t  gui_br_inst_id(int slot);
 void     *gui_br_focus_ud(int slot);
 block_id  gui_br_root(int slot);
 const char *gui_br_url(int slot);

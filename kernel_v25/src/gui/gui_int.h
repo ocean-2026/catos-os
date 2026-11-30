@@ -208,6 +208,9 @@ void      gui_style_set(int calm);
 void      gui_style_load(void);
 
 /* registry.c 通用实例登记表（04-C2 / P4-a）。描述符表 16 槽走堆，不进 .bss。 */
+/* registry 容量唯一常量：任务栏投影容量与之对齐，避免 n<cap 静默截断 */
+#define GUI_REG_CAP 16
+
 typedef enum {
     INST_KIND_TERM = 1, INST_KIND_FM = 2,
     INST_KIND_BR   = 3, INST_KIND_NP = 4, INST_KIND_IM = 5,

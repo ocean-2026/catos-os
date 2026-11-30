@@ -123,12 +123,13 @@ static int      probe_menu_tall = 0;
 enum { TB_KIND_TERM = 1, TB_KIND_FM = 2, TB_KIND_BR = 3, TB_KIND_NP = 4, TB_KIND_IM = 5 };
 typedef struct {
     int       kind;
-    int       idx;
+
     uint32_t  inst_id;      /* registry 句柄；0 = 尚未迁 registry 的遗留私有池条目 */
     block_id  btn;
     char      label[24];
 } tb_entry_t;
-#define TB_MAX 12
+/* 与 registry 容量对齐：tb_collect 用 n<cap 截断，容量小于 REG 会静默丢按钮 */
+#define TB_MAX GUI_REG_CAP
 static tb_entry_t tb_ent[TB_MAX];
 static int        tb_n;
 static block_id   tb_slot;            /* 任务栏实例按钮容器行 */
@@ -1221,17 +1222,12 @@ static int tb_kind_from_reg(inst_kind k) {
     return 0;
 }
 
-/* 活动高亮：registry 条目只读 inst_active()（04-C4.1 / F-3）；遗留私有池条目才回退旧口径。 */
-static int tb_is_active(int kind, int idx, uint32_t inst_id) {
-    if (inst_id) {
-        const inst_rec_t *a = inst_active();
-        return a && a->inst_id == inst_id;
-    }
-    switch (kind) {
-    case TB_KIND_BR:   return gui_br_active_idx() == idx &&
-                               gui_key_hook_owner() == gui_br_focus_ud(idx);
-    }
-    return 0;
+/* 活动高亮唯一口径：按钮记录的 inst_id 与 registry 的 active 比对（04-C4.1 / F-3）。
+ * 已删 legacy "槽索引 == 身份" 分支：所有组件都在 registry 登记，idx 已无产品意义。 */
+static int tb_is_active(uint32_t inst_id) {
+    if (!inst_id) return 0;
+    const inst_rec_t *a = inst_active();
+    return a && a->inst_id == inst_id;
 }
 
 static const char *tb_kind_name(int kind) {
@@ -1247,22 +1243,17 @@ static const char *tb_kind_name(int kind) {
 
 /* 汇总当前在跑实例：主源 = registry inst_iterate() 投影（04-C4.1）。
  * P4-c 遗留兜底：BR 尚未登记 registry，暂保留私有池扫描；term/NP/IM/FM 已全量走 registry。 */
-static int tb_collect(int *kind, int *idx, uint32_t *inst_id, char (*labels)[24], int cap) {
+static int tb_collect(int *kind, uint32_t *inst_id, char (*labels)[24], int cap) {
     int n = 0;
     inst_rec_t recs[TB_MAX];
     int nr = inst_iterate(recs, TB_MAX);
+    /* 主源已是唯一来源：所有组件（含 browser）都在 registry 登记，不再有私有兜底扫描。 */
     for (int i = 0; i < nr && n < cap; i++) {
         kind[n]    = tb_kind_from_reg(recs[i].kind);
-        idx[n]     = -1;
         inst_id[n] = recs[i].inst_id;
         xcopy_local(labels[n], 24, recs[i].title ? recs[i].title : "?");
         n++;
     }
-    for (int i = 0; i < 8 && n < cap; i++)
-        if (gui_br_root(i)) {
-            kind[n] = TB_KIND_BR; idx[n] = i; inst_id[n] = 0;
-            tb_make_label(labels[n], 24, trs("Browser ", "浏览器 "), i); n++;
-        }
     return n;
 }
 
@@ -1271,11 +1262,8 @@ static void tb_btn_click(block_id id, int32_t lx, int32_t ly) {
     block *bl = btable_get(id);
     tb_entry_t *e = bl ? (tb_entry_t *)bl->usr : 0;
     if (!e) return;
-    if (e->inst_id) { gui_focus_set(e->inst_id); return; }   /* registry 实例走唯一 focus 入口 */
-    switch (e->kind) {
-    case TB_KIND_BR:   gui_br_focus(e->idx); break;
-    case TB_KIND_NP:   gui_notepad_focus(); break;
-    }
+    /* 唯一路径：所有组件都在 registry 登记，按钮恒有 inst_id；legacy 分支已删。 */
+    if (e->inst_id) gui_focus_set(e->inst_id);
 }
 
 static void tb_rebuild(void) {
@@ -1285,10 +1273,10 @@ static void tb_rebuild(void) {
         while (slot->first_child) b_remove(slot->first_child->id);
     }
     tb_n = 0;
-    int kind[TB_MAX], idx[TB_MAX];
+    int kind[TB_MAX];
     uint32_t inst_id[TB_MAX];
     char labels[TB_MAX][24];
-    int n = tb_collect(kind, idx, inst_id, labels, TB_MAX);
+    int n = tb_collect(kind, inst_id, labels, TB_MAX);
     for (int i = 0; i < n; i++) {
         blk_spec b = spec_panel(LAYER_CHROME, 0, 24, 1);
         b.role_bg = ROLE_PANEL;   /* 按钮面板底，与任务栏 bar 底拉开层次 */
@@ -1296,7 +1284,6 @@ static void tb_rebuild(void) {
         b.align_cross = XALN_CENTER;
         b.on_click = tb_btn_click;
         tb_ent[tb_n].kind = kind[i];
-        tb_ent[tb_n].idx = idx[i];
         tb_ent[tb_n].inst_id = inst_id[i];
         xcopy_local(tb_ent[tb_n].label, 24, labels[i]);
         b.usr = &tb_ent[tb_n];
@@ -1317,14 +1304,13 @@ static void tb_rebuild(void) {
 /* 每帧轮询：实例集合变化才重建按钮；否则只刷新活动高亮。 */
 static void tb_poll(void) {
     if (!taskbar_id) return;
-    int kind[TB_MAX], idx[TB_MAX];
+    int kind[TB_MAX];
     uint32_t inst_id[TB_MAX];
     char labels[TB_MAX][24];
-    int n = tb_collect(kind, idx, inst_id, labels, TB_MAX);
+    int n = tb_collect(kind, inst_id, labels, TB_MAX);
     uint32_t sig = 2166136261u;
     for (int i = 0; i < n; i++) {
         sig = sig * 31u + (uint32_t)kind[i];
-        sig = sig * 131u + (uint32_t)idx[i];
         sig = sig * 131u + inst_id[i];
         for (const char *p = labels[i]; *p; p++) sig = sig * 33u + (uint32_t)*p;
     }
@@ -1335,7 +1321,7 @@ static void tb_poll(void) {
     for (int i = 0; i < tb_n; i++) {
         block *bb = btable_get(tb_ent[i].btn);
         if (!bb) continue;
-        int act = tb_is_active(tb_ent[i].kind, tb_ent[i].idx, tb_ent[i].inst_id);
+        int act = tb_is_active(tb_ent[i].inst_id);
         if (bb->focused != act) { bb->focused = act; gui_mark_dirty(bb->id); }
     }
 }
@@ -1345,9 +1331,9 @@ static void tb_dump(void) {
     for (int i = 0; i < tb_n; i++) {
         ser_write("TB:entry kind=");
         ser_write(tb_kind_name(tb_ent[i].kind));
-        ser_write(" idx="); ser_dec((uint32_t)tb_ent[i].idx);
+
         ser_write(" label="); ser_write(tb_ent[i].label);
-        ser_write(" active="); ser_dec(tb_is_active(tb_ent[i].kind, tb_ent[i].idx, tb_ent[i].inst_id) ? 1 : 0);
+        ser_write(" active="); ser_dec(tb_is_active(tb_ent[i].inst_id) ? 1 : 0);
         ser_write("\n");
     }
 }
@@ -3223,7 +3209,7 @@ static void gui_probe_brcase(const char *mode) {
             ser_write("BROWSER:inst idx="); ser_dec((uint32_t)i);
             ser_write(" url="); ser_write(gui_br_url(i));
             ser_write(" hist="); ser_dec(gui_br_hist_len(i));
-            ser_write(" active="); ser_dec(gui_br_active_idx() == i ? 1 : 0);
+            ser_write(" active="); ser_dec(tb_is_active(gui_br_inst_id(i)) ? 1 : 0);
             ser_write("\n");
         }
     } else if (!strcmp_probe(mode, "tail")) {
@@ -3834,6 +3820,38 @@ static void gui_probe_mw(const char *mode) {
         gui_term_focus(1);
         tb_poll();
         tb_dump();
+    } else if (!strcmp_probe(mode, "tbbr")) {
+        /* P4-c-3：三组件各一实例 → 任务栏各恰一个按钮，无 kind=? */
+        gui_term_open();
+        gui_filemgr_open("/");
+        gui_browser_open(0);
+        tb_poll();
+        tb_dump();
+        int t = 0, f = 0, b = 0, unk = 0;
+        for (int i = 0; i < tb_n; i++) {
+            if (tb_ent[i].kind == TB_KIND_TERM) t++;
+            if (tb_ent[i].kind == TB_KIND_FM) f++;
+            if (tb_ent[i].kind == TB_KIND_BR) b++;
+            if (tb_ent[i].kind == 0) unk++;
+        }
+        ser_write("TB:br t="); ser_dec((uint32_t)t);
+        ser_write(" f="); ser_dec((uint32_t)f);
+        ser_write(" b="); ser_dec((uint32_t)b);
+        ser_write(" unknown="); ser_dec((uint32_t)unk);
+        ser_write(" result=");
+        ser_dec((t == 1 && f == 1 && b == 1 && unk == 0) ? 1 : 0);
+        ser_write("\n");
+    } else if (!strcmp_probe(mode, "brclose")) {
+        /* P4-c-3：关浏览器后焦点跨 kind 移交回终端，注入键落进终端行缓冲。 */
+        gui_term_open();
+        gui_term_type(0, "aa");
+        gui_browser_open(0);
+        gui_browser_close();
+        gui_inject_key('x'); gui_inject_key('y');
+        const char *tb = gui_term_line_buf(0);
+        int handoff = strcmp_probe(tb, "aaxy") == 0;
+        ser_write("MW:brclose tb_after="); ser_write(tb);
+        ser_write(" handoff="); ser_dec(handoff ? 1 : 0); ser_write("\n");
     } else if (!strcmp_probe(mode, "tbdedup")) {
         /* P4-c-1 收尾：记事本只应有 1 个任务栏按钮、图片有 1 个且点击可聚焦，
          * 且不得出现 kind=? 的死按钮（tb_kind_from_reg 漏 kind 的症状）。 */
