@@ -1,0 +1,9 @@
+# 被 boot 的载荷（catos.iso 内的 kernel.bin）sha256 —— 门禁日志首行的就是它
+42e703c6ea15b174b60032a40da025ff43cca8bad13b80e9f963023b868bc8a8  /home/user/Doubao/chats/38453665424926722/CatOs/kernel_v25/build/kernel.bin
+# build 产物 PE sha256（objcopy 之前的中间产物，仅供追溯）
+45295d38f23fabd7bbe898ad9f9373ba367fea6d20ffb8a973021653dc443896  /home/user/Doubao/chats/38453665424926722/CatOs/kernel_v25/build/kernel.pe
+# 整镜像 sha256
+68a9f3fd8e6bb5c5c75f77f87b50ce31c119233756ed3bc38956234489408203  /home/user/Doubao/chats/38453665424926722/CatOs/kernel_v25/catos.iso
+ISO_BLOB_SHA256=42e703c6ea15b174b60032a40da025ff43cca8bad13b80e9f963023b868bc8a8
+ISO_BLOB_OFFSET=10725376 SIZE=1655016
+RESULT=MATCH

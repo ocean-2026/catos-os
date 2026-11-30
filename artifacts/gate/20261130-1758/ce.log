@@ -1,0 +1,3 @@
+SHA256 42e703c6ea15b174b60032a40da025ff43cca8bad13b80e9f963023b868bc8a8  ce  17:53:41
+counts: gfx_rect_t=1 gfx_blit_t=1 ce_canvas_t=1 cv_present_t=1 ce_blk_rec_t=1 ce_blk_event_t=1 ce_blk_rec2_t=1 ce_blk_event2_t=1
+RESULT=PASS
