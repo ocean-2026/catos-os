@@ -120,7 +120,6 @@ static int      probe_menu_tall = 0;
 /* C1：任务栏运行实例按钮注册表。每个在跑实例一个按钮（标题沿用实例池
  * 现有编号，不重排）；点击 = 聚焦 + raise + 键盘路由回该实例 hook；活动项
  * 高亮口径与点窗口聚焦一致。开始菜单只做启动器，不再列运行实例。 */
-enum { TB_KIND_TERM = 1, TB_KIND_FM = 2, TB_KIND_BR = 3, TB_KIND_NP = 4, TB_KIND_IM = 5 };
 typedef struct {
     int       kind;
 
@@ -1211,15 +1210,10 @@ static void tb_make_label(char *out, int cap, const char *prefix, int idx) {
     out[o] = 0;
 }
 
+/* 全部查 k_inst_kinds 单表：新增 kind 只改表，不在这里加 case */
 static int tb_kind_from_reg(inst_kind k) {
-    switch (k) {
-    case INST_KIND_TERM: return TB_KIND_TERM;
-    case INST_KIND_FM:   return TB_KIND_FM;
-    case INST_KIND_BR:   return TB_KIND_BR;
-    case INST_KIND_NP:   return TB_KIND_NP;
-    case INST_KIND_IM:   return TB_KIND_IM;
-    }
-    return 0;
+    if (k <= 0 || k >= INST_KIND_MAX) return 0;
+    return k_inst_kinds[k].tb_kind;
 }
 
 /* 活动高亮唯一口径：按钮记录的 inst_id 与 registry 的 active 比对（04-C4.1 / F-3）。
@@ -1231,13 +1225,9 @@ static int tb_is_active(uint32_t inst_id) {
 }
 
 static const char *tb_kind_name(int kind) {
-    switch (kind) {
-    case TB_KIND_TERM: return "term";
-    case TB_KIND_FM:   return "files";
-    case TB_KIND_BR:   return "browser";
-    case TB_KIND_NP:   return "notepad";
-    case TB_KIND_IM:   return "image";
-    }
+    for (int k = INST_KIND_TERM; k < INST_KIND_MAX; k++)
+        if (k_inst_kinds[k].name && k_inst_kinds[k].tb_kind == kind)
+            return k_inst_kinds[k].name;
     return "?";
 }
 

@@ -217,6 +217,27 @@ typedef enum {
     INST_KIND_MAX                       /* 哨兵：合法 kind < INST_KIND_MAX */
 } inst_kind;
 
+
+/* ---- P5：kind 元数据唯一权威表（04-C2.5）----
+ * 一个 kind 的"显示名 / 任务栏显示位 / 键盘钩子 / 滚轮钩子"只在这张表里写一次。
+ * 表用 designated initializer 填 [INST_KIND_X] = {...}：漏写不会编译报错（C 自动补零），
+ * 所以必须配 kinds_selfcheck() 的运行时自检（缺 name 即红）。
+ * 钩子以"访问器函数指针"形式存表，避免静态初始化无法调用函数。 */
+typedef int (*gui_hook_fn)(int, void *);
+typedef gui_hook_fn (*gui_hook_acc)(void);
+
+enum { TB_KIND_TERM = 1, TB_KIND_FM = 2, TB_KIND_BR = 3, TB_KIND_NP = 4, TB_KIND_IM = 5 };
+
+typedef struct {
+    const char   *name;     /* 任务栏/探针显示名；0 = 该 kind 未登记（自检即红） */
+    int           tb_kind;  /* 任务栏显示位（TB_KIND_*）；0 = 不上任务栏 */
+    gui_hook_acc  key;      /* 0 = 不支持键盘 */
+    gui_hook_acc  wheel;    /* 0 = 不支持滚轮 */
+} k_kind_row;
+
+extern const k_kind_row k_inst_kinds[INST_KIND_MAX];
+void kinds_selfcheck(void);
+
 typedef struct {
     uint32_t    inst_id;      /* registry 内唯一，0 = 无效 */
     inst_kind   kind;

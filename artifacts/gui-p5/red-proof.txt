@@ -1,0 +1,21 @@
+# P5 kinds 单表红证（2026-11-30 12:30 前后）
+# 做法：临时把 registry.c 的 [INST_KIND_IM] 表项注掉 → 重建 → 跑 kinds 探针
+# 还原：cp /tmp/registry.c.ok registry.c（表项已恢复）
+
+## 探针输出（红态）
+FAIL: KINDS:missing k=5
+FAIL miss=1 want 0
+FAIL n=4 want 5 (表项数与 kind 空间不符)
+KINDS ok n=4 miss=1 (want n=5)
+RESULT=FAIL
+
+## 串口（红态）
+KINDS:missing k=5
+KINDS:ok n=4 miss=1
+
+## 探针输出（还原后绿态）
+KINDS ok n=5 miss=0 (want n=5)
+RESULT=PASS
+
+## 串口（还原后绿态）
+KINDS:ok n=5 miss=0

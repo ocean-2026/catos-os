@@ -40,6 +40,7 @@ uint32_t inst_register(inst_kind kind, block_id root, const char *title,
                        void *focus_ud, uint8_t owner) {
     if (!root) return 0;
     if (kind < INST_KIND_TERM || kind >= INST_KIND_MAX) return 0;
+    if (!k_inst_kinds[kind].name) return 0;   /* 未登记 kind：认识不了就拒收 */
     if (!reg_ensure()) return 0;
 
     int slot = -1;
@@ -135,18 +136,43 @@ typedef int (*hook_wheel_fn)(int, void *);
 typedef hook_key_fn (*key_acc)(void);
 typedef hook_wheel_fn (*wheel_acc)(void);
 
-/* kind → 钩子访问器表驱动；未登记 kind 查不到时显式清钩子，绝不继承上一窗口键位。 */
-static const struct {
-    inst_kind  kind;
-    key_acc    key;
-    wheel_acc  wheel;
-} k_focus_hooks[] = {
-    { INST_KIND_TERM, gui_term_key_fn, gui_term_wheel_fn },
-    { INST_KIND_NP,   gui_np_key_fn,   gui_np_wheel_fn   },
-    { INST_KIND_IM,   gui_im_key_fn,   0                 },
-    { INST_KIND_FM,   gui_fm_key_fn,   0                 },
-    { INST_KIND_BR,   gui_br_key_fn,   0                 },
+/* kind 元数据唯一权威表（04-C2.5）：显示名 / 任务栏位 / 键盘 / 滚轮 只在此写一次。
+ * designated initializer 漏项不报错，故 kinds_selfcheck() 做运行时完整性自检。 */
+const k_kind_row k_inst_kinds[INST_KIND_MAX] = {
+    [INST_KIND_TERM] = { "term",    TB_KIND_TERM, gui_term_key_fn, gui_term_wheel_fn },
+    [INST_KIND_FM]   = { "files",   TB_KIND_FM,   gui_fm_key_fn,   0                 },
+    [INST_KIND_BR]   = { "browser", TB_KIND_BR,   gui_br_key_fn,   0                 },
+    [INST_KIND_NP]   = { "notepad", TB_KIND_NP,   gui_np_key_fn,   gui_np_wheel_fn   },
+    [INST_KIND_IM]   = { "image",   TB_KIND_IM,   gui_im_key_fn,   0                 },
 };
+
+/* 完整性自检：每个合法 kind 必须有 name；顺带打项数供门禁断言 n == INST_KIND_MAX-1。 */
+void kinds_selfcheck(void) {
+    int miss = 0, n = 0;
+    for (int k = INST_KIND_TERM; k < INST_KIND_MAX; k++) {
+        if (!k_inst_kinds[k].name) {
+            miss++;
+            ser_write("KINDS:missing k=");
+            char buf[4]; int m = 0, v = k;
+            if (!v) buf[m++] = '0';
+            while (v) { buf[m++] = (char)('0' + v % 10u); v /= 10; }
+            while (m) ser_putc(buf[--m]);
+            ser_write("\n");
+        } else {
+            n++;
+        }
+    }
+    ser_write("KINDS:ok n=");
+    char b2[4]; int m2 = 0;
+    if (!n) b2[m2++] = '0';
+    { int v = n; while (v) { b2[m2++] = (char)('0' + v % 10u); v /= 10; } }
+    while (m2) ser_putc(b2[--m2]);
+    ser_write(" miss=");
+    { int v = miss, m3 = 0; char b3[4]; if (!v) b3[m3++] = '0';
+      while (v) { b3[m3++] = (char)('0' + v % 10u); v /= 10; }
+      while (m3) ser_putc(b3[--m3]); }
+    ser_write("\n");
+}
 
 /* 04-C3.1 全局 focus 唯一入口。职责顺序固定：
  *   1. 旧活跃记录 active=0；2. 新记录 active=1；
@@ -175,14 +201,12 @@ int gui_focus_set(uint32_t inst_id) {
             g_recs[i].active = 0;
     g_recs[target].active = 1;
 
-    hook_key_fn kf = 0; hook_wheel_fn wf = 0;
-    for (unsigned j = 0; j < sizeof(k_focus_hooks) / sizeof(k_focus_hooks[0]); j++) {
-        if (k_focus_hooks[j].kind == g_recs[target].kind) {
-            kf = k_focus_hooks[j].key   ? k_focus_hooks[j].key()   : 0;
-            wf = k_focus_hooks[j].wheel ? k_focus_hooks[j].wheel() : 0;
-            break;
-        }
-    }
+    /* 钩子由唯一表派生（不再有第二张钩子表）；表项缺失时 kf/wf 为 0 → 显式清钩子 */
+    inst_kind kk = g_recs[target].kind;
+    hook_key_fn   kf = (kk > 0 && kk < INST_KIND_MAX && k_inst_kinds[kk].key)
+                       ? k_inst_kinds[kk].key() : 0;
+    hook_wheel_fn wf = (kk > 0 && kk < INST_KIND_MAX && k_inst_kinds[kk].wheel)
+                       ? k_inst_kinds[kk].wheel() : 0;
     gui_set_key_hook(kf, g_recs[target].focus_ud);
     gui_set_wheel_hook(wf, g_recs[target].focus_ud);
     gui_raise_to_front(g_recs[target].root);
@@ -285,4 +309,5 @@ void registry_selftest(void) {
     ser_write(" inuse16=");            reg_ser_dec(inuse16);
     ser_write(" inuseR=");             reg_ser_dec(inuseR);
     ser_write(fail ? " GUI:reg-test=FAIL\n" : " GUI:reg-test=OK\n");
+    kinds_selfcheck();   /* 表完整性：缺 name 即 KINDS:missing，门禁判红 */
 }

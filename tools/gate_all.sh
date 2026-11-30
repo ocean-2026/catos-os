@@ -103,11 +103,13 @@ run() {  # run <logname> <secs> <cmd...>
 
 cd "$REPO" || exit 1
 
+run ce      60  python3 tests/ce_single_source_gate.py
 run e3      120 python3 tests/e3_regress.py "$ISO"
 run vprobe  180 python3 tests/vprobe_regress.py "$ISO"
 run pixel   240 python3 tests/gui_pixel_regress.py "$ISO"
 run drag    240 python3 tests/gui_drag_probe.py
 run dedup   240 python3 tests/gui_taskbar_dedup.py "$ISO"
+run kinds   240 python3 tests/gui_kinds_probe.py "$ISO"
 # stack 必须分组跑：整篇 all 容易超过单命令上限；分组时其余组是 SKIP（rc=2），
 # 故加 --allow-skip 放行，再单独断言本组摘要必须是 GREEN —— 两道都要过。
 for g in stack region flip ztwo window menu; do
@@ -133,9 +135,10 @@ run link     90 python3 "$K/tools/check_link_layout.py" "$PE" --strict
 # 收尾断言：每份门禁日志首行 sha 必须与"镜像里实际被 boot 的载荷"sha 一致（不是 kernel.pe）
 # 点名核对（不是只数个数）：每个门禁日志必须存在，且首行 sha 与本次载荷一致。
 # 只数总数会放过"e3.log 被换成别的日志"这类偷换。
-GATES="e3 vprobe pixel drag dedup stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link"
-EXPECT=12
-[ "$DO_BUILD" = "1" ] && EXPECT=13
+GATES="ce e3 vprobe pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link"
+# 份数由 GATES 列表长度推出：加/删门禁只改 GATES 一处，不再手写 EXPECT
+# build.log 不算门禁日志，单独判存在
+EXPECT=$(echo "$GATES" | wc -w)
 NLOG=0
 for g in $GATES; do
     f="$OUT/$g.log"
@@ -152,6 +155,10 @@ for g in $GATES; do
     fi
 done
 [ "$NLOG" -eq "$EXPECT" ] || FAILS="$FAILS missing-log($NLOG/$EXPECT)"
+# 构建产物单独判：别把"构建有没有跑"混进门禁日志的计数里
+if [ "$DO_BUILD" = "1" ]; then
+    [ -s "$OUT/build.log" ] || FAILS="$FAILS missing:build"
+fi
 
 DONE=1
 {
