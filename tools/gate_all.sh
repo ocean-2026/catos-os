@@ -131,24 +131,33 @@ done
 run link     90 python3 "$K/tools/check_link_layout.py" "$PE" --strict
 
 # 收尾断言：每份门禁日志首行 sha 必须与"镜像里实际被 boot 的载荷"sha 一致（不是 kernel.pe）
-NLOG=0
-for f in "$OUT"/*.log; do
-    case "$f" in */build.log) continue;; esac
-    first=$(head -1 "$f")
-    case "$first" in
-        "SHA256 $SHA "*) NLOG=$((NLOG + 1));;
-        *) echo "STALE $(basename "$f"): $first"; FAILS="$FAILS stale:$(basename "$f")";;
-    esac
-done
-
-DONE=1
+# 点名核对（不是只数个数）：每个门禁日志必须存在，且首行 sha 与本次载荷一致。
+# 只数总数会放过"e3.log 被换成别的日志"这类偷换。
+GATES="e3 vprobe pixel drag dedup stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link"
 EXPECT=12
 [ "$DO_BUILD" = "1" ] && EXPECT=13
+NLOG=0
+for g in $GATES; do
+    f="$OUT/$g.log"
+    if [ ! -f "$f" ]; then
+        echo "MISSING $g"
+        FAILS="$FAILS missing:$g"
+        continue
+    fi
+    if head -1 "$f" | grep -q "SHA256 $SHA "; then
+        NLOG=$((NLOG + 1))
+    else
+        echo "STALE $g: $(head -1 "$f")"
+        FAILS="$FAILS stale:$g"
+    fi
+done
 [ "$NLOG" -eq "$EXPECT" ] || FAILS="$FAILS missing-log($NLOG/$EXPECT)"
+
+DONE=1
 {
     echo "gate_all $TS"
     echo "booted payload sha256 = $SHA"
-    echo "logs verified   = $NLOG"
+    echo "logs verified   = $NLOG/$EXPECT"
     if [ -z "$FAILS" ]; then echo "RESULT = GREEN"; else echo "RESULT = RED:$FAILS"; fi
 } | tee "$OUT/SUMMARY.txt"
 
