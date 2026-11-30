@@ -211,3 +211,7 @@ CatOS[易错点] 同一 tick 内连续调两次 `gui_frame()` 会被双提交门
 CatOS[易错点] 探针造块用 `b_stack(0, …)` 直接挂根会走根流式布局，300×220 的面板被内容自动收缩成左上角约 40×40 小框、取点落桌面底色。做法：照 `chrome.c` `shot_e2_z_build` 先 `b_free(0,&fr)` 建全屏包装帧 F，面板用 `b_rect(F,…)` 挂入，设 `x/y/moved=1` 后 `layout_run()`；且 `b_rect` 会把 `spec.z`（默认 0）抄进块，必须再显式 `ui_z_front()` 才拿到层内 max+1。
 - CatOS[易错点] 低 64MiB 由 paging.c 做 4MiB PSE 身份映射（e1000.c:27、es1371.c:82 亦注明），**NULL 解引用不触发缺页、进程不崩**；因此禁止用"没崩"证明空指针守卫有效，只能用串口计数断言（如 `active_cnt=1`）或显式 `!t` 分支日志。见问题清单 #230。
 
+- CatOS[易错点] 沙箱里前台/后台工具调用约 6–10 分钟被 SIGKILL，而全量门禁要 11–14 分钟：**必须** `setsid nohup sh tools/gate_all.sh ... > log 2>&1 < /dev/null &` 让 run 脱离调用生命周期，否则跑到一半就被收尸、留下没有 SUMMARY 的半程目录（本轮 092234/102254/103006 三次都是这么死的）。
+- CatOS[易错点] C 的 designated initializer（`[INST_KIND_X] = {...}`）**漏项不报编译错误**（其余元素补零），所以"新增 kind 忘了填表"编译期抓不到；必须配运行时自检（`KINDS:missing k=<n>`）+ 门禁断言项数，否则只是把三处 switch 换成一行静默 0。
+- CatOS[易错点] 给交付包打 zip 时用 `os.walk(repo)` 会把整个 `artifacts/` 卷进去（本轮膨胀到 6.7GB）：正确做法是 `git ls-files` 清单 + 点名补充未入库证据（`artifacts/gui-p5`、`final-shots`、`gate/<ts>/SUMMARY.txt`），并逐项跳过 `.iso/.img/.pe/.exe/.o/.ppm` 与大文件。
+- CatOS[易错点] 门禁份数写死 `EXPECT=13` 却只 `stamp()` 12 份日志，带构建跑必然 `missing-log(12/13)` 假红：份数必须由 `GATES` 列表长度推出（`EXPECT=$(echo "$GATES" | wc -w)`），`build.log` 不进这个计数、单独判 `[ -s ]`。同一条纪律：别让"数字对不对"和"构建有没有跑"共用一个总数。
