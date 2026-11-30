@@ -15,6 +15,9 @@ gui_pixel_assert 的默认三条断言。
 """
 import argparse
 import os
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from evid import evid_path  # noqa: E402  §4.3
 import subprocess
 import sys
 import time
@@ -52,6 +55,7 @@ def convert_png(ppm, png):
 
 
 def capture(iso, shell_cmd, settle, ppm, png, port=PORT):
+    ppm, png = evid_path(ppm), evid_path(png)
     qemu = find_qemu()
     if not qemu:
         print("FAIL: qemu-system-i386 not found")

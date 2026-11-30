@@ -15,6 +15,9 @@ usage:
   python tests/vprobe_regress.py [catos.iso] [--qemu PATH] [--only CASE]
 """
 import os
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from evid import evid_path  # noqa: E402  §4.3
 import subprocess
 import sys
 import time
@@ -150,7 +153,7 @@ def main():
             shot_dir = os.path.join(REPO, "artifacts", "e3-syscall")
             os.makedirs(shot_dir, exist_ok=True)
             ppm = os.path.join(shot_dir, "vprobe-regress.ppm")
-            png = os.path.join(shot_dir, "vprobe-regress.png")
+            png = evid_path(os.path.join(shot_dir, "vprobe-regress.png"))
             if os.path.exists(ppm):
                 os.remove(ppm)
             cmd(s, "screendump %s" % ppm.replace("\\", "/"), 1.0)

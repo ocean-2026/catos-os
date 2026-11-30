@@ -15,6 +15,9 @@ Usage:
   python tests/e3_regress.py [catos.iso] [--shot-dir DIR]
 """
 import os
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from evid import evid_path  # noqa: E402  §4.3
 import subprocess
 import sys
 import time
@@ -55,7 +58,7 @@ def wait_verdict(sock, tag, timeout=40.0):
 def shoot(sock, name):
     os.makedirs(SHOT_DIR, exist_ok=True)
     ppm = os.path.join(SHOT_DIR, name + ".ppm")
-    png = os.path.join(SHOT_DIR, name + ".png")
+    png = evid_path(os.path.join(SHOT_DIR, name + ".png"))
     if os.path.exists(ppm):
         os.remove(ppm)
     cmd(sock, "screendump %s" % ppm.replace("\\", "/"), 1.0)

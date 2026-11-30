@@ -25,6 +25,9 @@ DO_BUILD=1
 TS=$(date +%Y%m%d-%H%M%S)
 OUT=$REPO/artifacts/gate/$TS
 mkdir -p "$OUT"
+DONE=0
+trap '[ "$DONE" = "1" ] || echo "RESULT = ABORTED (未跑完，日志不构成通过结论)" >> "$OUT/SUMMARY.txt"' EXIT
+trap 'exit 130' INT TERM
 
 if [ "$DO_BUILD" = "1" ]; then
     # 暖树陷阱：清掉 0 字节 ce_app.o / 旧 exe，否则 ce_main not at image offset 0
@@ -38,14 +41,46 @@ if [ "$DO_BUILD" = "1" ]; then
     fi
 fi
 
-if [ ! -f "$PE" ]; then
-    echo "FAIL: missing $PE" | tee "$OUT/SUMMARY.txt"
+BIN=$K/build/kernel.bin
+if [ ! -f "$PE" ] || [ ! -f "$BIN" ] || [ ! -f "$ISO" ]; then
+    echo "FAIL: missing $PE / $BIN / $ISO" | tee "$OUT/SUMMARY.txt"
     exit 1
 fi
-SHA=$(sha256sum "$PE" | cut -d' ' -f1)
-echo "$SHA  $PE" > "$OUT/sha.txt"
-echo "$SHA  $ISO" >> "$OUT/sha.txt"
-sha256sum "$ISO" >> "$OUT/sha.txt" 2>/dev/null
+
+# 事实链：kernel.pe --objcopy--> kernel.bin --append--> catos.iso。
+# 只重编 PE 不重做 ISO 时，"PE sha 一致"照样成立，所以 stamp 必须用镜像里
+# 实际装的那份载荷的 sha，且要先证"ISO 里就是这份 kernel.bin"。
+# 箭头一：kernel.pe --objcopy--> kernel.bin。build.sh 若因暖树没重生成 bin，
+# 下面的 bin->iso 比对会拿"旧 bin vs 旧 ISO"照样 MATCH，所以这条必须单独断言。
+TMPBIN=/tmp/.gate_kbin.$$
+if ! objcopy -O binary "$PE" "$TMPBIN" 2>/dev/null; then
+    FAILS="$FAILS objcopy(pe->bin)"
+elif ! cmp -s "$TMPBIN" "$BIN"; then
+    FAILS="$FAILS bin-stale(build.sh 未随 PE 重生成 kernel.bin)"
+fi
+rm -f "$TMPBIN"
+
+VERIFY=$(python3 "$REPO/tools/verify_iso_payload.py" "$ISO" "$BIN")
+if ! printf '%s\n' "$VERIFY" | grep -q 'RESULT=MATCH'; then
+    {
+        echo "gate_all $TS"
+        echo "FAIL: ISO 内载荷与 build/kernel.bin 不一致（镜像未随 PE 重建）"
+        printf '%s\n' "$VERIFY"
+    } > "$OUT/SUMMARY.txt"
+    DONE=1
+    cat "$OUT/SUMMARY.txt"
+    exit 1
+fi
+SHA=$(printf '%s\n' "$VERIFY" | sed -n 's/^ISO_BLOB_SHA256=//p')
+{
+    echo "# 被 boot 的载荷（catos.iso 内的 kernel.bin）sha256 —— 门禁日志首行的就是它"
+    echo "$SHA  $BIN"
+    echo "# build 产物 PE sha256（objcopy 之前的中间产物，仅供追溯）"
+    sha256sum "$PE"
+    echo "# 整镜像 sha256"
+    sha256sum "$ISO"
+    printf '%s\n' "$VERIFY"
+} > "$OUT/sha.txt"
 
 # 每份日志首行写 sha：后续核对只看第一行
 stamp() {
@@ -53,10 +88,10 @@ stamp() {
 }
 
 FAILS=""
-run() {  # run <logname> <cmd...>
-    name=$1; shift
+run() {  # run <logname> <secs> <cmd...>
+    name=$1; secs=$2; shift 2
     stamp "$name"
-    "$@" >> "$OUT/$name.log" 2>&1
+    timeout -k 5 "$secs" "$@" >> "$OUT/$name.log" 2>&1
     rc=$?
     if [ "$rc" -eq 0 ]; then
         echo "GREEN $name"
@@ -68,16 +103,17 @@ run() {  # run <logname> <cmd...>
 
 cd "$REPO" || exit 1
 
-run e3      python3 tests/e3_regress.py "$ISO"
-run vprobe  python3 tests/vprobe_regress.py "$ISO"
-run pixel   python3 tests/gui_pixel_regress.py "$ISO"
-run drag    python3 tests/gui_drag_probe.py
-run dedup   python3 tests/gui_taskbar_dedup.py "$ISO"
+run e3      120 python3 tests/e3_regress.py "$ISO"
+run vprobe  180 python3 tests/vprobe_regress.py "$ISO"
+run pixel   240 python3 tests/gui_pixel_regress.py "$ISO"
+run drag    240 python3 tests/gui_drag_probe.py
+run dedup   240 python3 tests/gui_taskbar_dedup.py "$ISO"
 # stack 必须分组跑：整篇 all 容易超过单命令上限；分组时其余组是 SKIP（rc=2），
 # 故加 --allow-skip 放行，再单独断言本组摘要必须是 GREEN —— 两道都要过。
 for g in stack region flip ztwo window menu; do
     stamp "stack-$g"
-    ( cd "$REPO" && python3 tests/gui_stack_gate.py "$g" --allow-skip ) >> "$OUT/stack-$g.log" 2>&1
+    # 单组硬超时：某组挂死变成 RED 而不是把整轮拖到没有结论
+    ( cd "$REPO" && timeout -k 5 300 python3 tests/gui_stack_gate.py "$g" --allow-skip ) >> "$OUT/stack-$g.log" 2>&1
     rc=$?
     if [ "$rc" -ne 0 ]; then
         echo "RED   stack-$g (rc=$rc)"
@@ -92,9 +128,9 @@ for g in stack region flip ztwo window menu; do
         esac
     fi
 done
-run link    python3 "$K/tools/check_link_layout.py" "$PE" --strict
+run link     90 python3 "$K/tools/check_link_layout.py" "$PE" --strict
 
-# 收尾断言：每份门禁日志首行 sha 必须与最终 kernel.pe 一致
+# 收尾断言：每份门禁日志首行 sha 必须与"镜像里实际被 boot 的载荷"sha 一致（不是 kernel.pe）
 NLOG=0
 for f in "$OUT"/*.log; do
     case "$f" in */build.log) continue;; esac
@@ -105,9 +141,13 @@ for f in "$OUT"/*.log; do
     esac
 done
 
+DONE=1
+EXPECT=12
+[ "$DO_BUILD" = "1" ] && EXPECT=13
+[ "$NLOG" -eq "$EXPECT" ] || FAILS="$FAILS missing-log($NLOG/$EXPECT)"
 {
     echo "gate_all $TS"
-    echo "kernel.pe sha256 = $SHA"
+    echo "booted payload sha256 = $SHA"
     echo "logs verified   = $NLOG"
     if [ -z "$FAILS" ]; then echo "RESULT = GREEN"; else echo "RESULT = RED:$FAILS"; fi
 } | tee "$OUT/SUMMARY.txt"

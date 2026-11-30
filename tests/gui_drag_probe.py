@@ -30,6 +30,9 @@ Runner structure (P1a 门禁定性后收敛)
   retrying must not be used to re-roll `frame_us`.
 """
 import os
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from evid import evid_path  # noqa: E402  §4.3
 import re
 import sys
 import time
@@ -176,7 +179,7 @@ for name, needle, checker in SUBJECTS:
         ok, fields, problems = checker(line)
         break
     try:
-        open(os.path.join(OUT, "serial-copy.txt"), "w", encoding="utf-8").write(
+        open(evid_path(os.path.join(OUT, "serial-copy.txt")), "w", encoding="utf-8").write(
             open(serial, "r", encoding="utf-8", errors="replace").read())
     except OSError:
         pass

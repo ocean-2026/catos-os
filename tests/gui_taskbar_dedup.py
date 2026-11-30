@@ -21,6 +21,7 @@ import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "tests"))
+from evid import evid_path  # noqa: E402  §4.3
 from qemu_driver import (find_qemu, boot, kill_qemu, force_text,  # noqa: E402
                          wait_for_prompt, type_text, sendkey)
 
@@ -38,7 +39,7 @@ def main():
     if not qemu:
         print("FAIL: qemu not found")
         return 2
-    serial = os.path.join(ART, "serial-tbdedup.log")
+    serial = evid_path(os.path.join(ART, "serial-tbdedup.log"))
     if os.path.exists(serial):
         os.remove(serial)
 
