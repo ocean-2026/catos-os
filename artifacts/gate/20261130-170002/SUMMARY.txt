@@ -1,0 +1,4 @@
+gate_all 20261130-170002
+booted payload sha256 = 954f1d7935e68249058d70c3efc16f1a3dc314a502c662383e03d8a3d6e304f3
+logs verified   = 14/14
+RESULT = GREEN

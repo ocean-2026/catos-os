@@ -890,6 +890,8 @@ static void br_click_fwd(block_id id, int32_t lx, int32_t ly);
 static void br_click_refresh(block_id id, int32_t lx, int32_t ly);
 static void br_click_stop(block_id id, int32_t lx, int32_t ly);
 static void br_addr_click(block_id id, int32_t lx, int32_t ly);
+static void br_click_close(block_id id, int32_t lx, int32_t ly);
+static void br_close_inst(int slot, int report);
 
 /* 地址栏自绘：编辑缓冲 + 光标竖线。 */
 static void br_addr_render(block_id id) {
@@ -945,10 +947,11 @@ static void br_build_ui(br_inst_t *b) {
     };
     for (int i = 0; i < 4; i++) {
         blk_spec btn = br_panel(LAYER_WORK, 56, 20, 1);
+        btn.border_w = 1;
+        btn.align_cross = XALN_CENTER;
         btn.on_click = bclick[i];
         btn.usr = b;
-        block_id bid = b_row(toolbar, &btn);
-        b_text(bid, 0, trs(btn_en[i], btn_zh[i]));
+        b_button(toolbar, &btn, trs(btn_en[i], btn_zh[i]));   /* 控件语汇与各窗 Close 统一 */
         b->blocks++;
     }
 
@@ -958,6 +961,14 @@ static void br_build_ui(br_inst_t *b) {
     addr.usr = b;
     addr.render = br_addr_render;
     b->addr_blk = b_text(toolbar, &addr, b->addr);
+    {
+        blk_spec cbtn = br_panel(LAYER_WORK, 20, 20, 1);
+        cbtn.border_w = 1;
+        cbtn.align_cross = XALN_CENTER;
+        cbtn.on_click = br_click_close;
+        cbtn.usr = b;
+        b_button(toolbar, &cbtn, "x");
+    }
 
     /* 内容视口：v0 顶部排布，超出由裁剪栈裁掉。 */
     blk_spec view = br_panel(LAYER_WORK, BR_VP_W, BR_VP_H, 0);
@@ -1084,6 +1095,15 @@ static void br_focus(int slot) {
     if (nb) gui_mark_dirty(nb->id);
     ser_write("BROWSER:focus idx="); br_dec((uint32_t)slot); ser_write("\n");
     ser_write("FOCUS:kind=browser idx="); br_dec((uint32_t)slot); ser_write("\n");
+}
+
+/* 标题条关闭钮（P1-1）：与 term/notepad/settings/filemgr/images 同款方形 × */
+static void br_click_close(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *bl = btable_get(id);
+    br_inst_t *b = bl ? (br_inst_t *)bl->usr : 0;
+    if (!b || !b->in_use) return;
+    br_close_inst(b->slot, 1);
 }
 
 static void br_click_back(block_id id, int32_t lx, int32_t ly) {
