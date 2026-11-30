@@ -15,7 +15,7 @@
 整镜像 sha256（完整）：
 
 ```
-818ff02a576f8a81ee5934028663d6b3…
+818ff02a576f8a81ee5934028663d6b3880cf1f80617eaf052f206046e222a63
 ```
 以 `sha256sum artifacts/delivery/catos-v2.82.iso` 现算为准（与 `kernel_v25/catos-v2.82.iso` 逐字节一致）。
 
@@ -31,6 +31,7 @@
 |---|---|---|---|
 | 功能审（全量） | 六刀 P0–P5 | 0 阻塞（N1–N6 非阻塞 + S1–S5 建议） | `artifacts/review/functional-review.md` |
 | 功能审（增量） | `e213985..e6bedcd` | **BLOCK-1**：images 根高溢出 4px → 已修（`df8591e`） | `functional-review-incremental.md` |
+| 功能审（收口） | 仅 `df8591e` | **PASS**（BLOCK-1 消除，同构窗口无第二处漏补，仅 settings 历史 8px 偏差记 N5） | `functional-review-final.md` |
 | 审美 R1 | 全套 UI | REVISE（4 条 P1）→ 已整改 `b06e262` | `aesthetic-review-1.md` |
 | 审美 R2 | 全套 UI | REVISE（4 条 P1）→ 已整改 `cd858f8` | `aesthetic-review-2.md` |
 | 审美 R3 | 全套 UI | REVISE（唯一阻塞 P1-1 浏览器无标题条/关闭钮）→ 已整改 | `aesthetic-review-3.md` |
