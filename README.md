@@ -3,7 +3,8 @@
 一个面向 32 位 x86 的实验性操作系统内核，目标是向**可通用命令行操作系统**挺进
 （路线图见 `docs/ROADMAP-通用操作系统.md`）。内核以 GRUB El Torito no-emulation ISO
 引导启动，用户态 CE（CatOS Executable）应用通过一组**只增不改（append-only）** 的
-69 槽系统调用表（末槽 `mouse_buttons`，含 v2.69 新增鼠标原语 66..68）与内核通信。当前最新版本 **v2.72**。
+ABI 表（v2.81 起 72 槽，P3 声明式块 ABI 追加 72..76）与内核通信。当前最新版本 **v2.82**。
+**开发者文档入口：[`docs/developer/README.md`](docs/developer/README.md)**（本表能力更新到 v2.72，其后的块化 GUI 重构见该入口）。
 
 ## 能力一览
 
@@ -23,6 +24,7 @@
 
 ## 文档索引
 
+- `docs/developer/README.md` —— **开发者文档入口（架构/上手/代码地图/GUI 契约/构建/门禁/排错，先读这个）**
 - `docs/ROADMAP-通用操作系统.md` —— **通用化路线图（行动纲领，先读这个）**
 - `docs/v2.72-变更说明.md` —— 最新版本：sshd 开机自启动（`@sshd` 守护进程）+ host key 持久化 + ring0 线程 API
 - `docs/v2.71-变更说明.md` —— 内核 SSH-2 服务端（curve25519/Ed25519/aes128-ctr，OpenSSH/paramiko 连入）

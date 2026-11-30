@@ -1,0 +1,87 @@
+# 调试与排错
+
+先给结论：CatOS 的故障里，**相当一部分不是代码坏了，而是环境/工具链把它做成了“看起来坏了”**。所以排查顺序永远是：先排除假红，再怀疑代码。
+
+## 假红清单（按命中率排序）
+
+1. **`ld: cannot find entry symbol _ce_main`** —— `extapp/build/*.o` 有 0 字节文件。先 `ls -l` 看大小，`rm -f extapp/build/*.o` 重来。并发构建、构建被中断都会留下这种半截产物。`build_ce.sh` 现在有非空断言，但断言出现之前的历史脏文件仍会踩。
+2. **构建/门禁跑到一半被收尸** —— 前台调用有生命周期上限，跑到 6~7 分钟被掐，日志尾部是 `RESULT = ABORTED`。正解是 `setsid nohup sh ... > log 2>&1 &` 脱离，再独立轮询。`trap EXIT` 会诚实地把这次记成 ABORTED——它不是失败证据。
+3. **机器间歇性重启** —— 云主机不是稳定长跑环境，重启间隔从十分钟到一小时都观测过。所以长任务必须可分片：`--out` 复用目录、`--subset` 分片、`--finalize` 收口。别设计“一次跑完否则重来”的流程。
+4. **两处构建同时跑** —— 会互相截断 `.o`（见第 1 条）。同一个仓库同时只跑一个构建；要并行就在独立 clone 里跑。
+5. **stale 帧当证据** —— 改了代码但没重拍，或者拍了但 payload 已变。看帧前先核它对应的 payload sha。
+6. **PARTIAL 被当全绿** —— `--subset` 跑出的 `PARTIAL = GREEN(本片)` 只代表这一片，不代表 14 门。
+7. **磁盘满** —— `/tmp` 是 overlay，跑 QEMU + 多份 ISO 时留意 `df -h /tmp`。出现过空间打满导致构建失败。
+8. **残留 QEMU 进程** —— 上一轮没杀干净，占端口/占内存，探针连不上监视器。`pgrep -x qemu-system-i386`，必要时 `pkill -9 -x qemu-system-i386`。
+
+## 内核侧诊断
+
+| 手段 | 用法 |
+|---|---|
+| 串口日志 | `serial_log.c` 把关键事件写 COM1；QEMU 加 `-serial file:/tmp/com1.log` 或 `-serial stdio` |
+| 全屏崩溃报告 | `bsod.c`：异常时打印寄存器/栈/故障地址，取代“静默 halt” |
+| 诊断分发 | `diag.c`：ring0 故障与 ring3 任务死亡的统一上报路径 |
+| 启动时间打点 | `btime_mark("K0 ...")` 系列，判断卡在哪个初始化阶段 |
+| 自检 | `paging_static_slot_guard_selftest`、`kvheap_selftest`、`registry_selftest`、`kinds_selfcheck` |
+
+崩溃分级（panic tiers）与报告字段见 `docs/panic-tiers.md`。
+
+## QEMU 口径
+
+文本：
+
+```
+qemu-system-i386 -kernel kernel_v25/build/kernel.bin -m 256
+```
+
+图形探针（门禁同款）：
+
+```
+qemu-system-i386 -smp 1 -cpu qemu32 -vga vmware -m 256 -cdrom kernel_v25/catos.iso
+```
+
+带网卡（PCnet）：
+
+```
+-netdev user,id=n0 -device pcnet,netdev=n0
+```
+
+带声音（QEMU ≥ 7.1 没有 `-soundhw`）：
+
+```
+-audiodev wav,id=snd0,path=snd.wav -device sb16,iobase=0x220,irq=5,dma=1,dma16=5,audiodev=snd0
+```
+
+截屏（HMP → PPM → PNG）：
+
+```
+-monitor unix:/tmp/qmon,server,nowait
+printf 'screendump /tmp/shot.ppm\n' | socat - unix-connect:/tmp/qmon
+```
+
+## 排查顺序模板
+
+碰到“门禁红了”，按这个顺序走，别一上来就改代码：
+
+1. 看 RED 的那份日志首行 sha 和本次构建 sha 是否一致 → 不一致是证据错配。
+2. 看目录有没有 `ABORTED` → 有就是没跑完。
+3. 看是不是 `--subset` 的 PARTIAL → 是就不能下结论。
+4. 看构建是否中途被掐/0 字节 `.o` → 重编一次。
+5. 以上都排除，再读日志正文定位断言。
+
+## GUI 特有的排查
+
+- **画面错位**：先怀疑有人直写了 `x/y/w/h`（违反几何单一权威），再查 `dirty_layout` 有没有冒泡。
+- **残影/闪烁**：查脏标记是否漏置（`dirty_paint`），或 damage 被合并成整帧。
+- **点不中/点穿**：查 `inert`、`overflow=CLIP`、层叠键与命中顺序（命中与绘制顺序相反）。
+- **标题条断裂**：标题条是一条 `ROLE_BAR`，中间的文本叶子不能自带底色、不能另起容器。第 1 轮审美审就是抓这个。
+- **聚焦不生效**：查组件 kind 是否在 `k_inst_kinds[]` 登记过；没登记 `inst_register` 会拒收。
+- **关不掉**：查关闭控件是不是 `b_button`（20×20 方形钮），文本块画的 `×` 没有钮面也没有正确命中区。
+
+## 记录义务
+
+修好一个坑之后，按仓库约定写进两处：
+
+- `docs/history.md`：`所属项目[易错点]内容`，写“在什么设备做什么操作会出问题 / 加什么参数能解决”。
+- `docs/experience.md`：同格式，写“学到了什么好做法/好算法”。
+
+这两份是要跨项目复用的经验库，不是流水账。写的时候写“可复现的操作 + 判据”，不要写“今天修了个 bug”。
