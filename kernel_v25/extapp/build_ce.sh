@@ -85,6 +85,14 @@ else
     LINK_CE_APP="$CEBASE/build/ce_app.o"
 fi
 
+# 并发/截断守卫：两条构建流同时写 build/ 时，某个 .o 可能被截成 0 字节，
+# 后续 ld 只报 "cannot find entry symbol _ce_main"，误导成"源码坏了"。这里早失败、早说清。
+for o in "$NAME" ce_stub ce_app; do
+    if [ ! -s "$CEBASE/build/$o.o" ]; then
+        echo "ERROR: build/$o.o is empty (并发构建或上次被中断：同一时刻只允许一条构建流)"; exit 1
+    fi
+done
+
 # v2.67 build fix: modern GCC emits a .comment section.  With ce.ld that
 # section lands BELOW the 0x2000000 image base ("ld: .comment: section
 # below image base"), which pushes ce_main off file offset 0 and trips the
