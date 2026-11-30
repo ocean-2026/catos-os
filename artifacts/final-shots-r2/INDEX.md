@@ -1,4 +1,4 @@
-# 第 2 轮评审取证帧（成品 ISO 171264e2 / payload f70025c7）
+# 评审取证帧（**当前二进制**：payload 4acef0d6 / ISO e65ebca2 / commit cd858f8）
 
 单次 boot / 单场景，每帧同时留串口（`serial-<name>.log`，仅进 bundle，不入库）。
 
@@ -17,4 +17,5 @@
 | `18-hc.png` | `gui shot-notepad hc` | 高对比主题 |
 | `19-desk2.png` | `gui shot-controls` | 控件集合页 |
 
-评审前提：以上 12 帧均来自 `catos-v2.82.iso`（sha256 `171264e23059cc9a3e03da42368ff71bc4abca4f71704ed4ee628d933b28afae`，payload `f70025c7…`），对应门禁 `artifacts/gate/20261130-140059` 14/14 GREEN、commit `340c39f`。
+评审前提：以上 12 帧均于 2026-11-30 15:20–15:27 重拍，来自 `kernel_v25/catos-v2.82.iso`（sha256 `e65ebca2b4fa4de7a0d1ce43f93fca7e532652430e2fb6dbe41d63cc7d7331b5`，payload `4acef0d6…`，`ISO_BLOB_OFFSET=10725376 SIZE=1654972`），源码 commit `cd858f8`。
+旧帧（13:57 那版，对应 payload `f70025c7`）已作废，不得用于评审。
