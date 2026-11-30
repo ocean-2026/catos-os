@@ -14,7 +14,7 @@
 | 10-menu.png | 开始菜单 | 21:08 |
 | 11-notepad.png | 记事本 | 21:08 |
 | 12-files.png | 文件管理 | 21:09 |
-| 13-images.png | 图片查看 | 21:10 |
+| 13-images.png | 图片查看（22:52 按 `df8591e` 补拍，验状态行不裁切） | 22:52 |
 | 14-browser.png | 浏览器（标题条 + 方形 ×） | 21:10 |
 | 15-settings.png | 设置 | 21:11 |
 | 16-drag.png | 拖拽 | 21:14 |
@@ -24,6 +24,10 @@
 | start-closeup.png | Start 区域 6× 最近邻特写（裁 03-desktop） | 21:19 |
 
 全部帧 mtime 晚于 `e6bedcd` 的最后源码改动（21:04 之前），取自上述 payload 的成品。
+
+## 图像补拍
+
+`13-images.png` 于 22:52 在 `df8591e`（images 根高 +60）载荷上单场景重拍，用于证明功能审 BLOCK-1（状态行被底边裁切 4px）已消；其余 11 帧仍取自品牌批 `e6bedcd` 镜像（两者 GUI 差异仅 images 根高 4px）。
 
 ## 完整性
 
