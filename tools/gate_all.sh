@@ -73,14 +73,23 @@ run vprobe  python3 tests/vprobe_regress.py "$ISO"
 run pixel   python3 tests/gui_pixel_regress.py "$ISO"
 run drag    python3 tests/gui_drag_probe.py
 run dedup   python3 tests/gui_taskbar_dedup.py "$ISO"
-# stack 必须分组跑：整篇 all 容易超过单命令上限，分组后每份日志独立、失败定位更准
+# stack 必须分组跑：整篇 all 容易超过单命令上限；分组时其余组是 SKIP（rc=2），
+# 故加 --allow-skip 放行，再单独断言本组摘要必须是 GREEN —— 两道都要过。
 for g in stack region flip ztwo window menu; do
     stamp "stack-$g"
-    if python3 tests/gui_stack_gate.py "$g" >> "$OUT/stack-$g.log" 2>&1; then
-        echo "GREEN stack-$g"
-    else
-        echo "RED   stack-$g"
+    ( cd "$REPO" && python3 tests/gui_stack_gate.py "$g" --allow-skip ) >> "$OUT/stack-$g.log" 2>&1
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "RED   stack-$g (rc=$rc)"
         FAILS="$FAILS stack-$g"
+    else
+        # 该组的 SUMMARY 里：本组必须 GREEN，其余组应为 SKIP，且不许出现 RED
+        sum=$(grep -m1 '== SUMMARY:' "$OUT/stack-$g.log")
+        case "$sum" in
+            *"=RED"*)   echo "RED   stack-$g (摘要含 RED)"; FAILS="$FAILS stack-$g-red";;
+            *"=GREEN"*) echo "GREEN stack-$g";;
+            *)          echo "RED   stack-$g (无 GREEN 摘要)"; FAILS="$FAILS stack-$g-nogreen";;
+        esac
     fi
 done
 run link    python3 "$K/tools/check_link_layout.py" "$PE" --strict
