@@ -21,9 +21,19 @@ MW:brclose tb_after=aaxy handoff=1
 `grep -c gui_set_key_hook|gui_set_wheel_hook browser.c` = 0；`gui_br_root` 在 chrome.c = 0；
 registry 外部消费者 9 → 13（含 browser register/unregister 各 1）。
 
-## 未做（下一批）
-两条红证（①启动期全登记→按钮数红；②注掉 unregister→REG:live 残留红）本批未取证，
-`gui_taskbar_dedup` 已 PASS（np=1 im=1 unknown=0 click_im=1）。
+## 两条红证（已补，先红后绿）
+
+**红① 不登记 browser（注掉 open 的 `inst_register`）**：任务栏少一项、`TB:br b=0 result=0`，
+且 files 顶替成 active——证明按钮确实来自 registry 投影，不是别的兜底。
+日志 `serial-tbbr-red1.log`。
+
+**红② 不注销 browser（注掉 close 的 `inst_unregister`）**：关窗后 `REG:live n=2`，
+残留 `id=2 kind=3 active=1 title=Browser 1`，且焦点移交失败 `handoff=0`。
+日志 `serial-brclose-red2.log`。
+
+绿态对照（同一探针）：`REG:live n=1 active=1 | id=1 kind=1 title=Terminal 1`，
+`MW:brclose handoff=1`、`TB:br t=1 f=1 b=1 result=1`。两次红证后源码已 `cp` 还原，
+`git diff` 只剩探针一行（brclose 末尾调用 `gui_probe_rlive()`）。
 
 ## 门禁
 `sh tools/gate_all.sh`（带构建）日志目录见 `artifacts/gate/<ts>/`；本 INDEX 与之同批。

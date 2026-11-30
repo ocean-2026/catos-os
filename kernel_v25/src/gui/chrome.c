@@ -3852,6 +3852,7 @@ static void gui_probe_mw(const char *mode) {
         int handoff = strcmp_probe(tb, "aaxy") == 0;
         ser_write("MW:brclose tb_after="); ser_write(tb);
         ser_write(" handoff="); ser_dec(handoff ? 1 : 0); ser_write("\n");
+        gui_probe_rlive();   /* 绿态 n=1（只剩终端）；注掉 close 的 unregister 则 n=2 残留 */
     } else if (!strcmp_probe(mode, "tbdedup")) {
         /* P4-c-1 收尾：记事本只应有 1 个任务栏按钮、图片有 1 个且点击可聚焦，
          * 且不得出现 kind=? 的死按钮（tb_kind_from_reg 漏 kind 的症状）。 */

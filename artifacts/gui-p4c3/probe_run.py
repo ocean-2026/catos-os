@@ -13,4 +13,4 @@ for mode,port in (("gui mw tbbr",4551),("gui mw brclose",4552)):
         kill_qemu(p)
     txt=open(log,'rb').read().decode('utf-8','replace')
     for ln in txt.splitlines():
-        if ln.startswith('TB:') or ln.startswith('MW:brclose'): print(ln)
+        if ln.startswith(('TB:','MW:brclose','REG:live')): print(ln)
