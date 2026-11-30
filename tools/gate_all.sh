@@ -161,6 +161,14 @@ for g in stack region flip ztwo window menu; do
 done
 want link && run link     90 python3 "$K/tools/check_link_layout.py" "$PE" --strict
 
+# 分片模式：在收尾断言之前退出——PARTIAL 永不构成通过结论，也不做 14 门点名
+if [ "$FINALIZE" != "1" ] && [ "$FULLSET_RUN" != "1" ]; then
+    DONE=1
+    echo "PARTIAL gate_all $TS gates=[$SUBSET]"
+    if [ -z "$FAILS" ]; then echo "PARTIAL = GREEN(本片)"; exit 0; fi
+    echo "PARTIAL = RED:$FAILS"; exit 1
+fi
+
 # 收尾断言（整轮或 --finalize 才做）：每份门禁日志首行 sha 必须与"镜像里实际被 boot 的载荷"sha 一致
 # 点名核对（不是只数个数）：每个门禁日志必须存在，且首行 sha 与本次载荷一致。
 # 只数总数会放过"e3.log 被换成别的日志"这类偷换。
@@ -186,14 +194,6 @@ done
 [ "$NLOG" -eq "$EXPECT" ] || FAILS="$FAILS missing-log($NLOG/$EXPECT)"
 # 构建产物单独判：别把"构建有没有跑"混进门禁日志的计数里
 if [ -s "$OUT/build.log" ]; then :; else FAILS="$FAILS missing:build"; fi
-
-if [ "$FINALIZE" = "1" ] || [ "$FULLSET_RUN" = "1" ]; then :; else
-    # 分片：本片不构成通过结论，也不许落 SUMMARY（避免 trap 把 ABORTED 写成"结论"）
-    DONE=1
-    echo "PARTIAL gate_all $TS gates=[$SUBSET]"
-    if [ -z "$FAILS" ]; then echo "PARTIAL = GREEN(本片)"; exit 0; fi
-    echo "PARTIAL = RED:$FAILS"; exit 1
-fi
 
 DONE=1
 {
