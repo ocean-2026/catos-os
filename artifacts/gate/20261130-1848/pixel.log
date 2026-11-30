@@ -1,0 +1,11 @@
+SHA256 df262bef50bd5806ce066cb67464a4893dfc3e952e25b231cf2942d43077ceab  pixel  18:52:47
+hmp: s[K[Dsc[K[D[Dscr[K[D[D[Dscre[K[D[D[D[Dscree[K[D[D[D[D[Dscreen[K[D[D[D[D[D[Dscreend[K[D[D[D[D[D[D[Dscreendu[K[D[D[D[D[D[D[D[Dscreendum[K[D[D[D[D[D[D[
+frame=800x600 group=dark bg=(30, 30, 38)
+  ok  [0] pt=(65, 65) got=(58, 58, 72) want != bg(30, 30, 38)
+  ok  [1] pt=(150, 70) got=(232, 232, 236) want != bg(30, 30, 38)
+  ok  [2] pt=(200, 120) got=(42, 42, 52) want != bg(30, 30, 38)
+  ok  [3] pts=[(150, 70), (200, 120)] got=((232, 232, 236),(42, 42, 52)) want differ
+  ok  [4] pt=(400, 585) got=(58, 58, 72) want != bg(30, 30, 38)
+  ok  [5] pt=(20, 585) got=(232, 232, 236) want != bg(30, 30, 38)
+== 6/6 checks passed ==
+RESULT=PASS

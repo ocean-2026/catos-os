@@ -924,7 +924,7 @@ static void br_root_click(block_id id, int32_t lx, int32_t ly) {
 
 static void br_build_ui(br_inst_t *b) {
     block_id root_id = gui_root_block()->id;
-    blk_spec root = br_panel(LAYER_WORK, BR_VP_W + 16, BR_VP_H + 56, 1);
+    blk_spec root = br_panel(LAYER_WORK, BR_VP_W + 16, BR_VP_H + 78, 1);
     root.pad_l = 8; root.pad_r = 8; root.pad_t = 8; root.pad_b = 8;
     root.gap = 4; root.focusable = 1;
     root.on_click = br_root_click;
@@ -934,6 +934,25 @@ static void br_build_ui(br_inst_t *b) {
     gui_set_pos(pr, 112, 48);
     pr->st.corner_radius = 16;   /* §16.1 外框 r16 */
     ui_z_front(pr);   /* z 来源 (c)：挂树时取一次本层 max+1，与其余三组件口径一致 */
+
+    /* 标题条：标签 + 方形关闭钮（与 term/notepad/settings/filemgr/images 同款语汇）。
+     * 必须是 root 首个子块：registry 的 reg_title_accent 靠它切聚焦 accent（P1-3）。 */
+    {
+        blk_spec title = br_panel(LAYER_WORK, BR_VP_W, 20, 0);
+        title.role_bg = ROLE_BAR; title.bg = INHERIT_COLOR;
+        title.align_cross = XALN_CENTER;
+        title.align_main = ALN_SPACE_BETWEEN;
+        title.pad_l = 4;
+        block_id tbar = b_row(b->root, &title);
+        b_text(tbar, 0, trs("Browser", "浏览器"));   /* 静态字面量：b_text 只存指针，不可传栈上缓冲 */
+        blk_spec cbtn = br_panel(LAYER_WORK, 20, 16, 1);
+        cbtn.border_w = 1;
+        cbtn.align_cross = XALN_CENTER;
+        cbtn.on_click = br_click_close;
+        cbtn.usr = b;
+        b_button(tbar, &cbtn, "x");
+        b->blocks++;
+    }
 
     /* 工具栏：Back / Fwd / Refresh / Stop + 地址栏。 */
     blk_spec bar = br_panel(LAYER_WORK, BR_VP_W, 22, 0);
@@ -961,14 +980,6 @@ static void br_build_ui(br_inst_t *b) {
     addr.usr = b;
     addr.render = br_addr_render;
     b->addr_blk = b_text(toolbar, &addr, b->addr);
-    {
-        blk_spec cbtn = br_panel(LAYER_WORK, 20, 20, 1);
-        cbtn.border_w = 1;
-        cbtn.align_cross = XALN_CENTER;
-        cbtn.on_click = br_click_close;
-        cbtn.usr = b;
-        b_button(toolbar, &cbtn, "x");
-    }
 
     /* 内容视口：v0 顶部排布，超出由裁剪栈裁掉。 */
     blk_spec view = br_panel(LAYER_WORK, BR_VP_W, BR_VP_H, 0);
