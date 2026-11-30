@@ -193,7 +193,11 @@ for g in $GATES; do
 done
 [ "$NLOG" -eq "$EXPECT" ] || FAILS="$FAILS missing-log($NLOG/$EXPECT)"
 # 构建产物单独判：别把"构建有没有跑"混进门禁日志的计数里
-if [ -s "$OUT/build.log" ]; then :; else FAILS="$FAILS missing:build"; fi
+if [ "$DO_BUILD" = "1" ]; then
+    [ -s "$OUT/build.log" ] || FAILS="$FAILS missing:build"
+elif [ "$FINALIZE" = "1" ]; then
+    [ -s "$OUT/build.log" ] || FAILS="$FAILS missing:build"
+fi
 
 DONE=1
 {

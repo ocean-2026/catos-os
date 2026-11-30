@@ -924,7 +924,7 @@ static void br_root_click(block_id id, int32_t lx, int32_t ly) {
 
 static void br_build_ui(br_inst_t *b) {
     block_id root_id = gui_root_block()->id;
-    blk_spec root = br_panel(LAYER_WORK, BR_VP_W + 16, BR_VP_H + 78, 1);
+    blk_spec root = br_panel(LAYER_WORK, BR_VP_W + 16, BR_VP_H + 86, 1);
     root.pad_l = 8; root.pad_r = 8; root.pad_t = 8; root.pad_b = 8;
     root.gap = 4; root.focusable = 1;
     root.on_click = br_root_click;
