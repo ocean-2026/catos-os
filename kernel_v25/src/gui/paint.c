@@ -988,7 +988,10 @@ void paint_node_body(block *b) {
             body_border(b, tok->border, bg, bw, b->border_sides);
         break;
     case BLK_TEXT: {
-        if (bg) body_fill(b, bg);
+        /* 只在自己声明了底（st.bg / role_bg）时才铺底色：文本叶子压在同色容器上
+         * 若沿父链继承底色，会把父条自身填充割成多段（P1-1 标题条三段拼接）。
+         * 透明底 = 只画字形，由父块负责那一层像素。 */
+        if (b->st.bg || b->st.role_bg) body_fill(b, bg);
         txt_draw_block(b, fg);      /* cap2：折行/省略/字号/伪粗/等宽统一入口 */
         break;
     }
@@ -1045,6 +1048,10 @@ void paint_node_body(block *b) {
     case BLK_FREE:
     case BLK_ROOT:
         if (b->st.bg || b->st.role_bg) body_fill(b, bg);
+        /* 顶层窗根显式声明 border_w 时补 1px 描边（P1-2 窗口无外框）；
+         * 仍由本块声明驱动（eff_border_on），不给所有容器自动补边。 */
+        if (border_on)
+            body_border(b, tok->border, bg, bw, b->border_sides);
         break;
     case BLK_POPOVER:
         /* 浮层本体：底色 + 描边由这里画；几何（翻转/钳制）由 popover.c 在布局期算。 */

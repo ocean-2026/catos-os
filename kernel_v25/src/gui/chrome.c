@@ -793,6 +793,7 @@ static block_id demo_add_sample(void) {
     blk_spec sample_spec = spec_panel(LAYER_WORK, 320, 200, 1);
     sample_spec.focusable = 1;
     sample_spec.drag_mode = DRAG_TITLE;
+    sample_spec.border_w = 1;   /* P1-2：示例窗 1px 外框 */
     sample_spec.pad_l = sample_spec.pad_r = sample_spec.pad_t = sample_spec.pad_b = 0;
     block_id sample = b_column(root_id, &sample_spec);
 
@@ -1402,11 +1403,14 @@ void gui_demo_build(void) {
      * the clock block is pinned to the right edge (no elastic spacer block). */
     taskbar->align_main = ALN_SPACE_BETWEEN;
 
+    /* P1-4：Start 走按钮语汇（panel 底 + 1px 描边），与任务钮同一套控件形态 */
     blk_spec start = spec_panel(LAYER_CHROME, 64, 24, 0);
-    start.pad_l = 4;
+    start.pad_l = 0;
     start.align_cross = XALN_CENTER;
+    start.role_bg = ROLE_PANEL;
+    start.border_w = 1;
     start.on_click = gui_menu_toggle;
-    start_id = b_row(taskbar_id, &start);
+    start_id = b_button(taskbar_id, &start, trs("Start", "开始"));
     { block *sb0 = btable_get(start_id); if (sb0) sb0->click_on_up = 1; }
     blk_spec start_txt = spec_panel(LAYER_CHROME, 40, 16, 0);
     start_txt.align_cross = XALN_CENTER;

@@ -395,6 +395,7 @@ static void t_build(int idx) {
     /* 高度 = pad + 标题 + gap + 体块 + gap + 状态 + pad（gap=pad=T_PAD）。 */
     int32_t root_h = T_TITLE_H + T_BODY_H + T_STAT_H + T_PAD * 4;
     blk_spec root = t_panel(LAYER_WORK, T_WIN_W, root_h, 1);
+    root.border_w = 1;   /* P1-2：顶层窗 1px 外框，窗身与桌面分离 */
     root.pad_l = T_PAD; root.pad_r = T_PAD;
     root.pad_t = T_PAD; root.pad_b = T_PAD;
     root.gap = T_PAD;
@@ -423,11 +424,13 @@ static void t_build(int idx) {
     blk_spec ttxt = t_panel(LAYER_WORK, 0, T_TITLE_H - 4, 0);
     ttxt.role_bg = ROLE_NONE;
     b_text(bar, &ttxt, tt);
-    blk_spec close = t_panel(LAYER_WORK, 56, T_TITLE_H - 4, 1);
+    /* P1-3：关闭改方形按钮 + × 字形（原 56px 纯文字块读起来像第二段标签） */
+    blk_spec close = t_panel(LAYER_WORK, 20, T_TITLE_H - 4, 1);
+    close.border_w = 1;
+    close.align_cross = XALN_CENTER;
     close.on_click = t_close_click;
     close.usr = t;
-    block_id cid = b_row(bar, &close);
-    b_text(cid, 0, trs("Close", "关闭"));
+    b_button(bar, &close, "x");
 
     blk_spec body = t_panel(LAYER_WORK, T_BODY_W, T_BODY_H, 0);
     body.render = t_render;
