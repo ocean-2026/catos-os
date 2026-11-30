@@ -1228,8 +1228,6 @@ static int tb_is_active(int kind, int idx, uint32_t inst_id) {
         return a && a->inst_id == inst_id;
     }
     switch (kind) {
-    case TB_KIND_FM:   return gui_fm_active_slot() == idx &&
-                               gui_key_hook_owner() == gui_fm_focus_ud(idx);
     case TB_KIND_BR:   return gui_br_active_idx() == idx &&
                                gui_key_hook_owner() == gui_br_focus_ud(idx);
     }
@@ -1248,7 +1246,7 @@ static const char *tb_kind_name(int kind) {
 }
 
 /* 汇总当前在跑实例：主源 = registry inst_iterate() 投影（04-C4.1）。
- * P4-c 遗留兜底：FM/BR/NP 尚未登记 registry，暂保留私有池扫描；term 已全量走 registry。 */
+ * P4-c 遗留兜底：BR 尚未登记 registry，暂保留私有池扫描；term/NP/IM/FM 已全量走 registry。 */
 static int tb_collect(int *kind, int *idx, uint32_t *inst_id, char (*labels)[24], int cap) {
     int n = 0;
     inst_rec_t recs[TB_MAX];
@@ -1260,11 +1258,6 @@ static int tb_collect(int *kind, int *idx, uint32_t *inst_id, char (*labels)[24]
         xcopy_local(labels[n], 24, recs[i].title ? recs[i].title : "?");
         n++;
     }
-    for (int i = 0; i < 8 && n < cap; i++)
-        if (gui_fm_in_use(i)) {
-            kind[n] = TB_KIND_FM; idx[n] = i; inst_id[n] = 0;
-            tb_make_label(labels[n], 24, trs("Files ", "文件 "), i); n++;
-        }
     for (int i = 0; i < 8 && n < cap; i++)
         if (gui_br_root(i)) {
             kind[n] = TB_KIND_BR; idx[n] = i; inst_id[n] = 0;
@@ -1280,7 +1273,6 @@ static void tb_btn_click(block_id id, int32_t lx, int32_t ly) {
     if (!e) return;
     if (e->inst_id) { gui_focus_set(e->inst_id); return; }   /* registry 实例走唯一 focus 入口 */
     switch (e->kind) {
-    case TB_KIND_FM:   gui_fm_focus(e->idx); break;
     case TB_KIND_BR:   gui_br_focus(e->idx); break;
     case TB_KIND_NP:   gui_notepad_focus(); break;
     }
@@ -3145,8 +3137,8 @@ static void gui_probe_fm(void) {
     gui_filemgr_open("/");
     gui_frame();
     ser_write("GUI:fm entries="); ser_dec(gui_filemgr_count());
-    ser_write(" active="); ser_dec(gui_filemgr_active());
-    ser_write(" result="); ser_dec(gui_filemgr_active() ? 1 : 0);
+    ser_write(" active="); ser_dec(gui_filemgr_is_open());
+    ser_write(" result="); ser_dec(gui_filemgr_is_open() ? 1 : 0);
     ser_write("\n");
     gui_end();
 }
@@ -3813,6 +3805,20 @@ static void gui_probe_mw(const char *mode) {
         const char *tb1 = gui_term_line_buf(0);
         int handoff = strcmp_probe(tb1, "aaxy") == 0;
         ser_write("MW:npclose t_before="); ser_write(tb0);
+        ser_write(" t_after="); ser_write(tb1);
+        ser_write(" handoff="); ser_dec(handoff); ser_write("\n");
+    } else if (!strcmp_probe(mode, "fmclose")) {
+        /* P4-c-2 关闭移交：开终端 + 文件管理器，关 FM 后焦点跨 kind 回到在跑终端；
+         * 注入 xy 应落进终端行缓冲（缓冲增长），而非被清钩子吃掉。 */
+        gui_term_open();
+        gui_term_type(0, "aa");
+        const char *tb0 = gui_term_line_buf(0);
+        gui_filemgr_open("/");
+        gui_filemgr_close();
+        gui_inject_key('x'); gui_inject_key('y');
+        const char *tb1 = gui_term_line_buf(0);
+        int handoff = strcmp_probe(tb1, "aaxy") == 0;
+        ser_write("MW:fmclose t_before="); ser_write(tb0);
         ser_write(" t_after="); ser_write(tb1);
         ser_write(" handoff="); ser_dec(handoff); ser_write("\n");
     } else if (!strcmp_probe(mode, "tb")) {

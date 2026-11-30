@@ -1,0 +1,14 @@
+任务栏按钮序列对照（gui mw tb：开 1 终端 + 1 文件管理器）
+
+迁移前 (serial-tb-before.log):
+TB:entry kind=term idx=4294967295 label=Terminal 1 active=1
+TB:entry kind=files idx=0 label=Files 1 active=1
+
+迁移后 (serial-tb-after.log):
+TB:entry kind=term idx=4294967295 label=Terminal 1 active=0
+TB:entry kind=files idx=4294967295 label=Files 1 active=1
+
+顺序: 两态均 term → files（左→右），label Terminal 1 / Files 1 不变。
+idx: files 0(legacy 兜底) → -1(registry 投影)；term 前后均 -1。
+active: 迁移前 legacy 双活跃 1/1（口径错）；迁移后仅 files=1，term=0（单一活跃真相源 inst_active()）。
+FM 类按钮数: 前后均 1。

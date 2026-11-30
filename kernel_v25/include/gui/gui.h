@@ -103,19 +103,13 @@ int       gui_canvas_h(void);
 /* 资源管理器 */
 void      gui_filemgr_open(const char *path);
 void      gui_filemgr_close(void);
-int       gui_filemgr_active(void);
+int       gui_filemgr_is_open(void);
 int       gui_filemgr_count(void);
 /* 多实例隔离探针口径（内部，不进 CE ABI） */
-void      gui_fm_focus(int slot);
 const char *gui_fm_cwd_inst(int slot);
 int       gui_fm_count_inst(int slot);
 int       gui_fm_sel_inst(int slot);
 void      gui_fm_select(int slot, int i);
-/* 任务栏实例按钮查询口径（内部，不进 CE ABI） */
-int       gui_fm_in_use(int slot);
-block_id  gui_fm_root(int slot);
-int       gui_fm_active_slot(void);
-void     *gui_fm_focus_ud(int slot);
 
 /* 图片查看器 */
 void      gui_images_open(const char *path);

@@ -23,7 +23,7 @@ HOOK = re.compile(r"gui_set_key_hook|gui_set_wheel_hook")
 FOCUS = re.compile(r"gui_focus_set\(")
 RAISE = re.compile(r"gui_raise_to_front")
 ALLOWED = {"registry.c", "input.c"}
-MIGRATED = {"term.c", "notepad.c", "images.c"}
+MIGRATED = {"term.c", "notepad.c", "images.c", "filemgr.c"}
 
 forbidden = {}
 focus_cnt = {}

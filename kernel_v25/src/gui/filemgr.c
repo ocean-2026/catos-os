@@ -33,6 +33,7 @@
 typedef struct fm_inst {
     int       in_use;
     int       slot;
+    uint32_t  inst_id;                  /* registry 登记句柄，0 = 未登记（P4-c-2） */
     block_id  root, pathbar, list, status_blk, title_blk;
     block_id  rows[FM_MAX_ENT];
     char      cwd[FS_PATH_MAX];
@@ -44,12 +45,14 @@ typedef struct fm_inst {
     char      title_buf[32];
 } fm_inst_t;
 
+/* 槽表仅作多实例堆指针的内部存放；活跃身份只读 registry inst_active()（04-C3.3 F-1），
+ * 槽号不构成描述符外第二真相源。实例在 open 时才登记，启动时不预登记幽灵槽。 */
 static fm_inst_t *pool[FM_MAX] = { 0 };
-static int        fm_active = -1;
 
 static void fm_row_click(block_id id, int32_t lx, int32_t ly);
 static blk_spec cv_panel_local(uint16_t layer, int32_t w, int32_t h, uint8_t border);
 static void fm_focus(int slot);
+static fm_inst_t *fm_slot_inst(int slot);
 static int  fm_key(int code, void *ud);
 
 /* ---- 小字符串助手 ------------------------------------------------------- */
@@ -73,10 +76,10 @@ static void fm_ser_dec(uint32_t v) {
     while (n) ser_putc(buf[--n]);
 }
 
-static fm_inst_t *fm_active_inst(void) {
-    if (fm_active >= 0 && fm_active < FM_MAX &&
-        pool[fm_active] && pool[fm_active]->in_use)
-        return pool[fm_active];
+/* 活跃实例只读 registry：inst_active()->focus_ud 即当前钩子归属的 fm_inst_t*（04-C3.3 F-1/F-3）。 */
+static fm_inst_t *fm_reg_active_inst(void) {
+    const inst_rec_t *a = inst_active();
+    if (a && a->kind == INST_KIND_FM) return (fm_inst_t *)a->focus_ud;
     return 0;
 }
 
@@ -257,7 +260,7 @@ static void fm_title_render(block_id id) {
     if (!b) return;
     fm_inst_t *f = (fm_inst_t *)b->usr;
     const struct style *tok = gui_active_style();
-    fm_inst_t *act = fm_active_inst();
+    fm_inst_t *act = fm_reg_active_inst();
     uint32_t c = (f && f->in_use && f == act) ? tok->accent : tok->bar;
     gui_fill_rect(b->x, b->y, b->w, b->h, c);
 }
@@ -269,18 +272,18 @@ static void fm_root_click(block_id id, int32_t lx, int32_t ly) {
     if (f && f->in_use) fm_focus(f->slot);
 }
 
-/* 聚焦某实例：切 active + 切键盘钩子 + 置前；新旧标题条补脏换高亮。 */
+/* 聚焦某实例：唯一入口 gui_focus_set 负责 registry active 位、单钩子切换、置前与补脏。
+ * filemgr 不再直接挂钩子/写私有 active（04-C3.3 F-1/F-2）。 */
 static void fm_focus(int slot) {
-    if (slot < 0 || slot >= FM_MAX || !pool[slot] || !pool[slot]->in_use) return;
-    int prev = fm_active;
-    fm_active = slot;
-    gui_set_key_hook(fm_key, pool[slot]);
-    gui_raise_to_front(pool[slot]->root);
-    if (prev >= 0 && pool[prev] && pool[prev]->in_use) {
-        block *pb = btable_get(pool[prev]->title_blk);
+    fm_inst_t *f = fm_slot_inst(slot);
+    if (!f || !f->inst_id) return;
+    fm_inst_t *prev = fm_reg_active_inst();
+    gui_focus_set(f->inst_id);
+    if (prev && prev->in_use) {
+        block *pb = btable_get(prev->title_blk);
         if (pb) gui_mark_dirty(pb->id);
     }
-    block *nb = btable_get(pool[slot]->title_blk);
+    block *nb = btable_get(f->title_blk);
     if (nb) gui_mark_dirty(nb->id);
     ser_write("FM:focus idx="); fm_ser_dec((uint32_t)slot); ser_write("\n");
     ser_write("FOCUS:kind=files idx="); fm_ser_dec((uint32_t)slot); ser_write("\n");
@@ -293,20 +296,19 @@ static void fm_close_inst(int slot, int report) {
     int rx = 0, ry = 0, rw = 0, rh = 0;
     block *pr = btable_get(f->root);
     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
+    uint32_t iid = f->inst_id;
     fm_clear_rows(f);
     if (f->root) { b_remove(f->root); f->root = 0; }
     f->pathbar = f->list = f->status_blk = f->title_blk = 0;
     f->in_use = 0;
+    f->inst_id = 0;
     kvmfree(f);
     pool[slot] = 0;
     if (report) { ser_write("FM:close idx="); fm_ser_dec((uint32_t)slot); ser_write("\n"); }
-    if (fm_active == slot) {
-        fm_active = -1;
-        for (int i = 0; i < FM_MAX; i++)
-            if (pool[i]) { fm_active = i; break; }
-        if (fm_active >= 0) gui_set_key_hook(fm_key, pool[fm_active]);
-        else gui_set_key_hook(0, 0);
-    }
+    if (iid) inst_unregister(iid);
+    /* focus 移交由唯一入口统一完成（04-C3.3 F-4）：跨 kind 取在跑最靠前实例接管；
+     * 全表空才清钩子。filemgr 不再私有扫描同类补位。 */
+    gui_focus_set(inst_focus_topmost());
     gui_mark_dirty_union(0, rx, ry, rw, rh);
 }
 
@@ -350,7 +352,11 @@ void gui_filemgr_open(const char *path) {
     int slot = -1;
     for (int i = 0; i < FM_MAX; i++)
         if (!pool[i]) { slot = i; break; }
-    if (slot < 0) { fm_focus(fm_active); return; }   /* 到上限：聚焦现有实例，不崩 */
+    if (slot < 0) {   /* 到上限：聚焦现有实例，不崩 */
+        for (int i = 0; i < FM_MAX; i++)
+            if (pool[i] && pool[i]->in_use) { fm_focus(i); break; }
+        return;
+    }
 
     fm_inst_t *f = kvmalloc(sizeof(fm_inst_t), 16);
     if (!f) return;
@@ -420,16 +426,29 @@ void gui_filemgr_open(const char *path) {
     f->status_blk = b_text(f->root, &st, f->status);
 
     fm_refresh(f);
-    fm_active = slot;
-    gui_set_key_hook(fm_key, f);
-    gui_raise_to_front(f->root);
+    layout_run();
+
+    /* 登记 registry（04-C2）：root/title/focus_ud 落库，owner=0 内核实例。 */
+    f->inst_id = inst_register(INST_KIND_FM, f->root, f->title_buf, f, 0);
+    if (!f->inst_id) {
+        /* 描述符满：半初始化子树拆除，不开新槽（04-C6.2）。 */
+        fm_clear_rows(f);
+        if (f->root) b_remove(f->root);
+        f->root = f->pathbar = f->list = f->status_blk = f->title_blk = 0;
+        f->in_use = 0;
+        kvmfree(f);
+        pool[slot] = 0;
+        return;
+    }
+    /* build → layout → register → focus_set；置前/标脏由 focus 唯一入口完成，open 不二次 raise。 */
+    gui_focus_set(f->inst_id);
     ser_write("FM:open idx="); fm_ser_dec((uint32_t)slot);
     ser_write(" cwd="); ser_write(f->cwd); ser_write("\n");
 }
 
-int gui_filemgr_active(void) { return fm_active_inst() ? 1 : 0; }
+int gui_filemgr_is_open(void) { return fm_reg_active_inst() ? 1 : 0; }
 int gui_filemgr_count(void) {
-    fm_inst_t *f = fm_active_inst();
+    fm_inst_t *f = fm_reg_active_inst();
     return f ? f->n : 0;
 }
 
@@ -439,8 +458,6 @@ static fm_inst_t *fm_slot_inst(int slot) {
     if (slot < 0 || slot >= FM_MAX || !pool[slot] || !pool[slot]->in_use) return 0;
     return pool[slot];
 }
-
-void gui_fm_focus(int slot) { fm_focus(slot); }
 
 const char *gui_fm_cwd_inst(int slot) {
     fm_inst_t *f = fm_slot_inst(slot);
@@ -468,18 +485,5 @@ void gui_fm_select(int slot, int i) {
     }
 }
 
-/* ---- 任务栏实例按钮查询口径（内部，不进 CE ABI） -------------------------- */
-
-int gui_fm_in_use(int slot) { return fm_slot_inst(slot) ? 1 : 0; }
-
-block_id gui_fm_root(int slot) {
-    fm_inst_t *f = fm_slot_inst(slot);
-    return f ? f->root : 0;
-}
-
-int gui_fm_active_slot(void) { return fm_active; }
-
-void *gui_fm_focus_ud(int slot) {
-    if (slot < 0 || slot >= FM_MAX || !pool[slot] || !pool[slot]->in_use) return 0;
-    return pool[slot];
-}
+/* 钩子函数句柄导出：gui_focus_set 按 kind 取回（04-C3.1）；不把钩子指针存进组件私有态。 */
+int  (*gui_fm_key_fn(void))(int code, void *ud) { return fm_key; }

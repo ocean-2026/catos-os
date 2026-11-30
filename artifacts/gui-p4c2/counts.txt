@@ -1,0 +1,12 @@
+== filemgr.c 迁移前后计数 ==
+before(HEAD 6725865): fm_active=17 hook=4 raise=2 focus_set=0
+after:  fm_active=0 hook=0 raise=0 focus_set=3(code)
+
+== registry 消费者（excl registry.c）==
+before=7  after=9  (filemgr register 1 + unregister 1)
+
+== 钩子直写（业务路径，排除 input.c 豁免 / registry setter）==
+0
+
+== raise 命中 filemgr.c ==
+0
