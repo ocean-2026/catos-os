@@ -127,3 +127,4 @@ artifacts/gui-blocks/*.ppm
 kernel_v25/kernel-v*.bin
 kernel_v25/catos-v*.iso
 artifacts/_rerun/
+artifacts/gate/
