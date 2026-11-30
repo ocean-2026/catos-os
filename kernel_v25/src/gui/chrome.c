@@ -1412,9 +1412,8 @@ void gui_demo_build(void) {
     start.on_click = gui_menu_toggle;
     start_id = b_button(taskbar_id, &start, trs("Start", "开始"));
     { block *sb0 = btable_get(start_id); if (sb0) sb0->click_on_up = 1; }
-    blk_spec start_txt = spec_panel(LAYER_CHROME, 40, 16, 0);
-    start_txt.align_cross = XALN_CENTER;
-    b_text(start_id, &start_txt, trs("Start", "开始"));
+    /* 按钮自带文本（b_button 第三参），不要再挂第二个 text 叶子：
+     * 双文本会让 "Start" 与译文各画一次，并在按钮框外露出 ".t" 残字（回归修复） */
 
     /* C1：运行实例按钮容器（Start 与时钟之间）；按钮由 tb_poll 按在跑实例填充。 */
     blk_spec tb_s = spec_panel(LAYER_CHROME, 0, 24, 0);
