@@ -1,10 +1,8 @@
-# 交付物索引（CatOS GUI 稳定性重构 v2.82）
+# 交付索引（CatOS GUI 稳定性重构 v2.82）
 
-| 文件 | 内容 |
-|---|---|
-| `catos-v2.82.iso` | 最终可引导镜像，12,382,208B，sha256 `5413bf3916215c50653f6f6d9783951f6c68908a608b98ec11c1bb7a6f388f1c`；载荷 sha256 `346355e5…`（offset 10725376 / size 1654992） |
-| `catos-gui-refactor-v2.82-bundle.zip` | 源码 + 契约文档 + 门禁脚本 + 证据（1664 项，13.2MB 压缩后）；含 `INDEX.md` |
-| 源码基线 | commit `08fd5dc`（origin/main 已同步） |
-| 门禁结论 | `artifacts/gate/20261130-124013/SUMMARY.txt`：`logs verified = 14/14`、`RESULT = GREEN` |
-| 运行截图 | `artifacts/final-shots/`（01–09 + serial.log，逐张判据见其 INDEX.md） |
-| 审查报告 | `artifacts/review/functional-review.md`（功能审）、`artifacts/review/aesthetic-review-*.md`（审美审） |
+- 镜像 `catos-v2.82.iso`：12,382,208B，sha256 `caa48237c666041c10a8c7da1961957e1ece860d6edd2c0afe8c4f8cc769fdb2`；载荷 sha256 `7db7ea8c40df7bee35af427ef97f50270c464d96ff21bf818c2c5361a2d1fa63`（offset 10,725,376 / size 1,654,980，`RESULT=MATCH`）。
+- `catos-gui-refactor-v2.82-bundle.zip`：源码 + 契约 + 门禁 + 证据 + 双审报告。
+- 门禁：`artifacts/gate/20261130-134249`（14/14 GREEN）、独立复跑 `20261130-130753`（14/14）、`20261130-124013`（14/14）。
+- 审查：`artifacts/review/functional-review.md`（0 阻塞）、`artifacts/review/aesthetic-review-1.md`（REVISE，4 条 P1 已在 `b06e262` 整改）。
+- 运行截图：`artifacts/final-shots/`（整改前）、`artifacts/final-shots-r2/`（整改后）。
+- 源码基线：`b06e262`（origin/main 已同步）。
