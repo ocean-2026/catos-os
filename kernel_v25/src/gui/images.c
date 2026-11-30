@@ -303,7 +303,9 @@ void gui_images_open(const char *path) {
     xcopy(im_name, sizeof(im_name), slash);
 
     block_id root_id = gui_root_block()->id;
-    blk_spec root = im_panel(LAYER_WORK, VP_W + 16, VP_H + 56, 1);
+    /* 根高预算：标题 20 + 视口 VP_H + 状态 16 + 间隙 2×4 + 上下 padding 2×8
+     * = VP_H + 60；取 56 会溢出 4px，状态行被底边裁切（功能审 BLOCK-1）。 */
+    blk_spec root = im_panel(LAYER_WORK, VP_W + 16, VP_H + 60, 1);
     root.pad_l = 8; root.pad_r = 8; root.pad_t = 8; root.pad_b = 8;
     root.gap = 4;
     root.focusable = 1;
