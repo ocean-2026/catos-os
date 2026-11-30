@@ -17,13 +17,14 @@
 | 13-images.png | 图片查看 | 21:10 |
 | 14-browser.png | 浏览器（标题条 + 方形 ×） | 21:10 |
 | 15-settings.png | 设置 | 21:11 |
-| 16-drag.png | 拖拽 | 21:13 |
+| 16-drag.png | 拖拽 | 21:14 |
+| 17-light.png | Light 主题记事本 | 22:19 |
+| 18-hc.png | 高对比主题 | 22:21 |
+| 19-desk2.png | 第二桌面（控件） | 22:22 |
 | start-closeup.png | Start 区域 6× 最近邻特写（裁 03-desktop） | 21:19 |
 
 全部帧 mtime 晚于 `e6bedcd` 的最后源码改动（21:04 之前），取自上述 payload 的成品。
 
-## 缺口声明（不含糊）
+## 完整性
 
-`17-light`、`18-hc`、`19-desk2` 三帧在本轮**未取得**：连拍脚本在 `17-light` 上被宿主侧工具调用收尸（`exit 143`），guest 串口 `S9 shell prompt ready` 正常，失败点不在镜像。`serial-17-light.log` 存在但无 png；`18-hc`/`19-desk2` 未启动。
-
-影响判定：这三帧是 light / high-contrast 主题与第二桌面，**不包含**本轮整改面（浏览器标题条/关闭钮、Start 品牌字形）。第 4 轮评审只判这两项，缺这三帧不构成评审盲区；但**不得**把本目录当作"12 帧齐"的交付帧集。
+12 帧齐（03/06/10/11/12/13/14/15/16/17/18/19）+ Start 6× 特写。17/18/19 于 22:19–22:22 补拍（22:12 整机重启后，同一 ISO `cf25e00d`、同一 payload `2c6c2c46`，`verify_iso_payload` 复核 `RESULT=MATCH`）；前 9 帧为 21:07–21:14 同一镜像所拍。全部帧 mtime 晚于源码 commit `e6bedcd` 的改动时间。

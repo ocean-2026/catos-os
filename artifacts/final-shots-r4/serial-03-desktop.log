@@ -1,0 +1,45 @@
+[btime] 0ms K0 kernel_main enter
+[btime] 0ms K1 vga+kbd init
+[btime] 0ms K2 paging
+[intr] serial breadcrumb channel up
+[fpu] caps=0000000f  cr4=00000610  cr0=80000019 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=0214f000  pid=00000000 
+[guard] static-slot guard rejected=1 intact=1 result=1
+kvheap selftest: PASS total=13 free=0 bytes=0
+[btime] 10ms K3 intr+tasks+sti
+[btime] 110ms K4 mem+cpu calibrate
+[btime] 110ms K5 snd_init
+[btime] 110ms K6 usb_start
+
+[net] init begin
+[net] FAIL: no PCnet; PCI bus has 5 dev(s): 0x00008086:0x00001237:0x00060000 0x00008086:0x00007000:0x00060100 0x00008086:0x00007010:0x00010180 0x00008086:0x00007113:0x00068000 0x000015AD:0x00000405:0x00030000
+[btime] 110ms K7 net_init
+[btime] 110ms K7b mouse_init
+[btime] 110ms S0 shell_run enter
+[btime] 110ms F0 fs_init enter
+[btime] 110ms F1 before fat_probe
+[btime] 110ms A0 ata_scan 4 slots
+[btime] 110ms A10 0
+[btime] 110ms A11 0
+[btime] 110ms A12 0
+[btime] 110ms A13 0
+[btime] 110ms A2 ata_scan done
+[btime] 110ms F2 fat_probe done
+[btime] 110ms F3 part_scan done
+[btime] 110ms S1 fs_init done
+[btime] 120ms S2 lang_init
+[btime] 120ms S3 env_init
+[btime] 130ms S4 ce_init
+[btime] 140ms S5 user/acl/session
+[btime] 140ms S9 shell prompt ready
+GUI:shadow init free_frames=55248 need_full=352
+GUI:shadow mode=1 w=800 h=600 bytes=1440000 heap_before=0 heap_after=1441792
+GUI:desk items=0
+GUI:frame first=1 us=25411 rects=1 area=480000 frame_us=25411
+GUI:frame n=31 us=35
+GUI:frame n=61 us=28
+GUI:frame n=91 us=35
+GUI:frame n=121 us=36
+GUI:frame n=151 us=50
+GUI:frame n=181 us=46
+GUI:frame n=211 us=57
