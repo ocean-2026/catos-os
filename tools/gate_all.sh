@@ -20,11 +20,29 @@ PATH=/home/user/bin:$PATH
 export PATH
 
 DO_BUILD=1
-[ "${1:-}" = "--no-build" ] && DO_BUILD=0
+FINALIZE=0
+OUT_OVERRIDE=""
+SUBSET=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --no-build) DO_BUILD=0;;
+        --finalize) FINALIZE=1; DO_BUILD=0;;
+        --out) shift; OUT_OVERRIDE="${1:-}";;
+        --subset) shift; SUBSET="${1:-}";;
+        *) echo "unknown arg: $1"; exit 2;;
+    esac
+    shift
+done
 
-TS=$(date +%Y%m%d-%H%M%S)
-OUT=$REPO/artifacts/gate/$TS
-mkdir -p "$OUT"
+if [ -n "$OUT_OVERRIDE" ]; then
+    OUT=$OUT_OVERRIDE
+    mkdir -p "$OUT"
+    TS=$(basename "$OUT")
+else
+    TS=$(date +%Y%m%d-%H%M%S)
+    OUT=$REPO/artifacts/gate/$TS
+    mkdir -p "$OUT"
+fi
 DONE=0
 trap '[ "$DONE" = "1" ] || echo "RESULT = ABORTED (未跑完，日志不构成通过结论)" >> "$OUT/SUMMARY.txt"' EXIT
 trap 'exit 130' INT TERM
@@ -88,6 +106,11 @@ stamp() {
 }
 
 FAILS=""
+want() {  # want <gate>：本次只跑 --subset 点名的门禁；未给 subset 则全跑
+    [ -z "$FULLSET_RUN" ] && return 0
+    case " $SUBSET " in *" $1 "*) return 0;; esac
+    return 1
+}
 run() {  # run <logname> <secs> <cmd...>
     name=$1; secs=$2; shift 2
     stamp "$name"
@@ -103,7 +126,12 @@ run() {  # run <logname> <secs> <cmd...>
 
 cd "$REPO" || exit 1
 
-run ce      60  python3 tests/ce_single_source_gate.py
+# 分片跑：VM 有周期性重启（~10 分钟），整轮 11 分钟跑不完会被连坐清掉。
+# --subset 只跑点名门禁，日志写进 --out 指定的同一目录；最后由 --finalize 统一断言。
+FULLSET_RUN=0
+[ -z "$SUBSET" ] && FULLSET_RUN=1
+
+want ce      && run ce      60  python3 tests/ce_single_source_gate.py
 run e3      120 python3 tests/e3_regress.py "$ISO"
 run vprobe  180 python3 tests/vprobe_regress.py "$ISO"
 run pixel   240 python3 tests/gui_pixel_regress.py "$ISO"
@@ -113,6 +141,7 @@ run kinds   240 python3 tests/gui_kinds_probe.py "$ISO"
 # stack 必须分组跑：整篇 all 容易超过单命令上限；分组时其余组是 SKIP（rc=2），
 # 故加 --allow-skip 放行，再单独断言本组摘要必须是 GREEN —— 两道都要过。
 for g in stack region flip ztwo window menu; do
+    want "stack-$g" || continue
     stamp "stack-$g"
     # 单组硬超时：某组挂死变成 RED 而不是把整轮拖到没有结论
     ( cd "$REPO" && timeout -k 5 300 python3 tests/gui_stack_gate.py "$g" --allow-skip ) >> "$OUT/stack-$g.log" 2>&1
@@ -130,9 +159,9 @@ for g in stack region flip ztwo window menu; do
         esac
     fi
 done
-run link     90 python3 "$K/tools/check_link_layout.py" "$PE" --strict
+want link && run link     90 python3 "$K/tools/check_link_layout.py" "$PE" --strict
 
-# 收尾断言：每份门禁日志首行 sha 必须与"镜像里实际被 boot 的载荷"sha 一致（不是 kernel.pe）
+# 收尾断言（整轮或 --finalize 才做）：每份门禁日志首行 sha 必须与"镜像里实际被 boot 的载荷"sha 一致
 # 点名核对（不是只数个数）：每个门禁日志必须存在，且首行 sha 与本次载荷一致。
 # 只数总数会放过"e3.log 被换成别的日志"这类偷换。
 GATES="ce e3 vprobe pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link"
@@ -156,8 +185,14 @@ for g in $GATES; do
 done
 [ "$NLOG" -eq "$EXPECT" ] || FAILS="$FAILS missing-log($NLOG/$EXPECT)"
 # 构建产物单独判：别把"构建有没有跑"混进门禁日志的计数里
-if [ "$DO_BUILD" = "1" ]; then
-    [ -s "$OUT/build.log" ] || FAILS="$FAILS missing:build"
+if [ -s "$OUT/build.log" ]; then :; else FAILS="$FAILS missing:build"; fi
+
+if [ "$FINALIZE" = "1" ] || [ "$FULLSET_RUN" = "1" ]; then :; else
+    # 分片：本片不构成通过结论，也不许落 SUMMARY（避免 trap 把 ABORTED 写成"结论"）
+    DONE=1
+    echo "PARTIAL gate_all $TS gates=[$SUBSET]"
+    if [ -z "$FAILS" ]; then echo "PARTIAL = GREEN(本片)"; exit 0; fi
+    echo "PARTIAL = RED:$FAILS"; exit 1
 fi
 
 DONE=1
