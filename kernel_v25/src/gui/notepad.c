@@ -281,10 +281,11 @@ void gui_notepad_open(const char *path) {
     block_id bar = b_row(np_root, &title);
     xcopy(np_title, sizeof(np_title), trs("Notepad", "记事本"));
     b_text(bar, 0, np_title);
-    blk_spec close = np_panel(LAYER_WORK, 56, NP_TITLE_H - 4, 1);
+    blk_spec close = np_panel(LAYER_WORK, 20, NP_TITLE_H - 4, 1);
+    close.border_w = 1;
+    close.align_cross = XALN_CENTER;
     close.on_click = np_close_click;
-    block_id cid = b_row(bar, &close);
-    b_text(cid, 0, trs("Close", "关闭"));
+    b_button(bar, &close, "x");
 
     /* 文本区块（自绘）。 */
     blk_spec body = np_panel(LAYER_WORK, NP_BODY_W, NP_BODY_H, 0);

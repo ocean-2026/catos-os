@@ -397,11 +397,12 @@ void gui_filemgr_open(const char *path) {
     xcopy(tt, sizeof(f->title_buf), trs("Files ", "文件 "));
     { char d[2]; d[0] = (char)('0' + slot + 1); d[1] = 0; xcat(tt, sizeof(f->title_buf), d); }
     b_text(bar, 0, tt);
-    blk_spec close = cv_panel_local(LAYER_WORK, 56, 14, 1);
+    blk_spec close = cv_panel_local(LAYER_WORK, 20, 14, 1);
+    close.border_w = 1;
+    close.align_cross = XALN_CENTER;
     close.on_click = fm_close_click;
     close.usr = f;
-    block_id cid = b_row(bar, &close);
-    b_text(cid, 0, trs("Close", "关闭"));
+    b_button(bar, &close, "x");
 
     blk_spec pb = cv_panel_local(LAYER_WORK, FM_BODY_W, 16, 0);
     f->pathbar = b_text(f->root, &pb, f->cwd);

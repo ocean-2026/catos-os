@@ -164,6 +164,9 @@ static blk_spec spec_or_inherit(block_id parent, const blk_spec *s) {
 
 block_id b_text(block_id parent, const blk_spec *s, const char *txt) {
     blk_spec local = spec_or_inherit(parent, s);
+    /* 文本叶子不继承父底色：否则压在同色标题条上的标签会自带一块 panel/bar 底，
+     * 把整条填充割成多段（聚焦条 accent 被割成三段即此因）。要底色必须显式声明。 */
+    if (!s || (!s->bg && !s->role_bg)) { local.bg = 0; local.role_bg = ROLE_NONE; }
     local.text = txt;
     block *b = create_block(BLK_TEXT, parent, &local);
     return b ? b->id : 0;

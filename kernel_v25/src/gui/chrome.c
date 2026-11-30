@@ -1605,7 +1605,8 @@ void gui_menu_open(void) {
     static const char *app_en[7] = { "&Notepad", "&Canvas demo", "&Files", "&Images", "&Browser", "&Settings", "&Terminal" };
     static const char *app_zh[7] = { "记事本(&N)", "画布演示(&C)", "文件(&F)", "图片(&I)", "浏览器(&B)", "设置(&S)", "终端(&T)" };
     for (int a = 0; a < 7; a++) {
-        blk_spec app = spec_panel(LAYER_OVERLAY, 172, 24, 1);
+        blk_spec app = spec_panel(LAYER_OVERLAY, 172, 24, 0);  /* 行不描边：双线分隔改由项高承担 */
+        app.pad_l = 8;
         app.on_click = on_menu_row;
         block_id aid = b_row(menu_root, &app);
         { block *ab = btable_get(aid); if (ab) ab->click_on_up = 1; }
@@ -1618,7 +1619,8 @@ void gui_menu_open(void) {
         b_text(aid, 0, trs(app_en[a], app_zh[a]));
     }
 
-    blk_spec launch = spec_panel(LAYER_OVERLAY, 172, 24, 1);
+    blk_spec launch = spec_panel(LAYER_OVERLAY, 172, 24, 0);
+    launch.pad_l = 8;
     launch.on_click = on_menu_row;
     block_id lid = b_row(menu_root, &launch);
     { block *lb = btable_get(lid); if (lb) lb->click_on_up = 1; }
@@ -1629,7 +1631,8 @@ void gui_menu_open(void) {
     if (probe_menu_tall) {
         static char tall_labels[16][16];
         for (int t = 0; t < 16 && menu_row_n < 32; t++) {
-            blk_spec row = spec_panel(LAYER_OVERLAY, 172, 24, 1);
+            blk_spec row = spec_panel(LAYER_OVERLAY, 172, 24, 0);
+            row.pad_l = 8;
             row.on_click = on_menu_row;
             block_id tid = b_row(menu_root, &row);
             if (menu_row_n < 32) { menu_row_ids[menu_row_n] = tid; menu_row_kind[menu_row_n] = MENU_ROW_DEMO; menu_row_arg[menu_row_n] = 0; menu_row_n++; }

@@ -28,6 +28,22 @@ static inst_rec_t *g_recs = 0;
 static uint32_t    g_next_id = 0;
 
 /* 懒初始化：首次注册时一次性分配 16 槽；失败返回 0，调用方按失败口径降级。 */
+/* 标题条焦点显示（P1-3）：把实例根下第一个 role_bg==ROLE_BAR 的直接子块
+ * 在聚焦时换成 accent、失焦时换回 bar。自定义 render 的标题条（term/fm）
+ * 自绘已带 accent，这里只保证没有 render 的应用（notepad/settings/images/browser）
+ * 也有同一套聚焦指示；找不到标题条就静默跳过。 */
+static void reg_title_accent(block *root, int on) {
+    if (!root) return;
+    for (block *c = root->first_child; c; c = c->next_sibling) {
+        uint8_t want_from = on ? ROLE_BAR : ROLE_ACCENT;
+        if (c->st.role_bg == want_from) {
+            c->st.role_bg = on ? ROLE_ACCENT : ROLE_BAR;
+            gui_mark_dirty(c->id);
+            return;
+        }
+    }
+}
+
 static int reg_ensure(void) {
     if (g_recs) return 1;
     g_recs = kvmalloc(sizeof(inst_rec_t) * REG_CAP, 16);
@@ -196,10 +212,15 @@ int gui_focus_set(uint32_t inst_id) {
         if (g_recs[i].inst_id == inst_id) target = i;
     if (target < 0) return 0;
 
+    block *old_root = 0;
     for (int i = 0; i < REG_CAP; i++)
-        if (g_recs[i].inst_id != 0 && g_recs[i].active == 1)
+        if (g_recs[i].inst_id != 0 && g_recs[i].active == 1) {
+            if (i != target) old_root = btable_get(g_recs[i].root);
             g_recs[i].active = 0;
+        }
     g_recs[target].active = 1;
+    if (old_root) reg_title_accent(old_root, 0);
+    reg_title_accent(btable_get(g_recs[target].root), 1);
 
     /* 钩子由唯一表派生（不再有第二张钩子表）；表项缺失时 kf/wf 为 0 → 显式清钩子 */
     inst_kind kk = g_recs[target].kind;

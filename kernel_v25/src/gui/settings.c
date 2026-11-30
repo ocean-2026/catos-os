@@ -178,10 +178,11 @@ void gui_settings_open(void) {
     title.align_main = ALN_SPACE_BETWEEN;   /* 08a：Settings 左、Close 右，分列不叠 */
     block_id bar = b_row(st_root, &title);
     b_text(bar, 0, trs("Settings", "设置"));
-    blk_spec close = st_panel(LAYER_WORK, 56, ST_TITLE_H - 4, 1);
+    blk_spec close = st_panel(LAYER_WORK, 20, ST_TITLE_H - 4, 1);
+    close.border_w = 1;
+    close.align_cross = XALN_CENTER;
     close.on_click = st_close_click;
-    block_id cid = b_row(bar, &close);
-    b_text(cid, 0, trs("Close", "关闭"));
+    b_button(bar, &close, "x");
 
     /* 主体：左栏分类 + 右栏选项。 */
     blk_spec body = st_panel(LAYER_WORK, ST_PANEL_W - ST_PAD * 2,

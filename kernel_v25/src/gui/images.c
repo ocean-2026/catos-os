@@ -312,9 +312,19 @@ void gui_images_open(const char *path) {
     block *pr = btable_get(im_root);
     pr->x = 112; pr->y = 64; pr->moved = 1;
 
-    blk_spec title = im_panel(LAYER_WORK, VP_W, 16, 0);
+    /* 标题条：标签 + 关闭钮（与终端/记事本/设置/文件同一套语汇） */
+    blk_spec title = im_panel(LAYER_WORK, VP_W, 20, 0);
     title.role_bg = ROLE_BAR; title.bg = INHERIT_COLOR;
-    b_text(im_root, &title, trs("Images", "图片"));
+    title.align_cross = XALN_CENTER;
+    title.align_main = ALN_SPACE_BETWEEN;
+    title.pad_l = 4;
+    block_id ibar = b_row(im_root, &title);
+    b_text(ibar, 0, trs("Images", "图片"));
+    blk_spec iclose = im_panel(LAYER_WORK, 20, 16, 1);
+    iclose.border_w = 1;
+    iclose.align_cross = XALN_CENTER;
+    iclose.on_click = im_root_click;   /* 与整窗关闭回调一致 */
+    b_button(ibar, &iclose, "x");
 
     /* 视口块：缓冲为解码图，1:1 blit，超出视口由裁剪栈裁掉。 */
     block *b = btable_alloc(BLK_CANVAS);
