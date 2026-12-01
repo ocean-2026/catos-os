@@ -5,7 +5,7 @@
 | 状态 | Draft v1.0，可实现规格（非散文） |
 | 基线 | HEAD `ce3e250`；本文件只定契约，不改 `kernel_v25/` 源码、不构建、不提交 |
 | 适用范围 | `kernel_v25/src/gui/` 全部块树、布局、绘制、命中、组件（term/notepad/browser/filemgr/settings/images/canvas/popover/sak/chrome） |
-| 上游口径 | `docs/块化GUI-设计规格.md` §1 数据模型；`docs/块化GUI-v2-规格.md` §2.3 几何口径、§3 三级落点、§3.1 三态对齐表 |
+| 上游口径 | `docs/developer/93-设计规格/gui/块化GUI-设计规格.md` §1 数据模型；`docs/developer/93-设计规格/gui/块化GUI-v2-规格.md` §2.3 几何口径、§3 三级落点、§3.1 三态对齐表 |
 | 术语 | 块 / 生效区（父内容框或父整框，按 bleed 取） / 脏区 / 合成（compose） |
 
 > 证据口径：每条条款挂「现存散点」，均为 `grep`/逐行读过的具体 `file:line`；

@@ -2,7 +2,7 @@
 
 > 覆盖窗口：2026-11-07 合流之后至 2026-11-11（含 v2.12~v2.14）· 主线 `D:/CatOs` master
 > 上一份汇报（2026-10-30 自举/JS 解释器轮）随 git 历史保留。
-> 行动纲领见 `docs/ROADMAP-通用操作系统.md`；问题明细见 `docs/developer/92-经验与判例/CatOS-内核问题清单.md`。
+> 行动纲领见 `docs/临时废弃/ROADMAP-通用操作系统.md`；问题明细见 `docs/developer/92-经验与判例/CatOS-内核问题清单.md`。
 
 ---
 
@@ -591,8 +591,8 @@ CJK = 2×ASCII 的**逐像素**断言（下划线连续段 = 精确格子标尺�
 ### P0 正确性
 - **双输出（P0-1）**：抽出共享轮询串口模块 `serial_log.c/.h`（COM1 0x3F8，等 LSR.THRE 置位，4000 次守卫超时丢弃不阻塞）；关键信息先同步写 COM1，再写 VGA 文本缓冲；任一路失败不影响另一路。`intr.c` 异常面包屑复用同一模块。
 - **二次异常护栏（P0-2）**：全局 `g_in_panic` + `g_panic_depth` 深度计数（上限 `BSOD_PANIC_DEPTH_MAX=2`）。`bsod_enter` 入口先 `cli`，见 `g_in_panic` 即深度+1，超限或 triple fault 直接 `cli;hlt` 死循环，禁止递归进蓝屏；`intr.c` `isr_exception` 入口判 `g_in_panic` 直接硬停。软测试路径退出蓝屏时复位标志/深度/记录（#203）。
-- **分级核对成表（P0-3）**：`docs/panic-tiers.md` 整理三级——L0 ring3 异常只杀任务 + 一行消息 + 退出码 -1，不进全屏；L1 受控返回码终止相关任务（非异常路径）；L2 ring0 致命异常（#PF/#GP/#UD/双重故障/看门狗）进全屏。看门狗尚未实现（deferred）。代码与文档一致。
-- **去依赖确认（P0-4）**：审计蓝屏路径无 `kmalloc`/无阻塞锁/无 sleep/无 FS/无 IME/无 UTF-8 框线；FS 调用仅在启动期 `bsod_init` 缓存模式。内建 GB2312 子集字模表缺标题多个汉字（#202），标题与提示行降级 ASCII；字模为内核内建常量表，证据链见 `docs/panic-tiers.md` §4 与问题清单 #202。
+- **分级核对成表（P0-3）**：`docs/developer/93-设计规格/kernel/panic-tiers.md` 整理三级——L0 ring3 异常只杀任务 + 一行消息 + 退出码 -1，不进全屏；L1 受控返回码终止相关任务（非异常路径）；L2 ring0 致命异常（#PF/#GP/#UD/双重故障/看门狗）进全屏。看门狗尚未实现（deferred）。代码与文档一致。
+- **去依赖确认（P0-4）**：审计蓝屏路径无 `kmalloc`/无阻塞锁/无 sleep/无 FS/无 IME/无 UTF-8 框线；FS 调用仅在启动期 `bsod_init` 缓存模式。内建 GB2312 子集字模表缺标题多个汉字（#202），标题与提示行降级 ASCII；字模为内核内建常量表，证据链见 `docs/developer/93-设计规格/kernel/panic-tiers.md` §4 与问题清单 #202。
 
 ### P1 摘要 / 交互 / 事后诊断
 - **摘要页字段（P1-5）**：异常类型 + 十六进制向量（`=== PANIC: CPU EXCEPTION 0x0E (#PF) ===`）、CPU 号、FATAL、RECOVER: NO、简短原因、ERR、EIP、CR2（仅 #PF）、RSP、EFLAGS、tick、EIP 最近符号+偏移、栈顶 3 帧；默认不显示全量寄存器/日志/用户输入/剪贴板。

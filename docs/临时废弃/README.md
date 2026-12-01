@@ -16,6 +16,9 @@
 | 组 | 文件 | 精华去向 |
 |---|---|---|
 | 跨夜/收官报告 | `night-*.md`、`final-report-*.md`、`跨夜任务-交接.md` | 已并入 `../历史版本变更/00-全版本精华萃取-2026-12-01.md`；可复用教训进 `../developer/92-经验与判例/` |
+| 旧战略稿（2026-12-01 迁入） | `PLAN-通用操作系统.md`、`ROADMAP-通用操作系统.md` | 批次真相源已是 `../developer/11-roadmap.md`；策略层建议见 `../developer/14-gap-closure-strategy.md` |
+| 旧进度台账（2026-12-01 迁入） | `块化GUI-进度.md` | 通宵推进期（截至 2026-11-24）的过程记录；当前 GUI 状态看 `../developer/11-roadmap.md` 与待办总表 A 线 |
+| 旧测试轮次（2026-12-01 迁入） | `系统内测试文档-2026-11-18.md` | 用例已被 `../developer/93-设计规格/test-build/` 两份文档吸收；本轮只剩追溯价值 |
 | 合并取精华 | `merge-harvest-*.md` | 结论并入历史总览与 `../developer/93-设计规格/`；PRD/QA 原文只作追溯 |
 | P0/VMAA 报告 | `CatOS_P0_总结与经验教训.md`、`CatOS-P0-总结与经验教训.md`、`CatOS-P0-SpawnExec-实现报告.md`、`P0_VMA_实现报告.md`、`P0-VMA-实现报告.md` | 缺陷与判据进 `../developer/92-经验与判例/CatOS-内核问题清单.md`；重复稿保留一份即可 |
 | 旧进度/旧待办 | `PROGRESS.md`、`CatOS-进度总结与待办-2026-11-02.md`、`TODO-2026-11-12-VMware反馈轮.md` | 未完成项已并入 `../developer/90-待办/全局待办总表.md` |

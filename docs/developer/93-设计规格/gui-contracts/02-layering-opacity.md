@@ -4,7 +4,7 @@
 |---|---|
 | 状态 | Draft v1，可实现规格（非散文说明） |
 | 范围 | `kernel_v25` GUI 子系统：层归属、显式 z、绘制顺序、不透明底规则、裁剪栈与层逃逸 |
-| 上游规格 | `docs/块化GUI-设计规格.md` §1/§5（数据模型、层枚举、幂等投影）；`docs/块化GUI-v2-规格.md` §3.0/§3.2（三级落点、层高于父层不受父框裁剪）、§5（脏区） |
+| 上游规格 | `docs/developer/93-设计规格/gui/块化GUI-设计规格.md` §1/§5（数据模型、层枚举、幂等投影）；`docs/developer/93-设计规格/gui/块化GUI-v2-规格.md` §3.0/§3.2（三级落点、层高于父层不受父框裁剪）、§5（脏区） |
 | 冻结对象 | 本契约只规定口径与门禁断言；本轮不改 `kernel_v25/` 源码、不构建、不提交 |
 | 术语 | 沿用既有规格：块（block）、层（layer）、z（层内相对序）、裁剪栈（clip stack）、不透明体（opaque body）、损伤区（damage） |
 
@@ -149,7 +149,7 @@
 
 **现存散点**
 - `kernel_v25/src/gui/compose.c:385-388`：damage 回拷之后 `mouse_get_state` + `be->mouse_cursor(mx, my, 1)`。
-- `docs/块化GUI-设计规格.md:120`：光标口径（save/restore 精灵机制，不参与块树）。
+- `docs/developer/93-设计规格/gui/块化GUI-设计规格.md:120`：光标口径（save/restore 精灵机制，不参与块树）。
 
 ### 02-C3.5 门禁断言（绘制顺序）
 
@@ -203,7 +203,7 @@
 
 **现存散点**
 - `kernel_v25/src/gui/compose.c:357-367`：损伤矩形预填 `gui_fill_rect(..., gui_active_style()->bg)`；`:360-366` 面积 ≤0 告警 `GUI:warn coveredskip`。
-- `docs/块化GUI-设计规格.md:270-283`：§15.1–15.3 损伤区覆盖兜底口径。
+- `docs/developer/93-设计规格/gui/块化GUI-设计规格.md:270-283`：§15.1–15.3 损伤区覆盖兜底口径。
 
 ### 02-C4.5 任务栏 slot（容器）与按钮（叶子）的底盖关系
 
@@ -241,7 +241,7 @@
 - `kernel_v25/src/gui/paint.c:1084-1086`：escape 时先弹父裁剪框，递归后再压回。
 - `kernel_v25/src/gui/paint.c:1113`、`:1135`：平面遍历压栈路径 `if (b->layer > p->layer) continue;`（浮层逃逸父框）。
 - `kernel_v25/src/gui/input.c:110-117`：`hit_allowed()` 同口径：层高于祖先跳过框检查，VISIBLE 跳过，其余必须落在祖先框内。
-- `docs/块化GUI-v2-规格.md:100-104`：§3.2 硬天花板——根块永不溢出；层高于父层的块不受父框裁剪，层内仍按 z 序。
+- `docs/developer/93-设计规格/gui/块化GUI-v2-规格.md:100-104`：§3.2 硬天花板——根块永不溢出；层高于父层的块不受父框裁剪，层内仍按 z 序。
 
 ### 02-C5.2 裁剪栈交互
 
@@ -267,8 +267,8 @@
 **现存散点**
 - `kernel_v25/src/gui/chrome.c:1381`：任务栏 `taskbar->bleed = 1;`。
 - `kernel_v25/include/gui/block.h:223`：`bleed` 字段定义。
-- `docs/块化GUI-v2-规格.md:21-23`：`OVF_VISIBLE` 语义（越界仍绘制、仍可命中）。
-- `docs/块化GUI-设计规格.md:387-391`：§17.3 overlay 不透明、与任务栏零相交像素。
+- `docs/developer/93-设计规格/gui/块化GUI-v2-规格.md:21-23`：`OVF_VISIBLE` 语义（越界仍绘制、仍可命中）。
+- `docs/developer/93-设计规格/gui/块化GUI-设计规格.md:387-391`：§17.3 overlay 不透明、与任务栏零相交像素。
 
 ### 02-C5.4 门禁断言（裁剪与逃逸）
 

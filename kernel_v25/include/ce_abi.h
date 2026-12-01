@@ -307,7 +307,7 @@ typedef struct catos_api {
      * thread_join(tid) blocks until the thread exits and returns its retval;
      * thread_detach(tid) makes exit auto-reap.  NOTE: this stage reserves
      * the ABI surface only; the live shared-space thread path is deferred
-     * (see docs/threading.md), dispatch returns ENOSYS. */
+     * (see docs/developer/93-设计规格/kernel/threading.md), dispatch returns ENOSYS. */
     int      (*thread_create)(void *entry, void *arg);                            /*86*/
     void     (*thread_exit)(void *retval);                                        /*87*/
     void *   (*thread_join)(int tid);                                             /*88*/

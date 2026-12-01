@@ -182,7 +182,7 @@ kernel_v25/
            input.c, tokens.c, chrome.c, demo.c}
   src/shell.c            # 新增 `gui` 内建命令（进入/退出）
   tests/gui_{layout,paint,idempotent,drag,leak}.py
-docs/块化GUI-进度.md      # 每轮更新的进度与打点
+docs/临时废弃/块化GUI-进度.md      # 每轮更新的进度与打点
 ```
 
 ## 12. 风险与砍项
@@ -287,7 +287,7 @@ diff = 0（时钟区除外）；整屏触碰像素相对 480000 显著小于整�
 ## 16. 组件圆角半径档（新增规格）
 
 > 本节为 B 轮角部透底验收追加的新增规格，不改动 §15 口径。半径阶梯与
-> `docs/桌面美学-苹果G2规格.md` §2.1 对齐；无 alpha 下用超椭圆掩码逐像素混合
+> `docs/developer/93-设计规格/gui/桌面美学-苹果G2规格.md` §2.1 对齐；无 alpha 下用超椭圆掩码逐像素混合
 > （paint.c `CALM_RADII` 路径），角外覆盖率 0 必须保留父表面原值。
 
 ### 16.1 六组件目标半径档

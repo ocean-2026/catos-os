@@ -1,6 +1,6 @@
 /* k64.h - CatOS 64 (kernel64 P0) common definitions
  *
- * Parallel 64-bit kernel per docs/PLAN-通用操作系统.md P0:
+ * Parallel 64-bit kernel per docs/临时废弃/PLAN-通用操作系统.md P0:
  *   - one flat binary, GRUB multiboot AOUT, loaded at PA 0x08000000
  *   - runs higher-half at VA 0xFFFF80000000 (PML4, one 1-GiB PUD window
  *     over physical 0x00000000-0x100000000)

@@ -7,7 +7,7 @@
 > 门禁批次 `blkcap2-final2`（2026-11-26，Asia/Shanghai）。`gate-*-final3.log` 截至本文撰写时**不存在**（已列目录核实）。
 >
 > 字段/语义真源：`kernel_v25/include/gui/block.h`、`include/gui/tokens.h`、`include/ce.h`（`ce_blk_rec2_t` / `ce_blk_event2_t`）、`include/gui/decl.h`。
-> HTML 命名权威：`gui-tools/docs/HTML-块树-转换规范.md` §4.12（26 个属性）+ §4.12.5（cap3 形态）。
+> HTML 命名权威：`gui-tools/docs/developer/93-设计规格/gui/HTML-块树-转换规范.md` §4.12（26 个属性）+ §4.12.5（cap3 形态）。
 >
 > **状态口径（四态，逐条经代码核实消费点，不照抄 `blk-cap2-实现.md`）**
 > - `已实现-有像素/行为证据`：渲染/布局/交互路径有读取该字段的消费点，且 final2 门禁串口行有取点或行为断言。

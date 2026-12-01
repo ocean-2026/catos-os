@@ -4,8 +4,8 @@
 > 只产出本设计，未搭建工具链、未改动任何源码、未新增包。文中「现状」均为
 > 本轮在磁盘代码中核实到的事实；「目标态」为后续实施时的方案，不代表已具备。
 >
-> 关联文档：`docs/pkg-repo-design.md` §2（仓库/工具链/流水线的早期预留设计）、
-> `docs/cc-design.md`（guest 内微型编译器 `cc.ce` 的语言子集与镜像模型）。
+> 关联文档：`docs/developer/93-设计规格/net-pkg/pkg-repo-design.md` §2（仓库/工具链/流水线的早期预留设计）、
+> `docs/developer/93-设计规格/net-pkg/cc-design.md`（guest 内微型编译器 `cc.ce` 的语言子集与镜像模型）。
 > 本文是 F5 的落地分解，不重复拷贝上述两份文档的全部细节。
 
 ## 1. 现状（磁盘实况）
@@ -223,10 +223,10 @@ CE01 镜像 → `mkpkg.py` 打 `.catpkg` 入仓 → guest 内现有 `pkg fetch` 
 
 ## 9. 与既有设计/代码的对应关系
 
-- `docs/pkg-repo-design.md` §2：仓库布局、交叉工具链表、六步流水线的早期
+- `docs/developer/93-设计规格/net-pkg/pkg-repo-design.md` §2：仓库布局、交叉工具链表、六步流水线的早期
   预留；本文 §4 是其在 v2.82 约束下的分阶段落地分解，二者冲突时以代码现状
   （§1）为准。
-- `docs/cc-design.md`：`cc.ce` 的语言子集、镜像布局与宿主仿真流程；本文
+- `docs/developer/93-设计规格/net-pkg/cc-design.md`：`cc.ce` 的语言子集、镜像布局与宿主仿真流程；本文
   §1.3 G3、阶段 E 直接引用其边界。
 - `kernel_v25/extapp/build_ce.sh`：现有编译/链接/打包参数族，路径 A 阶段 B
   复用其 flags 与桩链接方式，不另造工具链。

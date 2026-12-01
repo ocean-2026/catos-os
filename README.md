@@ -1,7 +1,7 @@
 # CatOS
 
 一个面向 32 位 x86 的实验性操作系统内核，目标是向**可通用命令行操作系统**挺进
-（路线图见 `docs/ROADMAP-通用操作系统.md`）。内核以 GRUB El Torito no-emulation ISO
+（路线图见 `docs/临时废弃/ROADMAP-通用操作系统.md`）。内核以 GRUB El Torito no-emulation ISO
 引导启动，用户态 CE（CatOS Executable）应用通过一组**只增不改（append-only）** 的
 ABI 表（v2.81 起 72 槽，P3 声明式块 ABI 追加 72..76）与内核通信。当前最新版本 **v2.82**。
 **文档总入口：[`docs/README.md`](docs/README.md)** —— 开发者/用户/历史版本/临时废弃四类。开发者文档入口：[`docs/developer/README.md`](docs/developer/README.md)（本表能力更新到 v2.82，块化 GUI 与后续能力以开发者文档为准）。
@@ -22,7 +22,7 @@ ABI 表（v2.81 起 72 槽，P3 声明式块 ABI 追加 72..76）与内核通信
 | 安全 | 二进制注册表 hive、命令契约（POSIX 风格参数校验）、能力策略/审计、CPKG02 签名包（RSA-512） |
 | 应用 | 22+ 内置 CE 应用（node.js 子集解释器、微型 C 编译器 cc、ocntools 工具箱（文件管理器/十六进制编辑/搜索/版本控制）、adofai 音游、calc、curl…）；应用可从磁盘分发，内核内嵌副本仅作 fallback；`pkg install/remove` 装卸签名扩展 |
 | 包管理 | 本地 `/pkg/` 仓库 + v2.70 远程仓库：`pkg repo [URL]` / `pkg update` / `pkg fetch NAME\|URL`，HTTP 拉签名包后验签安装（二进制安全下载 `net_http_download`） |
-| 桌面 | 可拆卸图形桌面扩展（v2.69 P1 已落地，见 `docs/CDE-模块化设计.md`）：`desktop.ce` 纯用户态桌面经 `pkg install/remove desktop` 装卸，内核只提供鼠标原语(gotoxy/gfx)+通用图形原语；新增 CE 槽 66..68 mouse_x/y/buttons |
+| 桌面 | 可拆卸图形桌面扩展（v2.69 P1 已落地，见 `docs/developer/93-设计规格/gui/CDE-模块化设计.md`）：`desktop.ce` 纯用户态桌面经 `pkg install/remove desktop` 装卸，内核只提供鼠标原语(gotoxy/gfx)+通用图形原语；新增 CE 槽 66..68 mouse_x/y/buttons |
 
 ## 文档索引
 
@@ -35,8 +35,8 @@ ABI 表（v2.81 起 72 槽，P3 声明式块 ABI 追加 72..76）与内核通信
 - [`docs/用户手册/README.md`](docs/用户手册/README.md) —— 快捷键、图形模式、桌面自启动
 - [`docs/历史版本变更/README.md`](docs/历史版本变更/README.md) —— 全版本精华与各版本变更说明
 - [`docs/临时废弃/README.md`](docs/临时废弃/README.md) —— 旧交接/旧报告/重复稿，**不是当前事实**
-- [`docs/ROADMAP-通用操作系统.md`](docs/ROADMAP-通用操作系统.md) —— 通用化路线图（行动纲领）
-- [`docs/CDE-模块化设计.md`](docs/CDE-模块化设计.md) —— 可拆卸可安装图形桌面扩展
+- [`docs/临时废弃/ROADMAP-通用操作系统.md`](docs/临时废弃/ROADMAP-通用操作系统.md) —— 通用化路线图（行动纲领）
+- [`docs/developer/93-设计规格/gui/CDE-模块化设计.md`](docs/developer/93-设计规格/gui/CDE-模块化设计.md) —— 可拆卸可安装图形桌面扩展
 - `kernel_v25/extapp/docs/API.txt` —— CE ABI 系统调用表（v2.14）
 - `docs/` 其余文件 —— 设计文档与历史记录；新文档先放 `docs/临时废弃/`，用完提炼
 

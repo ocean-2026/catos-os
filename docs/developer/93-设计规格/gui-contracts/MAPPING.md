@@ -34,7 +34,7 @@
 | P2 层叠显式化 | `block.h` 的 z 语义、`compose.c` 排序与 reorder、`chrome.c` 删补丁、容器底规则 | 02-C2 / C4 / C6 | 层叠组断言 |
 | P3 区域与合成 | damage 脏区集、块级传播、光标平面、close 必标、clip 栈去上限 | D1–D6 | 区域组断言 + 关窗/光标对照图 |
 | P4 实例与所有权 | `inst.c` registry、`gui_focus_set`、任务栏订阅、`terms[]` 迁堆 | 04-C2–C6 | 任务栏按钮/多实例/`MW:term iso=0` |
-| P5 ABI 与门禁单一来源 | CE 记录结构单点生成/校验（append-only）、探针 `-vga` 参数化 | 02 §9.4 + `docs/块化GUI-画布通道ABI.md` | 五门禁 + ABI 偏移自检 |
+| P5 ABI 与门禁单一来源 | CE 记录结构单点生成/校验（append-only）、探针 `-vga` 参数化 | 02 §9.4 + `docs/developer/93-设计规格/gui/块化GUI-画布通道ABI.md` | 五门禁 + ABI 偏移自检 |
 
 ## 3. 现状散点规模（P0 盘点结果，作为 P1/P3 的删除清单）
 

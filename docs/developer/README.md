@@ -55,6 +55,7 @@ tests/               门禁与回归脚本（Python，跑 QEMU 取证）
 tools/gate_all.sh    十四道门禁的单一入口
 docs/                规格、契约、报告（历史层）
 docs/developer/      本套文档（导航层）
+docs/developer/93-设计规格/gui|kernel|net-pkg|test-build/  分主题规格（2026-12-01 从 docs 根收口）
 docs/developer/93-设计规格/gui-contracts/  四份 GUI 契约（P0 产物，具有约束力）
 ```
 

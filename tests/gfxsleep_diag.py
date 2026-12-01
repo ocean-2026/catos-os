@@ -10,7 +10,7 @@ record of the method; the stock kernel no longer emits those markers.
 
 To re-run the investigation, temporarily re-add ser_write breadcrumbs to
 task_sleep_ticks/task_tick_wake/idle_main/isr_syscall, rebuild, run this
-probe, then revert.  See docs/CDE-模块化设计.md §10.5.
+probe, then revert.  See docs/developer/93-设计规格/gui/CDE-模块化设计.md §10.5.
 """
 import os, sys, subprocess, time
 HERE = os.path.dirname(os.path.abspath(__file__))

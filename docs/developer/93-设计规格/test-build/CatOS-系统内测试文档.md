@@ -4,9 +4,9 @@
 
 > 本轮新增功能（视频模式持久化、鼠标/剪贴板、回溯翻页、v2.59 分页器、F2 两行候选区、`keys` 命令）的手工/脚本验收步骤与“输入/预期/实测结果”三列记录表，见独立文件：
 >
-> **[`系统内测试文档-2026-11-18.md`](./系统内测试文档-2026-11-18.md)**
+> **[`系统内测试文档-2026-11-18.md`](../../../临时废弃/系统内测试文档-2026-11-18.md)**
 >
-> 自动化对照：`tests/videomode_regress.py`、`tests/mouse_regress.py`、`tests/pager_regress.py`（并行子代理实现中）；IME 候选区对应规划文档 `docs/ime-plan.md` 阶段一。下方为历史版本测试手册，口径沿用。
+> 自动化对照：`tests/videomode_regress.py`、`tests/mouse_regress.py`、`tests/pager_regress.py`（并行子代理实现中）；IME 候选区对应规划文档 `docs/developer/93-设计规格/gui/ime-plan.md` 阶段一。下方为历史版本测试手册，口径沿用。
 
 ---
 

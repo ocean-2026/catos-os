@@ -765,7 +765,7 @@ vbe24 命令后无法输入，gfx 模式中 光标应该是[当前所在格无�
 | 134 | 低 | 挂载表不持久：mount 状态在内存，重启后需重新挂载，无写回磁盘的挂载配置 | VFS 挂载表为内存态 | 本轮仅运行时挂载；持久化配置留后续 | ⏳ 已知限制 |
 | 135 | 低 | help 顶部小节无法回滚留证：help 输出超 25 行，打印结束后顶部行已离开实时网格，CON_SB_ROWS=96 只回得到中部段 | 回滚缓冲深度不足、help 无内部分页暂停 | 新 help 行已在源码逐行核对、渲染链路正常；后续可在 help 内部分段暂停或加深存档 | ⏳ 已知限制 |
 | 136 | 低 | head/tail/wc 整文件读入 48KiB 静态缓冲（bss），超过 48KiB 的文件被拒绝（file too large） | 工具实现为一次性读入 | 现有文档/应用均在此范围内；流式逐行处理留后续 | ⏳ 已知限制 |
-| 137 | 中 | 联网拉包未实现：e1000 与 net_send/net_recv 在位，但 P4 只做本地 /pkg/ 仓库；HTTP/1.0 客户端、索引拉取、签名校验未做 | 包管理器本轮限定本地仓库 | 见 docs/pkg-repo-design.md §2；网络拉包留后续 | ⏳ deferred |
+| 137 | 中 | 联网拉包未实现：e1000 与 net_send/net_recv 在位，但 P4 只做本地 /pkg/ 仓库；HTTP/1.0 客户端、索引拉取、签名校验未做 | 包管理器本轮限定本地仓库 | 见 docs/developer/93-设计规格/net-pkg/pkg-repo-design.md §2；网络拉包留后续 | ⏳ deferred |
 | 138 | 低（测试基建） | size_regress 绿带检测常量 0x55FF55 滞后于现代主题实际绿 #7EE787，且脚本未挂磁盘导致 /etc/size 持久化步骤无源卷 | 调色板 v2.37 更新后测试脚本常量未同步；早期脚本 boot() 未传 disk | v2.42 集成收尾：GREEN 改为 (0x7E,0xE7,0x87)，boot() 挂 catos_disk.img；ISO 参数改为可选（测试基建，不改内核） | ✅ 已修 |
 | 139 | 低（测试基建） | heap_regress `ls-bin` 假阴性：`/bin` 已播种约 38 个条目，整目录列举超过 25 行文本屏，早期安装的 allocprobe.ce/heaptest.ce 滚出可见帧缓冲，screen_text 抓不到名字；目录条目实际存在，`run /bin/allocprobe.ce`、`run /bin/heaptest.ce` 真机均 PASS | 测试断言依赖整屏可见性，未考虑目录条目数超过单屏；与内核目录列举无关 | v2.43：步骤改为定向查询单条目分支 `ls -l /bin/<file>`（每条目一行，不滚动），复跑 4/4 PASS（测试基建，不改内核） | ✅ 已修 |
 | 140 | 低（测试基建） | size_regress `size-persisted` 假阴性：`cat /etc/size` 回显后尾随重绘的 shell prompt，`text.rstrip().endswith("0")` 匹配到 prompt 而非文件内容；实测文件内容为 compact 档 `0`，落盘正确 | 断言把屏幕末行当作文件值，未剥离尾随 prompt | v2.43：改用正则 `/etc/size\s+0(?!\d)` 匹配命令回显后的数值，复跑 7/7 PASS（测试基建，不改内核） | ✅ 已修 |

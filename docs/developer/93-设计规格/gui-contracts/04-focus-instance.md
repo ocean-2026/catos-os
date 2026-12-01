@@ -4,7 +4,7 @@
 |---|---|
 | 状态 | Draft v1，可实现规格（非散文说明） |
 | 范围 | `kernel_v25` GUI 子系统：通用实例 registry、focus 单点收口、任务栏订阅、owner 归属与关闭清理 |
-| 上游规格 | `docs/块化GUI-设计规格.md` §1（owner 预留字段）、§8（焦点单槽 + focus_stack、模态 inert）；`docs/块化GUI-v2-规格.md` §5（页池堆分配、不新增 .bss 大数组） |
+| 上游规格 | `docs/developer/93-设计规格/gui/块化GUI-设计规格.md` §1（owner 预留字段）、§8（焦点单槽 + focus_stack、模态 inert）；`docs/developer/93-设计规格/gui/块化GUI-v2-规格.md` §5（页池堆分配、不新增 .bss 大数组） |
 | 冻结对象 | 本契约只规定口径与门禁断言；本轮不改 `kernel_v25/` 源码、不构建、不提交 |
 | 术语 | 实例（instance）：一个可被独立聚焦、独立持有键盘路由的应用子树（终端 / 文件管理器 / 浏览器 / 记事本）；registry（实例登记表）；focus（当前键盘路由实例）；owner（实例归属 pid，0=内核） |
 

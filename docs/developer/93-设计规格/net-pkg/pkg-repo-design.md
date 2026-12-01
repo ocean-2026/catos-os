@@ -146,7 +146,7 @@ catos-repo/
   + 已有 gotoxy/write/pollkey；窗口语义不在内核。
 - 安装前后内核二进制字节一致，证明桌面语义确实不在内核里。
 - 生命周期实机验证：`tests/desktop_pkg_v269_probe.py` 10/10 PASS。
-- 设计细节见 `docs/CDE-模块化设计.md` §8。
+- 设计细节见 `docs/developer/93-设计规格/gui/CDE-模块化设计.md` §8。
 
 ## 5. 远程仓库（v2.70）：pkg repo / update / fetch
 

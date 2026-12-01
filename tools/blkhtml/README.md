@@ -1,7 +1,7 @@
 # blkhtml — CatOS「HTML → 块树」转换工具组
 
 > 本 README 只讲怎么用；所有语义、可表达边界与判定理由以
-> `../../docs/HTML-块树-转换规范.md` 为准，二者冲突时以规范为准。
+> `../../docs/developer/93-设计规格/gui/HTML-块树-转换规范.md` 为准，二者冲突时以规范为准。
 
 纯 Python 3 标准库，**零第三方依赖**（不 pip install；PNG 由 `zlib` + `struct`
 手写）。字段唯一契约：[`schema.json`](schema.json)；已核实内核事实见 [`FROZEN.md`](FROZEN.md)。
@@ -147,4 +147,4 @@ cap2/cap3 全部属性 / 标签 / 枚举映射 / 边界值 / 诊断 ID 与 C2 �
 
 语义解释、三条预览口径（app/calm/design）的渲染差异、CE 通道可表达 / 不可表达
 字段、贴边规则定义、令牌表、布局对齐口径、ABI 缺口与已知偏差，一律见
-`../../docs/HTML-块树-转换规范.md`（规则 ID M-4.3-01 等）；本 README 不重复。
+`../../docs/developer/93-设计规格/gui/HTML-块树-转换规范.md`（规则 ID M-4.3-01 等）；本 README 不重复。

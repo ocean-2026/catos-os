@@ -122,7 +122,7 @@ int ce_main(void) {
      * cap deterministically regardless of how big the file is.  The
      * cache-pool ENOMEM (-12) path exists but is not reachable on the
      * shipped image (every builtin file is < 87 KiB) -- documented in
-     * docs/dynamic-linking.md. */
+     * docs/developer/93-设计规格/kernel/dynamic-linking.md. */
     int cap = 0;
     for (uint32_t i = 0; i < 24; i++) {
         unsigned char *v = (unsigned char *)__ce_api->file_mmap(fd, (uint32_t)sz, PROT_READ, 0);

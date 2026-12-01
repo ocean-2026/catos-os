@@ -5,7 +5,7 @@
 | 状态 | Draft v1.0，可实现规格（非散文） |
 | 基线 | HEAD `ce3e250`；本文件只定契约，不改 `kernel_v25/` 源码、不构建、不提交 |
 | 适用范围 | `kernel_v25/src/gui/` 标脏入口、脏位传播、damage 收集、光标平面、关闭/销毁路径 |
-| 上游口径 | `docs/块化GUI-设计规格.md` §4 脏标记与帧调度、§15 损伤区覆盖兜底；`docs/块化GUI-v2-规格.md` §3.1 三态 damage 列、§5 画布子矩形脏区 |
+| 上游口径 | `docs/developer/93-设计规格/gui/块化GUI-设计规格.md` §4 脏标记与帧调度、§15 损伤区覆盖兜底；`docs/developer/93-设计规格/gui/块化GUI-v2-规格.md` §3.1 三态 damage 列、§5 画布子矩形脏区 |
 | 术语 | 脏位（`dirty_layout/dirty_paint/dirty_children`） / 脏区（damage 矩形集） / 合成（compose） / 离屏影子缓冲 |
 
 > 证据口径：每条条款挂「现存散点」，均为 `grep`/逐行读过的具体 `file:line`；

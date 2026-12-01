@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CatOS 桌面原型 · 800×600</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Silkscreen:wght@400;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* ===== 页面外壳（设计稿画布，非内核渲染） ===== */
+*{box-sizing:border-box}
+:root{
+  --page-bg:#0C0C10; --page-fg:#E9E9EF; --page-muted:#8B8B98;
+  --page-line:#23232B; --page-card:#14141A;
+}
+html,body{height:100%}
+body{
+  margin:0;color:var(--page-fg);
+  background:
+    radial-gradient(80% 50% at 50% -12%, #1B1B26 0%, rgba(12,12,16,0) 70%),
+    var(--page-bg);
+  font:14px/1.75 "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+
+.top{position:sticky;top:0;z-index:50;background:rgba(12,12,16,.86);border-bottom:1px solid var(--page-line)}
+.top-in{max-width:1200px;margin:0 auto;padding:12px 28px;display:flex;align-items:center;gap:14px}
+mark.logo{
+  width:22px;height:22px;border-radius:6px;background:linear-gradient(150deg,#4C8DFF,#2E5BD8);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);flex:none;
+}
+.brand{display:flex;flex-direction:column;line-height:1.3}
+.brand b{font-size:14px;font-weight:700;letter-spacing:.01em}
+.brand span{font-size:11px;color:var(--page-muted);letter-spacing:.04em}
+.seg{margin-left:auto;display:flex;gap:2px;padding:3px;background:#17171E;border:1px solid var(--page-line);border-radius:10px}
+.seg button{
+  font:500 12px/1 "Noto Sans SC",sans-serif;letter-spacing:.02em;color:var(--page-muted);
+  background:none;border:0;padding:7px 12px;border-radius:8px;cursor:pointer;transition:background .12s,color .12s;
+}
+.seg button:hover{color:var(--page-fg)}
+.seg button.on{background:#26262F;color:#fff}
+.ghost{
+  font:500 12px/1 "Noto Sans SC",sans-serif;color:var(--page-muted);background:#17171E;
+  border:1px solid var(--page-line);padding:8px 12px;border-radius:9px;cursor:pointer;
+}
+.ghost:hover{color:var(--page-fg);border-color:#33333F}
+
+.wrap{max-width:1200px;margin:0 auto;padding:30px 28px 80px;display:grid;grid-template-columns:minmax(0,1fr) 268px;gap:30px;align-items:start}
+
+/* 画布框 */
+.stage{min-width:0}
+.frame{
+  width:800px;max-width:100%;padding:10px;border-radius:22px;
+  background:#101016;border:1px solid var(--page-line);
+  box-shadow:0 40px 80px -40px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.04);
+}
+.stage-foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chip{
+  font:500 11px/1 "Noto Sans SC",sans-serif;color:var(--page-muted);letter-spacing:.02em;
+  padding:6px 10px;border:1px solid var(--page-line);border-radius:999px;background:var(--page-card);
+}
+
+/* 右侧令牌栏 */
+.rail{display:flex;flex-direction:column;gap:16px;position:sticky;top:78px}
+.card{background:var(--page-card);border:1px solid var(--page-line);border-radius:14px;padding:16px}
+.card h4{margin:0 0 12px;font:600 11px/1 "Noto Sans SC",sans-serif;letter-spacing:.14em;color:var(--page-muted);text-transform:uppercase}
+.sw-row{display:flex;align-items:center;gap:10px;padding:5px 0}
+.sw-dot{width:16px;height:16px;border-radius:5px;flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.sw-row i{font:500 12px/1 "Noto Sans SC",sans-serif;font-style:normal;color:#C9C9D4;flex:1}
+.sw-row code{font:400 11px/1 ui-monospace,Menlo,Consolas,monospace;color:var(--page-muted)}
+.rad-row{display:flex;gap:8px;align-items:flex-end}
+.rad{width:44px;height:44px;background:#22222C;border:1px solid #33333F;display:grid;place-items:center;
+  font:400 11px/1 ui-monospace,monospace;color:var(--page-muted)}
+.tip{color:var(--page-muted);font-size:12.5px;line-height:1.9;margin:0;padding:0;list-style:none}
+.tip li{display:flex;gap:8px}
+.tip li::before{content:"·";color:#4C8DFF}
+
+/* ============================================================
+   ===== 屏幕：CatOS 800×600 桌面（令牌全部来自三主题表） =====
+   ============================================================ */
+.screen{
+  --fg:#E8E8EC; --bg:#1E1E26; --panel:#2A2A34; --bar:#3A3A48;
+  --line:#555A66; --accent:#4C8DFF; --muted:#9A9AA8; --on-accent:#0B1020;
+  --r-sm:8px; --r-md:12px; --r-lg:16px;
+  --sh-1:0 1px 2px rgba(0,0,0,.45), 0 10px 24px -12px rgba(0,0,0,.65);
+  --sh-3:0 2px 8px rgba(0,0,0,.5), 0 24px 48px -18px rgba(0,0,0,.75);
+  --sh-4:0 4px 14px rgba(0,0,0,.55), 0 30px 64px -20px rgba(0,0,0,.8);
+  --hover:color-mix(in srgb, var(--fg) 14%, var(--panel));
+  --pressed:color-mix(in srgb, var(--bg) 32%, var(--panel));
+  --hair:color-mix(in srgb, var(--line) 55%, transparent);
+
+  position:relative;width:800px;height:600px;overflow:hidden;border-radius:10px;
+  background:var(--bg);color:var(--fg);
+  font-family:"Silkscreen","Cascadia Mono","Noto Sans SC",monospace;
+  font-size:16px;line-height:1;letter-spacing:.01em;
+  user-select:none;-webkit-user-select:none;
+}
+.screen[data-theme="light"]{
+  --fg:#181820; --bg:#ECECF1; --panel:#DDDDE6; --bar:#C8C8D6;
+  --line:#8A8F9E; --accent:#2563D8; --muted:#5C6272; --on-accent:#FFFFFF;
+  --sh-1:0 1px 2px rgba(24,24,32,.10), 0 10px 24px -12px rgba(24,24,32,.22);
+  --sh-3:0 2px 8px rgba(24,24,32,.14), 0 22px 44px -18px rgba(24,24,32,.3);
+  --sh-4:0 4px 14px rgba(24,24,32,.16), 0 28px 56px -20px rgba(24,24,32,.34);
+  --hover:color-mix(in srgb, var(--fg) 12%, var(--panel));
+  --pressed:color-mix(in srgb, var(--bg) 14%, var(--panel));
+}
+.screen[data-theme="hc"]{
+  --fg:#FFFFFF; --bg:#000000; --panel:#101010; --bar:#101010;
+  --line:#FFFF00; --accent:#FFFF00; --muted:#C8C8C8; --on-accent:#000000;
+  --r-sm:0px; --r-md:0px; --r-lg:0px;
+  --sh-1:none; --sh-3:none; --sh-4:none;
+  --hover:#1C1C1C; --pressed:#000000; --hair:#FFFF00;
+}
+
+/* 壁纸 */
+.wall{position:absolute;inset:0;
+  background:
+    radial-gradient(110% 80% at 84% 2%, color-mix(in srgb, var(--accent) 26%, transparent) 0%, transparent 58%),
+    linear-gradient(180deg, color-mix(in srgb, var(--bg) 86%, #FFFFFF 14%) 0%, var(--bg) 48%);
+}
+.wall::after{content:"";position:absolute;inset:0;opacity:.5;
+  background-image:radial-gradient(color-mix(in srgb, var(--fg) 16%, transparent) 1px, transparent 1px);
+  background-size:16px 16px;
+}
+.screen[data-theme="hc"] .wall{background:var(--bg)}
+.screen[data-theme="hc"] .wall::after{display:none}
+
+/* 桌面图标列（x=668，卡 112×32） */
+.icons{position:absolute;left:668px;top:24px;width:112px;display:flex;flex-direction:column;gap:8px}
+.icon{
+  height:32px;display:flex;align-items:center;gap:8px;padding:0 8px;
+  border:1px solid transparent;border-radius:var(--r-sm);cursor:default;
+}
+.icon:hover{background:color-mix(in srgb, var(--fg) 10%, transparent);border-color:var(--hair)}
+.icon span{font-size:8px;letter-spacing:.06em;color:color-mix(in srgb, var(--fg) 92%, transparent)}
+.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.2;stroke-linecap:square;stroke-linejoin:miter}
+
+/* 窗口 */
+.win{
+  position:absolute;display:flex;flex-direction:column;overflow:hidden;
+  background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);
+  box-shadow:var(--sh-1);corner-shape:squircle;
+}
+.win[data-focus="true"]{box-shadow:var(--sh-3);border-color:color-mix(in srgb, var(--accent) 45%, var(--line))}
+.screen[data-theme="hc"] .win{border-width:2px}
+.screen[data-theme="hc"] .win[data-focus="true"]{border-color:var(--accent)}
+
+.tb{
+  height:28px;display:flex;align-items:center;gap:8px;padding:0 8px;flex:none;
+  background:var(--bar);border-bottom:1px solid var(--hair);cursor:grab;
+}
+.tb .ttl{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb .grip{width:16px;height:16px;color:color-mix(in srgb, var(--fg) 55%, transparent);display:grid;place-items:center}
+.close{
+  margin-left:auto;width:16px;height:16px;flex:none;padding:0;border:0;border-radius:8px;
+  background:none;color:color-mix(in srgb, var(--fg) 60%, transparent);cursor:pointer;
+  display:grid;place-items:center;
+}
+.close:hover{background:#E5544B;color:#fff}
+.close .ic{width:10px;height:10px;stroke-width:1.6}
+
+.wb{padding:12px;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0}
+
+/* 终端 */
+.term{
+  flex:1;min-height:0;padding:12px;overflow:hidden;
+  background:color-mix(in srgb, var(--bg) 78%, #000 22%);
+  font-size:16px;line-height:24px;
+  color:color-mix(in srgb, var(--fg) 76%, var(--bg) 24%);
+}
+.ln{white-space:pre;overflow:hidden}
+.screen[data-theme="hc"] .term{background:#000;color:#fff;border:1px solid var(--accent)}
+.screen[data-theme="light"] .term{background:#F7F7FB;border:1px solid var(--hair)}
+.ln b{font-weight:400;color:var(--accent)}
+.ln em{font-style:normal;color:color-mix(in srgb, var(--fg) 98%, transparent)}
+.caret{display:inline-block;width:8px;height:16px;vertical-align:-3px;background:var(--fg);animation:blink 1.06s steps(1) infinite}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+
+/* 文件列表 */
+.row{
+  height:28px;display:flex;align-items:center;gap:8px;padding:0 8px;
+  border-radius:var(--r-sm);font-size:16px;cursor:default;
+}
+.row:hover{background:color-mix(in srgb, var(--fg) 8%, transparent)}
+.row .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .mt{font-size:8px;letter-spacing:.04em;color:var(--muted)}
+
+/* 输入框 */
+.input{
+  height:24px;display:flex;align-items:center;gap:8px;padding:0 8px;flex:none;
+  border:1px solid var(--line);border-radius:var(--r-sm);
+  background:color-mix(in srgb, var(--bg) 40%, var(--panel));
+  color:var(--muted);
+}
+.input .ph{font-size:16px}
+.input:hover{border-color:color-mix(in srgb, var(--accent) 55%, var(--line))}
+
+/* 设置分组 */
+.group{display:flex;flex-direction:column;gap:2px;padding:4px;border-radius:var(--r-md);
+  background:color-mix(in srgb, var(--bg) 26%, var(--panel));border:1px solid var(--hair)}
+.set-row{height:28px;display:flex;align-items:center;gap:8px;padding:0 8px;font-size:16px}
+.set-row .lb{flex:1;white-space:nowrap}
+.sw{width:32px;height:16px;border-radius:8px;flex:none;position:relative;cursor:pointer;
+  background:color-mix(in srgb, var(--fg) 20%, transparent);transition:background .12s}
+.sw[data-on="true"]{background:var(--accent)}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:6px;
+  background:color-mix(in srgb, var(--fg) 92%, transparent);transition:transform .12s,background .12s}
+.sw[data-on="true"]::after{transform:translateX(16px);background:var(--on-accent)}
+
+.seg2{display:flex;gap:2px;padding:2px;border-radius:var(--r-sm);background:color-mix(in srgb, var(--bg) 45%, var(--panel))}
+.seg2 span{width:24px;height:16px;display:grid;place-items:center;font-size:8px;letter-spacing:.04em;
+  border-radius:6px;color:var(--muted);cursor:pointer}
+.seg2 span.on{background:var(--accent);color:var(--on-accent)}
+
+.acts{display:flex;gap:8px;margin-top:auto}
+.btn{
+  height:24px;padding:0 12px;border-radius:var(--r-md);border:1px solid var(--line);
+  background:var(--panel);color:var(--fg);font:inherit;font-size:16px;cursor:pointer;
+  display:inline-flex;align-items:center;flex:none;white-space:nowrap;
+}
+.btn:hover{background:var(--hover)}
+.btn:active{background:var(--pressed)}
+.btn.primary{background:var(--accent);border-color:transparent;color:var(--on-accent)}
+.btn.primary:hover{background:color-mix(in srgb, var(--accent) 86%, #FFFFFF)}
+.btn.primary:active{background:color-mix(in srgb, var(--accent) 84%, var(--bg))}
+.screen[data-theme="hc"] .btn.primary{border-color:var(--accent)}
+
+/* 任务栏 */
+.taskbar{
+  position:absolute;left:0;right:0;bottom:0;height:32px;z-index:40;
+  display:flex;align-items:center;gap:8px;padding:0 8px;
+  background:var(--bar);border-top:1px solid var(--hair);
+}
+.screen[data-theme="hc"] .taskbar{border-top:2px solid var(--accent)}
+.start{
+  height:24px;padding:0 12px;display:flex;align-items:center;gap:6px;flex:none;
+  border-radius:var(--r-md);border:1px solid color-mix(in srgb, var(--accent) 44%, transparent);
+  background:color-mix(in srgb, var(--accent) 20%, transparent);
+  color:var(--fg);font:inherit;font-size:16px;cursor:pointer;
+}
+.start:hover{background:color-mix(in srgb, var(--accent) 34%, transparent)}
+.start[aria-expanded="true"]{background:color-mix(in srgb, var(--accent) 44%, transparent)}
+.task{
+  height:24px;padding:0 10px;display:flex;align-items:center;gap:6px;flex:none;
+  border-radius:var(--r-sm);border:1px solid transparent;background:none;
+  color:color-mix(in srgb, var(--fg) 78%, transparent);font:inherit;font-size:16px;cursor:pointer;
+}
+.task:hover{background:color-mix(in srgb, var(--fg) 10%, transparent)}
+.task[data-on="true"]{color:var(--fg);border-color:var(--hair);background:color-mix(in srgb, var(--fg) 8%, transparent)}
+.clock{
+  margin-left:auto;height:24px;min-width:80px;padding:0 8px;display:flex;align-items:center;justify-content:center;
+  font-size:16px;letter-spacing:.04em;color:var(--fg);
+  font-variant-numeric:tabular-nums;
+}
+
+/* 开始菜单（锚 (8, 底 40)，r=16，elevation 4） */
+.menu{
+  position:absolute;left:8px;bottom:40px;width:180px;z-index:45;
+  padding:8px;display:flex;flex-direction:column;gap:2px;
+  background:color-mix(in srgb, var(--panel) 96%, transparent);
+  border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-4);
+  transform-origin:bottom left;opacity:0;transform:translateY(4px);pointer-events:none;
+  transition:opacity .16s cubic-bezier(.23,1,.32,1), transform .16s cubic-bezier(.23,1,.32,1);
+  corner-shape:squircle;
+}
+.menu.open{opacity:1;transform:none;pointer-events:auto}
+.menu .hd{display:flex;align-items:baseline;justify-content:space-between;padding:4px 8px 6px}
+.menu .hd b{font-size:8px;letter-spacing:.16em;color:var(--muted);font-weight:400}
+.mi{height:24px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:var(--r-sm);
+  font-size:16px;cursor:pointer}
+.mi:hover{background:var(--hover)}
+.mi:active{background:var(--pressed)}
+.mi .ic{color:color-mix(in srgb, var(--fg) 78%, transparent)}
+.menu hr{height:1px;border:0;background:var(--hair);margin:4px 0}
+
+/* Toast（elevation 4，alpha .90） */
+.toast{
+  position:absolute;left:8px;bottom:40px;width:248px;z-index:44;
+  padding:12px;display:flex;gap:8px;align-items:flex-start;
+  background:color-mix(in srgb, var(--panel) 90%, transparent);
+  border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--sh-4);
+  transform-origin:bottom right;corner-shape:squircle;
+}
+.toast[hidden]{display:none}
+.toast .t-ic{width:16px;height:16px;flex:none;color:var(--accent);margin-top:2px}
+.toast .t-body{display:flex;flex-direction:column;gap:6px;flex:1}
+.toast .t-title{font-size:16px}
+.toast .t-sub{font-size:8px;letter-spacing:.06em;color:var(--muted)}
+.toast .close{width:16px;height:16px}
+
+/* 窄屏兜底 */
+@media (max-width:1080px){
+  .wrap{grid-template-columns:1fr;max-width:860px}
+  .rail{position:static;flex-direction:row;flex-wrap:wrap}
+  .rail .card{flex:1 1 240px}
+  .frame{width:100%;overflow:auto}
+}
+</style>
+</head>
+<body>
+
+<!-- 图标 sprite（16px 单色，仅本稿使用） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M1.5 4.5h4l1.5 2h7.5v7h-13z"/></symbol>
+  <symbol id="i-term" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11"/><path d="M4 6.5l2.2 2L4 10.5M8.5 10.5H12"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.6"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 16 16"><path d="M3.5 1.5h6l3 3v10h-9z"/><path d="M9.5 1.5v3h3M5.5 8h5M5.5 10.5h5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 16 16"><path d="M2.5 4.5h11M6 4.5V2.5h4v2M4 4.5l.8 9h6.4l.8-9"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2L14 14"/></symbol>
+  <symbol id="i-close" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3L13 4.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 16 16"><path d="M4 11V7a4 4 0 018 0v4l1 1.5H3z"/><path d="M6.5 14h3"/></symbol>
+  <symbol id="i-power" viewBox="0 0 16 16"><path d="M8 2v6"/><path d="M4.6 4.4a5 5 0 106.8 0"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="7"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 16 16"><path d="M8 2l6 3-6 3-6-3z"/><path d="M2 8.5l6 3 6-3M2 11.5l6 3 6-3"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="top-in">
+    <mark class="logo"></mark>
+    <div class="brand"><b>CatOS 桌面原型</b><span>800 × 600 · 块化 GUI · G2 连续曲率</span></div>
+    <div class="seg" role="group" aria-label="主题">
+      <button data-set-theme="dark" class="on">DARK</button>
+      <button data-set-theme="light">LIGHT</button>
+      <button data-set-theme="hc">HC</button>
+    </div>
+    <button class="ghost" id="reset">重开窗口</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="stage">
+    <div class="frame">
+      <!-- ===================== 屏幕：800×600 ===================== -->
+      <div class="screen" id="screen" data-theme="dark">
+
+        <div class="wall"></div>
+
+        <!-- 桌面图标列 -->
+        <div class="icons" aria-label="桌面图标">
+          <div class="icon"><svg class="ic"><use href="#i-folder"/></svg><span>FILES</span></div>
+          <div class="icon"><svg class="ic"><use href="#i-term"/></svg><span>TERMINAL</span></div>
+          <div class="icon"><svg class="ic"><use href="#i-gear"/></svg><span>SETTINGS</span></div>
+          <div class="icon"><svg class="ic"><use href="#i-doc"/></svg><span>DOCS</span></div>
+          <div class="icon"><svg class="ic"><use href="#i-trash"/></svg><span>TRASH</span></div>
+        </div>
+
+        <!-- 窗口 1：Files -->
+        <section class="win" data-app="files" data-focus="false" style="left:64px;top:56px;width:352px;height:196px">
+          <header class="tb">
+            <svg class="ic" style="color:var(--muted)"><use href="#i-folder"/></svg>
+            <span class="ttl">Files</span>
+            <button class="close" aria-label="Close Files"><svg class="ic"><use href="#i-close"/></svg></button>
+          </header>
+          <div class="wb" style="gap:0">
+            <div class="row"><svg class="ic" style="color:var(--accent)"><use href="#i-folder"/></svg><span class="nm">Projects</span><span class="mt">4 ITEMS</span></div>
+            <div class="row"><svg class="ic" style="color:var(--accent)"><use href="#i-folder"/></svg><span class="nm">kernel_v25</span><span class="mt">DIR</span></div>
+            <div class="row"><svg class="ic" style="color:var(--muted)"><use href="#i-doc"/></svg><span class="nm">gate_all.log</span><span class="mt">18 KB</span></div>
+            <div class="row"><svg class="ic" style="color:var(--muted)"><use href="#i-doc"/></svg><span class="nm">dmesg.txt</span><span class="mt">6 KB</span></div>
+            <div class="row"><svg class="ic" style="color:var(--accent)"><use href="#i-folder"/></svg><span class="nm">artifacts</span><span class="mt">DIR</span></div>
+          </div>
+        </section>
+
+        <!-- 窗口 2：Terminal -->
+        <section class="win" data-app="term" data-focus="false" style="left:188px;top:182px;width:404px;height:214px">
+          <header class="tb">
+            <svg class="ic" style="color:var(--muted)"><use href="#i-term"/></svg>
+            <span class="ttl">Terminal</span>
+            <button class="close" aria-label="Close Terminal"><svg class="ic"><use href="#i-close"/></svg></button>
+          </header>
+          <div class="term">
+            <div class="ln"><b>catos</b> 2.82  ia32  vga24</div>
+            <div class="ln"><b>$</b> <em>gui status</em></div>
+            <div class="ln">  blocks   1320</div>
+            <div class="ln">  compose  2/frame</div>
+            <div class="ln">  gates    14/14 ok</div>
+            <div class="ln"><b>$</b> <em>dmesg | tail -1</em></div>
+            <div class="ln">  kvheap   62% 8k</div>
+            <div class="ln"><b>$</b> <span class="caret"></span></div>
+          </div>
+        </section>
+
+        <!-- 窗口 3：Settings（焦点） -->
+        <section class="win" data-app="settings" data-focus="true" style="left:452px;top:286px;width:316px;height:248px">
+          <header class="tb">
+            <svg class="ic" style="color:var(--muted)"><use href="#i-gear"/></svg>
+            <span class="ttl">Settings</span>
+            <button class="close" aria-label="Close Settings"><svg class="ic"><use href="#i-close"/></svg></button>
+          </header>
+          <div class="wb">
+            <div class="input"><svg class="ic"><use href="#i-search"/></svg><span class="ph">Search</span></div>
+            <div class="group">
+              <div class="set-row"><span class="lb">Corner curve</span><span class="seg2" data-seg><span class="on">G2</span><span>ARC</span></span></div>
+              <div class="set-row"><span class="lb">Motion</span><span class="sw" data-on="true"></span></div>
+              <div class="set-row"><span class="lb">8px grid</span><span class="sw" data-on="true"></span></div>
+            </div>
+            <div class="acts">
+              <button class="btn primary" id="apply">Apply</button>
+              <button class="btn" id="notify">Notify</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 开始菜单 -->
+        <div class="menu" id="menu" role="menu" aria-label="Start menu">
+          <div class="hd"><b>CATOS 2.82</b><b>IA32</b></div>
+          <div class="mi" data-open="files"><svg class="ic"><use href="#i-folder"/></svg><span>Files</span></div>
+          <div class="mi" data-open="term"><svg class="ic"><use href="#i-term"/></svg><span>Terminal</span></div>
+          <div class="mi" data-open="settings"><svg class="ic"><use href="#i-gear"/></svg><span>Settings</span></div>
+          <hr>
+          <div class="mi" data-toast="1"><svg class="ic"><use href="#i-bell"/></svg><span>Notify</span></div>
+          <div class="mi"><svg class="ic"><use href="#i-lock"/></svg><span>Lock</span></div>
+          <div class="mi"><svg class="ic"><use href="#i-power"/></svg><span>Restart</span></div>
+        </div>
+
+        <!-- Toast -->
+        <div class="toast" id="toast" hidden>
+          <svg class="ic t-ic"><use href="#i-check"/></svg>
+          <div class="t-body">
+            <span class="t-title">Gates green</span>
+            <span class="t-sub">14 / 14 · SHA 8F2A1C</span>
+          </div>
+          <button class="close" id="toast-close" aria-label="Dismiss"><svg class="ic"><use href="#i-close"/></svg></button>
+        </div>
+
+        <!-- 任务栏 -->
+        <footer class="taskbar">
+          <button class="start" id="start" aria-expanded="false">
+            <svg class="ic"><use href="#i-layers"/></svg><span>Start</span>
+          </button>
+          <button class="task" data-open="files" data-on="true"><svg class="ic"><use href="#i-folder"/></svg><span>Files</span></button>
+          <button class="task" data-open="term" data-on="true"><svg class="ic"><use href="#i-term"/></svg><span>Terminal</span></button>
+          <button class="task" data-open="settings" data-on="true"><svg class="ic"><use href="#i-gear"/></svg><span>Settings</span></button>
+          <div class="clock" id="clock">00:00</div>
+        </footer>
+
+      </div>
+      <!-- ===================== /屏幕 ===================== -->
+    </div>
+
+    <div class="stage-foot">
+      <span class="chip">画布 800×600 · 24bpp</span>
+      <span class="chip">任务栏 32 · 标题带 28</span>
+      <span class="chip">grid 2/4/8/12/16/24/32</span>
+      <span class="chip">radius 8 / 12 / 16</span>
+      <span class="chip">elevation 1 · 3 · 4</span>
+      <span class="chip">font 8 / 16 / 24 / 32</span>
+    </div>
+  </div>
+
+  <!-- 右侧令牌栏 -->
+  <aside class="rail">
+    <div class="card">
+      <h4>Tokens</h4>
+      <div class="sw-row"><span class="sw-dot" data-dot="fg"></span><i>fg</i><code data-hex="fg">#E8E8EC</code></div>
+      <div class="sw-row"><span class="sw-dot" data-dot="bg"></span><i>bg</i><code data-hex="bg">#1E1E26</code></div>
+      <div class="sw-row"><span class="sw-dot" data-dot="panel"></span><i>panel</i><code data-hex="panel">#2A2A34</code></div>
+      <div class="sw-row"><span class="sw-dot" data-dot="bar"></span><i>bar</i><code data-hex="bar">#3A3A48</code></div>
+      <div class="sw-row"><span class="sw-dot" data-dot="accent"></span><i>accent</i><code data-hex="accent">#4C8DFF</code></div>
+      <div class="sw-row"><span class="sw-dot" data-dot="line"></span><i>border</i><code data-hex="line">#555A66</code></div>
+    </div>
+    <div class="card">
+      <h4>Radius</h4>
+      <div class="rad-row">
+        <div class="rad" style="border-radius:8px">8</div>
+        <div class="rad" style="border-radius:12px">12</div>
+        <div class="rad" style="border-radius:16px">16</div>
+        <div class="rad" style="border-radius:999px">pill</div>
+      </div>
+    </div>
+    <div class="card">
+      <h4>交互</h4>
+      <ul class="tip">
+        <li><span>点 Start 开菜单，Esc / 点空白关闭</span></li>
+        <li><span>拖标题栏移动窗口，自动钳制在屏内</span></li>
+        <li><span>点窗口任意处置顶，elevation +1</span></li>
+        <li><span>任务栏图标可最小化 / 还原窗口</span></li>
+        <li><span>右上角切 DARK / LIGHT / HC</span></li>
+      </ul>
+    </div>
+  </aside>
+</div>
+
+<script>
+/* ===== 时钟 ===== */
+const clockEl = document.getElementById('clock');
+function tick(){
+  const d = new Date();
+  clockEl.textContent = String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+}
+tick(); setInterval(tick, 15000);
+
+/* ===== 开始菜单 ===== */
+const menu = document.getElementById('menu');
+const startBtn = document.getElementById('start');
+function setMenu(open){
+  menu.classList.toggle('open', open);
+  startBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) { toast.hidden = true; clearTimeout(toastTimer); }
+}
+startBtn.addEventListener('click', e => { e.stopPropagation(); setMenu(!menu.classList.contains('open')); });
+document.addEventListener('click', e => {
+  if (!menu.contains(e.target) && !startBtn.contains(e.target)) setMenu(false);
+});
+window.addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
+
+/* ===== 窗口：焦点 / 层级 / 拖拽 ===== */
+const screenEl = document.getElementById('screen');
+const wins = [...document.querySelectorAll('.win')];
+let zTop = 10;
+
+function focusWin(w){
+  wins.forEach(x => x.dataset.focus = String(x === w));
+  if (w) w.style.zIndex = ++zTop;
+}
+wins.forEach(w => {
+  w.addEventListener('pointerdown', () => focusWin(w));
+
+  const bar = w.querySelector('.tb');
+  bar.addEventListener('pointerdown', e => {
+    if (e.target.closest('.close')) return;
+    e.preventDefault();
+    const startX = e.clientX, startY = e.clientY;
+    const ox = w.offsetLeft, oy = w.offsetTop;
+    const maxX = 800 - w.offsetWidth, maxY = 568 - w.offsetHeight;
+    const move = ev => {
+      const nx = Math.min(Math.max(0, ox + ev.clientX - startX), maxX);
+      const ny = Math.min(Math.max(0, oy + ev.clientY - startY), maxY);
+      w.style.left = nx + 'px';
+      w.style.top = ny + 'px';
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  });
+
+  w.querySelector('.close').addEventListener('click', () => {
+    w.style.display = 'none';
+    syncTasks();
+  });
+});
+
+/* ===== 任务栏：打开 / 最小化 ===== */
+const tasks = [...document.querySelectorAll('.task')];
+function winOf(app){ return wins.find(w => w.dataset.app === app); }
+function syncTasks(){
+  tasks.forEach(t => {
+    const w = winOf(t.dataset.open);
+    t.dataset.on = String(!!w && w.style.display !== 'none');
+  });
+}
+function openApp(app){
+  const w = winOf(app);
+  if (!w) return;
+  if (w.style.display === 'none') { w.style.display = ''; focusWin(w); }
+  else if (w.dataset.focus === 'true') { w.style.display = 'none'; }
+  else focusWin(w);
+  syncTasks();
+}
+tasks.forEach(t => t.addEventListener('click', () => openApp(t.dataset.open)));
+document.querySelectorAll('.mi[data-open]').forEach(mi => {
+  mi.addEventListener('click', () => { openApp(mi.dataset.open); setMenu(false); });
+});
+document.querySelectorAll('.icon').forEach((ic, i) => {
+  ic.addEventListener('click', () => openApp(['files','term','settings','files','files'][i]));
+});
+
+/* ===== 开关 / 分段 / 按钮 ===== */
+document.querySelectorAll('.sw').forEach(sw => {
+  sw.addEventListener('click', () => { sw.dataset.on = sw.dataset.on === 'true' ? 'false' : 'true'; });
+});
+document.querySelectorAll('[data-seg]').forEach(seg => {
+  seg.querySelectorAll('span').forEach(s => {
+    s.addEventListener('click', () => {
+      seg.querySelectorAll('span').forEach(x => x.classList.toggle('on', x === s));
+    });
+  });
+});
+
+/* ===== Toast ===== */
+const toast = document.getElementById('toast');
+let toastTimer = null;
+function showToast(){
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 6000);
+}
+document.getElementById('toast-close').addEventListener('click', () => { toast.hidden = true; clearTimeout(toastTimer); });
+document.getElementById('notify').addEventListener('click', showToast);
+document.querySelectorAll('.mi[data-toast]').forEach(mi => {
+  mi.addEventListener('click', () => { showToast(); setMenu(false); });
+});
+document.getElementById('apply').addEventListener('click', showToast);
+setTimeout(() => { if (!menu.classList.contains('open')) showToast(); }, 1400);
+
+/* ===== 主题 ===== */
+const TOKENS = {
+  dark:  { fg:'#E8E8EC', bg:'#1E1E26', panel:'#2A2A34', bar:'#3A3A48', accent:'#4C8DFF', line:'#555A66' },
+  light: { fg:'#181820', bg:'#ECECF1', panel:'#DDDDE6', bar:'#C8C8D6', accent:'#2563D8', line:'#8A8F9E' },
+  hc:    { fg:'#FFFFFF', bg:'#000000', panel:'#101010', bar:'#101010', accent:'#FFFF00', line:'#FFFF00' }
+};
+function paintRail(theme){
+  const t = TOKENS[theme];
+  Object.entries(t).forEach(([k, v]) => {
+    const dot = document.querySelector(`[data-dot="${k}"]`);
+    const hex = document.querySelector(`[data-hex="${k}"]`);
+    if (dot) dot.style.background = v;
+    if (hex) hex.textContent = v;
+  });
+}
+function applyTheme(theme){
+  screenEl.dataset.theme = theme;
+  document.querySelectorAll('[data-set-theme]').forEach(b => b.classList.toggle('on', b.dataset.setTheme === theme));
+  paintRail(theme);
+}
+document.querySelectorAll('[data-set-theme]').forEach(btn => {
+  btn.addEventListener('click', () => applyTheme(btn.dataset.setTheme));
+});
+const qTheme = new URLSearchParams(location.search).get('theme');
+applyTheme(['dark','light','hc'].includes(qTheme) ? qTheme : 'dark');
+if (new URLSearchParams(location.search).has('menu')) setMenu(true);
+
+/* ===== 重开窗口 ===== */
+const HOME = { files:[64,56], term:[188,182], settings:[452,286] };
+document.getElementById('reset').addEventListener('click', () => {
+  wins.forEach(w => {
+    const [x, y] = HOME[w.dataset.app];
+    w.style.display = '';
+    w.style.left = x + 'px';
+    w.style.top = y + 'px';
+  });
+  focusWin(winOf('settings'));
+  syncTasks();
+  setMenu(false);
+  toast.hidden = true;
+});
+</script>
+</body>
+</html>

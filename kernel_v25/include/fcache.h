@@ -13,7 +13,7 @@
  * (first cluster, block number).  Frames are allocated on demand and
  * returned to the frame pool when the last mapping drops the refcount to
  * zero.  Capacity is a hard cap: on a miss with the pool full, the mmap
- * fails with ENOMEM (no LRU eviction this stage -- see docs/dynamic-linking.md).
+ * fails with ENOMEM (no LRU eviction this stage -- see docs/developer/93-设计规格/kernel/dynamic-linking.md).
  *
  * The kernel runs single-core and non-preemptively inside a syscall, so no
  * locking is needed.

@@ -49,7 +49,7 @@ CE 程序运行时用 `dlopen()` 装载一个不在自身镜像中的共享库�
 ## 设计取舍
 
 完整 PE/ELF 动态链接器（导入表/导出表/GOT/PLT/共享页/引用计数）在当前内核模型
-下成本过高，见 `docs/pe-dynamic-linking-design.md`。本阶段采用介于"离线静态重定位"
+下成本过高，见 `docs/developer/93-设计规格/kernel/pe-dynamic-linking-design.md`。本阶段采用介于"离线静态重定位"
 与"完整 ld.so"之间的轻量方案：
 
 - **固定基址**：每个 CSO1 库在链接时绑定到库区内一个页对齐地址，装载地址 ==

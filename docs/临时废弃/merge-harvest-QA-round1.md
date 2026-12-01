@@ -192,7 +192,7 @@ gfx.h          -> 1   ← 唯一命中：build.sh:4 的历史说明注释
    `git grep -c "gfx_putpixel\|gfx_fillrect\|gfx_rect" a7eae5a -- 'kernel_v25/*'` → **零命中**。
    即：现项目在这批 commit 落地**之前**就已不含像素 API；本批删掉的是一份**早已死掉的 2026-11-05 快照**，删除动作没有从"已发布产品"里拿走任何能力。
 2. **66bbfce 未触碰 `kernel_v25/src`**：`git show --name-status 66bbfce | grep kernel_v25/src` → **空**。删除是纯根目录清理。
-3. **是成文架构决策，非遗漏**：`docs/CatOS-渲染层前后端分离设计.md §一.2` 明写"图形模式**只做文本绘画**…链接产物里不存在 `gfx_putpixel`/`gfx_fillrect`/`gfx_rect` 之类的符号"；`§五` 明写"**没有**像素 API、没有矩形 API、没有演示绘图（旧的 `cmd_gfx` 像素 demo 已删除，换成纯样式文本欢迎页）"。
+3. **是成文架构决策，非遗漏**：`docs/developer/93-设计规格/gui/CatOS-渲染层前后端分离设计.md §一.2` 明写"图形模式**只做文本绘画**…链接产物里不存在 `gfx_putpixel`/`gfx_fillrect`/`gfx_rect` 之类的符号"；`§五` 明写"**没有**像素 API、没有矩形 API、没有演示绘图（旧的 `cmd_gfx` 像素 demo 已删除，换成纯样式文本欢迎页）"。
 4. **无消费者**：对原项目 `D:/CatOs/Catos_Better_better` 全树 grep `gfx_putpixel|gfx_fillrect|gfx_rect|gfx_drawchar|gfx_text|gfx_hline|gfx_vline|gfx_mode13h|gfx_term` → **零命中**。删除不破坏任何使用者。
 5. **旧 `cmd_gfx` 的像素演示画面**（渐变带/网格/标题横幅/色块/对角线）随像素 API 一并退役，新 `cmd_gfx` 改为带样式的文本欢迎页 —— 与上述成文决策一致。
 

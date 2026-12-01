@@ -23,7 +23,7 @@
 | 启动时间打点 | `btime_mark("K0 ...")` 系列，判断卡在哪个初始化阶段 |
 | 自检 | `paging_static_slot_guard_selftest`、`kvheap_selftest`、`registry_selftest`、`kinds_selfcheck` |
 
-崩溃分级（panic tiers）与报告字段见 `docs/panic-tiers.md`。
+崩溃分级（panic tiers）与报告字段见 `docs/developer/93-设计规格/kernel/panic-tiers.md`。
 
 ## QEMU 口径
 

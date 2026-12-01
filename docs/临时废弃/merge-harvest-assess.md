@@ -39,7 +39,7 @@
 | `MIN.C` `MIN2.C` | 各 49–70 B | 全仓 `git grep` **零命中**（最小 CE 程序） |
 | `cc_old.c` | 49,134 B | 零命中；且经 diff 判定为现项目 `cc.c` 的**祖先**（757 行唯一公共行），与原项目 `cc.c` 公共行 **0** ⇒ 确为陈旧快照 |
 | `cc_old.ce` / `cc_old_ce.exe` | 各 26,952 B | 零命中（前者的编译产物） |
-| `vga.c` | 4,992 B | 仅命中**文档叙述**（`docs/CatOS-渲染层前后端分离设计.md:82,161`）与旧根 `build.sh` 注释；功能已下沉到 `kernel_v25/src/vga.c`（27 行瘦包装 → `con_*`） |
+| `vga.c` | 4,992 B | 仅命中**文档叙述**（`docs/developer/93-设计规格/gui/CatOS-渲染层前后端分离设计.md:82,161`）与旧根 `build.sh` 注释；功能已下沉到 `kernel_v25/src/vga.c`（27 行瘦包装 → `con_*`） |
 | `gfx.c` / `gfx.h` | 15,531 / 1,158 B | 同上，仅文档命中。绘制原语在现项目**不存在** —— 这是 v2.7+ 架构**刻意**不暴露像素 syscall 的结果（`ce_abi.h` 注释："v2.7/v2.8 deliberately expose NO drawing API"），非遗漏 |
 | `shell.c` | 49,095 B | 同上，仅文档命中；已并入 `kernel_v25/src/shell.c` |
 | `shot-gfx-mode.png` / `shot-text-restored.png` | 4,171 / 1,120 B | 仅 `README.md:44-45` 与 `docs/用户手册/CatOS-图形模式能力说明.md:170-171` 两处文档表格引用 |
@@ -49,7 +49,7 @@
 
 | 项 | 处置 | 理由 |
 |---|---|---|
-| 根 `build.sh` | **保留** | 不是残桩 —— 13 行可用委托 shim（`cd kernel_v25; exec sh build.sh "$@"`），实测从根执行能成功产出 iso；且 `docs/CatOS-渲染层前后端分离设计.md:82` 明确记载「`build.sh`（根）改成委托 `kernel_v25/build.sh` 的入口」。PRD §2.9/§4.1 亦判定「⚠️ 保留」。仅更新注释（不再称那些快照文件仍在仓库里） |
+| 根 `build.sh` | **保留** | 不是残桩 —— 13 行可用委托 shim（`cd kernel_v25; exec sh build.sh "$@"`），实测从根执行能成功产出 iso；且 `docs/developer/93-设计规格/gui/CatOS-渲染层前后端分离设计.md:82` 明确记载「`build.sh`（根）改成委托 `kernel_v25/build.sh` 的入口」。PRD §2.9/§4.1 亦判定「⚠️ 保留」。仅更新注释（不再称那些快照文件仍在仓库里） |
 | `CatOS-图形模式能力说明.md` | → `docs/` | git mv，内容保留 + 加归档说明 |
 | `CatOS-渲染层前后端分离设计.md` | → `docs/` | git mv，更新两处对已删快照文件的引用 |
 | `CatOS-进度总结与待办-2026-11-02.md` | → `docs/` | git mv |
@@ -246,7 +246,7 @@ tests/qemu_regress.py→ steps=12 ok=12 warn=0
 |---|---|---|---|
 | 1 | 「`node.c` 是待拉回的候选资产」 | 任务书 E4 | **不成立** —— `node.c`/`node.ce`/`TEST.JS` **早已在库**且与原项目等价（`node.ce` 逐字节相同）。真实缺口是**它从不被编译**（`#63`），不是「缺文件」 |
 | 2 | 「FIND-G3~G10 全部未修，需实现方逐条修」 | PRD §2.7 / `go-review.md` | **已过期** —— 原项目 `go.c` 源码里这 8 条**已经修好**（§5.2 逐条证据）。工作内容从「实现」变成「验证随行」 |
-| 3 | 「`build.sh`（根）是残桩，应删除」 | 任务书 E1 | **不成立** —— 它是**可用**的委托 shim（实测能出 iso），且被 `docs/CatOS-渲染层前后端分离设计.md:82` 明确记载为设计的一部分。已保留并只更新注释 |
+| 3 | 「`build.sh`（根）是残桩，应删除」 | 任务书 E1 | **不成立** —— 它是**可用**的委托 shim（实测能出 iso），且被 `docs/developer/93-设计规格/gui/CatOS-渲染层前后端分离设计.md:82` 明确记载为设计的一部分。已保留并只更新注释 |
 
 > 另有一条**元结论**：E3 的根因不是「忘了 `git add`」，而是 **`.gitignore` 的否定规则位置写反**
 > （原注释 "exceptions must precede rules" 方向说反了）。只 `git add -f` 不移位是**假修复**。

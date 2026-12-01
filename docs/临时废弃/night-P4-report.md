@@ -10,7 +10,7 @@
 | 要求 | 状态 | 证据 |
 |------|------|------|
 | pkg 框架：list / install / remove / info | 完成 | `pkg list` 列出 3 包及状态；`pkg install bc/stats/rps` 解包到 `/bin`；`pkg remove` 删副本；`pkg info` 显示元数据 |
-| 宿主侧 mkpkg.py + 设计文档 | 完成 | `kernel_v25/tools/mkpkg.py`；`docs/pkg-repo-design.md` |
+| 宿主侧 mkpkg.py + 设计文档 | 完成 | `kernel_v25/tools/mkpkg.py`；`docs/developer/93-设计规格/net-pkg/pkg-repo-design.md` |
 | 2–3 个有真实价值的示例包 | 完成 | bc（整数计算器）、stats（行/词/字节统计）、rps（石头剪刀布小游戏） |
 | 常用工具迁移 ≥3 个 | 完成 | head、tail、wc、tree（4 个，shell 内建） |
 | 实机 install → 运行 → remove 全流程截图 | 完成 | 见 §4 截图清单，全部已 Read 核验 |
@@ -29,7 +29,7 @@
 | `kernel_v25/extapp/stats.c` | 示例包：行/词/字节文本统计 |
 | `kernel_v25/extapp/rps.c` | 示例包：石头剪刀布一回合 |
 | `tests/p4_pkg_test.py` | P4 端到端 QEMU 驱动（格式化 → pkg 全流程 → 工具截图）；私有舞台 `/tmp/catos_p4_stage`，避免并发分片互相覆盖镜像 |
-| `docs/pkg-repo-design.md` | 包管理器与未来交叉构建/联网仓库链路设计 |
+| `docs/developer/93-设计规格/net-pkg/pkg-repo-design.md` | 包管理器与未来交叉构建/联网仓库链路设计 |
 | `docs/临时废弃/night-P4-report.md` | 本报告 |
 
 ### 2.2 修改文件（NIGHT-P4 标记位置，供合并冲突预警）
@@ -149,7 +149,7 @@ python3 tests/qemu_regress.py --qemu /home/user/bin/qemu-system-i386
 
 ## 7. 遗留问题与后续
 
-1. **联网拉包未实现**：内核 e1000 驱动与 `net_send`/`net_recv` 接口已在位，但 P4 只做本地 `/pkg/` 仓库；HTTP/1.0 客户端、仓库索引拉取、签名校验留待后续（见 `docs/pkg-repo-design.md` §2）。
+1. **联网拉包未实现**：内核 e1000 驱动与 `net_send`/`net_recv` 接口已在位，但 P4 只做本地 `/pkg/` 仓库；HTTP/1.0 客户端、仓库索引拉取、签名校验留待后续（见 `docs/developer/93-设计规格/net-pkg/pkg-repo-design.md` §2）。
 2. **依赖解析/升级/回滚未实现**：当前 `pkg install/remove` 无依赖拓扑；升级与回滚是设计预留。
 3. **大文件工具缓冲**：`head/tail/wc` 整文件读入 48 KiB 静态缓冲（bss，不占镜像）；超过 48 KiB 的文件会被拒绝（提示 `file too large`）。CatOS 现有文档/应用均在此范围内。
 4. **包名 8.3 约束**：FAT32 无 LFN，包名/命令名需 stem≤8、ext≤3；当前 bc/stats/rps 均满足。

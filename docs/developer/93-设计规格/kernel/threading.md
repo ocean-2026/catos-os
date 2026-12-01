@@ -122,7 +122,7 @@ cdecl 用户栈：`[esp]=VS_EXIT_STUB` 返回地址、`[esp+4]=arg`。内核栈�
 - **共享堆分配器未 per-process**：`heap_free_root` 仍按 slot 拷自父进程；线程内
   `malloc/free` 路径的归属/加锁列入 3B。
 - 按 tid 索引的静态缓冲（`ls_buf`、`e3_*_buf` 等）已在 3C-1 核对为按 tid 槽位，
-  迁入 `task_t` 属 3B；其余多线程串扰见 `docs/hosted-buffers.md`。
+  迁入 `task_t` 属 3B；其余多线程串扰见 `docs/developer/93-设计规格/kernel/hosted-buffers.md`。
 - `kvheap inuse` 打点无对应 syscall 槽；detached 栈回收仍依赖下一次建线程触发，
   无线程创建时不主动回收。
 

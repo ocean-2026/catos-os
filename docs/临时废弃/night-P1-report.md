@@ -35,7 +35,7 @@
 
 | 文件 | 内容 |
 |---|---|
-| `docs/pe-dynamic-linking-design.md` | 轻量动态链接在 CatOS 上的可行性评估：现状 ABI、动态链接所需机制、三条路线（离线/装载期静态重定位 / 固定基址轻量共享模块 / 完整动态链接）成本与内核缺口、建议（不强求实现） |
+| `docs/developer/93-设计规格/kernel/pe-dynamic-linking-design.md` | 轻量动态链接在 CatOS 上的可行性评估：现状 ABI、动态链接所需机制、三条路线（离线/装载期静态重定位 / 固定基址轻量共享模块 / 完整动态链接）成本与内核缺口、建议（不强求实现） |
 | `docs/developer/92-经验与判例/history.md` | 追加 P1 三条易错点（PE 段头 Name 字段错位、暂存盘跨遍丢失、多步交互询问漏答） |
 | `docs/developer/92-经验与判例/experience.md` | 追加 P1 三条经验（宿主侧先模拟校验、跨遍持久化磁盘模式、第三条二进制轨道的分派隔离） |
 
@@ -122,7 +122,7 @@ python3 tests/qemu_regress.py kernel_v25/catos.iso --qemu /home/user/bin/qemu-sy
 - **导入/导出表被忽略**：当前 PE 只支持能独立运行、无外部导入符号的 freestanding EXE；依赖 DLL/API 调用的 Windows 程序无法运行（与设计文档路线 1 一致）。
 - **未实现基址重定位（.reloc）**：`spawn_load_pe()` 按 PE 首选 ImageBase 映射；若镜像必须加载到别的基址，绝对引用不会被修正。内核直接加载路径要求 ImageBase 落在用户竞技场 `[0x2000000, 0x2800000)` 内。
 - **CE 转换入口约束**：`pe_to_ce_file()` / `mkpe.py` 要求入口落在 flat 镜像偏移 0（CE 加载器总是从偏移 0 起跳）；入口不在镜像起始的布局会被拒绝并返回明确错误。
-- **无共享库/模块动态装载**：多程序复用同一份库代码需要的共享只读页、模块登记表、符号查询接口均未实现，评估见 `docs/pe-dynamic-linking-design.md`。
+- **无共享库/模块动态装载**：多程序复用同一份库代码需要的共享只读页、模块登记表、符号查询接口均未实现，评估见 `docs/developer/93-设计规格/kernel/pe-dynamic-linking-design.md`。
 - **转换器并发**：`pe_ce_bounce` 为静态缓冲，面向单 shell 会话；未考虑并发转换（当前 shell 串行执行，无影响）。
 - **非交互行为**：管道/重定向/后台/autostart 脚本中跳过转换询问，提示一行后继续走直接加载路径；不会阻塞在键盘 readline。
 
@@ -149,7 +149,7 @@ python3 tests/p1_pe_check.py
 - `tests/p1_pe_check.py`（新）
 
 文档：
-- `docs/pe-dynamic-linking-design.md`（新）
+- `docs/developer/93-设计规格/kernel/pe-dynamic-linking-design.md`（新）
 - `docs/developer/92-经验与判例/history.md`（追加）
 - `docs/developer/92-经验与判例/experience.md`（追加）
 

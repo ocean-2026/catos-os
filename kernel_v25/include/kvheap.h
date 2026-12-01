@@ -11,7 +11,7 @@
  * Metadata (one free-list head per size class) is a small static table; no
  * large .bss array is added.
  *
- * Window layout (documented in docs/threading.md):
+ * Window layout (documented in docs/developer/93-设计规格/kernel/threading.md):
  *   KVHEAP_BASE .. KVHEAP_BASE+SIZE  supervisor-only, write-back
  *   above the 256 MiB identity RAM map, clear of the CE image
  *   (0x02000000) and the user arena (0x2000000..0x2800000).

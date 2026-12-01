@@ -53,7 +53,7 @@ typedef struct {
 2. calm 档下 `BLK_BUTTON/BLK_INPUT` 的自然高度被抬到最小 24（`layout.c:53-58`），文本块不抬。
 3. `BLK_DIVIDER` 自然高度恒 1px，`BLK_SPACER` 取 `req_h`。
 
-**`docs/块化GUI-v2-规格.md` 在 89584c4 上并没有「贴边方角」与「圆角覆盖率」条目**（全仓 grep 只命中 `docs/night-review-aesthetic.md` 等旧文；规格文档第 134 行反而写着「不做…圆角」）。
+**`docs/developer/93-设计规格/gui/块化GUI-v2-规格.md` 在 89584c4 上并没有「贴边方角」与「圆角覆盖率」条目**（全仓 grep 只命中 `docs/night-review-aesthetic.md` 等旧文；规格文档第 134 行反而写着「不做…圆角」）。
 → 本工具按 `schema.json :: flush_rule` **在设计层实现**该规则（`radius`/`stroke.sides`/`shadow.sides` 归零、共享边 1px），并在预览 `design` 模式体现；内核侧做不到，作为 **ABI/实现缺口**如实上报，**不许自己往 ABI 里加字段**。
 
 ## 3. 三条预览口径（必须逐像素对齐内核）
@@ -82,7 +82,7 @@ QEMU 截图对照只允许拿同口径比：`app`↔style=app，`calm`↔style=c
 
 ## 6. cap2 / cap3 冻结字段映射（v0.3，append-only）
 
-> 命名纪律：**HTML 属性名以《HTML 原型开发规范 v3》为权威**，内核字段名以本表冻结值为准；两者映射唯一，不在工具线侧另立命名。完整五列总账见 `docs/HTML-块树-转换规范.md` §4.12 / §4.12.5；`schema.json :: cap2/cap3` 与 `blkcommon.py :: CAP2_FIELDS / CAP3_FIELDS` 同表镜像，审计 A-9-05..10 复核。
+> 命名纪律：**HTML 属性名以《HTML 原型开发规范 v3》为权威**，内核字段名以本表冻结值为准；两者映射唯一，不在工具线侧另立命名。完整五列总账见 `docs/developer/93-设计规格/gui/HTML-块树-转换规范.md` §4.12 / §4.12.5；`schema.json :: cap2/cap3` 与 `blkcommon.py :: CAP2_FIELDS / CAP3_FIELDS` 同表镜像，审计 A-9-05..10 复核。
 
 ### 6.1 cap2 字段冻结表
 

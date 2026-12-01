@@ -24,7 +24,7 @@
  * exit this app switches to VBE (mode 2, not TEXT -- switching to TEXT
  * requires user consent), so its "exited" line lands in the VBE backend
  * and a text-buffer read cannot see it.  gfxdesk_probe now verifies exit
- * via a gfx pixel marker.  See docs/CDE-模块化设计.md §10.5.
+ * via a gfx pixel marker.  See docs/developer/93-设计规格/gui/CDE-模块化设计.md §10.5.
  */
 #include "ce_abi.h"
 #include "ce_app.h"

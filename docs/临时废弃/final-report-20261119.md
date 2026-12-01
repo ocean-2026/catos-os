@@ -13,7 +13,7 @@
 | **B 鼠标与滚动** | v2.57 | 8042 aux + IRQ12、3/4 字节包重组、共享 `ps2_drain` 按 status bit5 分流键盘/鼠标；gfx24 12×12 箭头软件光标 + 脏矩形；左键拖选→内核剪贴板（4096B UTF-8）、中键粘贴、右键取消、`clip` 命令；**逐行增量滚动**：单行位移 + 栈顶补行（memmove 行，不整屏重画），PgUp/PgDn = `con_rows()-1` 次单行循环；text 模式同样生效 | `mouse_regress` **18/18**（移动/三键/行步长 ±1/页步长 24/逐行位移比对/边界/选择→clip/中键粘贴） |
 | **C 键位命令** | v2.58 | 集中键位表 `keys_table.c` 为唯一描述源，`keys`/`shortcuts` 从代码派生分组输出（编辑/滚动/历史/输入法/控制台/文件），`docs/用户手册/快捷键.md` 同步 | 实机 `keys` 截图；`docs/用户手册/快捷键.md` 与命令输出一致 |
 | **D 中文输入法（阶段一）** | v2.58 | F2 开关；拼音串**内联在输入处**；候选区固定**最底两行**（倒数第二行整行横线、最后一行 `1.中 2.种 …`，按宽度自适应、整数算法不截半字）；`-`/`=`/`[`/`]` 与左右翻页；Esc 取消、空格/1-9 选字、Enter 上屏原串、Backspace 删拼音；text 与 gfx24 双模式；状态栏两行逐字保存/恢复（切换后端/清屏/改字号同步失效） | `ime_regress` **18/18**（text + gfx24 各一轮：F2、内联、候选、翻页、选字、Esc 无残影、原串上屏） |
-| **E 崩溃屏强化** | v2.59 | 纯 `vga_*` facade 自包含绘制（不触堆/FS/shell/IME/字体加载）；**COM1→VGA 双输出**（LSR.THRE 轮询，超时丢弃不阻塞）；**二次异常护栏**（`g_in_panic` + 深度上限 2，嵌套直接 `cli;hlt`）；分级表 `docs/panic-tiers.md`（L0 ring3 杀任务 / L1 受控终止 / L2 ring0 全屏）；摘要页（向量+十六进制/CPU/FATAL/RECOVER/ERR/EIP/CR2/RSP/EFLAGS/栈帧符号化/倒计时）；单键 `R/D/S/M/P/A/C`；bss panic record + `crashlog` / `crashlog --full`；`/etc/panicmode` 支持 `reboot|halt|wait` 与 `reboot:<Ns>` | `panic_regress` **19/19**（含串口内容断言、D/S/M/P/A 翻页、C 拒绝、ring3 隔离、crashlog 无记录、halt 留屏） |
+| **E 崩溃屏强化** | v2.59 | 纯 `vga_*` facade 自包含绘制（不触堆/FS/shell/IME/字体加载）；**COM1→VGA 双输出**（LSR.THRE 轮询，超时丢弃不阻塞）；**二次异常护栏**（`g_in_panic` + 深度上限 2，嵌套直接 `cli;hlt`）；分级表 `docs/developer/93-设计规格/kernel/panic-tiers.md`（L0 ring3 杀任务 / L1 受控终止 / L2 ring0 全屏）；摘要页（向量+十六进制/CPU/FATAL/RECOVER/ERR/EIP/CR2/RSP/EFLAGS/栈帧符号化/倒计时）；单键 `R/D/S/M/P/A/C`；bss panic record + `crashlog` / `crashlog --full`；`/etc/panicmode` 支持 `reboot|halt|wait` 与 `reboot:<Ns>` | `panic_regress` **19/19**（含串口内容断言、D/S/M/P/A 翻页、C 拒绝、ring3 隔离、crashlog 无记录、halt 留屏） |
 | **F 坏 FAT 目录项净化** | v2.59 | `fat_name_sane()`/`fat_83_sane()`/`fat_lfn_str_sane()` 统一判定；`ls`/`tree`/TAB 补全/`fs_enum_*` 全部走 `fat_list_dir_view()`，非法项默认隐藏并汇总 `N hidden invalid entries (use ls --raw to show)`；`ls --raw`/`tree --raw` 打印 `c=<cluster> o=<offset> first=<hex> raw=<11B>`；`fsck` 递归扫描（深度 6）分类 bad-name/orphan-lfn/bad-cluster，默认只报告、`--purge` 才墓碑化；0x05→0xE5 转义特例补齐 | `fs_badname_regress` **23/23**（四类坏项离线注入 + 默认隐藏计数 + --raw 字段 + fsck 分类 + purge 后 clean） |
 | **G 通用分页器** | v2.59 | `-- More (Enter=1 line, Space=1 page, q=quit) --` 分页核心（`pager.c`）：`help`/`cat`/`tree`/`ls`（含 `ls -l`）接入；**游标几何 + pending-park 前瞻模型**（不记账行数、不做除法，光标落到 `con_rows()-1` 只 arm 标记，下一行到来才 park）；Space 授整屏配额、Enter 单行、q 丢弃剩余；重定向/后台/管道/非 tty 直通不 park | `pager_regress` **27/27**（help 超屏 → More → Enter 逐行 → Space 整屏 → q 退出；0 行/1 行/正好一屏/超一屏一行四种边界都不误出 More；重定向无 More 且立即返回） |
 
@@ -111,12 +111,12 @@ cbf77c3..614b396  main -> main
 
 **合计 270 项断言，269 PASS，唯一 FAIL 为基线豁免项 `ce_regress`（11 步，`ce_sim` 未建模 opcode，与本轮 diff 无关，基线同样失败）。**
 
-基线豁免登记（`docs/regression-ports.md` §2）：
+基线豁免登记（`docs/developer/93-设计规格/test-build/regression-ports.md` §2）：
 - `ce_regress` 11 步：`ce_sim` 解释器未建模 opcode（宿主侧既有缺口）
 - `gfx24_regress` 的 `/bin/gfx24.ce installed` 一步：39 条 `ls` 溢出 25 行窗口，基线同样 FAIL
 - `svga24_regress` 主题色断言过期（`(16,32,64)` vs 现 `(12,12,12)`）
 
-纪律：所有 sweep 串行、端口固定（`docs/regression-ports.md`），`run_full_regress.sh` 用 `flock` 互斥；所有套件 `qemu_driver` 侧 staging 目录 `atexit` 递归清理。
+纪律：所有 sweep 串行、端口固定（`docs/developer/93-设计规格/test-build/regression-ports.md`），`run_full_regress.sh` 用 `flock` 互斥；所有套件 `qemu_driver` 侧 staging 目录 `atexit` 递归清理。
 
 ---
 
@@ -143,7 +143,7 @@ cbf77c3..614b396  main -> main
 
 ## 5. 已知限制
 
-1. **IME 仅阶段一**：单字、无词组/联想/模糊音；词库为 GB2312 子集（6763 字 / 400 音节），覆盖范围见 `docs/用户手册/快捷键.md`。词组、联想、模糊音在 `docs/ime-plan.md` 阶段二/三。
+1. **IME 仅阶段一**：单字、无词组/联想/模糊音；词库为 GB2312 子集（6763 字 / 400 音节），覆盖范围见 `docs/用户手册/快捷键.md`。词组、联想、模糊音在 `docs/developer/93-设计规格/gui/ime-plan.md` 阶段二/三。
 2. **SMP 未启用**：崩溃屏/调度接口已留位（per-CPU 缓冲、停核标记、`[CPU n]` 前缀），实现 deferred。
 3. **text 后端 CJK 缺字**：内建 GB2312 子集外的汉字落 `?` 兜底；崩溃屏因此用 ASCII 标题。
 4. **滚轮 dz 通道**：QEMU 6.2 板载 ps2mouse 不转发 dz，内核 4 字节解析与 ±3 行映射已实现，guest 端覆盖 deferred。
@@ -153,12 +153,12 @@ cbf77c3..614b396  main -> main
 
 ## 6. 工程基建（本轮新增）
 
-- `docs/regression-ports.md`：固定端口分配表 + 基线豁免登记（终验判绿依据）。
+- `docs/developer/93-设计规格/test-build/regression-ports.md`：固定端口分配表 + 基线豁免登记（终验判绿依据）。
 - `tests/run_full_regress.sh`：`flock` 互斥 + 串行 + 固定端口；新增 7 个套件接入（videomode/badname/mouse/panic/pager/ime/diag）。
-- `docs/boot-timing.md`：K0–S9 打点，冷启动 ≤120 ms，唯一 >10 ms 阶段是 CPU 校准（有意等待，不做优化）。
-- `docs/panic-tiers.md`：L0/L1/L2 分级表与代码分支逐一对应。
+- `docs/developer/93-设计规格/test-build/boot-timing.md`：K0–S9 打点，冷启动 ≤120 ms，唯一 >10 ms 阶段是 CPU 校准（有意等待，不做优化）。
+- `docs/developer/93-设计规格/kernel/panic-tiers.md`：L0/L1/L2 分级表与代码分支逐一对应。
 - `docs/用户手册/快捷键.md`：与 `keys` 命令同源的键位说明。
-- `docs/ime-plan.md`：输入法三阶段设计（本轮落阶段一）。
+- `docs/developer/93-设计规格/gui/ime-plan.md`：输入法三阶段设计（本轮落阶段一）。
 
 ---
 

@@ -2,7 +2,7 @@
  * ime.c -- pinyin IME, stage 1 (v2.58).  Chinese input on a US-QWERTY
  * keyboard over the existing offline pinyin table (pinyin.inc).
  *
- * Stage-1 layout (docs/ime-plan.md 3.1, fixed):
+ * Stage-1 layout (docs/developer/93-设计规格/gui/ime-plan.md 3.1, fixed):
  *   - the composition (pinyin) string is shown INLINE at the input cursor;
  *   - the fixed bottom two rows hold a separator line and the candidate
  *     list `1.好 2.号 3.浩 ...`, saved/restored verbatim by render.c;

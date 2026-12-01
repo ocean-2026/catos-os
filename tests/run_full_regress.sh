@@ -3,7 +3,7 @@
 # drivers share FAT volume images and several suites read the 0xB8000 text
 # plane, so guests must not overlap.
 #
-# Ports are FIXED per suite (see docs/regression-ports.md).  Never let a
+# Ports are FIXED per suite (see docs/developer/93-设计规格/test-build/regression-ports.md).  Never let a
 # suite pick a dynamic port: with several clones/agents alive on the same
 # host a "borrowed" port turns into a false failure (HMP empty reply,
 # "screendump produced no file", "prompt never appeared").

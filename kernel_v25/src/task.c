@@ -908,7 +908,7 @@ enum {
     SYS_DLOPEN, SYS_DLSYM, SYS_DLCLOSE,
     /* Stage 3A: user threads (append-only, slots 86..89).  The ABI surface
      * is reserved this stage; the shared-address-space thread path still
-     * needs the process/thread ownership split (see docs/threading.md), so
+     * needs the process/thread ownership split (see docs/developer/93-设计规格/kernel/threading.md), so
      * the dispatch returns -8 ENOSYS for now. */
     SYS_THREAD_CREATE, SYS_THREAD_EXIT, SYS_THREAD_JOIN, SYS_THREAD_DETACH,
     /* Stage 2B: CE fd handle table (append-only, slots 90..94). */

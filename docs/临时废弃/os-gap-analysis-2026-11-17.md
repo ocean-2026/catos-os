@@ -2,7 +2,7 @@
 
 > 基线：HEAD `6cf1ff6`（v2.45），32 位 x86 单内核，QEMU/i386，GRUB multiboot，FAT32。
 > 本文档为**纯调研交付**：只列差距、现状定位、通用 OS 做法、评级与今夜可行性，不含内核/应用代码改动。
-> 承接文档：`docs/pe-dynamic-linking-design.md`（动态链接 P1 设计）、`docs/ROADMAP-通用操作系统.md`（三档路线图）、`docs/developer/92-经验与判例/CatOS-内核问题清单.md`（#128~#152 历史项）。
+> 承接文档：`docs/developer/93-设计规格/kernel/pe-dynamic-linking-design.md`（动态链接 P1 设计）、`docs/临时废弃/ROADMAP-通用操作系统.md`（三档路线图）、`docs/developer/92-经验与判例/CatOS-内核问题清单.md`（#128~#152 历史项）。
 
 ## 0. 口径与评级说明
 
@@ -61,7 +61,7 @@
 - ELF32 轨道：`spawn_load_elf()`（`src/task.c:1933`）支持 PIE + ASLR，段映射进扩展竞技场 `USER_EXT_BASE 0x2400000` ~ `USER_EXT_END 0x2800000`。
 - PE32 轨道：`spawn_load_pe()`（`src/task.c:2086`）只解析 DOS header → PE sig → COFF → Optional header → section headers → entry point；**导入表 / 导出表 / 重定位表一律忽略**（问题清单 #130）；`tests/mkpe.py` 离线把 PE32 翻译成 CE01 flat。
 - 不存在的机制：跨任务共享只读代码段（页帧按任务分配）、模块表 / 引用计数 / 卸载路径、运行时链接器（ld.so 等价物）、符号名/序号解析。
-- 承接设计：`docs/pe-dynamic-linking-design.md` 已评估三条路线——路线 1 离线/装载期静态重定位（推荐，延续 P1 方向）；路线 2 内核装载期重定位 + 导入绑定 vsyscall 槽；路线 3 用户态动态链接器。
+- 承接设计：`docs/developer/93-设计规格/kernel/pe-dynamic-linking-design.md` 已评估三条路线——路线 1 离线/装载期静态重定位（推荐，延续 P1 方向）；路线 2 内核装载期重定位 + 导入绑定 vsyscall 槽；路线 3 用户态动态链接器。
 
 **通用 OS 做法**
 
@@ -201,7 +201,7 @@
 
 ## 3. 重写级三项（deferred，只给设计要点，禁止今夜强行开工）
 
-> 本节三项均为**重写级（deferred）**：只给详细设计要点与前置依赖，**禁止今夜强行开工**。理由与 `docs/ROADMAP-通用操作系统.md` 第三节、问题清单 #128/#129 保持一致。
+> 本节三项均为**重写级（deferred）**：只给详细设计要点与前置依赖，**禁止今夜强行开工**。理由与 `docs/临时废弃/ROADMAP-通用操作系统.md` 第三节、问题清单 #128/#129 保持一致。
 
 ### 3.1 取消恒等映射 / 独立用户地址空间
 
@@ -301,5 +301,5 @@
 | 控制台前端 | `kernel_v25/src/render.c`；`include/render.h` | `cells`/`tmp_cells`/`painted` 双缓冲与脏追踪 30–80；scrollback 35–40 |
 | 字体 | `kernel_v25/src/render_font.c` | 8x8 ASCII + GB2312 16x16 位图；无轮廓字体 |
 | 内核问题历史项 | `docs/developer/92-经验与判例/CatOS-内核问题清单.md` | #128/#129 内存与 MMIO；#130 PE 重定位；#151 缓冲遗留 |
-| 动态链接设计 | `docs/pe-dynamic-linking-design.md` | 三路线评估与内核缺口表 |
-| 路线图 | `docs/ROADMAP-通用操作系统.md` | 三档推进；重写级三项；P1/P2/P3 清单 |
+| 动态链接设计 | `docs/developer/93-设计规格/kernel/pe-dynamic-linking-design.md` | 三路线评估与内核缺口表 |
+| 路线图 | `docs/临时废弃/ROADMAP-通用操作系统.md` | 三档推进；重写级三项；P1/P2/P3 清单 |

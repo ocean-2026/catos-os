@@ -1,7 +1,7 @@
 /*
  * browser.c -- 块式浏览器 v0（内核内组件，无进程 / IPC / 显示服务）。
  *
- * v0 路线（见 docs/浏览器-可行性.md）：自写瘦流式 HTML tokenizer，不建树；
+ * v0 路线（见 docs/developer/93-设计规格/gui/浏览器-可行性.md）：自写瘦流式 HTML tokenizer，不建树；
  * 极简样式映射到现有块：block 级 → COLUMN/ROW，文本 → BLK_TEXT（折行在
  * 浏览器层按内容切段，不改全局文本块口径），链接 → 令牌 accent 色。
  * 取页走 net_http_get，HTML 缓冲走帧分配页（不进 .bss 大数组，不复用

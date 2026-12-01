@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ime_regress.py -- v2.58 stage-1 pinyin IME regression.
 
-Covers docs/系统内测试文档-2026-11-18.md section 5:
+Covers docs/临时废弃/系统内测试文档-2026-11-18.md section 5:
 
   * F2 toggles the IME; the fixed bottom two-row candidate area appears
     and restores verbatim (no residue after Esc / F2 off)
