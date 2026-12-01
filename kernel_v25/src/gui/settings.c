@@ -90,7 +90,8 @@ static blk_spec st_panel(uint16_t layer, int32_t w, int32_t h, uint8_t border) {
 }
 
 static void st_option_label(int i) {
-    const char *name = (i == 0) ? "App custom" : "Calm & soft";
+    const char *name = (i == 0) ? trs("App custom", "应用自定义")
+                                : trs("Calm & soft", "舒缓轻柔");
     int o = 0;
     while (*name && o < 23) st_opt_txt[i][o++] = *name++;
     st_opt_txt[i][o] = 0;
@@ -196,7 +197,7 @@ void gui_settings_open(void) {
     block_id cat_id = b_column(body_id, &cat);
     blk_spec cat_row = st_panel(LAYER_WORK, 96, 24, 0);
     cat_row.role_fg = ROLE_ACCENT;
-    b_text(cat_id, &cat_row, "Appearance");
+    b_text(cat_id, &cat_row, trs("Appearance", "外观"));
 
     blk_spec opts = st_panel(LAYER_WORK, 0, 0, 0);
     opts.gap = ST_PAD;

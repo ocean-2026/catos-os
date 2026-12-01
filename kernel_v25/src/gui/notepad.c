@@ -139,7 +139,7 @@ static void np_scroll_dump(void) {
 
 static void np_update_status(void) {
     xcopy(np_status, sizeof(np_status), np_path);
-    xcat(np_status, sizeof(np_status), "  行");
+    xcat(np_status, sizeof(np_status), trs(" L", "  行"));
     xnum(np_status, sizeof(np_status), np_row + 1);
     xcat(np_status, sizeof(np_status), "/");
     xnum(np_status, sizeof(np_status), np_line_count());

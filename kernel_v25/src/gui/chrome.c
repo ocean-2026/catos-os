@@ -805,14 +805,14 @@ static block_id demo_add_sample(void) {
     block_id bar = b_row(sample, &title);
     blk_spec title_txt = spec_panel(LAYER_WORK, 96, 16, 0);
     title_txt.align_cross = XALN_CENTER;
-    b_text(bar, &title_txt, "CatOS Sample");
+    b_text(bar, &title_txt, trs("CatOS Sample", "CatOS 示例"));
 
     blk_spec body = spec_panel(LAYER_WORK, 320, 176, 0);
     body.pad_l = 4; body.pad_r = 4; body.pad_t = 4; body.pad_b = 4;
     body.gap = 8;
     block_id body_id = b_column(sample, &body);
     blk_spec body_txt = spec_panel(LAYER_WORK, 200, 16, 0);
-    b_text(body_id, &body_txt, "demo content area");
+    b_text(body_id, &body_txt, trs("demo content area", "示例内容区"));
 
     /* 完整链路样例：TEXT → DIVIDER → IMAGE → SPACER 竖排（COLUMN）。 */
     blk_spec rule = spec_panel(LAYER_WORK, 200, 1, 0);

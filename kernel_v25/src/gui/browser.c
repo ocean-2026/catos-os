@@ -1007,6 +1007,24 @@ static const char sample_b[] =
     "<ul><li>history entry B</li></ul>"
     "</body></html>";
 
+/* 中文内置示例页：lang zh 时与英文页同构，只换用户可见正文。
+ * 地址栏/URL/命令名保持英文；远程网页正文不在此列。 */
+static const char sample_a_zh[] =
+    "<html><body>"
+    "<h1>CatOS 浏览器</h1>"
+    "<p>v0 离线示例页，由内嵌文档渲染。</p>"
+    "<ul><li>文本块</li><li>链接 <a href=\"http://example/\">示例</a></li></ul>"
+    "<p>第二段含<b>粗体</b>与<a href=\"#\">锚点</a>。</p>"
+    "<img src=\"/samples/desktop.bmp\">"
+    "</body></html>";
+
+static const char sample_b_zh[] =
+    "<html><body>"
+    "<h1>CatOS 浏览器 - 第 2 页</h1>"
+    "<p>第二份离线文档，用于历史前进/后退隔离。</p>"
+    "<ul><li>历史记录 B</li></ul>"
+    "</body></html>";
+
 static int br_is_sample_url(const char *u) {
     return u && u[0] == 's' && u[1] == 'a' && u[2] == 'm' && u[3] == 'p' &&
            u[4] == 'l' && u[5] == 'e' && u[6] == ':';
@@ -1046,7 +1064,12 @@ static void br_navigate(br_inst_t *b, const char *url, int push_hist) {
     if (br_is_sample_url(b->url)) {
         /* 内嵌样本页：不起网络。 */
         if (br_alloc_html(b) < 0) { br_build_error_page(b); xcopy(b->err_msg, sizeof(b->err_msg), trs("out of memory", "内存不足")); br_compose_status(b); return; }
-        const char *doc = (xlen(b->url) > 13 && b->url[13] == '2') ? sample_b : sample_a;
+        const char *doc;
+        int page2 = (xlen(b->url) > 13 && b->url[13] == '2');
+        if (lang_get() == LANG_ZH)
+            doc = page2 ? sample_b_zh : sample_a_zh;
+        else
+            doc = page2 ? sample_b : sample_a;
         int len = xlen(doc);
         for (int i = 0; i < len && i < BR_HTML_CAP - 1; i++) b->html[i] = (uint8_t)doc[i];
         b->bytes = len; b->status_code = 0; b->elapsed_ms = 0; b->ok = 1;

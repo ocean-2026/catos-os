@@ -23,6 +23,7 @@
 #include "keyboard.h"
 #include "user.h"
 #include "vga.h"
+#include "lang.h"
 #include "io.h"
 #include <stdint.h>
 #include "kstring.h"
@@ -78,10 +79,13 @@ static void sak_enter(void) {
     block *pb = btable_get(sak_panel);
     if (pb) { pb->x = 270; pb->y = 206; pb->moved = 1; }
 
-    b_text(sak_panel, 0, "安全模式");
+    b_text(sak_panel, 0, trs("Safe mode", "安全模式"));
 
-    static const char *labels[4] = {
-        "返回桌面", "块列表", "锁定", "重新启动"
+    const char *labels[4] = {
+        trs("Back to desktop", "返回桌面"),
+        trs("Block list", "块列表"),
+        trs("Lock", "锁定"),
+        trs("Reboot", "重新启动")
     };
     for (int i = 0; i < 4; i++) {
         blk_spec row = sak_spec(LAYER_OVERLAY, 244, 26, 0);
