@@ -36,7 +36,10 @@ CatOS 是自研 32 位 IA32 内核（GRUB Multiboot 1 引导，无 long mode）+
 | | 仓库 | 定位 |
 |---|---|---|
 | 我们 | `ocean-2026/catos-os`（云主机 `CatOs/`，Windows `D:\CatOs`） | **发行版**：桌面、CE 应用集、14 道门禁、交付包、开发者文档体系都在这里 |
-| 官方 | `Nothing-Left2024/CatOS-Next`（分支 `master`） | **官方版**：常更新，是我们学习能力与工程笔记的来源，**不是我们的基线** |
+| 官方 | <https://github.com/Nothing-Left2024/CatOS-Next>（分支 `master`） | **官方版本 / 上游**：常更新，是我们学习能力与工程笔记的来源，**不是我们的基线** |
+
+> **口径（对用户与对外文档统一这么说）**：`Nothing-Left2024/CatOS-Next` 是**官方版本（上游）**，本项目 `ocean-2026/catos-os` 是它的**发行版（distribution）**——同一代 32 位 i386 + GRUB Multiboot 1 内核，发行版在官方内核之上加了块化 GUI、CE 应用集、门禁体系、安装/设置与交付流程。
+> 兼容目标与差距台账见 `docs/developer/93-设计规格/kernel/官方版兼容层.md`。
 
 和上游的关系是"读、学、试、记"，不是"合"：
 
@@ -190,7 +193,7 @@ pkill -9 -x qemu-system-i386     # 只按名精确杀；禁止 pkill -f qemu（�
   - 推送 `origin/main`（口径 `git push origin refs/heads/main:refs/heads/main`）；
   - Windows 端 `D:\CatOs` 快进：`git -C 'D:\CatOs' fetch origin main; git -C 'D:\CatOs' merge --ff-only origin/main`（PowerShell 语法，别用 Bash）；
   - 新 ISO 放 `D:\CatOs\` 根目录，同名旧件改名保留（如 `catos-v2.82-20261129.iso`），**不要直接删用户的旧文件**。
-- **每次开发完成后同步本地 `D:\CatOs`**：先 push，再 fetch + `merge --ff-only` 到本地 main/工作区；不许只留云主机或只留本地。
+- **每次工作完成后同步本地 `D:\CatOs`（含内核）**：代码、文档、内核改动一并推送；有内核改动的批次必须 `build.sh iso` 产出 `catos-vX.XX.iso`，并复制到本地 `D:\CatOs\` 根目录（ISO 不入库）；Windows 端 fetch + `merge --ff-only`，不许只留云主机或只留本地。
 - **GitHub 凭证只允许 push/clone/pull**，禁止拿 PAT 调 API、建 release、改权限或做其它操作；任何输出含 PAT 必须 `sed 's/ghp_[A-Za-z0-9]*/<redacted>/g'` 脱敏。
 - 大项目交 bundle zip：清单用 `git ls-files` + 点名补充证据目录，**逐项跳过** `.iso/.img/.pe/.exe/.o/.ppm` 与大文件；禁止 `os.walk(repo)` 把 `artifacts/` 整卷进去（曾膨胀到 6.7 GB）。
 - 交付索引 `artifacts/delivery/INDEX.md` 必须写：ISO 名/字节数/sha256、内嵌 payload sha/offset/size、门禁目录与份数、双审结论、帧清单、版本号、未做项。
