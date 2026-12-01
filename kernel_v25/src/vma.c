@@ -15,6 +15,7 @@
 #include "vma.h"
 #include "task.h"
 #include "vga.h"
+#include "serial_log.h"
 
 /* ---- VMA list ops ---------------------------------------------------- */
 
@@ -129,6 +130,18 @@ int task_page_fault(int_frame_t *f) {
     (void)f;
     task_t *t = task_current();
     if (!t || t->ring0) return -14;
+    /* Stack-guard diagnosis (upstream CatOS-Next phase 3a): the page right
+     * below the user stack is deliberately absent.  Any access there is a
+     * stack overflow, not an anonymous OOB access, and saying so turns a
+     * generic "killed: page fault" into an actionable report.  Checked
+     * before the VMA walk because the guard page is not in any VMA. */
+    if (cr2 >= USER_STACK_GUARD && cr2 < USER_STACK_GUARD + 0x1000u) {
+        ser_write("\n[stack] STACK OVERFLOW cr2=");
+        ser_hex("", cr2);
+        ser_hex(" eip=", f ? f->eip : 0);
+        ser_write("\n");
+        return -14;
+    }
     if (vma_map_page_on_fault(t, cr2) == 0) return 0;  /* retry the faulting instruction */
     /* TD-01 (fixed): unrecoverable fault.  Return -14 and let the
      * exception dispatcher (intr.c) route to task_die_fault(), which

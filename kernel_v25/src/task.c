@@ -533,8 +533,13 @@ void task_die_fault(int_frame_t *f) {
     ser_hex(" cs=", f->cs); ser_hex(" ss=", f->ss); ser_write("\n");
 #endif
     w("\n[task "); wdec(t->tid); w(" '"); w(t->name);
-    w("' killed: "); w(f->intno == 14 ? "page fault" : "fault"); w(" at eip=");
-    whex(f->eip); w(" cr2="); whex(cpu_cr2_read()); w("]\n");
+    uint32_t cr2 = cpu_cr2_read();
+    const char *why = (f->intno == 14) ? "page fault" : "fault";
+    if (f->intno == 14 && cr2 >= USER_STACK_GUARD &&
+        cr2 < USER_STACK_GUARD + 0x1000u)
+        why = "STACK OVERFLOW";
+    w("' killed: "); w(why); w(" at eip=");
+    whex(f->eip); w(" cr2="); whex(cr2); w("]\n");
     task_cleanup(t);
     t->exit_code = -1;
     t->state = T_ZOMBIE;
