@@ -1,10 +1,12 @@
 /*
  * images.c -- 图片查看器（BLK_CANVAS 承载，规格 §7 组件层）。
  *
- * 最小解码器：BMP BI_RGB 未压缩 24/32bpp（bottom-up / top-down，32 位
- * 丢 alpha 按不透明），PPM P6；RLE / 调色板压缩明确报不支持。画面 1:1
- * 不缩放、居中、超出按裁剪栈裁；方向键平移。缓冲运行时帧分配，不入 .bss。
- * 不新增进程 / IPC；大文件走 fs_read_at 流式读取，不经 fs_entry::data。
+ * 解码器：BMP BI_RGB 未压缩 24/32bpp（bottom-up / top-down，32 位丢 alpha
+ * 按不透明）、PPM P6、PNG 8 位 color type 0/2/3/6（组件级原生解码，alpha
+ * 直通丢弃同 BMP32 口径；回落链 bmp → ppm → png，各自先认魔数再解，不误判）。
+ * RLE / 调色板 BMP 压缩明确报不支持。画面 1:1 不缩放、居中、超出按裁剪栈裁；
+ * 方向键平移。缓冲运行时帧分配，不入 .bss。不新增进程 / IPC；大文件走
+ * fs_read_at 流式读取，不经 fs_entry::data。
  */
 #include "gui/gui.h"
 #include "gui_int.h"
@@ -12,6 +14,7 @@
 #include "fs.h"
 #include "fat.h"
 #include "gfx24.h"
+#include "png.h"
 #include "keyboard.h"
 #include "paging.h"
 #include "serial_log.h"
@@ -79,6 +82,8 @@ static int im_ext_ok(const char *name) {
         (e[3] == 'p' || e[3] == 'P') && e[4] == 0) return 1;
     if ((e[1] == 'p' || e[1] == 'P') && (e[2] == 'p' || e[2] == 'P') &&
         (e[3] == 'm' || e[3] == 'M') && e[4] == 0) return 1;
+    if ((e[1] == 'p' || e[1] == 'P') && (e[2] == 'n' || e[2] == 'N') &&
+        (e[3] == 'g' || e[3] == 'G') && e[4] == 0) return 1;
     return 0;
 }
 
@@ -190,6 +195,38 @@ static int im_decode_bmp(const char *path) {
     return 0;
 }
 
+/* ---- PNG 解码（v1：8 位，color type 0/2/3/6；alpha 直通丢弃，同 BMP32 口径） ---- */
+
+/* png_src 适配：把 fs_read_at 的 (path,off,len) 包成随机读回调。
+ * PNG 层只顺序推进偏移，按 chunk 分段读；不整文件入内存。 */
+static int im_png_read(void *ctx, uint32_t off, void *dst, uint32_t len) {
+    return fs_read_at((const char *)ctx, (char *)dst, (int)off, (int)len);
+}
+
+/* 逐行落帧：解码器给紧凑 RGB 行，直接按 w*3 步进写进 im_buf（帧已清零）。 */
+static int im_png_row(void *ctx, int y, const uint8_t *rgb, int w) {
+    (void)ctx;
+    uint32_t n = (uint32_t)w * 3u;
+    uint8_t *d = im_buf + (uint32_t)y * n;
+    for (uint32_t i = 0; i < n; i++) d[i] = rgb[i];
+    return 0;
+}
+
+static int im_decode_png(const char *path) {
+    png_src  src;
+    png_info info;
+    src.ctx = (void *)path; src.read = im_png_read;
+    info.w = 0; info.h = 0; info.color_type = -1; info.bit_depth = 0; info.palette_n = 0;
+    if (png_probe(&src, &info) != PNG_OK) return -1;
+    if (im_alloc_buf(info.w, info.h) < 0) return -1;
+    if (png_decode(&src, &info, im_png_row, 0) != PNG_OK) {
+        im_free_buf();                 /* 中途失败：帧立即归还，不留半张图 */
+        return -1;
+    }
+    im_w = info.w; im_h = info.h;
+    return 0;
+}
+
 static void im_pick_default(char *out, int cap) {
     char names[32][FS_NAME_MAX];
     int nn = fs_enum_entries("/samples", names, 32);
@@ -294,6 +331,7 @@ void gui_images_open(const char *path) {
     uint32_t t0 = uptime_ms();
     int rc = im_decode_bmp(im_path);
     if (rc < 0) rc = im_decode_ppm(im_path);
+    if (rc < 0) rc = im_decode_png(im_path);
     uint32_t t1 = uptime_ms();
     im_dec_us = (t1 > t0 ? t1 - t0 : 0) * 1000u;
     im_ok = (rc == 0);
