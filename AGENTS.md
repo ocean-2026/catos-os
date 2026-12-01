@@ -17,6 +17,15 @@
 
 发现本文件与仓库事实不符：**先按仓库事实执行，当轮顺手修本文件**，不要沿用过期口径。
 
+## 0.1 任务登记与待办纪律（2026-12-01 用户新规，强制）
+
+1. **非 bug 需求**：用户提出的功能、优化、调研、文档、交付、流程变更，先登记到 `docs/全局待办总表.md` 的对应线（A–J）或 §16“近轮承诺回填”；不能只留在聊天里。
+2. **bug 需求**：写入同一文件的 §17“临时待办（bug，2 天 SLA）”，必须带 `发现日期`、`截止日期 = 发现日期 + 2 天`、复现条件、影响面、状态。可复现且无外部阻塞的 bug **不允许超过 2 天未修**；到期未修必须升级给用户并说明原因。
+3. **设备特定/外部阻塞**：只有特定 emulator、芯片、固件或需用户开机才能复现的，标 `【设备特定·模型/固件】` 或 `【blocked·需用户开机】`，不纳入 2 天 SLA，但必须写清“为什么不能一般化、需要什么证据才能关闭”。
+4. **每轮收尾**：不管有没有代码改动，都把本轮遗留问题、新发现、用户新要求写进 `docs/全局待办总表.md`；完成项勾选并写 commit/证据，未完成项不许静默消失。
+5. **规则落盘**：用户口头定的长期规则，必须当轮写进本文件（AGENTS.md）并 commit，不能只靠会话记忆；本文件与仓库事实冲突时按 §0 处理。
+6. **上游学习**：可学技术先写进 `docs/全局待办总表.md` 线 J，再决定是否进入 E/D/F 线；学习结论必须带上游 sha、文件:行号、我们现状、代价与验收，禁止只写“上游有 X”。
+
 ## 1. 项目是什么，我们和官方版是什么关系
 
 CatOS 是自研 32 位 IA32 内核（GRUB Multiboot 1 引导，无 long mode）+ **内核态块化 GUI 桌面**（没有"窗口系统"，只有 block 树：几何、层叠、命中、脏位、实例注册都由内核契约统一）。
@@ -45,7 +54,9 @@ git clone --depth 1 https://github.com/Nothing-Left2024/CatOS-Next /tmp/CatOS-Ne
 上游笔记清单（等价于我们的 history/experience，写得比代码还值钱）：
 `MODERN_OS_ROADMAP.md`、`ROADMAP.md`、`LIMITS_AND_EXEC_NOTES.md`、`GCC_CRASH_FIX_NOTES.md`、`SATA_SMP_NOTES.md`、`FAT32_BPB_NOTES.md`、`HDD_BOOT_NOTES.md`、`MOUSE_API_CEVER_NOTES.md`、`PCNET_FIX_NOTES.md`、`CDE_NOTES.md`、`DESKTOP_SHELL_NOTES.md`。
 
-学到的东西写进 `docs/upstream-notes.md`，一条一行：`[上游 sha][机制]他们怎么做 / 我们的对应或缺口 / 值得试还是撞墙`。**不要**只写"上游有 X"，要写"我们能不能用、代价是什么"。
+学到的东西写进 `docs/upstream-notes.md`，一条一行：`[上游 sha][机制]他们怎么做 / 我们的对应或缺口 / 值得试还是撞墙`。**不要**只写“上游有 X”，要写“我们能不能用、代价是什么”。
+
+**2026-12-01 全量清单（上游 `fe617f2`）**：详细报告在 `docs/CatOS-上游Next-全部可学清单-2026-12-01.md`，声卡/驱动专项在 `docs/CatOS-官方版Next-声卡与驱动模型-2026-12-01.md`。读上游时先读这两份，再按需回源码；`docs/upstream-notes.md` 保留逐条代码级笔记。任何“设备特定”结论必须按 §0.1 第 3 条标注，不得写成通用内核结论。
 
 ## 2. 仓库事实（不要凭记忆，改前先核）
 
@@ -217,23 +228,42 @@ pkill -9 -x qemu-system-i386     # 只按名精确杀；禁止 pkill -f qemu（�
 
 ## 11. 上游能力对照（学到什么、我们缺什么——**动手前先 grep 核实现状，不要凭本表断言欠缺**）
 
+> **2026-12-01 结论（上游 `fe617f2`）**：先做三件——用户态线程模型、AHCI 块层、FAT 全卷 fsck + 落盘 undo journal；次做 TCP 重传/连接表、GPT/bootselect/devfs、HDA 内核后端与用户驱动 ABI。明确不学：固定 4 MiB/单 PDE 的 COW、全局 fd 与 IRQ 里直接调用户信号 handler、AP 只跑 idle 的 SMP、无 capability 的用户驱动、CDE 320×200 桌面。下表是能力对照，逐条细节以 `docs/CatOS-上游Next-全部可学清单-2026-12-01.md` 为准。
+
 | 上游机制 | 上游做法要点 | 对我们的意义 |
 |---|---|---|
-| AHCI/SATA 块层 | 多控制器（芯片组+扩展卡）、每端口一盘、48 位 LBA、4 MiB PRD、COMRESET 冷盘唤醒、`disk rescan` 热插拔 | 我们目前是 ATA PIO + LBA28（128 GiB 上限，D4 AHCI 曾实测 HBA 不响应而 deferred）。若哪天要上 AHCI，这份笔记是最好的实施顺序参考 |
-| fork + COW | 父子共享只读页，#PF 复制私有副本，引用计数保证退出一致 | 我们是 spawn/wait 模型；要支持 fork 必须先解决页目录复制与引用计数，属大改，先记档 |
-| 同步原语 + 内核线程 | spinlock/mutex/semaphore/waitqueue + `kthread_create` 统一调度 + lockdep 报 AB-BA | 我们无 SMP、无内核线程抽象；若做异步 IO（音频/网络）会需要 waitqueue 一类原语 |
-| fd 表 + pipe + 信号 | 每进程 8 fd、文件缓冲池、`dup2`、`ipc_pipe` 环、`kill`/`signal` | 我们的管道是任务级重定向（已做过事件驱动阻塞优化），fd 抽象可作下一轮通用化参考 |
-| 扇区级 undo journal + fsck | 写 FAT/目录项前保存旧扇区到保留区，挂载回滚未提交事务；`fsck` 只读检查 + `-r` 回收泄漏簇；`/var/log/state` 脏标志 | 我们已有脏扇区增量写与挂载自检；journal 是"断电不毁盘"的下一步，代价是每次写多一次旧扇区保存 |
-| 崩溃可观测性 | 内核日志环 + `/var/log/klog`，`dmesg` 看本次/上次，含上次 fault 记录 | 我们有 `faultinfo` + panic 元数据；"上次启动的崩溃"还缺持久化落盘，值得借鉴 |
-| live / installed 双模式 | 无盘时自动 16 MiB RAM 盘 + 装 `/bin`；有已装盘则扫描分区进入并提示版本升级 | 与我们的 install 路线（I1）直接相关：上游的"扫描已安装分区 + 版本比较"是很实用的验收形态 |
-| 磁盘安装与首启 | 空盘自动建卷（仅无 0x55AA 的真空白盘）、`format` 逐写校验并回读、失败原因明说 | install 批（I1）应照这个口径：先打印计划 + 显式确认，写后回读校验，不静默截断 |
-| 错误文案与边界 | 挂载失败写明 NTFS/FAT16/exFAT/无引导记录；`/dev` 输出全程带边界 | 我们的 `/dev`、mount 报错可逐条对照，把"沉默失败"改成"说清原因" |
-| 启动页与进度 | 文本启动画面 + 块字母 logo + 逐阶段百分比（刻意放慢便于观察） | 品牌批（logo 入 Start）之后，启动页是自然的下一步视觉面；注意不要牺牲启动耗时指标 |
-| PS/2 鼠标 | IRQ12 中断采集 + 轮询兜底，键鼠共享 8042 不互饿；软件光标最上层合成 | 我们已有软件光标与离屏缓冲；"中断+轮询双路"的写法可对照我们的鼠标路径 |
-| 工程笔记体系 | 每个坑一篇 notes（GCC 崩溃、SATA/SMP、FAT32 BPB、HDD 引导、limits/exec、鼠标 CE 版本、PCNET） | 与我们 `docs/history.md`/问题清单同构；可借他们的标题结构，补我们缺的"为什么这样修"段落 |
+| AHCI/SATA 块层 | 多控制器（芯片组+扩展卡）、每端口一盘、48 位 LBA、4 MiB PRD、COMRESET 冷盘唤醒、`disk rescan` 热插拔、命令出错软复位重试、连续 4 次失败短路 | **2026-12-01 更新**：`feat/upstream-p0` 已完成只读 IDENTIFY 探测（QEMU ich9/VMware SATA，型号+容量通过），但**块层读写未接**，启动盘仍 ATA PIO。下一步是 `block` 抽象 + AHCI 后端，切换前必须写后回读验哈希 |
+| fork + COW | 父子共享只读页，#PF 复制私有副本，引用计数保证退出一致 | 我们是 spawn/wait 模型；**P2**，先做线程模型与 fd/信号统一。上游 COW 只遍历一个 PDE（4 MiB 窗口），我们不能照搬 |
+| 用户态线程 | 线程与进程共用 `proc_t`，`tgid` 标组；同页目录、独立内核栈/用户栈；线程栈顶留 64B 给 syscall 取参 | **P0**，对齐当前多线程任务。学“进程=地址空间+资源，线程=执行流+栈+TLS”，但槽位要独立，不能把线程和进程混在一张 16 槽表 |
+| 同步原语 + 内核线程 | spinlock/mutex/semaphore/waitqueue + `kthread_create` 统一调度 + lockdep 报 AB-BA | 我们无 SMP、无通用锁抽象。**P1** 先做 waitqueue+mutex；上游 `mutex_lock/sem_wait` 有“入队后、睡眠前被唤醒”的丢失唤醒窗口，必须改成同临界区复查或 wake 序号 |
+| fd 表 + pipe + 信号 | 每进程 8 fd、文件缓冲池、`dup2`、`ipc_pipe` 环、`kill`/`signal` | 我们的管道是任务级重定向；fd 抽象可作下一轮通用化参考。**不要抄**其 pipe close 同时减 readers/writers、文件 fd 无 offset、PIT 里直接调用户 handler 这三处 |
+| 扇区级 undo journal + fsck | 写 FAT/目录项前保存旧扇区到保留区，挂载回滚未提交事务；`fsck` 全卷位图查 lost/cross-link/loop，`-r` 回收；`/var/log/state` 脏标志 | **P0/P1**：我们有内存态 FAT 条目日志与目录树 fsck，但**没有全卷 lost-cluster 回收、没有落盘回滚**。先做只读全卷 fsck，再做 journal；journal 只包元数据，22 槽会分批，不是整操作原子 |
+| 崩溃可观测性 | 内核日志环 + `/var/log/klog`，`dmesg` 看本次/上次，含上次 fault 记录 | **已落地**：`dmesg` + `/BOOTLOG.BIN` 上次崩溃落盘（P0 `d535b4a`）；设备特定/VMware 场景仍按 G 线真机复测 |
+| live / installed 双模式 | 无盘时自动 16 MiB RAM 盘 + 装 `/bin`；有已装盘则扫描分区进入并提示版本升级 | 与 I1 install 直接相关：上游“扫描已安装分区 + 版本比较”可作 install 完成后的自检口径 |
+| 磁盘安装与首启 | 空盘自动建卷（仅无 0x55AA 的真空白盘）、`format` 逐写校验并回读、失败原因明说 | I1 仍缺**磁盘引导路径**；上游 `bootselect/install/vol` 可借形态，但不要直接搬其自写两段式 bootloader，除非确定只做 BIOS-only |
+| GPT / 多分区 | 保护性 MBR 0xEE → GPT 头/备份头，EFI 系统分区映射 FAT 候选，Windows 基本数据 0x07；`part_scan_disk()` 返回分区数量不是 0/-1 | **P1 只读 GPT 解析**：先列分区、能挂 FAT32 ESP，写路径不动；注意 LBA 32 位上限，>2 TiB 要显式报错 |
+| `/dev` 虚拟设备 | `/dev` 是真 FAT 目录，节点由内核虚拟；shell/CDE/CE 共用 `cat/save/ls`；磁盘/分区/驱动通道节点 | **P1 最小 devfs**：null/zero/random/console/version/uptime/meminfo；所有文本输出必须有边界（上游 `ls /dev` 曾因无界 append 踩栈） |
+| 错误文案与边界 | 挂载失败写明 NTFS/FAT16/exFAT/无引导记录；`/dev` 输出全程带边界 | 我们的 mount 报错可逐条对照，把“沉默失败”改成“说清原因” |
+| 启动页与进度 | 文本启动画面 + 块字母 logo + 逐阶段百分比（刻意放慢便于观察） | 品牌批之后可做；不得牺牲启动耗时指标 |
+| PS/2 鼠标 | IRQ12 中断采集 + 轮询兜底，键鼠共享 8042 不互饿；软件光标最上层合成 | 我们已有软件光标与离屏缓冲；【设备特定】QEMU/VMware 的 8042 行为不同，注入失败先查宿主/设备，不要直接判内核 |
+| 工程笔记体系 | 每个坑一篇 notes（GCC 崩溃、SATA/SMP、FAT32 BPB、HDD 引导、limits/exec、鼠标 CE 版本、PCNET） | 与我们 `docs/history.md`/问题清单同构；借他们的“现象→根因→修法→验收”结构，补我们缺的“为什么这样修” |
+
+### 11.1 设备特定结论（不得一般化）
+
+以下结论只在特定 emulator/芯片/固件成立，必须原样带标签，禁止写成“硬件普遍如此”：
+
+- **【设备特定·VMware ES1371】** VMware 的 ES1371 模型会丢弃 PCI bus-master 位，导致不能 DMA；QEMU 的 ES1370 模型没有这个行为。不能据此断言真实 ES1371 硬件不支持 DMA。
+- **【设备特定·VMware AK4531】** ES1371 在 VMware 下不出声的根因是 AK4531 codec 未解静音；QEMU 没有 AK4531 模型，无法复现。必须 VMware 真机/示波器验证。
+- **【设备特定·QEMU ich9-ahci】** 端口启动前 `PxSIG` 可能是 `0xFFFFFFFF`，选端口要允许 `SSTS.DET==3` 兜底；真实 HBA 上电即填 SIG，不能把 QEMU 行为当规范。
+- **【设备特定·VMware SATA `15ad:07e0`】** VMware 会先清 `PxCI` 再写状态 FIS，驱动在 CI 清零瞬间读 `PxTFD` 可能得到 `0xC0` 中间态；必须等 BSY 落下再看 ERR/DF。QEMU 不暴露这个时序。
+- **【设备特定·QEMU HDA】** QEMU HDA codec 用 stream tag 0；真实 codec/VMware 常用 tag 1。HDA 路由必须走 `pin → connection list → converter`，不能假设固定 tag。
+- **【设备特定·QEMU/VMware PCnet】** 16 位模式下 RAP 在 `+0x12` 不是 `+0x14`；其他 PCnet 兼容芯片要按数据手册复核。
+- **【设备特定·BIOS INT13h/INT15h】** `INT13h AH=42h` 单次最多 127 扇区（实战用 120）；`INT15h AH=87h` 的 `CX` 是字数不是字节；GDT 0x20/0x28 必须是有效 flat 描述符。只在 BIOS/CSM 环境成立，纯 UEFI 不适用。
 
 ## 12. 本文件的维护
 
 - 新增一条"必须遵守"或一个高频判例 → 当轮加进对应小节，并 commit（message 用 `docs(agents): …`）。
+- 每轮对话收尾 → 对照 §0.1 更新 `docs/全局待办总表.md`；本轮新增规则同步写进本文件，不能只留在聊天。
+- 设备特定结论 → 必须进 §11.1 并带 `【设备特定·模型/固件】` 标签；只在一台机器成立的，禁止升级成通用红线。
 - 每完成一个大批次（六刀、install、组件契约），回头删掉已经内化成代码约束的条目，保持本文件"读了就能开工"的密度，不变成第二本问题清单。
 - 本文件不记录一次性的任务进度、sha、帧数（那些属于 `artifacts/delivery/INDEX.md` 与会话记录）。

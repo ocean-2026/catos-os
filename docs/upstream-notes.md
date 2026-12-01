@@ -52,7 +52,28 @@
 
 - `[310e3ee][验证哲学]` SMP 做完了 AP 唤醒/独立栈/计数，但调度器仍 UP-only，因为单核环境无法验证多核调度，`cpu` 命令直接显示限制；文档与代码漂移（README 4 连接/API 2.15 vs 实际单例/2.21）被单列勘误表。 / 我们的证据文化同源，但 docs 缺"核对 commit/日期"。 / **结论：照做**——任何"能跑但无法验证"的并发/多核改动停在开关后；docs 关键页标核对基线，发版前跑"文档声称 vs 代码事实"清单。
 
-## 复跑命令
+## 2026-12-01 二轮全量（上游 `fe617f2`，以总报告为准）
+
+> 本轮不再逐条抄源码，结论收口到 `docs/CatOS-上游Next-全部可学清单-2026-12-01.md`（450 行）与 `docs/CatOS-官方版Next-声卡与驱动模型-2026-12-01.md`。下面只记**对旧判断的修正**和**设备特定**，避免下轮拿旧口径开工。
+
+- **AHCI 从“暂不试”改为“只读探测已完成”**：`feat/upstream-p0` `fd01e1e`/`eeb7287` 已 IDENTIFY 出型号/容量；修正 `GHC=0x04`、`AE→RST→AE`、`ST` 前 `FRE/FR`、FIS 放 `CTBA`、PRDT `DBC` 在 +12。**块层读写仍未接**，启动盘仍 ATA PIO；下一步是 `block` 抽象 + AHCI 后端。
+- **线程模型升级为 P0**：上游进程/线程共用 `proc_t`、`tgid` 分组、独立内核栈/用户栈、栈顶留 64B 给 syscall 取参；线程退出回收栈/TLS。我们任务 #13 正在做 process/thread 分层 + TLS + 可抢占，别重复造。
+- **journal/fsck 仍是我们缺口**：上游 `fsck` 是全卷位图（lost/cross-link/loop + `-r` 回收），我们是内存态 FAT 条目日志 + 目录树检查；**没有落盘回滚**。先只读全卷 fsck，再做开关式 undo journal。
+- **TCP 只借 RTO，不借“4 连接”**：上游 README 说 4 条并发，代码是全局 `tcp_state` 单例，其 roadmap 自列勘误；RTO 300ms 起指数退避、5 次无 ACK 判死、RST/窗口更新可借。真多连接先有 fd 表。
+- **GPT/bootselect/devfs 是 install 的前置参照**：保护性 MBR 0xEE→GPT 头/备份头、EFI 分区当 FAT 候选、`/dev` 虚拟节点、install 写后回读；我们 I1 仍缺磁盘引导路径，别先写安装器。
+- **HDA/驱动模型**：先内核 HDA backend（CORB/RIRB、tag 0/1、pin→connection list→converter），再谈用户态驱动；上游 `drv_register` + ≤8 IO 口 + `/dev/<name>` + IRQ claim/poll/release 可学，但必须加 capability/IOMMU 边界，禁止无 capability 直接映射 MMIO/PCI。
+- **明确不学**：固定 4 MiB/单 PDE COW；全局 fd + IRQ 里直接调用户信号 handler；AP 只跑 idle 的 SMP；无 capability 的用户驱动；CDE 320×200 桌面。理由与反例见总报告 §“不要学”。
+
+### 设备特定（禁止一般化）
+
+- **【设备特定·VMware ES1371】** VMware 模型丢弃 PCI bus-master 位，不能 DMA；QEMU ES1370 无此行为，不能断言真实 ES1371 不支持 DMA。
+- **【设备特定·VMware AK4531】** ES1371 在 VMware 下无声的根因是 AK4531 codec 未解静音；QEMU 无此模型，必须 VMware 真机调。
+- **【设备特定·QEMU ich9-ahci】** 端口启动前 `PxSIG` 可能 `0xFFFFFFFF`，选端口要允许 `SSTS.DET==3` 兜底。
+- **【设备特定·VMware SATA `15ad:07e0`】** VMware 先清 `PxCI` 再写状态 FIS，CI 清零瞬间 `PxTFD` 可能读 `0xC0`；必须等 BSY 落下。
+- **【设备特定·QEMU HDA】** QEMU codec stream tag 0；真实 codec/VMware 常用 tag 1。
+- **【设备特定·BIOS INT13/INT15】** `INT13h AH=42h` 单次最多 127 扇区（实战 120）；`INT15h AH=87h` 的 `CX` 是字数；GDT 0x20/0x28 必须有效。仅 BIOS/CSM。
+
+
 
 ```sh
 git ls-remote https://github.com/Nothing-Left2024/CatOS-Next
