@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CatOS 桌面原型 · 目标提案 · 800×600</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Pixelify+Sans:wght@400;600&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* ========== 页面外壳（评审用画布，不属于块树） ========== */
+*{box-sizing:border-box}
+:root{--page-bg:#0C0C10;--page-fg:#E9E9EF;--page-muted:#8B8B98;--page-line:#23232B;--page-card:#14141A}
+body{margin:0;color:var(--page-fg);
+  background:radial-gradient(80% 50% at 50% -12%,#1B1B26 0%,rgba(12,12,16,0) 70%),var(--page-bg);
+  font:14px/1.75 "Noto Sans SC",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+.top{position:sticky;top:0;z-index:50;background:rgba(12,12,16,.88);border-bottom:1px solid var(--page-line)}
+.top-in{max-width:1240px;margin:0 auto;padding:12px 28px;display:flex;align-items:center;gap:14px}
+.logo{width:22px;height:22px;border-radius:5px;flex:none;background:linear-gradient(150deg,#4C8DFF,#2E5BD8);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.brand{display:flex;flex-direction:column;line-height:1.3}
+.brand b{font-size:14px;font-weight:700}
+.brand span{font-size:11px;color:var(--page-muted)}
+.badge{font:600 10px/1 "Noto Sans SC";letter-spacing:.1em;color:#0B1020;background:#E8B33C;padding:5px 8px;border-radius:5px}
+.seg{margin-left:auto;display:flex;gap:2px;padding:3px;background:#17171E;border:1px solid var(--page-line);border-radius:9px}
+.seg button{font:500 12px/1 "Noto Sans SC";color:var(--page-muted);background:none;border:0;padding:7px 11px;border-radius:7px;cursor:pointer}
+.seg button.on{background:#26262F;color:#fff}
+.ghost{font:500 12px/1 "Noto Sans SC";color:var(--page-muted);background:#17171E;border:1px solid var(--page-line);padding:8px 12px;border-radius:8px;cursor:pointer}
+.ghost:hover{color:var(--page-fg)}
+.wrap{max-width:1240px;margin:0 auto;padding:26px 28px 80px;display:grid;grid-template-columns:minmax(0,1fr) 286px;gap:28px;align-items:start}
+.frame{width:800px;max-width:100%;padding:10px;border-radius:18px;background:#101016;border:1px solid var(--page-line);box-shadow:0 40px 80px -40px rgba(0,0,0,.9)}
+.rail{display:flex;flex-direction:column;gap:14px;position:sticky;top:78px}
+.card{background:var(--page-card);border:1px solid var(--page-line);border-radius:12px;padding:14px}
+.card h4{margin:0 0 10px;font:600 10.5px/1 "Noto Sans SC";letter-spacing:.14em;color:var(--page-muted)}
+.card p{margin:0;font-size:12px;line-height:1.85;color:#A9A9B6}
+.kv{display:flex;justify-content:space-between;gap:8px;padding:4px 0;font-size:11.5px;color:#A9A9B6}
+.kv b{font-weight:500;color:#D8D8E2}
+.kv code{font:400 11px/1 ui-monospace,Menlo,monospace;color:var(--page-muted)}
+.sw-row{display:flex;align-items:center;gap:9px;padding:4px 0;font-size:12px}
+.sw-dot{width:14px;height:14px;border-radius:4px;flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.sw-row i{font-style:normal;flex:1;color:#C9C9D4}
+.sw-row code{font:400 10.5px/1 ui-monospace,monospace;color:var(--page-muted)}
+.tree{font:400 11px/1.9 ui-monospace,Menlo,Consolas,monospace;color:#9FA6B8;white-space:pre;overflow:auto;margin:0}
+.tree b{color:#E3E7F2;font-weight:500}
+.tips{list-style:none;margin:0;padding:0;font-size:12px;line-height:1.9;color:#A9A9B6}
+.tips li{display:flex;gap:7px}
+.tips li::before{content:"·";color:#4C8DFF}
+#lastact{font:400 11.5px/1.7 ui-monospace,monospace;color:#7E879B;min-height:20px}
+
+/* ========== 屏幕：CatOS 800×600 ========== */
+.screen{
+  --fg:#E8E8EC;--bg:#1E1E26;--panel:#2A2A34;--bar:#3A3A48;--line:#555A66;--accent:#4C8DFF;
+  --bw:1px;
+  position:relative;width:800px;height:600px;overflow:hidden;border-radius:6px;
+  background:var(--bg);color:var(--fg);
+  font-family:"Pixelify Sans","VT323",ui-monospace,monospace;
+  font-size:16px;line-height:18px;
+  user-select:none;-webkit-user-select:none;
+}
+.screen[data-theme="light"]{--fg:#181820;--bg:#ECECF1;--panel:#DDDDE6;--bar:#C8C8D6;--line:#8A8F9E;--accent:#2563D8}
+.screen[data-theme="hc"]{--fg:#FFFFFF;--bg:#000000;--panel:#101010;--bar:#202020;--line:#FFFF00;--accent:#FFFF00;--bw:2px}
+
+/* 圆角：App custom 不消费 corner_radius；Calm & soft 才走 SQ5 */
+.screen{--rw:0px;--rc:0px;--sh-app:none;--sh-menu:none;--menu-bg:var(--panel);--anim:0ms;--wall:var(--bg)}
+.screen[data-style="calm"]{--rw:16px;--rc:8px}
+.screen[data-look="g2"]{--rw:16px;--rc:8px;--sh-app:0 2px 6px rgba(0,0,0,.35),0 14px 32px -12px rgba(0,0,0,.55);
+  --sh-menu:0 4px 12px rgba(0,0,0,.45),0 24px 48px -16px rgba(0,0,0,.6);--menu-bg:color-mix(in srgb,var(--panel) 94%,transparent);--anim:160ms;
+  --wall:radial-gradient(110% 80% at 84% 2%,color-mix(in srgb,var(--accent) 22%,transparent) 0,transparent 58%),
+         linear-gradient(180deg,color-mix(in srgb,var(--bg) 88%,#fff 12%) 0,var(--bg) 52%)}
+.screen[data-look="g2"][data-theme="hc"]{--sh-app:none;--sh-menu:none;--menu-bg:var(--panel);--wall:var(--bg)}
+
+.bg{position:absolute;inset:0;background:var(--wall)}
+
+/* 桌面项：/Desktop 枚举，96×52，x=640，y=64+60i */
+.ditem{position:absolute;width:96px;height:52px;display:flex;flex-direction:column;align-items:center;gap:1px;
+  padding-top:1px;cursor:default;border-radius:var(--rc)}
+.ditem .di-icon{width:32px;height:32px;color:var(--accent);flex:none}
+.ditem .di-label{width:96px;height:16px;line-height:16px;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:16px}
+.ditem[data-sel="true"]{outline:1px solid var(--accent);outline-offset:-1px;background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.screen[data-look="g2"] .ditem:hover{background:color-mix(in srgb,var(--fg) 10%,transparent)}
+
+/* 应用容器（实机为 BLK_STACK 子树） */
+.app{position:absolute;display:flex;flex-direction:column;background:var(--panel);border:var(--bw) solid var(--line);
+  border-radius:var(--rw);box-shadow:var(--sh-app);overflow:hidden;corner-shape:squircle}
+.app-title{display:flex;align-items:center;justify-content:space-between;flex:none;background:var(--bar);
+  padding-left:4px;cursor:grab;border-bottom:var(--bw) solid color-mix(in srgb,var(--line) 55%,transparent)}
+.app-title .at-label{font-size:16px;line-height:1}
+.app-x{border:var(--bw) solid var(--line);background:color-mix(in srgb,var(--panel) 88%,var(--bar));
+  color:var(--fg);font:inherit;font-size:16px;line-height:1;display:grid;place-items:center;cursor:pointer;flex:none;margin-right:2px}
+.app-x:active{background:var(--bar)}
+.screen[data-look="g2"] .app-x{border-radius:var(--rc)}
+.screen[data-look="g2"] .app-x:hover{background:color-mix(in srgb,var(--fg) 16%,var(--panel))}
+
+/* 通用文本行 */
+.ln{white-space:pre;overflow:hidden;line-height:16px}
+
+/* Files */
+.fm-body{padding:8px;display:flex;flex-direction:column;gap:4px;flex:1;min-height:0}
+.fm-path{height:16px;line-height:16px;overflow:hidden;white-space:nowrap}
+.fm-tools{height:20px;display:flex;gap:4px;align-items:center}
+.fm-tool{width:64px;height:18px;border:var(--bw) solid var(--line);display:grid;place-items:center;font-size:16px;line-height:1;
+  background:color-mix(in srgb,var(--panel) 90%,var(--bar));cursor:pointer;border-radius:var(--rc)}
+.fm-tool:active{background:var(--bar)}
+.screen[data-look="g2"] .fm-tool:hover{background:color-mix(in srgb,var(--fg) 14%,var(--panel))}
+.fm-list{height:280px;overflow:hidden;display:flex;flex-direction:column}
+.fm-row{height:18px;line-height:18px;padding:0 4px;white-space:pre;overflow:hidden}
+.screen[data-look="g2"] .fm-row:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.fm-status{height:16px;line-height:16px;overflow:hidden;white-space:nowrap;color:color-mix(in srgb,var(--fg) 78%,var(--bg))}
+
+/* Terminal */
+/* 应用容器的外框内边距：Terminal 走 T_PAD=4 */
+.app[data-app="term"]{padding:4px;gap:4px}
+.app[data-app="term"] .app-title{margin:0}
+.tm-body{padding:0;display:flex;flex-direction:column;flex:1;min-height:0;gap:0}
+.tm-term{flex:1;padding:4px;background:color-mix(in srgb,var(--bg) 82%,#000 18%);overflow:hidden}
+.screen[data-theme="light"] .tm-term{background:#F7F7FB;border:1px solid var(--line)}
+.screen[data-theme="hc"] .tm-term{background:#000;border:var(--bw) solid var(--accent);color:#fff}
+.tm-status{height:16px;line-height:16px;overflow:hidden;white-space:nowrap;color:color-mix(in srgb,var(--fg) 70%,var(--bg))}
+.tm-caret{display:inline-block;width:8px;height:14px;vertical-align:-2px;background:var(--fg);animation:blk 1.06s steps(1) infinite}
+@keyframes blk{0%,49%{opacity:1}50%,100%{opacity:0}}
+
+/* Settings */
+.st-body{padding:8px;display:flex;gap:8px;flex:1;min-height:0}
+.st-cat{width:96px;background:var(--bar);padding-left:8px;font-size:16px;line-height:24px;color:var(--accent);flex:none;border-radius:var(--rc);
+  letter-spacing:-0.8px;white-space:nowrap;overflow:hidden}
+.st-opts{display:flex;flex-direction:column;gap:8px}
+.st-opt{width:160px;height:24px;border:var(--bw) solid var(--line);display:flex;align-items:center;gap:8px;padding:0 4px;
+  cursor:pointer;background:color-mix(in srgb,var(--panel) 92%,var(--bar));font-size:16px;border-radius:var(--rc)}
+.st-opt[data-on="true"]{background:color-mix(in srgb,var(--accent) 18%,var(--panel))}
+.screen[data-look="g2"] .st-opt:hover{background:color-mix(in srgb,var(--fg) 12%,var(--panel))}
+.st-radio{width:16px;height:16px;border:var(--bw) solid var(--line);border-radius:50%;flex:none;display:grid;place-items:center}
+.st-radio::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);display:none}
+.st-opt[data-on="true"] .st-radio::after{display:block}
+
+/* 开始菜单：180 宽，pad 4，gap 2，行 172×24 */
+.menu{position:absolute;left:8px;bottom:40px;width:180px;padding:4px;display:flex;flex-direction:column;gap:2px;
+  background:var(--menu-bg);border:var(--bw) solid var(--line);border-radius:var(--rw);box-shadow:var(--sh-menu);
+  transform-origin:bottom left;corner-shape:squircle;z-index:30}
+.menu[hidden]{display:none}
+.screen[data-look="g2"] .menu{opacity:0;transform:translateY(4px);pointer-events:none;transition:opacity var(--anim) cubic-bezier(.23,1,.32,1),transform var(--anim) cubic-bezier(.23,1,.32,1)}
+.screen[data-look="g2"] .menu.open{opacity:1;transform:none;pointer-events:auto}
+.mi{width:172px;height:24px;line-height:24px;padding-left:8px;font-size:16px;cursor:pointer;white-space:nowrap;overflow:hidden;
+  border-radius:var(--rc)}
+.mi u{text-decoration:underline;text-underline-offset:3px}
+.screen[data-look="g2"] .mi:hover{background:color-mix(in srgb,var(--fg) 14%,var(--panel))}
+.screen[data-look="g2"] .mi:active{background:color-mix(in srgb,var(--bg) 32%,var(--panel))}
+
+/* 任务栏：32 高，pad 8，space-between */
+.taskbar{position:absolute;left:0;right:0;bottom:0;height:32px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 8px;background:var(--bar);border-top:var(--bw) solid var(--line);z-index:20}
+.tb-start{width:72px;height:24px;display:flex;align-items:center;gap:4px;padding-left:4px;border:var(--bw) solid var(--line);
+  background:var(--panel);color:var(--fg);font:inherit;font-size:16px;cursor:pointer;border-radius:var(--rc)}
+.screen[data-look="g2"] .tb-start:hover{background:color-mix(in srgb,var(--fg) 14%,var(--panel))}
+.tb-start .cat{width:8px;height:8px;flex:none}
+.tb-slot{flex:1;display:flex;align-items:center;gap:4px;padding:0 8px;min-width:0;overflow:hidden}
+.tb-inst{height:24px;padding:0 8px;border:var(--bw) solid var(--line);background:var(--panel);color:var(--fg);
+  font:inherit;font-size:16px;line-height:1;cursor:pointer;white-space:nowrap;border-radius:var(--rc)}
+.tb-inst[data-focus="true"]{background:color-mix(in srgb,var(--accent) 20%,var(--panel))}
+.screen[data-look="g2"] .tb-inst:hover{background:color-mix(in srgb,var(--fg) 14%,var(--panel))}
+.tb-clock{width:80px;height:24px;display:flex;align-items:center;justify-content:flex-end;padding-left:4px;font-size:16px;
+  font-variant-numeric:tabular-nums;letter-spacing:.02em}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-folder" viewBox="0 0 32 32"><path d="M3 9h10l3 4h13v16H3z" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-file" viewBox="0 0 32 32"><path d="M7 3h12l6 6v20H7z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19 3v6h6M11 15h10M11 20h10M11 25h6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-cat" viewBox="0 0 8 8"><path d="M1 2l1.5 1.5M7 2L5.5 3.5M1 2v4h6V2M2.5 4h.5M5 4h.5" fill="none" stroke="currentColor" stroke-width="1"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="top-in">
+    <mark class="logo"></mark>
+    <div class="brand"><b>CatOS 桌面原型 · 目标提案</b><span>同一棵现状树 · 只替换绘制能力（G2）· 800×600</span></div>
+    <span class="badge" style="background:#4C8DFF;color:#fff">提案</span>
+    <div class="seg" role="group" aria-label="主题">
+      <button data-set-theme="dark" class="on">DARK</button>
+      <button data-set-theme="light">LIGHT</button>
+      <button data-set-theme="hc">HC</button>
+    </div>
+    <button class="ghost" id="reset">重开窗口</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="stage">
+    <div class="frame">
+      <div class="screen" id="screen" data-theme="dark" data-look="g2" data-style="app">
+
+        <div class="bg" id="bg"></div>
+
+        <!-- 桌面项：由 /Desktop 枚举生成，这里静态列出同名条目 -->
+        <div class="ditem" data-name="docs" data-path="/Desktop/docs" data-dir="1">
+          <svg class="di-icon"><use href="#i-folder"/></svg><span class="di-label">docs</span>
+        </div>
+        <div class="ditem" data-name="kernel_v25" data-path="/Desktop/kernel_v25" data-dir="1">
+          <svg class="di-icon"><use href="#i-folder"/></svg><span class="di-label">kernel_v25</span>
+        </div>
+        <div class="ditem" data-name="artifacts" data-path="/Desktop/artifacts" data-dir="1">
+          <svg class="di-icon"><use href="#i-folder"/></svg><span class="di-label">artifacts</span>
+        </div>
+        <div class="ditem" data-name="readme.txt" data-path="/Desktop/readme.txt" data-dir="0">
+          <svg class="di-icon" style="color:var(--fg)"><use href="#i-file"/></svg><span class="di-label">readme.txt</span>
+        </div>
+        <div class="ditem" data-name="BOOTLOG.BIN" data-path="/Desktop/BOOTLOG.BIN" data-dir="0">
+          <svg class="di-icon" style="color:var(--fg)"><use href="#i-file"/></svg><span class="di-label">BOOTLOG.BIN</span>
+        </div>
+
+        <!-- 开始菜单：8 行，无头部、无分隔线 -->
+        <div class="menu" id="menu" hidden role="menu">
+          <div class="mi" data-act="notepad"><u>N</u>otepad</div>
+          <div class="mi" data-act="canvas"><u>C</u>anvas demo</div>
+          <div class="mi" data-act="files"><u>F</u>iles</div>
+          <div class="mi" data-act="images"><u>I</u>mages</div>
+          <div class="mi" data-act="browser"><u>B</u>rowser</div>
+          <div class="mi" data-act="settings"><u>S</u>ettings</div>
+          <div class="mi" data-act="term"><u>T</u>erminal</div>
+          <div class="mi" data-act="demo">Launch <u>d</u>emo</div>
+        </div>
+
+        <!-- 任务栏 -->
+        <footer class="taskbar">
+          <button class="tb-start" id="start">
+            <svg class="cat" viewBox="0 0 8 8" aria-hidden="true"><use href="#i-cat"/></svg><span>Start</span>
+          </button>
+          <div class="tb-slot" id="tb-slot"></div>
+          <div class="tb-clock" id="clock">00:00:00</div>
+        </footer>
+
+      </div>
+    </div>
+  </div>
+
+  <aside class="rail">
+    <div class="card">
+      <h4>提案边界</h4>
+      <p>块树、几何、内容与「现状还原」逐像素一致，只替换绘制能力：连续曲率 r8/12/16、elevation 1/3/4 双层阴影、菜单 alpha 0.94、hover / pressed 状态、入场 160ms。这些都要改内核绘制路径，当前实机没有。</p>
+    </div>
+    <div class="card">
+      <h4>令牌</h4>
+      <div class="sw-row"><span class="sw-dot" data-dot="fg"></span><i>fg</i><code data-hex="fg">#E8E8EC</code></div>
+      <div class="sw-row"><span class="sw-dot" data-dot="bg"></span><i>bg</i><code data-hex="bg">#1E1E26</code></div>
+      <div class="sw-row"><span class="sw-dot" data-dot="panel"></span><i>panel</i><code data-hex="panel">#2A2A34</code></div>
+      <div class="sw-row"><span class="sw-dot" data-dot="bar"></span><i>bar</i><code data-hex="bar">#3A3A48</code></div>
+      <div class="sw-row"><span class="sw-dot" data-dot="line"></span><i>border</i><code data-hex="line">#555A66</code></div>
+      <div class="sw-row"><span class="sw-dot" data-dot="accent"></span><i>accent</i><code data-hex="accent">#4C8DFF</code></div>
+    </div>
+    <div class="card">
+      <h4>实测几何</h4>
+      <div class="kv"><b>桌面项</b><code>96×52 · 640,64+60i</code></div>
+      <div class="kv"><b>Files</b><code>384×380</code></div>
+      <div class="kv"><b>Terminal</b><code>384×448</code></div>
+      <div class="kv"><b>Settings</b><code>320×200 · 140,64</code></div>
+      <div class="kv"><b>Start / 时钟</b><code>72×24 / 80×24</code></div>
+      <div class="kv"><b>菜单行</b><code>172×24 · 180 宽</code></div>
+    </div>
+    <div class="card">
+      <h4>根层结构</h4>
+<pre class="tree">BLK_ROOT 800×600
+├─ <b>BG RECT 800×600</b> (bleed)
+├─ <b>TASKBAR ROW</b> y=568 h=32
+│   ├─ Start 72×24
+│   ├─ tb_slot → 实例按钮
+│   └─ clock 80×24
+├─ <b>Desktop item</b> ×5 96×52
+│   ├─ ICON 32×32
+│   └─ TEXT 16
+├─ <b>App 子树</b> (动态)
+│   Files 384×380
+│   Terminal 384×448
+│   Settings 320×200
+└─ <b>Menu</b> 180 · OVERLAY</pre>
+    </div>
+    <div class="card">
+      <h4>可交互（与现状一致）</h4>
+      <ul class="tips">
+        <li><span>点文件图标选中，点空白取消；可拖动</span></li>
+        <li><span>双击文件夹开 Files；Start 开菜单</span></li>
+        <li><span>拖标题带移动，点容器置顶</span></li>
+        <li><span>任务栏实例按钮只置顶，不最小化</span></li>
+        <li><span>Settings 里切 App custom / Calm &amp; soft</span></li>
+      </ul>
+      <div id="lastact"></div>
+    </div>
+  </aside>
+</div>
+
+<script>
+/* ================= 屏幕状态 ================= */
+const screenEl = document.getElementById('screen');
+const bg = document.getElementById('bg');
+const menu = document.getElementById('menu');
+const startBtn = document.getElementById('start');
+const slot = document.getElementById('tb-slot');
+const clockEl = document.getElementById('clock');
+const lastact = document.getElementById('lastact');
+
+const APPS = {
+  files:    { label:'Files',        w:384, h:380, titleH:16, xBtn:[20,14], fixed:[404,64] },
+  term:     { label:'Terminal',     w:384, h:448, titleH:24, xBtn:[20,14], fixed:[8,64] },
+  settings: { label:'Settings',     w:320, h:200, titleH:24, xBtn:[20,20], fixed:[140,64] },
+  sample:   { label:'CatOS Sample', w:320, h:200, titleH:24, xBtn:[20,20], fixed:[72,72] }
+};
+const opened = {};        /* app -> { el, n } */
+let zTop = 10, seq = 0, selEl = null;
+
+function note(t){ lastact.textContent = t || ''; }
+
+/* ================= 时钟 ================= */
+function tick(){
+  const d = new Date();
+  clockEl.textContent = [d.getHours(),d.getMinutes(),d.getSeconds()].map(v => String(v).padStart(2,'0')).join(':');
+}
+tick(); setInterval(tick, 1000);
+
+/* ================= 主题 ================= */
+const TOKENS = {
+  dark:  { fg:'#E8E8EC', bg:'#1E1E26', panel:'#2A2A34', bar:'#3A3A48', line:'#555A66', accent:'#4C8DFF' },
+  light: { fg:'#181820', bg:'#ECECF1', panel:'#DDDDE6', bar:'#C8C8D6', line:'#8A8F9E', accent:'#2563D8' },
+  hc:    { fg:'#FFFFFF', bg:'#000000', panel:'#101010', bar:'#202020', line:'#FFFF00', accent:'#FFFF00' }
+};
+function paintRail(theme){
+  Object.entries(TOKENS[theme]).forEach(([k,v]) => {
+    const dot = document.querySelector(`[data-dot="${k}"]`);
+    const hex = document.querySelector(`[data-hex="${k}"]`);
+    if (dot) dot.style.background = v;
+    if (hex) hex.textContent = v;
+  });
+}
+function applyTheme(t){
+  screenEl.dataset.theme = t;
+  document.querySelectorAll('[data-set-theme]').forEach(b => b.classList.toggle('on', b.dataset.setTheme === t));
+  paintRail(t);
+}
+document.querySelectorAll('[data-set-theme]').forEach(b => b.addEventListener('click', () => applyTheme(b.dataset.setTheme)));
+
+/* ================= 菜单 ================= */
+function setMenu(open){
+  if (screenEl.dataset.look === 'g2') {
+    if (open) { menu.hidden = false; requestAnimationFrame(() => menu.classList.add('open')); }
+    else { menu.classList.remove('open'); setTimeout(() => { if (!menu.classList.contains('open')) menu.hidden = true; }, 180); }
+  } else {
+    menu.classList.remove('open');
+    menu.hidden = !open;
+  }
+  startBtn.setAttribute('aria-expanded', String(open));
+}
+startBtn.addEventListener('click', e => { e.stopPropagation(); setMenu(menu.hidden); });
+document.addEventListener('click', e => {
+  if (!menu.hidden && !menu.contains(e.target) && !startBtn.contains(e.target)) setMenu(false);
+});
+window.addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
+
+const UNBUILT = { notepad:'Notepad', canvas:'Canvas demo', images:'Images', browser:'Browser' };
+menu.querySelectorAll('.mi').forEach(mi => {
+  mi.addEventListener('click', () => {
+    const act = mi.dataset.act;
+    setMenu(false);
+    if (UNBUILT[act]) { note(`菜单项 ${UNBUILT[act]}：当前原型未实现该实例`); return; }
+    if (act === 'demo') openApp('sample');
+    else openApp(act);
+  });
+});
+
+/* ================= 应用容器 ================= */
+function place(w, h, slotIdx){
+  const step = 12, L = 8, T = 8;
+  let x = L + slotIdx * step, y = T + slotIdx * step;
+  if (x + w > 792) x = Math.max(L, 792 - w);
+  if (y + h > 560) y = Math.max(T, 560 - h);
+  return [x, y];
+}
+function makeTitle(app, cfg, el){
+  const bar = document.createElement('div');
+  bar.className = 'app-title';
+  bar.style.height = cfg.titleH + 'px';
+  const lb = document.createElement('span');
+  lb.className = 'at-label';
+  lb.textContent = cfg.label;
+  const x = document.createElement('button');
+  x.className = 'app-x';
+  x.style.width = cfg.xBtn[0] + 'px';
+  x.style.height = cfg.xBtn[1] + 'px';
+  x.textContent = 'x';
+  x.setAttribute('aria-label', 'Close ' + cfg.label);
+  x.addEventListener('click', ev => { ev.stopPropagation(); closeApp(app); });
+  bar.append(lb, x);
+  bar.addEventListener('pointerdown', ev => dragStart(ev, el));
+  return bar;
+}
+function buildBody(app, el){
+  if (app === 'files') return buildFiles(el);
+  if (app === 'term') return buildTerm(el);
+  if (app === 'settings') return buildSettings(el);
+  return buildSample(el);
+}
+
+function openApp(app, arg){
+  if (opened[app]) { raise(app); return; }
+  const cfg = APPS[app];
+  if (!cfg) return;
+  seq += 1;
+  opened[app] = { n: (app === 'sample' ? 0 : 1) };
+
+  const el = document.createElement('div');
+  el.className = 'app';
+  el.dataset.app = app;
+  el.style.width = cfg.w + 'px';
+  el.style.height = cfg.h + 'px';
+  el.style.zIndex = ++zTop;
+  const [px, py] = cfg.fixed || place(cfg.w, cfg.h, seq % 6);
+  el.style.left = px + 'px';
+  el.style.top = py + 'px';
+  opened[app].el = el;
+
+  el.append(makeTitle(app, cfg, el));
+  buildBody(app, el);
+  if (arg && app === 'files') el.dataset.cwd = arg;
+  el.addEventListener('pointerdown', () => raise(app));
+  screenEl.insertBefore(el, menu);
+  syncTaskbar();
+  note(`打开 ${cfg.label}`);
+}
+function closeApp(app){
+  const rec = opened[app];
+  if (!rec) return;
+  rec.el.remove();
+  delete opened[app];
+  syncTaskbar();
+  note(`关闭 ${APPS[app].label}`);
+}
+function raise(app){
+  const rec = opened[app];
+  if (!rec) return;
+  rec.el.style.zIndex = ++zTop;
+  Object.entries(opened).forEach(([k, v]) => { if (v.el) v.el.dataset.focus = String(k === app); });
+  syncTaskbar();
+}
+function syncTaskbar(){
+  slot.innerHTML = '';
+  Object.entries(opened).forEach(([app, rec]) => {
+    if (!rec.el) return;
+    const b = document.createElement('button');
+    b.className = 'tb-inst';
+    b.dataset.focus = rec.el.dataset.focus === 'true' ? 'true' : 'false';
+    b.textContent = APPS[app].label;
+    b.addEventListener('click', () => raise(app));
+    slot.append(b);
+  });
+}
+
+/* ---- 拖动（标题带） ---- */
+function dragStart(ev, el){
+  if (ev.target.closest('.app-x')) return;
+  ev.preventDefault();
+  const sx = ev.clientX, sy = ev.clientY, ox = el.offsetLeft, oy = el.offsetTop;
+  const maxX = 800 - el.offsetWidth, maxY = 568 - el.offsetHeight;
+  const move = e => {
+    el.style.left = Math.min(Math.max(0, ox + e.clientX - sx), maxX) + 'px';
+    el.style.top  = Math.min(Math.max(0, oy + e.clientY - sy), maxY) + 'px';
+  };
+  const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+}
+
+/* ---- Files：384×380，标题 16，路径 16，工具行 20，列表 280，状态 16 ----
+   行文案对齐 filemgr.c fm_row_label()：前缀 '>' 或空格 + 名称（目录带 /）+ 两空格 + 原始字节数 */
+const FM_ROWS = [
+  '> bin/', '  etc/', '  home/', '  tmp/', '  Desktop/',
+  '  readme.txt  1180', '  BOOTLOG.BIN  4096', '  kernel.bin  421888',
+  '  catos.iso  14581760', '  build.log  63488', '  apps.list  1126',
+  '  pkg.list  410', '  notes.txt  892'
+];
+function buildFiles(el){
+  const body = document.createElement('div');
+  body.className = 'fm-body';
+
+  const path = document.createElement('div');
+  path.className = 'fm-path';
+  path.textContent = el.dataset.cwd || '/';
+
+  const tools = document.createElement('div');
+  tools.className = 'fm-tools';
+  ['..','Refresh'].forEach(t => {
+    const b = document.createElement('div');
+    b.className = 'fm-tool';
+    b.textContent = t;
+    b.addEventListener('click', () => note(`Files：${t}（原型仅呈现控件，不执行 FS 操作）`));
+    tools.append(b);
+  });
+
+  const list = document.createElement('div');
+  list.className = 'fm-list';
+  FM_ROWS.forEach(txt => {
+    const r = document.createElement('div');
+    r.className = 'fm-row';
+    r.textContent = txt;
+    list.append(r);
+  });
+
+  const status = document.createElement('div');
+  status.className = 'fm-status';
+  status.textContent = 'ready';
+  body.append(path, tools, list, status);
+  el.append(body);
+}
+
+/* ---- Terminal：384×448，标题 24，体 392（24 行×16），状态 16 ----
+   提示符只留 "> "，cwd 在状态行；状态行格式 "Terminal N/used  ↑top/n  /cwd" */
+const TM_LINES = [
+  'CatOS 2.82  ia32  800x600x24',
+  '(c) ocean-2026/catos-os',
+  '',
+  '> gui status',
+  '  blocks 1320  dirty 2',
+  '  gates  14/14 green',
+  '',
+  '> ls /bin',
+  '  cat  dir  fmt  info',
+  '  term  edit  calc',
+  ''
+];
+function buildTerm(el){
+  const body = document.createElement('div');
+  body.className = 'tm-body';
+  const term = document.createElement('div');
+  term.className = 'tm-term';
+  TM_LINES.forEach(t => {
+    const ln = document.createElement('div');
+    ln.className = 'ln';
+    ln.textContent = t;
+    term.append(ln);
+  });
+  const cur = document.createElement('div');
+  cur.className = 'ln';
+  cur.append(document.createTextNode('> '));
+  const c = document.createElement('span'); c.className = 'tm-caret'; cur.append(c);
+  term.append(cur);
+  const st = document.createElement('div');
+  st.className = 'tm-status';
+  st.textContent = 'Terminal 1/12  ↑1/12  /';
+  body.append(term, st);
+  el.append(body);
+}
+
+/* ---- Settings：320×200，左栏 96，右栏 160×24 两行 ---- */
+function buildSettings(el){
+  const body = document.createElement('div');
+  body.className = 'st-body';
+  const cat = document.createElement('div');
+  cat.className = 'st-cat';
+  cat.textContent = 'Appearance';
+
+  const opts = document.createElement('div');
+  opts.className = 'st-opts';
+  [['App custom','app'],['Calm & soft','calm']].forEach(([label, val]) => {
+    const row = document.createElement('div');
+    row.className = 'st-opt';
+    row.dataset.on = String(screenEl.dataset.style === val);
+    row.dataset.val = val;
+    const rad = document.createElement('span'); rad.className = 'st-radio';
+    const txt = document.createElement('span'); txt.textContent = label;
+    row.append(rad, txt);
+    row.addEventListener('click', () => {
+      screenEl.dataset.style = val;
+      opts.querySelectorAll('.st-opt').forEach(o => { o.dataset.on = String(o === row); });
+      note(`/etc/style ← style=${val}`);
+    });
+    opts.append(row);
+  });
+  body.append(cat, opts);
+  el.append(body);
+}
+
+/* ---- 默认示例窗 CatOS Sample 320×200 ---- */
+function buildSample(el){
+  const body = document.createElement('div');
+  body.className = 'fm-body';
+  const t1 = document.createElement('div'); t1.className = 'ln'; t1.textContent = 'CatOS Sample';
+  const t2 = document.createElement('div'); t2.className = 'ln'; t2.textContent = 'block demo  320x200';
+  const t3 = document.createElement('div'); t3.className = 'ln'; t3.textContent = 'OK / Cancel 无回调';
+  const hr = document.createElement('div');
+  hr.style.cssText = 'height:1px;background:var(--line);margin:4px 0';
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;gap:8px';
+  ['OK','Cancel'].forEach(t => {
+    const b = document.createElement('div');
+    b.className = 'fm-tool';
+    b.textContent = t;
+    b.addEventListener('click', () => note(`Sample：${t}（演示按钮，无回调）`));
+    row.append(b);
+  });
+  const st = document.createElement('div');
+  st.className = 'fm-status';
+  st.textContent = 'ready';
+  body.append(t1, t2, t3, hr, row, st);
+  el.append(body);
+}
+
+/* ================= 桌面项：选中 / 拖动 / 双击 ================= */
+const items = [...document.querySelectorAll('.ditem')];
+/* 与 desk_label 同口径：9 单位 + "..."，超出即截断 */
+items.forEach(it => {
+  const lb = it.querySelector('.di-label');
+  if (lb.textContent.length > 9) lb.textContent = lb.textContent.slice(0, 9) + '...';
+});
+items.forEach((it, i) => {
+  it.style.left = '640px';
+  it.style.top = (64 + 60 * i) + 'px';
+
+  it.addEventListener('pointerdown', ev => {
+    if (selEl) selEl.dataset.sel = 'false';
+    it.dataset.sel = 'true';
+    selEl = it;
+    ev.stopPropagation();
+
+    const sx = ev.clientX, sy = ev.clientY, ox = it.offsetLeft, oy = it.offsetTop;
+    let moved = false;
+    const move = e => {
+      const nx = ox + e.clientX - sx, ny = oy + e.clientY - sy;
+      if (Math.abs(nx - ox) > 2 || Math.abs(ny - oy) > 2) moved = true;
+      it.style.left = Math.min(Math.max(0, nx), 800 - 96) + 'px';
+      it.style.top  = Math.min(Math.max(0, ny), 568 - 52) + 'px';
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (moved) note(`桌面项 ${it.dataset.name} 移动 → ${it.offsetLeft},${it.offsetTop}（仅内存，未落盘）`);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  });
+
+  it.addEventListener('dblclick', () => {
+    if (it.dataset.dir === '1') openApp('files', it.dataset.path);
+    else note(`${it.dataset.name}：原型未内置编辑器`);
+  });
+});
+bg.addEventListener('pointerdown', () => {
+  if (selEl) { selEl.dataset.sel = 'false'; selEl = null; }
+  setMenu(false);
+});
+
+/* ================= 复位 ================= */
+document.getElementById('reset').addEventListener('click', () => {
+  Object.keys(opened).forEach(closeApp);
+  items.forEach((it, i) => { it.style.left = '640px'; it.style.top = (64 + 60 * i) + 'px'; it.dataset.sel = 'false'; });
+  selEl = null;
+  screenEl.dataset.style = 'app';
+  setMenu(false);
+  openApp('sample');
+  note('');
+});
+
+/* ================= 启动 ================= */
+applyTheme('dark');
+
+/* 评审入口：?menu=1 打开菜单，?open=files,term,settings 直接开实例（此时不启动默认示例窗） */
+const qp = new URLSearchParams(location.search);
+const openList = (qp.get('open') || '').split(',').filter(Boolean);
+if (openList.length) openList.forEach(a => openApp(a));
+else { openApp('term'); openApp('files'); }
+setTimeout(() => { Object.values(opened).forEach(r => { if (r.el) r.el.dataset.focus = 'true'; }); syncTaskbar(); }, 0);
+if (qp.has('menu')) setMenu(true);
+
+/* 评审自检：?debug=1 把实测几何写进 #lastact（供无头浏览器读回） */
+if (qp.has('debug')) {
+  const box = el => `${el.offsetLeft},${el.offsetTop} ${el.offsetWidth}x${el.offsetHeight}`;
+  const lines = [`SCREEN ${screenEl.offsetWidth}x${screenEl.offsetHeight}`];
+  document.querySelectorAll('.app').forEach(el => {
+    lines.push(`APP ${el.dataset.app} ${box(el)}`);
+    el.querySelectorAll('.app-title,.fm-body,.fm-path,.fm-tools,.fm-list,.fm-status,.tm-body,.tm-term,.tm-status').forEach(c => {
+      lines.push(`  ${c.className.split(' ')[0]} y=${c.offsetTop} h=${c.offsetHeight}`);
+    });
+  });
+  document.querySelectorAll('.ditem').forEach(el => lines.push(`ITEM ${el.dataset.name} ${box(el)}`));
+  lines.push(`TASKBAR ${box(document.querySelector('.taskbar'))}`);
+  const m = menu.hidden ? 'hidden' : box(menu);
+  lines.push(`MENU ${m}`);
+  lastact.textContent = lines.join(' | ');
+  lastact.style.cssText = 'display:block;white-space:pre-wrap;font:12px/1.45 monospace;color:#0f0';
+}
+</script>
+</body>
+</html>
