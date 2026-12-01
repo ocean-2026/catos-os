@@ -48,6 +48,9 @@ kernel_v25/extapp/build/*
 # ---- archives of earlier drops ----
 *.zip
 
+# ---- local release staging / old ISO & kernel archive ----
+release/
+
 # ---- debug logs and traces ----
 *.log
 *.dump
