@@ -6,6 +6,8 @@
 ABI 表（v2.81 起 72 槽，P3 声明式块 ABI 追加 72..76）与内核通信。当前最新版本 **v2.82**。
 **开发者文档入口：[`docs/developer/README.md`](docs/developer/README.md)**（本表能力更新到 v2.72，其后的块化 GUI 重构见该入口）。
 
+**代理总则：[`AGENTS.md`](AGENTS.md)** —— 所有参与本项目的代理开工先读：红线、构建与门禁口径、批次与协作、交付规范、判例速查、官方版（`Nothing-Left2024/CatOS-Next`）学习协议。
+
 ## 能力一览
 
 | 领域 | 能力 |

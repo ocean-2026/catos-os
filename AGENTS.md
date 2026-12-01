@@ -1,0 +1,239 @@
+# AGENTS.md —— CatOS 项目代理总则
+
+> 本文件对**所有**参与 CatOS 的代理生效：父代理、organizer、子代理、审美/功能审代理、巡检代理。
+> 开工第一件事读本文件；接手一个陌生子系统，再读 `docs/developer/README.md` 的路由表。
+> 本文件是把散落在 `docs/developer/09`、`docs/history.md`、`docs/experience.md`、问题清单与历次交付教训里的"必须遵守"收敛成一份入口，**不是替代它们**。
+
+## 0. 效力与优先级
+
+冲突时按此顺序取上：
+
+1. 用户**当轮**明确指令（覆盖一切，但不得违反安全红线）
+2. 本文件（AGENTS.md）
+3. `docs/developer/09-conventions.md`（红线原文与展开）
+4. `docs/developer/11-roadmap.md`（批次与撞墙项真相源）
+5. `docs/developer/14-gap-closure-strategy.md`（策略层建议稿；与 11 冲突以 11 为准）
+6. 其余 `docs/`（规格、报告、变更说明，历史材料）
+
+发现本文件与仓库事实不符：**先按仓库事实执行，当轮顺手修本文件**，不要沿用过期口径。
+
+## 1. 项目是什么，我们和官方版是什么关系
+
+CatOS 是自研 32 位 IA32 内核（GRUB Multiboot 1 引导，无 long mode）+ **内核态块化 GUI 桌面**（没有"窗口系统"，只有 block 树：几何、层叠、命中、脏位、实例注册都由内核契约统一）。
+
+**两个仓库，两个身份：**
+
+| | 仓库 | 定位 |
+|---|---|---|
+| 我们 | `ocean-2026/catos-os`（云主机 `CatOs/`，Windows `D:\CatOs`） | **发行版**：桌面、CE 应用集、14 道门禁、交付包、开发者文档体系都在这里 |
+| 官方 | `Nothing-Left2024/CatOS-Next`（分支 `master`） | **官方版**：常更新，是我们学习能力与工程笔记的来源，**不是我们的基线** |
+
+和上游的关系是"读、学、试、记"，不是"合"：
+
+- **禁止**把上游当远端直接 merge / 盲目 cherry-pick。两边架构不同（上游以行为模型与命令行能力见长；我们的核心资产是块化 GUI 契约与门禁体系），直接合并会把两套不变量搅在一起。
+- 允许的是**能力级借鉴**：读懂上游某个机制的实现与笔记 → 用我们的契约重写 → 独立 commit → 全套门禁 → 记进 `docs/upstream-notes.md`（新建时用它；已有则以该文件为准）。
+- 上游代码带 **Apache-2.0**（`LICENSE`）；我们自己的红线仍是**不引入 GPL/AGPL**。抄一行代码前先确认许可，宁可照着思路重写。
+
+**上游学习协议（每轮收尾前 10 分钟，或用户点名时）：**
+
+```sh
+git ls-remote https://github.com/Nothing-Left2024/CatOS-Next          # 记下 master sha
+git clone --depth 1 https://github.com/Nothing-Left2024/CatOS-Next /tmp/CatOS-Next
+# 读 README.md 的能力表 + 下列笔记；重点是"他们解决了什么问题、用什么代价"
+```
+
+上游笔记清单（等价于我们的 history/experience，写得比代码还值钱）：
+`MODERN_OS_ROADMAP.md`、`ROADMAP.md`、`LIMITS_AND_EXEC_NOTES.md`、`GCC_CRASH_FIX_NOTES.md`、`SATA_SMP_NOTES.md`、`FAT32_BPB_NOTES.md`、`HDD_BOOT_NOTES.md`、`MOUSE_API_CEVER_NOTES.md`、`PCNET_FIX_NOTES.md`、`CDE_NOTES.md`、`DESKTOP_SHELL_NOTES.md`。
+
+学到的东西写进 `docs/upstream-notes.md`，一条一行：`[上游 sha][机制]他们怎么做 / 我们的对应或缺口 / 值得试还是撞墙`。**不要**只写"上游有 X"，要写"我们能不能用、代价是什么"。
+
+## 2. 仓库事实（不要凭记忆，改前先核）
+
+- 版本号**唯一源** `kernel_v25/include/catos_version.h` 的 `CATOS_VERSION`（当前 `"2.82"`）。未经用户批准不改版本号；新批次若推进版本（如 setup 落 v2.83）必须先拿到批准。
+- 内核代码在 `kernel_v25/`；构建产物 `kernel_v25/build/`；ISO 默认 `kernel_v25/catos-v2.82.iso`（或 `catos.iso`，以 build.sh 实际产出为准）。
+- CE ABI 槽位：v2.81 起 72 槽，P3 声明式块 ABI 追加 72..76。ABI 表**append-only**。
+- 块 kind 枚举 `include/gui/block.h` 的 `blk_kind`，同样 append-only。
+- 实例注册 `src/gui/registry.c`：`GUI_REG_CAP` 槽位、`k_inst_kinds[]` 单表、`inst_register` 拒收未登记 kind。
+- 几何唯一写者 `src/gui/layout.c`；合成唯一写者 `src/gui/compose.c` 的 `mark_subtree_paint` / `paint_before` / `sort_paint`；像素出口只有画布通道。
+- 门禁入口 `tools/gate_all.sh`；门禁清单由脚本内 `GATES=` 一行定义（当前 14 项：`ce e3 vprobe pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link`）。
+- 证据目录 `artifacts/gate/<YYYYmmdd-HHMMSS>/`（入库）；ISO/bin/pe/o/ce **不入库**。
+- 文档：`docs/developer/` 15 篇是入口；`docs/developer/11-roadmap.md` 是批次真相源；`docs/全局待办总表.md` 线 I 是 install/Settings/组件三项的记档；`docs/CatOS-内核问题清单.md` 是缺陷与判例编号库；`docs/history.md` / `docs/experience.md` 是易错点与经验。
+
+## 3. 硬红线（违反的代价通常不是编译错误，而是几小时后才显形的错位/残影/假绿）
+
+**命名**
+
+- 禁止 `window / win_id / wm_ / winstack` 一类窗口系统词汇出现在标识符、字段、注释里。系统里只有块；要说应用容器就说 `BLK_STACK` 子树。
+- 组件实例统一 `xxx_inst_t` + `xxx_reg_slot()` + `xxx_close_inst()`；实例状态不进全局单例。
+
+**ABI 与协议**
+
+- CE API 表 append-only：只加槽，不重排、不删除、不改语义。
+- `blk_kind` append-only。内核与用户程序共享的 typedef 只允许在 `kernel_v25/include/ce_rec_gen.h` 一处定义（`ce` 门禁会查）。
+- 新增 kind 必须同步 `k_inst_kinds[]` 元数据表；designated initializer 漏项**编译不报错**，所以必须配运行时自检 + 门禁断言项数。
+
+**内存**
+
+- 内核栈 **8 KiB 硬限**：禁止递归；禁止栈上开几 KB 的临时数组。大缓冲走 `kvmalloc` 或帧分配，失败路径成对 `kvmfree`。
+- `.bss` 不允许放大数组：静态大对象会挤占空间，还可能落进用户竞技场窗口，切 CR3 后解引用即崩。描述符表、行环、条目表、图片缓冲一律走堆。
+- 分配器只有 `kvheap`（连续、页背书）与帧分配（4 KiB 页）两个正规出口，不自造静态 pool。
+- `kvmalloc` 复用空闲 extent **不清零**：拿帧缓冲必须先显式种子拷贝/填底色。
+- 依赖"是否已释放/是否会被覆盖"的判断，加自检，不要靠注释承诺。
+- 低 64 MiB 有 PSE 身份映射：**NULL 解引用不崩**，不能用"没崩"证明空指针守卫有效（问题清单 #230）。
+
+**几何与绘制**
+
+- 只有 `layout.c` 写 `block.x/y/w/h`；事件与组件只经 `gui_set_pos` / `gui_set_geom` 写声明属性（`pos_x/pos_y/req_w/req_h`）并标脏，绝不落绝对几何。
+- 只有 `compose.c` 的 `mark_subtree_paint` 负责子树置脏；别处只准置单块位。
+- 层叠用 `layer`/`z` 显式表达，不靠创建顺序。父子同层时靠先序"父底先、子内容后"。
+- 组件不直画帧缓冲；像素出口只有画布通道（`cvchan.c`）。app 不得自绘按钮/滚动条（组件批会加门禁）。
+
+**许可与依赖**
+
+- 不引入 GPL/AGPL。第三方源码放 `src/third_party/`，文件头注明来源与许可。
+- 不抄 zlib/miniz 的 inflate 做 PNG；按自己的契约重写（已有先例 `feat/png-decode`）。
+
+**仓库卫生**
+
+- 每批结束不留脏树：`git status --short` 除本批改动应为空。
+- ISO / bin / pe / o / ce **不入库**；证据目录入库。
+- 证据禁止手写 stamp、禁止把被中断的门禁目录改名成通过；`ABORTED`/`PARTIAL` 永不构成通过结论。
+- 一项改变落一个独立 commit，commit message 写清"改了什么契约/为什么"；可回滚优先于"一把梭"。
+
+## 4. 构建（宿主 Linux；Windows 侧只做同步，不构建）
+
+```sh
+export PATH=/home/user/bin:$PATH
+cd kernel_v25
+sh build.sh iso        # 内核 + 内置应用 + 打 ISO（唯一可信的"出 ISO"入口）
+```
+
+- 只 `build.sh kernel` 出 `kernel.bin` **不会**更新 ISO：QEMU 仍引导旧 ISO，会得出"改了没生效"的假结论。
+- `kernel_v25/build/` **不是纯产物目录**：`apps.list`、`pkg.list`、`mkdisk.py`、`gen_builtin.py`、`symtab.inc` 都被跟踪。`rm -rf build` 会删掉它们（恢复 `git checkout -- kernel_v25/build`）；只删 `*.o *.pe *.bin`。
+- 清产物后的首轮构建可能报 `undefined reference to _ce_api`，**再跑一次**同命令即过；不要改链接脚本。
+- 并行构建会截断 `extapp/build/*.o` 成 0 字节 → `ld: cannot find entry symbol _ce_main`（假红）。判据：`ls -l extapp/build/*.o` 有 0 字节就先 `rm -f extapp/build/*.o *.exe *.bin *.nobss.exe extapp/bin/demo.ce` 再建。
+- 构建失败信息可能是 `undefined reference`（不含 "error"）：过滤构建日志要 `error|undefined`，并核对产物 mtime。
+- 每次改动确认"产物真的新"：`kernel.bin` / `catos-v2.82.iso` 时间戳必须晚于最后一次 `.c` 改动。
+
+## 5. 门禁与证据（证明"没改坏"的唯一合法方式）
+
+```sh
+setsid nohup sh tools/gate_all.sh --out artifacts/gate/<ts> > /tmp/gate.log 2>&1 < /dev/null &
+# 每 60s 轮询 tail，不许在同一次工具调用里 wait / 长 sleep
+```
+
+- **必须脱离工具调用生命周期**：前台跑 6–10 分钟必被收尸（exit 143，脚本 `trap EXIT` 自写 `ABORTED`）。指纹：寿命 6–7 分钟 + 自写 ABORTED = 收尸；寿命 ~10 分钟且目录缺文件 = 整机重启。
+- 整机 **间歇性重启**（本 VM 实测一天多次，间隔不固定）：长门禁跑不完时用 `--subset` 分片（单片 ≤4 门、≤4 分钟），跨片**复用同一个 `--out`**，最后 `--finalize` 做三方一致断言。
+- `--finalize` 只做核对、不构建；对 `--no-build` 产物跑 finalize 会因缺 `build.log` 出新假红 `RESULT = RED: missing:build`。要么该片带构建，要么别用 no-build 做 finalize。
+- 份数不许写死：`EXPECT` 由 `GATES` 列表长度推出；`build.log` 不进这个计数、单独判 `[ -s ]`。门禁名要"点名字"，不是数个数。
+- 证据目录跑一次就可能改写已入库的四份文件：用 `tests/evid.py` 分流，不要覆盖历史证据。
+- 通过口径是**三方一致**：14 份日志首行 sha == 镜像载荷 == `verify_iso_payload` 的 `ISO_BLOB_SHA256`。收尾必须自己手算一次 ISO 内嵌 blob 与 `build/kernel.bin` 的 sha，不要转述子代理的数字。
+- 链接布局护栏：`python3 kernel_v25/tools/check_link_layout.py <pe> --strict` RC=0（arena-window 警告属已知）。
+
+## 6. QEMU 与实机探针（口径固定）
+
+```sh
+/home/user/bin/qemu-system-i386 -smp 1 -cpu qemu32 -vga vmware ...
+pkill -9 -x qemu-system-i386     # 只按名精确杀；禁止 pkill -f qemu（会匹配自身 bash -c 自杀）
+```
+
+- 探针默认 800×600×24（`GFX24_W/H`）。截图用 HMP `screendump` 后转 PNG；`screendump` 偶发不产文件，脚本要重试并先删旧文件。
+- 镜像必须落 `/tmp`（工作区 `hpvs_fs` 不支持 QEMU 的 OFD 写锁，会 `Failed to get write lock`）；并发分片各用**私有**舞台目录，别共用 basename。
+- `-m 4096` 会 OOM（主机 cgroup ≈4 GiB，实测上限 ~3840 MiB）；大内存验证按 256/1024/3840 降档。
+- 键盘注入不可靠：QEMU 新实例 PS/2 常全丢；有 USB 键盘时 sendkey 只走 USB。开机后先丢弃性输入一次或等 1–2 s，避免幽灵按键污染第一条命令。
+- 每次 boot 只跑一个场景（GUI 探针进 `gui_idle_loop` 后不退回 shell，同一次 boot 连敲第二条会被吞）。
+- 探针造块不会自己上屏：出帧前 `mark_subtree_paint(gui_root_block())`；同 tick 两次 `gui_frame()` 会被双提交门控早退，要插 `gui_force_next_frame()`。
+- 内存/线程类结论用串口 `-serial file:` 取证，文件在 guest 退出后再读；`ser_dec` 负数按无符号回绕，主机会话要按 int32 还原。
+- 跑完套件清 `/tmp/catos_qemu_stage_*`（每份 ~65 MB，几百次能挤满根盘）。
+
+## 7. 批次与代理协作
+
+**批次切分**
+
+- 每批 **≤20 分钟微批次**：一批只做一件事、一个 commit、一套门禁。长任务拆片，不要一口气跑 2 小时。
+- 每刀完成即"commit + 门禁全绿 + 可回滚"，再开下一刀。
+- 某刀长期停在同一处：换代理或父代理亲自接手；不要"再试一次"式空转。
+
+**父子代理**
+
+- 子代理只做被指派的刀，不改范围外的文件；父代理负责复核数字（sha/帧数/门禁份数），**不转述子代理的结论当事实**。
+- 给子代理的指令必须含：目标、边界（不许碰什么）、验收口径（哪几道门、什么算绿）、交付物路径。
+- 子代理卡死判定：连续 30 分钟无新产出（无 commit / 无新 png / 无新日志）计一次；连续两次用 `send_message` 问阻塞点；同一代理连续三次卡死就 `kill_agent`，新派时把已产出文件路径与结论一并交接。
+- 用子代理的批次必须同时挂**每小时巡检 cron**；巡检只读观察（peek 进度 + 磁盘事实），不改代码、不重跑构建。批次完成即删 cron。
+- 巡检判"真产出还是空转"用磁盘事实：`git log -1`、`git status --short -- kernel_v25/src kernel_v25/include`、`artifacts/**` 最新 png/日志时间戳、ISO/bin mtime。progress 百分比会虚报，不作依据。
+
+**双审闭环（项目级强制）**
+
+1. **功能审**：独立代理，只审不改，全量查正确性；之后每进若干整改 commit，**由同一代理做增量复核**（只审 diff），不要每次全量重来。
+2. **审美审**：对比同类系统（Haiku/SerenityOS/KolibriOS/9front 一类）评视觉与交互；**每两轮换新代理**，同一代理最多连续两轮；上一轮已用过的代理不得在本轮复用。
+3. 两侧 PASS 才算收口；审出的阻塞项当轮修、当轮重跑门禁；非阻塞项登记编号，不夹带进其它刀。
+4. 审美审只对"有新增视觉面"的批次需要；纯内核/协议刀走功能审即可，但要在交付里说明为何不适用。
+
+## 8. 交付规范
+
+- **每轮测试完必须发运行截图 + 说明**（用户硬要求）。截图要与当轮 payload 对应，陈帧不许充数。
+- 成品 ISO 命名 `catos-vX.XX.iso`，构建完成后：
+  - 推送 `origin/main`（口径 `git push origin refs/heads/main:refs/heads/main`）；
+  - Windows 端 `D:\CatOs` 快进：`git -C 'D:\CatOs' fetch origin main; git -C 'D:\CatOs' merge --ff-only origin/main`（PowerShell 语法，别用 Bash）；
+  - 新 ISO 放 `D:\CatOs\` 根目录，同名旧件改名保留（如 `catos-v2.82-20261129.iso`），**不要直接删用户的旧文件**。
+- 大项目交 bundle zip：清单用 `git ls-files` + 点名补充证据目录，**逐项跳过** `.iso/.img/.pe/.exe/.o/.ppm` 与大文件；禁止 `os.walk(repo)` 把 `artifacts/` 整卷进去（曾膨胀到 6.7 GB）。
+- 交付索引 `artifacts/delivery/INDEX.md` 必须写：ISO 名/字节数/sha256、内嵌 payload sha/offset/size、门禁目录与份数、双审结论、帧清单、版本号、未做项。
+- 推 GitHub 失败就停下报错，不反复重试、不改用别的通道。
+
+## 9. 文档纪律
+
+- `docs/developer/` 是唯一入口，新增子系统文档要挂进它的路由表，不要只丢在 `docs/` 根。
+- `docs/developer/11-roadmap.md` 是批次顺序与撞墙项的真相源；`14-gap-closure-strategy.md` 是策略层建议稿，冲突以 11 为准并回改 14。
+- 每遇新缺陷/新限制：更新 `docs/CatOS-内核问题清单.md`（续号，带根因与判据），不只写在 commit message 里。
+- 易错点写 `docs/history.md`，格式 `所属项目[易错点]内容`；经验写 `docs/experience.md`，格式 `[所属项目][经验]内容`。判定准则：管理不当或细心就能避免的意外算易错点；可复用的方法/算法算经验。
+- 改 ABI、命令表、应用集、门禁清单，必须**同轮**同步对应文档（API 文档、`apps.list`、门禁表），否则下一轮会照旧文档重复排查。
+- 本文件（AGENTS.md）随新判例增补；增补要 commit，不要只在会话里说。
+
+## 10. 判例速查（症状 → 根因 → 处置）
+
+| 症状 | 根因 | 处置 |
+|---|---|---|
+| 改了代码但行为没变 | ISO 没重打 / cwd 在旧工作树 / `.o` 0 字节 | 核对产物 mtime；显式 `cd kernel_v25`；清 0 字节 `.o` 重建 |
+| `cannot find entry symbol _ce_main` | 并发构建截断 `extapp/build/*.o` | 清 `extapp/build` 非空校验后重建（`build_ce.sh` 已有断言） |
+| 门禁 6–7 分钟死掉、SUMMARY 写 ABORTED | 前台被工具调用收尸 | `setsid nohup … &` + 60 s 轮询 |
+| 门禁目录缺文件、寿命 ~10 分钟 | 整机间歇重启 | `--subset` 分片 + 同 `--out` + `--finalize` |
+| `RESULT = RED: missing:build` | `--no-build` 跑 finalize | 该片带构建，或别做 finalize |
+| 门禁绿但 ISO 未被验证 | 门禁跑在等价构建 | 三方一致断言（日志首行 sha / 载荷 / verify_iso_payload） |
+| 窗口只剩桌面底色 | 脏位没标 `mark_subtree_paint` / vmware 陈旧帧 | 先标脏；再换 `-vga std` 对照 |
+| 子块被父底色盖掉 | 父 z 大于子 z | 父子同 z、先序父底先子后；或用 `block_is_ancestor`+`paint_before` |
+| 状态行被底边裁切 | 根高预算算错（标题条/状态行未计入） | 逐块列根高预算并写死注释，别累加"大概" |
+| 多开窗口看着像没多开 | 级联步长 24px 小于窗宽 | 横排瓦片：x += body_w + gap；根高超 avail 会回卷 |
+| 点击后窗却聚焦前窗 | 取点落在前窗体内 | 点后窗未遮挡的可见边缘条 |
+| 探针里新块全对但屏幕空 | 未标脏 / 双提交门控 | `mark_subtree_paint` + `gui_force_next_frame()` |
+| 截图整屏空但串口正常 | `-vga vmware` screendump 取到陈旧前台缓冲 | 换 `-vga std` 重截 |
+| `Failed to get write lock` | 镜像放在工作区 fs（不支持 flock） | 镜像先拷到 `/tmp` |
+| 回归假 FAIL 一大片 | 分页器 `-- more` 吞键 / 整屏抓名滚出可见区 | 先 `drain()`；存在性用 `ls -l 单条目` |
+| 同一秒内随机值不变 | 熵源只取 RTC 秒 | 混入 `timer_ticks` 与单调序列 |
+| `static declaration follows non-static` | 新函数调用文件后面的 static helper | 补前置声明，或自带解析 |
+| 结构体字段整体错位 | 二进制格式头字段少写（如 PE 段头 Name 8 字节） | 按磁盘布局逐字段对齐，objdump + Python 双验 |
+| 目录项写入跨簇误报 | EOC 被当成断链 | 先判 run 最后一项，只有后面仍有条目才取下一簇 |
+| 中文行右边框错位 | 按字节数算宽度 | `disp_width()` 按 lead 字节算 1/2 列宽 |
+| 编译"成功"但产物是旧的 | `gcc … | head` 吞错误、`$?` 取到 head 的 | 不用管道、用 `; echo $?` 或 `&&`，再核产物 |
+
+## 11. 上游能力对照（学到什么、我们缺什么——**动手前先 grep 核实现状，不要凭本表断言欠缺**）
+
+| 上游机制 | 上游做法要点 | 对我们的意义 |
+|---|---|---|
+| AHCI/SATA 块层 | 多控制器（芯片组+扩展卡）、每端口一盘、48 位 LBA、4 MiB PRD、COMRESET 冷盘唤醒、`disk rescan` 热插拔 | 我们目前是 ATA PIO + LBA28（128 GiB 上限，D4 AHCI 曾实测 HBA 不响应而 deferred）。若哪天要上 AHCI，这份笔记是最好的实施顺序参考 |
+| fork + COW | 父子共享只读页，#PF 复制私有副本，引用计数保证退出一致 | 我们是 spawn/wait 模型；要支持 fork 必须先解决页目录复制与引用计数，属大改，先记档 |
+| 同步原语 + 内核线程 | spinlock/mutex/semaphore/waitqueue + `kthread_create` 统一调度 + lockdep 报 AB-BA | 我们无 SMP、无内核线程抽象；若做异步 IO（音频/网络）会需要 waitqueue 一类原语 |
+| fd 表 + pipe + 信号 | 每进程 8 fd、文件缓冲池、`dup2`、`ipc_pipe` 环、`kill`/`signal` | 我们的管道是任务级重定向（已做过事件驱动阻塞优化），fd 抽象可作下一轮通用化参考 |
+| 扇区级 undo journal + fsck | 写 FAT/目录项前保存旧扇区到保留区，挂载回滚未提交事务；`fsck` 只读检查 + `-r` 回收泄漏簇；`/var/log/state` 脏标志 | 我们已有脏扇区增量写与挂载自检；journal 是"断电不毁盘"的下一步，代价是每次写多一次旧扇区保存 |
+| 崩溃可观测性 | 内核日志环 + `/var/log/klog`，`dmesg` 看本次/上次，含上次 fault 记录 | 我们有 `faultinfo` + panic 元数据；"上次启动的崩溃"还缺持久化落盘，值得借鉴 |
+| live / installed 双模式 | 无盘时自动 16 MiB RAM 盘 + 装 `/bin`；有已装盘则扫描分区进入并提示版本升级 | 与我们的 install 路线（I1）直接相关：上游的"扫描已安装分区 + 版本比较"是很实用的验收形态 |
+| 磁盘安装与首启 | 空盘自动建卷（仅无 0x55AA 的真空白盘）、`format` 逐写校验并回读、失败原因明说 | install 批（I1）应照这个口径：先打印计划 + 显式确认，写后回读校验，不静默截断 |
+| 错误文案与边界 | 挂载失败写明 NTFS/FAT16/exFAT/无引导记录；`/dev` 输出全程带边界 | 我们的 `/dev`、mount 报错可逐条对照，把"沉默失败"改成"说清原因" |
+| 启动页与进度 | 文本启动画面 + 块字母 logo + 逐阶段百分比（刻意放慢便于观察） | 品牌批（logo 入 Start）之后，启动页是自然的下一步视觉面；注意不要牺牲启动耗时指标 |
+| PS/2 鼠标 | IRQ12 中断采集 + 轮询兜底，键鼠共享 8042 不互饿；软件光标最上层合成 | 我们已有软件光标与离屏缓冲；"中断+轮询双路"的写法可对照我们的鼠标路径 |
+| 工程笔记体系 | 每个坑一篇 notes（GCC 崩溃、SATA/SMP、FAT32 BPB、HDD 引导、limits/exec、鼠标 CE 版本、PCNET） | 与我们 `docs/history.md`/问题清单同构；可借他们的标题结构，补我们缺的"为什么这样修"段落 |
+
+## 12. 本文件的维护
+
+- 新增一条"必须遵守"或一个高频判例 → 当轮加进对应小节，并 commit（message 用 `docs(agents): …`）。
+- 每完成一个大批次（六刀、install、组件契约），回头删掉已经内化成代码约束的条目，保持本文件"读了就能开工"的密度，不变成第二本问题清单。
+- 本文件不记录一次性的任务进度、sha、帧数（那些属于 `artifacts/delivery/INDEX.md` 与会话记录）。
