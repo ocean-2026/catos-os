@@ -107,7 +107,9 @@ stamp() {
 
 FAILS=""
 want() {  # want <gate>：本次只跑 --subset 点名的门禁；未给 subset 则全跑
-    [ -z "$FULLSET_RUN" ] && return 0
+    # 全集模式：FULLSET_RUN=1 时必须跑所有门；旧条件是 -z（反了），
+    # 导致不带 --subset 时 14 门全部 return 1，SUMMARY 只报 missing。
+    [ "$FULLSET_RUN" = "1" ] && return 0
     case " $SUBSET " in *" $1 "*) return 0;; esac
     return 1
 }
