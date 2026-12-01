@@ -88,4 +88,18 @@ git clone --depth 1 https://github.com/Nothing-Left2024/CatOS-Next /tmp/CatOS-Ne
 
 | 日期 | 我们 `ocean-2026/catos-os` main | 上游 `Nothing-Left2024/CatOS-Next` master | 结论 |
 |---|---|---|---|
-| 2026-12-01 | `89e7ab3` | `fe617f2` | 无新提交；上游仍是本轮全量清单基线，不改判断 |
+| 2026-12-01 | `89e7ab3` | `fe617f2` | 二轮全量基线 |
+| 2026-12-01（三轮） | `af83a25` | `a97096b` | 上游新增 **Phase 18 安装分流/双 ISO**；只登记为 I1 参考，不直接移植 |
+
+## 2026-12-01 三轮增量（上游 `a97096b`：Phase 18 安装分流 / 双 ISO）
+
+> 范围：`a97096b`（`Phase 18: 安装分流（开机安装向导 / 启动选择 / 双 ISO）`），10 文件 +418/-5。以下按“机制 / 我们的对应 / 结论”记，不复制源码。
+
+- `[a97096b][启动模式]` 从 multiboot cmdline 解析 `catos_mode=auto|setup|boot|live`：`auto` 未装→安装向导、已装→启动选择；`setup` 直进安装；`boot` 硬盘 stage1/stage2 一行提示直进系统；`live` 直进 shell（开发/救援）。解析在 `kernel_main` 早期，cmdline 位无效/未知值回退 `AUTO`；`bootmode_parse()` 末尾打 `klog_add("BOOT", ...)`。
+- `[a97096b][安装向导]` 文本面板复用 `install_run()`；`ENTER` 开始安装、`ESC` 不安装继续 live；安装完成/取消/无显示三态都回 shell，**任何取消都有可恢复退路**。安装完成提示“重启后硬盘直进 CatOS，live 仍可用”。
+- `[a97096b][启动选择]` `BOOTSEL_MAX=4` 但当前只显示 `bootselect_probe()` 返回的最新卷（注释明说“不改进 contract 就做不到多卷”）；`ENTER` 启动、`ESC` 回 live；硬盘 boot 模式不弹菜单，避免“开机再选一次”。
+- `[a97096b][双 ISO]` `build/patch_grub_mode.py` 对 ISO 内 `grub.cfg` 做**等长字节替换**：`catos.iso=auto`（发布）、`dev.iso=live`（开发/回归），不碰 ISO 目录记录；`qrun.py` 默认 `dev.iso`，21 个回归不受影响。
+- `[a97096b][坑]` `kernel.bin` 自身含 `catos_mode=` 导致补丁误判“已打”；新 cfg 比旧长 1 字节；`klog` 在 `klog_init` 前调用会丢；`kb_getkey()` 的 Enter 是 `'\n'(10)` 不是 13；`dmesg` 只写屏幕不写串口；QEMU 到菜单约 60 s，按键要轮询等菜单。
+- `[a97096b][验证]` `t_phase18.py` 9/9；回归 21/21、0 FAIL。
+
+**对我们的结论**：这是 **I1（安装/磁盘引导）** 的直接参照，不是现在就能抄的代码。可借三条：(1) 启动模式用 cmdline 显式分流，默认 `auto`，未知值回退；(2) 安装向导/启动菜单都保留 `ESC → live` 退路；(3) 发布 ISO 与开发 ISO 用同一镜像、只改引导参数。**先决条件**仍是我们缺的 `bootselect`/GPT/devfs/install 写后回读；在 I1 拍板前只登记 J13，不动内核启动路径。

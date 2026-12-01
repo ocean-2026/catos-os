@@ -57,7 +57,7 @@ git clone --depth 1 https://github.com/Nothing-Left2024/CatOS-Next /tmp/CatOS-Ne
 
 学到的东西写进 `docs/developer/91-上游学习/upstream-notes.md`，一条一行：`[上游 sha][机制]他们怎么做 / 我们的对应或缺口 / 值得试还是撞墙`。**不要**只写“上游有 X”，要写“我们能不能用、代价是什么”。
 
-**2026-12-01 全量清单（上游 `fe617f2`）**：详细报告在 `docs/developer/91-上游学习/CatOS-上游Next-全部可学清单-2026-12-01.md`，声卡/驱动专项在 `docs/developer/91-上游学习/CatOS-官方版Next-声卡与驱动模型-2026-12-01.md`。读上游时先读这两份，再按需回源码；`docs/developer/91-上游学习/upstream-notes.md` 保留逐条代码级笔记。任何“设备特定”结论必须按 §0.1 第 3 条标注，不得写成通用内核结论。
+**2026-12-01 全量清单（上游 `fe617f2`；三轮增量到 `a97096b`）**：详细报告在 `docs/developer/91-上游学习/CatOS-上游Next-全部可学清单-2026-12-01.md`，声卡/驱动专项在 `docs/developer/91-上游学习/CatOS-官方版Next-声卡与驱动模型-2026-12-01.md`。读上游时先读这两份，再按需回源码；`docs/developer/91-上游学习/upstream-notes.md` 保留逐条代码级笔记（含 `a97096b` Phase 18 安装分流/双 ISO 增量）。任何“设备特定”结论必须按 §0.1 第 3 条标注，不得写成通用内核结论。
 
 ## 2. 仓库事实（不要凭记忆，改前先核）
 

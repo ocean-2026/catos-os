@@ -1,6 +1,7 @@
 # CatOS 上游 `Nothing-Left2024/CatOS-Next` 全部可学清单
 
 - 上游基线：`fe617f23d3664d48cbecc8a6db3df89189c06312`（Apache-2.0，约 4.9 MB / 25k 行 C）
+- 增量：2026-12-01 上游已到 `a97096b`（Phase 18 安装分流/双 ISO），增量记录见 [`upstream-notes.md`](upstream-notes.md) 三轮段；本文其余判断仍以 `fe617f2` 全量清单为基线。
 - 我方基线：`feat/upstream-p0` @ `3d9c91b`，工作树 `/home/user/work/gui-blocks`
 - 定位：这不是又一份“上游功能导读”，而是**按我方价值排序的取舍表 + 代码级坑点 + 可验收的落地顺序**。声卡/驱动细节已单独成文，本文不重复展开。
 
