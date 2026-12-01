@@ -89,7 +89,7 @@ git clone --depth 1 https://github.com/Nothing-Left2024/CatOS-Next /tmp/CatOS-Ne
 | 日期 | 我们 `ocean-2026/catos-os` main | 上游 `Nothing-Left2024/CatOS-Next` master | 结论 |
 |---|---|---|---|
 | 2026-12-01 | `89e7ab3` | `fe617f2` | 二轮全量基线 |
-| 2026-12-01（三轮） | `af83a25` | `a97096b` | 上游新增 **Phase 18 安装分流/双 ISO**；只登记为 I1 参考，不直接移植 |
+| 2026-12-01（三轮） | `98e68c9` | `a97096b` | 上游 Phase 18 安装分流/双 ISO；我方完成文档四类整理、Logo 入库、根目录旧构建归档 |
 
 ## 2026-12-01 三轮增量（上游 `a97096b`：Phase 18 安装分流 / 双 ISO）
 
