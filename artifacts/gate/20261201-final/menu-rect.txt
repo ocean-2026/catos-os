@@ -1,0 +1,1 @@
+GUI:menu-rect 8,346,180,214 taskbar-rect 0,568,800,32 start-rect 8,572,72,24 place=1 flip=0 maxh=552 nat=214 scroll=0 sel=0 rows=8 ovf=0 first 12,350,172,24 last 12,532,172,24
