@@ -1763,6 +1763,7 @@ static void cmd_mem(void) {
 }
 
 static void cmd_reboot(void) {
+    bootlog_mark_clean();     /* a deliberate reboot is a clean shutdown */
     vga_write("Rebooting...\n");
     outb(0x64, 0xFE);
     while (1) __asm__ volatile ("hlt");
@@ -1778,6 +1779,7 @@ static void shell_sak_text(void) {
     kb_readline(ans, sizeof(ans));
     if (ans[0] == 'r' || ans[0] == 'R') {
         ser_write("GUI:sak reboot\n");
+        bootlog_mark_clean();
         vga_write("Rebooting...\n");
         outb(0x64, 0xFE);
         while (1) __asm__ volatile ("hlt");
@@ -1831,6 +1833,7 @@ static void cmd_shutdown(void) {
      * panic path drew a BSOD -- that was the "shutdown always bluescreens"
      * report.  ACPI PM1_CNT is what QEMU / VMware / UEFI implement. */
     g_last_rc = 1;
+    bootlog_mark_clean();     /* ACPI poweroff is a clean shutdown */
     con_write("shutdown: ACPI PM1_CNT (SLP_EN)\n");
     if (power_shutdown() == 0) {
         /* if the write worked the machine is already off */
@@ -6970,6 +6973,7 @@ void shell_run(void) {
 
     vga_clear();
     fs_init();
+    bootlog_init();           /* P0: persist the previous boot's crash state */
     btime_mark("S1 fs_init done");
     hive_set_user(g_uid);     /* v2.67: HKCU -> HKU\<uid>                      */
     hive_init();              /* v2.67: binary hive; migrates /etc/reg + files */

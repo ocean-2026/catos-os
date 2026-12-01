@@ -72,6 +72,10 @@ void fat_release_slot(int slot);
 
 uint32_t fat_root(void);                    /* root directory cluster */
 uint32_t fat_cluster_size(void);            /* bytes per cluster */
+/* First data-sector LBA of a cluster (0 when the cluster is invalid).
+ * Used by the boot-log writer to overwrite a pre-allocated 512-byte file
+ * without touching FAT metadata in the panic path. */
+uint32_t fat_cluster_lba(uint32_t clus);
 uint32_t fat_disk_sectors(void);            /* total sectors on the drive */
 uint32_t fat_total_clusters(void);          /* v2.34: volume stats for df */
 uint32_t fat_free_clusters(void);           /* scan FAT for zero entries  */

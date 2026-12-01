@@ -107,6 +107,13 @@ static uint32_t clus_hi(void) { return vol_clusters + 2; }
 
 uint32_t fat_cluster_size(void) { return spc * 512; }
 
+/* Public cluster -> data LBA.  Returns 0 for clusters outside the data
+ * area, so callers can refuse to write a bogus sector. */
+uint32_t fat_cluster_lba(uint32_t c) {
+    if (c < 2 || c >= clus_hi()) return 0;
+    return clus_lba(c);
+}
+
 /* v2.34: df support */
 uint32_t fat_total_clusters(void) { return vol_clusters; }
 uint32_t fat_free_clusters(void) {
