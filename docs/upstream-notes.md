@@ -17,6 +17,41 @@
 - `[310e3ee][工程笔记] 每个坑一篇 notes：GCC 崩溃、SATA/SMP、FAT32 BPB、HDD 引导、limits/exec、鼠标 CE 版本、PCNET` / 我们对应 `docs/history.md` + `docs/CatOS-内核问题清单.md` / **结论：借结构**——我们的条目偏"结论"，上游偏"为什么这样修"，可在新增条目补一段推导。
 - `[310e3ee][启动体验] 文本启动画面 + 块字母 logo + 逐阶段百分比进度（刻意放慢）` / 我们启动信息在串口与图形切换之间，无统一启动页 / **结论：品牌线的自然下一步**，但不得牺牲启动耗时指标（基线开机 792 ms/350 ms）。
 
+## 2026-12-01 全面学习（同一 sha `310e3ee`，代码级；并修正首批的优先级判断）
+
+> 规模坐标：上游 `src`+`include` 28,379 行、`extapp` 5,449 行；我们 `kernel_v25` 40,156 行。上游内核栈 64 KiB / AP 16 KiB，我们 8 KiB/task；上游 32 进程槽 + 4 MiB 私有窗口，我们 4 MiB image + 512 KiB heap + 128 KiB stack + 4 MiB ext arena。
+> 本轮读完十份 notes 与关键实现，**修正首批三条判断**：AHCI 由"暂不试"改为"先只读探测"；同步由"部分可借"改为"waitqueue+mutex P1"；fork 由"记档"明确为"等 fd 表/信号统一后的 P2"。
+
+- `[310e3ee][AHCI 细节]` 寄存器正确偏移 `CAP=0x00/GHC=0x04/IS=0x08/PI=0x0C/VS=0x10`；`PxCMD.CR/FR` 是 **bit15/bit14**；FIS 必须在命令表 `CTBA`（`CFIS@0 / ACMD@0x40 / PRDT@0x80`），不能塞进 32 字节命令头；PRDT `DBC=字节数-1`，22 位上限 4 MiB，一次可读 128 扇区；QEMU 端口启动前 `PxSIG=0xFFFFFFFF`，须按 `SSTS.DET==3` 兜底。 / 我们 D4 实测 `PxTFD=0x130 PxSIG=0x101 DMA 全零`，症状与"端口未真正 start / 结构体放错"高度吻合。 / **结论：升级为 P0 只读探测**——只发 IDENTIFY，不接管启动盘；验收 `hwinfo` 打印控制器+型号/容量且 ATA 启动零回归。
+
+- `[310e3ee][fork/COW]` 父进程共享页时自己也要清 `PAGE_RW`，双方 PTE 打软件位 `PAGE_COW=0x200`；写触发 #PF 后分配新页、拷贝、恢复可写、`invlpg`、旧页引用减一；子进程内核栈复制系统调用帧且 `eax=0`；单次 fork 约 12 页 vs 深拷贝 ~257 页，`PROC_MAX` 为 fork 扩到 32。 / 我们无 fork/COW/页引用计数，但已有 VMA 惰性页，缺页路径不是从零。 / **结论：P2**，先决是 fd 表与信号统一；只记"父失写 + 软件位 + 引用计数"三条设计要点。
+
+- `[310e3ee][同步]` `mutex` 记 owner，抢不到就进 `waitqueue` 阻塞让出；`lockdep` 用 `wait_target[pid]` 维护等待图，沿链回到自己即报 AB-BA，**只报不自愈**；`synctest` 20 万次原子计数 + mutex 真争用。 / 我们无公共锁抽象，`netstack.c:623`、`ssh.c:135` 仍以"内核不可抢占"辩护共享静态缓冲。 / **结论：P1 先做 waitqueue+mutex 两件套**，lockdep 可选；否则一旦开内核抢占，网络静态缓冲是第一批炸点。
+
+- `[310e3ee][journal]` 保留区 8..31：8 头（magic/state/count/seq）、9 索引（22 个 LBA）、10..31 旧扇区；`begin→write(先存旧再写真)→end(commit 清头)`；挂载时头仍 ACTIVE 就**倒序**回滚；超 22 槽分批提交，写失败标 degraded；replay 必须早于 FAT 缓存。头结构必须占满 512 字节（否则 `block_read` 越界写坏调用者栈，曾表现为 EIP=0x3 的 INVALID OPCODE）。 / 我们的 `fat_journal[]` 是"改哪些项、flush 只回写这些扇区"的写回优化，**不是崩溃回滚**。 / **结论：P1 开关式原型**，只覆盖 FAT 表项与目录项；验收：写入中 kill -9，重启自动回滚、fsck 干净、吞吐降 ≤5%。
+
+- `[310e3ee][可观测]` 内核日志环 + 落盘 `/var/log/klog`，`dmesg` 本次、`dmesg -p` 上次（含上次 fault/panic）；`/var/log/state` 脏标志非正常关机告警；BSOD 打印 STOP/异常名/CR2/寄存器/`函数+偏移` 符号化 EIP 并镜像 COM1。 / 我们有 panic 现场、`faultinfo`、`symtab.inc`，缺"上次启动"的持久化；`serial_log.c` 只是串口。 / **结论：P0**，复用现有结构落一条固定记录 + 脏标志，开机读一次、打印一次、清一次。
+
+- `[310e3ee][栈]` 用户栈 32 KiB，栈底下方留一个不映射的 guard page，溢出触发 #PF 并识别为 STACK OVERFLOW，只杀进程；线程栈另在 slack 区每槽 16 KiB。 / 我们用户栈 128 KiB（`0x21e0000..0x2200000`），堆到 `0x2180000`，中间 384 KiB 空闲可写——溢出会先踩空闲区再踩堆；VMA 有下溢 guard，主栈没有。 / **结论：P0**，在 `0x21d0000..0x21e0000` 放一页不映射，页错误路径判 guard 区间；验收递归 CE 100 次均明确诊断、堆无破坏。
+
+- `[310e3ee][分区]` MBR 4 主分区 + EBR 链；保护性 MBR（0xEE）改读 GPT 头与 128 字节项，EFI 系统分区作 FAT 候选、Windows 基本数据映射 0x07；`disk` 显示 `table: MBR/GPT`，`mount N` 运行时切卷。 / 我们 `part.c` 只把 0xEE 当扩展分区类型，未解析 GPT，遇 GPT 盘会误判。 / **结论：P1 只读 GPT 解析**，先列分区、能挂 FAT32 ESP，写路径不动。
+
+- `[310e3ee][用户态驱动]` `drv_register` 绑定进程、授予 ≤8 个 IO 端口、退出撤销；`/etc/drivers.conf` + `drvinstall/drvuninstall/drvconf` 自启；`drv_attach/drv_push/drv_pull` 发布 `/dev/<name>` 通道；IRQ 用 `drv_irq_claim/poll/release`，`irq_dispatch` 在 EOI 后计数、驱动 poll 取走，中断上下文不碰用户态。 / 我们驱动在内核，capability 比"≤8 IO 口"更通用，但没有"驱动进程"这一层。 / **结论：P2 只做契约研究**，等 capability 总线稳定；现在动会撕开整个设备层。
+
+- `[310e3ee][job]` 每窗口程序一进程 + 两管道；`job_t` 用固定数组（out 8 KiB、in 1 KiB 环），启动不因堆碎片失败；`start/shell` 立即返回，`read/state` 非阻塞，`write` 送 stdin；管道满丢弃并记 `dropped`；`JOB_MAX=4`。 / 我们有 `kpipe` 与 `&` 后台，无 per-window job 记录、退出码、丢弃计数。 / **结论：P1 在终端窗口落地**；验收慢命令运行时桌面 60 fps、关窗能回收进程与管道。
+
+- `[310e3ee][网络勘误]` 上游 README 称"4 条 TCP 并发"，代码是全局 `tcp_state` 单例，`sock_*` 只是包装；其 `MODERN_OS_ROADMAP.md §2.3` 自己列了这条勘误。RTO 设计可借：未确认段 300 ms 起指数退避、5 次无 ACK 判死、RST/窗口更新。 / 我们 e1000+TCP+SSH 已通，单连接客户端 + 一个被动连接。 / **结论：只借 RTO 状态机与 socket 表结构**，不铺四款驱动；真做多连接先有 fd 表。
+
+- `[310e3ee][FAT32 BPB]` 标准偏移唯一：`0x2C` root_cluster、`0x30` FSInfo、`0x32` backup boot、`0x42`=0x29、`0x47` label、`0x52`="FAT32"；`0x44` 的历史副本落在 volume id 中间，挂载必须先读 0x2C，簇号不合理才回退；format 写序：清 3..31 → 写 FSInfo(1)/备份(7) → 读回主 DBR 写 6（旧实现先写备份再清零，把备份抹了）；`bpb_repair` 可就地修旧卷；验证用 7-Zip 列**分区镜像**（不是整盘）。 / 我们未按此表逐字段审计 `fat_mkfs`。 / **结论：P0 审计 + 宿主侧验证脚本**，这是"别的系统能否读我们卷"的底线。
+
+- `[310e3ee][中断桩/工具链]` 桩先压 error 再压 vector，内存低→高是 `vector,err,eip`，`frame_t` 顺序写反会误报 #0；中断门选择子须用当前 CS `0x10`，用 `0x08` 会二次 #GP 永远进不了 ISR。工具链 `read_file()` 无条件剥尾 NUL 会截短二进制 `.o`，`ld` 报 `need=271`；`CTO1` 是对象文件魔数，`CE01` 才是可执行。 / 我们需对照 ISR 桩与 `frame_t`，并审计工具链二进制读路径。 / **结论：P1 自检**——故意 #DE/#PF/#GP 三向量位置正确；二进制读一律不剥 NUL。
+
+- `[310e3ee][桌面判例]` 关窗必须清 `press_widget`/`scroll_drag` 等全部锁存器，否则在 MOUSE_DOWN 回调里关自己会在 release 分支拿已死控件而崩；关窗/最小化后要抽 `autofocus_edit()` 把焦点给可输入控件；任务栏按"剩余窗口数"分摊宽度会让靠前窗口无按钮，须等宽且下限 18 px；`gfx_hline/vline/fill_rect` 越左/上边界时裁剪量误写 `+=`（应 `-=`），窗口出屏才暴露、负 x 让宽度变大整屏涂黑。 / 我们的块树有等价风险：块在指针捕获期间销毁、焦点只恢复容器、用剩余数量做布局、damage/clip 负坐标未测。 / **结论：P0 测试**——块销毁清 capture/press/drag；焦点恢复选可输入块；布局保证每项可达；clip 喂负坐标。
+
+- `[310e3ee][USB]` `usb.c` 712 行：UHCI 主机控制器 + USB 大容量存储 Bulk-Only Transport + SCSI，轮询无中断，每个 LUN 变成块设备，`format/ls/installer` 直接可用；EHCI/xHCI 只探测不驱动并明说。 / 我们已有 UHCI + HID 键盘（v2.26），无 BOT；底座可复用。 / **结论：P2 只读 BOT**，`usb` 列盘、`disk` 可见、只读 `cat` 成功；不碰启动盘。
+
+- `[310e3ee][验证哲学]` SMP 做完了 AP 唤醒/独立栈/计数，但调度器仍 UP-only，因为单核环境无法验证多核调度，`cpu` 命令直接显示限制；文档与代码漂移（README 4 连接/API 2.15 vs 实际单例/2.21）被单列勘误表。 / 我们的证据文化同源，但 docs 缺"核对 commit/日期"。 / **结论：照做**——任何"能跑但无法验证"的并发/多核改动停在开关后；docs 关键页标核对基线，发版前跑"文档声称 vs 代码事实"清单。
+
 ## 复跑命令
 
 ```sh
