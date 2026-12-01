@@ -5,7 +5,7 @@
 
 ## 2026-12-01 首批侦察（上游 `310e3ee`，Apache-2.0）
 
-- `[310e3ee][块设备] AHCI 多控制器 + 每端口一盘 + 48 位 LBA + 4 MiB PRD + COMRESET 冷盘唤醒 + disk rescan 热插拔` / 我们是 ATA PIO、LBA28（128 GiB 上限），D4 AHCI 曾实测 `PxTFD=0x130 PxSIG=0x101 DMA 全零`、HBA 不响应而 deferred / **结论：暂不试**，但上游的探测与复位顺序可作将来启用 AHCI 的实施脚本。
+- `[310e3ee][块设备] AHCI 多控制器 + 每端口一盘 + 48 位 LBA + 4 MiB PRD + COMRESET 冷盘唤醒 + disk rescan 热插拔` / 我们是 ATA PIO、LBA28（128 GiB 上限），D4 AHCI 曾实测 `PxTFD=0x130 PxSIG=0x101 DMA 全零`、HBA 不响应而 deferred / **旧判断：暂不试；2026-12-01 二轮已改为“只读探测已完成、块层待做”，见文末二轮全量。**
 - `[310e3ee][进程] fork + COW（共享只读页，#PF 复制私有副本，引用计数保证退出一致）` / 我们只有 spawn/wait + 任务级重定向，无 fork / **结论：记档**。要做需先解决页目录复制与引用计数，代价大；先观察上游 `forktest.ce` 的验证方式再评估。
 - `[310e3ee][同步] spinlock/mutex/semaphore/waitqueue + kthread 统一调度 + lockdep 报 AB-BA` / 我们无 SMP、无内核线程抽象 / **结论：部分可借**——异步 IO（音频/网络）若需要等待队列，可先搬 waitqueue 的极简形态，不必整套 lockdep。
 - `[310e3ee][文件] 每进程 fd 表（0/1/2 stdio，8 槽）+ 文件缓冲池 4 槽 + ipc_pipe 环 + dup2 + 信号` / 我们的管道是任务级重定向（已有事件驱动阻塞优化，34 MB/s）/ **结论：记档**。fd 抽象是"应用不再各自造 IO 语义"的关键，适合在组件契约之后评估。
