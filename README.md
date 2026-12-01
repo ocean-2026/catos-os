@@ -48,7 +48,12 @@ ABI 表（v2.81 起 72 槽，P3 声明式块 ABI 追加 72..76）与内核通信
 | `kernel_v25/build/apps.list` | 内置应用**单一来源清单**（build.sh 与 gen_builtin.py 共用） |
 | `kernel_v25/build/mkdisk.py` | 宿主侧生成预装应用的 FAT32 磁盘（#90） |
 | `tests/` | CE 格式测试、CE 回归、QEMU 实机回归、宿主侧测试工具 |
-| `docs/` | 路线图、进度、问题清单、设计文档、归档 |
+| `docs/` | 四类文档：开发者 / 用户手册 / 历史版本 / 临时废弃，入口 `docs/README.md` |
+| `CatOS_Logo/` | 品牌 Logo 源资产（16–1024 px PNG、ICO、像素 SVG） |
+| `artifacts/` | 门禁日志、运行截图、交付索引（`artifacts/delivery/INDEX.md`） |
+| `deliverables/` | 原型与阶段性交付附件 |
+| `release/` | 本地发布归档；`release/archive/` 放旧 ISO/kernel，**gitignored** |
+| `_archive/` | 本地快照/旧根文件备份（zip 等，**gitignored**） |
 | `build.sh` | 根目录构建入口（委托给 `kernel_v25/build.sh`） |
 
 ## 构建
