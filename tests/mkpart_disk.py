@@ -122,7 +122,7 @@ class Volume(object):
         struct.pack_into("<I", sec, 0x20, self.part_sec)
         struct.pack_into("<I", sec, 0x24, self.fat_sz)
         struct.pack_into("<I", sec, 0x2C, ROOT_CLUS)
-        struct.pack_into("<H", sec, 0x30, 2)
+        struct.pack_into("<H", sec, 0x30, 1)  # FSInfo at volume sector 1 (LBA 2)
         struct.pack_into("<H", sec, 0x32, 6)
         sec[0x40] = 0x80
         sec[0x42] = 0x29

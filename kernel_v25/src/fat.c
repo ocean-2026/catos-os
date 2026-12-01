@@ -181,7 +181,7 @@ static void fsinfo_update(void) {
     uint8_t sec[512];
     memz(sec, sizeof(sec));
     sec[0] = 0x52; sec[1] = 0x52; sec[2] = 0x61; sec[3] = 0x41;   /* RRaA */
-    sec[0x1E4] = 0x72; sec[0x1E5] = 0x72; sec[0x1E6] = 0x61; sec[0x1E7] = 0x41;
+    sec[0x1E4] = 0x72; sec[0x1E5] = 0x72; sec[0x1E6] = 0x41; sec[0x1E7] = 0x61;   /* "rrAa" */
     uint32_t free = 0;
     for (uint32_t c = 2; c < clus_hi(); c++)
         if (fat_get(c) == 0) free++;
@@ -1510,7 +1510,7 @@ int fat_mkfs(void) {
     sec[0x26] = (uint8_t)((fat_sz >> 16) & 0xFF);
     sec[0x27] = (uint8_t)((fat_sz >> 24) & 0xFF);    /* fatsz32 */
     sec[0x2C] = ROOT_CLUS & 0xFF; sec[0x2D] = 0; sec[0x2E] = 0; sec[0x2F] = 0;  /* root clus = 2 */
-    sec[0x30] = 0x02; sec[0x31] = 0x00;           /* FSInfo sector = 2 */
+    sec[0x30] = 0x01; sec[0x31] = 0x00;           /* FSInfo sector = 1 (LBA 2, volume-relative) */
     sec[0x32] = 0x06; sec[0x33] = 0x00;           /* backup boot = 6 */
     sec[0x40] = 0x80;                             /* drive number */
     sec[0x42] = 0x29;                             /* boot signature */
@@ -1599,7 +1599,7 @@ int fat_mkfs(void) {
     /* 8) FSInfo free/next update */
     memz(sec, sizeof(sec));
     sec[0] = 0x52; sec[1] = 0x52; sec[2] = 0x61; sec[3] = 0x41;
-    sec[0x1E4] = 0x72; sec[0x1E5] = 0x72; sec[0x1E6] = 0x61; sec[0x1E7] = 0x41;
+    sec[0x1E4] = 0x72; sec[0x1E5] = 0x72; sec[0x1E6] = 0x41; sec[0x1E7] = 0x61;   /* "rrAa" */
     {
         uint32_t used = 1 + (uint32_t)(sizeof(std_dirs) / sizeof(std_dirs[0]));
         uint32_t freecnt = vol_clusters > used ? vol_clusters - used : 0;

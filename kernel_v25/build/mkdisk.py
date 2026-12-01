@@ -234,7 +234,7 @@ class FatImage(object):
         struct.pack_into("<I", sec, 0x20, self.part_sec)
         struct.pack_into("<I", sec, 0x24, self.fat_sz)
         struct.pack_into("<I", sec, 0x2C, ROOT_CLUS)
-        struct.pack_into("<H", sec, 0x30, 2)            # FSInfo sector
+        struct.pack_into("<H", sec, 0x30, 1)            # FSInfo sector (LBA 2, volume-relative)
         struct.pack_into("<H", sec, 0x32, 6)            # backup boot
         sec[0x40] = 0x80
         sec[0x42] = 0x29
@@ -250,6 +250,7 @@ class FatImage(object):
         self.fsinfo = bytearray(512)
         self.fsinfo[0:4] = b"RRaA"
         self.fsinfo[0x1E4:0x1E8] = b"rrAa"
+        self.fsinfo[0x1FC:0x200] = b"\x00\x00\x55\xaa"
         self.wsec(PART_START + 1, bytes(self.fsinfo))
 
         # 4) FAT #1 + #2 (mirror, verified by fat_verify_mirror at mount)

@@ -13,7 +13,7 @@
  * Volume layout (partition starts at LBA 1, right after the MBR):
  *   LBA 0          MBR (one 0x0C partition)
  *   LBA 1          FAT32 DBR (BPB)
- *   LBA 2          FSInfo
+ *   LBA 2          FSInfo (volume sector 1; BPB_FSInfo must be 1, not 2)
  *   LBA 3..31      reserved (DBR backup at LBA 7)
  *   LBA 33..       FAT #1 (FATSz32 sectors)
  *   ...            FAT #2
