@@ -177,7 +177,7 @@ CJK 字形步进必须是 ASCII 的 **2 倍**。用 `vbe` 欢迎行的下划线�
 
 - **PASS**：实际输出包含第 3 节所列要点；无 ring0 fault banner；提示符恢复。
 - **FAIL**：输出与预期不符、出现 `page-fault` / triple fault / 死机、或命令无响应超过 10 秒。
-- FAIL 时记录：命令、完整屏幕输出、`faultinfo` 输出、引导介质与数据盘来源、VMware/QEMU 版本。提交到 `docs/CatOS-内核问题清单.md`（新问题续编号 #107+）。
+- FAIL 时记录：命令、完整屏幕输出、`faultinfo` 输出、引导介质与数据盘来源、VMware/QEMU 版本。提交到 `docs/developer/92-经验与判例/CatOS-内核问题清单.md`（新问题续编号 #107+）。
 
 ## 5. 已知非缺陷项（勿报 bug）
 

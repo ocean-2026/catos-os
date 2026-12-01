@@ -89,4 +89,4 @@ CSO2 共享模块走 `build_so.sh`，链接在固定 VA（如 `0x2700000`），�
 
 不能做：直接碰帧缓冲（所有模式都是 supervisor-only，唯一合法像素出口是画布通道 `cvchan.c`）、绕过文件系统权限、装驱动、调用未在表里的内核函数。
 
-声明式 GUI（P3）让应用整批提交块描述，内核 `copy_from_user` 后建树——这是给“应用自绘界面”开的正统口子，比直绘更符合块模型。细则见 `docs/gui-contracts/` 与 `decl.c` 头注释。
+声明式 GUI（P3）让应用整批提交块描述，内核 `copy_from_user` 后建树——这是给“应用自绘界面”开的正统口子，比直绘更符合块模型。细则见 `docs/developer/93-设计规格/gui-contracts/` 与 `decl.c` 头注释。

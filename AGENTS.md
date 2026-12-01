@@ -2,7 +2,7 @@
 
 > 本文件对**所有**参与 CatOS 的代理生效：父代理、organizer、子代理、审美/功能审代理、巡检代理。
 > 开工第一件事读本文件；接手一个陌生子系统，再读 `docs/developer/README.md` 的路由表。
-> 本文件是把散落在 `docs/developer/09`、`docs/history.md`、`docs/experience.md`、问题清单与历次交付教训里的"必须遵守"收敛成一份入口，**不是替代它们**。
+> 本文件是把散落在 `docs/developer/09`、`docs/developer/92-经验与判例/history.md`、`docs/developer/92-经验与判例/experience.md`、问题清单与历次交付教训里的"必须遵守"收敛成一份入口，**不是替代它们**。
 
 ## 0. 效力与优先级
 
@@ -19,12 +19,12 @@
 
 ## 0.1 任务登记与待办纪律（2026-12-01 用户新规，强制）
 
-1. **非 bug 需求**：用户提出的功能、优化、调研、文档、交付、流程变更，先登记到 `docs/全局待办总表.md` 的对应线（A–J）或 §16“近轮承诺回填”；不能只留在聊天里。
+1. **非 bug 需求**：用户提出的功能、优化、调研、文档、交付、流程变更，先登记到 `docs/developer/90-待办/全局待办总表.md` 的对应线（A–J）或 §16“近轮承诺回填”；不能只留在聊天里。
 2. **bug 需求**：写入同一文件的 §17“临时待办（bug，2 天 SLA）”，必须带 `发现日期`、`截止日期 = 发现日期 + 2 天`、复现条件、影响面、状态。可复现且无外部阻塞的 bug **不允许超过 2 天未修**；到期未修必须升级给用户并说明原因。
 3. **设备特定/外部阻塞**：只有特定 emulator、芯片、固件或需用户开机才能复现的，标 `【设备特定·模型/固件】` 或 `【blocked·需用户开机】`，不纳入 2 天 SLA，但必须写清“为什么不能一般化、需要什么证据才能关闭”。
-4. **每轮收尾**：不管有没有代码改动，都把本轮遗留问题、新发现、用户新要求写进 `docs/全局待办总表.md`；完成项勾选并写 commit/证据，未完成项不许静默消失。
+4. **每轮收尾**：不管有没有代码改动，都把本轮遗留问题、新发现、用户新要求写进 `docs/developer/90-待办/全局待办总表.md`；完成项勾选并写 commit/证据，未完成项不许静默消失。
 5. **规则落盘**：用户口头定的长期规则，必须当轮写进本文件（AGENTS.md）并 commit，不能只靠会话记忆；本文件与仓库事实冲突时按 §0 处理。
-6. **上游学习**：可学技术先写进 `docs/全局待办总表.md` 线 J，再决定是否进入 E/D/F 线；学习结论必须带上游 sha、文件:行号、我们现状、代价与验收，禁止只写“上游有 X”。
+6. **上游学习**：可学技术先写进 `docs/developer/90-待办/全局待办总表.md` 线 J，再决定是否进入 E/D/F 线；学习结论必须带上游 sha、文件:行号、我们现状、代价与验收，禁止只写“上游有 X”。
 7. **双仓库关注**：始终关注两个 GitHub 仓库——我们自己的 `ocean-2026/catos-os`（原仓库，main + 活跃 feature）和官方上游 `Nothing-Left2024/CatOS-Next`（master）。每轮开工/收尾至少 `git ls-remote` 或 `fetch` 一次；发现新提交记 sha/日期/主题，判断是否影响当前批次。官方新能力进线 J，**不直接 merge/cherry-pick**；没有变化就记“无变化”，不打扰用户。
 
 ## 1. 项目是什么，我们和官方版是什么关系
@@ -41,7 +41,7 @@ CatOS 是自研 32 位 IA32 内核（GRUB Multiboot 1 引导，无 long mode）+
 和上游的关系是"读、学、试、记"，不是"合"：
 
 - **禁止**把上游当远端直接 merge / 盲目 cherry-pick。两边架构不同（上游以行为模型与命令行能力见长；我们的核心资产是块化 GUI 契约与门禁体系），直接合并会把两套不变量搅在一起。
-- 允许的是**能力级借鉴**：读懂上游某个机制的实现与笔记 → 用我们的契约重写 → 独立 commit → 全套门禁 → 记进 `docs/upstream-notes.md`（新建时用它；已有则以该文件为准）。
+- 允许的是**能力级借鉴**：读懂上游某个机制的实现与笔记 → 用我们的契约重写 → 独立 commit → 全套门禁 → 记进 `docs/developer/91-上游学习/upstream-notes.md`（新建时用它；已有则以该文件为准）。
 - 上游代码带 **Apache-2.0**（`LICENSE`）；我们自己的红线仍是**不引入 GPL/AGPL**。抄一行代码前先确认许可，宁可照着思路重写。
 
 **上游学习协议（每轮收尾前 10 分钟，或用户点名时）：**
@@ -55,9 +55,9 @@ git clone --depth 1 https://github.com/Nothing-Left2024/CatOS-Next /tmp/CatOS-Ne
 上游笔记清单（等价于我们的 history/experience，写得比代码还值钱）：
 `MODERN_OS_ROADMAP.md`、`ROADMAP.md`、`LIMITS_AND_EXEC_NOTES.md`、`GCC_CRASH_FIX_NOTES.md`、`SATA_SMP_NOTES.md`、`FAT32_BPB_NOTES.md`、`HDD_BOOT_NOTES.md`、`MOUSE_API_CEVER_NOTES.md`、`PCNET_FIX_NOTES.md`、`CDE_NOTES.md`、`DESKTOP_SHELL_NOTES.md`。
 
-学到的东西写进 `docs/upstream-notes.md`，一条一行：`[上游 sha][机制]他们怎么做 / 我们的对应或缺口 / 值得试还是撞墙`。**不要**只写“上游有 X”，要写“我们能不能用、代价是什么”。
+学到的东西写进 `docs/developer/91-上游学习/upstream-notes.md`，一条一行：`[上游 sha][机制]他们怎么做 / 我们的对应或缺口 / 值得试还是撞墙`。**不要**只写“上游有 X”，要写“我们能不能用、代价是什么”。
 
-**2026-12-01 全量清单（上游 `fe617f2`）**：详细报告在 `docs/CatOS-上游Next-全部可学清单-2026-12-01.md`，声卡/驱动专项在 `docs/CatOS-官方版Next-声卡与驱动模型-2026-12-01.md`。读上游时先读这两份，再按需回源码；`docs/upstream-notes.md` 保留逐条代码级笔记。任何“设备特定”结论必须按 §0.1 第 3 条标注，不得写成通用内核结论。
+**2026-12-01 全量清单（上游 `fe617f2`）**：详细报告在 `docs/developer/91-上游学习/CatOS-上游Next-全部可学清单-2026-12-01.md`，声卡/驱动专项在 `docs/developer/91-上游学习/CatOS-官方版Next-声卡与驱动模型-2026-12-01.md`。读上游时先读这两份，再按需回源码；`docs/developer/91-上游学习/upstream-notes.md` 保留逐条代码级笔记。任何“设备特定”结论必须按 §0.1 第 3 条标注，不得写成通用内核结论。
 
 ## 2. 仓库事实（不要凭记忆，改前先核）
 
@@ -69,7 +69,7 @@ git clone --depth 1 https://github.com/Nothing-Left2024/CatOS-Next /tmp/CatOS-Ne
 - 几何唯一写者 `src/gui/layout.c`；合成唯一写者 `src/gui/compose.c` 的 `mark_subtree_paint` / `paint_before` / `sort_paint`；像素出口只有画布通道。
 - 门禁入口 `tools/gate_all.sh`；门禁清单由脚本内 `GATES=` 一行定义（当前 14 项：`ce e3 vprobe pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link`）。
 - 证据目录 `artifacts/gate/<YYYYmmdd-HHMMSS>/`（入库）；ISO/bin/pe/o/ce **不入库**。
-- 文档：`docs/developer/` 15 篇是入口；`docs/developer/11-roadmap.md` 是批次真相源；`docs/全局待办总表.md` 线 I 是 install/Settings/组件三项的记档；`docs/CatOS-内核问题清单.md` 是缺陷与判例编号库；`docs/history.md` / `docs/experience.md` 是易错点与经验。
+- 文档：`docs/developer/` 15 篇是入口；`docs/developer/11-roadmap.md` 是批次真相源；`docs/developer/90-待办/全局待办总表.md` 线 I 是 install/Settings/组件三项的记档；`docs/developer/92-经验与判例/CatOS-内核问题清单.md` 是缺陷与判例编号库；`docs/developer/92-经验与判例/history.md` / `docs/developer/92-经验与判例/experience.md` 是易错点与经验。
 
 ## 3. 硬红线（违反的代价通常不是编译错误，而是几小时后才显形的错位/残影/假绿）
 
@@ -198,10 +198,13 @@ pkill -9 -x qemu-system-i386     # 只按名精确杀；禁止 pkill -f qemu（�
 
 ## 9. 文档纪律
 
-- `docs/developer/` 是唯一入口，新增子系统文档要挂进它的路由表，不要只丢在 `docs/` 根。
+- **四类结构（2026-12-01 起）**：`docs/developer/`（开发者文档，含 90 待办 / 91 上游学习 / 92 经验判例 / 93 设计规格）、`docs/用户手册/`、`docs/历史版本变更/`、`docs/临时废弃/`。总入口 `docs/README.md`。
+- **新文档先入 `docs/临时废弃/`**：文件名带日期；用完把精华提炼到 developer/history/经验判例，原稿留档或删除，不两头维护。`docs/` 根不再新增 Markdown。
+- `docs/developer/` 是唯一开发入口，新增子系统文档要挂进它的路由表或 `93-设计规格/README.md`，不要只丢在 `docs/` 根。
 - `docs/developer/11-roadmap.md` 是批次顺序与撞墙项的真相源；`14-gap-closure-strategy.md` 是策略层建议稿，冲突以 11 为准并回改 14。
-- 每遇新缺陷/新限制：更新 `docs/CatOS-内核问题清单.md`（续号，带根因与判据），不只写在 commit message 里。
-- 易错点写 `docs/history.md`，格式 `所属项目[易错点]内容`；经验写 `docs/experience.md`，格式 `[所属项目][经验]内容`。判定准则：管理不当或细心就能避免的意外算易错点；可复用的方法/算法算经验。
+- 每遇新缺陷/新限制：更新 `docs/developer/92-经验与判例/CatOS-内核问题清单.md`（续号，带根因与判据），不只写在 commit message 里。
+- 易错点写 `docs/developer/92-经验与判例/history.md`，格式 `所属项目[易错点]内容`；经验写 `docs/developer/92-经验与判例/experience.md`，格式 `[所属项目][经验]内容`。判定准则：管理不当或细心就能避免的意外算易错点；可复用的方法/算法算经验。
+- 旧版本说明进 `docs/历史版本变更/`；过时文档只取精华，分别并入历史版本与经验判例，不把旧全文复制到新文档。
 - 改 ABI、命令表、应用集、门禁清单，必须**同轮**同步对应文档（API 文档、`apps.list`、门禁表），否则下一轮会照旧文档重复排查。
 - 本文件（AGENTS.md）随新判例增补；增补要 commit，不要只在会话里说。
 
@@ -233,7 +236,7 @@ pkill -9 -x qemu-system-i386     # 只按名精确杀；禁止 pkill -f qemu（�
 
 ## 11. 上游能力对照（学到什么、我们缺什么——**动手前先 grep 核实现状，不要凭本表断言欠缺**）
 
-> **2026-12-01 结论（上游 `fe617f2`）**：先做三件——用户态线程模型、AHCI 块层、FAT 全卷 fsck + 落盘 undo journal；次做 TCP 重传/连接表、GPT/bootselect/devfs、HDA 内核后端与用户驱动 ABI。明确不学：固定 4 MiB/单 PDE 的 COW、全局 fd 与 IRQ 里直接调用户信号 handler、AP 只跑 idle 的 SMP、无 capability 的用户驱动、CDE 320×200 桌面。下表是能力对照，逐条细节以 `docs/CatOS-上游Next-全部可学清单-2026-12-01.md` 为准。
+> **2026-12-01 结论（上游 `fe617f2`）**：先做三件——用户态线程模型、AHCI 块层、FAT 全卷 fsck + 落盘 undo journal；次做 TCP 重传/连接表、GPT/bootselect/devfs、HDA 内核后端与用户驱动 ABI。明确不学：固定 4 MiB/单 PDE 的 COW、全局 fd 与 IRQ 里直接调用户信号 handler、AP 只跑 idle 的 SMP、无 capability 的用户驱动、CDE 320×200 桌面。下表是能力对照，逐条细节以 `docs/developer/91-上游学习/CatOS-上游Next-全部可学清单-2026-12-01.md` 为准。
 
 | 上游机制 | 上游做法要点 | 对我们的意义 |
 |---|---|---|
@@ -251,7 +254,7 @@ pkill -9 -x qemu-system-i386     # 只按名精确杀；禁止 pkill -f qemu（�
 | 错误文案与边界 | 挂载失败写明 NTFS/FAT16/exFAT/无引导记录；`/dev` 输出全程带边界 | 我们的 mount 报错可逐条对照，把“沉默失败”改成“说清原因” |
 | 启动页与进度 | 文本启动画面 + 块字母 logo + 逐阶段百分比（刻意放慢便于观察） | 品牌批之后可做；不得牺牲启动耗时指标 |
 | PS/2 鼠标 | IRQ12 中断采集 + 轮询兜底，键鼠共享 8042 不互饿；软件光标最上层合成 | 我们已有软件光标与离屏缓冲；【设备特定】QEMU/VMware 的 8042 行为不同，注入失败先查宿主/设备，不要直接判内核 |
-| 工程笔记体系 | 每个坑一篇 notes（GCC 崩溃、SATA/SMP、FAT32 BPB、HDD 引导、limits/exec、鼠标 CE 版本、PCNET） | 与我们 `docs/history.md`/问题清单同构；借他们的“现象→根因→修法→验收”结构，补我们缺的“为什么这样修” |
+| 工程笔记体系 | 每个坑一篇 notes（GCC 崩溃、SATA/SMP、FAT32 BPB、HDD 引导、limits/exec、鼠标 CE 版本、PCNET） | 与我们 `docs/developer/92-经验与判例/history.md`/问题清单同构；借他们的“现象→根因→修法→验收”结构，补我们缺的“为什么这样修” |
 
 ### 11.1 设备特定结论（不得一般化）
 
@@ -268,7 +271,7 @@ pkill -9 -x qemu-system-i386     # 只按名精确杀；禁止 pkill -f qemu（�
 ## 12. 本文件的维护
 
 - 新增一条"必须遵守"或一个高频判例 → 当轮加进对应小节，并 commit（message 用 `docs(agents): …`）。
-- 每轮对话收尾 → 对照 §0.1 更新 `docs/全局待办总表.md`；本轮新增规则同步写进本文件，不能只留在聊天。
+- 每轮对话收尾 → 对照 §0.1 更新 `docs/developer/90-待办/全局待办总表.md`；本轮新增规则同步写进本文件，不能只留在聊天。
 - 设备特定结论 → 必须进 §11.1 并带 `【设备特定·模型/固件】` 标签；只在一台机器成立的，禁止升级成通用红线。
 - 每完成一个大批次（六刀、install、组件契约），回头删掉已经内化成代码约束的条目，保持本文件"读了就能开工"的密度，不变成第二本问题清单。
 - 本文件不记录一次性的任务进度、sha、帧数（那些属于 `artifacts/delivery/INDEX.md` 与会话记录）。

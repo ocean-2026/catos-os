@@ -4,7 +4,7 @@
 （路线图见 `docs/ROADMAP-通用操作系统.md`）。内核以 GRUB El Torito no-emulation ISO
 引导启动，用户态 CE（CatOS Executable）应用通过一组**只增不改（append-only）** 的
 ABI 表（v2.81 起 72 槽，P3 声明式块 ABI 追加 72..76）与内核通信。当前最新版本 **v2.82**。
-**开发者文档入口：[`docs/developer/README.md`](docs/developer/README.md)**（本表能力更新到 v2.72，其后的块化 GUI 重构见该入口）。
+**文档总入口：[`docs/README.md`](docs/README.md)** —— 开发者/用户/历史版本/临时废弃四类。开发者文档入口：[`docs/developer/README.md`](docs/developer/README.md)（本表能力更新到 v2.82，块化 GUI 与后续能力以开发者文档为准）。
 
 **代理总则：[`AGENTS.md`](AGENTS.md)** —— 所有参与本项目的代理开工先读：红线、构建与门禁口径、批次与协作、交付规范、判例速查、官方版（`Nothing-Left2024/CatOS-Next`）学习协议。
 
@@ -26,21 +26,19 @@ ABI 表（v2.81 起 72 槽，P3 声明式块 ABI 追加 72..76）与内核通信
 
 ## 文档索引
 
-- `docs/developer/README.md` —— **开发者文档入口（架构/上手/代码地图/GUI 契约/构建/门禁/排错，先读这个）**
-- `docs/ROADMAP-通用操作系统.md` —— **通用化路线图（行动纲领，先读这个）**
-- `docs/v2.72-变更说明.md` —— 最新版本：sshd 开机自启动（`@sshd` 守护进程）+ host key 持久化 + ring0 线程 API
-- `docs/v2.71-变更说明.md` —— 内核 SSH-2 服务端（curve25519/Ed25519/aes128-ctr，OpenSSH/paramiko 连入）
-- `docs/v2.70-变更说明.md` —— pkg HTTP 远程仓库拉包 + SSH-2 服务端可行性原型
-- `docs/v2.69-变更说明.md` —— CDE P1 可拆卸桌面扩展 + CE ABI 槽 65 漂移修复 + 鼠标原语
-- `docs/v2.68-变更说明.md` —— v2.68/v2.68.3 中文输出/命令合并/包签名/表头修复
-- `docs/CDE-模块化设计.md` —— 可拆卸可安装图形桌面扩展的架构设计与 P1 实现状态
-- `docs/PROGRESS.md` —— 最新进度汇报（滚动更新）
-- `docs/CatOS-内核问题清单.md` —— 已知缺陷与遗留问题追踪（编号至 #95）
+- [`docs/README.md`](docs/README.md) —— **文档总入口：开发者 / 用户手册 / 历史版本 / 临时废弃**
+- [`docs/developer/README.md`](docs/developer/README.md) —— **开发者文档入口（架构/上手/代码地图/GUI 契约/构建/门禁/排错）**
+- [`docs/developer/90-待办/全局待办总表.md`](docs/developer/90-待办/全局待办总表.md) —— **当前待办与承诺回填**
+- [`docs/developer/91-上游学习/README.md`](docs/developer/91-上游学习/README.md) —— 官方 `Nothing-Left2024/CatOS-Next` 学习与设备特定结论
+- [`docs/developer/92-经验与判例/README.md`](docs/developer/92-经验与判例/README.md) —— 易错点、可复用经验、内核问题清单
+- [`docs/developer/93-设计规格/README.md`](docs/developer/93-设计规格/README.md) —— GUI/ABI/网络/包/测试/战略设计规格
+- [`docs/用户手册/README.md`](docs/用户手册/README.md) —— 快捷键、图形模式、桌面自启动
+- [`docs/历史版本变更/README.md`](docs/历史版本变更/README.md) —— 全版本精华与各版本变更说明
+- [`docs/临时废弃/README.md`](docs/临时废弃/README.md) —— 旧交接/旧报告/重复稿，**不是当前事实**
+- [`docs/ROADMAP-通用操作系统.md`](docs/ROADMAP-通用操作系统.md) —— 通用化路线图（行动纲领）
+- [`docs/CDE-模块化设计.md`](docs/CDE-模块化设计.md) —— 可拆卸可安装图形桌面扩展
 - `kernel_v25/extapp/docs/API.txt` —— CE ABI 系统调用表（v2.14）
-- `docs/merge-harvest-PRD.md` —— 「现项目 × 原项目合并取精华」需求分析（合并期权威依据）
-- `docs/merge-harvest-assess.md` —— 合并期评估与执行结论
-- `docs/orig-archive/` —— 原项目（`Catos_Better_better`）文档归档，**不参与构建**
-- `docs/` 其余文件 —— 设计文档与历史记录
+- `docs/` 其余文件 —— 设计文档与历史记录；新文档先放 `docs/临时废弃/`，用完提炼
 
 ## 目录结构
 

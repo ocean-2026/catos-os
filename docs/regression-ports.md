@@ -53,6 +53,6 @@
 
 ## 3. 已知内核限制（与测试相关）
 
-见 `docs/problem.md` #50（dispi/LFB 图形模式下 `0xB8000` 文本平面不可被 monitor `xp`
+见 `docs/临时废弃/problem.md` #50（dispi/LFB 图形模式下 `0xB8000` 文本平面不可被 monitor `xp`
 读回）——旧文本读屏套件只能靠驱动 `force_text()` 盲发 `text`+Y 切回文本后端，或在磁盘
 预置 `/etc/videomode=text`。

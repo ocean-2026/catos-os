@@ -607,5 +607,5 @@ gfx_blit_t { src,w,h,x,y }            -> SYS_GFX_BLIT  -> 逐行 copy_from_user 
 ### 12.4 取舍
 
 `be_vbe24.c` 不用硬件 pan（`VIRT_HEIGHT=600`，`scroll=NULL`，前端全量重绘）、
-不启用 MTRR-WC。理由与验证数据见 `docs/CatOS-内核问题清单.md` 13.2 / 13.3。
+不启用 MTRR-WC。理由与验证数据见 `docs/developer/92-经验与判例/CatOS-内核问题清单.md` 13.2 / 13.3。
 像素级实机回归：`tests/gfx24_regress.py`（QEMU `-vga std`，解析 screendump PPM）。

@@ -81,7 +81,7 @@ printf 'screendump /tmp/shot.ppm\n' | socat - unix-connect:/tmp/qmon
 
 修好一个坑之后，按仓库约定写进两处：
 
-- `docs/history.md`：`所属项目[易错点]内容`，写“在什么设备做什么操作会出问题 / 加什么参数能解决”。
-- `docs/experience.md`：同格式，写“学到了什么好做法/好算法”。
+- `docs/developer/92-经验与判例/history.md`：`所属项目[易错点]内容`，写“在什么设备做什么操作会出问题 / 加什么参数能解决”。
+- `docs/developer/92-经验与判例/experience.md`：同格式，写“学到了什么好做法/好算法”。
 
 这两份是要跨项目复用的经验库，不是流水账。写的时候写“可复现的操作 + 判据”，不要写“今天修了个 bug”。

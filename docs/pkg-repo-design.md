@@ -52,7 +52,7 @@ CatOS 客户机在 QEMU 下以 `-net none` 启动，没有可用的网络栈链�
 
 > 本节为目标链路设计，P4 不要求全部实现。当前宿主侧只有 `mkpkg.py`
 > 打包器与本地索引；联网拉包依赖内核已在位的 e1000 驱动与
-> `net_send`/`net_recv` 接口（见 `docs/TODO-2026-11-12-VMware反馈轮.md`
+> `net_send`/`net_recv` 接口（见 `docs/临时废弃/TODO-2026-11-12-VMware反馈轮.md`
 > §四），作为后续扩展点保留。
 
 ### 2.1 仓库布局（构建宿主侧）

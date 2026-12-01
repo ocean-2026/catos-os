@@ -24,7 +24,7 @@
 
 - **PASS**：实际输出包含对应测试项所列要点；无 ring0 fault banner；提示符恢复。
 - **FAIL**：输出与预期不符、出现 `page-fault` / triple fault / 死机，或命令无响应超过 10 秒。
-- FAIL 记录四要素：命令、完整屏幕输出、`faultinfo` 输出、引导介质与数据盘来源（含 VMware/QEMU 版本）。新问题提交到 `docs/CatOS-内核问题清单.md`（现用至 #212，续号）。
+- FAIL 记录四要素：命令、完整屏幕输出、`faultinfo` 输出、引导介质与数据盘来源（含 VMware/QEMU 版本）。新问题提交到 `docs/developer/92-经验与判例/CatOS-内核问题清单.md`（现用至 #212，续号）。
 
 ### 0.3 命令调用通式
 
@@ -405,10 +405,10 @@
 
 | # | 操作 | 预期 |
 |---|---|---|
-| K1 | `keys` | 输出分组图例：编辑/滚动/历史/输入法/控制台/文件，与 `docs/快捷键.md` 一一对应 |
+| K1 | `keys` | 输出分组图例：编辑/滚动/历史/输入法/控制台/文件，与 `docs/用户手册/快捷键.md` 一一对应 |
 | K2 | 对照实际按键抽查 | 图例所列键位与 `kb_getkey()` 返回码一致；无乱码、无缺项、无重复定义 |
 | K3 | `did you mean:` 提示后按物理 `y` 一次 | 执行建议命令；不重复执行 |
-| K4 | Tab / Up / Down / Home / End / Ctrl+Left/Right | 补全与行编辑行为符合 `docs/快捷键.md` |
+| K4 | Tab / Up / Down / Home / End / Ctrl+Left/Right | 补全与行编辑行为符合 `docs/用户手册/快捷键.md` |
 
 ---
 

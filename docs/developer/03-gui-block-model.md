@@ -1,6 +1,6 @@
 # 块化 GUI 模型
 
-这是整个 GUI 层的宪法，也是改动最容易出问题的地方。四份契约（`docs/gui-contracts/01-rect-authority`、`02-layering-opacity`、`03-dirty-marking`、`04-focus-instance`）是条文，本文只讲怎么用。
+这是整个 GUI 层的宪法，也是改动最容易出问题的地方。四份契约（`docs/developer/93-设计规格/gui-contracts/01-rect-authority`、`02-layering-opacity`、`03-dirty-marking`、`04-focus-instance`）是条文，本文只讲怎么用。
 
 ## 一种节点
 

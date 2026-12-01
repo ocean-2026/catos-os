@@ -165,11 +165,11 @@ P0 可观测性
 | 本文说的 | 真相源 |
 |---|---|
 | 撞墙项编号 A1–E18 | `11-roadmap.md` |
-| 批次顺序 | `11-roadmap.md` + `docs/全局待办总表.md` |
-| 限制/bug 判例 | `docs/CatOS-内核问题清单.md` |
+| 批次顺序 | `11-roadmap.md` + `docs/developer/90-待办/全局待办总表.md` |
+| 限制/bug 判例 | `docs/developer/92-经验与判例/CatOS-内核问题清单.md` |
 | 门禁规则与证据口径 | `07-gates-and-evidence.md` |
 | ABI/枚举 append-only | `09-conventions.md`、`05-ce-abi.md` |
-| 易错点/经验 | `docs/history.md`、`docs/experience.md` |
+| 易错点/经验 | `docs/developer/92-经验与判例/history.md`、`docs/developer/92-经验与判例/experience.md` |
 
 **纪律**：本文新增的“弥合判据”若与既有门禁冲突，以门禁为准并回来修本文；本文不新增问题清单，不复制判例。
 
