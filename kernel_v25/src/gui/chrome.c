@@ -1681,8 +1681,11 @@ void gui_menu_open(void) {
     if (x < avail_l) x = avail_l;
     if (y < avail_t) y = avail_t;
     if (y + mh > GFX24_H - MENU_SAFE) y = GFX24_H - MENU_SAFE - mh;
-    mr->x = x; mr->y = y;
-    mr->dirty_layout = 1;
+    /* 绝对几何只经声明 setter 落：旧实现直接写 mr->x/y 后 layout_run，
+     * 但 layout 只认 pos_x/pos_y（moved=1），结果菜单被放回 0,0。
+     * 见 T-2026-12-01-01 / 证据 artifacts/final-shots-r4/10-menu.png。 */
+    gui_set_geom(mr, mw, mh);
+    gui_set_pos(mr, x, y);
     layout_run();
 
     menu_sel = menu_row_n > 0 ? 0 : -1;
