@@ -53,8 +53,13 @@ DEFAULT_QEMU_CANDIDATES = [
 
 
 def find_qemu(explicit=None):
-    """Locate the qemu-system-i386 binary."""
-    if explicit:
+    """Locate the qemu-system-i386 binary.
+
+    An explicit path is a preference, not a guarantee: VM rebuilds move the
+    binary between /home/user/bin and ~/.local/bin, and returning a missing
+    path made every stack gate die with FileNotFoundError instead of falling
+    back to PATH. """
+    if explicit and os.path.isfile(explicit):
         return explicit
     import shutil
     which = shutil.which("qemu-system-i386") or shutil.which("qemu-system-i386.exe")
