@@ -162,11 +162,13 @@ pkill -9 -x qemu-system-i386     # 只按名精确杀；禁止 pkill -f qemu（�
 **批次切分**
 
 - 每批 **≤20 分钟微批次**：一批只做一件事、一个 commit、一套门禁。长任务拆片，不要一口气跑 2 小时。
+- **大幅或耗时改动开工前先设定时任务**（cron/巡检），防止单轮时长耗尽后无交接；任务完成即删，不留下无效定时器。
 - 每刀完成即"commit + 门禁全绿 + 可回滚"，再开下一刀。
 - 某刀长期停在同一处：换代理或父代理亲自接手；不要"再试一次"式空转。
 
 **父子代理**
 
+- **重大工程交子代理执行，主代理只当监工**：审核子代理的请求、盯进度与磁盘事实，不亲自下场抢活；交付前另派一个只读子代理**专查 bug**（不是原实现代理自审）。
 - 子代理只做被指派的刀，不改范围外的文件；父代理负责复核数字（sha/帧数/门禁份数），**不转述子代理的结论当事实**。
 - 给子代理的指令必须含：目标、边界（不许碰什么）、验收口径（哪几道门、什么算绿）、交付物路径。
 - 子代理卡死判定：连续 30 分钟无新产出（无 commit / 无新 png / 无新日志）计一次；连续两次用 `send_message` 问阻塞点；同一代理连续三次卡死就 `kill_agent`，新派时把已产出文件路径与结论一并交接。
@@ -187,6 +189,8 @@ pkill -9 -x qemu-system-i386     # 只按名精确杀；禁止 pkill -f qemu（�
   - 推送 `origin/main`（口径 `git push origin refs/heads/main:refs/heads/main`）；
   - Windows 端 `D:\CatOs` 快进：`git -C 'D:\CatOs' fetch origin main; git -C 'D:\CatOs' merge --ff-only origin/main`（PowerShell 语法，别用 Bash）；
   - 新 ISO 放 `D:\CatOs\` 根目录，同名旧件改名保留（如 `catos-v2.82-20261129.iso`），**不要直接删用户的旧文件**。
+- **每次开发完成后同步本地 `D:\CatOs`**：先 push，再 fetch + `merge --ff-only` 到本地 main/工作区；不许只留云主机或只留本地。
+- **GitHub 凭证只允许 push/clone/pull**，禁止拿 PAT 调 API、建 release、改权限或做其它操作；任何输出含 PAT 必须 `sed 's/ghp_[A-Za-z0-9]*/<redacted>/g'` 脱敏。
 - 大项目交 bundle zip：清单用 `git ls-files` + 点名补充证据目录，**逐项跳过** `.iso/.img/.pe/.exe/.o/.ppm` 与大文件；禁止 `os.walk(repo)` 把 `artifacts/` 整卷进去（曾膨胀到 6.7 GB）。
 - 交付索引 `artifacts/delivery/INDEX.md` 必须写：ISO 名/字节数/sha256、内嵌 payload sha/offset/size、门禁目录与份数、双审结论、帧清单、版本号、未做项。
 - 推 GitHub 失败就停下报错，不反复重试、不改用别的通道。
