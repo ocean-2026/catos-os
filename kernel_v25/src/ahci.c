@@ -126,11 +126,14 @@ static void probe_port(uint32_t bar, int ctrl, int port) {
     omsg("\n");
     if (det != 3) return;                 /* no device / not ready */
 
-    /* Stop the port before touching CLB/FB. */
+    /* Stop the port before touching CLB/FB: ST first, then FRE.  Waiting
+     * for FR=0 while FRE is still set would just burn the poll budget. */
     uint32_t cmd = rd(bar, pb + PXCMD);
     cmd &= ~CMD_ST;
     wr(bar, pb + PXCMD, cmd);
     (void)wait_bits(bar, pb + PXCMD, CMD_CR, 0);
+    cmd &= ~CMD_FRE;
+    wr(bar, pb + PXCMD, cmd);
     (void)wait_bits(bar, pb + PXCMD, CMD_FR, 0);
 
     uint32_t *cl  = (uint32_t *)kzalloc_frame();
@@ -262,6 +265,7 @@ int ahci_probe(void) {
                     continue;
                 }
                 wr(bar, AHCI_GHC, GHC_AE);
+                pi = rd(bar, AHCI_PI);   /* reset may change implemented ports */
 
                 found++;
                 /* First implemented port with a device; fall back to DET=3
