@@ -102,6 +102,12 @@ int    vma_contains(const vma_t *list, uint32_t addr);
  * 0x21e0000..0x2200000 -- still inside PDE 8, and still clear of the
  * heap (which ends at 0x2180000). */
 #define USER_STACK_SZ   0x20000u       /* 128 KiB */
+/* One unmapped page directly below the user stack.  A stack overflow that
+ * steps past the last mapped stack page lands here, and the page-fault
+ * path labels it STACK OVERFLOW instead of the generic "page fault".
+ * The heap ends at 0x2180000, so this page (0x21d0000) is never part of a
+ * VMA and stays absent for the life of the task. */
+#define USER_STACK_GUARD (USER_STACK_TOP - USER_STACK_SZ - 0x1000u)
 #define USER_ARENA_END  0x2400000u
 
 /* ---- extension arena: PDE 9 (36..40 MiB, one 4 KiB page table) --------

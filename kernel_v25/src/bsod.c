@@ -506,6 +506,11 @@ void bsod_enter(const char *msg, const int_frame_t *f, int soft_return) {
     }
     if (f) s.ring = (int)(f->cs & 3);
 
+    /* P0: persist the crash before painting.  A demo BSOD (soft_return)
+     * must NOT make the next boot warn, so only real entries record. */
+    if (!soft_return)
+        bootlog_panic(s.intno < 0 ? 0 : s.intno, s.err, s.eip, s.cr2);
+
     /* Sample raw frames off the kernel stack: walk esp_k toward the top.
      * Guard every read against a clearly invalid pointer. */
     s.nframes = 0;

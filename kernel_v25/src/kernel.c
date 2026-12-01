@@ -12,6 +12,7 @@
 #include "snd.h"
 #include "usb.h"
 #include "mouse.h"
+#include "ahci.h"
 
 uint32_t multiboot_info_ptr = 0;
 uint32_t multiboot_flags = 0;
@@ -121,6 +122,12 @@ void kernel_main(uint32_t mb_magic, uint32_t mb_info) {
         vga_write("net: AMD PCnet-PCI up\n");
     }
     btime_mark("K7 net_init");
+
+    /* P0: read-only AHCI probe (IDENTIFY only, no block registration).
+     * With no AHCI controller this prints one line and leaves the ATA PIO
+     * disk path untouched. */
+    ahci_probe();
+    btime_mark("K7c ahci_probe");
 
     /* v2.57: PS/2 auxiliary mouse (IRQ12).  Must follow intr_enable() so
      * intr_unmask_irq(12) sticks; an absent mouse is non-fatal, the init
