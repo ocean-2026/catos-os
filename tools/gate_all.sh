@@ -130,8 +130,10 @@ cd "$REPO" || exit 1
 
 # 分片跑：VM 有周期性重启（~10 分钟），整轮 11 分钟跑不完会被连坐清掉。
 # --subset 只跑点名门禁，日志写进 --out 指定的同一目录；最后由 --finalize 统一断言。
+# --finalize 只做核对：不能再把所有门禁跑一遍（旧逻辑会因 SUBSET 为空
+# 把 FULLSET_RUN 置 1，finalize 变成第二次全量跑，VM 重启时直接 143）。
 FULLSET_RUN=0
-[ -z "$SUBSET" ] && FULLSET_RUN=1
+if [ "$FINALIZE" != "1" ] && [ -z "$SUBSET" ]; then FULLSET_RUN=1; fi
 
 want ce      && run ce      60  python3 tests/ce_single_source_gate.py
 want e3 && run e3      120 python3 tests/e3_regress.py "$ISO"
