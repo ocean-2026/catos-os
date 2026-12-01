@@ -81,3 +81,11 @@ git clone --depth 1 https://github.com/Nothing-Left2024/CatOS-Next /tmp/CatOS-Ne
 ```
 
 读完删除 `/tmp/CatOS-Next`，不要把上游源码带进本仓。
+
+## 双仓库关注记录
+
+> 规则见 `AGENTS.md §0.1` 第 7 条：每轮开工/收尾至少核对一次；无变化就记“无变化”。
+
+| 日期 | 我们 `ocean-2026/catos-os` main | 上游 `Nothing-Left2024/CatOS-Next` master | 结论 |
+|---|---|---|---|
+| 2026-12-01 | `89e7ab3` | `fe617f2` | 无新提交；上游仍是本轮全量清单基线，不改判断 |
