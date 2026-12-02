@@ -1,14 +1,14 @@
 # CatOS 跨夜执行状态
 
 - heartbeat: 2026-12-03 04:19
-- phase: W3 等待 06:00 推送窗口（B12 ✅，无新增门禁批次）
+- phase: W3 等待 06:00 推送窗口（B12 ✅；远端 +3，需先整合）
 - owner: OrganizerAgent（上游学习 + 14 件待办执行）
 - deadline: 2026-12-03 12:00 Asia/Shanghai
 - last_commit: 9c2e1c6（B12 M1+M2，本地；22:00 后不 push）
 - gate_payload: J3 `6030f6d2…` 14/14；**B12 M2 `d41b1fd0…` finalize 14/14 GREEN，手算 ISO blob sha 一致**
 - closed: K1、K2（ls 判 n/a）、J3、B12
 - open: E12a、J7、K6、D4、I2、J8、A7.4/7.5、K3、D2b、I1
-- next: **06:00 后 push 全部本地提交 + D:\CatOs 快进 + 跑晨间 14 门复核** → 09:30 冻结 → 11:30 收口
+- next: **06:00 先整合 origin/main f12e7c4（远端 3 commits：UI 原型工坊/上游笔记/路由）→ 晨间 14 门复核 → push + D:\CatOs 快进** → 09:30 冻结 → 11:30 收口
 - note: 任何 PARTIAL/ABORTED 不得写成通过；I1 需用户拍板，C 线未经批准不做；22:00–06:00 不 push 不同步
 
 ## 批次日志
@@ -78,3 +78,8 @@
 - 心跳超 20 分钟但 next 明确为 06:00 后动作，06:00 前无应推进微批次
 - 已 `git fetch`：本地领先 origin，无远端新提交；未 push、未改代码
 - 06:00 后：push 本地提交 + D:\CatOs 快进 + 晨间 14 门复核
+
+### 04:19 更正
+- `git fetch` 后 `origin/main=f12e7c4`，本地 behind 3、ahead 16；上一行“无远端新提交”作废
+- 远端新增：`ae27a32` 上游四轮增量/J14-J16、`7d94502` 块树原型工坊、`f12e7c4` 93 路由登记
+- `git merge-tree` 未打印冲突块；总表被远端与本地同时改动，06:00 整合时仍需人工核对
