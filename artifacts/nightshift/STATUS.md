@@ -1,14 +1,14 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-03 02:22
-- phase: W2 B12 M2 门禁补跑（4/4 分片 GREEN，待 finalize）
+- heartbeat: 2026-12-03 03:19
+- phase: W2 完成（B12 ✅，14/14 GREEN；等 06:00 push）
 - owner: OrganizerAgent（上游学习 + 14 件待办执行）
 - deadline: 2026-12-03 12:00 Asia/Shanghai
 - last_commit: 9c2e1c6（B12 M1+M2，本地；22:00 后不 push）
-- gate_payload: J3 `6030f6d2…` 14/14；B12 M2 `d41b1fd0…` ISO MATCH，14 份日志已跑绿，**尚未 finalize 断言，不得标绿**
-- closed: K1、K2（ls 判 n/a）、J3
-- open: E12a、J7、K6、D4、I2、B12(待门禁)、J8、A7.4/7.5、K3、D2b、I1
-- next: **03:17 `--finalize` 断言 14/14 + 手算载荷 sha**；06:00 后 push + D:\CatOs 快进 → 09:30 冻结 → 11:30 收口
+- gate_payload: J3 `6030f6d2…` 14/14；**B12 M2 `d41b1fd0…` finalize 14/14 GREEN，手算 ISO blob sha 一致**
+- closed: K1、K2（ls 判 n/a）、J3、B12
+- open: E12a、J7、K6、D4、I2、J8、A7.4/7.5、K3、D2b、I1
+- next: **06:00 后 push 全部本地提交 + D:\CatOs 快进 + 跑晨间 14 门复核** → 09:30 冻结 → 11:30 收口
 - note: 任何 PARTIAL/ABORTED 不得写成通过；I1 需用户拍板，C 线未经批准不做；22:00–06:00 不 push 不同步
 
 ## 批次日志
@@ -64,3 +64,11 @@
 - 14 份门禁日志已齐，**尚未 finalize 断言，B12 仍不标绿**
 - 未 push、未同步 D:\CatOs、未改内核
 - next: 03:17 `--finalize` + 手算载荷 sha
+
+## 2026-12-03 03:19 监工巡检 / 接管（B12 收口）
+- supervisor_heartbeat: 2026-12-03 03:19
+- 心跳超 20 分钟且 Organizer 空闲，按规则接管
+- 重跑 `build.sh iso` 复现同一载荷：kernel.bin `d41b1fd0…`、ISO `fe0a62cc…`，未改源码
+- `gate_all.sh --finalize`：14/14 GREEN；手算 ISO[10725376:+1689044] sha = `d41b1fd0…`，与 14 份日志首行全部一致
+- B12 由 🔶 升 ✅；未 push、未同步 D:\CatOs
+- next: 06:00 后 push + D:\CatOs 快进 + 晨间全量复核
