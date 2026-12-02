@@ -1,14 +1,14 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-02 22:46
-- phase: W1 收尾（J3 ✅ / B12 🔶 待补门禁）
+- heartbeat: 2026-12-02 23:17
+- phase: W2 B12 M2 门禁补跑（subset 1/4 GREEN）
 - owner: OrganizerAgent（上游学习 + 14 件待办执行）
 - deadline: 2026-12-03 12:00 Asia/Shanghai
 - last_commit: 9c2e1c6（B12 M1+M2，本地；22:00 后不 push）
-- gate_payload: J3 已验证 `6030f6d2…`（14/14 GREEN）；**B12 载荷 `d41b1fd0…` 尚未复跑 14 门，不得标绿**
+- gate_payload: J3 `6030f6d2…` 14/14；B12 M2 `d41b1fd0…` ISO MATCH，subset1 ce/e3/vprobe/link GREEN，**尚未 14/14，不得标绿**
 - closed: K1、K2（ls 判 n/a）、J3
 - open: E12a、J7、K6、D4、I2、B12(待门禁)、J8、A7.4/7.5、K3、D2b、I1
-- next: **先补跑 B12 载荷 14 门** → 06:00 后 push + D:\CatOs 快进 → 09:30 冻结 → 11:30 按 `FINAL-14.md` 收口
+- next: **00:17 补跑 B12 M2 subset2（pixel/drag/dedup/kinds）** → 01:17 subset3 → 02:17 subset4 → finalize；06:00 后 push + D:\CatOs 快进 → 09:30 冻结 → 11:30 收口
 - note: 任何 PARTIAL/ABORTED 不得写成通过；I1 需用户拍板，C 线未经批准不做；22:00–06:00 不 push 不同步
 
 ## 批次日志
@@ -34,3 +34,11 @@
 - B12/K6 方案落盘；上游采用清单已生成
 - 本次不重复开工、不 push、不改内核；仅修正 STATUS 心跳并记录门禁红项
 - next: 继续 J3 bad=0 根因 → `bash kernel_v25/build.sh iso` + `bash tools/gate_all.sh --no-build` 全量 14/14 + payload sha；06:00 前只本地
+
+## 23:17 监工巡检 / 接管
+- supervisor_heartbeat: 2026-12-02 23:17
+- Organizer 已于 22:46 完成并空闲；STATUS 心跳 22:46 已超 20 分钟，按规则接管
+- B12 M2 载荷自证：ISO_BLOB_SHA256=d41b1fd0…，ISO MATCH
+- 已跑 subset1：ce/e3/vprobe/link 全 GREEN；PARTIAL=GREEN(本片)
+- 未 push、不同步 D:\CatOs、未改内核
+- next: 00:17 subset2（pixel/drag/dedup/kinds），随后 01:17 subset3、02:17 subset4、finalize
