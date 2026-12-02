@@ -1,7 +1,7 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-03 03:19
-- phase: W2 完成（B12 ✅，14/14 GREEN；等 06:00 push）
+- heartbeat: 2026-12-03 04:19
+- phase: W3 等待 06:00 推送窗口（B12 ✅，无新增门禁批次）
 - owner: OrganizerAgent（上游学习 + 14 件待办执行）
 - deadline: 2026-12-03 12:00 Asia/Shanghai
 - last_commit: 9c2e1c6（B12 M1+M2，本地；22:00 后不 push）
@@ -72,3 +72,9 @@
 - `gate_all.sh --finalize`：14/14 GREEN；手算 ISO[10725376:+1689044] sha = `d41b1fd0…`，与 14 份日志首行全部一致
 - B12 由 🔶 升 ✅；未 push、未同步 D:\CatOs
 - next: 06:00 后 push + D:\CatOs 快进 + 晨间全量复核
+
+## 2026-12-03 04:19 监工巡检（等待窗口）
+- supervisor_heartbeat: 2026-12-03 04:19
+- 心跳超 20 分钟但 next 明确为 06:00 后动作，06:00 前无应推进微批次
+- 已 `git fetch`：本地领先 origin，无远端新提交；未 push、未改代码
+- 06:00 后：push 本地提交 + D:\CatOs 快进 + 晨间 14 门复核
