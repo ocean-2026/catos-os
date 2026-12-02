@@ -1,0 +1,4 @@
+gate_all 20261202-cdeconf
+booted payload sha256 = 6b1a93430781c507409a4edbfc6a95f9f669c76fd73ab9b56cc92ff55ebadbe9
+logs verified   = 14/14
+RESULT = GREEN
