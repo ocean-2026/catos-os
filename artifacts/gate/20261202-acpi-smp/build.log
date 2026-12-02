@@ -1,0 +1,7 @@
+build: sh build.sh iso (ACPI/SMP cherry-picks on debt base)
+result: OK
+6072bbcc9eaafaa90e09ad61723dd39e9f3968ee0d7ea987bae4e93bd4d55517  kernel_v25/build/kernel.pe
+d83a25ac78613ccdd0aa2fe1f89b6213948b2990e69d97185eefdf1162e68c54  kernel_v25/catos.iso
+ISO_BLOB_SHA256=8853db1657913b078400fa18eb97e5d24bb3b4857da1a998789807db3705485d
+ISO_BLOB_OFFSET=10725376 SIZE=1680560
+RESULT=MATCH

@@ -1,0 +1,4 @@
+gate_all 20261202-acpi-smp
+booted payload sha256 = 8853db1657913b078400fa18eb97e5d24bb3b4857da1a998789807db3705485d
+logs verified   = 14/14
+RESULT = GREEN
