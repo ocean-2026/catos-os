@@ -1,0 +1,23 @@
+SHA256 1cd41d9abd18a34fa5924b36a81d98b77c9851d58c57b4bb35fedbcbf133f19b  stack-flip  18:56:17
+# 批次 C 像素门禁（gui_stack_gate.py）
+# 本批预期：层叠组 STACK_BUTTON = RED（红即修复前证据）；
+#           区域组 REGION_CLOSE = GREEN（对照基线）。
+# VGA: vmware（与 gui_pixel_regress.capture 对齐）；帧 800x600。
+== RAISE_FLIP 重叠翻转（B 后开在上；抬 A 后合成链表序翻转） ==
+rect A=(8,8 300x220) id=18 z0=1 ; B=(140,64 300x220) id=19 z0=2
+overlap=(140,64)-(308,228)
+before rank: A=12 B=13 | after rank: A=13 B=12
+before: Az=1 Bz=2 | after: Az=3 Bz=2
+third-party order before=[1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 10, 11, 12, 13, 14]
+third-party order after =[1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 10, 11, 12, 13, 14]
+before draw list: ['id=1 z=0', 'id=2 z=0', 'id=3 z=0', 'id=4 z=0', 'id=5 z=0', 'id=6 z=0', 'id=7 z=0', 'id=8 z=0', 'id=9 z=0', 'id=15 z=0', 'id=16 z=0', 'id=17 z=0', 'id=18 z=1', 'id=19 z=2', 'id=10 z=0', 'id=11 z=0', 'id=12 z=0', 'id=13 z=0', 'id=14 z=0']
+after  draw list: ['id=1 z=0', 'id=2 z=0', 'id=3 z=0', 'id=4 z=0', 'id=5 z=0', 'id=6 z=0', 'id=7 z=0', 'id=8 z=0', 'id=9 z=0', 'id=15 z=0', 'id=16 z=0', 'id=17 z=0', 'id=19 z=2', 'id=18 z=3', 'id=10 z=0', 'id=11 z=0', 'id=12 z=0', 'id=13 z=0', 'id=14 z=0']
+  PASS :: rects overlap
+  PASS :: before B after A in draw list (B on top)
+  PASS :: after A after B in draw list (A on top)
+  PASS :: before Bz > Az (later B on top)
+  PASS :: after Az > Bz (A raised on top)
+  PASS :: Bz unchanged by raise (A4)
+  PASS :: third-party draw order unchanged
+RAISE_FLIP result=GREEN
+== SUMMARY: STACK_BUTTON=SKIP REGION_CLOSE=SKIP RAISE_FLIP=GREEN ZORDER_TERM=SKIP WINDOW_INK=SKIP MENU_SEL_ROW=SKIP ==

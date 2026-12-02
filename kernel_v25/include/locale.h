@@ -29,6 +29,18 @@
 #define LOC_C   0    /* default / en_US.UTF-8 */
 #define LOC_ZH  1    /* zh_CN.UTF-8 */
 
+/* LC_CTYPE classification bits returned by locale_ctype(cp).  The input is a
+ * Unicode code point (UTF-8 decoded by the caller); the GBK->Unicode table is
+ * still deferred, so raw GBK bytes are not accepted here. */
+#define LC_CTYPE_UPPER  0x01
+#define LC_CTYPE_LOWER  0x02
+#define LC_CTYPE_DIGIT  0x04
+#define LC_CTYPE_SPACE  0x08
+#define LC_CTYPE_ALPHA  0x10
+#define LC_CTYPE_PUNCT  0x20
+#define LC_CTYPE_CJK    0x40
+#define LC_CTYPE_FULLW  0x80
+
 /* Query selectors for locale_query(). */
 #define LQ_NAME        0   /* current locale name for the category        */
 #define LQ_DECIMAL    1   /* LC_NUMERIC decimal point                    */
@@ -46,6 +58,7 @@ int         locale_set(int category, const char *name);
  * Returns 0 ok, -22 bad category/selector. */
 int         locale_query(int category, int what, char *buf, int len);
 /* Direct accessors (kernel side), never NULL. */
+int         locale_ctype(int cp);   /* 0..flags; -1 invalid code point */
 int         locale_id(int category);
 const char *locale_decimal_point(int category);
 const char *locale_thousands_sep(int category);

@@ -100,6 +100,15 @@ typedef void (*ce_ls_cb)(int is_dir, const char *name, uint32_t size, void *ud);
 #define LQ_CURRENCY_Q    3
 #define LQ_MONTH_Q       100   /* + month 1..12 */
 #define LQ_WDAY_Q        200   /* + wday 0..6 */
+/* locale_ctype(cp) classification bits (mirror kernel locale.h). */
+#define LC_CTYPE_UPPER  0x01
+#define LC_CTYPE_LOWER  0x02
+#define LC_CTYPE_DIGIT  0x04
+#define LC_CTYPE_SPACE  0x08
+#define LC_CTYPE_ALPHA  0x10
+#define LC_CTYPE_PUNCT  0x20
+#define LC_CTYPE_CJK    0x40
+#define LC_CTYPE_FULLW  0x80
 
 typedef struct catos_api {
     /* ---- console ---- */
@@ -330,7 +339,10 @@ typedef struct catos_api {
      * locale_query(category, what, buf, len) copies a NUL-terminated locale
      * string into buf. LC_COLLATE is unsupported (setlocale returns -22). */
     int      (*setlocale)(int category, const char *name);                          /*97*/
-    int      (*locale_query)(int category, int what, char *buf, int len);            /*98*/} catos_api_t;
+    int      (*locale_query)(int category, int what, char *buf, int len);            /*98*/
+    /* Stage 3 block 4b: LC_CTYPE classification of a Unicode code point.
+     * Returns a LC_CTYPE_* bitmask, or -1 for an invalid code point. */
+    int      (*locale_ctype)(int cp);                                                /*99*/} catos_api_t;
 
 /* snd_info() selectors.  Kept in the user-visible header so CE apps do
  * not have to include the kernel-only snd.h.  Values are mirrored there. */
