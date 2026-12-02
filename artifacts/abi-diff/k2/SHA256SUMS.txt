@@ -1,0 +1,4 @@
+decd71c5560d62eeadbbff2b88e49028daa5bfdf527f2ffff607853c97fd4c35  catos-next/extapp/bin/hello.ce
+48398c05a2962840ec9375c4761152e236b33694341e83bbe77a515e91b941ac  catos-next/extapp/bin/add.ce
+5d1cecb8bf251b9a4609baba0a1de9235848764a51c009b739c512ab676c3ed4  catos-next/build/kernel.bin
+615e5b4f746a0dac7578b61dfdf9ae89165b5a7724f62aeda8bae367c60e8f73  catos-os/kernel_v25/catos.iso
