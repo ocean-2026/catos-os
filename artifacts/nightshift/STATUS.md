@@ -1,14 +1,14 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-02 22:24
-- phase: W1 内核刀（J3 ✅；B12 实现开工）
+- heartbeat: 2026-12-02 22:46
+- phase: W1 收尾（J3 ✅ / B12 🔶 待补门禁）
 - owner: OrganizerAgent（上游学习 + 14 件待办执行）
 - deadline: 2026-12-03 12:00 Asia/Shanghai
-- last_commit: 1c5ce03（J3 fsck；本地，22:00 后不 push）
-- gate_payload: 6030f6d254cb6f3d1ec09efb9646761b93e8d5f562b303fd88a659a39dbb0479（14/14 GREEN，ISO 载荷 MATCH）
+- last_commit: 9c2e1c6（B12 M1+M2，本地；22:00 后不 push）
+- gate_payload: J3 已验证 `6030f6d2…`（14/14 GREEN）；**B12 载荷 `d41b1fd0…` 尚未复跑 14 门，不得标绿**
 - closed: K1、K2（ls 判 n/a）、J3
-- open: E12a、J7、K6、D4、I2、B12、J8、A7.4/7.5、K3、D2b、I1
-- next: B12 实现 → K6 注册表 → 06:05 全量回归 + push → 09:30 冻结内核 → 11:30 收口
+- open: E12a、J7、K6、D4、I2、B12(待门禁)、J8、A7.4/7.5、K3、D2b、I1
+- next: **先补跑 B12 载荷 14 门** → 06:00 后 push + D:\CatOs 快进 → 09:30 冻结 → 11:30 按 `FINAL-14.md` 收口
 - note: 任何 PARTIAL/ABORTED 不得写成通过；I1 需用户拍板，C 线未经批准不做；22:00–06:00 不 push 不同步
 
 ## 批次日志
