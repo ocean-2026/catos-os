@@ -1,14 +1,14 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-03 01:22
-- phase: W2 B12 M2 门禁补跑（subset 3/4 GREEN）
+- heartbeat: 2026-12-03 02:22
+- phase: W2 B12 M2 门禁补跑（4/4 分片 GREEN，待 finalize）
 - owner: OrganizerAgent（上游学习 + 14 件待办执行）
 - deadline: 2026-12-03 12:00 Asia/Shanghai
 - last_commit: 9c2e1c6（B12 M1+M2，本地；22:00 后不 push）
-- gate_payload: J3 `6030f6d2…` 14/14；B12 M2 `d41b1fd0…` ISO MATCH，subset1-3 十一门 GREEN，**尚未 14/14，不得标绿**
+- gate_payload: J3 `6030f6d2…` 14/14；B12 M2 `d41b1fd0…` ISO MATCH，14 份日志已跑绿，**尚未 finalize 断言，不得标绿**
 - closed: K1、K2（ls 判 n/a）、J3
 - open: E12a、J7、K6、D4、I2、B12(待门禁)、J8、A7.4/7.5、K3、D2b、I1
-- next: **02:17 补跑 B12 M2 subset4（stack-ztwo/window/menu）** → 03:17 finalize；06:00 后 push + D:\CatOs 快进 → 09:30 冻结 → 11:30 收口
+- next: **03:17 `--finalize` 断言 14/14 + 手算载荷 sha**；06:00 后 push + D:\CatOs 快进 → 09:30 冻结 → 11:30 收口
 - note: 任何 PARTIAL/ABORTED 不得写成通过；I1 需用户拍板，C 线未经批准不做；22:00–06:00 不 push 不同步
 
 ## 批次日志
@@ -56,3 +56,11 @@
 - subset3：stack-stack/stack-region/stack-flip 全 GREEN，PARTIAL=GREEN(本片)
 - 未 push、未同步 D:\CatOs、未改内核
 - next: 02:17 subset4（stack-ztwo/window/menu）
+
+## 2026-12-03 02:22 监工巡检 / 接管
+- supervisor_heartbeat: 2026-12-03 02:22
+- B12 M2 `d41b1fd0…` ISO 再次 MATCH
+- subset4：stack-ztwo/stack-window/stack-menu 全 GREEN，PARTIAL=GREEN(本片)
+- 14 份门禁日志已齐，**尚未 finalize 断言，B12 仍不标绿**
+- 未 push、未同步 D:\CatOs、未改内核
+- next: 03:17 `--finalize` + 手算载荷 sha
