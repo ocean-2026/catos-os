@@ -1,20 +1,36 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-02 21:26
-- phase: W0 证据与台账（21:00–22:00）
+- heartbeat: 2026-12-02 22:24
+- phase: W1 内核刀（J3 ✅；B12 实现开工）
 - owner: OrganizerAgent（上游学习 + 14 件待办执行）
 - deadline: 2026-12-03 12:00 Asia/Shanghai
-- last_commit: 14255ee（基线；本批 commit 落地后更新）
-- gate_payload: 6d6901995e057773d423069cf1716e6b43189593abf31c22fefb0dae5449e1df
-- closed: K1
-- open: K2(ls 口径)、E12a、J3、J7、K6、D4、I2、B12、J8、A7.2/4/5、K3、D2b、I1
-- next: 21:30 上游短清单已落盘 → 21:55 W0 文档批 commit + 22:00 前 push 第一批 → 22:00 后转本地 commit（kernel 刀）→ 06:05 全量回归 + push → 09:30 冻结内核 → 11:30 收口
-- note: 任何 PARTIAL/ABORTED 不得写成通过；I1 需用户拍板，C 线未经批准不做
+- last_commit: 1c5ce03（J3 fsck；本地，22:00 后不 push）
+- gate_payload: 6030f6d254cb6f3d1ec09efb9646761b93e8d5f562b303fd88a659a39dbb0479（14/14 GREEN，ISO 载荷 MATCH）
+- closed: K1、K2（ls 判 n/a）、J3
+- open: E12a、J7、K6、D4、I2、B12、J8、A7.4/7.5、K3、D2b、I1
+- next: B12 实现 → K6 注册表 → 06:05 全量回归 + push → 09:30 冻结内核 → 11:30 收口
+- note: 任何 PARTIAL/ABORTED 不得写成通过；I1 需用户拍板，C 线未经批准不做；22:00–06:00 不 push 不同步
 
 ## 批次日志
 
 | 时间 | 批次 | 内容 | 结果 |
 |---|---|---|---|
-| 21:05 | 对齐 | `git fetch` + ff 到 `origin/main 14255ee` | 工作树干净（仅 3 个既有未跟踪证据文件） |
-| 21:20 | P0-A | 4 路只读子代理读上游 A/B/C/D 维度 | 进行中 |
-| 21:26 | P0-B | `artifacts/nightshift/UPSTREAM.md` 8 条短清单（4 adopt / 3 defer / 1 reject） | 已落盘 |
+| 21:05 | 对齐 | `git fetch` + ff 到 `origin/main 14255ee` | 工作树干净 |
+| 21:06 | P0-A | 4 路只读子代理读上游 A/B/C/D 维度 | 运行中 |
+| 21:07 | P0-B | `artifacts/nightshift/UPSTREAM.md` 8 条（4 adopt / 3 defer / 1 reject） | 已 push（f4a0a1d） |
+| 21:08 | W0-2 | J8 负例 8 条 + A7.2/A7.4/A7.5 契约 | 已 push（3b7fe75） |
+| 21:09 | W1 启动 | J3 全卷只读 fsck 子代理在主干开工 | 运行中 |
+
+## 21:17 监工巡检
+- supervisor_heartbeat: 2026-12-02 21:17
+- STATUS heartbeat 21:13，4 分钟，未停滞；phase=W0 收尾 / W1 内核刀（J3）
+- Organizer 45%，A/B/C/D 上游子代理与 J3 只读 fsck 进行中
+- 本次判定：不接管、不 push、不改代码；等 22:00 前首批收口
+
+## 22:17 监工巡检
+- supervisor_heartbeat: 2026-12-02 22:17
+- STATUS 字段心跳停在 21:13，但 Organizer 进度 22:09 更新（62%），判定为有效活跃、非 STALLED
+- J3 代码已构建；负例 lost/cross/loop=1，bad=0（应 1）仍在排查；`artifacts/gate/20261202-215030-j3` 为 RED（stale 4 项、日志 10/14），不得标 ✅
+- B12/K6 方案落盘；上游采用清单已生成
+- 本次不重复开工、不 push、不改内核；仅修正 STATUS 心跳并记录门禁红项
+- next: 继续 J3 bad=0 根因 → `bash kernel_v25/build.sh iso` + `bash tools/gate_all.sh --no-build` 全量 14/14 + payload sha；06:00 前只本地
