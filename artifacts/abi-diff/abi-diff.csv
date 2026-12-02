@@ -1,0 +1,186 @@
+﻿slot,name,osig,target_slot,target_name,tsig,status,note
+0,write,void (*write)(const char *s),0,write,void (*write)(const char *s),直通,槽 0..32 逐位一致，无需 shim
+1,putc,void (*putc)(char c),1,putc,void (*putc)(char c),直通,槽 0..32 逐位一致，无需 shim
+2,cls,void (*cls)(void),2,cls,void (*cls)(void),直通,槽 0..32 逐位一致，无需 shim
+3,readline,"int (*readline)(char *buf, int max)",3,readline,"int (*readline)(char *buf, int max)",直通,槽 0..32 逐位一致，无需 shim
+4,time_str,void (*time_str)(char *out),4,time_str,void (*time_str)(char *out),直通,槽 0..32 逐位一致，无需 shim
+5,fs_ready,int (*fs_ready)(void),5,fs_ready,int (*fs_ready)(void),直通,槽 0..32 逐位一致，无需 shim
+6,ls,"int (*ls)(const char *path, ce_ls_cb cb, void *ud)",6,ls,"int (*ls)(const char *path, ce_ls_cb cb, void *ud)",直通,槽 0..32 逐位一致，无需 shim
+7,touch,int (*touch)(const char *path),7,touch,int (*touch)(const char *path),直通,槽 0..32 逐位一致，无需 shim
+8,mkdir,int (*mkdir)(const char *path),8,mkdir,int (*mkdir)(const char *path),直通,槽 0..32 逐位一致，无需 shim
+9,cat,"int (*cat)(const char *path, char *buf, int max)",9,cat,"int (*cat)(const char *path, char *buf, int max)",直通,槽 0..32 逐位一致，无需 shim
+10,save,"int (*save)(const char *path, const char *data, uint32_t size)",10,save,"int (*save)(const char *path, const char *data, uint32_t size)",直通,槽 0..32 逐位一致，无需 shim
+11,alloc,void * (*alloc)(uint32_t size),11,alloc,void * (*alloc)(uint32_t size),直通,槽 0..32 逐位一致，无需 shim
+12,free,void (*free)(void *p),12,free,void (*free)(void *p),直通,槽 0..32 逐位一致，无需 shim
+13,exit,void (*exit)(int code),13,exit,void (*exit)(int code),直通,槽 0..32 逐位一致，无需 shim
+14,print_int,void (*print_int)(int v),14,print_int,void (*print_int)(int v),直通,槽 0..32 逐位一致，无需 shim
+15,print_hex,void (*print_hex)(uint32_t v),15,print_hex,void (*print_hex)(uint32_t v),直通,槽 0..32 逐位一致，无需 shim
+16,set_fg,void (*set_fg)(int color),16,set_fg,void (*set_fg)(int color),直通,槽 0..32 逐位一致，无需 shim
+17,delay,void (*delay)(uint32_t ms),17,delay,void (*delay)(uint32_t ms),直通,槽 0..32 逐位一致，无需 shim
+18,atoi,int (*atoi)(const char *s),18,atoi,int (*atoi)(const char *s),直通,槽 0..32 逐位一致，无需 shim
+19,strlen,int (*strlen)(const char *s),19,strlen,int (*strlen)(const char *s),直通,槽 0..32 逐位一致，无需 shim
+20,strcmp,"int (*strcmp)(const char *a, const char *b)",20,strcmp,"int (*strcmp)(const char *a, const char *b)",直通,槽 0..32 逐位一致，无需 shim
+21,strcpy,"void (*strcpy)(char *d, const char *s)",21,strcpy,"void (*strcpy)(char *d, const char *s)",直通,槽 0..32 逐位一致，无需 shim
+22,getch,int (*getch)(void),22,getch,int (*getch)(void),直通,槽 0..32 逐位一致，无需 shim
+23,file_exists,int (*file_exists)(const char *path),23,file_exists,int (*file_exists)(const char *path),直通,槽 0..32 逐位一致，无需 shim
+24,fsize,int (*fsize)(const char *path),24,fsize,int (*fsize)(const char *path),直通,槽 0..32 逐位一致，无需 shim
+25,net_init,int (*net_init)(void),25,net_init,int (*net_init)(void),直通,槽 0..32 逐位一致，无需 shim
+26,net_up,int (*net_up)(void),26,net_up,int (*net_up)(void),直通,槽 0..32 逐位一致，无需 shim
+27,http_get,"int (*http_get)(const char *url, char *buf, int max)",27,http_get,"int (*http_get)(const char *url, char *buf, int max)",直通,槽 0..32 逐位一致，无需 shim
+28,net_dns,"int (*net_dns)(const char *host, char *ip_out)",28,net_dns,"int (*net_dns)(const char *host, char *ip_out)",直通,槽 0..32 逐位一致，无需 shim
+29,net_udp_send,"int (*net_udp_send)(const char *ip, int port, const char *data, int len)",29,net_udp_send,"int (*net_udp_send)(const char *ip, int port, const char *data, int len)",直通,槽 0..32 逐位一致，无需 shim
+30,net_udp_recv,"int (*net_udp_recv)(char *ip, int *port, char *buf, int max)",30,net_udp_recv,"int (*net_udp_recv)(char *ip, int *port, char *buf, int max)",直通,槽 0..32 逐位一致，无需 shim
+31,net_ping,int (*net_ping)(const char *ip),31,net_ping,int (*net_ping)(const char *ip),直通,槽 0..32 逐位一致，无需 shim
+32,net_ip,void (*net_ip)(char *out),32,net_ip,void (*net_ip)(char *out),直通,槽 0..32 逐位一致，无需 shim
+33,exec,"int (*exec)(const char *path, int argc, char **argv)",46,spawn,"int (*spawn)(const char *path, int argc, char **argv)",shim,spawn+wait；需补 ce_exec_nested 的调用者映像保存，非直接等价
+34,gfx_clear,void (*gfx_clear)(int color),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+35,gfx_pixel,"void (*gfx_pixel)(int x, int y, int color)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+36,gfx_line,"void (*gfx_line)(int x0, int y0, int x1, int y1, int color)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+37,gfx_rect,"void (*gfx_rect)(int x, int y, int w, int h, int color)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+38,gfx_fill_rect,"void (*gfx_fill_rect)(int x, int y, int w, int h, int color)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+39,gfx_circle,"void (*gfx_circle)(int cx, int cy, int r, int color)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+40,gfx_fill_circle,"void (*gfx_fill_circle)(int cx, int cy, int r, int color)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+41,gfx_text,"void (*gfx_text)(int x, int y, int color, const char *s)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+42,mouse_x,int (*mouse_x)(void),66,mouse_x,int (*mouse_x)(void),shim,同签名，槽号 42→66，compat 表转发
+43,mouse_y,int (*mouse_y)(void),67,mouse_y,int (*mouse_y)(void),shim,同签名，槽号 43→67，compat 表转发
+44,mouse_buttons,int (*mouse_buttons)(void),68,mouse_buttons,int (*mouse_buttons)(void),shim,同签名，槽号 44→68，compat 表转发
+45,cde_enter,int (*cde_enter)(const char *title),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+46,cde_exit,void (*cde_exit)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+47,cde_button,"int (*cde_button)(int x, int y, int w, int h, const char *label, int tag)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+48,cde_list,"int (*cde_list)(int x, int y, int w, int h, int tag)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+49,cde_list_items,"void (*cde_list_items)(int id, const char **items, int n)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+50,cde_poll_event,int (*cde_poll_event)(void *ev),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+51,cde_redraw,void (*cde_redraw)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+52,mouse_dx,int (*mouse_dx)(void),,,,不支持,native 无鼠标增量/点击边沿/滚轮/速度 ABI
+53,mouse_dy,int (*mouse_dy)(void),,,,不支持,native 无鼠标增量/点击边沿/滚轮/速度 ABI
+54,mouse_left_clicked,int (*mouse_left_clicked)(void),,,,不支持,native 无鼠标增量/点击边沿/滚轮/速度 ABI
+55,gfx_text_width,int (*gfx_text_width)(const char *s),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+56,gfx_text_height,int (*gfx_text_height)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+57,gfx_hline,"void (*gfx_hline)(int x, int y, int w, int color)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+58,gfx_vline,"void (*gfx_vline)(int x, int y, int h, int color)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+59,cde_label,"int (*cde_label)(int x, int y, const char *text, int color)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+60,cde_checkbox,"int (*cde_checkbox)(int x, int y, int w, int h, const char *label, int checked, int tag)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+61,cde_checked,int (*cde_checked)(int id),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+62,cde_progress,"void (*cde_progress)(int x, int y, int w, int h, int pct)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+63,append,"int (*append)(const char *path, const char *data, int size)",40,file_write,"int (*file_write)(const char *path, const char *data, int size, int mode)",shim,"file_write(path,data,size,mode=append)；需确认 mode 语义"
+64,random,int (*random)(int max),,,,不支持,native 无 random 槽；不伪造伪随机语义
+65,reboot,void (*reboot)(void),,,,shim,原生无 reboot 槽；compat 调内核 cmd_reboot/reboot_now
+66,sock_open,int (*sock_open)(void),,,,shim,内核有 TCP 栈但无 socket 句柄 ABI；K3 包 fd
+67,sock_connect,"int (*sock_connect)(int fd, const char *host, int port)",,,,shim,内核有 TCP 栈但无 socket 句柄 ABI；K3 包 fd
+68,sock_send,"int (*sock_send)(int fd, const char *buf, int len)",,,,shim,内核有 TCP 栈但无 socket 句柄 ABI；K3 包 fd
+69,sock_recv,"int (*sock_recv)(int fd, char *buf, int max)",,,,shim,内核有 TCP 栈但无 socket 句柄 ABI；K3 包 fd
+70,sock_close,int (*sock_close)(int fd),,,,shim,内核有 TCP 栈但无 socket 句柄 ABI；K3 包 fd
+71,ticks,uint32_t (*ticks)(void),,,,shim,PIT 100Hz；compat 内部读 tick，无需 native 槽
+72,cde_win_create,"int (*cde_win_create)(int x, int y, int cw, int ch, const char *title, int tag)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+73,cde_win_close,void (*cde_win_close)(int id),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+74,cde_win_move,"void (*cde_win_move)(int id, int x, int y)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+75,cde_win_focus,void (*cde_win_focus)(int id),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+76,cde_win_begin,int (*cde_win_begin)(int id),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+77,cde_win_end,void (*cde_win_end)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+78,cde_win_count,int (*cde_win_count)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+79,gfx_bitmap,"void (*gfx_bitmap)(int x, int y, int w, int h, const uint8_t *pix)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+80,gfx_flush,void (*gfx_flush)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+81,cde_win_menubar,"int (*cde_win_menubar)(int win, const char *titles)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+82,cde_win_menu_item,"int (*cde_win_menu_item)(int win, int menu, const char *label, int tag, int flags)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+83,cde_win_status,"void (*cde_win_status)(int win, const char *text)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+84,cde_win_button,"int (*cde_win_button)(int win, int x, int y, int w, int h, const char *label, int tag)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+85,cde_win_label,"int (*cde_win_label)(int win, int x, int y, const char *text, int color)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+86,cde_win_check,"int (*cde_win_check)(int win, int x, int y, int w, int h, const char *label, int checked, int tag)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+87,cde_win_radio,"int (*cde_win_radio)(int win, int x, int y, int w, int h, const char *label, int checked, int tag)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+88,cde_win_edit,"int (*cde_win_edit)(int win, int x, int y, int w, int h, const char *text, int maxlen, int tag)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+89,cde_win_list,"int (*cde_win_list)(int win, int x, int y, int w, int h, int tag)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+90,cde_win_progress,"int (*cde_win_progress)(int win, int x, int y, int w, int h, int pct)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+91,cde_win_group,"void (*cde_win_group)(int win, int x, int y, int w, int h, const char *label)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+92,cde_win_progress_value,"void (*cde_win_progress_value)(int id, int pct)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+93,cde_get_text,"int (*cde_get_text)(int id, char *buf, int max)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+94,cde_set_text,"void (*cde_set_text)(int id, const char *text)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+95,cde_focused_widget,int (*cde_focused_widget)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+96,cde_win_resize,"int (*cde_win_resize)(int id, int cw, int ch)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+97,cde_win_maximize,int (*cde_win_maximize)(int id),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+98,cde_win_minimize,int (*cde_win_minimize)(int id),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+99,cde_win_is_maximized,int (*cde_win_is_maximized)(int id),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+100,cde_win_is_minimized,int (*cde_win_is_minimized)(int id),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+101,cde_desktop_color,void (*cde_desktop_color)(int color),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+102,cde_desk_icon,"int (*cde_desk_icon)(int x, int y, int kind, const char *label, int tag)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+103,cde_start_button,int (*cde_start_button)(const char *label),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+104,cde_start_clear,void (*cde_start_clear)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+105,cde_start_item,"int (*cde_start_item)(const char *label, int tag, int flags)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+106,cde_focused_win,int (*cde_focused_win)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+107,cde_list_select,"void (*cde_list_select)(int id, int idx)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+108,cde_focus_widget,void (*cde_focus_widget)(int id),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+109,cde_list_scroll,"void (*cde_list_scroll)(int id, int top)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+110,fs_rm,"int (*fs_rm)(const char *path, int recursive)",41,file_delete,int (*file_delete)(const char *path),shim,file_delete 只删文件；目录/递归需导出 fs_rmdir_force
+111,fs_cp,"int (*fs_cp)(const char *src, const char *dst)",,,,shim,shell 内 static fs_copy_file；需导出成内核 helper
+112,fs_statfs,"void (*fs_statfs)(uint32_t *total_kb, uint32_t *free_kb)",,,,shim,FAT 统计需导出；compat 只读
+113,fs_pwd,"void (*fs_pwd)(char *out, int max)",,,,shim,fs_pwd() 已有；加一个 ABI shim 即可
+114,sys_shell,"int (*sys_shell)(const char *cwd, const char *line, char *out, int max)",,,,shim,shell 捕获路径存在；需在 compat 层包 sys_shell 语义
+115,mouse_wheel,int (*mouse_wheel)(void),,,,不支持,native 无鼠标增量/点击边沿/滚轮/速度 ABI
+116,mouse_set_speed,"void (*mouse_set_speed)(int num, int den)",,,,不支持,native 无鼠标增量/点击边沿/滚轮/速度 ABI
+117,cde_set_wheel_lines,void (*cde_set_wheel_lines)(int n),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+118,cde_get_wheel_lines,int (*cde_get_wheel_lines)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+119,cde_set_taskbar_fold,void (*cde_set_taskbar_fold)(int mode),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+120,cde_get_taskbar_fold,int (*cde_get_taskbar_fold)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+121,cde_set_desktop_color,void (*cde_set_desktop_color)(int color),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+122,cde_get_desktop_color,int (*cde_get_desktop_color)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+123,cde_set_resolution,int (*cde_set_resolution)(int scale),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+124,cde_get_resolution,int (*cde_get_resolution)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+125,cde_win_by_index,int (*cde_win_by_index)(int index),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+126,cde_wins_open_count,int (*cde_wins_open_count)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+127,cde_set_checked,"void (*cde_set_checked)(int id, int v)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+128,fs_rename,"int (*fs_rename)(const char *src, const char *dst)",,,,shim,FAT rename helper 需导出；不能假装已支持
+129,fs_ce_kind,int (*fs_ce_kind)(const char *path),,,,shim,读 CE01 头判断类型；compat 可只读实现
+130,cde_popup_start,"int (*cde_popup_start)(int x, int y)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+131,cde_popup_item,"int (*cde_popup_item)(const char *label, int tag, int flags)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+132,cde_popup_show,void (*cde_popup_show)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+133,cde_popup_close,void (*cde_popup_close)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+134,cde_guest_begin,"int (*cde_guest_begin)(int cw, int ch, const char *title)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+135,cde_guest_end,void (*cde_guest_end)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+136,cde_guest_active,int (*cde_guest_active)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+137,cde_guest_pan,"void (*cde_guest_pan)(int dx, int dy)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+138,cde_win_title,"void (*cde_win_title)(int id, const char *title)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+139,cde_job_start,"int (*cde_job_start)(const char *cwd, const char *path, const char *args)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+140,cde_job_shell,"int (*cde_job_shell)(const char *cwd, const char *cmdline)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+141,cde_job_read,"int (*cde_job_read)(int job, char *buf, int cap)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+142,cde_job_write,"int (*cde_job_write)(int job, const char *buf, int n)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+143,cde_job_state,int (*cde_job_state)(int job),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+144,cde_job_exit,int (*cde_job_exit)(int job),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+145,cde_job_close,void (*cde_job_close)(int job),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+146,cde_widget_style,"void (*cde_widget_style)(int id, int style)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+147,cde_set_prompt,"void (*cde_set_prompt)(int id, const char *text)",,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+148,poweroff,void (*poweroff)(void),,,,shim,原生无 poweroff 槽；compat 调内核 acpi_poweroff
+149,cde_guest_owns_input,int (*cde_guest_owns_input)(void),,,,不支持,L3：官方 320×200 内核 CDE 与块化 GUI 语义不可平移；按 blk_* 重编译
+150,fd_open,int (*fd_open)(const char *path),90,fd_open,"int (*fd_open)(const char *path, int flags)",shim,官方无 flags；native 有 flags，shim 传 0
+151,fd_close,int (*fd_close)(int fd),91,fd_close,int (*fd_close)(int fd),shim,同签名，槽号 151→91
+152,fd_read,"int (*fd_read)(int fd, char *buf, int max)",92,fd_read,"int (*fd_read)(int fd, void *buf, int len)",shim,官方 char*+max，native void*+len；签名转换
+153,fd_write,"int (*fd_write)(int fd, const char *buf, int len)",93,fd_write,"int (*fd_write)(int fd, const void *buf, int len)",shim,官方 const char*+len，native const void*+len；签名转换
+154,fd_dup2,"int (*fd_dup2)(int oldfd, int newfd)",,,,不支持,native 无 dup2/signal handler 语义
+155,fd_pipe,int (*fd_pipe)(int out[2]),42,pipe_create,int (*pipe_create)(void),shim,官方 int out[2]；native pipe_create + pipe_* 组合
+156,fd_kill,"int (*fd_kill)(int pid, int sig)",35,kill,int (*kill)(int tid),shim,官方 pid+sig，native tid；语义需按 pid/tid 映射
+157,fd_signal,"int (*fd_signal)(int sig, void *handler)",,,,不支持,native 无 dup2/signal handler 语义
+158,fork,int (*fork)(void),,,,不支持,无 COW fork；spawn 不是 fork，不能等价
+159,drv_register,"int (*drv_register)(const char *name, int kind, int io_base, int io_count)",,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+160,drv_outb,"int (*drv_outb)(int port, int val)",,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+161,drv_inb,int (*drv_inb)(int port),,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+162,thread_create,"int (*thread_create)(void *entry, void *arg)",86,thread_create,"int (*thread_create)(void *entry, void *arg)",shim,同签名，槽号 162→86，compat 表转发
+163,thread_join,int (*thread_join)(int tid),88,thread_join,void * (*thread_join)(int tid),shim,官方 int，native void*；返回值转换
+164,drv_list,"int (*drv_list)(int index, char *name, int cap)",,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+165,drv_info,"int (*drv_info)(const char *name, int *kind, int *owner, int *io_base, int *io_count)",,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+166,drv_unregister,int (*drv_unregister)(const char *name),,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+167,drv_out,"int (*drv_out)(int port, int val, int width)",,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+168,drv_in,"int (*drv_in)(int port, int width)",,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+169,drv_attach,int (*drv_attach)(const char *name),,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+170,drv_push,"int (*drv_push)(const char *name, const void *buf, int n)",,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+171,drv_pull,"int (*drv_pull)(const char *name, void *buf, int n)",,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+172,drv_irq_claim,int (*drv_irq_claim)(int irq),,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+173,drv_irq_poll,int (*drv_irq_poll)(int irq),,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+174,drv_irq_release,int (*drv_irq_release)(int irq),,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+175,sleep_ticks,void (*sleep_ticks)(int n),17,delay,void (*delay)(uint32_t ms),shim,native delay 忙等；语义近似，非睡眠调度
+176,pci_conf_read,"int (*pci_conf_read)(int bus, int dev, int fn, int off)",,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+177,pci_conf_write,"void (*pci_conf_write)(int bus, int dev, int fn, int off, int val)",,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+178,mmio_map,"unsigned int (*mmio_map)(unsigned int phys, int size)",,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+179,virt_to_phys,unsigned int (*virt_to_phys)(void *ptr),,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
+180,stream_open,int (*stream_open)(const char *path),39,file_read,"int (*file_read)(const char *path, char *buf, int max, int offset)",shim,官方 stream handle；native file_read(offset) 可包
+181,stream_size,int (*stream_size)(int h),39,file_read,"int (*file_read)(const char *path, char *buf, int max, int offset)",shim,用 file_read 探测/fsize；需 handle 包
+182,stream_read,"int (*stream_read)(int h, void *dst, int len)",39,file_read,"int (*file_read)(const char *path, char *buf, int max, int offset)",shim,顺序读需 handle+offset；底层可映射
+183,stream_close,void (*stream_close)(int h),39,file_read,"int (*file_read)(const char *path, char *buf, int max, int offset)",shim,handle 释放；compat 内部
+184,dma_alloc,unsigned int (*dma_alloc)(int size),,,,不支持,L4：用户态驱动/MMIO/DMA 能力模型不开放
