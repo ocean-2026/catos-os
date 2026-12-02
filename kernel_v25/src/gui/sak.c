@@ -35,6 +35,8 @@ enum { SAK_OFF = 0, SAK_PANEL = 1, SAK_LOCKED = 2 };
 
 static int       sak_mode;
 static block_id  sak_dim, sak_panel;
+static block_id  sak_title;              /* B12: 标题文本块 */
+static block_id  sak_rows[4];            /* B12: 四动作行文本块 */
 
 static blk_spec sak_spec(uint16_t layer, int32_t w, int32_t h, uint8_t border) {
     blk_spec s;
@@ -79,20 +81,20 @@ static void sak_enter(void) {
     block *pb = btable_get(sak_panel);
     if (pb) { pb->x = 270; pb->y = 206; pb->moved = 1; }
 
-    b_text(sak_panel, 0, trs("Safe mode", "安全模式"));
+    sak_title = b_text(sak_panel, 0, trs("Safe mode", "安全模式"));
 
-    const char *labels[4] = {
-        trs("Back to desktop", "返回桌面"),
-        trs("Block list", "块列表"),
-        trs("Lock", "锁定"),
-        trs("Reboot", "重新启动")
+    const char *en[4] = {
+        "Back to desktop", "Block list", "Lock", "Reboot"
+    };
+    const char *zh[4] = {
+        "返回桌面", "块列表", "锁定", "重新启动"
     };
     for (int i = 0; i < 4; i++) {
         blk_spec row = sak_spec(LAYER_OVERLAY, 244, 26, 0);
         row.on_click = sak_row_click;
         row.z = i + 1;
         block_id rid = b_row(sak_panel, &row);
-        b_text(rid, 0, labels[i]);
+        sak_rows[i] = b_text(rid, 0, trs(en[i], zh[i]));
     }
 
     gui_modal_inert(sak_panel);
@@ -177,6 +179,21 @@ void gui_sak_reset(void) {
     sak_mode = SAK_OFF;
     sak_dim = 0;
     sak_panel = 0;
+    sak_title = 0;
+    for (int i = 0; i < 4; i++) sak_rows[i] = 0;
+}
+
+/* B12: 语言切换同步——面板打开中才重写标题与四动作行；行索引/动作码不动。 */
+void sak_lang_sync(void) {
+    if (sak_mode != SAK_PANEL) return;
+    block *t = btable_get(sak_title);
+    if (t) { t->text = trs("Safe mode", "安全模式"); gui_mark_dirty(t->id); }
+    static const char *en[4] = { "Back to desktop", "Block list", "Lock", "Reboot" };
+    static const char *zh[4] = { "返回桌面", "块列表", "锁定", "重新启动" };
+    for (int i = 0; i < 4; i++) {
+        block *r = btable_get(sak_rows[i]);
+        if (r) { r->text = trs(en[i], zh[i]); gui_mark_dirty(r->id); }
+    }
 }
 
 /* Esc 在 SAK 面板内：退回桌面（不退出 GUI）。返回 1 表示已消费。 */

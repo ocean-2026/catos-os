@@ -146,6 +146,9 @@ static uint8_t  menu_row_kind[32];
 static int32_t  menu_row_arg[32];
 static int      menu_row_n   = 0;
 static int      menu_sel     = -1;
+/* B12: 菜单动作项文案对提升到文件作用域，语言同步时按当前 g_lang 重解析。 */
+static const char *menu_app_en[7] = { "&Notepad", "&Canvas demo", "&Files", "&Images", "&Browser", "&Settings", "&Terminal" };
+static const char *menu_app_zh[7] = { "记事本(&N)", "画布演示(&C)", "文件(&F)", "图片(&I)", "浏览器(&B)", "设置(&S)", "终端(&T)" };
 static void     menu_scroll_bottom(void);
 
 /* 应用动作码（菜单 ACTION 行 arg）。 */
@@ -1448,10 +1451,61 @@ void gui_theme_sync_scheme(const char *scheme) {
     gui_force_next_frame();
 }
 
+/* B12: 开始菜单行文案重解析（定义在 menu_open 状态声明之后）。 */
+static void menu_lang_sync(void);
+
+/* B12: 运行时语言切换同步（推模型）。由 shell `lang en|zh` 在 lang_set() 之后
+ * 调用——返回 0（已持久化）与 -2（只读盘 session-only，内存态已切）都调，
+ * 会话内可见。
+ *
+ * 边界：CE 程序文案来自 PE 内嵌字面量，不经内核文案层；当前 ABI 没有 UI 语言
+ * 查询槽，也没有切换通知回调，已运行的 CE 窗口本批不跟随重译（后续 ABI 缺口，
+ * 见 artifacts/nightshift/B12-方案.md §4），不在此假装覆盖。
+ *
+ * 树未建（无 gui_root_block()）时 no-op：下次创建时点本就按当前 g_lang 求值。
+ * 文案重写只在命令路径执行；paint 回调只读已写好的常驻缓冲，不分配、不重解析。 */
+void gui_lang_sync(void) {
+    block *root = gui_root_block();
+    if (!root) return;
+    txt_cache_reset();
+    term_lang_sync();
+    fm_lang_sync();
+    br_lang_sync();
+    np_lang_sync();
+    st_lang_sync();
+    sak_lang_sync();
+    menu_lang_sync();
+    /* 任务栏标签跟注册表标题缓冲走：实例标题已重写，重建按钮刷新投影。 */
+    tb_rebuild();
+    gui_repaint_all();
+    gui_force_next_frame();
+}
+
 /* ---- 开始菜单（LAYER_OVERLAY，模态） ---------------------------------- */
 
 static block_id menu_root = 0;
 static int      menu_open = 0;
+
+/* B12: 开始菜单行文案重解析。动作项按动作码映射回 app_en/app_zh 对；
+ * 示例行单独重译；Raise 行（待 raise 块标题）随实例标题缓冲由任务栏/注册表口径覆盖。 */
+static void menu_lang_sync(void) {
+    if (!menu_open) return;
+    for (int i = 0; i < menu_row_n; i++) {
+        block *row = btable_get(menu_row_ids[i]);
+        if (!row) continue;
+        const char *label = 0;
+        if (menu_row_kind[i] == MENU_ROW_ACTION) {
+            int a = menu_row_arg[i] - ACT_NOTEPAD;
+            if (a >= 0 && a < 7) label = trs(menu_app_en[a], menu_app_zh[a]);
+        } else if (menu_row_kind[i] == MENU_ROW_DEMO) {
+            label = trs("Launch &demo", "启动示例(&D)");
+        }
+        if (!label) continue;
+        for (block *c = row->first_child; c; c = c->next_sibling) {
+            if (c->kind == BLK_TEXT) { c->text = label; gui_mark_dirty(c->id); break; }
+        }
+    }
+}
 
 static void id_label(block_id id, char *out) {
     const char *pre = "block ";
@@ -1603,8 +1657,6 @@ void gui_menu_open(void) {
     /* C1：开始菜单只做启动器，不再列运行实例（运行态归任务栏按钮承载）。 */
     menu_row_n = 0;
 
-    static const char *app_en[7] = { "&Notepad", "&Canvas demo", "&Files", "&Images", "&Browser", "&Settings", "&Terminal" };
-    static const char *app_zh[7] = { "记事本(&N)", "画布演示(&C)", "文件(&F)", "图片(&I)", "浏览器(&B)", "设置(&S)", "终端(&T)" };
     for (int a = 0; a < 7; a++) {
         blk_spec app = spec_panel(LAYER_OVERLAY, 172, 24, 0);  /* 行不描边：双线分隔改由项高承担 */
         app.pad_l = 8;
@@ -1617,7 +1669,7 @@ void gui_menu_open(void) {
             menu_row_arg[menu_row_n] = ACT_NOTEPAD + a;   /* 动作码 1..7 */
             menu_row_n++;
         }
-        b_text(aid, 0, trs(app_en[a], app_zh[a]));
+        b_text(aid, 0, trs(menu_app_en[a], menu_app_zh[a]));
     }
 
     blk_spec launch = spec_panel(LAYER_OVERLAY, 172, 24, 0);
@@ -2303,6 +2355,55 @@ void gui_probe_home(void) {
     uint32_t us = stat_last_frame_us();
     ser_write("GUI:home frame_us="); ser_dec(us);
     ser_write(" result="); ser_dec(us <= 8000u ? 1 : 0); ser_write("\n");
+    gui_end();
+}
+
+/* B12 自检：先开窗，再在 kernel 侧走 lang_set + gui_lang_sync（与 cmd_lang 同一条
+ * 同步钩子），逐方向提交恰好一帧，stat_frames 差分 ≤1；两方向各转储一遍块文本，
+ * 供主机侧做残留 token 双向断言。CE 窗口不在本自检覆盖范围内（见 gui_lang_sync
+ * 边界注释）。 */
+static void b12_dump_walk(block *b, const char *tag) {
+    if (!b) return;
+    if (b->text && *b->text) {
+        ser_write("B12:"); ser_write(tag);
+        ser_write(" id="); ser_dec(b->id);
+        ser_write(" text="); ser_write(b->text); ser_write("\n");
+    }
+    for (block *c = b->first_child; c; c = c->next_sibling)
+        b12_dump_walk(c, tag);
+}
+
+static void gui_probe_b12(void) {
+    gui_begin();
+    gui_demo_build();
+    layout_run();
+    gui_frame();
+
+    gui_term_open();
+    gui_filemgr_open("/");
+    gui_settings_open();
+    layout_run();
+    gui_frame();
+
+    uint32_t f0 = stat_frames();
+    lang_set(LANG_ZH);
+    gui_lang_sync();
+    gui_frame();
+    uint32_t f1 = stat_frames();
+    b12_dump_walk(gui_root_block(), "zh");
+
+    lang_set(LANG_EN);
+    gui_lang_sync();
+    gui_frame();
+    uint32_t f2 = stat_frames();
+    b12_dump_walk(gui_root_block(), "en");
+
+    uint32_t dzh = f1 - f0, den = f2 - f1;
+    ser_write("B12:frames zh="); ser_dec(dzh);
+    ser_write(" en="); ser_dec(den);
+    ser_write(" double_commit="); ser_dec(stat_double_commit());
+    int ok = dzh <= 1 && den <= 1;
+    ser_write(" result="); ser_dec(ok ? 1 : 0); ser_write("\n");
     gui_end();
 }
 
@@ -3996,6 +4097,7 @@ static void gui_idle_loop(void) {
 void gui_shell_cmd(const char *arg) {
     if (arg && *arg) {
         if (!strcmp_probe(arg, "idem"))  { gui_probe_idempotent(); return; }
+        if (!strcmp_probe(arg, "b12"))    { gui_probe_b12(); return; }
         if (!strcmp_probe(arg, "leak")) { gui_probe_leak(); return; }
         if (!strcmp_probe(arg, "geom"))  { gui_probe_geom(); return; }
         if (!strcmp_probe(arg, "bounds")) { gui_probe_bounds(); return; }

@@ -606,6 +606,12 @@ void gui_theme_set(enum gui_token t) {
     mark_all_paint(gui_root_block());
 }
 
+/* B12: 整树标脏重绘的对外包装（mark_all_paint 为 compose 内部静态函数）。
+ * 与 gui_theme_set 同口径：桌面组件量小，首版整树一帧重绘，不做局部 damage 收窄。 */
+void gui_repaint_all(void) {
+    mark_all_paint(gui_root_block());
+}
+
 /* Presence 回收：标 leaving 的块存活一帧（leaving 帧计数），
  * 下一帧末尾归还块表空闲链；计数到 2 才真正回收。 */
 void gui_presence_sweep(void) {

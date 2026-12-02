@@ -251,6 +251,25 @@ static void np_load(const char *path) {
     np_recompute_cursor();
 }
 
+/* B12: 语言切换同步——重写标题常驻缓冲，复用 np_update_status() 重刷状态行；
+ * 编辑缓冲/行列/滚动位置保留。标题栏是 np_root 首个 BLK_ROW，其首 BLK_TEXT 为标签。 */
+void np_lang_sync(void) {
+    if (!np_is_open()) return;
+    xcopy(np_title, sizeof(np_title), trs("Notepad", "记事本"));
+    block *root = btable_get(np_root);
+    block *bar = 0;
+    if (root) {
+        for (block *c = root->first_child; c; c = c->next_sibling)
+            if (c->kind == BLK_ROW) { bar = c; break; }
+    }
+    if (bar) {
+        for (block *c = bar->first_child; c; c = c->next_sibling) {
+            if (c->kind == BLK_TEXT) { c->text = np_title; gui_mark_dirty(c->id); break; }
+        }
+    }
+    np_update_status();
+}
+
 void gui_notepad_open(const char *path) {
     gui_notepad_close();
     np_buf = kvmalloc(FS_DATA_MAX, 16);

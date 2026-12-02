@@ -453,6 +453,24 @@ int gui_filemgr_count(void) {
     return f ? f->n : 0;
 }
 
+/* B12: 语言切换同步——重写标题常驻缓冲，复用 fm_refresh() 重算状态行（条目名是
+ * 业务数据，不译；cwd/选择保留在实例缓冲内）。标题文本块是标题栏首个 BLK_TEXT。 */
+void fm_lang_sync(void) {
+    for (int s = 0; s < FM_MAX; s++) {
+        fm_inst_t *f = pool[s];
+        if (!f || !f->in_use) continue;
+        xcopy(f->title_buf, sizeof(f->title_buf), trs("Files ", "文件 "));
+        { char d[2]; d[0] = (char)('0' + s + 1); d[1] = 0; xcat(f->title_buf, sizeof(f->title_buf), d); }
+        block *bar = btable_get(f->title_blk);
+        if (bar) {
+            for (block *c = bar->first_child; c; c = c->next_sibling) {
+                if (c->kind == BLK_TEXT) { c->text = f->title_buf; gui_mark_dirty(c->id); break; }
+            }
+        }
+        fm_refresh(f);
+    }
+}
+
 /* ---- 多实例隔离探针读取/注入口径（不进 CE ABI） -------------------------- */
 
 static fm_inst_t *fm_slot_inst(int slot) {

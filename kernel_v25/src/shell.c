@@ -564,6 +564,9 @@ static void cmd_lang(const char *arg) {
     int r = lang_set(l);
     vga_write(tr(L_LANG_SET)); vga_write(lang_name()); vga_write("\n");
     if (r == -2) vga_write(tr(L_LANG_PERSIST_FAIL));
+    /* B12: 同步已开 GUI 窗口。r==-2（只读盘 session-only）内存态已切，同样同步；
+     * 树未建时 gui_lang_sync 内部 no-op。CE 窗口本批不跟随（ABI 无语言槽，见方案 §4）。 */
+    gui_lang_sync();
 }
 
 /* v2.65: the old zero-argument diagnostic was replaced by the full

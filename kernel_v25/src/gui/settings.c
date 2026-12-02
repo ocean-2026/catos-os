@@ -31,6 +31,8 @@ static int       st_active;
 static block_id  st_root;
 static block_id  st_opt[2];
 static char      st_opt_txt[2][24];
+static block_id  st_title_blk;      /* B12: 标题文本块 */
+static block_id  st_cat_blk;         /* B12: 分类文本块 */
 
 /* ---- 风格档位持久化 ------------------------------------------------------- */
 
@@ -123,6 +125,16 @@ void st_refresh_options(void) {
     }
 }
 
+/* B12: 语言切换同步——标题/分类重解析，选项名复用 st_refresh_options()。 */
+void st_lang_sync(void) {
+    if (!st_active) return;
+    block *t = btable_get(st_title_blk);
+    if (t) { t->text = trs("Settings", "设置"); gui_mark_dirty(t->id); }
+    block *c = btable_get(st_cat_blk);
+    if (c) { c->text = trs("Appearance", "外观"); gui_mark_dirty(c->id); }
+    st_refresh_options();
+}
+
 static void st_opt_click(block_id id, int32_t lx, int32_t ly) {
     (void)lx; (void)ly;
     block *b = btable_get(id);
@@ -152,6 +164,7 @@ void gui_settings_close(void) {
     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
     if (st_root) { b_remove(st_root); st_root = 0; }
     st_opt[0] = st_opt[1] = 0;
+    st_title_blk = st_cat_blk = 0;
     st_active = 0;
     gui_mark_dirty_union(0, rx, ry, rw, rh);
 }
@@ -178,7 +191,7 @@ void gui_settings_open(void) {
     title.align_cross = XALN_CENTER;
     title.align_main = ALN_SPACE_BETWEEN;   /* 08a：Settings 左、Close 右，分列不叠 */
     block_id bar = b_row(st_root, &title);
-    b_text(bar, 0, trs("Settings", "设置"));
+    st_title_blk = b_text(bar, 0, trs("Settings", "设置"));
     blk_spec close = st_panel(LAYER_WORK, 20, ST_TITLE_H - 4, 1);
     close.border_w = 1;
     close.align_cross = XALN_CENTER;
@@ -197,7 +210,7 @@ void gui_settings_open(void) {
     block_id cat_id = b_column(body_id, &cat);
     blk_spec cat_row = st_panel(LAYER_WORK, 96, 24, 0);
     cat_row.role_fg = ROLE_ACCENT;
-    b_text(cat_id, &cat_row, trs("Appearance", "外观"));
+    st_cat_blk = b_text(cat_id, &cat_row, trs("Appearance", "外观"));
 
     blk_spec opts = st_panel(LAYER_WORK, 0, 0, 0);
     opts.gap = ST_PAD;

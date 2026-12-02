@@ -503,6 +503,12 @@ int txt_probe_layout(const char *s, uint8_t fs, uint8_t sc, uint8_t tab,
 int txt_probe_cache_hits(void) { return cache_hits; }
 void txt_probe_cache_reset(void) { cache_hits = 0; }
 
+/* B12: 语言切换时整表失效。缓存键含文本指针（非内容比较），en/zh 译文宽度
+ * 不同；不清表的话旧条目会驻留到环形淘汰，按旧宽度返回陈旧行高/自然宽。 */
+void txt_cache_reset(void) {
+    for (int i = 0; i < CACHE_N; i++) cache[i].used = 0;
+}
+
 /* ---- weak 回落覆盖率合成（渲染包强定义落地后自动被覆盖） -------------- */
 __attribute__((weak)) uint8_t blk_alpha_of(block *b) {
     uint32_t a = 255;

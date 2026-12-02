@@ -73,6 +73,8 @@ typedef struct br_inst {
     block_id  addr_blk;
     block_id  content;
     block_id  status_blk;
+    block_id  title_blk;               /* B12: 标题栏文本块（语言同步重写） */
+    block_id  btn[4];                  /* B12: Back/Fwd/Refresh/Stop 按钮块 */
 
     int       ok;
     int       bytes;
@@ -944,7 +946,7 @@ static void br_build_ui(br_inst_t *b) {
         title.align_main = ALN_SPACE_BETWEEN;
         title.pad_l = 4;
         block_id tbar = b_row(b->root, &title);
-        b_text(tbar, 0, trs("Browser", "浏览器"));   /* 静态字面量：b_text 只存指针，不可传栈上缓冲 */
+        b->title_blk = b_text(tbar, 0, trs("Browser", "浏览器"));   /* 静态字面量：b_text 只存指针，不可传栈上缓冲 */
         blk_spec cbtn = br_panel(LAYER_WORK, 20, 16, 1);
         cbtn.border_w = 1;
         cbtn.align_cross = XALN_CENTER;
@@ -970,7 +972,7 @@ static void br_build_ui(br_inst_t *b) {
         btn.align_cross = XALN_CENTER;
         btn.on_click = bclick[i];
         btn.usr = b;
-        b_button(toolbar, &btn, trs(btn_en[i], btn_zh[i]));   /* 控件语汇与各窗 Close 统一 */
+        b->btn[i] = b_button(toolbar, &btn, trs(btn_en[i], btn_zh[i]));   /* 控件语汇与各窗 Close 统一 */
         b->blocks++;
     }
 
@@ -1336,6 +1338,28 @@ void gui_browser_open(const char *url) {
 void gui_browser_probe_sample(void) {
     gui_browser_close();
     br_open_instance("sample://local", 1);
+}
+
+/* B12: 语言切换同步——重写标题缓冲（任务栏投影走此串）、标题栏/四按钮文案，
+ * 复用 br_compose_status() 按当前页上下文重刷状态行；URL/正文/历史保留。 */
+void br_lang_sync(void) {
+    for (int s = 0; s < BR_MAX; s++) {
+        br_inst_t *b = pool[s];
+        if (!b || !b->in_use) continue;
+        char *d = br_title[s]; int k = 0;
+        const char *src = trs("Browser ", "浏览器 ");
+        while (*src && k < 22) d[k++] = *src++;
+        d[k++] = (char)('1' + s); d[k] = 0;
+        block *tb = btable_get(b->title_blk);
+        if (tb) { tb->text = trs("Browser", "浏览器"); gui_mark_dirty(tb->id); }
+        static const char *en[4] = { "Back", "Fwd", "Refresh", "Stop" };
+        static const char *zh[4] = { "后退", "前进", "刷新", "停止" };
+        for (int i = 0; i < 4; i++) {
+            block *bb = btable_get(b->btn[i]);
+            if (bb) { bb->text = trs(en[i], zh[i]); gui_mark_dirty(bb->id); }
+        }
+        br_compose_status(b);
+    }
 }
 
 /* ---- 探针 / 任务栏查询口径（内部，不进 CE ABI） --------------------------- */

@@ -1,0 +1,37 @@
+CatOS Sample
+demo content area
+Start
+Terminal 1
+Files 1
+14:43:59
+Empty
+Terminal 1
+x
+Terminal 1/1  ↑1/1  /
+Files 1
+x
+/
+..
+Refresh
+>dev/
+ etc/
+ bin/
+ sbin/
+ lib/
+ usr/
+ home/
+ root/
+ tmp/
+ var/
+ proc/
+ sys/
+ mnt/
+ boot/
+ready
+Settings
+x
+Appearance
+App custom
+App custom
+Calm & soft
+Calm & soft

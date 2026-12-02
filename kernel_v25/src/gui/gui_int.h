@@ -28,6 +28,7 @@ void      tree_reset_keep_ce(void);
 /* compose.c */
 void      gui_presence_sweep(void);
 void      gui_theme_set(enum gui_token t);
+void      gui_repaint_all(void);   /* B12: 整树标脏重绘（mark_all_paint 对外包装） */
 void      gui_mark_dirty(block_id id);
 void      gui_mark_dirty_union(block *b, int x, int y, int w, int h);
 int32_t   layer_max_z(uint16_t layer);
@@ -91,6 +92,16 @@ void      gui_set_geom(block *b, int w, int h);
 /* ---- cap2 跨模块接线（签名冻结；实现分散在各自 .c，任何模块只许 append） ---- */
 /* textlayout.c：文本度量 / 折行 / 省略 / 字号 / 伪粗 / 等宽数字 */
 int       txt_font_h(uint8_t font_size, uint8_t scale);
+/* B12: 度量环形缓存整表失效（语言切换后译文宽度/行高不可复用旧条目）。 */
+void      txt_cache_reset(void);
+
+/* B12: 各内核内置组件语言同步钩子（命令路径调用；paint 回调只读已写好的缓冲）。 */
+void      term_lang_sync(void);
+void      fm_lang_sync(void);
+void      br_lang_sync(void);
+void      np_lang_sync(void);
+void      st_lang_sync(void);
+void      sak_lang_sync(void);
 int       txt_measure_w(const char *s, uint8_t font_size, uint8_t scale,
                         uint8_t tabular);
 int       txt_wrapped_h(const char *s, uint8_t font_size, uint8_t scale,

@@ -725,3 +725,22 @@ void gui_term_reset(void) {
     }
     gui_focus_set(0);
 }
+
+/* B12: 语言切换同步——逐实例重写标题常驻缓冲与状态行，保留实例号/cwd/行环/
+ * 滚动位置/聚焦态。标题文本块是标题栏首个 BLK_TEXT 子块（Close 钮为 BLK_BUTTON）。 */
+void term_lang_sync(void) {
+    if (!terms) return;
+    for (int i = 0; i < TERM_MAX; i++) {
+        term_t *t = t_at(i);
+        if (!t || !t->in_use) continue;
+        t_copy(t->title_buf, sizeof(t->title_buf), trs("Terminal ", "终端 "));
+        t_cat(t->title_buf, sizeof(t->title_buf), t_digit(t->num));
+        block *bar = btable_get(t->title_blk);
+        if (bar) {
+            for (block *c = bar->first_child; c; c = c->next_sibling) {
+                if (c->kind == BLK_TEXT) { c->text = t->title_buf; gui_mark_dirty(c->id); break; }
+            }
+        }
+        t_update_status(t);
+    }
+}
