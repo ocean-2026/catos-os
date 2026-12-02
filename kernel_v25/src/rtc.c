@@ -29,17 +29,22 @@ void rtc_read(rtc_time_t *t) {
 
     /* 12-hour mode: strip the PM bit BEFORE the BCD conversion, or
      * bcd2bin(0x87) turns "7 PM" into hour 87 and loses the PM flag */
+    int twelve = !(st & 0x02);
     uint8_t pm = 0;
-    if (!(st & 0x02)) { pm = hh & 0x80; hh &= 0x7F; }
+    if (twelve) { pm = hh & 0x80; hh &= 0x7F; }
 
     /* If bit 2 of register B is 0, values are BCD */
     if (!(st & 0x04)) {
         ss = bcd2bin(ss); mm = bcd2bin(mm); hh = bcd2bin(hh);
         dy = bcd2bin(dy); mo = bcd2bin(mo); yr = bcd2bin(yr);
     }
-    /* 24-hour conversion in the binary domain */
-    if (pm)        { if (hh != 12) hh += 12; }
-    else if (hh == 12) hh = 0;
+    /* Convert 12-hour clock only when the RTC really is in 12-hour mode.
+     * A 24-hour RTC legitimately returns 12 at noon; the old unconditional
+     * "hh == 12 -> 0" turned 12:xx into 00:xx (K2 hello time mismatch). */
+    if (twelve) {
+        if (pm) { if (hh != 12) hh += 12; }
+        else if (hh == 12) hh = 0;
+    }
     t->second = ss; t->minute = mm; t->hour = hh;
     t->day = dy; t->month = mo; t->year = 2000 + yr;
 }

@@ -974,8 +974,8 @@ static void build_vsyscall_page(uint8_t *page) {
      * here (the dummy return address pushed at spawn).  Moving it to the
      * tail frees 0x500..0x7FF for future generic thunks. */
     e.p = page + 0xF00;
+    e8(&e,0x89); e8(&e,0xC3);            /* mov ebx,eax: ce_main() return -> SYS_EXIT code */
     e8(&e,0xB8); e32(&e,SYS_EXIT);       /* mov eax,SYS_EXIT */
-    e8(&e,0x31); e8(&e,0xDB);            /* xor ebx,ebx      */
     e8(&e,0xCD); e8(&e,0x80);
 
     /* generic thunks 0x000.. : argc per catos_api_t member */
