@@ -1,0 +1,1061 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CatOS UI 原型工坊 · 块树渲染器</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Pixelify+Sans:wght@400;600&family=VT323&display=swap">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#0B0B10;color:#D6D8E2;
+  font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+a{color:#7FB0FF}
+
+/* ========== 外壳 ========== */
+header.top{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  padding:10px 18px;background:rgba(11,11,16,.92);border-bottom:1px solid #23232E;backdrop-filter:blur(8px)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;color:#F1F2F7}
+.brand .dot{width:20px;height:20px;border-radius:5px;background:linear-gradient(135deg,#4C8DFF,#8B5CF6)}
+.brand small{display:block;font-weight:400;font-size:11.5px;color:#7D8496;letter-spacing:.2px}
+.badge{font-size:11px;padding:2px 7px;border-radius:999px;background:#1D3557;color:#8FC0FF;border:1px solid #2C4A74}
+.spacer{flex:1}
+.seg{display:flex;border:1px solid #2A2A38;border-radius:8px;overflow:hidden}
+.seg button{appearance:none;border:0;background:#14141C;color:#9AA1B4;font:inherit;font-size:12px;
+  padding:6px 11px;cursor:pointer;border-right:1px solid #2A2A38}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:#4C8DFF;color:#fff}
+.btn{appearance:none;border:1px solid #2E2E3E;background:#16161F;color:#D6D8E2;font:inherit;font-size:12px;
+  padding:6px 12px;border-radius:8px;cursor:pointer}
+.btn:hover{border-color:#4C8DFF;color:#fff}
+.btn.primary{background:#4C8DFF;border-color:#4C8DFF;color:#fff}
+
+main{display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:18px;padding:16px 18px 40px;align-items:start}
+@media (max-width:1180px){main{grid-template-columns:minmax(0,1fr)}}
+
+/* ========== 舞台 ========== */
+.stage{background:#12121A;border:1px solid #22222E;border-radius:12px;padding:14px}
+.stage-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;color:#8A91A4;font-size:12px}
+.stage-head b{color:#D6D8E2;font-weight:500}
+.canvas-wrap{position:relative;margin:0 auto;overflow:hidden;border-radius:8px;background:#08080C}
+.screen{position:relative;width:800px;height:600px;transform-origin:top left;overflow:hidden;
+  font-family:"Pixelify Sans","VT323",ui-monospace,monospace;font-size:16px;line-height:18px;
+  --fg:#E8E8EC;--bg:#1E1E26;--panel:#2A2A34;--bar:#3A3A48;--line:#555A66;--accent:#4C8DFF;--bw:1px;
+  background:var(--bg);color:var(--fg);user-select:none;-webkit-user-select:none}
+.screen[data-theme="light"]{--fg:#181820;--bg:#ECECF1;--panel:#DDDDE6;--bar:#C8C8D6;--line:#8A8F9E;--accent:#2563D8}
+.screen[data-theme="hc"]{--fg:#FFFFFF;--bg:#000000;--panel:#101010;--bar:#202020;--line:#FFFF00;--accent:#FFFF00;--bw:2px}
+.screen[data-theme="hc"] .blk{border-radius:0!important}
+.screen[data-look="g2"]{--rw:16px;--rc:8px;
+  --sh1:0 1px 2px rgba(0,0,0,.28),0 8px 20px -10px rgba(0,0,0,.5);
+  --sh3:0 2px 6px rgba(0,0,0,.32),0 16px 34px -14px rgba(0,0,0,.58);
+  --sh4:0 4px 12px rgba(0,0,0,.38),0 26px 52px -18px rgba(0,0,0,.62);
+  --sh5:0 6px 18px rgba(0,0,0,.45),0 34px 64px -20px rgba(0,0,0,.7)}
+.screen[data-look="flat"]{--sh1:none;--sh3:none;--sh4:none;--sh5:none}
+.screen[data-look="g2"] .blk[data-elev="1"],.screen[data-look="g2"] .blk[data-elev="2"]{box-shadow:var(--sh1)}
+.screen[data-look="g2"] .blk[data-elev="3"]{box-shadow:var(--sh3)}
+.screen[data-look="g2"] .blk[data-elev="4"]{box-shadow:var(--sh4)}
+.screen[data-look="g2"] .blk[data-elev="5"]{box-shadow:var(--sh5)}
+.screen[data-theme="hc"] .blk{box-shadow:none!important}
+
+/* ========== 块基类 ========== */
+.blk{position:absolute;box-sizing:border-box;min-width:0;min-height:0;
+  border:0 solid var(--line);overflow:hidden}
+.blk[data-kind="column"],.blk[data-kind="row"],.blk[data-kind="stack"],.blk[data-kind="free"],
+.blk[data-kind="root"],.blk[data-kind="surface"],.blk[data-kind="popover"],.blk[data-kind="term"]{display:flex}
+.blk[data-kind="surface"],.blk[data-kind="popover"]{flex-direction:column}
+.blk[data-kind="root"],.blk[data-kind="free"],.blk[data-kind="popover"]{position:relative;display:block}
+.blk[data-kind="column"]{flex-direction:column}
+.blk[data-kind="row"]{flex-direction:row}
+.blk[data-kind="stack"]{display:block;position:relative}
+.blk[data-kind="text"]{white-space:pre;display:flex;align-items:flex-start}
+.blk[data-kind="text"][data-wrap="1"]{white-space:normal}
+.blk[data-kind="button"]{display:grid;place-items:center;cursor:pointer;
+  background:color-mix(in srgb,var(--panel) 90%,var(--bar))}
+.blk[data-kind="button"][data-has-kids="1"]{display:flex;align-items:center;gap:6px;justify-content:flex-start}
+.blk[data-kind="button"]:hover{background:color-mix(in srgb,var(--fg) 10%,var(--panel))}
+.blk[data-kind="button"]:active{background:color-mix(in srgb,var(--bg) 26%,var(--panel))}
+.blk[data-kind="input"]{display:flex;align-items:center;background:color-mix(in srgb,var(--bg) 70%,var(--panel));
+  color:var(--fg);padding:0 6px;white-space:pre;overflow:hidden}
+.blk[data-kind="input"][data-focus="1"]{outline:1px solid var(--accent);outline-offset:-1px}
+.blk[data-kind="icon"]{display:grid;place-items:center;color:var(--accent)}
+.blk[data-kind="icon"] svg{width:100%;height:100%;display:block}
+.blk[data-kind="divider"]{background:var(--line);border:0}
+.blk[data-kind="image"]{background:#0F0F16;display:grid;place-items:center;color:#5C6274;font-size:12px}
+.blk[data-kind="canvas"]{background:#0C0C13}
+.blk[data-kind="term"]{flex-direction:column;background:color-mix(in srgb,var(--bg) 84%,#000 16%)}
+.blk[data-kind="term"] .tm-line{white-space:pre;line-height:16px;color:var(--fg)}
+.blk[data-kind="term"] .tm-caret{display:inline-block;width:8px;height:14px;vertical-align:-2px;background:var(--fg);
+  animation:blink 1.06s steps(1) infinite}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+.blk[data-kind="popover"]{z-index:4000;background:var(--panel);border-color:var(--line)}
+.blk[data-kind="spacer"]{background:transparent}
+.blk[data-sel="1"]{outline:1px dashed #4C8DFF;outline-offset:1px}
+.hc-outline{outline:2px solid var(--accent)!important;outline-offset:-2px}
+
+/* ========== 右侧面板 ========== */
+.panel{background:#12121A;border:1px solid #22222E;border-radius:12px;overflow:hidden}
+.tabs{display:flex;border-bottom:1px solid #22222E;background:#101018}
+.tabs button{appearance:none;border:0;background:transparent;color:#8A91A4;font:inherit;font-size:12.5px;
+  padding:10px 14px;cursor:pointer;border-bottom:2px solid transparent}
+.tabs button[aria-selected="true"]{color:#fff;border-bottom-color:#4C8DFF;background:#15151F}
+.pane{display:none;padding:14px}
+.pane.on{display:block}
+.row2{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.row2 label{font-size:12px;color:#8A91A4}
+select,input[type=file]{background:#16161F;color:#D6D8E2;border:1px solid #2E2E3E;border-radius:7px;
+  font:inherit;font-size:12px;padding:5px 8px}
+textarea#json{width:100%;height:330px;resize:vertical;background:#0C0C12;color:#CFE3FF;border:1px solid #26263A;
+  border-radius:8px;padding:10px;font:12.5px/1.55 ui-monospace,Consolas,monospace;tab-size:2}
+.hint{font-size:11.5px;line-height:1.65;color:#7D8496;margin:8px 0 0}
+.hint code{background:#1A1A26;border:1px solid #26263A;border-radius:4px;padding:0 4px;color:#A8C4F0}
+.status{margin-top:9px;font:11.5px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;
+  border-radius:8px;padding:8px 10px;background:#0F1622;border:1px solid #1E3350;color:#8FC0FF;max-height:120px;overflow:auto}
+.status[data-ok="1"]{background:#0F1E17;border-color:#1F4A38;color:#7CE0AE}
+.status[data-ok="0"]{background:#22121A;border-color:#5A2440;color:#FF9EC4}
+.gal{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gal .card{background:#16161F;border:1px solid #26263A;border-radius:9px;padding:9px 10px;cursor:pointer}
+.gal .card:hover{border-color:#4C8DFF}
+.gal .card b{display:block;font-size:12.5px;color:#E6E8F2;font-weight:600}
+.gal .card span{font-size:11px;color:#7D8496}
+.doc h4{margin:16px 0 6px;font-size:13px;color:#E6E8F2}
+.doc h4:first-child{margin-top:0}
+.doc p,.doc li{font-size:12.5px;line-height:1.75;color:#A9B0C3}
+.doc ul{margin:6px 0 0;padding-left:18px}
+.doc table{width:100%;border-collapse:collapse;margin-top:8px;font-size:11.5px;table-layout:fixed}
+.doc th,.doc td{border:1px solid #26263A;padding:5px 6px;text-align:left;vertical-align:top;word-break:break-word;overflow-wrap:anywhere}
+.doc th:nth-child(1),.doc td:nth-child(1){width:24%}
+.doc th:nth-child(2),.doc td:nth-child(2){width:34%}
+.doc th{background:#16161F;color:#C9D2E6;font-weight:500}
+.doc code{background:#1A1A26;border:1px solid #26263A;border-radius:4px;padding:0 4px;color:#A8C4F0;font-size:11.5px}
+.log{margin-top:10px;font:11.5px/1.6 ui-monospace,Consolas,monospace;color:#8A91A4;white-space:pre-wrap;max-height:150px;overflow:auto}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><span class="dot"></span><span>CatOS UI 原型工坊<small>块树渲染器 · 800×600 · 24bpp · 契约对齐 kernel_v25</small></span></div>
+  <span class="badge" id="badge">可编辑 · 可导入</span>
+  <span class="spacer"></span>
+  <div class="seg" id="theme-seg">
+    <button data-theme-val="dark" aria-pressed="true">DARK</button>
+    <button data-theme-val="light" aria-pressed="false">LIGHT</button>
+    <button data-theme-val="hc" aria-pressed="false">HC</button>
+  </div>
+  <div class="seg" id="look-seg">
+    <button data-look-val="flat" aria-pressed="true">现状 flat</button>
+    <button data-look-val="g2" aria-pressed="false">提案 g2</button>
+  </div>
+  <button class="btn" id="btn-outline" aria-pressed="false">选中框</button>
+  <button class="btn" id="btn-export-html">导出 HTML</button>
+  <button class="btn primary" id="btn-export-json">导出 JSON</button>
+</header>
+
+<main>
+  <section class="stage">
+    <div class="stage-head">
+      <b>画布</b><span>800×600</span><span id="zoom-tag">100%</span>
+      <span class="spacer"></span>
+      <span id="node-count">0 块</span>
+    </div>
+    <div class="canvas-wrap" id="canvas-wrap">
+      <div class="screen" id="screen" data-theme="dark" data-look="flat"></div>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-pane="edit">编辑</button>
+      <button role="tab" aria-selected="false" data-pane="gallery">块画廊</button>
+      <button role="tab" aria-selected="false" data-pane="guide">指南</button>
+    </div>
+
+    <div class="pane on" id="pane-edit">
+      <div class="row2">
+        <label for="tpl">模板</label>
+        <select id="tpl">
+          <option value="desktop">桌面现状（BLK_ROOT 实况）</option>
+          <option value="gallery">全 kind 画廊</option>
+          <option value="appwindow">应用窗口（标题+体+状态）</option>
+          <option value="settings">Settings 320×200</option>
+          <option value="popover">Popover 锚定浮层</option>
+          <option value="empty">空白根（从零写）</option>
+        </select>
+        <label class="btn" for="file">导入 JSON</label>
+        <input id="file" type="file" accept=".json,application/json" hidden>
+      </div>
+      <textarea id="json" spellcheck="false"></textarea>
+      <div class="row2" style="margin-top:10px">
+        <button class="btn primary" id="btn-apply">渲染（Ctrl+Enter）</button>
+        <button class="btn" id="btn-format">格式化</button>
+        <button class="btn" id="btn-reset">恢复模板</button>
+      </div>
+      <div class="status" id="status" data-ok="1">就绪。</div>
+      <p class="hint">树根必须是 <code>kind:"root"</code>，尺寸默认 800×600。也可以直接把 .json 文件拖进页面。</p>
+    </div>
+
+    <div class="pane" id="pane-gallery">
+      <div class="gal" id="gal"></div>
+      <p class="hint">点卡片把该 kind 的最小节点插入到当前树根（追加到根 children，位置 24,24 起）。</p>
+    </div>
+
+    <div class="pane" id="pane-guide">
+      <div class="doc" id="guide"></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+/* =====================================================================
+ * CatOS UI 原型工坊
+ * 1) 令牌与主题  2) 块类型表  3) 渲染器  4) 校验  5) 编辑器/导入导出
+ * ===================================================================== */
+
+/* ---------- 1. 令牌（对齐 tokens.c 三主题） ---------- */
+const THEMES = {
+  dark:  { fg:'#E8E8EC', bg:'#1E1E26', panel:'#2A2A34', bar:'#3A3A48', line:'#555A66', accent:'#4C8DFF' },
+  light: { fg:'#181820', bg:'#ECECF1', panel:'#DDDDE6', bar:'#C8C8D6', line:'#8A8F9E', accent:'#2563D8' },
+  hc:    { fg:'#FFFFFF', bg:'#000000', panel:'#101010', bar:'#202020', line:'#FFFF00', accent:'#FFFF00' }
+};
+
+/* ---------- 2. kind 表（顺序与 include/gui/block.h 的 blk_kind 一致） ---------- */
+const KINDS = [
+  ['root',    'BLK_ROOT',    '根块，绝对坐标容器'],
+  ['column',  'BLK_COLUMN',  '纵向流式容器'],
+  ['row',     'BLK_ROW',     '横向流式容器'],
+  ['stack',   'BLK_STACK',   '层叠容器（应用子树）'],
+  ['text',    'BLK_TEXT',    '文本'],
+  ['rect',    'BLK_RECT',    '纯色矩形'],
+  ['image',   'BLK_IMAGE',   '位图'],
+  ['surface', 'BLK_SURFACE', '面板/画布承载面'],
+  ['spacer',  'BLK_SPACER',  '占位'],
+  ['divider', 'BLK_DIVIDER', '分隔线'],
+  ['canvas',  'BLK_CANVAS',  '24bpp 画布'],
+  ['free',    'BLK_FREE',    '自由布局容器'],
+  ['button',  'BLK_BUTTON',  '按钮'],
+  ['input',   'BLK_INPUT',   '单行输入'],
+  ['term',    'BLK_TERM',    '块内终端'],
+  ['popover', 'BLK_POPOVER', '锚定浮层'],
+  ['icon',    'BLK_ICON',    '内置单色图标']
+];
+const KIND_NAMES = KINDS.map(k => k[0]);
+
+/* 内置单色图标（16px 网格，stroke=currentColor） */
+const ICONS = {
+  0:'M2 4h12v10H2z M2 4l6 5 6-5',
+  1:'M2 5h5l2 2h5v8H2z',
+  2:'M3 2h7l3 3v11H3z M10 2v3h3',
+  3:'M8 2l6 3v5c0 3-3 5-6 6-3-1-6-3-6-6V5z',
+  4:'M2 8h12 M8 2v12',
+  5:'M2 4h12v9H2z M2 7h12',
+  6:'M3 12l3-6 3 4 2-3 2 5z M2 2h12v12H2z',
+  7:'M8 3v7 M5 8l3 3 3-3 M3 13h10',
+  8:'M3 3h10v10H3z M3 8h10 M8 3v10',
+  9:'M4 12a4 4 0 010-8 5 5 0 019 1 3 3 0 01-1 7z',
+  10:'M3 5h10v7H3z M1 12h14',
+  11:'M8 2a6 6 0 100 12A6 6 0 008 2z M8 6v3l2 2',
+  12:'M4 3h8v10H4z M6 6h4 M6 9h4',
+  13:'M2 12l3-8 3 5 2-2 4 5z',
+  14:'M8 2l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1z',
+  15:'M2 8l4 4 8-8'
+};
+
+/* ---------- 3. 渲染器 ---------- */
+const screenEl = document.getElementById('screen');
+let state = { tree:null, selected:null };
+
+const esc = s => String(s == null ? '' : s);
+const tok = name => `var(--${name})`;
+function colorOf(v, fallback){
+  if (v == null || v === '') return fallback || 'transparent';
+  if (typeof v === 'string' && THEMES.dark[v]) return tok(v);
+  if (typeof v === 'string' && v[0] === '#') return v;
+  if (typeof v === 'string' && v.startsWith('0x')) return '#' + v.slice(2);
+  if (typeof v === 'number') return '#' + v.toString(16).padStart(6, '0');
+  return fallback || 'transparent';
+}
+function pad4(v){
+  if (v == null) return [0,0,0,0];
+  if (typeof v === 'number') return [v,v,v,v];
+  if (Array.isArray(v)) {
+    if (v.length === 2) return [v[0], v[1], v[0], v[1]];
+    if (v.length === 4) return v;
+    if (v.length === 1) return [v[0],v[0],v[0],v[0]];
+  }
+  if (typeof v === 'object') return [v.t||0, v.r||0, v.b||0, v.l||0];
+  return [0,0,0,0];
+}
+function dim(v, base){
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') return v + 'px';
+  const s = String(v);
+  if (s.endsWith('%')) return s;
+  if (s === 'auto') return 'auto';
+  if (/^\d+(\.\d+)?$/.test(s)) return s + 'px';
+  return s;
+}
+function radiusOf(n){
+  const r = n.radius;
+  if (r == null) return null;
+  if (r === 'pill' || r === 128) return '999px';
+  if (r === 'auto' || r === 255) return 'var(--rc, 8px)';
+  if (Array.isArray(r)) return r.map(x => x === 'pill' ? '999px' : (x + 'px')).join(' ');
+  if (typeof r === 'number') return r + 'px';
+  return null;
+}
+function shadowFor(elev){
+  const map = {0:'none',1:'var(--sh1)',2:'var(--sh1)',3:'var(--sh3)',4:'var(--sh4)',5:'var(--sh5)'};
+  return map[elev] || 'none';
+}
+
+/* 计算一个节点的样式 */
+function styleOf(node, parentKind){
+  const s = node || {};
+  const st = {};
+  const abs = (parentKind === 'root' || parentKind === 'free');
+
+  if (abs) {
+    st.position = 'absolute';
+    const p = s.place || s.pos;
+    if (Array.isArray(p)) { st.left = p[0] + 'px'; st.top = p[1] + 'px'; }
+    else if (p && typeof p === 'object') {
+      if (p.pct) { st.left = (p.pct[0] / 10) + '%'; st.top = (p.pct[1] / 10) + '%'; }
+      else { st.left = (p[0]||0) + 'px'; st.top = (p[1]||0) + 'px'; }
+    } else { st.left = '0px'; st.top = '0px'; }
+  } else {
+    st.position = 'relative';
+    st.flex = '0 0 auto';
+  }
+
+  /* 尺寸 */
+  if (s.w != null) st.width = dim(s.w);
+  if (s.h != null) st.height = dim(s.h);
+  if (s.pct && !abs) { /* 流式容器内按父尺寸百分比 */ }
+  if (s.min) { if (s.min[0]) st.minWidth = s.min[0]+'px'; if (s.min[1]) st.minHeight = s.min[1]+'px'; }
+  if (s.max) { if (s.max[0]) st.maxWidth = s.max[0]+'px'; if (s.max[1]) st.maxHeight = s.max[1]+'px'; }
+
+  /* 内外边距与间距 */
+  const pad = pad4(s.pad);
+  st.padding = pad.map(x => x + 'px').join(' ');
+  if (s.gap != null) st.gap = s.gap + 'px';
+  if (s.margin != null) { const m = pad4(s.margin); st.margin = m.map(x=>x+'px').join(' '); }
+
+  /* 颜色 */
+  const c = s.color || {};
+  if (c.bg != null || s.bg != null) st.background = colorOf(c.bg != null ? c.bg : s.bg, 'transparent');
+  if (c.fg != null || s.fg != null) st.color = colorOf(c.fg != null ? c.fg : s.fg, 'inherit');
+
+  /* 边框 */
+  const b = s.border;
+  if (b != null) {
+    const bw = (typeof b === 'number') ? b : (b.w == null ? null : b.w);
+    if (bw != null) {
+      st.borderWidth = (typeof b === 'object' && b.sides) ? sideWidths(bw, b.sides) : bw + 'px';
+      st.borderStyle = 'solid';
+      if (b.color) st.borderColor = colorOf(b.color, 'var(--line)');
+    }
+  }
+
+  /* 圆角 */
+  const rad = radiusOf(s);
+  if (rad) { st.borderRadius = rad; if (s.shape === 'squircle') st.cornerShape = 'squircle'; }
+
+  /* 不透明度：alpha 0..255；ordered16 量化到 16 档（近似） */
+  if (s.alpha != null && s.alpha < 255) {
+    let a = s.alpha / 255;
+    if ((s.alphaMode || 'ordered16') === 'ordered16') a = Math.round(a * 15) / 15;
+    st.opacity = a.toFixed(3);
+  }
+
+  /* 层叠与溢出 */
+  if (s.layer != null) st.zIndex = String(s.layer);
+  if (s.z != null) st.zIndex = String((s.layer || 0) + s.z);
+  if (s.overflow === 'visible') st.overflow = 'visible';
+  else if (s.overflow === 'scroll') { st.overflow = 'auto'; st.scrollbarWidth = 'thin'; }
+
+  /* 字体 */
+  const f = s.font || {};
+  if (f.size) { st.fontSize = f.size + 'px'; if (!f.lineH) st.lineHeight = (f.size <= 16 ? 16 : Math.round(f.size * 1.25)) + 'px'; }
+  if (f.lineH) st.lineHeight = f.lineH + 'px';
+  if (f.bold) st.fontWeight = '600';
+  if (f.tabular) st.fontVariantNumeric = 'tabular-nums';
+
+  /* 对齐（流式容器） */
+  if (s.align) {
+    const [main, cross] = s.align;
+    const flex = (node.kind === 'row');
+    const mainMap = {start:'flex-start', center:'center', end:'flex-end', between:'space-between', around:'space-around'};
+    const crossMap = {start:'flex-start', center:'center', end:'flex-end', stretch:'stretch'};
+    st.justifyContent = mainMap[main] || 'flex-start';
+    st.alignItems = crossMap[cross] || 'stretch';
+    if (!flex && main === 'stretch') st.justifyContent = 'stretch';
+  }
+  if (s.self) {
+    const m = {start:'flex-start', center:'center', end:'flex-end', stretch:'stretch'};
+    st.alignSelf = m[s.self] || 'auto';
+  }
+  return st;
+}
+function sideWidths(w, sides){
+  const on = { l:sides.includes('l'), r:sides.includes('r'), t:sides.includes('t'), b:sides.includes('b') };
+  return [on.t?w:0, on.r?w:0, on.b?w:0, on.l?w:0].map(x => x+'px').join(' ');
+}
+
+/* 渲染整棵树 */
+function renderTree(root){
+  screenEl.innerHTML = '';
+  const rootKind = 'root';
+  const rootEl = buildNode(Object.assign({}, root, {kind:'root'}), rootKind, true);
+  rootEl.style.position = 'absolute';
+  rootEl.style.left = '0'; rootEl.style.top = '0';
+  rootEl.style.width = (root.w || 800) + 'px';
+  rootEl.style.height = (root.h || 600) + 'px';
+  screenEl.appendChild(rootEl);
+  positionPopovers();
+  const n = screenEl.querySelectorAll('.blk').length;
+  document.getElementById('node-count').textContent = n + ' 块';
+}
+
+/* 浮层定位：底部对齐锚点上沿 4px，左沿对齐锚点；锚点缺失则用 place */
+function positionPopovers(){
+  const sr = screenEl.getBoundingClientRect();
+  const scale = sr.width / 800 || 1;
+  screenEl.querySelectorAll('.blk[data-kind="popover"][data-anchor]').forEach(el => {
+    const a = screenEl.querySelector('.blk[data-id="' + el.dataset.anchor + '"]');
+    if (!a) return;
+    const ar = a.getBoundingClientRect();
+    const h = el.offsetHeight || 0;
+    el.style.left = Math.max(0, (ar.left - sr.left) / scale) + 'px';
+    el.style.top  = Math.max(0, (ar.top - sr.top) / scale - h - 4) + 'px';
+  });
+}
+
+function buildNode(node, parentKind, isRoot){
+  const kind = node.kind;
+  const el = document.createElement('div');
+  el.className = 'blk';
+  el.dataset.kind = kind;
+  if (node.id) el.dataset.id = node.id;
+  if (node.elev != null) el.dataset.elev = node.elev;
+  const st = styleOf(node, isRoot ? 'free' : parentKind);
+  for (const k in st) el.style[k] = st[k];
+  if (!isRoot && parentKind === 'stack') { el.style.position = 'absolute'; el.style.left = (node.place?node.place[0]:0)+'px'; el.style.top = (node.place?node.place[1]:0)+'px'; }
+
+  /* 按 kind 生成内容 */
+  switch (kind) {
+    case 'text': {
+      el.textContent = node.text || '';
+      const f = node.font || {};
+      if (node.wrap) { el.style.whiteSpace = 'normal'; }
+      if (node.ellipsis) { el.style.whiteSpace = 'nowrap'; el.style.textOverflow = 'ellipsis'; }
+      if (node.color && node.color.fg) el.style.color = colorOf(node.color.fg);
+      break;
+    }
+    case 'rect': case 'surface': case 'free': case 'column': case 'row': case 'stack': case 'root': break;
+    case 'spacer': break;
+    case 'divider': {
+      el.style.background = node.color && node.color.bg ? colorOf(node.color.bg) : 'var(--line)';
+      if (!node.w) el.style.width = '100%';
+      if (!node.h) el.style.height = '1px';
+      break;
+    }
+    case 'icon': {
+      const svg = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2">${
+        (ICONS[node.icon == null ? 0 : node.icon] || ICONS[0]).split(' M').map((d,i)=>`<path d="${i?'M'+d:d}"/>`).join('')}</svg>`;
+      el.innerHTML = svg;
+      if (node.tint) el.style.color = colorOf(node.tint, 'var(--accent)');
+      break;
+    }
+    case 'button': {
+      const kids = node.children || [];
+      if (kids.length) el.dataset.hasKids = '1';
+      else el.textContent = node.text || 'Button';
+      break;
+    }
+    case 'input': {
+      el.textContent = node.text || '';
+      el.addEventListener('click', () => { el.dataset.focus = '1'; });
+      el.addEventListener('blur', () => { el.dataset.focus = '0'; });
+      el.tabIndex = 0;
+      break;
+    }
+    case 'term': {
+      const lines = node.lines || [];
+      lines.forEach(t => {
+        const d = document.createElement('div');
+        d.className = 'tm-line';
+        d.textContent = t;
+        el.appendChild(d);
+      });
+      if (node.caret) {
+        const d = document.createElement('div');
+        d.className = 'tm-line';
+        d.appendChild(document.createTextNode(node.prompt || '> '));
+        const c = document.createElement('span'); c.className = 'tm-caret';
+        d.appendChild(c);
+        el.appendChild(d);
+      }
+      break;
+    }
+    case 'image': {
+      el.textContent = node.text || 'IMAGE ' + (node.w||0) + '×' + (node.h||0);
+      break;
+    }
+    case 'canvas': {
+      el.style.background = node.color && node.color.bg ? colorOf(node.color.bg) : '#0C0C13';
+      if (node.grid) {
+        el.style.backgroundImage = 'linear-gradient(rgba(120,150,220,.16) 1px,transparent 1px),linear-gradient(90deg,rgba(120,150,220,.16) 1px,transparent 1px)';
+        el.style.backgroundSize = node.grid + 'px ' + node.grid + 'px';
+      }
+      break;
+    }
+    case 'popover': {
+      el.style.position = 'absolute';
+      el.style.zIndex = '4000';
+      if (node.anchor) el.dataset.anchor = node.anchor;
+      else {
+        el.style.left = (node.place ? node.place[0] : 8) + 'px';
+        el.style.top = (node.place ? node.place[1] : 8) + 'px';
+      }
+      if (!node.w) el.style.width = '180px';
+      break;
+    }
+  }
+
+  (node.children || []).forEach(child => {
+    el.appendChild(buildNode(child, kind, false));
+  });
+
+  if (kind === 'stack' && !node.noTitle) {
+    /* stack 只是容器，标题栏由子块显式声明，不做隐式注入 */
+  }
+
+  /* 选中高亮 */
+  el.addEventListener('click', ev => {
+    if (!outlineOn) return;
+    ev.stopPropagation();
+    screenEl.querySelectorAll('.blk[data-sel="1"]').forEach(x => x.dataset.sel = '0');
+    el.dataset.sel = '1';
+  });
+  return el;
+}
+
+/* ---------- 4. 校验 ---------- */
+function validate(tree){
+  const errs = [], warns = [];
+  if (!tree || typeof tree !== 'object') return { errs:['根必须是对象'], warns };
+  if (tree.kind !== 'root') errs.push('根节点 kind 必须是 "root"');
+  const seen = new Set();
+  const allIds = new Set();
+  (function collect(n){ if (!n || typeof n !== 'object') return; if (n.id) allIds.add(n.id); (n.children||[]).forEach(collect); })(tree);
+  const walk = (n, path, parentKind) => {
+    if (!n || typeof n !== 'object') { errs.push(path + ': 不是对象'); return; }
+    if (!KIND_NAMES.includes(n.kind)) errs.push(`${path}: 未知 kind "${n.kind}"（允许：${KIND_NAMES.join(', ')}）`);
+    if (n.id) { if (seen.has(n.id)) errs.push(`${path}: id 重复 "${n.id}"`); seen.add(n.id); }
+    if (n.alpha != null && (n.alpha < 0 || n.alpha > 255)) errs.push(`${path}: alpha 必须在 0..255`);
+    if (n.alphaMode && !['ordered16','none'].includes(n.alphaMode)) errs.push(`${path}: alphaMode 只允许 ordered16/none`);
+    if (n.elev != null && (n.elev < 0 || n.elev > 5)) errs.push(`${path}: elev 必须在 0..5`);
+    if (n.shape && !['arc','squircle'].includes(n.shape)) errs.push(`${path}: shape 只允许 arc/squircle`);
+    if (n.shape === 'squircle' && n.radius != null && typeof n.radius === 'object' && Array.isArray(n.radius)
+        && new Set(n.radius).size > 1) {
+      errs.push(`${path}: squircle 不允许逐角混用（R-7.5-03）`);
+    }
+    if (n.font && n.font.size && ![8,16,24,32].includes(n.font.size))
+      warns.push(`${path}: font.size=${n.font.size} 不在 8/16/24/32 档`);
+    if (n.kind === 'popover' && n.anchor && !allIds.has(n.anchor))
+      warns.push(`${path}: anchor="${n.anchor}" 找不到同 id 的块，回退到 place`);
+    if (n.kind === 'image' && !n.img) warns.push(`${path}: image 无 img，渲染为占位框`);
+    if (['root','free'].includes(parentKind) && n.kind !== 'root' && !n.place && !n.pct)
+      warns.push(`${path}: 绝对容器里没写 place，默认落在 0,0`);
+    const kids = n.children || [];
+    if (!Array.isArray(kids)) { errs.push(path + ': children 必须是数组'); return; }
+    kids.forEach((c, i) => walk(c, `${path}.children[${i}]`, n.kind));
+  };
+  walk(tree, 'root', 'root');
+  return { errs, warns };
+}
+
+/* ---------- 5. 主题 / 外观 / 缩放 ---------- */
+let outlineOn = false;
+document.getElementById('theme-seg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  screenEl.dataset.theme = b.dataset.themeVal;
+  [...b.parentNode.children].forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+});
+document.getElementById('look-seg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  screenEl.dataset.look = b.dataset.lookVal;
+  [...b.parentNode.children].forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+});
+document.getElementById('btn-outline').addEventListener('click', e => {
+  outlineOn = !outlineOn;
+  e.currentTarget.setAttribute('aria-pressed', String(outlineOn));
+  if (!outlineOn) screenEl.querySelectorAll('.blk[data-sel="1"]').forEach(x => x.dataset.sel = '0');
+});
+
+function fitCanvas(){
+  const wrap = document.getElementById('canvas-wrap');
+  const avail = wrap.parentElement.clientWidth - 28;
+  const scale = Math.min(1, avail / 800);
+  screenEl.style.transform = `scale(${scale})`;
+  wrap.style.width = (800 * scale) + 'px';
+  wrap.style.height = (600 * scale) + 'px';
+  document.getElementById('zoom-tag').textContent = Math.round(scale * 100) + '%';
+}
+window.addEventListener('resize', () => { fitCanvas(); });
+
+/* =====================================================================
+ * 6. 模板（可直接当文档示例抄）
+ * ===================================================================== */
+const T = {};
+
+/* 桌面：对齐 chrome.c 的实测几何 */
+T.desktop = {
+  kind:'root', id:'root', w:800, h:600, color:{ bg:'bg' },
+  children:[
+    { kind:'rect', id:'wall', place:[0,0], w:800, h:600, color:{ bg:'bg' } },
+    /* /Desktop 文件项：96×52，x=640，y=64+60i */
+    ...['docs','kernel_v2…','artifacts','readme.txt','BOOTLOG.BIN'].map((name, i) => ({
+      kind:'column', id:'item'+i, place:[640, 64 + 64*i], w:96, h:56,
+      align:['start','center'], gap:3, text:'',
+      children:[
+        { kind:'icon', w:32, h:32, icon: i < 3 ? 1 : 2, tint:'accent' },
+        { kind:'text', w:96, h:16, text:name, font:{ size:16 }, align:['center','center'] }
+      ]
+    })),
+    /* CatOS Sample：320×200 @ 72,72，标题 24 */
+    {
+      kind:'stack', id:'app-sample', place:[72,72], w:320, h:200,
+      color:{ bg:'panel' }, border:{ w:1, color:'line' },
+      children:[
+        { kind:'row', place:[0,0], w:318, h:24, color:{ bg:'bar' }, align:['between','center'], pad:[0,6,0,4],
+          children:[
+            { kind:'text', text:'CatOS Sample', font:{ size:16 } },
+            { kind:'button', w:20, h:20, text:'x', font:{ size:16 }, border:{ w:1, color:'line' } }
+          ] },
+        { kind:'column', place:[8,32], w:302, h:120, gap:6,
+          children:[
+            { kind:'text', text:'CatOS Sample', font:{ size:16 } },
+            { kind:'text', text:'block demo  320x200', font:{ size:16 } },
+            { kind:'text', text:'OK / Cancel 无回调', font:{ size:16 } },
+            { kind:'divider', h:1 },
+            { kind:'row', w:302, h:18, gap:8,
+              children:[ { kind:'button', w:64, h:18, text:'OK', border:{ w:1, color:'line' } },
+                          { kind:'button', w:64, h:18, text:'Cancel', border:{ w:1, color:'line' } } ] }
+          ] },
+        { kind:'text', place:[8,164], w:200, h:16, text:'ready', color:{ fg:'line' }, font:{ size:16 } }
+      ]
+    },
+    /* 任务栏：ROW y=568 h=32 */
+    {
+      kind:'row', id:'taskbar', place:[0,568], w:800, h:32, color:{ bg:'bar' },
+      border:{ w:1, sides:'t', color:'line' }, pad:[4,8,4,8], align:['between','center'],
+      children:[
+        { kind:'row', id:'tb-slot', h:24, gap:4, align:['start','center'],
+          children:[
+            { kind:'button', id:'start', w:72, h:24, pad:[0,4,0,4], border:{ w:1, color:'line' },
+              align:['start','center'], gap:6,
+              children:[ { kind:'icon', w:8, h:8, icon:13, tint:'accent' }, { kind:'text', text:'Start', font:{ size:16 } } ] },
+            { kind:'button', w:120, h:24, text:'CatOS Sample', border:{ w:1, color:'line' } }
+          ] },
+        { kind:'row', id:'clock', w:80, h:24, align:['center','center'],
+          children:[ { kind:'text', text:'00:00:00', font:{ size:16, tabular:true } } ] }
+      ]
+    }
+  ]
+};
+
+/* 画廊：把 17 种 kind 一次摆出来 */
+T.gallery = {
+  kind:'root', id:'root', w:800, h:600, color:{ bg:'bg' },
+  children:[
+    { kind:'text', place:[14,8], w:768, h:32, text:'BLK_KIND 全量 · 17 种', font:{ size:24 } },
+    { kind:'text', place:[14,44], w:768, h:16, text:'顺序与 include/gui/block.h 的 blk_kind 一致，append-only', color:{ fg:'line' }, font:{ size:16 } },
+
+    { kind:'surface', id:'cell-column', place:[16,68], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:4,
+      children:[ { kind:'text', text:'BLK_COLUMN', font:{ size:16 } },
+                  { kind:'text', text:'纵向流式', color:{ fg:'line' } } ] },
+
+    { kind:'surface', place:[210,68], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8,
+      children:[ { kind:'column', gap:4, children:[
+        { kind:'text', text:'BLK_ROW', font:{ size:16 } },
+        { kind:'row', h:20, gap:4, children:[
+          { kind:'rect', w:24, h:20, color:{ bg:'accent' } },
+          { kind:'rect', w:24, h:20, color:{ bg:'line' } },
+          { kind:'rect', w:24, h:20, color:{ bg:'bar' } } ] } ] } ] },
+
+    { kind:'stack', place:[404,68], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' },
+      children:[
+        { kind:'text', place:[8,8], w:160, h:16, text:'BLK_STACK', font:{ size:16 } },
+        { kind:'rect', place:[8,32], w:64, h:40, color:{ bg:'accent' }, alpha:150 },
+        { kind:'rect', place:[40,48], w:64, h:40, color:{ bg:'line' }, alpha:200 } ] },
+
+    { kind:'surface', place:[598,68], w:186, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:4,
+      children:[ { kind:'text', text:'BLK_TEXT', font:{ size:16 } },
+                  { kind:'text', text:'8 / 16 / 24 / 32 四档', font:{ size:16 } },
+                  { kind:'text', text:'ellipsis 会截断长行…', font:{ size:16 }, ellipsis:true, wrap:false } ] },
+
+    { kind:'surface', place:[16,176], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
+      children:[ { kind:'text', text:'RECT / SPACER', font:{ size:16 } },
+                  { kind:'row', h:24, gap:6, children:[
+                    { kind:'rect', w:24, h:24, color:{ bg:'accent' } },
+                    { kind:'spacer', w:24, h:24 },
+                    { kind:'rect', w:24, h:24, color:{ bg:'bar' }, border:{ w:1, color:'line' } } ] } ] },
+
+    { kind:'surface', place:[210,176], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
+      children:[ { kind:'text', text:'DIVIDER / SURFACE', font:{ size:16 } },
+                  { kind:'divider', h:2 },
+                  { kind:'text', text:'surface 是承载面', color:{ fg:'line' } } ] },
+
+    { kind:'surface', place:[404,176], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
+      children:[ { kind:'text', text:'BLK_IMAGE', font:{ size:16 } },
+                  { kind:'image', w:164, h:40, text:'IMAGE 占位', border:{ w:1, color:'line' } } ] },
+
+    { kind:'surface', place:[598,176], w:186, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
+      children:[ { kind:'text', text:'BLK_CANVAS', font:{ size:16 } },
+                  { kind:'canvas', w:170, h:44, grid:8 } ] },
+
+    { kind:'free', place:[16,284], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' },
+      children:[
+        { kind:'text', place:[8,6], w:160, h:16, text:'BLK_FREE', font:{ size:16 } },
+        { kind:'rect', place:[8,28], w:40, h:24, color:{ bg:'accent' } },
+        { kind:'rect', place:[56,40], w:40, h:24, color:{ bg:'line' } },
+        { kind:'rect', place:[104,52], w:40, h:24, color:{ bg:'bar' } } ] },
+
+    { kind:'surface', place:[210,284], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
+      children:[ { kind:'text', text:'BUTTON / INPUT', font:{ size:16 } },
+                  { kind:'button', h:22, text:'BLK_BUTTON', border:{ w:1, color:'line' } },
+                  { kind:'input', h:22, text:'BLK_INPUT', border:{ w:1, color:'line' } } ] },
+
+    { kind:'term', place:[404,284], w:180, h:96, color:{ bg:'bg' }, border:{ w:1, color:'line' }, pad:[4,4,4,4], gap:0,
+      lines:['BLK_TERM 80x24','line 16px',''], caret:true },
+
+    { kind:'surface', place:[598,284], w:186, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
+      children:[ { kind:'text', text:'BLK_ICON · 16px 单色', font:{ size:16 } },
+                  { kind:'row', h:32, gap:8, children:[
+                    { kind:'icon', w:32, h:32, icon:1, tint:'accent' },
+                    { kind:'icon', w:32, h:32, icon:2, tint:'fg' },
+                    { kind:'icon', w:32, h:32, icon:6, tint:'line' },
+                    { kind:'icon', w:32, h:32, icon:8, tint:'accent' } ] } ] },
+
+    { kind:'surface', place:[16,392], w:380, h:120, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:10, gap:8,
+      children:[
+        { kind:'text', text:'alpha 五档（ordered16 近似）', font:{ size:16 } },
+        { kind:'row', h:52, gap:8, children:[
+          { kind:'rect', w:60, h:52, color:{ bg:'accent' }, alpha:255 },
+          { kind:'rect', w:60, h:52, color:{ bg:'accent' }, alpha:192 },
+          { kind:'rect', w:60, h:52, color:{ bg:'accent' }, alpha:128 },
+          { kind:'rect', w:60, h:52, color:{ bg:'accent' }, alpha:64 },
+          { kind:'rect', w:60, h:52, color:{ bg:'accent' }, alpha:32 } ] } ] },
+
+    { kind:'surface', place:[404,392], w:380, h:120, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:10, gap:8,
+      children:[
+        { kind:'text', text:'elev 六档（g2 外观下可见）', font:{ size:16 } },
+        { kind:'row', h:52, gap:8, children:[
+          { kind:'rect', w:56, h:52, color:{ bg:'bar' }, border:{ w:1, color:'line' } },
+          { kind:'rect', w:56, h:52, color:{ bg:'bar' }, border:{ w:1, color:'line' }, elev:1 },
+          { kind:'rect', w:56, h:52, color:{ bg:'bar' }, border:{ w:1, color:'line' }, elev:2 },
+          { kind:'rect', w:56, h:52, color:{ bg:'bar' }, border:{ w:1, color:'line' }, elev:3 },
+          { kind:'rect', w:56, h:52, color:{ bg:'bar' }, border:{ w:1, color:'line' }, elev:5 } ] } ] },
+
+    { kind:'text', place:[16,528], w:380, h:16, text:'圆角：0 / 8 / 16 / 24 / pill', font:{ size:16 } },
+    { kind:'row', place:[16,548], w:380, h:40, gap:8, children:[
+      { kind:'rect', w:60, h:40, color:{ bg:'bar' }, border:{ w:1, color:'line' } },
+      { kind:'rect', w:60, h:40, color:{ bg:'bar' }, border:{ w:1, color:'line' }, radius:8 },
+      { kind:'rect', w:60, h:40, color:{ bg:'bar' }, border:{ w:1, color:'line' }, radius:16 },
+      { kind:'rect', w:60, h:40, color:{ bg:'bar' }, border:{ w:1, color:'line' }, radius:24 },
+      { kind:'rect', w:60, h:40, color:{ bg:'bar' }, border:{ w:1, color:'line' }, radius:'pill' } ] },
+
+    { kind:'text', place:[404,528], w:380, h:16, text:'corner_shape：arc / squircle（SQ5）', font:{ size:16 } },
+    { kind:'row', place:[404,548], w:380, h:40, gap:8, children:[
+      { kind:'rect', w:80, h:40, color:{ bg:'bar' }, border:{ w:1, color:'line' }, radius:16 },
+      { kind:'rect', w:80, h:40, color:{ bg:'bar' }, border:{ w:1, color:'line' }, radius:16, shape:'squircle' },
+      { kind:'rect', w:120, h:40, color:{ bg:'accent' }, radius:'pill' } ] }
+  ]
+};
+
+/* 应用窗口：Files 384×380（title16/path16/tools20/list/status16） */
+T.appwindow = {
+  kind:'root', id:'root', w:800, h:600, color:{ bg:'bg' },
+  children:[
+    { kind:'rect', place:[0,0], w:800, h:600, color:{ bg:'bg' } },
+    { kind:'stack', place:[32,32], w:384, h:380, color:{ bg:'panel' }, border:{ w:1, color:'line' },
+      children:[
+        { kind:'row', place:[0,0], w:382, h:16, color:{ bg:'bar' }, align:['between','center'], pad:[0,2,0,4],
+          children:[
+            { kind:'text', text:'Files', font:{ size:16 } },
+            { kind:'button', w:20, h:14, text:'x', font:{ size:16 }, border:{ w:1, color:'line' } } ] },
+        { kind:'column', place:[8,24], w:366, h:340, gap:4,
+          children:[
+            { kind:'text', h:16, text:'/', font:{ size:16 } },
+            { kind:'row', h:20, gap:4, children:[
+              { kind:'button', w:48, h:18, text:'..', border:{ w:1, color:'line' } },
+              { kind:'button', w:88, h:18, text:'Refresh', font:{ size:16 }, border:{ w:1, color:'line' } } ] },
+            { kind:'column', h:308, gap:0, children:[
+              '> bin/','  etc/','  home/','  tmp/','  Desktop/',
+              '  readme.txt  1180','  BOOTLOG.BIN  4096','  kernel.bin  421888',
+              '  catos.iso  14581760','  build.log  63488','  apps.list  1126'
+            ].map(t => ({ kind:'text', h:18, text:t, font:{ size:16, lineH:18 }, pad:[0,4,0,4] })) } ] },
+        { kind:'text', place:[8,354], w:366, h:16, text:'ready', color:{ fg:'line' }, font:{ size:16 } } ] }
+  ]
+};
+
+/* Settings 320×200 @ 140,64 */
+T.settings = {
+  kind:'root', id:'root', w:800, h:600, color:{ bg:'bg' },
+  children:[
+    { kind:'rect', place:[0,0], w:800, h:600, color:{ bg:'bg' } },
+    { kind:'stack', place:[140,64], w:320, h:200, color:{ bg:'panel' }, border:{ w:1, color:'line' },
+      children:[
+        { kind:'row', place:[0,0], w:318, h:24, color:{ bg:'bar' }, align:['between','center'], pad:[0,2,0,4],
+          children:[ { kind:'text', text:'Settings', font:{ size:16 } },
+                      { kind:'button', w:20, h:20, text:'x', font:{ size:16 }, border:{ w:1, color:'line' } } ] },
+        { kind:'row', place:[8,32], w:302, h:160, gap:8,
+          children:[
+            { kind:'surface', w:112, h:160, color:{ bg:'bar' }, pad:[6,4,10,4],
+              children:[ { kind:'text', w:104, text:'Appearance', ellipsis:true, color:{ fg:'accent' }, font:{ size:16 } } ] },
+            { kind:'column', w:160, gap:8, children:[
+              { kind:'row', w:160, h:24, pad:[0,4,0,4], gap:8, align:['start','center'],
+                color:{ bg:'bar' }, border:{ w:1, color:'accent' },
+                children:[ { kind:'icon', w:16, h:16, icon:11, tint:'accent' },
+                            { kind:'text', text:'App custom', font:{ size:16 } } ] },
+              { kind:'row', w:160, h:24, pad:[0,4,0,4], gap:8, align:['start','center'], border:{ w:1, color:'line' },
+                children:[ { kind:'icon', w:16, h:16, icon:11, tint:'line' },
+                            { kind:'text', text:'Calm & soft', font:{ size:16 } } ] } ] } ] } ] }
+  ]
+};
+
+/* Popover 锚定 */
+T.popover = {
+  kind:'root', id:'root', w:800, h:600, color:{ bg:'bg' },
+  children:[
+    { kind:'rect', place:[0,0], w:800, h:600, color:{ bg:'bg' } },
+    { kind:'row', place:[0,568], w:800, h:32, color:{ bg:'bar' }, border:{ w:1, sides:'t', color:'line' },
+      pad:[4,8,4,8], align:['start','center'],
+      children:[ { kind:'button', id:'start', w:72, h:24, text:'Start', border:{ w:1, color:'line' } } ] },
+    { kind:'popover', anchor:'start', place:[8,346], w:180, elev:3, radius:0, border:{ w:1, color:'line' },
+      color:{ bg:'panel' }, pad:4, gap:2,
+      children:[ 'Notepad','Canvas demo','Files','Images','Browser','Settings','Terminal','Launch demo'
+      ].map(t => ({ kind:'button', h:24, text:t, border:0, align:['start','center'], pad:[0,8,0,8], font:{ size:16 } })) }
+  ]
+};
+
+T.empty = {
+  kind:'root', id:'root', w:800, h:600, color:{ bg:'bg' },
+  children:[
+    { kind:'rect', place:[0,0], w:800, h:600, color:{ bg:'bg' } },
+    { kind:'column', place:[16,16], w:240, gap:8, pad:8, color:{ bg:'panel' }, border:{ w:1, color:'line' },
+      children:[
+        { kind:'text', text:'从这里开始写', font:{ size:16 } },
+        { kind:'button', h:24, text:'BLK_BUTTON', border:{ w:1, color:'line' } }
+      ] }
+  ]
+};
+
+/* =====================================================================
+ * 7. 编辑器 / 导入导出
+ * ===================================================================== */
+const jsonEl   = document.getElementById('json');
+const statusEl = document.getElementById('status');
+const tplEl    = document.getElementById('tpl');
+
+function setStatus(msg, ok){
+  statusEl.textContent = msg;
+  statusEl.dataset.ok = ok ? '1' : '0';
+}
+function applyTree(tree, opts){
+  const { errs, warns } = validate(tree);
+  if (errs.length) {
+    setStatus('❌ ' + errs.length + ' 个错误\n' + errs.slice(0,8).join('\n'), false);
+    return false;
+  }
+  state.tree = tree;
+  renderTree(tree);
+  if (!opts || !opts.silentJson) jsonEl.value = JSON.stringify(tree, null, 2);
+  const n = screenEl.querySelectorAll('.blk').length;
+  setStatus(`✅ 渲染 ${n} 块` + (warns.length ? `\n⚠ ${warns.length} 条提醒：\n` + warns.slice(0,5).join('\n') : ''), true);
+  return true;
+}
+function loadTemplate(name){
+  const tree = JSON.parse(JSON.stringify(T[name] || T.empty));
+  applyTree(tree);
+}
+document.getElementById('btn-apply').addEventListener('click', () => {
+  let tree;
+  try { tree = JSON.parse(jsonEl.value); }
+  catch (e) { setStatus('❌ JSON 解析失败：' + e.message, false); return; }
+  applyTree(tree);
+});
+document.getElementById('btn-format').addEventListener('click', () => {
+  try { jsonEl.value = JSON.stringify(JSON.parse(jsonEl.value), null, 2); setStatus('已格式化。', true); }
+  catch (e) { setStatus('❌ JSON 解析失败：' + e.message, false); }
+});
+document.getElementById('btn-reset').addEventListener('click', () => loadTemplate(tplEl.value));
+tplEl.addEventListener('change', () => loadTemplate(tplEl.value));
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); document.getElementById('btn-apply').click(); }
+});
+
+/* 导入文件（点击 + 拖拽） */
+function importFile(file){
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const tree = JSON.parse(String(rd.result));
+      jsonEl.value = JSON.stringify(tree, null, 2);
+      applyTree(tree);
+      tplEl.value = '';
+    } catch (e) { setStatus('❌ 文件不是合法 JSON：' + e.message, false); }
+  };
+  rd.readAsText(file, 'utf-8');
+}
+document.getElementById('file').addEventListener('change', e => {
+  if (e.target.files && e.target.files[0]) importFile(e.target.files[0]);
+});
+['dragover','drop'].forEach(t => document.addEventListener(t, e => {
+  if (t === 'dragover') { e.preventDefault(); return; }
+  e.preventDefault();
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) importFile(f);
+}));
+
+/* 导出 */
+function download(name, text, type){
+  const blob = new Blob([text], { type: type || 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
+document.getElementById('btn-export-json').addEventListener('click', () => {
+  download('catos-ui-tree.json', JSON.stringify(state.tree, null, 2), 'application/json');
+  setStatus('已导出 JSON。', true);
+});
+
+/* 导出为规范的 data-blk HTML 片段 */
+function toHtml(node, depth){
+  const ind = '  '.repeat(depth);
+  const attrs = [`data-blk="${node.kind}"`];
+  if (node.id) attrs.push(`data-id="${node.id}"`);
+  if (node.place) attrs.push(`data-x="${node.place[0]}" data-y="${node.place[1]}"`);
+  if (node.w != null) attrs.push(`data-w="${node.w}"`);
+  if (node.h != null) attrs.push(`data-h="${node.h}"`);
+  if (node.pad != null) attrs.push(`data-pad="${pad4(node.pad).join(',')}"`);
+  if (node.gap != null) attrs.push(`data-gap="${node.gap}"`);
+  if (node.color && node.color.bg) attrs.push(`data-bg="${node.color.bg}"`);
+  if (node.color && node.color.fg) attrs.push(`data-fg="${node.color.fg}"`);
+  if (node.border) attrs.push(`data-border="${typeof node.border === 'number' ? node.border : (node.border.w||1)}"`);
+  if (node.radius != null) attrs.push(`data-radius="${Array.isArray(node.radius)?node.radius.join(','):node.radius}"`);
+  if (node.alpha != null) attrs.push(`data-alpha="${node.alpha}"`);
+  if (node.elev != null) attrs.push(`data-elevation="${node.elev}"`);
+  if (node.layer != null) attrs.push(`data-layer="${node.layer}"`);
+  if (node.font && node.font.size) attrs.push(`data-font="${node.font.size}"`);
+  if (node.icon != null) attrs.push(`data-icon="${node.icon}"`);
+  if (node.text) attrs.push(`data-text="${String(node.text).replace(/"/g,'&quot;')}"`);
+  const kids = node.children || [];
+  if (!kids.length) return `${ind}<div ${attrs.join(' ')}></div>`;
+  const body = kids.map(c => toHtml(c, depth + 1)).join('\n');
+  return `${ind}<div ${attrs.join(' ')}>\n${body}\n${ind}</div>`;
+}
+document.getElementById('btn-export-html').addEventListener('click', () => {
+  download('catos-ui-tree.html', toHtml(state.tree, 0), 'text/html;charset=utf-8');
+  setStatus('已导出 data-blk HTML 片段。', true);
+});
+
+/* =====================================================================
+ * 8. 画廊卡片 / 指南 / 启动
+ * ===================================================================== */
+const galEl = document.getElementById('gal');
+KINDS.forEach(([k, name, desc]) => {
+  const d = document.createElement('div');
+  d.className = 'card';
+  d.innerHTML = `<b>${name}</b><span>${desc}</span>`;
+  d.addEventListener('click', () => {
+    if (!state.tree) return;
+    const i = (state.tree.children || []).length;
+    state.tree.children = state.tree.children || [];
+    state.tree.children.push({ kind:k, id:'new'+i, place:[24 + (i%6)*8, 24 + (i%6)*8],
+      w: k==='text'?160:120, h: k==='divider'?2:(k==='text'?16:40), text: k==='text'?name:undefined });
+    applyTree(state.tree);
+    setStatus(`已插入 ${name}，可在 JSON 里调 place / 尺寸。`, true);
+  });
+  galEl.appendChild(d);
+});
+
+document.getElementById('guide').innerHTML = `
+<h4>1. 这是什么</h4>
+<p>把 kernel_v25 的块契约原样搬到浏览器：一棵 JSON 块树进，800×600 画面出。渲染的 kind、属性名、取值档位都对齐 <code>include/gui/block.h</code> 的 <code>blk_spec</code>，所以“原型里能画出来的”就是“内核能摆出来的”。</p>
+
+<h4>2. 三步上手</h4>
+<ul>
+  <li>右侧「块画廊」点卡片，往根节点里塞一个 kind，看它长什么样；</li>
+  <li>在「编辑」里改 JSON，<code>Ctrl+Enter</code> 重渲染；错在哪会直接写在状态条里；</li>
+  <li>写好后「导出 JSON」存档，或「导出 HTML」拿到 <code>data-blk</code> 片段给别的页面用。</li>
+</ul>
+
+<h4>3. 树结构</h4>
+<p>根必须是 <code>{"kind":"root","w":800,"h":600}</code>。<code>root</code> / <code>free</code> 是绝对坐标容器，子块用 <code>place:[x,y]</code>；<code>column</code> / <code>row</code> / <code>surface</code> / <code>popover</code> 是流式容器，子块按 <code>gap</code> 与 <code>pad</code> 排；<code>stack</code> 的子块仍用 <code>place</code> 叠放（应用子树）。</p>
+
+<h4>4. 常用字段</h4>
+<table>
+  <tr><th>字段</th><th>取值</th><th>说明</th></tr>
+  <tr><td>place</td><td>[x,y] 或 {pct:[x,y]}</td><td>只对绝对容器生效</td></tr>
+  <tr><td>w / h</td><td>数字或 "50%"</td><td>不写则按内容撑开</td></tr>
+  <tr><td>pad / gap / margin</td><td>数字或 [t,r,b,l]</td><td>8px 栅格</td></tr>
+  <tr><td>color</td><td>{bg,fg,accent}</td><td>写令牌名（bg/panel/bar/line/fg/accent）或 #hex</td></tr>
+  <tr><td>border</td><td>{w, sides:"trbl", color}</td><td>sides 省略= 四边</td></tr>
+  <tr><td>radius</td><td>0..63 / "pill" / "auto" / [tl,tr,br,bl]</td><td>HC 主题下强制 0</td></tr>
+  <tr><td>shape</td><td>arc / squircle</td><td>squircle 不允许逐角混用</td></tr>
+  <tr><td>alpha</td><td>0..255</td><td>ordered16 量化 16 档</td></tr>
+  <tr><td>elev</td><td>0..5</td><td>g2 外观下才有阴影</td></tr>
+  <tr><td>layer / z</td><td>0 / 100 / 200 / 3000 / 4000 / 5000</td><td>BG/CONTENT/WORK/CHROME/OVERLAY/TOAST</td></tr>
+  <tr><td>font</td><td>{size:8|16|24|32, bold, lineH, tabular}</td><td>四档字号</td></tr>
+  <tr><td>overflow</td><td>clip / visible / scroll</td><td>scroll 出滚动条</td></tr>
+</table>
+
+<h4>5. 边界（别当成全能）</h4>
+<ul>
+  <li>近似项：<code>ordered16</code> 抖动被简化为 16 档不透明度；<code>squircle</code> 依赖浏览器的 <code>corner-shape</code>，不支持的浏览器退化成圆角。</li>
+  <li>未实现：真位图解码、真终端行环、滚动惯性、键盘焦点链、拖拽重排。</li>
+  <li>校验只查契约合法性（kind、范围、id 重复、squircle 混用），不查视觉重叠。</li>
+</ul>
+
+<h4>6. 与实机的关系</h4>
+<p>画布默认是 <b>flat</b>（现状：直角、无阴影、不透明），切到 <b>g2</b> 只是预览目标绘制能力，不代表内核已实现。三主题对应 <code>tokens.c</code>；HC 下边框 2px、圆角全 0。</p>
+`;
+
+/* ---------- 启动 ---------- */
+document.querySelector('.tabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !b.dataset.pane) return;
+  document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + b.dataset.pane));
+});
+loadTemplate('desktop');
+fitCanvas();
+
+/* 评审入口：?tpl=desktop|gallery|appwindow|settings|popover|empty&theme=dark|light|hc&look=flat|g2&tab=edit|gallery|guide */
+(function(){
+  const qp = new URLSearchParams(location.search);
+  const tpl = qp.get('tpl');
+  if (tpl && T[tpl]) { tplEl.value = tpl; loadTemplate(tpl); }
+  const th = qp.get('theme');
+  if (th && THEMES[th]) {
+    screenEl.dataset.theme = th;
+    document.querySelectorAll('#theme-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeVal === th)));
+  }
+  const lk = qp.get('look');
+  if (lk) {
+    screenEl.dataset.look = lk;
+    document.querySelectorAll('#look-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lookVal === lk)));
+  }
+  const tab = qp.get('tab');
+  if (tab) {
+    const b = document.querySelector(`.tabs button[data-pane="${tab}"]`);
+    if (b) b.click();
+  }
+  if (qp.has('outline')) document.getElementById('btn-outline').click();
+  fitCanvas();
+})();
+
+</script>
+</body>
+</html>
