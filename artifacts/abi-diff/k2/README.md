@@ -46,7 +46,7 @@
 - 上游没有 `ls.c`，`ls` 是 shell 内建；K2 的“ls 类”需另选官方程序（如 `sysinfo`）或改验收口径。
 - 未跑 14 门；本次已改内核（`task.c`、`rtc.c`），提交前必须按流程补 `bash build.sh iso` 后的 14 门与 ISO 载荷核验。
 
-## 14 门（2026-12-02 20:34–20:44）
+## 14 门（2026-12-02 20:34–20:48）
 
 - 证据目录：`artifacts/gate/20261202-203444/`
 - `SUMMARY.txt`：`logs verified = 14/14`，`RESULT = GREEN`
