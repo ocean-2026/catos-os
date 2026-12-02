@@ -11,6 +11,7 @@
 #include "hive.h"
 #include "palette.h"
 #include "kstring.h"
+#include "serial_log.h"
 #include <stdint.h>
 
 #define CDE_PATH "/etc/cde.conf"
@@ -70,6 +71,32 @@ static int parse_hex6(const char *s, uint32_t *v) {
     return 0;
 }
 
+static void cde_reject_unknown(const char *key) {
+    ser_write("CDECONF reject unknown key=");
+    ser_write(key ? key : "");
+    ser_write("\n");
+}
+
+static void cde_reject_value(const char *key, const char *val) {
+    ser_write("CDECONF reject bad value key=");
+    ser_write(key ? key : "");
+    ser_write(" val=");
+    ser_write(val ? val : "");
+    ser_write("\n");
+}
+
+static int cde_uint(const char *s, int *out) {
+    if (!s || !*s || !out) return -1;
+    int v = 0;
+    for (int i = 0; s[i]; i++) {
+        if (s[i] < '0' || s[i] > '9') return -1;
+        if (v > 9999) return -1;
+        v = v * 10 + (s[i] - '0');
+    }
+    *out = v;
+    return 0;
+}
+
 static int scheme_valid(const char *n) {
     return cde_eq_ci(n, "dark") || cde_eq_ci(n, "light") ||
            cde_eq_ci(n, "solarized") || cde_eq_ci(n, "mono");
@@ -111,27 +138,35 @@ void cdeconf_load(void) {
         cde_trim(val);
 
         if (cde_eq_ci(key, "theme")) {
+            if (!scheme_valid(val)) { cde_reject_value(key, val); continue; }
             int m = 0;
             while (val[m] && m < 15) { g_scheme[m] = val[m]; m++; }
             g_scheme[m] = 0;
-            if (!hive_labeled && scheme_valid(val)) pal_apply_scheme(val, 0);
+            if (!hive_labeled) pal_apply_scheme(val, 0);
         } else if (cde_eq_ci(key, "accent")) {
+            uint32_t rgb;
+            if (parse_hex6(val, &rgb) != 0) { cde_reject_value(key, val); continue; }
             int m = 0;
             while (val[m] && m < 9) { g_accent[m] = val[m]; m++; }
             g_accent[m] = 0;
-            uint32_t rgb;
-            if (!hive_labeled && parse_hex6(val, &rgb) == 0)
-                pal_set_rgb(PAL_ACCENT, rgb);
+            if (!hive_labeled) pal_set_rgb(PAL_ACCENT, rgb);
+        } else if (cde_eq_ci(key, "fontsize")) {
+            int fs = 0;
+            if (cde_uint(val, &fs) != 0 || fs < 8 || fs > 32)
+                { cde_reject_value(key, val); continue; }
+            /* reserved: no runtime font-size state; validated but not applied */
+        } else if (cde_eq_ci(key, "taskbar")) {
+            if (!cde_eq_ci(val, "bottom")) { cde_reject_value(key, val); continue; }
+            /* reserved: taskbar is fixed to the bottom edge; not applied */
+        } else {
+            /* A7.3: unknown keys must be rejected loudly, not silently ignored. */
+            cde_reject_unknown(key);
         }
-        /* fontsize / taskbar: reserved keys.  The block desktop has no runtime
-         * font-size state and the taskbar position is fixed to the bottom
-         * edge; both are parsed (unknown keys do not error) but NOT applied.
-         * Do not invent a fake read/write for them. */
     }
 }
 
 void cdeconf_save_theme(const char *scheme) {
-    if (!scheme || !*scheme) return;
+    if (!scheme || !scheme_valid(scheme)) return;
     /* v2.82 R1 P0-1: keep the in-memory mirror in step with the live scheme.
      * gui_demo_build() reads cdeconf_scheme() when a session is rebuilt; the
      * old code wrote the file only, so a re-entered desktop still saw the
@@ -167,6 +202,10 @@ void cdeconf_save_theme(const char *scheme) {
                 }
             }
         }
+    }
+    {
+        uint32_t probe;
+        if (accent[0] && parse_hex6(accent, &probe) != 0) accent[0] = 0;
     }
     if (!accent[0]) {
         const char *h = pal_hex(PAL_ACCENT);

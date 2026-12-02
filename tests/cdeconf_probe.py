@@ -50,7 +50,7 @@ def check(name, ok, note=""):
     print("%-4s %-34s %s" % ("PASS" if ok else "FAIL", name, note))
 
 
-def boot_fixed(port, disk):
+def boot_fixed(port, disk, serial=None):
     qemu = q.find_qemu()
     if not qemu:
         raise RuntimeError("qemu-system-i386 not found on PATH")
@@ -58,6 +58,8 @@ def boot_fixed(port, disk):
                "-cdrom", ISO, "-boot", "order=d", "-display", "none",
                "-monitor", "tcp:127.0.0.1:%d,server,nowait" % port,
                "-drive", "file=%s,format=raw,if=ide,index=0,media=disk" % disk]
+    if serial:
+        cmdline += ["-serial", "file:%s" % serial]
     proc = subprocess.Popen(cmdline, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL)
     for _ in range(40):
@@ -236,6 +238,65 @@ def main():
               sch3 == "dark" and bg3 == "0A0E14",
               "scheme=%s bg=%s" % (sch3, bg3))
         shoot(s, "05-fresh-default")
+    finally:
+        try:
+            do(s, "poweroff", 1.0)
+        except (ConnectionResetError, OSError):
+            pass
+        q.kill_qemu(p)
+
+    # ---- boot 4: malformed cde.conf must be rejected, transient keys dropped --
+    serial = os.path.join(OUT, "boot4-serial.log")
+    if os.path.exists(serial):
+        os.remove(serial)
+    p, s = boot_fixed(PORT + 3, DISK)
+    try:
+        if not enter_shell(s):
+            print("FATAL: no prompt boot4a")
+            return 3
+        do(s, "echo theme=neon > /etc/cde.conf", 0.8)
+        do(s, "echo accent=red >> /etc/cde.conf", 0.8)
+        do(s, "echo x=1 >> /etc/cde.conf", 0.8)
+        do(s, "echo focus=2 >> /etc/cde.conf", 0.8)
+    finally:
+        try:
+            do(s, "poweroff", 1.0)
+        except (ConnectionResetError, OSError):
+            pass
+        q.kill_qemu(p)
+    time.sleep(2)
+
+    p, s = boot_fixed(PORT + 4, DISK, serial=serial)
+    try:
+        if not enter_shell(s):
+            print("FATAL: no prompt boot4b")
+            return 3
+        slog = open(serial, errors="replace").read() if os.path.exists(serial) else ""
+        open(os.path.join(OUT, "boot4_reject.txt"), "w").write(slog[-4000:])
+        check("unknown cde.conf key rejected",
+              "reject unknown key=x" in slog and "reject unknown key=focus" in slog,
+              "serial tail=%r" % slog[-180:])
+        check("bad theme/accent rejected",
+              "reject bad value key=theme" in slog and "reject bad value key=accent" in slog,
+              "serial tail=%r" % slog[-180:])
+
+        # A subsequent theme save rewrites only theme/accent: transient keys vanish.
+        do(s, "theme light", 1.2)
+        do(s, "edit -c /etc/cde.conf", 1.2)
+        t4 = q.screen_text(s)
+        open(os.path.join(OUT, "boot4_after_save.txt"), "w").write(t4)
+        check("transient keys not persisted",
+              ("theme=light" in t4) and ("x=" not in t4) and ("focus=" not in t4),
+              t4[-180:])
+        shoot(s, "06-after-reject")
+
+        do(s, "clear", 0.5)
+        do(s, "theme", 1.2)
+        t4t = q.screen_text(s)
+        sch4, bg4 = parse_theme(t4t)
+        check("invalid theme did not change live palette",
+              sch4 == "light" and bg4 == "F6F6F4",
+              "scheme=%s bg=%s" % (sch4, bg4))
     finally:
         try:
             do(s, "poweroff", 1.0)
