@@ -6198,6 +6198,19 @@ static void cmd_fsck(char *arg) {
         vga_write(" repairable, "); print_int(u.bad - u.repairable);
         vga_write(" need rebuild (suggest directory rebuild)\n");
     }
+
+    /* Full-volume bitmap pass: lost / cross-link / bad-chain / loop.
+     * Read-only; independent of the directory tree walk above. */
+    fat_fsck_vol_t vol;
+    if (fat_fsck_volume(&vol) == 0) {
+        vga_write("fsck: volume scan: lost="); print_int((int)vol.lost);
+        vga_write(" cross="); print_int((int)vol.cross);
+        vga_write(" bad=");   print_int((int)vol.bad);
+        vga_write(" loop=");  print_int((int)vol.loop);
+        vga_write("\n");
+    } else {
+        vga_write("fsck: volume scan skipped (out of memory)\n");
+    }
 }
 
 /* ---------- v2.23 environment variables (session table + /etc/env) -------

@@ -4,6 +4,7 @@
 #include "io.h"
 #include "vga.h"        /* boot-time fsck notice */
 #include "hw.h"
+#include "kvheap.h"
 
 /* ---------- fixed layout constants ---------- */
 #define PART_START    1u        /* partition starts right after the MBR */
@@ -1841,4 +1842,139 @@ int fat_fsck_scan(uint32_t root_cluster, fat_fsck_cb cb, void *ud, int purge) {
     W.cb = cb; W.ud = ud; W.purge = purge; W.problems = 0;
     fsck_walk_dir(&W, root_cluster, "/", 0);
     return W.problems;
+}
+
+/* ---- v2.82: full-volume bitmap fsck (read-only, iterative) ---------- */
+/*
+ * This is the second fsck pass, independent of fat_fsck_scan's directory
+ * tree walk.  It scans the FAT table itself:
+ *   - an explicit-queue BFS collects which clusters the tree references;
+ *   - chain traces from those clusters settle reachability and flag broken
+ *     links and cycles;
+ *   - allocated clusters never reached from the tree are lost clusters.
+ *
+ * No recursion, no per-walk static buffer: the bitmap, BFS queue and the
+ * one cluster scratch buffer all come from the heap and are released on
+ * every exit path.  The scan reads FAT entries and directory clusters only;
+ * it never calls fat_set(), fat_write_cluster() or fat_flush().
+ */
+int fat_fsck_volume(fat_fsck_vol_t *out) {
+    fat_fsck_vol_t zero;
+    memz(&zero, sizeof(zero));
+    if (out) *out = zero;
+
+    uint32_t hi = clus_hi();
+    if (hi <= 2) return 0;
+
+    uint8_t  *refc  = 0;  /* entry first-cluster refcount, capped at 2     */
+    uint8_t  *dseen = 0;  /* directory clusters visited by the BFS          */
+    uint8_t  *reach = 0;  /* reachable from the tree through a chain        */
+    uint8_t  *onpath = 0; /* per-trace walk stamp for cycle detection       */
+    uint32_t *queue = 0;  /* directory cluster BFS queue                    */
+    uint8_t  *buf   = 0;  /* one directory cluster scratch buffer          */
+    uint32_t lost = 0, cross = 0, bad = 0, loop = 0;
+    int       rc = -1;
+
+    refc   = (uint8_t  *)kvmalloc(hi, 0);
+    dseen  = (uint8_t  *)kvmalloc(hi, 0);
+    reach  = (uint8_t  *)kvmalloc(hi, 0);
+    onpath = (uint8_t  *)kvmalloc(hi, 0);
+    queue  = (uint32_t *)kvmalloc(hi * sizeof(uint32_t), 0);
+    buf    = (uint8_t  *)kvmalloc(FAT_CLUSTER_SZ_MAX, 0);
+    if (!refc || !dseen || !reach || !onpath || !queue || !buf) goto fail;
+    memz(refc, (int)hi);  memz(dseen, (int)hi);
+    memz(reach, (int)hi); memz(onpath, (int)hi);
+
+    /* Phase 1: iterative BFS over the directory tree.  Every referenced
+     * first cluster gets a refcount; subdirectories are enqueued. */
+    uint32_t qh = 0, qt = 0;
+    dseen[root_clus] = 1;
+    queue[qt++] = root_clus;
+    int per = (int)(spc * 512 / DENT_SIZE);
+
+    while (qh < qt) {
+        uint32_t dc = queue[qh++];
+        for (uint32_t c = dc; c >= 2 && c < hi; ) {
+            if (fat_read_cluster(c, buf) != 0) break;
+            for (int i = 0; i < per; i++) {
+                uint8_t *b = buf + i * DENT_SIZE;
+                if (b[0] == 0x00) break;
+                if (b[0] == 0xE5) continue;
+                if (b[11] == 0x0F) continue;
+                if (b[11] & 0x08) continue;
+                /* skip "." and ".." : they alias the directory itself /
+                 * its parent and must not count as a second reference. */
+                if (b[0] == '.' && (b[1] == ' ' || b[1] == '.')) continue;
+                uint32_t cl = ((uint32_t)b[20] << 16) | ((uint32_t)b[21] << 24)
+                            | (uint32_t)b[26] | ((uint32_t)b[27] << 8);
+                if (cl >= 2 && cl < hi) {
+                    if (refc[cl] < 2) refc[cl]++;
+                } else {
+                    bad++;                  /* entry first cluster out of range */
+                }
+                if ((b[11] & FAT_ATTR_DIR) && b[0] != '.') {
+                    if (cl >= 2 && cl < hi && !dseen[cl]) {
+                        dseen[cl] = 1;
+                        if (qt < hi) queue[qt++] = cl;
+                    }
+                }
+            }
+            uint32_t n = fat_get(c);
+            if (n == FAT_EOC || n >= 0x0FFFFFF8u) break;
+            if (n == 0 || n < 2 || n >= hi) break;
+            c = n;
+        }
+    }
+
+    /* Phase 2: trace every referenced chain.  Mark reachability, flag broken
+     * links and cycles.  `onpath` carries a monotonic walk stamp so the path
+     * bitmap never needs clearing between traces. */
+    uint8_t stamp = 0;
+    for (uint32_t s = 2; s < hi; s++) {
+        /* Trace every entry-referenced chain and every directory cluster
+         * the BFS visited (the root directory itself has no parent entry). */
+        if (refc[s] == 0 && !dseen[s]) continue;
+        stamp++;
+        if (stamp == 0) stamp = 1;
+        uint32_t cur = s;
+        for (;;) {
+            if (cur < 2 || cur >= hi) { bad++; break; }
+            /* cycle test first: a revisit on the current path must win over
+             * the already-settled reach mark, or a loop would read as a
+             * plain shared tail and never be reported. */
+            if (onpath[cur] == stamp) { loop++; break; }
+            if (reach[cur]) break;
+            onpath[cur] = stamp;
+            reach[cur] = 1;
+            uint32_t v = fat_get(cur);
+            if (v == 0) { bad++; break; }
+            if (v >= 0x0FFFFFF8u) break;
+            if (v < 2 || v >= hi) { bad++; break; }
+            /* next cluster's own entry is free: this link dangles even if
+             * that cluster was reached through some other chain. */
+            if (fat_get(v) == 0) { bad++; break; }
+            cur = v;
+        }
+    }
+
+    /* Phase 3: lost = allocated but unreachable; cross = referenced twice. */
+    for (uint32_t c = 2; c < hi; c++) {
+        if (fat_get(c) != 0 && !reach[c]) lost++;
+        if (refc[c] >= 2) cross++;
+    }
+
+    if (out) {
+        out->lost = lost; out->cross = cross;
+        out->bad = bad;   out->loop = loop;
+    }
+    rc = 0;
+
+fail:
+    if (buf)    kvmfree(buf);
+    if (queue)  kvmfree(queue);
+    if (onpath) kvmfree(onpath);
+    if (reach)  kvmfree(reach);
+    if (dseen)  kvmfree(dseen);
+    if (refc)  kvmfree(refc);
+    return rc;
 }

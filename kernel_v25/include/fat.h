@@ -138,6 +138,23 @@ typedef void (*fat_fsck_cb)(const fat_fsck_t *e, void *ud);
  * Returns the number of problem entries seen. */
 int  fat_fsck_scan(uint32_t root_clus, fat_fsck_cb cb, void *ud, int purge);
 
+/* v2.82: full-volume bitmap fsck (read-only), independent of the directory
+ * tree walk.  Scans the FAT table itself and counts:
+ *   lost  -- FAT entry allocated but the cluster is unreachable from any
+ *            directory entry in the tree;
+ *   cross -- the same cluster is the first cluster of two directory entries;
+ *   bad   -- a chain links to a free cluster (0) or outside the volume;
+ *   loop  -- a chain closes back into a cycle.
+ * The scan never writes the FAT, directory entries or the disk.  Heap
+ * failure returns -1; out is zeroed on failure. 0 ok. */
+typedef struct {
+    uint32_t lost;
+    uint32_t cross;
+    uint32_t bad;
+    uint32_t loop;
+} fat_fsck_vol_t;
+int  fat_fsck_volume(fat_fsck_vol_t *out);
+
 /* ---- v2.18 long-name API ---- */
 #ifndef FS_LFN_MAX
 #define FS_LFN_MAX     96      /* max long-name bytes (UTF-8, incl NUL) */
