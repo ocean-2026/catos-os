@@ -108,11 +108,11 @@ int abi_unregister(int handle);   /* 只能注销自己注册的 */
 
 | 槽 | 函数 | 说明 |
 |---|---|---|
-| 99 | `abi_register` | 注册 |
-| 100 | `abi_unregister` | 注销 |
-| 101 | `abi_lookup` | 查找 |
-| 102 | `abi_call` | 同步调用 |
-| 103 | `abi_info` | 查询句柄/ABI 元信息（含方法表） |
+| 100 | `abi_register` | 注册 |
+| 101 | `abi_unregister` | 注销 |
+| 102 | `abi_lookup` | 查找 |
+| 103 | `abi_call` | 同步调用 |
+| 104 | `abi_info` | 查询句柄/ABI 元信息（含方法表） |
 
 **不要**为每个方法单开系统调用槽——那会让内核表随应用数量膨胀，且违反"内核只提供机制、应用提供策略"。
 

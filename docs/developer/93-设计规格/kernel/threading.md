@@ -1,5 +1,7 @@
 # 用户态多线程（Stage 3，feat/hosted）
 
+> **2026-12-02 现状校正**：3A 线程/TLS 与 3B 共享堆已落地（`heap_owner()` 把 freelist 根按进程解析，见 `hosted-buffers.md` §3.1）；`threads/heap/preempt` 探针 PASS。仍未收口：①`task_t` per-tid scratch 迁移曾真机 vprobe 7/3、已撤回，根因未定位；②ring0 异步抢占；③netstack/ssh 多 socket/多会话。先定位①，再 J7 锁/等待队列，最后谈②；不要直接重跑整批迁移。
+
 ## 3A-3 / 3A-4：per-thread TLS + 四线程隔离（已落地，实机实测）
 
 槽 83–86 从 `ENOSYS` 改为真分发，工作线程**共享父进程地址空间**跑通 create /
@@ -119,8 +121,9 @@ cdecl 用户栈：`[esp]=VS_EXIT_STUB` 返回地址、`[esp+4]=arg`。内核栈�
   跨 reschedule 会导致计数永不回落；包计数必须等阻塞点拆成「短临界段 + 显式让出」
   后再做。其 NIC IRQ 处理路径（`arp_handle`/`tcp_handle`/`udp_handle`）本身在中断
   上下文，不参与计数。连接/会话记录在 3C-1 已归属到连接/会话对象。
-- **共享堆分配器未 per-process**：`heap_free_root` 仍按 slot 拷自父进程；线程内
-  `malloc/free` 路径的归属/加锁列入 3B。
+- **共享堆分配器已 per-process**：`heap_free_root` 经 `heap_owner()` 回溯主线程槽；
+  同进程线程交错 `alloc/free` 共用一条 freelist，见 `hosted-buffers.md` §3.1。
+  （原“未 per-process”记录已过时，保留本节其余 3B 项。）
 - 按 tid 索引的静态缓冲（`ls_buf`、`e3_*_buf` 等）已在 3C-1 核对为按 tid 槽位，
   迁入 `task_t` 属 3B；其余多线程串扰见 `docs/developer/93-设计规格/kernel/hosted-buffers.md`。
 - `kvheap inuse` 打点无对应 syscall 槽；detached 栈回收仍依赖下一次建线程触发，
@@ -331,7 +334,8 @@ idle 用独立 `idle_stack[4096]`。**帧池 `frame_alloc()` 只给单 4 KiB 帧
 
 1. **3A-3 / 3A-4（已落地，见首节）**：槽 83–86 真分发、共享 space、MSR TLS、
    四线程探针 `THREAD PASS`；三门禁 vprobe 10/10、E3 2/2、F11 9/9。
-2. **3B**：netstack/ssh 静态 scratch 与 dl 句柄表归属迁移 per-thread；共享堆分配器
-   per-process；detached 内核栈回收；TLS errno CE 访问器；按 tid 索引静态缓冲串扰。
+2. **3B**：netstack/ssh 静态 scratch 与 dl 句柄表归属迁移 per-thread；按 tid 索引
+   静态缓冲迁入 `task_t`（曾 7/3 回滚，先定位根因）；detached 内核栈回收与 TLS errno
+   CE 访问器已完成。共享堆 per-process 已完成，不再列为 3B。
 3. **3C**：内核态抢占点 + 关抢占区，先解除 netstack/ssh/dl 的非抢占假设。
 4. 全绿后版本号才走 v2.81；不动 v2.80 ISO/版本串。
