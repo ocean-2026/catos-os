@@ -4,7 +4,7 @@
 
 | 类别 | 状态 | 表 / 行为 |
 |---|---|---|
-| LC_CTYPE | stub | 接口预留；UTF-8↔GBK 转换全表 deferred |
+| LC_CTYPE | 分类落地 | `locale_ctype(cp)` 按 Unicode 码点返回 UPPER/LOWER/DIGIT/SPACE/ALPHA/PUNCT/CJK/FULLW 位；ASCII + CJK + 全角覆盖；UTF-8→码点由调用方解码，GBK 转换全表仍 deferred |
 | LC_NUMERIC | 落地 | decimal_point `.`、thousands_sep `,`（两 locale 同值） |
 | LC_TIME | 落地 | 月份 / 星期缩写表：en `Jan..Dec`/`Sun..Sat`，zh `一月..十二月`/`日..六` |
 | LC_MONETARY | 落地 | 货币符号 en `$`、zh `¥` |
@@ -15,6 +15,7 @@
 
 - 槽 94 `setlocale(category, name)` → `0` 成功；`-22` 非法类别 / COLLATE 不支持；`-1` 未知 locale 名。
 - 槽 95 `locale_query(category, what, buf, len)` → `0` 成功；`-22` 非法类别 / 选择子。固定拷 `sizeof(tmp)=32` 字节到用户缓冲。
+- 槽 99 `locale_ctype(cp)` → `LC_CTYPE_*` 位掩码；非法码点（<0 或 >0x10FFFF）返回 `-1`。
 
 选择子 `what`：`LQ_NAME=0`、`LQ_DECIMAL=1`、`LQ_THOUSANDS=2`、`LQ_CURRENCY=3`、`LQ_MONTH+1..12`、`LQ_WDAY+0..6`。
 
@@ -31,11 +32,11 @@
 
 ### 探针
 
-`extapp/locale.c`（内置 `locale`）：默认 C 校验 `$`/`Jan`/`Sun`；切 `zh_CN.UTF-8` 回读 locale 名、非 ASCII 月份/星期/货币；COLLATE 与未知名必须被拒；切回 C 校验 `Dec`。实测 `LOCALE PASS`。
+`extapp/locale.c`（内置 `locale`）：默认 C 校验 `$`/`Jan`/`Sun`；切 `zh_CN.UTF-8` 回读 locale 名、非 ASCII 月份/星期/货币；COLLATE 与未知名必须被拒；切回 C 校验 `Dec`；新增 `locale_ctype` 七项断言（`A/a/7/空格/!/U+4E00/U+FF21` 与非法 `U+110000`）。实测 `LOCALE PASS`，`tests/hosted_six_probe.py` 6/6 PASS。
 
 ## Deferred
 
-- GBK ctype 转换全表（UTF-8↔GBK 编解码）。
+- GBK ctype 转换全表（UTF-8↔GBK 编解码）；当前只按 Unicode 码点分类，不直接吃 GBK 原始字节。
 - `printf("%'d")` 千分位格式化器集成（内核/CE 尚无 libc printf 数字格式化器，NUMERIC 表目前只经查询 syscall 暴露）。
 - 完整 `strftime` 指令集（当前仅月份/星期缩写可查）。
 - 盘上 mmap 数据表（当前全部内存表）。

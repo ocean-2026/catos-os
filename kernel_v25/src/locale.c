@@ -64,6 +64,41 @@ int locale_set(int category, const char *name) {
     return 0;
 }
 
+int locale_ctype(int cp) {
+    if (cp < 0 || cp > 0x10FFFF) return -1;
+
+    /* ASCII fast path. */
+    if (cp < 0x80) {
+        if (cp >= 'A' && cp <= 'Z') return LC_CTYPE_UPPER | LC_CTYPE_ALPHA;
+        if (cp >= 'a' && cp <= 'z') return LC_CTYPE_LOWER | LC_CTYPE_ALPHA;
+        if (cp >= '0' && cp <= '9') return LC_CTYPE_DIGIT;
+        if (cp == ' ' || cp == '\t' || cp == '\n' || cp == '\r' ||
+            cp == '\v' || cp == '\f') return LC_CTYPE_SPACE;
+        if (cp >= 0x21 && cp <= 0x7E) return LC_CTYPE_PUNCT;
+        return 0;
+    }
+
+    /* CJK ideographs + kana: alphabetic for ctype purposes. */
+    if ((cp >= 0x4E00 && cp <= 0x9FFF) ||
+        (cp >= 0x3400 && cp <= 0x4DBF) ||
+        (cp >= 0x3040 && cp <= 0x30FF))
+        return LC_CTYPE_ALPHA | LC_CTYPE_CJK;
+
+    /* CJK punctuation (ideographic space, brackets, stops). */
+    if ((cp >= 0x3000 && cp <= 0x303F) || (cp >= 0xFF01 && cp <= 0xFF0F))
+        return LC_CTYPE_PUNCT | LC_CTYPE_CJK;
+
+    /* Fullwidth ASCII forms U+FF01..U+FF5E: classify by the ASCII twin. */
+    if (cp >= 0xFF01 && cp <= 0xFF5E) {
+        int a = cp - 0xFEE0;
+        if (a >= 'A' && a <= 'Z') return LC_CTYPE_UPPER | LC_CTYPE_ALPHA | LC_CTYPE_FULLW;
+        if (a >= 'a' && a <= 'z') return LC_CTYPE_LOWER | LC_CTYPE_ALPHA | LC_CTYPE_FULLW;
+        if (a >= '0' && a <= '9') return LC_CTYPE_DIGIT | LC_CTYPE_FULLW;
+        return LC_CTYPE_PUNCT | LC_CTYPE_FULLW;
+    }
+    return 0;
+}
+
 int locale_id(int category) {
     if (category < 0 || category >= LC_COUNT) return LOC_C;
     return cur[category];

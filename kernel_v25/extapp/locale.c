@@ -1,8 +1,9 @@
 /* locale.c -- Stage 3 block 4: minimal locale round-trip probe.
  *
- * Exercises the two new syscall slots:
- *   slot 94 setlocale(category, name)
- *   slot 95 locale_query(category, what, buf, len)
+ * Exercises the three new syscall slots:
+ *   slot 97 setlocale(category, name)
+ *   slot 98 locale_query(category, what, buf, len)
+ *   slot 99 locale_ctype(cp)
  *
  * Flow:
  *   1. default C locale: currency "$", month-1 "Jan", wday-0 "Sun".
@@ -67,7 +68,30 @@ int ce_main(int argc, char **argv) {
     if (rc >= 0) { fail = 1; a->write("locale: unknown not rejected rc=");
                    a->print_int(rc); a->write("\n"); }
 
-    /* 5. back to C. */
+    /* 5. LC_CTYPE classification: ASCII, CJK, fullwidth, invalid. */
+    rc = a->locale_ctype('A');
+    if (rc != (LC_CTYPE_UPPER | LC_CTYPE_ALPHA)) { fail = 1; a->write("locale: ctype A bad\n"); }
+    rc = a->locale_ctype('a');
+    if (rc != (LC_CTYPE_LOWER | LC_CTYPE_ALPHA)) { fail = 1; a->write("locale: ctype a bad\n"); }
+    rc = a->locale_ctype('7');
+    if (rc != LC_CTYPE_DIGIT) { fail = 1; a->write("locale: ctype 7 bad\n"); }
+    rc = a->locale_ctype(' ');
+    if (rc != LC_CTYPE_SPACE) { fail = 1; a->write("locale: ctype space bad\n"); }
+    rc = a->locale_ctype('!');
+    if (rc != LC_CTYPE_PUNCT) { fail = 1; a->write("locale: ctype bang bad\n"); }
+    rc = a->locale_ctype(0x4E00);
+    if ((rc & (LC_CTYPE_ALPHA | LC_CTYPE_CJK)) != (LC_CTYPE_ALPHA | LC_CTYPE_CJK)) {
+        fail = 1; a->write("locale: ctype CJK bad\n");
+    }
+    rc = a->locale_ctype(0xFF21);
+    if ((rc & (LC_CTYPE_UPPER | LC_CTYPE_ALPHA | LC_CTYPE_FULLW)) !=
+        (LC_CTYPE_UPPER | LC_CTYPE_ALPHA | LC_CTYPE_FULLW)) {
+        fail = 1; a->write("locale: ctype fullwidth bad\n");
+    }
+    rc = a->locale_ctype(0x110000);
+    if (rc != -1) { fail = 1; a->write("locale: ctype invalid not rejected\n"); }
+
+    /* 6. back to C. */
     rc = a->setlocale(LC_ALL_CAT, "C");
     if (rc != 0) { fail = 1; a->write("locale: setlocale C rc="); a->print_int(rc); a->write("\n"); }
     a->locale_query(LC_TIME_CAT, LQ_MONTH_Q + 12, b, sizeof(b));

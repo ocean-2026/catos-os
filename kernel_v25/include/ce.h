@@ -230,6 +230,7 @@ typedef struct catos_api {
     uint32_t (*thread_switches)(void);                       /* 96 */
     int      (*setlocale)(int category, const char *name);   /* 97 */
     int      (*locale_query)(int category, int what, char *buf, int len); /* 98 */
+    int      (*locale_ctype)(int cp);                                  /* 99 */
 } catos_api_t;
 
 /* install the API (called once at boot) */

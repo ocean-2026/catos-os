@@ -922,7 +922,9 @@ enum {
     /* Stage 3 block 3: per-task scheduler switch counter (slot 96, no args). */
     SYS_THREAD_SWITCHES,
     /* Stage 3 block 4: minimal locale (slots 97..98). */
-    SYS_SETLOCALE, SYS_LOCALE_QUERY,    SYS_COUNT
+    SYS_SETLOCALE, SYS_LOCALE_QUERY,
+    /* Stage 3 block 4b: LC_CTYPE classification (slot 99). */
+    SYS_LOCALE_CTYPE,    SYS_COUNT
 };
 #define SYS_LS_NEXT 1000
 
@@ -1011,7 +1013,7 @@ static void build_vsyscall_page(uint8_t *page) {
         /*90*/2, /*91*/1, /*92*/3, /*93*/3, /*94*/3, /* open/close/read/write/lseek */
         /*95*/2,                                    /* fcache_stat(what,arg) */
         /*96*/0,                                    /* thread_switches() */
-        /*97*/2, /*98*/4,                          /* setlocale / locale_query */    };
+        /*97*/2, /*98*/4, /*99*/1,                /* setlocale / locale_query / locale_ctype */    };
     uint32_t taddr[SYS_COUNT];
     /* Overflow segment: thunks that do not fit segment A go into the gap
      * right after the API table (16-byte aligned), before the ls thunk. */
@@ -2611,7 +2613,11 @@ void isr_syscall(int_frame_t *f) {
         if (copy_to_user(t, (char *)a3, tmp, sizeof(tmp)) != 0)
             { ret = (uint32_t)-3; break; }
         ret = 0; break;
-    }    default: ret = (uint32_t)-8; break;
+    }
+    case SYS_LOCALE_CTYPE:
+        ret = (uint32_t)locale_ctype((int)a1);
+        break;
+    default: ret = (uint32_t)-8; break;
     }
 #ifdef CATOS_BENCH
     if (!t->ring0 && nr < 64) g_sp.sys[nr] += perf_now() - _s0;
