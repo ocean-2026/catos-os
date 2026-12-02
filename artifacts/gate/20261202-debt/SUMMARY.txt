@@ -1,0 +1,4 @@
+gate_all 20261202-debt
+booted payload sha256 = 5cfe4a97e2e08908e3458718230b8ec5a54acf478798c640966a66de9334e248
+logs verified   = 14/14
+RESULT = GREEN

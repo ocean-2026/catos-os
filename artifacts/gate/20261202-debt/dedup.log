@@ -1,0 +1,5 @@
+SHA256 5cfe4a97e2e08908e3458718230b8ec5a54acf478798c640966a66de9334e248  dedup  18:19:21
+   TB:entry kind=notepad label=Notepad active=0
+   TB:entry kind=image label=desktop.bmp active=1
+PASS np=1 im=1 unknown=0 click_im=1
+RESULT=PASS
