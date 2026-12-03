@@ -4753,6 +4753,17 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "idle"))  { gui_probe_idle(); return; }
         if (!strcmp_probe(arg, "home"))  { gui_probe_home(); return; }
         if (!strcmp_probe(arg, "setpanel")) { gui_probe_settings(); return; }
+        {
+            char swa[16]; const char *sra = 0;
+            split_word(arg, swa, sizeof(swa), &sra);
+            if (!strcmp_probe(swa, "setpanel-accent")) {
+                int ix = 0;
+                if (sra) { while (*sra == ' ') sra++;
+                           while (*sra >= '0' && *sra <= '9') { ix = ix * 10 + (*sra++ - '0'); } }
+                gui_probe_settings_accent(ix);
+                return;
+            }
+        }
         if (!strcmp_probe(arg, "tbar")) { gui_probe_tbar(); return; }
         if (!strcmp_probe(arg, "deskicons")) { gui_probe_deskicons(); return; }
         if (!strcmp_probe(arg, "fmmouse")) { gui_probe_fmmouse(); return; }

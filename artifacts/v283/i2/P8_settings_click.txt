@@ -1,0 +1,1 @@
+ cfgprobe:bak exists=1 root@catos:/# cfgprobe set /etc accent evil cfgprobe:set rc=1 (failed) root@catos:/# accent accent: #3B82F6 (file: #3b82f6) usage: accent #RRGGBB root@catos:/# accent zzz accent: need #RRGGBB, got 'zzz' root@catos:/# gui setpanel-accent 1 root@catos:/# accent accent: #1E90FF (file: #1e90ff) usage: accent #RRGGBB root@catos:/# 

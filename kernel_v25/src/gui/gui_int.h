@@ -246,6 +246,7 @@ void      st_layout_rects(int i, int *x, int *y, int *w, int *h);
 int       gui_style_calm(void);
 void      gui_style_set(int calm);
 void      gui_style_load(void);
+void      gui_probe_settings_accent(int idx);   /* I2: headless accent swatch probe */
 
 /* registry.c 通用实例登记表（04-C2 / P4-a）。描述符表 16 槽走堆，不进 .bss。 */
 /* registry 容量唯一常量：任务栏投影容量与之对齐，避免 n<cap 静默截断 */

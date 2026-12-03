@@ -1,0 +1,1 @@
+root@catos:/# accent #1e90ff accent: applied #1e90ff -> /etc/cde.conf root@catos:/# cfgprobe get /etc/cde.conf accent cfgprobe:get rc=1 val=#1e90ff root@catos:/# accent #3b82f6 accent: applied #3b82f6 -> /etc/cde.conf root@catos:/# cfgprobe bak /etc/cde.conf cfgprobe:bak exists=1 root@catos:/# 
