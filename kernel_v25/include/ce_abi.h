@@ -110,6 +110,9 @@ typedef void (*ce_ls_cb)(int is_dir, const char *name, uint32_t size, void *ud);
 #define LC_CTYPE_CJK    0x40
 #define LC_CTYPE_FULLW  0x80
 
+/* K6 ABI request/result descriptors mirror extapp/abi_client.h; forward
+ * declare the tags so the pointer members parse cleanly. */
+struct abi_reg_req; struct abi_call_req; struct abi_info;
 typedef struct catos_api {
     /* ---- console ---- */
     void   (*write)(const char *s);                 /* 0  */
@@ -342,7 +345,16 @@ typedef struct catos_api {
     int      (*locale_query)(int category, int what, char *buf, int len);            /*98*/
     /* Stage 3 block 4b: LC_CTYPE classification of a Unicode code point.
      * Returns a LC_CTYPE_* bitmask, or -1 for an invalid code point. */
-    int      (*locale_ctype)(int cp);                                                /*99*/} catos_api_t;
+    int      (*locale_ctype)(int cp);                                                /*99*/
+    /* K6: registered application ABI registry (append-only, slots 100..104).
+     * Descriptor layouts live in extapp/abi_client.h; the kernel only
+     * mediates, no naked function pointer is handed out. */
+    int      (*abi_register)(const struct abi_reg_req *req);                      /*100*/
+    int      (*abi_unregister)(int handle);                                       /*101*/
+    int      (*abi_lookup)(const char *name, int min_version);                    /*102*/
+    int      (*abi_call)(const struct abi_call_req *req);                         /*103*/
+    int      (*abi_info)(int handle, struct abi_info *out);                        /*104*/
+} catos_api_t;
 
 /* snd_info() selectors.  Kept in the user-visible header so CE apps do
  * not have to include the kernel-only snd.h.  Values are mirrored there. */

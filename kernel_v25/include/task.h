@@ -139,6 +139,7 @@ void     preempt_disable(void);
 void     preempt_enable(void);
 int      preempt_depth(void);
 task_t  *task_current(void);
+void     task_rpc_enter(task_t *t);
 int      tasks_ready(void);
 int      task_spawn_ce(const char *path, int argc, char **argv, int uid);
 /* v2.71: spawn a ring0 kernel thread (entry never returns; cooperative) */

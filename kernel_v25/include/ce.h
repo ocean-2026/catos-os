@@ -65,6 +65,9 @@ typedef void (*ce_ls_cb)(int is_dir, const char *name, uint32_t size, void *ud);
 
 /* system-call table.  The kernel installs a pointer to this table into
  * the CE image's API slot before calling the entry point. */
+/* K6 ABI request/result descriptors are defined in abi_reg.h; forward
+ * declare the tags so the mirror pointer members parse cleanly. */
+struct abi_reg_req; struct abi_call_req; struct abi_info;
 typedef struct catos_api {
     /* ---- console ---- */
     void   (*write)(const char *s);
@@ -231,6 +234,12 @@ typedef struct catos_api {
     int      (*setlocale)(int category, const char *name);   /* 97 */
     int      (*locale_query)(int category, int what, char *buf, int len); /* 98 */
     int      (*locale_ctype)(int cp);                                  /* 99 */
+    /* K6: registered application ABI registry (append-only, slots 100..104). */
+    int      (*abi_register)(const struct abi_reg_req *req);          /*100*/
+    int      (*abi_unregister)(int handle);                           /*101*/
+    int      (*abi_lookup)(const char *name, int min_version);        /*102*/
+    int      (*abi_call)(const struct abi_call_req *req);            /*103*/
+    int      (*abi_info)(int handle, struct abi_info *out);           /*104*/
 } catos_api_t;
 
 /* install the API (called once at boot) */

@@ -32,6 +32,7 @@
 #include "dl.h"      /* Stage 2A: CSO1 fixed-base shared object */
 #include "fcache.h"  /* Stage 2B: fd table + read-only file page cache */
 #include "kvheap.h"  /* Stage 3A-1: page-backed kernel heap (per-thread stacks) */
+#include "abi_reg.h" /* K6: registered ABI registry (slots 100..104) */
 #include "snd.h"     /* v2.11 SB16 PCM audio syscalls */
 #include "gfx24.h"   /* v2.12 24bpp truecolour drawing */
 #include "mouse.h"   /* P1 (v2.69): mouse_get_state() for CE desktop slots 66-68 */
@@ -294,6 +295,14 @@ static void thread_exit_current(int retval) __attribute__((noreturn));
 static int  thread_join(task_t *caller, int tid);
 static int  thread_detach(int tid);
 
+/* K6 RPC bookkeeping: switch current-task bookkeeping + TLS/FPU state to `t`
+ * before resuming its saved frame (mirrors schedule_to's switch path). */
+void task_rpc_enter(task_t *t) {
+    cur_task = t;
+    tls_apply(t);
+    fpu_on_switch();
+}
+
 /* enter `next` from ring0 context; never call from an ISR.
  * NOTE: this is intentionally NOT noreturn - the cpu_switch_to path
  * returns when this task is rescheduled later, and GCC must keep the
@@ -544,6 +553,7 @@ static void task_cleanup(task_t *t) {
     fpu_task_cleanup(t);                  /* Stage 1: drop FPU ownership */
     cvchan_task_cleanup(t);               /* v2.81: force-reclaim canvas channel */
     decl_task_cleanup(t);                 /* P3: reclaim declarative subtree */
+    abi_reg_task_cleanup(t);              /* K6: release this task's ABI entries */
 #ifdef CATOS_BENCH
     uint64_t _ce = perf_now(); g_sp.pipe += _ce - _cd;
 #endif
@@ -924,7 +934,13 @@ enum {
     /* Stage 3 block 4: minimal locale (slots 97..98). */
     SYS_SETLOCALE, SYS_LOCALE_QUERY,
     /* Stage 3 block 4b: LC_CTYPE classification (slot 99). */
-    SYS_LOCALE_CTYPE,    SYS_COUNT
+    SYS_LOCALE_CTYPE,
+    /* K6: registered application ABI registry (append-only, slots 100..104).
+     * SYS_ABI_RETURN is an internal trampoline trap, not a user ABI slot. */
+    SYS_ABI_REGISTER, SYS_ABI_UNREGISTER, SYS_ABI_LOOKUP,
+    SYS_ABI_CALL, SYS_ABI_INFO,
+    SYS_ABI_RETURN, SYS_ABI_STATS, SYS_ABI_LOG,
+    SYS_COUNT
 };
 #define SYS_LS_NEXT 1000
 
@@ -978,6 +994,14 @@ static void build_vsyscall_page(uint8_t *page) {
     e8(&e,0xB8); e32(&e,SYS_EXIT);       /* mov eax,SYS_EXIT */
     e8(&e,0xCD); e8(&e,0x80);
 
+    /* K6 ABI return trampoline at +0xE00: a provider dispatch returns here
+     * (return address staged by abi_call.c).  Result in eax -> ebx, then trap
+     * the internal SYS_ABI_RETURN so the kernel hands it back to the consumer. */
+    e.p = page + 0xE00;
+    e8(&e,0x89); e8(&e,0xD8);            /* mov ebx,eax  (dispatch result) */
+    e8(&e,0xB8); e32(&e,SYS_ABI_RETURN);  /* mov eax,SYS_ABI_RETURN */
+    e8(&e,0xCD); e8(&e,0x80);
+
     /* generic thunks 0x000.. : argc per catos_api_t member */
     static const uint8_t nargs[SYS_COUNT] = {
         /*0*/1, /*1*/1, /*2*/0, /*3*/2, /*4*/1,
@@ -1013,7 +1037,8 @@ static void build_vsyscall_page(uint8_t *page) {
         /*90*/2, /*91*/1, /*92*/3, /*93*/3, /*94*/3, /* open/close/read/write/lseek */
         /*95*/2,                                    /* fcache_stat(what,arg) */
         /*96*/0,                                    /* thread_switches() */
-        /*97*/2, /*98*/4, /*99*/1,                /* setlocale / locale_query / locale_ctype */    };
+        /*97*/2, /*98*/4, /*99*/1,                /* setlocale / locale_query / locale_ctype */
+        /*100*/1, /*101*/1, /*102*/2, /*103*/1, /*104*/2, /*105*/0, /*106*/1, /*107*/1, /* abi reg/unreg/lookup/call/info + internal return/stats/log */    };
     uint32_t taddr[SYS_COUNT];
     /* Overflow segment: thunks that do not fit segment A go into the gap
      * right after the API table (16-byte aligned), before the ls thunk. */
@@ -2616,6 +2641,36 @@ void isr_syscall(int_frame_t *f) {
     }
     case SYS_LOCALE_CTYPE:
         ret = (uint32_t)locale_ctype((int)a1);
+        break;
+    case SYS_ABI_REGISTER:
+        ret = (uint32_t)abi_reg_register(t, (const abi_reg_req_t *)a1);
+        break;
+    case SYS_ABI_UNREGISTER:
+        ret = (uint32_t)abi_reg_unregister(t, (int)a1);
+        break;
+    case SYS_ABI_LOOKUP:
+        ret = (uint32_t)abi_reg_lookup(t, (const char *)a1, (int)a2);
+        break;
+    case SYS_ABI_CALL:
+        ret = (uint32_t)abi_reg_call(t, f, (const abi_call_req_t *)a1);
+        break;
+    case SYS_ABI_INFO:
+        ret = (uint32_t)abi_reg_info(t, (int)a1, (abi_info_t *)a2);
+        break;
+    case SYS_ABI_RETURN:
+        abi_reg_return_trap(t, a1);
+        break;
+    case SYS_ABI_STATS: {
+        /* K6 probe diagnostic: read-only kvheap watermark counters into the
+         * caller's 2-word out buffer {objs, bytes}. */
+        uint32_t st[2] = { kvheap_inuse_objs(), kvheap_inuse_bytes() };
+        if (copy_to_user(t, (void *)a1, st, sizeof(st)) != 0)
+            { ret = (uint32_t)-14; break; }
+        ret = 0;
+        break;
+    }
+    case SYS_ABI_LOG:
+        abi_reg_log(t, (const abi_log_req_t *)a1);
         break;
     default: ret = (uint32_t)-8; break;
     }

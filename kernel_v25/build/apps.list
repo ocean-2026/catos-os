@@ -49,3 +49,5 @@ threads
 preempt
 locale
 heap
+k6prov
+k6cli
