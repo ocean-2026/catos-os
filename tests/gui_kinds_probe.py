@@ -3,7 +3,7 @@
 
 判据（`gui rtest` 探针末尾的 kinds_selfcheck()，串口）：
   KINDS:ok n=<n> miss=<m>
-  要求 m==0 且 n==INST_KIND_MAX-1（当前 5）；串口不得出现 `KINDS:missing`。
+  要求 m==0 且 n==INST_KIND_MAX-1（当前 6）；串口不得出现 `KINDS:missing`。
 漏填一个 [INST_KIND_X] 表项时，C 的 designated initializer 不报错，只有这里会红。
 
 用法: python3 tests/gui_kinds_probe.py [iso]
@@ -23,7 +23,7 @@ ISO = os.path.join(REPO, "kernel_v25", "catos.iso")
 ART = os.path.join(REPO, "artifacts", "gui-p5")
 os.makedirs(ART, exist_ok=True)
 PORT = 4494
-WANT_N = 5   # INST_KIND_MAX - 1（TERM/FM/BR/NP/IM）
+WANT_N = 6   # INST_KIND_MAX - 1（TERM/FM/BR/NP/IM + SET）
 
 OK_RE = re.compile(r"KINDS:ok n=(\d+) miss=(\d+)")
 

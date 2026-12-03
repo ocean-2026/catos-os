@@ -1380,6 +1380,10 @@ void gui_demo_build(void) {
             gui_theme_set(TOK_LIGHT);
         else
             gui_theme_set(TOK_DARK);
+        /* I2: re-apply a persisted accent= on top of the scheme token. */
+        unsigned argb;
+        if (cdeconf_accent_rgb(&argb) == 0)
+            gui_token_set_accent((uint32_t)argb);
     }
     block *root = gui_root_block();
     root->w = GFX24_W; root->h = GFX24_H;
@@ -1448,6 +1452,12 @@ void gui_theme_sync_scheme(const char *scheme) {
         gui_theme_set(TOK_LIGHT);
     else
         gui_theme_set(TOK_DARK);
+    /* I2: keep the accent= override across a theme switch. */
+    {
+        unsigned argb;
+        if (cdeconf_accent_rgb(&argb) == 0)
+            gui_token_set_accent((uint32_t)argb);
+    }
     gui_force_next_frame();
 }
 
@@ -4094,6 +4104,16 @@ static void gui_idle_loop(void) {
     }
 }
 
+/* I2: headless Settings panel probe -- registers with the instance table and
+ * unregisters on close, so the serial log proves both directions. */
+static void gui_probe_settings(void) {
+    gui_begin();
+    gui_settings_open();
+    gui_frame();
+    gui_settings_close();
+    gui_end();
+}
+
 void gui_shell_cmd(const char *arg) {
     if (arg && *arg) {
         if (!strcmp_probe(arg, "idem"))  { gui_probe_idempotent(); return; }
@@ -4110,6 +4130,7 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "rate"))  { gui_probe_rate(); return; }
         if (!strcmp_probe(arg, "idle"))  { gui_probe_idle(); return; }
         if (!strcmp_probe(arg, "home"))  { gui_probe_home(); return; }
+        if (!strcmp_probe(arg, "setpanel")) { gui_probe_settings(); return; }
         if (!strcmp_probe(arg, "menu"))  { gui_probe_menu(); return; }
         if (!strcmp_probe(arg, "menuclick")) { gui_probe_menuclick(); return; }
         if (!strcmp_probe(arg, "menu-itest")) { gui_probe_menu_itest(); return; }

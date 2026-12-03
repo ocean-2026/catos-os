@@ -97,12 +97,23 @@ static int cde_uint(const char *s, int *out) {
     return 0;
 }
 
+static void cde_write_file(const char *scheme, const char *accent);
+
 static int scheme_valid(const char *n) {
     return cde_eq_ci(n, "dark") || cde_eq_ci(n, "light") ||
            cde_eq_ci(n, "solarized") || cde_eq_ci(n, "mono");
 }
 
 const char *cdeconf_scheme(void) { return g_scheme; }
+const char *cdeconf_accent(void) { return g_accent; }
+
+int cdeconf_accent_rgb(unsigned *rgb) {
+    uint32_t v;
+    if (!rgb || !g_accent[0]) return -1;
+    if (parse_hex6(g_accent, &v) != 0) return -1;
+    *rgb = (unsigned)v;
+    return 0;
+}
 
 void cdeconf_load(void) {
     g_scheme[0] = 0;
@@ -149,7 +160,12 @@ void cdeconf_load(void) {
             int m = 0;
             while (val[m] && m < 9) { g_accent[m] = val[m]; m++; }
             g_accent[m] = 0;
-            if (!hive_labeled) pal_set_rgb(PAL_ACCENT, rgb);
+            /* I2: accent has its own hive key; adopt the file only when that
+             * key carries no label (per-key L3 > L2 precedence, A7.5). */
+            {
+                const char *ha = hive_sz("HKLM\\Software\\CatOS\\Terminal\\Colors\\Accent", "");
+                if (!ha || !*ha) pal_set_rgb(PAL_ACCENT, rgb);
+            }
         } else if (cde_eq_ci(key, "fontsize")) {
             int fs = 0;
             if (cde_uint(val, &fs) != 0 || fs < 8 || fs > 32)
@@ -214,19 +230,73 @@ void cdeconf_save_theme(const char *scheme) {
         accent[m] = 0;
     }
 
+    cde_write_file(scheme, accent);
+}
+
+/* I2: shared writer.  `scheme`/`accent` may be "" -> that line is omitted. */
+static void cde_write_file(const char *scheme, const char *accent) {
     char buf[256];
     int o = 0;
     const char *head = "# CatOS appearance mirror (v2.82 A1.4); hive stays primary.\n";
     for (int i = 0; head[i]; i++) buf[o++] = head[i];
-    const char *tk = "theme=";
-    for (int i = 0; tk[i]; i++) buf[o++] = tk[i];
-    for (int i = 0; scheme[i] && o < (int)sizeof(buf) - 2; i++) buf[o++] = scheme[i];
-    buf[o++] = '\n';
-    const char *ak = "accent=";
-    for (int i = 0; ak[i]; i++) buf[o++] = ak[i];
-    for (int i = 0; accent[i] && o < (int)sizeof(buf) - 2; i++) buf[o++] = accent[i];
-    buf[o++] = '\n';
+    if (scheme && *scheme) {
+        const char *tk = "theme=";
+        for (int i = 0; tk[i]; i++) buf[o++] = tk[i];
+        for (int i = 0; scheme[i] && o < (int)sizeof(buf) - 2; i++) buf[o++] = scheme[i];
+        buf[o++] = '\n';
+    }
+    if (accent && *accent) {
+        const char *ak = "accent=";
+        for (int i = 0; ak[i]; i++) buf[o++] = ak[i];
+        for (int i = 0; accent[i] && o < (int)sizeof(buf) - 2; i++) buf[o++] = accent[i];
+        buf[o++] = '\n';
+    }
 
     fs_mkdir("/etc");   /* volume missing the directory: backstop, like settings.c */
     fs_write_text(CDE_PATH, buf, (uint32_t)o);
+}
+
+/* I2: persist accent= while keeping the current theme label. */
+void cdeconf_save_accent(const char *hex) {
+    uint32_t rgb;
+    if (!hex || parse_hex6(hex, &rgb) != 0) return;
+    {
+        int m = 0;
+        while (hex[m] && m < (int)sizeof(g_accent) - 1) { g_accent[m] = hex[m]; m++; }
+        g_accent[m] = 0;
+    }
+    if (!fs_fs_ready()) return;
+
+    /* Recover the theme label from memory, else from the file's theme= line. */
+    char scheme[16] = {0};
+    if (g_scheme[0]) {
+        int m = 0;
+        while (g_scheme[m] && m < 15) { scheme[m] = g_scheme[m]; m++; }
+        scheme[m] = 0;
+    } else {
+        char old[256];
+        int on = fs_read_text(CDE_PATH, old, (int)sizeof(old) - 1);
+        if (on > 0) {
+            old[on] = 0;
+            char *q = old;
+            while (*q) {
+                char *line = q;
+                while (*q && *q != '\n') q++;
+                if (*q) *q++ = 0;
+                cde_trim(line);
+                char *eq = line;
+                while (*eq && *eq != '=') eq++;
+                if (!*eq) continue;
+                *eq = 0;
+                cde_trim(line); cde_trim(eq + 1);
+                if (cde_eq_ci(line, "theme") && scheme_valid(eq + 1)) {
+                    int m = 0;
+                    while (eq[1 + m] && m < 15) { scheme[m] = eq[1 + m]; m++; }
+                    scheme[m] = 0;
+                    break;
+                }
+            }
+        }
+    }
+    cde_write_file(scheme, hex);
 }

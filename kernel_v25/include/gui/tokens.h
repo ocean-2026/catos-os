@@ -66,5 +66,8 @@ enum gui_role {
 const struct style *gui_token_style(enum gui_token t);
 const struct style *gui_active_style(void);
 void      gui_set_token(enum gui_token t);
+/* I2: 运行期 accent 覆盖（未调用时仍用静态令牌常量）。 */
+void      gui_token_set_accent(uint32_t rgb);
+int       gui_token_accent(uint32_t *rgb);
 
 #endif /* CATOS_GUI_TOKENS_H */

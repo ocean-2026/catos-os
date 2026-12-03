@@ -37,4 +37,15 @@ void cdeconf_save_theme(const char *scheme);
  * Used by the desktop entry to pick the matching gui token. */
 const char *cdeconf_scheme(void);
 
+/* Last accent label read from /etc/cde.conf ("" when the file had none).
+ * I2: consumed by the desktop entry and the `accent` shell command. */
+const char *cdeconf_accent(void);
+
+/* Parse the last accent label into 0xRRGGBB; 0 on success, -1 if absent/bad. */
+int cdeconf_accent_rgb(unsigned *rgb);
+
+/* Persist an accent value ("#RRGGBB") while preserving the theme line.
+ * Called by the shell `accent` command after applying the colour. */
+void cdeconf_save_accent(const char *hex);
+
 #endif /* CDECONF_H */

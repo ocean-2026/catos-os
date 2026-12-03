@@ -848,6 +848,67 @@ static uint32_t parse_hex(const char **pp) {
     *pp = p;
     return v;
 }
+/* v2.83 I2: accent -- terminal accent role, mirrored to /etc/cde.conf so the
+ * value survives a reboot.  Applies live to the shell palette and the gui
+ * token override, then persists through cdeconf_save_accent(). */
+extern void gui_token_set_accent(uint32_t rgb);
+extern void gui_force_next_frame(void);
+
+static int accent_hex_ok(const char *s) {
+    if (!s || s[0] != '#' || !s[1]) return 0;
+    int n = 0;
+    while (s[1 + n]) {
+        char c = s[1 + n];
+        int ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
+                 (c >= 'A' && c <= 'F');
+        if (!ok) return 0;
+        n++;
+    }
+    return n == 6;
+}
+
+static uint32_t accent_hex_rgb(const char *s) {
+    uint32_t v = 0;
+    for (int i = 1; i <= 6; i++) {
+        char c = s[i];
+        int d = (c >= '0' && c <= '9') ? c - '0'
+              : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : c - 'A' + 10;
+        v = (v << 4) | (uint32_t)d;
+    }
+    return v;
+}
+
+static void cmd_accent(const char *arg) {
+    const char *p = arg;
+    skip_sp(&p);
+    if (!*p) {
+        vga_write("accent: "); vga_write(pal_hex(PAL_ACCENT));
+        vga_write(trs("  (file: ", "  （文件："));
+        vga_write(cdeconf_accent()[0] ? cdeconf_accent() : "-");
+        vga_write(trs(")\n", "）\n"));
+        vga_write(trs("usage: accent #RRGGBB\n", "用法：accent #RRGGBB\n"));
+        return;
+    }
+    char hex[10];
+    int n = 0;
+    while (p[n] && p[n] != ' ' && n < 9) { hex[n] = p[n]; n++; }
+    hex[n] = 0;
+    if (!accent_hex_ok(hex)) {
+        vga_write(trs("accent: need #RRGGBB, got '", "accent: 需要 #RRGGBB，收到 '"));
+        vga_write(hex); vga_write("'\n");
+        return;
+    }
+    uint32_t rgb = accent_hex_rgb(hex);
+    pal_set_rgb(PAL_ACCENT, rgb);
+    gui_token_set_accent(rgb);
+    gui_force_next_frame();
+    cdeconf_save_accent(hex);
+    con_set_style_rgb(pal_rgb(PAL_FG), pal_rgb(PAL_BG), 0);
+    con_repaint_frame();
+    vga_write(trs("accent: applied ", "accent: 已应用 ")); vga_write(hex);
+    vga_write(trs(" -> /etc/cde.conf\n", " -> /etc/cde.conf\n"));
+}
+
 
 static void cmd_palette(const char *arg) {
     const char *p = arg;
@@ -1772,6 +1833,7 @@ static const char *BUILTIN_NAMES[] = {
     "cowsay", "sl", "rain", "train", "fortune", "cal", "yes",   /* NIGHT-P3 */
     "pkg", "wc", "tree",       /* NIGHT-P4 */
     "theme",                                  /* v2.61: dark / light token palette switch */
+    "accent",                                 /* v2.83 I2: accent colour -> /etc/cde.conf */
     "hive", "reg",                            /* v2.67: binary tree registry */
     "colors",                                 /* v2.72: live palette from hive */
     0
@@ -6999,7 +7061,7 @@ static const char *sh_cmds[] = {
     "fpu",
     "setenv","rain","sl","sndinfo","sndtest","stop","style","su","sudo","text","top",
     "head","tail","wc","tree","touch","udp","uname","unalias","unset","uptime","usb","useradd","userdel","useredit",
-    "users","vdiag","whoami","yes","shutdown","poweroff","theme","hive","reg","colors",  /* v2.72 */
+    "users","vdiag","whoami","yes","shutdown","poweroff","theme","accent","hive","reg","colors",  /* v2.72 */
 };
 #define SH_NCMDS ((int)(sizeof(sh_cmds) / sizeof(sh_cmds[0])))
 
@@ -7559,6 +7621,7 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "display"))    cmd_display();
         else if (!strcmp_(cmd, "size"))       cmd_size(arg);
         else if (!strcmp_(cmd, "theme"))      cmd_theme(arg);  /* v2.61 */
+        else if (!strcmp_(cmd, "accent"))     cmd_accent(arg); /* v2.83 I2 */
         else if (!strcmp_(cmd, "colors"))     cmd_colors(arg); /* v2.72 */
         else if (!strcmp_(cmd, "hive") ||
                  !strcmp_(cmd, "reg"))        cmd_reg(arg);    /* v2.67 */

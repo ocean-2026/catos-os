@@ -52,8 +52,34 @@ const struct style *gui_token_style(enum gui_token t) {
 /* 当前生效主题；绘制路径一律取这里，不允许在 UI 路径写死 RGB。 */
 static const struct style *active_style = &tok_dark;
 
+/* I2：accent 运行期覆盖槽（Settings / `accent` 命令 / 启动回贴）。
+ * 未覆盖时 active_style 直接指向静态令牌；一旦覆盖，active_style 指向
+ * 副本，切令牌时把新令牌拷进副本并保留覆盖色。 */
+static struct style tok_override;
+static uint32_t accent_override_rgb;
+static int accent_override;
+
 const struct style *gui_active_style(void) { return active_style; }
 
 void gui_set_token(enum gui_token t) {
     active_style = gui_token_style(t);
+    if (accent_override) {
+        tok_override = *active_style;
+        tok_override.accent = accent_override_rgb;
+        active_style = &tok_override;
+    }
+}
+
+void gui_token_set_accent(uint32_t rgb) {
+    accent_override_rgb = rgb;
+    accent_override = 1;
+    tok_override = *active_style;
+    tok_override.accent = rgb;
+    active_style = &tok_override;
+}
+
+int gui_token_accent(uint32_t *rgb) {
+    if (!rgb) return -1;
+    *rgb = active_style->accent;
+    return 0;
 }

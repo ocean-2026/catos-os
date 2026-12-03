@@ -33,6 +33,14 @@ static block_id  st_opt[2];
 static char      st_opt_txt[2][24];
 static block_id  st_title_blk;      /* B12: 标题文本块 */
 static block_id  st_cat_blk;         /* B12: 分类文本块 */
+static uint32_t  st_inst_id;         /* I2: registry 登记句柄（0 = 未登记） */
+
+static void st_dec(uint32_t v) {
+    char b[12]; int n = 0;
+    if (!v) { ser_putc('0'); return; }
+    while (v) { b[n++] = (char)('0' + v % 10); v /= 10; }
+    while (n) ser_putc(b[--n]);
+}
 
 /* ---- 风格档位持久化 ------------------------------------------------------- */
 
@@ -162,6 +170,11 @@ void gui_settings_close(void) {
     int rx = 0, ry = 0, rw = 0, rh = 0;
     block *pr = btable_get(st_root);
     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
+    if (st_inst_id) {
+        inst_unregister(st_inst_id);
+        st_inst_id = 0;
+        ser_write("SETTINGS:inst=0\n");
+    }
     if (st_root) { b_remove(st_root); st_root = 0; }
     st_opt[0] = st_opt[1] = 0;
     st_title_blk = st_cat_blk = 0;
@@ -231,6 +244,13 @@ void gui_settings_open(void) {
 
         b_text(st_opt[i], 0, st_opt_txt[i]);
     }
+
+    /* I2: register with the shared instance table so taskbar / focus routing /
+     * probes can see Settings.  Modal panel: no taskbar slot, no key hook. */
+    st_inst_id = inst_register(INST_KIND_SET, st_root,
+                               trs("Settings", "设置"), 0, 0);
+    ser_write("SETTINGS:inst="); st_dec(st_inst_id);
+    ser_write(" kind=settings\n");
 
     st_active = 1;
     layout_run();

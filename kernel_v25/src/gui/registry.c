@@ -160,6 +160,7 @@ const k_kind_row k_inst_kinds[INST_KIND_MAX] = {
     [INST_KIND_BR]   = { "browser", TB_KIND_BR,   gui_br_key_fn,   0                 },
     [INST_KIND_NP]   = { "notepad", TB_KIND_NP,   gui_np_key_fn,   gui_np_wheel_fn   },
     [INST_KIND_IM]   = { "image",   TB_KIND_IM,   gui_im_key_fn,   0                 },
+    [INST_KIND_SET]  = { "settings", 0,            0,               0                 },
 };
 
 /* 完整性自检：每个合法 kind 必须有 name；顺带打项数供门禁断言 n == INST_KIND_MAX-1。 */
