@@ -1,0 +1,32 @@
+CatOS v2.83 - third-party bootloader notice
+===========================================
+
+This disc includes GNU GRUB 2.06 and Super Grub2 Disk 2.06s4 as its
+bootloader. They are separate programs and are not linked into the
+CatOS kernel.
+
+GNU GRUB:
+  Copyright (C) 1999-2024 Free Software Foundation, Inc.
+
+Super Grub2 Disk:
+  Copyright (C) 2009-2015 Adrian Gibanel Lopez and contributors.
+
+GNU GRUB and Super Grub2 Disk are free software: you can redistribute
+them and/or modify them under the terms of the GNU General Public
+License as published by the Free Software Foundation, either version 3
+of the License, or (at your option) any later version.
+
+They are distributed in the hope that they will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+for more details.
+
+A copy of the GNU General Public License version 3 is provided on this
+disc as /GPL-3.0.TXT.  The bootloader tree also carries the upstream
+copy at /boot/grub/sgd/COPYING.
+
+Corresponding source code and the exact build recipe are described in
+/GRUB-SOURCE-OFFER.TXT.
+
+The CatOS kernel and its userspace are separate works.  They are not
+covered by the GPL merely because this disc carries a GPL bootloader.

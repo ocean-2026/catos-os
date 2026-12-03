@@ -45,7 +45,7 @@ CatOS 是自研 32 位 IA32 内核（GRUB Multiboot 1 引导，无 long mode）+
 
 - **禁止**把上游当远端直接 merge / 盲目 cherry-pick。两边架构不同（上游以行为模型与命令行能力见长；我们的核心资产是块化 GUI 契约与门禁体系），直接合并会把两套不变量搅在一起。
 - 允许的是**能力级借鉴**：读懂上游某个机制的实现与笔记 → 用我们的契约重写 → 独立 commit → 全套门禁 → 记进 `docs/developer/91-上游学习/upstream-notes.md`（新建时用它；已有则以该文件为准）。
-- 上游代码带 **Apache-2.0**（`LICENSE`）；我们自己的红线仍是**不引入 GPL/AGPL**。抄一行代码前先确认许可，宁可照着思路重写。
+- 上游代码带 **Apache-2.0**（`LICENSE`）；我们自己的红线仍是**不引入 GPL/AGPL**——**唯一例外**是 §2.1 批准的 GRUB/Super Grub2 Disk 引导层（独立程序，不链接进内核，交付必须带 GPL 声明与对应源码获取方式）。抄一行代码前先确认许可，宁可照着思路重写。
 
 **上游学习协议（每轮收尾前 10 分钟，或用户点名时）：**
 
@@ -65,7 +65,7 @@ git clone --depth 1 https://github.com/Nothing-Left2024/CatOS-Next /tmp/CatOS-Ne
 ## 2.1 2026-12-03 用户决策（v2.82 冻结后）
 
 1. **v2.82 冻结**：不再改 v2.82 内核与交付 ISO；新功能进 v2.83，版本号变更单独提交。
-2. **I1 引导路径选 B（内嵌 GRUB）**，但必须做**可替换引导层封装**并预留 A 接口。**GRUB 是 GPLv3，与本文件 §3“不引入 GPL/AGPL”冲突**：未拿到用户明确许可例外前，只做接口与外部 GRUB 验证，不把 GRUB 产物打进交付 ISO。
+2. **I1 引导路径选 B（内嵌 GRUB）**，且做**可替换引导层封装**并预留 A 接口。用户已批准**仅引导层**的 GPL 例外：GRUB/Super Grub2 Disk 只作为独立引导程序分发，不链接进内核；每个交付 ISO 根目录必须带 `GRUB-GPLv3-NOTICE.TXT`、`GRUB-SOURCE-OFFER.TXT`、`GPL-3.0.TXT`，构建缺一即失败。细则见 `docs/developer/93-设计规格/kernel/I1-GRUB许可例外与交付-2026-12-03.md`。
 3. **D2b 立项**：完整 RSA PKCS#1 / X.509 链 / 主机名 / 可信时间；拆四小批，独立门禁。
 4. **C 线只做调研与初步兼容**：允许安装上游 CDE，但不改内核块化 GUI、像素出口与驱动模型。
 5. **根目录 ISO 先不动**：不移动、不删除、不改名 `D:\CatOs` 根目录现有 ISO。
@@ -74,7 +74,7 @@ git clone --depth 1 https://github.com/Nothing-Left2024/CatOS-Next /tmp/CatOS-Ne
 
 ## 2. 仓库事实（不要凭记忆，改前先核）
 
-- 版本号**唯一源** `kernel_v25/include/catos_version.h` 的 `CATOS_VERSION`（当前 `"2.82"`）。未经用户批准不改版本号；新批次若推进版本（如 setup 落 v2.83）必须先拿到批准。
+- 版本号**唯一源** `kernel_v25/include/catos_version.h` 的 `CATOS_VERSION`（当前 `"2.83"`）。未经用户批准不改版本号；v2.82 已冻结。
 - 内核代码在 `kernel_v25/`；构建产物 `kernel_v25/build/`；ISO 默认 `kernel_v25/catos-v2.82.iso`（或 `catos.iso`，以 build.sh 实际产出为准）。
 - CE ABI 槽位：v2.81 起 72 槽，P3 声明式块 ABI 追加 72..76。ABI 表**append-only**。
 - 块 kind 枚举 `include/gui/block.h` 的 `blk_kind`，同样 append-only。
@@ -115,7 +115,8 @@ git clone --depth 1 https://github.com/Nothing-Left2024/CatOS-Next /tmp/CatOS-Ne
 
 **许可与依赖**
 
-- 不引入 GPL/AGPL。第三方源码放 `src/third_party/`，文件头注明来源与许可。
+- 不引入 GPL/AGPL。**唯一例外**：I1-B 的 GRUB/Super Grub2 Disk 引导层，按 §2.1 第 2 条与 `I1-GRUB许可例外与交付-2026-12-03.md` 执行；只允许独立分发，不允许链接进内核或把 GPL 代码抄进 `src/`。第三方源码放 `src/third_party/`，文件头注明来源与许可。
+- 引导层交付硬门：`legal/GRUB-GPLv3-NOTICE.txt`、`legal/GRUB-SOURCE-OFFER.txt`、`legal/GPL-3.0.txt` 必须存在；`kernel_v25/build/patch_work_iso.py` 会把三者写到 ISO 根目录，缺失/空文件直接构建失败。
 - 不抄 zlib/miniz 的 inflate 做 PNG；按自己的契约重写（已有先例 `feat/png-decode`）。
 
 **仓库卫生**

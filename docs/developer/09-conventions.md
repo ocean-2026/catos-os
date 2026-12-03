@@ -31,6 +31,7 @@
 ## 许可与依赖
 
 - **不引入 GPL/AGPL 代码。** vendored 库必须确认许可（tiny-AES 是 public domain，uECC 是 BSD 类）。
+- **唯一例外：引导层。** I1-B 的 GRUB/Super Grub2 Disk 按用户 2026-12-03 批准的窄例外执行：只作为独立引导程序分发，不链接进内核、不抄进 `src/`；每个 ISO 根目录必须有 `GRUB-GPLv3-NOTICE.TXT`、`GRUB-SOURCE-OFFER.TXT`、`GPL-3.0.TXT`。细则见 `93-设计规格/kernel/I1-GRUB许可例外与交付-2026-12-03.md`。
 - 不抄 zlib/miniz 的 inflate 实现做 PNG；按自己的契约重写（`p1_AQ...` 这条是有意为之，避免许可与风格污染）。
 - 第三方源码放 `src/third_party/`，并在文件头注明来源与许可。
 

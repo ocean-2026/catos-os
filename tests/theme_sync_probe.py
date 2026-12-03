@@ -197,8 +197,8 @@ def main():
         do(s, "about", 1.2)
         about = q.screen_text(s)
         open(os.path.join(OUT, "boot2-about.txt"), "w").write(about)
-        check("version banner v2.82", "v2.82" in about,
-              "v2.82 present" if "v2.82" in about else about[-120:])
+        check("version banner v2.83", "v2.83" in about,
+              "v2.83 present" if "v2.83" in about else about[-120:])
         do(s, "help", 1.5)
         png5 = shoot(s, "05-help-wrapped")
         check("help renders without truncation artefact", True,

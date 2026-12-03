@@ -3,6 +3,7 @@ import sys
 import struct
 B = 2048
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.dirname(ROOT)
 SRC = os.path.join(ROOT, 'build', 'catos_work.iso')
 KERNEL = os.path.join(ROOT, 'build', 'kernel.bin')
 OUT = os.path.join(ROOT, 'catos.iso')
@@ -39,6 +40,27 @@ assert_kernel_fresh()
 w = open(SRC, 'rb').read()
 kernel = open(KERNEL, 'rb').read()
 
+# v2.83 GPL delivery: the bootloader is GPLv3, so every ISO must carry the
+# notice, the licence text and a concrete source offer at the ISO root.
+# Missing/empty files fail the build instead of silently shipping a disc
+# without the required notices.
+NOTICE_FILES = [
+    (b'GRUB-GPLv3-NOTICE.TXT;1',
+     os.path.join(REPO, 'legal', 'GRUB-GPLv3-NOTICE.txt')),
+    (b'GRUB-SOURCE-OFFER.TXT;1',
+     os.path.join(REPO, 'legal', 'GRUB-SOURCE-OFFER.txt')),
+    (b'GPL-3.0.TXT;1',
+     os.path.join(REPO, 'legal', 'GPL-3.0.txt')),
+]
+extra = []
+for name, path in NOTICE_FILES:
+    if not os.path.isfile(path):
+        raise SystemExit('missing required legal file: %s' % path)
+    data = open(path, 'rb').read()
+    if not data:
+        raise SystemExit('empty legal file: %s' % path)
+    extra.append((name, data))
+
 # v2.46: the embedded GRUB config waited `timeout=5` at the menu before
 # booting the default entry -- ~5 s of dead menu countdown on every boot.
 # Boot straight into CatOS.  The pattern is asserted unique so a GRUB
@@ -51,10 +73,15 @@ if w.count(_old) == 1:
 elif w.count(_new) == 0:
     raise SystemExit("embedded grub.cfg: neither 'timeout=5' nor "
                      "'timeout=0' pattern found; inspect the template")
-ksec = (len(kernel) + B - 1) // B
 kernel_lba = len(w) // B            # append after current volume
-newvol = kernel_lba + ksec
-print('kernel %d bytes, %d sectors, will be at LBA %d, new vol %d' % (len(kernel), ksec, kernel_lba, newvol))
+layout = [(b'kernel.bin;1', kernel)] + extra
+cur = kernel_lba
+for name, data in layout:
+    secs = (len(data) + B - 1) // B
+    print('%s %d bytes, %d sectors, will be at LBA %d'
+          % (name.decode('ascii'), len(data), secs, cur))
+    cur += secs
+newvol = cur
 
 # 1. patch PVD volume space
 pvd = bytearray(w[B*16:B*17])
@@ -94,8 +121,11 @@ def dir_record(lba, size, flags, name):
         rec[0] += 1
     return bytes(rec)
 
-newrec = dir_record(kernel_lba, len(kernel), 0, b'kernel.bin;1')
-recs.append(newrec)
+cur = kernel_lba
+for name, data in layout:
+    recs.append(dir_record(cur, len(data), 0, name))
+    cur += (len(data) + B - 1) // B
+
 new_rd = bytearray()
 for r in recs:
     new_rd += r
@@ -107,8 +137,28 @@ new_rd += bytes(B - len(new_rd))
 out = bytearray(w)
 out[B*16:B*17] = pvd
 out[B*19:B*20] = new_rd
-out += kernel
-out += bytes((ksec * B) - len(kernel))
+for name, data in layout:
+    out += data
+    out += bytes((-(len(data))) % B)
 assert len(out) == newvol * B, 'len %d vs %d' % (len(out), newvol*B)
+
+# Verify that every required record really made it into the root directory.
+# This catches root-directory overflow and name/typo regressions at build
+# time rather than at licence-audit time.
+written = {}
+off = 0
+while off < B:
+    l = new_rd[off]
+    if l == 0:
+        break
+    nl = new_rd[off + 32]
+    nm = bytes(new_rd[off + 33:off + 33 + nl])
+    written[nm] = struct.unpack_from('<I', new_rd, off + 10)[0]
+    off += l
+for name, data in layout:
+    if written.get(name) != len(data):
+        raise SystemExit('root dir missing/incorrect %r (got %r, want %d)'
+                         % (name, written.get(name), len(data)))
+
 open(OUT, 'wb').write(bytes(out))
 print('OK -> %s (%d bytes)' % (OUT, len(out)))

@@ -1,0 +1,35 @@
+CatOS v2.83 - corresponding source for the GPL bootloader
+==========================================================
+
+The bootloader on this disc is the prebuilt Super Grub2 Disk 2.06s4
+i386-pc image, which contains GNU GRUB 2.06 and the Super Grub2 Disk
+scripts/modules.
+
+Exact binary template used by the CatOS build:
+
+  kernel_v25/build/catos_work.iso
+  SHA-256: b73dfc2446d1c39ecd314f69b1dd4d7556f86eba6eb008abc09d4c2d19aa4c66
+  (CatOS only patches the GRUB timeout in place and appends kernel.bin
+   plus this notice, /GPL-3.0.TXT and /GRUB-GPLv3-NOTICE.TXT.)
+
+Corresponding source code (preferred form for modification):
+
+1. Super Grub2 Disk 2.06s4 source
+   https://sourceforge.net/projects/supergrub2/files/2.06s4/super_grub2_disk_2.06s4/source_code/super_grub2_disk_2.06s4_source_code.tar.gz/download
+
+2. Debian GRUB ia32 source used by Super Grub2 Disk 2.06s4
+   https://sourceforge.net/projects/supergrub2/files/2.06s4/super_grub2_disk_2.06s4/source_code/grubia32-debian-sourcecode.tar.gz/download
+   SHA-256: 856fea6a840d94d5f5fd8c12ef772d56804edf318789a6babb5775fc9a1b93d5
+
+3. Official 2.06s4 download page with checksums
+   https://www.supergrubdisk.org/2024/07/30/super-grub2-disk-2-06s4-downloads/
+
+4. CatOS build glue (template patching and ISO assembly)
+   https://github.com/ocean-2026/catos-os
+   file: kernel_v25/build/patch_work_iso.py
+
+If any URL above is unavailable, open an issue at
+https://github.com/ocean-2026/catos-os/issues
+titled "GPL source request" and the maintainer will provide the
+corresponding source archive for the exact binary shipped on this disc.
+This offer is valid for as long as CatOS distributes that binary.
