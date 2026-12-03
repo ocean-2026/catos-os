@@ -16,7 +16,7 @@
 | 8 | I2 配置持久化 + Settings | 🔶 | 方案完成，关键根因：shell `PAL_ACCENT` 与 GUI 令牌 accent 是两套存储（`settings.c:113` vs `chrome.c:1443`）；`cdeconf_save_theme` 写失败被静默（`cdeconf.c:231`） |
 | 9 | B12 运行时语言切换 | ✅ | M1+M2 `9c2e1c6`；探针 5/5；`gate_all --finalize` 14/14 GREEN，payload `d41b1fd0…` 手算 MATCH；CE 窗口不跟随另记 ABI 缺口 |
 | 10 | J8 CE 负例套件 | 🔶 | 8 条最小集已出（`docs/developer/93-设计规格/ce负例用例表-2026-12-02.md`），建议 5 条进 14 门；N4/N5 有构造器，N1/N2 待补 |
-| 11 | A7.2/A7.4/A7.5 GUI 契约 | 🔶 | A7.2 六条不可逆效应（带 file:line）✅；A7.4 帧日志字段规格、A7.5 键冲突赢家 + 6 条矩阵已出，矩阵未跑 |
+| 11 | A7.2/A7.4/A7.5 GUI 契约 | 🔶 | A7.2 六条不可逆效应（带 file:line）✅；A7.4 帧日志字段规格（未实现）；A7.5 ✅ T1/T2/T3/T6 4/4（`tests/a75_precedence_probe.py`），T4/T5 未覆盖 |
 | 12 | K3 L2 兼容表 | 🔶 | 419 行设计：双层表 + 33 槽五类包装 + 119 槽/越界 `-8 ENOSYS` + 进程级方言；实现未开始 |
 | 13 | D2b TLS 真站点 | blocked | 握手/GCM/SNI/ECDSA 已有（`tls.c:655`/`:175`/`:501`）；缺 RSA PKCS#1 验签、X.509 链、主机名、可信时间（`tls.c:10` 自承）；自签 MITM 无法拒绝。方案 `docs/developer/93-设计规格/net-pkg/D2b-TLS真站点方案-2026-12-02.md` |
 | 14 | I1 install 文字版 | blocked·需用户拍板 | 卡在引导路径选型（A 自研两段式 / B 内嵌 GRUB / C 外置）；非空盘拦截、写前计划、YES 确认、MBR 回滚已定；方案 `docs/developer/93-设计规格/kernel/I1-install-引导方案选项-2026-12-02.md`；未拍板前不写盘、不改启动路径 |
