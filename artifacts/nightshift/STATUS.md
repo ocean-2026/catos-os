@@ -1,14 +1,14 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-03 11:17
-- phase: FINAL_CLOSEOUT_READY（最终报告已生成；冻结未破）
+- heartbeat: 2026-12-03 11:33
+- phase: FINAL（最终收口完成；冻结未破）
 - owner: OrganizerAgent（上游学习 + 14 件待办执行）
 - deadline: 2026-12-03 12:00 Asia/Shanghai
-- last_commit: 3304c0d（冻结期巡检；最终报告待提交）
+- last_commit: 613f40c（FINAL.md + 总表状态）
 - gate_payload: **`20261203-1013-freeze` `d41b1fd0…` 14/14 GREEN（全量复核）**；J3 `6030f6d2…`；ISO `fe0a62cc…`
 - closed: K1、K2（ls 判 n/a）、J3、B12；A7.5 子项 ✅（4/4）
 - open: E12a、J7、K6、D4、I2、J8、A7.4、K3、D2b、I1
-- next: **12:00 前交付最终报告；I1 待用户拍板，D2b 待立项**
+- next: **交付主代理；I1 待用户拍板，D2b 待立项，D:\CatOs 待同步**
 - note: 任何 PARTIAL/ABORTED 不得写成通过；I1 需用户拍板，C 线未经批准不做；22:00–06:00 不 push 不同步
 
 ## 批次日志
@@ -175,3 +175,11 @@
 - 复核结论未变：4 件整项 ✅（K1/K2/J3/B12）+ A7.5 子项 ✅；8 件 🔶；2 件 blocked（D2b/I1）
 - 门禁仍为 `20261203-1013-freeze` 14/14 GREEN，payload `d41b1fd0…`，ISO `fe0a62cc…` MATCH
 - 未改代码、未重跑门禁、未覆盖任何未跟踪证据
+
+## 2026-12-03 11:33 午间总收口
+- 生成 `artifacts/nightshift/FINAL.md`：14 项状态、证据路径、关键 commit、14 门 payload、ISO sha、未关闭原因与下一步
+- 更新《全局待办总表》§1：J7/K6/I2/K3 → 🔶；D2b/I1 → ⛔ blocked；其余口径不变
+- 复核门禁 `20261203-1013-freeze`：14/14 GREEN，payload `d41b1fd0…`；ISO `fe0a62cc…` MATCH
+- 跟踪文件无未提交修改；3 个未跟踪 `artifacts/v282/p1-4/*` 证据保留未动
+- FINAL 报告 commit `613f40c`；本地/远端 HEAD 以 push 后为准
+- `D:\CatOs` 未同步：当前只有云主机 Linux 环境，待本地更新 ISO `fe0a62cc…`（12,414,976 B）
