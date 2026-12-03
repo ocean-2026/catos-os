@@ -74,8 +74,8 @@ static int probe_enter(void) {
         return 0;
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W;
-    gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w();
+    gui_root_block()->h = disp_h();
     return 1;
 }
 
@@ -100,7 +100,7 @@ static blk_spec mk_spec(uint16_t layer, int32_t w, int32_t h) {
 }
 
 static block_id free_root(void) {
-    blk_spec s = mk_spec(LAYER_BG, GFX24_W, GFX24_H);
+    blk_spec s = mk_spec(LAYER_BG, disp_w(), disp_h());
     s.role_bg = ROLE_BG;
     return b_free(0, &s);
 }
@@ -157,7 +157,7 @@ static int case_down(const char *arg) {
 
     block *a = btable_get(an), *p = btable_get(pid);
     int gap = p ? p->y - (a->y + a->h) : -1;
-    int in_x = p && p->x >= 8 && p->x + p->w <= GFX24_W - 8;
+    int in_x = p && p->x >= 8 && p->x + p->w <= disp_w() - 8;
     int ok = p && a && gap == 8 && in_x && p->w > 0 && p->h > 0;
     int r = report_dir("pop-down", a, p, gap, ok);
     probe_leave();
@@ -174,7 +174,7 @@ static int case_up(const char *arg) {
 
     block *a = btable_get(an), *p = btable_get(pid);
     int gap = p ? a->y - (p->y + p->h) : -1;
-    int in_x = p && p->x >= 8 && p->x + p->w <= GFX24_W - 8;
+    int in_x = p && p->x >= 8 && p->x + p->w <= disp_w() - 8;
     int ok = p && a && gap == 8 && in_x && p->w > 0 && p->h > 0;
     int r = report_dir("pop-up", a, p, gap, ok);
     probe_leave();
@@ -191,7 +191,7 @@ static int case_left(const char *arg) {
 
     block *a = btable_get(an), *p = btable_get(pid);
     int gap = p ? a->x - (p->x + p->w) : -1;
-    int in_y = p && p->y >= 8 && p->y + p->h <= GFX24_H - 8;
+    int in_y = p && p->y >= 8 && p->y + p->h <= disp_h() - 8;
     int ok = p && a && gap == 8 && in_y && p->w > 0 && p->h > 0;
     int r = report_dir("pop-left", a, p, gap, ok);
     probe_leave();
@@ -208,7 +208,7 @@ static int case_right(const char *arg) {
 
     block *a = btable_get(an), *p = btable_get(pid);
     int gap = p ? p->x - (a->x + a->w) : -1;
-    int in_y = p && p->y >= 8 && p->y + p->h <= GFX24_H - 8;
+    int in_y = p && p->y >= 8 && p->y + p->h <= disp_h() - 8;
     int ok = p && a && gap == 8 && in_y && p->w > 0 && p->h > 0;
     int r = report_dir("pop-right", a, p, gap, ok);
     probe_leave();
@@ -221,13 +221,13 @@ static int case_clamp(const char *arg) {
     (void)arg;
     if (!probe_enter()) { line_head("pop-clamp"); ser_write("FAIL enter=0\n"); return 1; }
     block_id fr = free_root();
-    block_id an = anchor_rect(fr, GFX24_W - 40, 8, 30, 30);
+    block_id an = anchor_rect(fr, disp_w() - 40, 8, 30, 30);
     block_id pid = pop_make(fr, an, PD_DOWN | PD_RIGHT, 0, "clamp me");
     layout_run(); gui_frame();
 
     block *p = btable_get(pid);
     int ok = p && p->x >= 8 && p->y >= 8 &&
-             p->x + p->w <= GFX24_W - 8 && p->y + p->h <= GFX24_H - 8;
+             p->x + p->w <= disp_w() - 8 && p->y + p->h <= disp_h() - 8;
     line_head("pop-clamp");
     ser_write(ok ? "PASS" : "FAIL");
     kv_rect("pop", p);

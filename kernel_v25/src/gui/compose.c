@@ -103,8 +103,8 @@ static void dmg_add_pad(int x, int y, int w, int h) {
     int x1 = x + w + HALO_PAD_R, y1 = y + h + HALO_PAD_B;
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
-    if (x1 > GFX24_W) x1 = GFX24_W;
-    if (y1 > GFX24_H) y1 = GFX24_H;
+    if (x1 > disp_w()) x1 = disp_w();
+    if (y1 > disp_h()) y1 = disp_h();
     dmg_add(x0, y0, x1 - x0, y1 - y0);
 }
 
@@ -466,7 +466,7 @@ void gui_frame(void) {
     for (int i = 0; i < paint_count; i++) {
         block *b = paint_list[i];
         if (!b->snap) continue;
-        int x0 = GFX24_W, y0 = GFX24_H, x1 = 0, y1 = 0;
+        int x0 = disp_w(), y0 = disp_h(), x1 = 0, y1 = 0;
         subtree_bbox(b, &x0, &y0, &x1, &y1);
         if (b->has_old) {
             int dx = b->old_x - b->x, dy = b->old_y - b->y;
@@ -590,8 +590,8 @@ static void mark_subtree_paint(block *b) {
 void ui_cascade_place(block *b, int idx, int w, int h, int gap) {
     if (!b) return;
     block *root = gui_root_block();
-    int Rw = root && root->w ? root->w : GFX24_W;
-    int Rh = root && root->h ? root->h : GFX24_H;
+    int Rw = root && root->w ? root->w : disp_w();
+    int Rh = root && root->h ? root->h : disp_h();
     const int M = 8;
     int avail_h = Rh - 40;   /* 任务栏带 + 安全边距，不压任务栏 */
     int cols = (Rw - 2 * M + gap) / (w + gap);
@@ -733,7 +733,7 @@ void gui_begin(void) {
     s_shadow_ready = vbe24_shadow_mode() != 0;
     block *root = gui_root_block();
     root->x = 0; root->y = 0;
-    root->w = GFX24_W; root->h = GFX24_H;
+    root->w = disp_w(); root->h = disp_h();
     root->dirty_layout = 1;
 }
 

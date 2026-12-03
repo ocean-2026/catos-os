@@ -37,6 +37,14 @@ if [ "${BENCH:-0}" = "1" ]; then
     echo "== bench build: -DCATOS_BENCH =="
 fi
 
+# 验收构建（GFX_MODE=800x600）：把首选图形模式钉死，用于同源双分辨率跑门禁。
+case "${GFX_MODE:-}" in
+  800x600)  CFLAGS="$CFLAGS -DCATOS_FORCE_W=800 -DCATOS_FORCE_H=600"
+            echo "== gfx build: GFX_MODE=800x600 ==" ;;
+  1024x768) CFLAGS="$CFLAGS -DCATOS_FORCE_W=1024 -DCATOS_FORCE_H=768"
+            echo "== gfx build: GFX_MODE=1024x768 ==" ;;
+esac
+
 # 桌面自启动（GUI_AUTOSTART=1）：盘内无 /etc/autostart 时开机进块桌面。
 # 默认 0：门禁 / 探针镜像必须停在 shell prompt，不能被自动进桌面冻掉。
 if [ "${GUI_AUTOSTART:-0}" = "1" ]; then

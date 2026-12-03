@@ -113,7 +113,7 @@ static int hit_allowed(block *b, int x, int y) {
     for (block *p = b->parent; p; p = p->parent) {
         if (p->kind == BLK_ROOT) {
             /* 根 = 屏幕天花板：不论层高低，屏外点一律不可命中（R2 / R5.2）。 */
-            if (x < 0 || x >= GFX24_W || y < 0 || y >= GFX24_H) return 0;
+            if (x < 0 || x >= disp_w() || y < 0 || y >= disp_h()) return 0;
             continue;
         }
         if (b->layer > p->layer) continue;

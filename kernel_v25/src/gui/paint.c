@@ -22,7 +22,7 @@ static clip_rect_t g_clip;          /* 当前帧生效裁剪口（递归帧保�
 
 static clip_rect_t clip_none(void) {
     clip_rect_t c;
-    c.x0 = 0; c.y0 = 0; c.x1 = GFX24_W; c.y1 = GFX24_H; c.on = 0;
+    c.x0 = 0; c.y0 = 0; c.x1 = disp_w(); c.y1 = disp_h(); c.on = 0;
     return c;
 }
 
@@ -163,9 +163,9 @@ void gui_blit24_scaled(int dx, int dy, int dw, int dh, const uint8_t *src,
     int ox = dx, oy = dy, ow = dw, oh = dh;
     if (!clip_rect(&dx, &dy, &dw, &dh)) return;
 
-    static int col[GFX24_W], row[GFX24_H];
-    for (int i = 0; i < ow && i < GFX24_W; i++) col[i] = (i * sw) / ow;
-    for (int j = 0; j < oh && j < GFX24_H; j++) row[j] = (j * sh) / oh;
+    static int col[DISP_MAX_W], row[DISP_MAX_H];
+    for (int i = 0; i < ow && i < disp_w(); i++) col[i] = (i * sw) / ow;
+    for (int j = 0; j < oh && j < disp_h(); j++) row[j] = (j * sh) / oh;
 
     int blend = paint_cur && (paint_cur->alpha || cap2_shape_declared(paint_cur));
     int xoff = dx - ox, yoff = dy - oy;   /* 裁剪后相对原始目标矩形的偏移 */

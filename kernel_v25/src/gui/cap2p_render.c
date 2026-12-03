@@ -38,8 +38,8 @@ static int probe_enter(void) {
         return 0;
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W;
-    gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w();
+    gui_root_block()->h = disp_h();
     return 1;
 }
 
@@ -66,7 +66,7 @@ static blk_spec mk_spec(uint16_t layer, int32_t w, int32_t h) {
 /* 自由布局根包裹层：子块按 px_x/px_y 落位（与 chrome.c 样例同范式）。
  * 包裹层走 BG 角色 + LAYER_BG，不刷面板色，避免盖住子块外角切出的底色。 */
 static block_id free_root(void) {
-    blk_spec s = mk_spec(LAYER_BG, GFX24_W, GFX24_H);
+    blk_spec s = mk_spec(LAYER_BG, disp_w(), disp_h());
     s.role_bg = ROLE_BG;
     return b_free(0, &s);
 }
@@ -820,8 +820,8 @@ static void probe_clip_deep(void) {
     /* 全屏抽扫叶子标记色（诊断量；合成树内叶子上墨由 pixel/WINDOW_INK 门禁在
      * 真实窗口树上复核）。内层可见性判据：叶子声明色保留、可见、几何落位。 */
     int leaf_px = 0;
-    for (int yy = 0; yy < GFX24_H; yy += 2)
-        for (int xx = 0; xx < GFX24_W; xx += 2)
+    for (int yy = 0; yy < disp_h(); yy += 2)
+        for (int xx = 0; xx < disp_w(); xx += 2)
             if (gfx24_getpx(xx, yy) == leaf_col) leaf_px++;
     int inner_ok = (leaf->st.bg == leaf_col && leaf->visible);
 

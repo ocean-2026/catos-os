@@ -365,7 +365,7 @@ void gui_eff_clip(const block *b, int *ox, int *oy, int *ow, int *oh) {
 
     int x0, y0, x1, y1;
     if (b->kind == BLK_ROOT) {
-        x0 = 0; y0 = 0; x1 = GFX24_W; y1 = GFX24_H;
+        x0 = 0; y0 = 0; x1 = disp_w(); y1 = disp_h();
     } else {
         int cw = b->w - b->pad_l - b->pad_r;
         int ch = b->h - b->pad_t - b->pad_b;
@@ -409,16 +409,16 @@ static void drag_clamp_bounds(block *b, int *nx, int *ny) {
     if (b->drag_bounds == BOUND_SCREEN) {
         if (*nx < 0) *nx = 0;
         if (*ny < 0) *ny = 0;
-        if (*nx + b->w > GFX24_W) *nx = GFX24_W - b->w;
-        if (*ny + b->h > GFX24_H) *ny = GFX24_H - b->h;
+        if (*nx + b->w > disp_w()) *nx = disp_w() - b->w;
+        if (*ny + b->h > disp_h()) *ny = disp_h() - b->h;
     } else if (b->drag_bounds == BOUND_LOOSE) {
         /* 宽松：顶部标题条（高 24，块更矮时取块高）必须在屏内；水平至少留
          * 6px 可见；块的其余部分允许出屏。 */
         int th = b->h < 24 ? b->h : 24;
         if (*nx < -(b->w - 6)) *nx = -(b->w - 6);
-        if (*nx > GFX24_W - 6) *nx = GFX24_W - 6;
+        if (*nx > disp_w() - 6) *nx = disp_w() - 6;
         if (*ny < 0) *ny = 0;
-        if (*ny + th > GFX24_H) *ny = GFX24_H - th;
+        if (*ny + th > disp_h()) *ny = disp_h() - th;
     } else if (b->drag_bounds == BOUND_PARENT && b->parent) {
         block *p = b->parent;
         int px = p->x + p->pad_l, py = p->y + p->pad_t;

@@ -75,7 +75,7 @@ static void tbar_full_toggle(block *w) {
         ser_write("TBAR:full off id="); tbar_dec(w->id); ser_write("\n");
     } else {
         w->rg_x = w->x; w->rg_y = w->y; w->rg_w = w->w; w->rg_h = w->h;
-        int aw = GFX24_W, ah = GFX24_H;
+        int aw = disp_w(), ah = disp_h();
         gui_work_area(&aw, &ah);
         gui_set_geom(w, aw, ah);
         gui_set_pos(w, 0, 0);

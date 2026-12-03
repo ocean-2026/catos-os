@@ -101,6 +101,7 @@ static void skip_sp(const char **pp);   /* v2.61: advance past spaces           
 static void cmd_svgainfo(void);
 static void cmd_size(const char *arg);
 static void cmd_display(void);
+static void cmd_display_mode(const char *arg);
 /* v2.65: POSIX-style sndinfo (forward decl; full body after strcat_b) */
 static void cmd_sndinfo(char *arg);
 /* v2.65: exit status of the most recently completed command, readable as
@@ -1149,8 +1150,12 @@ static void cmd_gfx(char *arg) {
             cmd_rgb(p + 3);
         else if (!strncmp_(p, "palette", 7) && (p[7] == 0 || p[7] == ' '))
             cmd_palette(p + 7);
-        else if (!strncmp_(p, "display", 7) && (p[7] == 0 || p[7] == ' '))
-            cmd_display();
+        else if (!strncmp_(p, "display", 7) && (p[7] == 0 || p[7] == ' ')) {
+            if (p[7] == ' ' && !strncmp_(p + 8, "mode", 4) && p[12] == ' ')
+                cmd_display_mode(p + 13);
+            else
+                cmd_display();
+        }
         else if (!strcmp_(arg, "gfx")   ||
                  !strcmp_(arg, "vbe")   ||
                  !strcmp_(arg, "gfx24") ||
@@ -1193,6 +1198,36 @@ static void cmd_text(void) {
         vga_clear();
         con_set_style(CON_LIGHT_GREY, CON_BLACK, 0);
         vga_write("text: back to 80x25 text mode (CJK via dynamic font slots)\n");
+    }
+}
+
+/* v2.83 R16 P1：`display mode 800x600|1024x768|auto` —— 钉住首选模式并重入。 */
+static void cmd_display_mode(const char *arg) {
+    int w = 0, h = 0, n = 0;
+    const char *s = arg;
+    if (!strcmp_(s, "auto") || !strcmp_(s, "0")) {
+        display_force_mode(0, 0);
+        if (con_reenter_graphics() == 0)
+            vga_write("display: mode=auto (1024x768 -> 800x600 -> 640x480)\n");
+        else
+            vga_write("display: reenter failed\n");
+        return;
+    }
+    while (*s >= '0' && *s <= '9') { w = w * 10 + (*s - '0'); s++; n++; }
+    if (*s == 'x' || *s == 'X') {
+        s++;
+        while (*s >= '0' && *s <= '9') { h = h * 10 + (*s - '0'); s++; }
+    }
+    if (n < 3 || w < 640 || h < 480 || w > DISP_MAX_W || h > DISP_MAX_H) {
+        vga_write("usage: display mode 800x600 | 1024x768 | auto\n");
+        return;
+    }
+    display_force_mode(w, h);
+    if (con_reenter_graphics() == 0) {
+        vga_write("display: forced "); print_int(w); vga_write("x");
+        print_int(h); vga_write(" (see GFX:mode on serial)\n");
+    } else {
+        vga_write("display: reenter failed (see GFX:mode)\n");
     }
 }
 
@@ -7757,7 +7792,18 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "style"))      cmd_style(arg);
         else if (!strcmp_(cmd, "rgb"))        cmd_rgb(arg);
         else if (!strcmp_(cmd, "palette"))    cmd_palette(arg);
-        else if (!strcmp_(cmd, "display"))    cmd_display();
+        else if (!strcmp_(cmd, "display")) {
+            /* v2.83 R16 P1：display mode 800x600|1024x768|auto 钉首选模式 */
+            const char *da = arg;
+            while (da && (*da == ' ' || *da == '\t')) da++;
+            if (da && !strncmp_(da, "mode", 4) && (da[4] == ' ' || da[4] == '\t')) {
+                while (*da == ' ' || *da == '\t') da++;
+                da += 4;
+                while (*da == ' ' || *da == '\t') da++;
+                cmd_display_mode(da);
+            } else
+                cmd_display();
+        }
         else if (!strcmp_(cmd, "size"))       cmd_size(arg);
         else if (!strcmp_(cmd, "theme"))      cmd_theme(arg);  /* v2.61 */
         else if (!strcmp_(cmd, "accent"))     cmd_accent(arg); /* v2.83 I2 */

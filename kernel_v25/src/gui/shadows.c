@@ -44,7 +44,7 @@ static void sh_init(void) {
 }
 
 static void sh_blend(int x, int y, uint32_t str) {
-    if (x < 0 || y < 0 || x >= GFX24_W || y >= GFX24_H) return;
+    if (x < 0 || y < 0 || x >= disp_w() || y >= disp_h()) return;
     /* 阴影色 = 黑；覆盖率 = 剖面 × 令牌强度。 */
     uint32_t cov = str;
     if (cov == 0) return;

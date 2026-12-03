@@ -243,30 +243,44 @@ def _close(a, b, tol):
 def _run_checks(ppm, checks, bg, tol):
     failures = []
     passed = 0
+    # v2.83 R16 P1：断言坐标写在 800x600 设计空间。窗口/内容按绝对像素摆放，
+    # 只有"任务栏贴底"这一族随帧高移动（设计 y>=560 视为任务栏带），
+    # 中心哨兵 x=400 映射到帧中线。800x600 下映射为恒等，行为不变。
+    def scale_pt(pt):
+        x, y = int(pt[0]), int(pt[1])
+        if y >= 560:
+            x = ppm.w // 2 if x == 400 else x
+            y = ppm.h - (600 - y)
+        return (min(ppm.w - 1, max(0, x)), min(ppm.h - 1, max(0, y)))
+
+    def scale_rect(r):
+        x, y = scale_pt((r[0], r[1]))
+        return (x, y, max(1, int(r[2])), max(1, int(r[3])))
+
     for idx, ch in enumerate(checks):
         kind = ch["kind"]
         if kind == "ne_bg":
-            pt = tuple(ch["pt"])
+            pt = scale_pt(tuple(ch["pt"]))
             got = ppm.px(*pt)
             ok = not _close(got, bg, tol)
             msg = "pt=%s got=%s want != bg%s" % (pt, got, bg)
         elif kind == "ne_color":
-            pt = tuple(ch["pt"])
+            pt = scale_pt(tuple(ch["pt"]))
             got = ppm.px(*pt)
             ok = not _close(got, tuple(ch["color"]), tol)
             msg = "pt=%s got=%s want != %s" % (pt, got, tuple(ch["color"]))
         elif kind == "color":
-            pt = tuple(ch["pt"])
+            pt = scale_pt(tuple(ch["pt"]))
             got = ppm.px(*pt)
             ok = _close(got, tuple(ch["color"]), tol)
             msg = "pt=%s got=%s want ~= %s" % (pt, got, tuple(ch["color"]))
         elif kind == "pair_diff":
-            pts = [tuple(p) for p in ch["pts"]]
+            pts = [scale_pt(tuple(p)) for p in ch["pts"]]
             g0, g1 = ppm.px(*pts[0]), ppm.px(*pts[1])
             ok = not _close(g0, g1, tol)
             msg = "pts=%s got=(%s,%s) want differ" % (pts, g0, g1)
         elif kind == "region_count":
-            rx, ry, rw, rh = ch["rect"]
+            rx, ry, rw, rh = scale_rect(ch["rect"])
             want = tuple(ch["color"])
             n = 0
             for y in range(ry, min(ry + rh, ppm.h)):
@@ -277,7 +291,7 @@ def _run_checks(ppm, checks, bg, tol):
             msg = "%s rect=%s count=%d want >=%d ~= %s" % (
                 ch.get("label", "region"), ch["rect"], n, ch["min"], want)
         elif kind == "region_bg":
-            rx, ry, rw, rh = ch["rect"]
+            rx, ry, rw, rh = scale_rect(ch["rect"])
             bad = 0
             for y in range(ry, min(ry + rh, ppm.h)):
                 for x in range(rx, min(rx + rw, ppm.w)):

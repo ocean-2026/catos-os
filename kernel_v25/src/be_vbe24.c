@@ -39,6 +39,40 @@
 #include "render_be.h"
 #include "gfx24.h"
 #include "display.h"
+
+/* v2.83 R16 P1：本文件内几何运行时化。
+ * v24_wv/v24_hv 由 v24_enter 的模式尝试写入，之后 gfx24 的名字在本文件里
+ * 指向运行值（对外 gfx_info 走 render_be.pixel_w/h，同样在 enter 后写回）。 */
+int g_disp_w = DISP_W;
+static int g_force_w =
+#ifdef CATOS_FORCE_W
+    CATOS_FORCE_W;
+#else
+    0;
+#endif
+static int g_force_h =
+#ifdef CATOS_FORCE_H
+    CATOS_FORCE_H;
+#else
+    0;
+#endif
+
+void display_force_mode(int w, int h) { g_force_w = w; g_force_h = h; }
+int g_disp_h = DISP_H;
+
+static int v24_wv = DISP_W;
+static int v24_hv = DISP_H;
+static uint8_t v24_bpp_now = 24;
+static uint8_t v24_stride_now_ = 3;
+static uint8_t v24_stride_now(void) { return v24_stride_now_; }
+#undef GFX24_W
+#undef GFX24_H
+#undef GFX24_PITCH
+#undef GFX24_FB_BYTES
+#define GFX24_W v24_wv
+#define GFX24_H v24_hv
+#define GFX24_PITCH ((uint32_t)v24_wv * v24_stride_now())
+#define GFX24_FB_BYTES (GFX24_PITCH * (uint32_t)v24_hv)
 #include "mouse.h"
 #include "svga.h"
 #include "io.h"
@@ -71,7 +105,7 @@ static int      svga_backend;
 
 /* Runtime pixel layout.  Bochs dispi: pitch 2400, 3-byte BGR.
  * VMware SVGA II: pitch from the device (3200 on QEMU), 4-byte BGRX. */
-static uint32_t g_pitch  = GFX24_PITCH;
+static uint32_t g_pitch  = DISP_W * 3u;
 static uint8_t  g_stride = 3;
 static uint8_t  g_r = 2, g_g = 1, g_b = 0, g_x = 3;
 
@@ -646,31 +680,38 @@ static void bochs_layout(void) {
  * the Bochs dispi ID port, but its LFB is in BAR1, not at the legacy
  * 0xE0000000 fallback.  Choose by PCI identity first: if a VMware SVGA II
  * function exists it wins, otherwise dispi (QEMU -vga std / Bochs). */
-static int v24_enter_bochs(void) {
+static int v24_enter_bochs(int w, int h, int bpp) {
     uint16_t id = dispi_read(DISPI_ID);
 
     if (id >= 0xB0C0u && id <= 0xB0C5u) {
         /* QEMU -vga std / Bochs: native 24bpp BGR LFB. */
         bochs_layout();
         lfb_phys = find_lfb();
-        if (lfb_bar_bytes < GFX24_FB_BYTES) return -2;
-        if (!vbe_lfb_map(lfb_phys, GFX24_FB_BYTES)) return -2;
+        v24_bpp_now = (uint8_t)bpp;
+        v24_stride_now_ = (uint8_t)(bpp == 32 ? 4 : 3);
+        g_stride = v24_stride_now_;
+        g_pitch  = (uint32_t)w * g_stride;
+        {
+            uint32_t need = g_pitch * (uint32_t)h;
+            if (lfb_bar_bytes < need) return -2;    /* 长度按 pitch*h，不写死 3 MiB */
+            if (!vbe_lfb_map(lfb_phys, need)) return -2;
+        }
         lfb = (volatile uint8_t *)lfb_phys;
 
         dispi_write(DISPI_ENABLE, 0);
-        dispi_write(DISPI_XRES, GFX24_W);
-        dispi_write(DISPI_YRES, GFX24_H);
-        dispi_write(DISPI_BPP, 24);
-        dispi_write(DISPI_VIRT_WIDTH, GFX24_W);
-        dispi_write(DISPI_VIRT_HEIGHT, GFX24_H);
+        dispi_write(DISPI_XRES, (uint16_t)w);
+        dispi_write(DISPI_YRES, (uint16_t)h);
+        dispi_write(DISPI_BPP, (uint16_t)bpp);
+        dispi_write(DISPI_VIRT_WIDTH, (uint16_t)w);
+        dispi_write(DISPI_VIRT_HEIGHT, (uint16_t)h);   /* 虚拟高跟随实际高度 */
         dispi_write(DISPI_X_OFFSET, 0);
         dispi_write(DISPI_Y_OFFSET, 0);
         dispi_write(DISPI_ENABLE,
                     DISPI_ENABLED | DISPI_LFB_ENABLED | DISPI_NOCLEARMEM);
 
-        if (dispi_read(DISPI_XRES) != GFX24_W ||
-            dispi_read(DISPI_YRES) != GFX24_H ||
-            dispi_read(DISPI_BPP) != 24) {
+        if (dispi_read(DISPI_XRES) != (uint16_t)w ||
+            dispi_read(DISPI_YRES) != (uint16_t)h ||
+            dispi_read(DISPI_BPP) != (uint16_t)bpp) {
             dispi_write(DISPI_ENABLE, 0);
             return -3;
         }
@@ -682,9 +723,9 @@ static int v24_enter_bochs(void) {
 
 /* VMware Workstation / QEMU -vga vmware: SVGA II, 32bpp XRGB.
  * The RGB24 drawing API is unchanged; only the pixel layout differs. */
-static int v24_enter_svga(void) {
+static int v24_enter_svga(int w, int h) {
     svga_surface_t s;
-    if (svga_mode_set(GFX24_W, GFX24_H, &s) != 0) return -2;
+    if (svga_mode_set(w, h, &s) != 0) return -2;
     lfb_phys      = s.phys;
     lfb_bar_bytes = s.bytes;
     lfb           = (volatile uint8_t *)s.phys;
@@ -700,15 +741,68 @@ static int v24_enter_svga(void) {
     return 0;
 }
 
+static void v24_dec(uint32_t v) {
+    char b[12]; int n = 0;
+    if (!v) { ser_putc('0'); return; }
+    while (v) { b[n++] = (char)('0' + v % 10); v /= 10; }
+    while (n) ser_putc(b[--n]);
+}
+
+static void v24_apply_geom(int w, int h, int bpp, const char *src) {
+    int cw = (font_scale == 0) ? 8 : (font_scale == 2 ? 16 : 8);
+    int ch = (font_scale == 2) ? 32 : (font_scale == 0 ? 8 : 16);
+    be_vbe24.pixel_w = (uint16_t)w;
+    be_vbe24.pixel_h = (uint16_t)h;
+    be_vbe24.bpp     = (uint16_t)bpp;
+    be_vbe24.cols    = (uint16_t)(w / cw);
+    be_vbe24.rows    = (uint16_t)(h / ch);
+    disp_set_mode(w, h);
+    ser_write("GFX:mode="); v24_dec((uint32_t)w);
+    ser_write("x"); v24_dec((uint32_t)h);
+    ser_write("x"); v24_dec((uint32_t)bpp);
+    ser_write(" src="); ser_write(src); ser_write("\n");
+}
+
 static int v24_enter(void) {
-    /* PCI identity decides.  On a VMware guest the dispi ID port also
-     * answers, but its LFB is NOT at the legacy Bochs address. */
-    if (svga_probe()) {
-        if (v24_enter_svga() == 0) return 0;
-        svga_mode_off();
-        bochs_layout();
+    /* v2.83 R16 P1 四级回退：1024×768×32(SVGA) → 1024×768×24(dispi)
+     * → 800×600×24 → 640×480×24。svga_mode_set 非 0 即该级失败，直接下一级。
+     * display_force_mode() 可把首选级钉到指定尺寸（验收两种分辨率用）。 */
+    typedef struct { int w, h, bpp; } v24_mode_t;
+    v24_mode_t cand[6] = {
+        {1024, 768, 32}, {1024, 768, 24}, {800, 600, 24}, {640, 480, 24},
+        {0, 0, 0}, {0, 0, 0}
+    };
+    int nc = 4;
+    if (g_force_w && g_force_h) {
+        cand[4].w = g_force_w; cand[4].h = g_force_h; cand[4].bpp = 32;
+        cand[5].w = g_force_w; cand[5].h = g_force_h; cand[5].bpp = 24;
+        nc = 6;
+        /* 强制级排最前：把 [4],[5] 与 [0],[1] 交换 */
+        for (int k = 0; k < 2; k++) {
+            v24_mode_t t = cand[k];
+            cand[k] = cand[4 + k];
+            cand[4 + k] = t;
+        }
     }
-    return v24_enter_bochs();
+    for (int i = 0; i < nc; i++) {
+        v24_wv = cand[i].w;
+        v24_hv = cand[i].h;
+        const char *src = (i < 2) ? "bochs" : "fallback-bochs";
+        if (svga_probe() && cand[i].bpp == 32) {
+            if (v24_enter_svga(cand[i].w, cand[i].h) == 0) {
+                v24_apply_geom(cand[i].w, cand[i].h, 32, "svga");
+                return 0;
+            }
+            svga_mode_off();
+            bochs_layout();
+        }
+        if (v24_enter_bochs(cand[i].w, cand[i].h, cand[i].bpp) == 0) {
+            v24_apply_geom(cand[i].w, cand[i].h, cand[i].bpp, src);
+            return 0;
+        }
+    }
+    v24_wv = DISP_W; v24_hv = DISP_H;
+    return -1;
 }
 
 static void v24_leave(void) {
@@ -899,13 +993,28 @@ static void v24_set_palette(uint8_t idx, uint32_t rgb) {
 }
 
 static void v24_diag(void) {
-    if (svga_backend)
-        con_write("vbe24 backend: VMware SVGA II 800x600 32bpp XRGB (RGB24 API)\n"
+    char dim[16]; int n = 0;
+    { uint32_t w = (uint32_t)be_vbe24.pixel_w, h = (uint32_t)be_vbe24.pixel_h;
+      char t[12]; int m = 0;
+      if (!w) w = 1; while (w) { t[m++] = (char)('0' + w % 10); w /= 10; }
+      while (m) dim[n++] = t[--m];
+      dim[n++] = 'x';
+      if (!h) h = 1; m = 0; while (h) { t[m++] = (char)('0' + h % 10); h /= 10; }
+      while (m) dim[n++] = t[--m];
+      m = 0; { uint32_t b = (uint32_t)v24_bpp_now;
+        if (!b) b = 24; while (b) { t[m++] = (char)('0' + b % 10); b /= 10; }
+        while (m) dim[n++] = t[--m]; }
+      dim[n] = 0; }
+    if (svga_backend) {
+        con_write("vbe24 backend: VMware SVGA II "); con_write(dim);
+        con_write("bpp XRGB (RGB24 API)\n"
                   "4 B/px, host FIFO UPDATE at 25 Hz, no pan / no MTRR\n");
-    else
-        con_write("vbe24 backend: Bochs dispi 800x600x24bpp LFB\n"
-                  "3 B/px BGR, pitch=2400 fb=1440000 B, no pan / no MTRR\n");
-    con_write("vbe24 text cells: scale 0=100x75 8x8, 1=100x37 8x16, 2=50x18 16x32\n(`size small|normal|large`); gfx_info/gfx_rect/gfx_blit (kernel writes)\n");
+    } else {
+        con_write("vbe24 backend: Bochs dispi "); con_write(dim);
+        con_write("bpp LFB\n"
+                  "B/px BGR, pitch/fb 随模式重算, no pan / no MTRR\n");
+    }
+    con_write("vbe24 text cells: scale 0=8x8, 1=8x16, 2=16x32 (`size small|normal|large`); gfx_info/gfx_rect/gfx_blit (kernel writes)\n");
     con_write("pitch=0x");
     char b[2];
     for (int i = 7; i >= 0; i--) {
@@ -932,9 +1041,9 @@ static void v24_diag(void) {
 }
 
 render_be_t be_vbe24 = {
-    .name       = "vbe24-800x600x24",
-    .cols = GFX24_W / 8, .rows = 37,   /* 37 * 16 = 592 px */
-    .pixel_w = GFX24_W, .pixel_h = GFX24_H,
+    .name       = "vbe24",
+    .cols = DISP_COLS, .rows = DISP_ROWS,
+    .pixel_w = DISP_W, .pixel_h = DISP_H,
     .colors = 16777216u, .bpp = 24,
     .attr_mask  = CON_ATTR_ALL,
     .cjk        = 1,

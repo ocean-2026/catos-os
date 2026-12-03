@@ -1489,6 +1489,12 @@ int con_force_text(void) {
     return 0;
 }
 
+/* v2.83 R16 P1：先落回文本再进 VBE24，等价于一次干净的"重新探测模式"。 */
+int con_reenter_graphics(void) {
+    con_force_text();
+    return con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE);
+}
+
 void con_diag(void) { if (be->diag) be->diag(); }
 
 /* ---- v2.57: mouse glue (selection / wheel / paste) ---------------------- */

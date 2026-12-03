@@ -204,6 +204,7 @@ void        con_repaint_frame(void);
  * no old role are left untouched (panels / inverse video). */
 void        con_restamp_roles(const uint32_t *old_rgb, const uint32_t *new_rgb, int n);
 int         con_force_text(void);   /* kernel-only emergency, no syscall */
+int         con_reenter_graphics(void);  /* v2.83 R16：强制重入 VBE24，用于换模式 */
 void        con_diag(void);
 
 /* ---- v2.21 T51: console scrollback (Ctrl+Up / Ctrl+Down) ---------------

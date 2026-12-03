@@ -786,8 +786,11 @@ def run_window():
     txt = read_serial(serial)
     opened = any(ln.startswith("TERM:open") for ln in txt.splitlines())
     ppm_obj = pa.Ppm(ppm)
-    if (ppm_obj.w, ppm_obj.h) != (GFX24_W, GFX24_H):
-        return "ERROR", "non 800x600 frame (%dx%d)" % (ppm_obj.w, ppm_obj.h)
+    # v2.83 R16 P1：像素层门禁在 800x600 设计空间写坐标；帧更大（1024x768）
+    # 时窗口/内容仍是绝对像素，布局语义只可能因分辨率变化而失效的判据改用
+    # 串口给出的真实矩形，因此这里放行 >=800x600 的帧，不再硬拒。
+    if ppm_obj.w < GFX24_W or ppm_obj.h < GFX24_H:
+        return "ERROR", "undersized frame (%dx%d)" % (ppm_obj.w, ppm_obj.h)
 
     win_ink = _rect_ink(ppm_obj, WIN_RECT)
     title_ink = _rect_ink(ppm_obj, TITLE_RECT)
@@ -860,15 +863,15 @@ def run_menu():
     last = tuple(int(m.group(g)) for g in (7, 8, 9, 10))
 
     ppm_obj = pa.Ppm(evid_path(ppm_a))
-    if (ppm_obj.w, ppm_obj.h) != (GFX24_W, GFX24_H):
-        return "ERROR", "non 800x600 frame (%dx%d)" % (ppm_obj.w, ppm_obj.h)
+    if ppm_obj.w < GFX24_W or ppm_obj.h < GFX24_H:
+        return "ERROR", "undersized frame (%dx%d)" % (ppm_obj.w, ppm_obj.h)
 
     # 期望行：sel=0 → 首行矩形（行序索引与 menu_row_ids 一致）。
     exp_row = first
     rx, ry, rw, rh = exp_row
-    row_on_screen = (0 <= rx < GFX24_W and 0 <= ry < GFX24_H
+    row_on_screen = (0 <= rx < ppm_obj.w and 0 <= ry < ppm_obj.h
                      and rw > 0 and rh > 0
-                     and rx + rw <= GFX24_W and ry + rh <= GFX24_H)
+                     and rx + rw <= ppm_obj.w and ry + rh <= ppm_obj.h)
     row_ink = _rect_ink(ppm_obj, exp_row)
     # 行序：首行必须在末行之上（纵向）。
     order_ok = first[1] <= last[1]
@@ -918,7 +921,7 @@ def main():
     print("# 批次 C 像素门禁（gui_stack_gate.py）")
     print("# 本批预期：层叠组 STACK_BUTTON = RED（红即修复前证据）；")
     print("#           区域组 REGION_CLOSE = GREEN（对照基线）。")
-    print("# VGA: vmware（与 gui_pixel_regress.capture 对齐）；帧 800x600。")
+    print("# VGA: vmware（与 gui_pixel_regress.capture 对齐）；帧 >=800x600。")
 
     stack_res = region_res = flip_res = ztwo_res = window_res = menu_res = "SKIP"
     stack_detail = region_detail = flip_detail = ztwo_detail = window_detail = menu_detail = None

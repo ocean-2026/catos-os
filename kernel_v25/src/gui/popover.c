@@ -74,7 +74,7 @@ static void anchor_rect(block *b, int *ax, int *ay, int *aw, int *ah) {
         *ax = b->parent->x; *ay = b->parent->y;
         *aw = b->parent->w; *ah = b->parent->h;
     } else {
-        *ax = 0; *ay = 0; *aw = GFX24_W; *ah = GFX24_H;
+        *ax = 0; *ay = 0; *aw = disp_w(); *ah = disp_h();
     }
 }
 
@@ -104,7 +104,7 @@ void pop_layout(block *b) {
     if (cw < 24) cw = 24;
     int ch = content_h;
     if (b->pop_max_h > 0 && ch > (int)b->pop_max_h) ch = (int)b->pop_max_h;
-    if (ch > GFX24_H - 2 * POP_SAFE) ch = GFX24_H - 2 * POP_SAFE;
+    if (ch > disp_h() - 2 * POP_SAFE) ch = disp_h() - 2 * POP_SAFE;
 
     /* 候选方向序：prefer 置位者优先，补齐默认 down→up→right→left 去重。 */
     uint8_t order[4];
@@ -131,7 +131,7 @@ void pop_layout(block *b) {
         default:       x = ax + (aw - cw) / 2; y = ay + ah + POP_GAP; break;
         }
         if (x >= POP_SAFE && y >= POP_SAFE &&
-            x + cw <= GFX24_W - POP_SAFE && y + ch <= GFX24_H - POP_SAFE) {
+            x + cw <= disp_w() - POP_SAFE && y + ch <= disp_h() - POP_SAFE) {
             cx = x; cy = y; placed = 1;
         }
     }
@@ -140,8 +140,8 @@ void pop_layout(block *b) {
         cx = ax + (aw - cw) / 2;
         cy = ay + ah + POP_GAP;
     }
-    cx = clampv(cx, POP_SAFE, GFX24_W - POP_SAFE - cw);
-    cy = clampv(cy, POP_SAFE, GFX24_H - POP_SAFE - ch);
+    cx = clampv(cx, POP_SAFE, disp_w() - POP_SAFE - cw);
+    cy = clampv(cy, POP_SAFE, disp_h() - POP_SAFE - ch);
 
     b->x = cx; b->y = cy; b->w = cw; b->h = ch;
 

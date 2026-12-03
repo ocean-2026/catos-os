@@ -194,8 +194,8 @@ static int case_font8_cjk(const char *arg) {
         return 1;
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W;
-    gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w();
+    gui_root_block()->h = disp_h();
 
     blk_spec sp;
     for (int i = 0; i < (int)sizeof(sp); i++) ((char *)&sp)[i] = 0;
@@ -274,8 +274,8 @@ static int case_bold(const char *arg) {
         return 1;
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W;
-    gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w();
+    gui_root_block()->h = disp_h();
 
     blk_spec sp;
     for (int i = 0; i < (int)sizeof(sp); i++) ((char *)&sp)[i] = 0;

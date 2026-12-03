@@ -104,7 +104,7 @@ static const spec_t SPECS[] = {
  {"palette", "palette [IDX [#RRGGBB]]",                "",             "",         0,  2, HELP},
  {"style",   "style FG [BG]",                          "",             "",         1,  2, HELP},
  {"size",    "size [COLS ROWS]",                       "",             "",         0,  2, HELP},
- {"display", "display",                                "",             "",         0,  0, HELP},
+ {"display", "display [mode WxH|auto]",                "",             "",         0,  2, HELP},
  {"vdiag",   "vdiag",                                  "",             "",         0,  0, HELP},
  {"hwinfo",  "hwinfo",                                 "",             "",         0,  0, HELP},
  {"usb",     "usb [scan]",                             "",             "",         0,  1, HELP},

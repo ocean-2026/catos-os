@@ -242,7 +242,7 @@ static void shot_drag_build(void) {
 
 /* 样例一：仪表盘式卡片叠放（FREE 内错位叠放，z 递增）。 */
 static void shot_free_dash_build(void) {
-    blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
     block_id F = b_free(0, &fr);
     const char *names[3] = { "Card 1", "Card 2", "Card 3" };
     for (int i = 0; i < 3; i++) {
@@ -258,7 +258,7 @@ static void shot_free_dash_build(void) {
 
 /* 样例二：右侧固定侧栏 + 中央自适应区。 */
 static void shot_free_side_build(void) {
-    blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
     block_id F = b_free(0, &fr);
 
     blk_spec side = spec_panel(LAYER_WORK, 180, 0, 1);
@@ -279,7 +279,7 @@ static void shot_free_side_build(void) {
 /* 样例四：溢出三态像素断言。父面板内 VISIBLE 子块拖出父框：旧位置恢复
  * 父底色，新位置显示子块；另放一对叠放块验证 z 高者覆盖重叠区。 */
 static void shot_free_overflow_build(void) {
-    blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
     block_id F = b_free(0, &fr);
 
     blk_spec par = spec_panel(LAYER_WORK, 240, 160, 1);
@@ -315,7 +315,7 @@ static void shot_free_overflow_build(void) {
 
 /* 样例三：悬浮球 + 百分比定位徽标（OVF_VISIBLE 浮层）。 */
 static void shot_free_float_build(void) {
-    blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
     block_id F = b_free(0, &fr);
 
     blk_spec ball = spec_panel(LAYER_OVERLAY, 48, 48, 1);
@@ -342,7 +342,7 @@ static int probe_flush_bleed;  /* C 轮：full-bleed 通栏底条，bleed=1 */
 /* 探针控件卡：一张卡片内放一个按钮与一个输入框，供 r12 / r8 档角部采样。
  * 自由层绝对定位，对齐 shot_free_interact_build 范式，不依赖 column 布局。 */
 static void shot_controls_build(void) {
-    blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
     block_id F = b_free(0, &fr);
 
     blk_spec card = spec_panel(LAYER_WORK, 320, 160, 1);
@@ -369,7 +369,7 @@ static void shot_controls_build(void) {
 /* E1-③ 探针：按钮三态同点采样（idle/hover/pressed 分帧注入，不触发点击/焦点反色）。 */
 static block_id e1_btn_id;
 static void shot_e1_btn_build(const char *state) {
-    blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
     block_id F = b_free(0, &fr);
 
     blk_spec btn = spec_panel(LAYER_WORK, 160, 28, 1);
@@ -401,7 +401,7 @@ static block_id icon_btn_ids[ICON_BTN_N];
 static int icon_hover_on;   /* 探针：把首按钮注入 hover，验证 hover 背景下图标仍可见。 */
 static void shot_icons_build(int bad_only, int hover) {
     icon_hover_on = hover;
-    blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
     block_id F = b_free(0, &fr);
     struct { const char *img; const char *txt; uint8_t sz; } defs[ICON_BTN_N] = {
         { "/icons/ok.svg",      "OK",     16 },
@@ -529,7 +529,7 @@ static void gui_probe_icon_audit(void) {
                 if (ic->mask[k]) { ink = 1; break; }
         }
         int inside = b->x >= 0 && b->y >= 0 &&
-                     b->x + b->w <= GFX24_W && b->y + b->h <= GFX24_H;
+                     b->x + b->w <= disp_w() && b->y + b->h <= disp_h();
         if (!ink) bad = 1;
         if (!inside) bad = 1;
         ser_write("GUI:icon btn="); ser_dec(i);
@@ -550,7 +550,7 @@ static void gui_probe_icon_audit(void) {
 /* E1-① 描边正反例：A 行 border=1 必显环；B 行 border=0 环上不得取到描边色。 */
 static block_id e1_row_a, e1_row_b;
 static void shot_e1_outline_build(void) {
-    blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
     block_id F = b_free(0, &fr);
 
     blk_spec a = spec_panel(LAYER_WORK, 240, 24, 1);
@@ -581,7 +581,7 @@ static void shot_e1_outline_build(void) {
  * 断言主体区(y<568)未涉及块 diff=0、无块尺寸方块残留。 */
 static block_id e1_res_title, e1_res_nav, e1_res_body;
 static void shot_e1_residue_build(const char *state) {
-    blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
     block_id F = b_free(0, &fr);
 
     blk_spec t = spec_panel(LAYER_WORK, 300, 28, 1);
@@ -629,7 +629,7 @@ static void shot_e1_residue_build(const char *state) {
 /* E3-④ 输入框光标/键入：idle 聚焦空框；typed 聚焦后键入 abc。串口上报矩形 + len/pos。 */
 static block_id e3_input_id;
 static void shot_e3_input_build(const char *state) {
-    blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
     block_id F = b_free(0, &fr);
 
     blk_spec in = spec_panel(LAYER_WORK, 240, 28, 1);
@@ -658,7 +658,7 @@ static void shot_e3_input_build(const char *state) {
  * 重叠区取样应取到上层（bar 色）；base 原重叠区与下层非重叠区同色、diff=0。 */
 static block_id e2z_lo, e2z_hi;
 static void shot_e2_z_build(const char *state) {
-    blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
     block_id F = b_free(0, &fr);
 
     blk_spec lo = spec_panel(LAYER_WORK, 280, 160, 1);
@@ -691,7 +691,7 @@ static void shot_e2_z_build(const char *state) {
 /* C 轮组 1：父卡 r16 内嵌两子块——C1 贴左+贴顶，C2 贴右+贴底（对照）。
  * 自由层绝对定位，8pt 网格；父卡 pad=0，内容框即整框。 */
 static void shot_flush_inset_build(void) {
-    blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
     block_id F = b_free(0, &fr);
 
     blk_spec par = spec_panel(LAYER_WORK, 320, 200, 1);
@@ -717,7 +717,7 @@ static void shot_flush_inset_build(void) {
 
 /* C 轮组 2：两块横向紧贴，B.x = A.x + A.w（精确相等、零缝），各自 r12。 */
 static void shot_flush_hpair_build(void) {
-    blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
     block_id F = b_free(0, &fr);
 
     blk_spec a = spec_panel(LAYER_WORK, 160, 80, 1);
@@ -740,7 +740,7 @@ static void shot_flush_hpair_build(void) {
 /* C 轮组 3：纵向按钮整组 4 行，行高 24、y 严格相接；仅整组最外沿四角圆，
  * 组内相接边方角（同列兄弟紧贴由 flush_edges 判 flush）。 */
 static void shot_flush_vgroup_build(void) {
-    blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
     block_id F = b_free(0, &fr);
 
     for (int i = 0; i < 4; i++) {
@@ -757,10 +757,10 @@ static void shot_flush_vgroup_build(void) {
 /* C 轮组 4：full-bleed 通栏底条，左右顶满屏幕，bleed=1；左右角方角、
  * 不新画弧，外侧沿用屏幕边。 */
 static void shot_flush_bleed_build(void) {
-    blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
     block_id F = b_free(0, &fr);
 
-    blk_spec bar = spec_panel(LAYER_WORK, GFX24_W, 48, 0);
+    blk_spec bar = spec_panel(LAYER_WORK, disp_w(), 48, 0);
     bar.role_bg = ROLE_BAR;
     block_id Bar = b_rect(F, &bar);
     block *bp = btable_get(Bar);
@@ -775,7 +775,7 @@ static void shot_flush_bleed_build(void) {
 /* 样例五：左手柄缩放像素断言。BAR 块初始 (230,90,160,100)，拖左手柄
  * 左移到 180：左边界随动，右边界保持 390 不动（min 80 / max 300）。 */
 static void shot_free_interact_build(void) {
-    blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
     block_id F = b_free(0, &fr);
 
     blk_spec par = spec_panel(LAYER_WORK, 300, 200, 1);
@@ -1179,7 +1179,7 @@ static void build_desktop_icons(block_id root_id) {
         ser_write("DESK:empty n=0\n");
     } else {
         /* 兜底纵向列：靠右、从上到下；持久化坐标覆盖兜底位置。 */
-        int fx = GFX24_W - 64 - DESK_ITEM_W;
+        int fx = disp_w() - 64 - DESK_ITEM_W;
         int fy0 = 64;
         int pitch = DESK_ITEM_H + 8;
         for (int i = 0; i < n; i++) {
@@ -1424,12 +1424,12 @@ void gui_demo_build(void) {
             gui_token_set_accent((uint32_t)argb);
     }
     block *root = gui_root_block();
-    root->w = GFX24_W; root->h = GFX24_H;
+    root->w = disp_w(); root->h = disp_h();
     root->pad_l = 64; root->pad_r = 64; root->pad_t = 64; root->pad_b = 64;
     block_id root_id = root->id;
 
     /* 桌面底色：全出血贴屏，忽略父级 padding。 */
-    blk_spec bg = spec_panel(LAYER_BG, GFX24_W, GFX24_H, 0);
+    blk_spec bg = spec_panel(LAYER_BG, disp_w(), disp_h(), 0);
     bg.on_click = desk_blank_click;   /* P1-1：点桌面空白取消选中，不触发打开 */
     block_id bg_id = b_rect(root_id, &bg);
     btable_get(bg_id)->bleed = 1;
@@ -1753,9 +1753,9 @@ void gui_menu_open(void) {
     block *tb = btable_get(taskbar_id);
     block *st = btable_get(start_id);
     int avail_l = MENU_SAFE;
-    int avail_r = GFX24_W - MENU_SAFE;
+    int avail_r = disp_w() - MENU_SAFE;
     int avail_t = MENU_SAFE;
-    int avail_b = tb ? tb->y - MENU_GAP : GFX24_H - MENU_SAFE;
+    int avail_b = tb ? tb->y - MENU_GAP : disp_h() - MENU_SAFE;
     int max_w = avail_r - avail_l;
     int max_h = avail_b - avail_t;
 
@@ -1776,13 +1776,13 @@ void gui_menu_open(void) {
     int y = avail_b - mh;
     if (y < avail_t) {
         menu_place_above = 0; menu_flip = 1;
-        y = (tb ? tb->y + tb->h : GFX24_H - MENU_SAFE) + MENU_GAP;
+        y = (tb ? tb->y + tb->h : disp_h() - MENU_SAFE) + MENU_GAP;
     }
     int x = ax;
     if (x + mw > avail_r) x = avail_r - mw;
     if (x < avail_l) x = avail_l;
     if (y < avail_t) y = avail_t;
-    if (y + mh > GFX24_H - MENU_SAFE) y = GFX24_H - MENU_SAFE - mh;
+    if (y + mh > disp_h() - MENU_SAFE) y = disp_h() - MENU_SAFE - mh;
     /* 绝对几何只经声明 setter 落：旧实现直接写 mr->x/y 后 layout_run，
      * 但 layout 只认 pos_x/pos_y（moved=1），结果菜单被放回 0,0。
      * 见 T-2026-12-01-01 / 证据 artifacts/final-shots-r4/10-menu.png。 */
@@ -2236,7 +2236,7 @@ void gui_probe_bounds(void) {
     int bad = 0;
     block *root = gui_root_block();
     int root_ok = root->x >= 0 && root->y >= 0 &&
-                  root->x + root->w <= GFX24_W && root->y + root->h <= GFX24_H;
+                  root->x + root->w <= disp_w() && root->y + root->h <= disp_h();
     if (!root_ok) bad = 1;
     bounds_walk(root, &bad);
     ser_write("GUI:bounds result="); ser_dec(bad ? 0 : 1); ser_write("\n");
@@ -2248,7 +2248,7 @@ void gui_probe_bounds(void) {
  * 证明不是整窗夹紧。BOUND_SCREEN/PARENT 路径不在本探针覆盖内。 */
 static void gui_probe_loose(void) {
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     blk_spec sp = spec_panel(LAYER_WORK, 96, 52, 0);
     sp.drag_mode = DRAG_FULL;
     sp.drag_bounds = BOUND_LOOSE;
@@ -2267,15 +2267,15 @@ static void gui_probe_loose(void) {
     /* 复位到中央，再拖右下出屏（避免上一步把按压点带出屏外导致二次命中失败）。 */
     b->x = 300; b->y = 200; b->pos_x = 300; b->pos_y = 200;
     gui_inject_press(b->x + w / 2, b->y + h / 2);
-    gui_inject_move(GFX24_W + 300, GFX24_H + 300);
+    gui_inject_move(disp_w() + 300, disp_h() + 300);
     gui_inject_release();
     layout_run();
     int rx = b->x, ry = b->y;
 
-    int top_in  = (ly >= 0) && (ly + th <= GFX24_H);
-    int bot_in  = (ry >= 0) && (ry + th <= GFX24_H);
-    int left_vis  = lx >= -(w - 6) && lx <= GFX24_W - 6;
-    int right_vis = rx >= -(w - 6) && rx <= GFX24_W - 6;
+    int top_in  = (ly >= 0) && (ly + th <= disp_h());
+    int bot_in  = (ry >= 0) && (ry + th <= disp_h());
+    int left_vis  = lx >= -(w - 6) && lx <= disp_w() - 6;
+    int right_vis = rx >= -(w - 6) && rx <= disp_w() - 6;
     int partial = lx < 0;   /* 左缘出屏 = 块确实部分在屏外 */
     int ok = top_in && bot_in && left_vis && right_vis && partial;
 
@@ -2372,7 +2372,7 @@ static void gui_probe_audit(const char *comp) {
         return;
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_demo_build();
     layout_run();
     gui_frame();
@@ -2580,7 +2580,7 @@ void gui_probe_menuclick(void) {
 static void gui_probe_scaled(void) {
     gui_begin();
     con_request_mode(CON_MODE_VBE24, 0);
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
 
     blk_spec cs = spec_panel(LAYER_WORK, 640, 480, 0);
     block_id cid = b_canvas(0, &cs, 320, 240);
@@ -2857,7 +2857,7 @@ static void probe_click_consume(block_id id, int32_t lx, int32_t ly) {
 
 void gui_probe_gesture(void) {
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
 
     blk_spec s = spec_panel(LAYER_WORK, 120, 80, 1);
     s.focusable = 1;
@@ -2874,7 +2874,7 @@ void gui_probe_gesture(void) {
     int drag_moved = (pa->x != x0 || pa->y != y0);
 
     /* 任务栏属于系统层：点击仍命中任务栏，不被应用块消费拦截。 */
-    blk_spec tb = spec_panel(LAYER_CHROME, GFX24_W, 32, 0);
+    blk_spec tb = spec_panel(LAYER_CHROME, disp_w(), 32, 0);
     block_id tb_id = b_row(0, &tb);
     layout_run();
     block *tbar = btable_get(tb_id);
@@ -2890,7 +2890,7 @@ void gui_probe_gesture(void) {
 
 void gui_probe_resize(void) {
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
 
     blk_spec col = spec_panel(LAYER_WORK, 120, 80, 1);
     block_id A = b_column(0, &col);
@@ -2935,9 +2935,9 @@ void gui_probe_resize(void) {
 
 static void gui_probe_free(void) {
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
 
-    blk_spec fr = spec_panel(LAYER_CONTENT, GFX24_W, GFX24_H, 0);
+    blk_spec fr = spec_panel(LAYER_CONTENT, disp_w(), disp_h(), 0);
     block_id Fr = b_free(0, &fr);
 
     /* A：左上锚点 + 像素偏移 20,20，120×80。 */
@@ -2991,7 +2991,7 @@ static void gui_probe_free(void) {
 
 static void gui_probe_cvdirty(void) {
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
 
     uint32_t bgc = gui_active_style()->bg;
     uint32_t acc = gui_active_style()->accent;
@@ -3027,7 +3027,7 @@ static void gui_probe_cvdirty(void) {
 
 static void gui_probe_interact(void) {
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
 
     blk_spec par = spec_panel(LAYER_WORK, 300, 200, 1);
     block_id P = b_free(0, &par);
@@ -3137,7 +3137,7 @@ static void gui_probe_interact(void) {
 
 static void gui_probe_note(void) {
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_notepad_open("/notes.txt");
     gui_frame();
     ser_write("GUI:note lines="); ser_dec(gui_notepad_lines());
@@ -3153,7 +3153,7 @@ static void gui_probe_note(void) {
  * 串口打印 SCROLL:term top/total，供回归与截图核验。 */
 static void gui_probe_term_scroll(int mid) {
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_demo_build();
     layout_run();
 
@@ -3183,7 +3183,7 @@ static void gui_probe_term_scroll(int mid) {
 /* 记事本滚动自检：灌 60 行，滚轮上翻到中段留屏；串口 SCROLL:note top/total。 */
 static void gui_probe_note_scroll(void) {
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_demo_build();
     layout_run();
 
@@ -3258,7 +3258,7 @@ static void scroll_residue_run(const char *mode) {
 
 static void gui_probe_cv(void) {
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_canvas_demo();
     gui_frame();
     ser_write("GUI:canvas w="); ser_dec(gui_canvas_w());
@@ -3271,7 +3271,7 @@ static void gui_probe_cv(void) {
 
 static void gui_probe_fm(void) {
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_filemgr_open("/");
     gui_frame();
     ser_write("GUI:fm entries="); ser_dec(gui_filemgr_count());
@@ -3283,7 +3283,7 @@ static void gui_probe_fm(void) {
 
 static void gui_probe_img(void) {
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_images_open("/samples/desktop.bmp");
     gui_frame();
     ser_write("GUI:img file="); ser_write(gui_images_name());
@@ -3297,7 +3297,7 @@ static void gui_probe_img(void) {
 
 static void gui_probe_br(void) {
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_browser_probe_sample();
     gui_frame();
     ser_write("GUI:br bytes="); ser_dec(gui_browser_bytes());
@@ -3324,7 +3324,7 @@ static void gui_probe_brcase(const char *mode) {
         }
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
 
     if (!strcmp_probe(mode, "edit")) {
         gui_browser_probe_sample();
@@ -3408,7 +3408,7 @@ static int style_contains(const char *s, const char *needle) {
 
 static uint32_t probe_read_px(int x, int y) {
     volatile uint8_t *fb = gfx24_lfb_ptr();
-    if (!fb || x < 0 || y < 0 || x >= GFX24_W || y >= GFX24_H) return 0;
+    if (!fb || x < 0 || y < 0 || x >= disp_w() || y >= disp_h()) return 0;
     uint32_t pitch = gfx24_pitch();
     uint8_t stride = gfx24_stride();
     const uint8_t *p = fb + (uint32_t)y * pitch + (uint32_t)x * stride;
@@ -3449,7 +3449,7 @@ static void gui_probe_style(const char *mode) {
         return;
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_demo_build();
     layout_run();
     gui_frame();
@@ -3514,7 +3514,7 @@ static void gui_probe_term(void) {
         return;
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_demo_build();
     layout_run();
     gui_frame();
@@ -3574,7 +3574,7 @@ static void gui_probe_r5desk(void) {
         return;
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_demo_build();
     layout_run();
     gui_frame();
@@ -3619,7 +3619,7 @@ static void gui_probe_r5dbl(void) {
         return;
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_demo_build();
     layout_run();
     gui_frame();
@@ -3658,7 +3658,7 @@ static void gui_probe_offscreen(const char *mode) {
         return;
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_notepad_open(0);
     block *pr = btable_get(gui_notepad_root());
     if (!pr) {
@@ -3709,7 +3709,7 @@ static void gui_probe_rtest(void) {
         return;
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_demo_build();
     layout_run();
     gui_frame();
@@ -3733,7 +3733,7 @@ static void gui_probe_imtest(void) {
         return;
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_demo_build();
     layout_run();
     gui_frame();
@@ -3754,7 +3754,7 @@ static void gui_probe_mw(const char *mode) {
         return;
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_demo_build();
     layout_run();
     gui_frame();
@@ -3824,7 +3824,7 @@ static void gui_probe_mw(const char *mode) {
          * ovl0 出 before 表（B 后开在上）；ovl 经 gui_raise_to_front 抬 A 后出
          * after 表。门禁按链表次序断言 A/B 相对次序翻转、其余块次序不动。 */
         gui_probe_order_dump(1);
-        blk_spec fr = spec_panel(LAYER_WORK, GFX24_W, GFX24_H, 0);
+        blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
         block_id F = b_free(0, &fr);
 
         blk_spec sa = spec_panel(LAYER_WORK, 300, 220, 0);
@@ -4049,7 +4049,7 @@ static void gui_probe_r5term(void) {
         return;
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_demo_build();
     layout_run();
     gui_frame();
@@ -4069,7 +4069,7 @@ static void gui_probe_menu_accel(void) {
         return;
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W; gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_demo_build();
     layout_run();
     gui_frame();
@@ -4229,6 +4229,34 @@ static void gui_probe_v283shot(const char *what) {
     con_clear();
 }
 
+
+/* v2.83 R16 P1 验收探针：一次会话开四个窗口并 idle，供宿主截屏
+ * （1024×768 / 800×600 各留一张证据图；Esc 退出）。 */
+static void gui_probe_quad(void) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("QUAD:mode fail\n");
+        con_set_gui_mode(0);
+        return;
+    }
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+    gui_demo_build();
+    gui_notepad_open(0);
+    gui_filemgr_open(0);
+    gui_browser_probe_sample();
+    gui_settings_open();
+    layout_run();
+    gui_frame();
+    ser_write("QUAD:open n=4 w="); ser_dec((uint32_t)disp_w());
+    ser_write(" h="); ser_dec((uint32_t)disp_h());
+    ser_write("\n");
+    gui_idle_loop();
+    gui_end();
+    con_set_gui_mode(0);
+    con_force_text();
+    con_clear();
+}
 
 /* v2.83 R15 探针：.lnk 桌面双击打开目标、链深 ≤4、非绝对路径报错。 */
 static void gui_probe_lnk(void) {
@@ -4660,6 +4688,7 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "rounds")) { gui_probe_rounds(); return; }
         if (!strcmp_probe(arg, "v283bugs")) { gui_probe_v283bugs(); return; }
         if (!strcmp_probe(arg, "lnkprobe")) { gui_probe_lnk(); return; }
+        if (!strcmp_probe(arg, "quad")) { gui_probe_quad(); return; }
         {
             char sw[16]; const char *sr = 0;
             split_word(arg, sw, sizeof(sw), &sr);

@@ -71,7 +71,7 @@ static void sak_enter(void) {
     block_id root = gui_root_block()->id;
 
     /* 全屏纯色遮罩（不透明，无 alpha 通道）。 */
-    blk_spec dim = sak_spec(LAYER_OVERLAY, GFX24_W, GFX24_H, 0);
+    blk_spec dim = sak_spec(LAYER_OVERLAY, disp_w(), disp_h(), 0);
     dim.role_bg = ROLE_BG;
     sak_dim = b_rect(root, &dim);
 

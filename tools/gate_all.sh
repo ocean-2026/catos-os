@@ -139,7 +139,9 @@ if [ "$FINALIZE" != "1" ] && [ -z "$SUBSET" ]; then FULLSET_RUN=1; fi
 #         + J8 N5(坏 FAT 链全卷 fsck，约 100s)
 want ce      && run ce     600  python3 tests/ce_gate.py "$ISO" "$OUT/ce-j8"
 want e3 && run e3      120 python3 tests/e3_regress.py "$ISO"
-want vprobe && run vprobe  180 python3 tests/vprobe_regress.py "$ISO"
+# v2.83 R16 P1：1024x768 下引导+format+10 例比 800x600 更慢，240s 会误报超时；
+# 实测手动 10/10 用时 >240s，故放宽到 420s（判据不变，只放宽墙钟）。
+want vprobe && run vprobe  420 python3 tests/vprobe_regress.py "$ISO"
 want pixel && run pixel   240 python3 tests/gui_pixel_regress.py "$ISO"
 want drag && run drag    240 python3 tests/gui_drag_probe.py
 want dedup && run dedup   240 python3 tests/gui_taskbar_dedup.py "$ISO"

@@ -41,12 +41,19 @@
 #include "svga.h"
 #include "io.h"
 #include "paging.h"
+#include "serial_log.h"
+
+extern render_be_t be_vbe;
+extern void ser_putc(char c);
 
 #include "display.h"
-#define VBE_W DISP_W
-#define VBE_H DISP_H
-#define VBE_COLS DISP_COLS
-#define VBE_ROWS DISP_ROWS                     /* 37 * 16 = 592 px visible */
+/* v2.83 R16 P1：几何运行时化。vbe_wv/vbe_hv 由 vbe_enter 的模式尝试写入。 */
+static int vbe_wv = DISP_W;
+static int vbe_hv = DISP_H;
+#define VBE_W vbe_wv
+#define VBE_H vbe_hv
+#define VBE_COLS (vbe_wv / 8)
+#define VBE_ROWS (vbe_hv / 16)
 #define VBE_MAX_VIRT_ROWS 256           /* cap virtual height at 4096 px */
 #define VBE_MIN_PAN_ROWS  (VBE_ROWS + 8)/* below this, panning is useless */
 
@@ -64,7 +71,7 @@ enum {
 
 static volatile uint32_t *lfb;
 static uint32_t lfb_phys;
-static uint32_t pitch_px = VBE_W;      /* dwords per scanline (v2.20) */
+static uint32_t pitch_px = DISP_W;      /* dwords per scanline (v2.20) */
 static int      svga_backend;          /* 1 = VMware SVGA II supplies LFB */
 static uint32_t lfb_mapped;             /* bytes actually mapped */
 static int      pan_rows;               /* total physical lines (0 = no panning) */
@@ -314,14 +321,59 @@ static int vbe_enter_bochs(void) {
 
 /* PCI identity decides: QEMU -vga vmware answers the dispi ID port too,
  * but its LFB lives in the SVGA II BAR1.  SVGA wins whenever present. */
+static void vbe_dec(uint32_t v) {
+    char b[12]; int n = 0;
+    if (!v) { ser_putc('0'); return; }
+    while (v) { b[n++] = (char)('0' + v % 10); v /= 10; }
+    while (n) ser_putc(b[--n]);
+}
+
+static void vbe_mode_report(int w, int h, const char *src) {
+    ser_write("GFX:mode="); vbe_dec((uint32_t)w);
+    ser_write("x"); vbe_dec((uint32_t)h);
+    ser_write("x32 src="); ser_write(src); ser_write("\n");
+}
+
+static void vbe_apply_geom(int w, int h) {
+    be_vbe.pixel_w = (uint16_t)w;
+    be_vbe.pixel_h = (uint16_t)h;
+    be_vbe.cols    = (uint16_t)(w / 8);
+    be_vbe.rows    = (uint16_t)(h / 16);
+    disp_set_mode(w, h);
+}
+
 static int vbe_enter(void) {
-    if (svga_probe()) {
-        if (vbe_enter_svga() == 0) return 0;
-        svga_mode_off();
-        svga_backend = 0;
-        pitch_px = VBE_W;
+    /* v2.83 R16 P1：1024×768 → 800×600 → 640×480（32bpp 文本后端）。
+     * GFX_MODE 验收构建把首选级钉死，与图形后端同源。 */
+    int cand[4][2] = { {1024, 768}, {800, 600}, {640, 480}, {0, 0} };
+    int nc = 3;
+#ifdef CATOS_FORCE_W
+    cand[3][0] = CATOS_FORCE_W; cand[3][1] = CATOS_FORCE_H;
+    { int t0 = cand[0][0], t1 = cand[0][1];
+      cand[0][0] = cand[3][0]; cand[0][1] = cand[3][1];
+      cand[3][0] = t0; cand[3][1] = t1; }
+    nc = 3;   /* 强制级替掉 1024×768 这一级，后面仍是 800/640 回退 */
+#endif
+    for (int i = 0; i < nc; i++) {
+        vbe_wv = cand[i][0];
+        vbe_hv = cand[i][1];
+        if (svga_probe()) {
+            if (vbe_enter_svga() == 0) {
+                vbe_apply_geom(vbe_wv, vbe_hv);
+                vbe_mode_report(vbe_wv, vbe_hv, i ? "fallback-svga" : "svga");
+                return 0;
+            }
+            svga_mode_off();
+            svga_backend = 0;
+        }
+        if (vbe_enter_bochs() == 0) {
+            vbe_apply_geom(vbe_wv, vbe_hv);
+            vbe_mode_report(vbe_wv, vbe_hv, i ? "fallback-bochs" : "bochs");
+            return 0;
+        }
     }
-    return vbe_enter_bochs();
+    vbe_wv = DISP_W; vbe_hv = DISP_H;
+    return -1;
 }
 
 static void vbe_leave(void) {
@@ -540,9 +592,9 @@ static void vbe_selftest(void) {
 
 static void vbe_diag(void) {
     con_write(svga_backend
-        ? "vbe backend: VMware SVGA II 800x600x32 XRGB, FIFO UPDATE @25Hz\n"
-        : "vbe backend: Bochs dispi 800x600x32bpp LFB\n");
-    con_write("100x37 8x16 text cells; truecolour RGB per cell, no draw API\n");
+        ? "vbe backend: VMware SVGA II XRGB, FIFO UPDATE @25Hz\n"
+        : "vbe backend: Bochs dispi 32bpp LFB\n");
+    con_write("8x16 text cells; truecolour RGB per cell, no draw API\n");
     char b[6];
     if (!svga_backend) {
         con_write("dispi id=0x");
@@ -580,9 +632,9 @@ static void vbe_diag(void) {
 }
 
 render_be_t be_vbe = {
-    .name       = "vbe-800x600x32-text",
-    .cols = VBE_COLS, .rows = VBE_ROWS,
-    .pixel_w = VBE_W, .pixel_h = VBE_H,
+    .name       = "vbe-text",                 /* 实际尺寸 diag/enter 时运行时可读 */
+    .cols = DISP_COLS, .rows = DISP_ROWS,
+    .pixel_w = DISP_W, .pixel_h = DISP_H,
     .colors = 16777216u, .bpp = 32,
     .attr_mask  = CON_ATTR_ALL,
     .cjk        = 1,

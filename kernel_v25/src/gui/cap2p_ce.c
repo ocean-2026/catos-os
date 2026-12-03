@@ -406,8 +406,8 @@ static int case_anim_prod(void) {
         return 1;
     }
     gui_begin();
-    gui_root_block()->w = GFX24_W;
-    gui_root_block()->h = GFX24_H;
+    gui_root_block()->w = disp_w();
+    gui_root_block()->h = disp_h();
 
     int tid = 8;
     decl_ce_probe_cleanup(tid);
