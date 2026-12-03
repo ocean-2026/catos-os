@@ -113,6 +113,20 @@ git clone --depth 1 https://github.com/Nothing-Left2024/CatOS-Next /tmp/CatOS-Ne
 - 层叠用 `layer`/`z` 显式表达，不靠创建顺序。父子同层时靠先序"父底先、子内容后"。
 - 组件不直画帧缓冲；像素出口只有画布通道（`cvchan.c`）。app 不得自绘按钮/滚动条（组件批会加门禁）。
 
+**UI 设计稿硬约束（2026-12-03 起，下不为例）**
+
+设计稿/原型树（含 `browser.json` 这类外部来稿）落到块树前，必须先过这几条；违反即返工，不接受"看着像就行"：
+
+1. `surface` 是**叶子块**（`layout.c:296-317` 落 `default: break`），**不能当卡片容器**；多子块会全部叠在父内容原点，卡片一律 `column`。全仓库除 `desc.c:145` 定义外无组件把它当容器。
+2. 图标只有 9 个槽位（`icons.c:16`）：0 menu / 1 search / 2 settings / 3 file / 4 folder / 5 warn / 6 info / 7 close / 8 catos。**按语义选，不许按编号占位**。
+3. 字形只有 8×16 ASCII(0x20..0x7E) + 汉字（`render_font.c`）。`‹ › ⟳ ★ ⋯ × − □` 之类一律渲染成 `?`，设计稿里出现符号必须换 ASCII 或内置图标。
+4. `radius` 会被 `cap2_bucket` 量化到 `{4,8,12,16,24,32,48,64}`（`paint.c:604`）；写 4/8/12/16/24 这类桶内值，不写 6、10、14。
+5. 字号只有 8/16/24/32 四档；`pad/gap` 只在 `style_calm==1` 时被 `grid_snap` 归到 {4,8,12,16,24}，紧凑 chrome 要为该档留余量。
+6. 尺寸按**现状常量**（如 `browser.c` 的 `BR_VP_W=560` / `BR_VP_H=300`，整窗 560×358），不按设计稿的 640×480 假设。
+7. 现状不具备的能力（标签页、视口滚动、`div/span`、页面 `border-radius`）**不许画进"现状"稿**，要单独立项。
+
+落地检查：原型工坊（`docs/临时废弃/CatOS-UI原型工坊-2026-12-02.html`）的校验条已内置上述 1/2/3/4 四类检查；完整表见 `docs/developer/93-设计规格/gui/CatOS-UI原型工坊-使用指南.md` §8。
+
 **许可与依赖**
 
 - 不引入 GPL/AGPL。**唯一例外**：I1-B 的 GRUB/Super Grub2 Disk 引导层，按 §2.1 第 2 条与 `I1-GRUB许可例外与交付-2026-12-03.md` 执行；只允许独立分发，不允许链接进内核或把 GPL 代码抄进 `src/`。第三方源码放 `src/third_party/`，文件头注明来源与许可。

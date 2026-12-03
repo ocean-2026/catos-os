@@ -60,8 +60,9 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:18px;padding:16p
 .blk{position:absolute;box-sizing:border-box;min-width:0;min-height:0;
   border:0 solid var(--line);overflow:hidden}
 .blk[data-kind="column"],.blk[data-kind="row"],.blk[data-kind="stack"],.blk[data-kind="free"],
-.blk[data-kind="root"],.blk[data-kind="surface"],.blk[data-kind="popover"],.blk[data-kind="term"]{display:flex}
-.blk[data-kind="surface"],.blk[data-kind="popover"]{flex-direction:column}
+.blk[data-kind="root"],.blk[data-kind="popover"],.blk[data-kind="term"]{display:flex}
+.blk[data-kind="popover"]{flex-direction:column}
+/* surface 是叶子块（layout.c 只把 COLUMN/ROW/STACK/ROOT/FREE 当容器），子块叠在内容原点 */
 .blk[data-kind="root"],.blk[data-kind="free"],.blk[data-kind="popover"]{position:relative;display:block}
 .blk[data-kind="column"]{flex-direction:column}
 .blk[data-kind="row"]{flex-direction:row}
@@ -71,6 +72,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:18px;padding:16p
 .blk[data-kind="button"]{display:grid;place-items:center;cursor:pointer;
   background:color-mix(in srgb,var(--panel) 90%,var(--bar))}
 .blk[data-kind="button"][data-has-kids="1"]{display:flex;align-items:center;gap:6px;justify-content:flex-start}
+/* 文本块自身不裁切（内核里裁切由父块负责），避免 line-height 收紧时切掉字形 */
+.blk[data-kind="text"]{overflow:visible}
 .blk[data-kind="button"]:hover{background:color-mix(in srgb,var(--fg) 10%,var(--panel))}
 .blk[data-kind="button"]:active{background:color-mix(in srgb,var(--bg) 26%,var(--panel))}
 .blk[data-kind="input"]{display:flex;align-items:center;background:color-mix(in srgb,var(--bg) 70%,var(--panel));
@@ -177,6 +180,7 @@ textarea#json{width:100%;height:330px;resize:vertical;background:#0C0C12;color:#
           <option value="appwindow">应用窗口（标题+体+状态）</option>
           <option value="settings">Settings 320×200</option>
           <option value="popover">Popover 锚定浮层</option>
+          <option value="browser">浏览器 v0（现状可落地）</option>
           <option value="empty">空白根（从零写）</option>
         </select>
         <label class="btn" for="file">导入 JSON</label>
@@ -310,7 +314,7 @@ function shadowFor(elev){
 function styleOf(node, parentKind){
   const s = node || {};
   const st = {};
-  const abs = (parentKind === 'root' || parentKind === 'free');
+  const abs = (parentKind === 'root' || parentKind === 'free' || parentKind === 'surface');
 
   if (abs) {
     st.position = 'absolute';
@@ -402,8 +406,7 @@ function sideWidths(w, sides){
 /* 渲染整棵树 */
 function renderTree(root){
   screenEl.innerHTML = '';
-  const rootKind = 'root';
-  const rootEl = buildNode(Object.assign({}, root, {kind:'root'}), rootKind, true);
+  const rootEl = buildNode(Object.assign({}, root, {kind:'root'}), null, true);
   rootEl.style.position = 'absolute';
   rootEl.style.left = '0'; rootEl.style.top = '0';
   rootEl.style.width = (root.w || 800) + 'px';
@@ -428,8 +431,9 @@ function positionPopovers(){
   });
 }
 
-function buildNode(node, parentKind, isRoot){
+function buildNode(node, parent, isRoot){
   const kind = node.kind;
+  const parentKind = isRoot ? 'root' : (parent ? parent.kind : 'root');
   const el = document.createElement('div');
   el.className = 'blk';
   el.dataset.kind = kind;
@@ -438,6 +442,12 @@ function buildNode(node, parentKind, isRoot){
   const st = styleOf(node, isRoot ? 'free' : parentKind);
   for (const k in st) el.style[k] = st[k];
   if (!isRoot && parentKind === 'stack') { el.style.position = 'absolute'; el.style.left = (node.place?node.place[0]:0)+'px'; el.style.top = (node.place?node.place[1]:0)+'px'; }
+  /* surface/popover 这类叶子式承载面的子块：内核按父内容原点叠放（layout.c） */
+  if (!isRoot && parentKind === 'surface') {
+    const pad = pad4(parent.pad);
+    el.style.left = (pad[3] + (node.place ? node.place[0] : 0)) + 'px';
+    el.style.top  = (pad[0] + (node.place ? node.place[1] : 0)) + 'px';
+  }
 
   /* 按 kind 生成内容 */
   switch (kind) {
@@ -521,7 +531,7 @@ function buildNode(node, parentKind, isRoot){
   }
 
   (node.children || []).forEach(child => {
-    el.appendChild(buildNode(child, kind, false));
+    el.appendChild(buildNode(child, node, false));
   });
 
   if (kind === 'stack' && !node.noTitle) {
@@ -563,10 +573,26 @@ function validate(tree){
     if (n.kind === 'popover' && n.anchor && !allIds.has(n.anchor))
       warns.push(`${path}: anchor="${n.anchor}" 找不到同 id 的块，回退到 place`);
     if (n.kind === 'image' && !n.img) warns.push(`${path}: image 无 img，渲染为占位框`);
+    /* 设计限制四查：字形表 / 图标槽位 / 圆角桶 / 叶子容器（违反即返工） */
+    if (n.text && typeof n.text === 'string') {
+      const bad = [...n.text].filter(ch => {
+        const c = ch.codePointAt(0);
+        return c > 0x7E && !(c >= 0x4E00 && c <= 0x9FA0) && !(c >= 0x3000 && c <= 0x303F) && !(c >= 0xFF00 && c <= 0xFF65);
+      });
+      if (bad.length) warns.push(`${path}: 字符 ${JSON.stringify(bad.slice(0,8).join(''))} 不在字形表（8×16 ASCII + 汉字），真机渲染成 ?`);
+    }
+    if (n.kind === 'icon') {
+      const idx = n.icon == null ? 0 : n.icon;
+      if (!(idx >= 0 && idx <= 8)) warns.push(`${path}: icon=${idx} 越界；只有 0 menu / 1 search / 2 settings / 3 file / 4 folder / 5 warn / 6 info / 7 close / 8 catos`);
+    }
+    if (typeof n.radius === 'number' && n.radius > 0 && n.radius < 64 && ![4,8,12,16,24,32,48].includes(n.radius))
+      warns.push(`${path}: radius:${n.radius} 会被 cap2_bucket 量化到 {4,8,12,16,24,32,48,64}`);
     if (['root','free'].includes(parentKind) && n.kind !== 'root' && !n.place && !n.pct)
       warns.push(`${path}: 绝对容器里没写 place，默认落在 0,0`);
     const kids = n.children || [];
     if (!Array.isArray(kids)) { errs.push(path + ': children 必须是数组'); return; }
+    if (n.kind === 'surface' && kids.length > 1)
+      warns.push(`${path}: surface 是叶子块（layout.c），${kids.length} 个子块会叠在同一原点；卡片请用 column`);
     kids.forEach((c, i) => walk(c, `${path}.children[${i}]`, n.kind));
   };
   walk(tree, 'root', 'root');
@@ -667,14 +693,14 @@ T.desktop = {
 T.gallery = {
   kind:'root', id:'root', w:800, h:600, color:{ bg:'bg' },
   children:[
-    { kind:'text', place:[14,8], w:768, h:32, text:'BLK_KIND 全量 · 17 种', font:{ size:24 } },
+    { kind:'text', place:[14,8], w:768, h:32, text:'BLK_KIND 全量 17 种', font:{ size:24 } },
     { kind:'text', place:[14,44], w:768, h:16, text:'顺序与 include/gui/block.h 的 blk_kind 一致，append-only', color:{ fg:'line' }, font:{ size:16 } },
 
-    { kind:'surface', id:'cell-column', place:[16,68], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:4,
+    { kind:'column', id:'cell-column', place:[16,68], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:4,
       children:[ { kind:'text', text:'BLK_COLUMN', font:{ size:16 } },
                   { kind:'text', text:'纵向流式', color:{ fg:'line' } } ] },
 
-    { kind:'surface', place:[210,68], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8,
+    { kind:'column', place:[210,68], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8,
       children:[ { kind:'column', gap:4, children:[
         { kind:'text', text:'BLK_ROW', font:{ size:16 } },
         { kind:'row', h:20, gap:4, children:[
@@ -688,28 +714,29 @@ T.gallery = {
         { kind:'rect', place:[8,32], w:64, h:40, color:{ bg:'accent' }, alpha:150 },
         { kind:'rect', place:[40,48], w:64, h:40, color:{ bg:'line' }, alpha:200 } ] },
 
-    { kind:'surface', place:[598,68], w:186, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:4,
+    { kind:'column', place:[598,68], w:186, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:4,
       children:[ { kind:'text', text:'BLK_TEXT', font:{ size:16 } },
                   { kind:'text', text:'8 / 16 / 24 / 32 四档', font:{ size:16 } },
-                  { kind:'text', text:'ellipsis 会截断长行…', font:{ size:16 }, ellipsis:true, wrap:false } ] },
+                  { kind:'text', text:'ellipsis 会截断长行', font:{ size:16 }, ellipsis:true, wrap:false } ] },
 
-    { kind:'surface', place:[16,176], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
+    { kind:'column', place:[16,176], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
       children:[ { kind:'text', text:'RECT / SPACER', font:{ size:16 } },
                   { kind:'row', h:24, gap:6, children:[
                     { kind:'rect', w:24, h:24, color:{ bg:'accent' } },
                     { kind:'spacer', w:24, h:24 },
                     { kind:'rect', w:24, h:24, color:{ bg:'bar' }, border:{ w:1, color:'line' } } ] } ] },
 
-    { kind:'surface', place:[210,176], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
+    { kind:'column', place:[210,176], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
       children:[ { kind:'text', text:'DIVIDER / SURFACE', font:{ size:16 } },
                   { kind:'divider', h:2 },
-                  { kind:'text', text:'surface 是承载面', color:{ fg:'line' } } ] },
+                  { kind:'surface', w:164, h:32, color:{ bg:'bar' }, border:{ w:1, color:'line' }, radius:4,
+                    children:[ { kind:'text', place:[6,6], text:'surface 是叶子块', color:{ fg:'line' } } ] } ] },
 
-    { kind:'surface', place:[404,176], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
+    { kind:'column', place:[404,176], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
       children:[ { kind:'text', text:'BLK_IMAGE', font:{ size:16 } },
                   { kind:'image', w:164, h:40, text:'IMAGE 占位', border:{ w:1, color:'line' } } ] },
 
-    { kind:'surface', place:[598,176], w:186, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
+    { kind:'column', place:[598,176], w:186, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
       children:[ { kind:'text', text:'BLK_CANVAS', font:{ size:16 } },
                   { kind:'canvas', w:170, h:44, grid:8 } ] },
 
@@ -720,7 +747,7 @@ T.gallery = {
         { kind:'rect', place:[56,40], w:40, h:24, color:{ bg:'line' } },
         { kind:'rect', place:[104,52], w:40, h:24, color:{ bg:'bar' } } ] },
 
-    { kind:'surface', place:[210,284], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
+    { kind:'column', place:[210,284], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
       children:[ { kind:'text', text:'BUTTON / INPUT', font:{ size:16 } },
                   { kind:'button', h:22, text:'BLK_BUTTON', border:{ w:1, color:'line' } },
                   { kind:'input', h:22, text:'BLK_INPUT', border:{ w:1, color:'line' } } ] },
@@ -728,15 +755,15 @@ T.gallery = {
     { kind:'term', place:[404,284], w:180, h:96, color:{ bg:'bg' }, border:{ w:1, color:'line' }, pad:[4,4,4,4], gap:0,
       lines:['BLK_TERM 80x24','line 16px',''], caret:true },
 
-    { kind:'surface', place:[598,284], w:186, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
-      children:[ { kind:'text', text:'BLK_ICON · 16px 单色', font:{ size:16 } },
+    { kind:'column', place:[598,284], w:186, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
+      children:[ { kind:'text', text:'BLK_ICON 16px', font:{ size:16 } },
                   { kind:'row', h:32, gap:8, children:[
                     { kind:'icon', w:32, h:32, icon:1, tint:'accent' },
                     { kind:'icon', w:32, h:32, icon:2, tint:'fg' },
                     { kind:'icon', w:32, h:32, icon:6, tint:'line' },
                     { kind:'icon', w:32, h:32, icon:8, tint:'accent' } ] } ] },
 
-    { kind:'surface', place:[16,392], w:380, h:120, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:10, gap:8,
+    { kind:'column', place:[16,392], w:380, h:120, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:10, gap:8,
       children:[
         { kind:'text', text:'alpha 五档（ordered16 近似）', font:{ size:16 } },
         { kind:'row', h:52, gap:8, children:[
@@ -746,7 +773,7 @@ T.gallery = {
           { kind:'rect', w:60, h:52, color:{ bg:'accent' }, alpha:64 },
           { kind:'rect', w:60, h:52, color:{ bg:'accent' }, alpha:32 } ] } ] },
 
-    { kind:'surface', place:[404,392], w:380, h:120, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:10, gap:8,
+    { kind:'column', place:[404,392], w:380, h:120, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:10, gap:8,
       children:[
         { kind:'text', text:'elev 六档（g2 外观下可见）', font:{ size:16 } },
         { kind:'row', h:52, gap:8, children:[
@@ -835,6 +862,78 @@ T.popover = {
       color:{ bg:'panel' }, pad:4, gap:2,
       children:[ 'Notepad','Canvas demo','Files','Images','Browser','Settings','Terminal','Launch demo'
       ].map(t => ({ kind:'button', h:24, text:t, border:0, align:['start','center'], pad:[0,8,0,8], font:{ size:16 } })) }
+  ]
+};
+
+/* 浏览器 v0 的可落地稿：尺寸/控件/文案全部对齐 src/gui/browser.c 现状
+ * 窗口 560×358 = 标题 20 + 工具条 22 + 视口 300 + 状态 16
+ * 卡片一律 column（surface 是叶子块，不能当卡片容器）
+ * 工具条用 ASCII 文字按钮，不用 ‹ › ⟳ ★ ⋯（字形表里没有，会变问号） */
+T.browser = {
+  kind:'root', id:'root', w:800, h:600, color:{ bg:'bg' },
+  children:[
+    { kind:'rect', place:[0,0], w:800, h:600, color:{ bg:'bg' } },
+
+    { kind:'stack', id:'browser', place:[120,121], w:560, h:358,
+      color:{ bg:'panel' }, border:{ w:1, color:'line' }, radius:8, elev:2,
+      children:[
+        /* 标题条 20px */
+        { kind:'row', place:[1,1], w:556, h:20, pad:[0,4,0,4], gap:4,
+          color:{ bg:'bar' }, align:['between','center'],
+          children:[
+            { kind:'text', w:200, h:16, text:'Browser', font:{ size:16, lineH:16 } },
+            { kind:'button', w:20, h:16, text:'x', border:{ w:1, color:'line' } }
+          ] },
+        /* 工具条 22px：Back / Fwd / Refresh / Stop + 地址 */
+        { kind:'row', place:[1,21], w:556, h:22, pad:[0,4,0,4], gap:4,
+          align:['start','center'],
+          children:[
+            { kind:'button', w:56, h:20, text:'Back',    font:{ size:8, lineH:20 }, border:{ w:1, color:'line' } },
+            { kind:'button', w:56, h:20, text:'Fwd',     font:{ size:8, lineH:20 }, border:{ w:1, color:'line' } },
+            { kind:'button', w:56, h:20, text:'Refresh', font:{ size:8, lineH:20 }, border:{ w:1, color:'line' } },
+            { kind:'button', w:56, h:20, text:'Stop',    font:{ size:8, lineH:20 }, border:{ w:1, color:'line' } },
+            { kind:'surface', w:300, h:20, color:{ bg:'bar' }, border:{ w:1, color:'line' }, radius:4,
+              children:[ { kind:'text', w:288, h:16, text:'catos://start', font:{ size:16, lineH:16 }, color:{ fg:'fg' } } ] }
+          ] },
+        /* 视口 300px：页面内容，卡片用 column */
+        { kind:'column', place:[1,43], w:556, h:286, pad:4, gap:8,
+          color:{ bg:'bg' },
+          children:[
+            { kind:'column', w:550, pad:12, gap:6, color:{ bg:'panel' }, border:{ w:1, color:'line' }, radius:8,
+              children:[
+                { kind:'text', text:'CatOS Browser', font:{ size:24 } },
+                { kind:'text', text:'v0 | single connection', color:{ fg:'line' } }
+              ] },
+            { kind:'row', w:550, h:88, gap:8,
+              children:[
+                { kind:'column', w:178, pad:10, gap:4, color:{ bg:'panel' }, border:{ w:1, color:'line' }, radius:8,
+                  children:[
+                    { kind:'icon', w:16, h:16, icon:1 },
+                    { kind:'text', text:'搜索', font:{ size:16 } },
+                    { kind:'text', text:'地址栏 + 历史栈', color:{ fg:'line' } }
+                  ] },
+                { kind:'column', w:178, pad:10, gap:4, color:{ bg:'panel' }, border:{ w:1, color:'line' }, radius:8,
+                  children:[
+                    { kind:'icon', w:16, h:16, icon:4 },
+                    { kind:'text', text:'文件', font:{ size:16 } },
+                    { kind:'text', text:'catos:// 本地页', color:{ fg:'line' } }
+                  ] },
+                { kind:'column', w:178, pad:10, gap:4, color:{ bg:'panel' }, border:{ w:1, color:'line' }, radius:8,
+                  children:[
+                    { kind:'icon', w:16, h:16, icon:3 },
+                    { kind:'text', text:'页面', font:{ size:16 } },
+                    { kind:'text', text:'HTML 子集摊平', color:{ fg:'line' } }
+                  ] }
+              ] },
+            { kind:'column', w:550, pad:12, gap:6, color:{ bg:'panel' }, border:{ w:1, color:'line' }, radius:8,
+              children:[
+                { kind:'text', text:'v0 支持范围', font:{ size:16, bold:true } },
+                { kind:'text', text:'h1-h3 / p / ul / li / a / b / img / table 摊平；CSS 只认内联 bg / pad / border / req_w。', wrap:true }
+              ] }
+          ] },
+        /* 状态行 16px */
+        { kind:'text', place:[8,330], w:540, h:18, text:'ready | 0 B | 100%', font:{ size:16, lineH:18 }, color:{ fg:'line' } }
+      ] }
   ]
 };
 
@@ -993,7 +1092,7 @@ document.getElementById('guide').innerHTML = `
 </ul>
 
 <h4>3. 树结构</h4>
-<p>根必须是 <code>{"kind":"root","w":800,"h":600}</code>。<code>root</code> / <code>free</code> 是绝对坐标容器，子块用 <code>place:[x,y]</code>；<code>column</code> / <code>row</code> / <code>surface</code> / <code>popover</code> 是流式容器，子块按 <code>gap</code> 与 <code>pad</code> 排；<code>stack</code> 的子块仍用 <code>place</code> 叠放（应用子树）。</p>
+<p>根必须是 <code>{"kind":"root","w":800,"h":600}</code>。<code>root</code> / <code>free</code> 是绝对坐标容器，子块用 <code>place:[x,y]</code>；<code>column</code> / <code>row</code> / <code>popover</code> 是流式容器；<code>surface</code> 是叶子块（子块叠在内容原点，卡片请用 <code>column</code>），子块按 <code>gap</code> 与 <code>pad</code> 排；<code>stack</code> 的子块仍用 <code>place</code> 叠放（应用子树）。</p>
 
 <h4>4. 常用字段</h4>
 <table>
@@ -1012,14 +1111,28 @@ document.getElementById('guide').innerHTML = `
   <tr><td>overflow</td><td>clip / visible / scroll</td><td>scroll 出滚动条</td></tr>
 </table>
 
-<h4>5. 边界（别当成全能）</h4>
+<h4>5. 设计限制（硬约束，违反即返工）</h4>
+<p>下面每一条都对应内核真实实现。原型会画得像，但真机不会照单全收——照着设计稿画之前先过一遍这张表。这类错<b>下不为例</b>：校验条已内置下列检查，见到黄条就改，别提交。</p>
+<table>
+  <tr><th>限制</th><th>内核真相</th><th>违规后果 / 正确做法</th></tr>
+  <tr><td><code>surface</code> 是叶子块</td><td><code>layout.c</code> 只把 COLUMN/ROW/STACK/ROOT/FREE 当容器，<code>BLK_SURFACE</code> 落 <code>default: break</code></td><td>多子块全叠在父内容原点 → 卡片必须用 <code>column</code></td></tr>
+  <tr><td>图标只有 9 个</td><td><code>icons.c</code> 的 <code>ICON_GLYPH[9][16]</code>：0 menu / 1 search / 2 settings / 3 file / 4 folder / 5 warn / 6 info / 7 close / 8 catos</td><td>拿 2 当"文档"、8 当"猫头 logo"都是错的 → 按语义选，不要按编号占位</td></tr>
+  <tr><td>字形只有 ASCII + 汉字</td><td><code>render_font.c</code>：8×16 ASCII(0x20..0x7E) + Unifont 汉字</td><td><code>‹ › ⟳ ★ ⋯ × − □</code> 一律渲染成 <code>?</code> → 换 ASCII 或内置图标</td></tr>
+  <tr><td>圆角会被量化</td><td><code>paint.c</code> <code>cap2_bucket</code> → <code>{4,8,12,16,24,32,48,64}</code></td><td><code>radius:6</code> 落 4/8 → 写 4 或 8</td></tr>
+  <tr><td>栅格只在 calm 档</td><td><code>grid_snap</code> 把 pad/gap 归到 {4,8,12,16,24}，仅 <code>style_calm==1</code> 生效（默认 0）</td><td>切 "Calm &amp; soft" 后 16/20/22px 紧凑工具条会被抬到 ≥24 → 设计紧凑 chrome 要留余量</td></tr>
+  <tr><td>字号四档</td><td><code>font_size</code> 0=16 / 1=8 / 2=16 / 3=24 / 4=32</td><td>13px、18px 不存在</td></tr>
+  <tr><td>尺寸按现状，不按设计稿</td><td><code>browser.c</code>：<code>BR_VP_W=560</code> / <code>BR_VP_H=300</code>，整窗 560×358</td><td>照 640×480 画 → 真机装不下；先查 <code>BR_*</code> 常量再定窗</td></tr>
+  <tr><td>现状浏览器没有的</td><td>无 tab strip、无视口滚动、<code>tk_name</code> 无 div/span、<code>br_css</code> 无 border-radius</td><td>这些是目标版能力，画进"现状"稿就是假需求 → 单独立项</td></tr>
+</table>
+
+<h4>6. 边界（别当成全能）</h4>
 <ul>
   <li>近似项：<code>ordered16</code> 抖动被简化为 16 档不透明度；<code>squircle</code> 依赖浏览器的 <code>corner-shape</code>，不支持的浏览器退化成圆角。</li>
   <li>未实现：真位图解码、真终端行环、滚动惯性、键盘焦点链、拖拽重排。</li>
-  <li>校验只查契约合法性（kind、范围、id 重复、squircle 混用），不查视觉重叠。</li>
+  <li>校验只查契约合法性（kind、范围、id 重复、squircle 混用、字形表、图标槽位、圆角桶、叶子容器），不查视觉重叠。</li>
 </ul>
 
-<h4>6. 与实机的关系</h4>
+<h4>7. 与实机的关系</h4>
 <p>画布默认是 <b>flat</b>（现状：直角、无阴影、不透明），切到 <b>g2</b> 只是预览目标绘制能力，不代表内核已实现。三主题对应 <code>tokens.c</code>；HC 下边框 2px、圆角全 0。</p>
 `;
 
