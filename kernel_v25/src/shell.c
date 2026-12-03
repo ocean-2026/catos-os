@@ -3944,6 +3944,15 @@ static void cmd_edit(const char *arg) {
             vga_write(trs("edit: permission denied\n", "edit: 权限不足\n")); return;
         }
     }
+    /* v2.83 T-04 止血：GUI 会话里屏幕是块化终端（con_gui_owned），edit 走
+     * VGA 定位写 + vga_clear 全屏接管，两者不同源 → 画面冻住、按键无回显。
+     * 在固定尺寸命令窗（见 docs 设计要点）落地前，GUI 内交互编辑直接降级为
+     * 只读整篇打印，不再全屏接管；文本控制台下行为不变。 */
+    if (con_gui_mode()) {
+        ser_write("EDIT:degrade gui=1 file="); ser_write(arg); ser_write("\n");
+        cmd_cat(arg);          /* 只读整篇打印，不接管屏幕 */
+        return;
+    }
     fs_entry_t *f = fs_create_file(arg);
     if (!f) {
         con_set_fg_rgb(pal_rgb(PAL_ERROR));

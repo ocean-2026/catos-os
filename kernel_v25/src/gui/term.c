@@ -134,7 +134,7 @@ static void t_ring_push(term_t *t, const char *text) {
     while (*p) {
         int o = 0;
         while (*p && *p != '\n') {
-            if (*p == 0x1B) {                 /* 转义序列：跳到终止字母 */
+            if ((unsigned char)*p == 0x1B) {  /* 转义序列：跳到终止字母 */
                 p++;
                 if (*p == '[') {
                     p++;
@@ -145,7 +145,8 @@ static void t_ring_push(term_t *t, const char *text) {
                 continue;
             }
             if (*p == '\r') { p++; continue; }
-            if (*p < 0x20)  { p++; continue; }
+            /* v2.83 T-05：char 有符号，>=0x80 的 UTF-8 字节会被判成控制字符丢掉。 */
+            if ((unsigned char)*p < 0x20) { p++; continue; }
             if (o < T_COLS - 1) t->ring[t->ring_tail][o++] = *p;
             p++;
         }
@@ -274,7 +275,7 @@ static void t_render(block_id id) {
         if (logical >= t->ring_n) break;
         const char *src = t_ring_at(t, logical);
         t_copy(line, sizeof(line), src);
-        gui_draw_text(b->x + T_PAD, b->y + T_PAD + v * 16, line, fg, 1);
+        gui_draw_text_utf8(b->x + T_PAD, b->y + T_PAD + v * 16, line, fg, 1);
     }
 
     /* 输入行：跟随态紧跟最后一行输出；回看态钉在框底，不随输出滚走。 */
@@ -286,9 +287,13 @@ static void t_render(block_id id) {
     int pn = t_len(prompt);
     t_copy(line, sizeof(line), prompt);
     t_cat(line, sizeof(line), t->line);
-    gui_draw_text(b->x + T_PAD, b->y + T_PAD + row * 16, line, fg, 1);
+    gui_draw_text_utf8(b->x + T_PAD, b->y + T_PAD + row * 16, line, fg, 1);
 
-    int cx = b->x + T_PAD + (pn + t->pos) * 8;
+    /* 光标列按显示宽度（宽字 2 列 = 16px），不再按字节数 * 8。 */
+    char pre[T_COLS]; int pk = 0;
+    while (pk < t->pos && pk < T_COLS - 1) { pre[pk] = t->line[pk]; pk++; }
+    pre[pk] = 0;
+    int cx = b->x + T_PAD + gui_text_width_utf8(prompt) + gui_text_width_utf8(pre);
     int cy = b->y + T_PAD + row * 16;
     gui_fill_rect(cx, cy, 2, 16, accent);
 }

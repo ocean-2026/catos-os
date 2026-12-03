@@ -75,6 +75,80 @@ static void xnum(char *d, int cap, int v) {
     d[o] = 0;
 }
 
+/* 文本模型前置声明（UTF-8 助手要用行定位）。 */
+static int np_line_count(void);
+static int np_line_start(int row);
+static int np_line_len(int row);
+
+/* ---- v2.83 T-07/T-08：UTF-8 显示宽度与软换行 --------------------------- */
+
+static char *np_linebuf;               /* 渲染行缓冲（堆 4096B），不用栈上 char[64] */
+#define NP_LINEBUF_SZ 4096
+
+static int np_u8(const char *p, uint32_t *cp) {
+    unsigned char c = (unsigned char)p[0];
+    if (!c) { *cp = 0; return 0; }
+    if (c < 0x80) { *cp = c; return 1; }
+    if ((c & 0xE0) == 0xC0 && p[1]) {
+        *cp = ((uint32_t)(c & 0x1F) << 6) | (uint32_t)(p[1] & 0x3F);
+        return 2;
+    }
+    if ((c & 0xF0) == 0xE0 && p[1] && p[2]) {
+        *cp = ((uint32_t)(c & 0x0F) << 12) |
+              ((uint32_t)(p[1] & 0x3F) << 6) | (uint32_t)(p[2] & 0x3F);
+        return 3;
+    }
+    *cp = '?'; return 1;
+}
+
+/* 一列 = 8px；宽字占 2 列。 */
+static int np_wide_cols(uint32_t cp) { return cp >= 0x1100u ? 2 : 1; }
+
+/* 当前文本区可见列数（跟随块宽，缩放后自动变）。 */
+static int np_cols(void) {
+    block *b = btable_get(np_body);
+    int w = b ? b->w : NP_BODY_W;
+    int c = (w - NP_PAD * 2) / 8;
+    if (c < 8) c = 8;
+    return c;
+}
+
+/* 逻辑行显示宽度（列）。 */
+static int np_line_cols(int row) {
+    int s = np_line_start(row), ln = np_line_len(row), w = 0;
+    int i = 0;
+    while (i < ln) {
+        uint32_t cp; int n = np_u8(np_buf + s + i, &cp);
+        if (!n) break;
+        w += np_wide_cols(cp);
+        i += n;
+    }
+    return w;
+}
+
+/* 逻辑行占几个视觉行（软换行）。 */
+static int np_line_vis(int row) {
+    int c = np_cols();
+    int w = np_line_cols(row);
+    int v = (w + c - 1) / c;
+    return v < 1 ? 1 : v;
+}
+
+/* 前 row 个逻辑行的累计视觉行数。 */
+static int np_vis_top(int row) {
+    int v = 0;
+    for (int r = 0; r < row; r++) v += np_line_vis(r);
+    return v;
+}
+
+/* 总视觉行数。 */
+static int np_total_vis(void) {
+    int n = np_line_count();
+    int v = 0;
+    for (int r = 0; r < n; r++) v += np_line_vis(r);
+    return v < 1 ? 1 : v;
+}
+
 /* ---- 文本模型 ---------------------------------------------------------- */
 
 static int np_line_count(void) {
@@ -100,10 +174,15 @@ static int np_line_len(int row) {
     return e - s;
 }
 
-static int np_rows_visible(void) { return NP_BODY_H / 16; }
+static int np_rows_visible(void) {
+    block *b = btable_get(np_body);
+    int h = b ? b->h : NP_BODY_H;
+    int r = h / 16;
+    return r < 1 ? 1 : r;
+}
 
 static int np_max_scroll(void) {
-    int m = np_line_count() - np_rows_visible();
+    int m = np_total_vis() - np_rows_visible();
     return m < 0 ? 0 : m;
 }
 
@@ -122,10 +201,25 @@ static void np_recompute_cursor(void) {
         if (np_buf[i] == '\n') { np_row++; np_col = 0; }
         else np_col++;
     }
+    /* 视觉行：光标在逻辑行内按显示列折行后落第几行。 */
+    int vrow = np_vis_top(np_row);
+    if (np_col > 0) {
+        int skip = np_cols();
+        int disp = 0;
+        int i = np_line_start(np_row);
+        int end = i + np_line_len(np_row);
+        while (i < end && (i - np_line_start(np_row)) < np_col) {
+            uint32_t cp; int n = np_u8(np_buf + i, &cp);
+            if (!n) break;
+            disp += np_wide_cols(cp);
+            i += n;
+        }
+        vrow += disp / skip;
+    }
     int rows_visible = np_rows_visible();
-    if (np_row < np_scroll) np_scroll = np_row;
-    if (np_row >= np_scroll + rows_visible)
-        np_scroll = np_row - rows_visible + 1;
+    if (vrow < np_scroll) np_scroll = vrow;
+    if (vrow >= np_scroll + rows_visible)
+        np_scroll = vrow - rows_visible + 1;
     np_clamp_scroll();
 }
 
@@ -162,29 +256,67 @@ static void np_render(block_id id) {
     const struct style *tok = gui_active_style();
     uint32_t fg = tok->fg, bg = tok->panel, accent = tok->accent;
     gui_fill_rect(b->x, b->y, b->w, b->h, bg);
+    if (!np_linebuf) return;                 /* 缓冲未分配（未开窗）：空画 */
 
-    int rows_visible = b->h / 16;
-    int cols = (b->w - NP_PAD * 2) / 8;
-    char line[64];
+    int cols = np_cols();
+    int rows_visible = np_rows_visible();
+    int nlines = np_line_count();
+    /* 视觉行 -> 逻辑行 + 行内第几个视觉行（软换行，不改文件内容）。 */
+    int v = 0, row = 0, sub = 0, found = 0;
+    for (row = 0; row < nlines; row++) {
+        int nv = np_line_vis(row);
+        if (v + nv > np_scroll) { sub = np_scroll - v; found = 1; break; }
+        v += nv;
+    }
+    if (!found) { row = 0; sub = 0; }
 
-    for (int v = 0; v < rows_visible; v++) {
-        int row = np_scroll + v;
-        if (row >= np_line_count()) break;
-        int s = np_line_start(row);
-        int ln = np_line_len(row);
-        int cap = ln < cols ? ln : cols - 3;
-        if (cap < 0) cap = 0;
-        int i;
-        for (i = 0; i < cap; i++) line[i] = np_buf[s + i];
-        if (ln > cols) { line[i++] = '.'; line[i++] = '.'; line[i++] = '.'; }
-        line[i] = 0;
-        gui_draw_text(b->x + NP_PAD, b->y + NP_PAD + v * 16, line, fg, 1);
+    for (int i = 0; i < rows_visible; i++) {
+        if (row >= nlines) break;
+        int s0 = np_line_start(row), ln = np_line_len(row);
+        /* 取该视觉行的显示列区间 [sub*cols, sub*cols+cols)。 */
+        int skip = sub * cols;
+        int need = cols;
+        int i0 = 0, disp = 0, out = 0;
+        while (i0 < ln) {
+            uint32_t cp; int n = np_u8(np_buf + s0 + i0, &cp);
+            if (!n) break;
+            int wd = np_wide_cols(cp);
+            if (disp + wd > skip + need) break;
+            if (disp >= skip) {
+                if (out + n >= NP_LINEBUF_SZ) break;
+                for (int k = 0; k < n; k++) np_linebuf[out++] = np_buf[s0 + i0 + k];
+            }
+            disp += wd; i0 += n;
+        }
+        np_linebuf[out] = 0;
+        if (out > 0)
+            gui_draw_text_utf8(b->x + NP_PAD, b->y + NP_PAD + i * 16, np_linebuf, fg, 1);
+
+        /* 进入下一个视觉行；跨逻辑行时前移。 */
+        sub++;
+        if (sub >= np_line_vis(row)) {
+            row++;
+            sub = 0;
+            if (row < nlines) { s0 = np_line_start(row); (void)s0; }
+        }
     }
 
-    /* 光标：竖线高亮。 */
-    if (np_row >= np_scroll && np_row < np_scroll + rows_visible) {
-        int cy = b->y + NP_PAD + (np_row - np_scroll) * 16;
-        int cx = b->x + NP_PAD + np_col * 8;
+    /* 光标：按显示列定位（宽字双列）。 */
+    int vrow = np_vis_top(np_row);
+    int start = np_line_start(np_row);
+    int end = start + np_line_len(np_row);
+    int disp = 0, i = start;
+    while (i < end && (i - start) < np_col) {
+        uint32_t cp; int n = np_u8(np_buf + i, &cp);
+        if (!n) break;
+        disp += np_wide_cols(cp);
+        i += n;
+    }
+    vrow += disp / np_cols();
+    int ccol = disp % np_cols();
+    if (vrow >= np_scroll && vrow < np_scroll + rows_visible) {
+        int cy = b->y + NP_PAD + (vrow - np_scroll) * 16;
+        int cx = b->x + NP_PAD + ccol * 8;
         gui_fill_rect(cx, cy, 2, 16, accent);
     }
 }
@@ -231,6 +363,7 @@ void gui_notepad_close(void) {
     np_inst_id = 0;
     if (iid) inst_unregister(iid);
     if (np_buf) { kvmfree(np_buf); np_buf = 0; }
+    if (np_linebuf) { kvmfree(np_linebuf); np_linebuf = 0; }
     /* focus 移交由唯一入口统一完成（04-C3.3 F-4）：跨 kind 取在跑最靠前实例接管；
      * 全表空才清钩子。记事本不再私有扫描补位。 */
     gui_focus_set(inst_focus_topmost());
@@ -273,7 +406,8 @@ void np_lang_sync(void) {
 void gui_notepad_open(const char *path) {
     gui_notepad_close();
     np_buf = kvmalloc(FS_DATA_MAX, 16);
-    if (!np_buf) return;                     /* 描述符/缓冲分配失败：不开新槽（04-C6.2） */
+    if (!np_buf) return;
+    np_linebuf = kvmalloc(NP_LINEBUF_SZ, 16);   /* T-07：渲染行缓冲走堆 */
     np_load(path);
 
     block_id root_id = gui_root_block()->id;
@@ -356,7 +490,17 @@ static int np_key(int code, void *ud) {
     if (!np_is_open()) return 0;
 
     if (code == 27) { gui_notepad_close(); return 1; }      /* Esc 关闭 */
-    if (code == 19) { np_save(); np_update_status(); return 1; } /* Ctrl+S */
+    if (code == 19) {                                        /* Ctrl+S 保存 */
+        int rc = np_save();
+        np_update_status();
+        block *sb = btable_get(np_status_blk);
+        if (sb) gui_mark_dirty(sb->id);
+        ser_write("NP:save rc="); np_ser_dec(rc < 0 ? 0 : rc);
+        ser_write(" dirty="); np_ser_dec(np_dirty);
+        ser_write(" len="); np_ser_dec(np_len);
+        ser_write("\n");
+        return 1;
+    }
 
     int rows_visible = np_rows_visible();
 

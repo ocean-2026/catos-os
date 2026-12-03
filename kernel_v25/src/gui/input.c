@@ -15,6 +15,7 @@
 
 extern void ser_write(const char *s);
 extern void ser_putc(char c);
+extern void ser_putc(char c);
 
 static void ser_dec_u(uint32_t v) {
     char buf[12]; int n = 0;
@@ -509,6 +510,14 @@ void gui_pump_input(void) {
                  * hover 描边/底色才进损伤矩形重绘。不改命中链，只补损伤标记。 */
                 if (old_hov != new_hov) {
                     for (block *p = old_hov; p; p = p->parent) {
+                        ser_putc('#');
+                        { char nb[12]; int nn = 0; uint32_t v = (uint32_t)p->id;
+                          if (!v) nb[nn++]='0';
+                          while (v) { nb[nn++] = (char)('0' + v % 10); v /= 10; }
+                          while (nn) ser_putc(nb[--nn]); }
+                    }
+                    ser_write("\n");
+                    for (block *p = old_hov; p; p = p->parent) {
                         gui_mark_dirty(p->id);
                         if (p->parent && p->parent->kind == BLK_ROOT) break;
                     }
@@ -535,6 +544,8 @@ void gui_pump_input(void) {
             k = -1;
         } else if ((k == KB_F10 || k == KB_F11) && gui_tbar_key(k)) {
             k = -1;                              /* v2.83：最小化 / 全屏 */
+        } else if (k == 10 && gui_desk_key_enter()) {
+            k = -1;                              /* v2.83 T-06：桌面回车打开选中条目 */
         } else if (key_hook) {
             if (key_hook(k, key_ud)) k = -1;          /* 组件消费，不走默认路径 */
         } else if (pop_key(k)) {

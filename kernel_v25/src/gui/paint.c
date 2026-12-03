@@ -235,6 +235,83 @@ void gui_draw_text(int x, int y, const char *txt, uint32_t fg, uint8_t scale) {
     }
 }
 
+
+/* v2.83 T-05：UTF-8 画字（ASCII 步进 8px，宽字 16px 双宽）。
+ * 终端与记事本共用：宽字走 render_font_hz 的 16×16 点阵，亚宽字回退 8×16。 */
+static int u8_dec(const char *p, uint32_t *cp) {
+    unsigned char c = (unsigned char)p[0];
+    if (!c) { *cp = 0; return 0; }
+    if (c < 0x80) { *cp = c; return 1; }
+    if ((c & 0xE0) == 0xC0 && p[1]) {
+        *cp = ((uint32_t)(c & 0x1F) << 6) | (uint32_t)(p[1] & 0x3F);
+        return 2;
+    }
+    if ((c & 0xF0) == 0xE0 && p[1] && p[2]) {
+        *cp = ((uint32_t)(c & 0x0F) << 12) |
+              ((uint32_t)(p[1] & 0x3F) << 6) | (uint32_t)(p[2] & 0x3F);
+        return 3;
+    }
+    *cp = '?'; return 1;
+}
+
+int gui_text_width_utf8(const char *txt) {
+    int w = 0;
+    if (!txt) return 0;
+    const char *p = txt;
+    while (*p) {
+        uint32_t cp; int n = u8_dec(p, &cp);
+        if (!n) break;
+        if (cp >= 0x1100u && render_font_hz(cp)) w += 16;
+        else w += 8;
+        p += n;
+    }
+    return w;
+}
+
+void gui_draw_text_utf8(int x, int y, const char *txt, uint32_t fg, uint8_t scale) {
+    if (!txt) return;
+    x -= trans_x(); y -= trans_y();
+    if (scale != 2) scale = 1;
+    const char *p = txt;
+    while (*p) {
+        uint32_t cp; int n = u8_dec(p, &cp);
+        if (!n) break;
+        const uint8_t *hz = (cp >= 0x1100u) ? render_font_hz(cp) : 0;
+        if (hz) {
+            for (int r = 0; r < 16; r++) {
+                for (int c = 0; c < 16; c++) {
+                    if (!(hz[r * 2 + (c >> 3)] & (1u << (7 - (c & 7)))) ) continue;
+                    if (scale == 2) {
+                        clip_putpx(x + c * 2,     y + r * 2,     fg);
+                        clip_putpx(x + c * 2 + 1, y + r * 2,     fg);
+                        clip_putpx(x + c * 2,     y + r * 2 + 1, fg);
+                        clip_putpx(x + c * 2 + 1, y + r * 2 + 1, fg);
+                    } else {
+                        clip_putpx(x + c, y + r, fg);
+                    }
+                }
+            }
+            x += 16 * scale;
+        } else {
+            const unsigned char *g = render_font_glyph((unsigned char)cp);
+            for (int r = 0; r < 16; r++)
+                for (int c = 0; c < 8; c++) {
+                    if (!(g[r] & (1u << (7 - c)))) continue;
+                    if (scale == 2) {
+                        clip_putpx(x + c * 2,     y + r * 2,     fg);
+                        clip_putpx(x + c * 2 + 1, y + r * 2,     fg);
+                        clip_putpx(x + c * 2,     y + r * 2 + 1, fg);
+                        clip_putpx(x + c * 2 + 1, y + r * 2 + 1, fg);
+                    } else {
+                        clip_putpx(x + c, y + r, fg);
+                    }
+                }
+            x += 8 * scale;
+        }
+        p += n;
+    }
+}
+
 void gui_draw_border(int x, int y, int w, int h, uint32_t color, uint8_t bw) {
     if (w <= 0 || h <= 0) return;
     if (bw < 1) bw = 1;

@@ -71,6 +71,9 @@ int       paint_clip_record_get(int i, int *x, int *y, int *w, int *h);
 int       gui_corner_resolve(block *b, int corner);
 void      gui_fill_rect(int x, int y, int w, int h, uint32_t rgb);
 void      gui_draw_text(int x, int y, const char *txt, uint32_t fg, uint8_t scale);
+int       gui_desk_key_enter(void);
+void      gui_draw_text_utf8(int x, int y, const char *txt, uint32_t fg, uint8_t scale);
+int       gui_text_width_utf8(const char *txt);
 void      gui_blit24(const uint8_t *src, int x, int y, int w, int h);
 void      gui_blit24_stride(const uint8_t *src, int x, int y, int w, int h,
                             int stride);

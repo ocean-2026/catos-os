@@ -1049,7 +1049,16 @@ static void desk_icon_click(block_id id, int32_t lx, int32_t ly) {
     ser_write("GUI:desk sel=");
     if (desk_sel < 0) ser_write("-1"); else ser_dec((uint32_t)desk_sel);
     ser_write("\n");
-    desk_open_entry(i);
+    /* v2.83 T-06：单击只选中，不再打开；打开走双击 / Enter。 */
+}
+
+/* v2.83 T-06：桌面键盘回车打开选中条目（选中态由单击/空白点维护）。 */
+int gui_desk_key_enter(void) {
+    if (desk_sel < 0 || desk_sel >= desk_n) return 0;
+    ser_write("GUI:desk key=enter idx="); ser_dec((uint32_t)desk_sel);
+    ser_write("\n");
+    desk_open_entry(desk_sel);
+    return 1;
 }
 
 /* R5 双击：.ce/.exe 走现有 `run` 路径真运行；目录→FM；其余类型双击等同单击。 */
@@ -4117,6 +4126,185 @@ static void gui_idle_loop(void) {
  * 不再贴边。默认（root 直属子块未声明 corner_radius）必须取 desk_default。 */
 static void tbar_probe_dec(uint32_t v);
 
+
+/* v2.83 用户报障探针（T-05/T-06/T-07/T-08）：一次跑完四条，串口打点。
+ *  1) 桌面单击只选中、不开窗；双击才开；Enter 也开。
+ *  2) 记事本超宽行不再越界：hover 关闭钮后 300 帧，缓冲摘要不变。
+ *  3) Ctrl+S 保存：NP:save rc=0 且重开内容一致。
+ *  4) 终端 UTF-8：输出中文行按宽字字节保留。 */
+static uint32_t np_digest(void) {
+    int n = gui_notepad_len();
+    const char *t = gui_notepad_text();
+    uint32_t h = 0x811C9DC5u;
+    for (int i = 0; i < n; i++) { h ^= (uint32_t)(unsigned char)t[i]; h *= 16777619u; }
+    return h;
+}
+
+
+/* v2.83 视觉证据探针：`gui v283shot np|term`，开窗后进 idle 循环等宿主截屏，
+ * Esc 退出（idle 循环只看 exit_requested）。 */
+static uint32_t np_digest(void);
+static void gui_probe_v283shot(const char *what) {
+    con_set_gui_mode(1);
+    con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE);
+    gui_begin();
+    if (what && what[0] == 'l') {
+        /* 模拟「鼠标移出窗口」：hover 目标清空 + 走 input.c 同一条标脏链。 */
+        char txt2[200]; int m = 0;
+        const char *z2 = "line one\nline two 中文\nline three\n";
+        for (int i = 0; z2[i] && m < 190; i++) txt2[m++] = z2[i];
+        txt2[m] = 0;
+        fs_write_text("/hout.txt", txt2, m);
+        gui_notepad_open("/hout.txt");
+        layout_run(); gui_frame();
+        uint32_t h0 = np_digest();
+        ser_write("HOVEROUT:base="); ser_dec(h0);
+        ser_write("\n");
+        gui_inject_hover(0, 0);
+        if (gui_notepad_root()) {
+            block *r0 = btable_get(gui_notepad_root());
+            if (r0) {
+                gui_mark_dirty(r0->id);
+                for (block *c = r0->first_child; c; c = c->next_sibling) gui_mark_dirty(c->id);
+            }
+        }
+        layout_run(); gui_frame();
+        uint32_t h1 = np_digest();
+        ser_write("HOVEROUT:after="); ser_dec(h1);
+        ser_write(" same="); ser_dec(h0 == h1 ? 1u : 0u);
+        ser_write("\n");
+    } else if (what && what[0] == 'v') {
+        /* 真鼠标路径：开窗后进 idle，宿主用 HMP mouse_move 把指针移出窗口。 */
+        char t3[220]; int m3 = 0;
+        const char *z3 = "alpha beta gamma\nsecond line 中文\nthird line\n";
+        for (int i = 0; z3[i] && m3 < 210; i++) t3[m3++] = z3[i];
+        t3[m3] = 0;
+        fs_write_text("/hlive.txt", t3, m3);
+        gui_notepad_open("/hlive.txt");
+        layout_run(); gui_frame();
+        ser_write("HOVERLIVE:base="); ser_dec((uint32_t)np_digest()); ser_write("\n");
+    } else if (what && what[0] == 'n') {
+        char txt[300]; int n = 0;
+        const char *zh = "中文宽字：记事本软换行与双宽步进，abcdefghijklmnopqrstuvwxyz0123456789 超宽行应整块换行不截断。";
+        for (int i = 0; zh[i] && n < 290; i++) txt[n++] = zh[i];
+        txt[n++] = '\n'; txt[n] = 0;
+        fs_write_text("/npcjk.txt", txt, n);
+        gui_notepad_open("/npcjk.txt");
+        ser_write("SHOT:np open=1\n");
+    } else {
+        gui_term_open();
+        gui_term_run(0, "echo 中文测试 ABC");
+        ser_write("SHOT:term open=1\n");
+    }
+    layout_run();
+    gui_frame();
+    gui_idle_loop();
+    gui_end();
+    con_set_gui_mode(0);
+    con_force_text();
+    con_clear();
+}
+
+static void gui_probe_v283bugs(void) {
+    gui_begin();
+
+    /* ---- T-06 桌面单击/双击 ---- */
+    fs_mkdir("/Desktop");
+    fs_write_text("/Desktop/click.txt", "click", 5);
+    build_desktop_icons(gui_root_block()->id);
+    layout_run();
+    gui_frame();
+    int opened_click = 0, opened_dbl = 0;
+    if (desk_n > 0) {
+        block *i0 = btable_get(desk_item_blk[0]);
+        if (i0) {
+            int cx = i0->x + i0->w / 2, cy = i0->y + i0->h / 2;
+            gui_inject_press(cx, cy); gui_inject_release_at(cx, cy);
+            opened_click = gui_notepad_active();
+            gui_inject_press(cx, cy); gui_inject_release_at(cx, cy);
+            gui_inject_press(cx, cy); gui_inject_release_at(cx, cy);
+            opened_dbl = gui_notepad_active();
+        }
+    }
+    ser_write("BUG:desk n="); ser_dec((uint32_t)desk_n);
+    ser_write(" click_open="); ser_dec((uint32_t)opened_click);
+    ser_write(" dbl_open="); ser_dec((uint32_t)opened_dbl);
+    ser_write(" sel="); ser_dec(desk_sel < 0 ? 0 : (uint32_t)(desk_sel + 1));
+    ser_write("\n");
+    gui_notepad_close();
+
+    /* ---- T-07 超宽行栈溢出 + hover 重绘 ---- */
+    {
+        char big[420];
+        int bi = 0;
+        for (int i = 0; i < 60; i++) { big[bi++]='A'; big[bi++]='B'; big[bi++]='C'; big[bi++]='&'; big[bi++]='"'; }
+        big[bi++] = '\n'; big[bi] = 0;
+        fs_write_text("/npg.txt", big, bi);
+    }
+    gui_notepad_open("/npg.txt");
+    uint32_t d0 = np_digest();
+    if (gui_notepad_root()) {
+        block *r0 = btable_get(gui_notepad_root());
+        if (r0) gui_inject_hover(r0->x + r0->w - 20, r0->y + 8);
+    }
+    for (int i = 0; i < 300; i++) { layout_run(); gui_frame(); }
+    uint32_t d1 = np_digest();
+    ser_write("BUG:npg same="); ser_dec(d0 == d1 ? 1u : 0u);
+    ser_write(" d0="); ser_dec(d0); ser_write(" d1="); ser_dec(d1);
+    ser_write(" len="); ser_dec((uint32_t)gui_notepad_len());
+    ser_write(" lines="); ser_dec((uint32_t)gui_notepad_lines());
+    ser_write("\n");
+
+    /* ---- T-08 Ctrl+S 保存 + 重开比对 ---- */
+    gui_inject_key('a'); gui_inject_key('b'); gui_inject_key('c');
+    int len_pre = gui_notepad_len();
+    gui_inject_key(19);
+    gui_notepad_close();
+    gui_notepad_open("/npg.txt");
+    ser_write("BUG:npsave prelen="); ser_dec((uint32_t)len_pre);
+    ser_write(" reopen_len="); ser_dec((uint32_t)gui_notepad_len());
+    ser_write(" same="); ser_dec((uint32_t)(len_pre == gui_notepad_len()));
+    ser_write("\n");
+    gui_notepad_close();
+
+    /* ---- T-05 终端 UTF-8 ---- */
+    gui_term_open();
+    gui_term_run(0, "echo 中文测试 ABC");
+    int tbytes = 0, twide = 0;
+    for (int li = 0; li < gui_term_lines(0); li++) {
+        const char *ln = gui_term_line(0, li);
+        ser_write("TRLT:"); ser_dec((uint32_t)li); ser_write(" ");
+        ser_write(ln ? ln : "(null)"); ser_write("\n");
+        while (ln && *ln) {
+            if ((unsigned char)ln[0] >= 0xE0) { twide++; ln += 3; }
+            else { ln++; }
+            tbytes++;
+        }
+    }
+    ser_write("BUG:term lines="); ser_dec((uint32_t)gui_term_lines(0));
+    ser_write(" wide="); ser_dec((uint32_t)twide);
+    ser_write(" cells="); ser_dec((uint32_t)tbytes);
+    ser_write("\n");
+    gui_term_close_inst(0);
+
+    /* ---- T-04 edit 在 GUI 会话里不再全屏接管 ---- */
+    con_set_gui_mode(1);          /* 模拟 GUI 会话：con_gui_owned=1 才走降级分支 */
+    gui_term_open();
+    gui_term_run(0, "edit /npg.txt");
+    int edit_hang = 0;
+    if (gui_term_lines(0) > 0) {
+        const char *last = gui_term_line(0, gui_term_lines(0) - 1);
+        edit_hang = (last && last[0] == 0) ? 1 : 0;
+    }
+    ser_write("BUG:edit lines="); ser_dec((uint32_t)gui_term_lines(0));
+    ser_write(" empty_last="); ser_dec((uint32_t)edit_hang); ser_write("\n");
+    gui_term_close_inst(0);
+    con_set_gui_mode(0);
+
+    ser_write("BUG:done\n");
+    gui_end();
+}
+
 static void gui_probe_rounds(void) {
     ser_write("ROUND:mode="); tbar_probe_dec(gui_desk_shape_mode());
     ser_write(" on="); tbar_probe_dec(gui_desk_snap_on());
@@ -4166,6 +4354,7 @@ static void gui_probe_deskicons(void) {
     fs_write_text("/Desktop/e.zzz", "x", 1);
     fs_mkdir("/Desktop/dir1");
     gui_begin();
+    build_desktop_icons(gui_root_block()->id);   /* T-03 待办：重建桌面才会输出 DESK:item */
     layout_run();
     gui_frame();
     gui_end();
@@ -4381,6 +4570,12 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "deskicons")) { gui_probe_deskicons(); return; }
         if (!strcmp_probe(arg, "fmmouse")) { gui_probe_fmmouse(); return; }
         if (!strcmp_probe(arg, "rounds")) { gui_probe_rounds(); return; }
+        if (!strcmp_probe(arg, "v283bugs")) { gui_probe_v283bugs(); return; }
+        {
+            char sw[16]; const char *sr = 0;
+            split_word(arg, sw, sizeof(sw), &sr);
+            if (!strcmp_probe(sw, "v283shot")) { gui_probe_v283shot(sr ? sr : "np"); return; }
+        }
         if (!strcmp_probe(arg, "menu"))  { gui_probe_menu(); return; }
         if (!strcmp_probe(arg, "menuclick")) { gui_probe_menuclick(); return; }
         if (!strcmp_probe(arg, "menu-itest")) { gui_probe_menu_itest(); return; }
