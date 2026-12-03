@@ -17,7 +17,7 @@
 
 三件事它都能做：
 
-1. **看**：内置 6 套模板（桌面现状 / 全 kind 画廊 / 应用窗口 / Settings / 锚定浮层 / 空白根），对照真机核对。
+1. **看**：内置 7 套模板（桌面现状 / 全 kind 画廊 / 应用窗口 / Settings / 锚定浮层 / 浏览器 v0 / 空白根），对照真机核对。
 2. **改**：右侧 JSON 编辑器，`Ctrl+Enter` 重渲染，错在哪写在状态条里。
 3. **移交**：导出 JSON 存档，或导出 `data-blk` HTML 片段给别的页面 / 规范文档互操作。
 
@@ -35,7 +35,7 @@
 
 | 参数 | 取值 | 作用 |
 |---|---|---|
-| `tpl` | `desktop` / `gallery` / `appwindow` / `settings` / `popover` / `empty` | 载入哪套模板 |
+| `tpl` | `desktop` / `gallery` / `appwindow` / `settings` / `popover` / `browser` / `empty` | 载入哪套模板 |
 | `theme` | `dark` / `light` / `hc` | 主题，对应 `tokens.c` 三套令牌 |
 | `look` | `flat` / `g2` | 现状绘制 / 目标绘制（圆角、阴影、透明度） |
 | `tab` | `edit` / `gallery` / `guide` | 右侧初始面板 |
@@ -71,10 +71,12 @@
 |---|---|---|
 | `root` / `free` | **绝对**：必须写 `place:[x,y]`（或 `pct`） | 桌面、任意摆位 |
 | `column` / `row` | **流式**：按 `gap` 与 `pad` 依次排，写 `w`/`h` 控制自身 | 表单、列表、工具栏 |
-| `surface` / `popover` | **流式**（纵向）：同上，`popover` 额外按 `anchor` 锚定 | 卡片、菜单 |
+| `surface` | **叶子块**：内核 `layout.c` 不把它当容器，子块全部叠在父内容原点 → **卡片请用 `column`** | 一块带底的承载面，最多放 1 个装饰子块 |
+| `popover` | **流式**（纵向），按 `anchor` 锚定 | 菜单、浮层 |
 | `stack` | **层叠**：子块写 `place` 叠放，后写的在上 | 应用窗口子树 |
 
 > 绝对容器里忘了写 `place`，块会全部堆在 `(0,0)`，校验条会提示。
+> `surface` 带 2 个以上子块会亮黄警告：这不是"卡片不够用"，是内核里它真的是叶子块（`BLK_SURFACE` 落 `layout.c` 的 `default: break`）。
 
 **锚定浮层**：`{ "kind":"popover", "anchor":"start" }` 会贴到 `id="start"` 那块的上沿；锚点找不到就回退到自己的 `place`。
 
@@ -122,7 +124,7 @@ HC 主题额外规则：边框 2px、圆角全 0。
 | `text` | 文本 | `wrap` 换行、`ellipsis` 截断 |
 | `rect` | 纯色矩形 | 底色、色块 |
 | `image` | 位图 | 原型里无 `img` 时画占位框 |
-| `surface` | 承载面 / 卡片 | 纵向流式，自带 `pad` |
+| `surface` | 承载面（**叶子块**） | 自带 `pad` 与底色；卡片请用 `column` |
 | `spacer` | 占位 | 流式容器里顶开距离 |
 | `divider` | 分隔线 | 默认 1px，色取 `line` |
 | `canvas` | 24bpp 画布 | 原型里画网格表示 |
@@ -204,3 +206,4 @@ HC 主题额外规则：边框 2px、圆角全 0。
 ## 11. 变更记录
 
 - 2026-12-02 首版：17 kind 渲染器 + JSON 编辑器 + 6 模板 + 三主题 + flat/g2 + 导出 JSON/HTML + 内嵌指南。已核对桌面、画廊、应用窗口、Settings、浮层、HC/light/g2 六个视图。
+- 2026-12-03：`surface` 口径修正为"叶子块"（子块在内容原点叠放，与 `layout.c` 一致），画廊容器改 `column`，校验新增 `surface 多子块` 告警；新增模板 `浏览器 v0（现状可落地）`（560×358，对齐 `browser.c`）。
