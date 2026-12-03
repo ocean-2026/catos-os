@@ -248,6 +248,12 @@
 - 合并态双分辨率各一轮 14 门：1024×768 `a22006be…`（`artifacts/gate/20261204-i2merge`）、800×600 `f18982fd…`（`artifacts/gate/20261204-i2merge-800`），均 `logs verified=14/14`
 - 终版 `catos-v2.83.iso` 由该合并态重建覆盖（见下条指纹），旧 `e97b91ad…` 作废
 
+## 2026-12-04 07:10 终版推送与冒烟
+- push：`18c736f..9d4da37 main -> main`，`origin/main` = `9d4da3706f162f66e846e33c9078be6abe4ed8f4`；凭据用后已删除
+- 终版 ISO 指纹：`catos-v2.83.iso` 12,517,376 B / sha256 `ce8a7bb09c5ee8a10396ed842a02c8aa6f01ec017299fc8e45ffcb2cdc0203cc`，`verify_iso_payload=MATCH`，构建载荷 `kernel.bin=baffca46…`
+- **交付件已自测**：直接对 `kernel_v25/catos.iso`（即交付件同源二进制）跑 `tests/vprobe_regress.py` → `steps=10 ok=10 fail=0`
+- 终版 bundle（25 提交，prereq `5528813`）：`catos-20261204-final.bundle` 191 K → `https://aka.doubaocdn.com/s/ryR8G7wTOm`
+
 ## 2026-12-03 23:15 R16 P1（1024×768）状态
 - 已实现：be_vbe/be_vbe24 几何运行时化（g_disp_w/h 单实例，display.h inline）；四级回退 1024×768×32 → ×24 → 800×600 → 640×480，每级串口 `GFX:mode=WxHxBpp src=svga|bochs|fallback-bochs`；LFB 映射长度 = pitch*h；DISPI 虚拟高随实际高度重算；GUI 全部改 disp_w()/disp_h()（paint.c 静态缓冲改 DISP_MAX_W/H）；新增 `display mode WxH|auto` 与 `gui quad` 四窗探针。
 - 证据：pixel 6/6（1024，坐标按语义映射缩放）；drag frame_us=3842（≤3748×1.35=5060）；四窗截图 artifacts/gate/20261203-r16p1/shot-1024.png、shot-800.png。
