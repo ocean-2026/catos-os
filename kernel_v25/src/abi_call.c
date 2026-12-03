@@ -24,6 +24,7 @@
 #include "vma.h"
 #include "user.h"
 #include "kstring.h"
+#include "paging.h"
 
 /* 64 KiB bounce, lazy-allocated on the first buffered call (kvheap extent). */
 static void *g_bounce = 0;
@@ -52,8 +53,9 @@ int abi_reg_call(task_t *caller, int_frame_t *f, const abi_call_req_t *ureq) {
      * needs no user access, so it must run ahead of validate/copy so a nested
      * call is rejected cleanly instead of faulting on the staged frame. */
     if (g_rpc.active &&
-        (g_rpc.provider == caller || g_rpc.provider_tid == caller->tid))
+        (g_rpc.provider == caller || g_rpc.provider_tid == caller->tid)) {
         return ABI_EDEADLK;
+    }
 
     if (validate_uaddr(caller, (uint32_t)ureq, sizeof(*ureq)) != 0)
         return ABI_EFAULT;
@@ -98,15 +100,17 @@ int abi_reg_call(task_t *caller, int_frame_t *f, const abi_call_req_t *ureq) {
     /* ---- park consumer, snapshot provider context ---------------------- */
     preempt_disable();
 
-    if (!g_bounce && req.len > 0) { /* unreachable: len guarded above */ }
-
-    /* build the one-shot dispatch frame on the provider kernel stack */
+    /* Snapshot the provider's saved kernel-context bookkeeping.  The parked
+     * provider may hold EITHER an ISR frame (resume_frame=1) OR a cooperative
+     * cpu_switch_to context (resume_frame=0); only the former carries a valid
+     * int_frame_t / user esp. */
     int_frame_t *old = (int_frame_t *)prov->ksp;
     g_rpc.prov_old = *old;
     g_rpc.prov_old_ksp = prov->ksp;
     g_rpc.prov_old_resume = prov->resume_frame;
     g_rpc.prov_old_state = prov->state;
 
+    /* build the one-shot dispatch frame on the provider kernel stack */
     int_frame_t *fr = (int_frame_t *)(prov->kstack_top -
                                       sizeof(int_frame_t) - 16);
     memset(fr, 0, sizeof(*fr));
@@ -114,12 +118,15 @@ int abi_reg_call(task_t *caller, int_frame_t *f, const abi_call_req_t *ureq) {
     fr->cs = SEL_UCODE;
     fr->eflags = 0x202;
     fr->ss = SEL_UDATA;
-    fr->ds = fr->es = fr->fs = fr->gs = SEL_UDATA;
+    fr->ds = fr->es = fr->fs = SEL_UDATA;
+    fr->gs = SEL_TLS;
 
     /* cdecl argument frame on the provider user stack:
-     *   [ret=stub][method][a0][a1][a2][a3][buf][len]              */
-    uint32_t old_usp = g_rpc.prov_old.esp;
-    uint32_t new_usp = old_usp - 32u;
+     *   [ret=stub][method][a0][a1][a2][a3][buf][len]
+     * Use a fresh high slot inside the provider's stack VMA: a cooperative
+     * parked context has no saved user esp, so it cannot be derived from the
+     * old frame.  The slot is reused only after dispatch has returned. */
+    uint32_t new_usp = (USER_STACK_TOP - 0x400u) & ~15u;
     uint32_t buf_va = want_buf ? (uint32_t)g_bounce : 0u;
     uint32_t words[8] = {
         ABI_RET_STUB_VA,
@@ -128,7 +135,6 @@ int abi_reg_call(task_t *caller, int_frame_t *f, const abi_call_req_t *ureq) {
         buf_va, req.len,
     };
     if (copy_to_user(prov, (void *)new_usp, words, sizeof(words)) != 0) {
-        /* could not stage the provider stack: fail cleanly, leave provider */
         preempt_enable();
         return ABI_EFAULT;
     }
@@ -175,9 +181,14 @@ void abi_reg_return_trap(task_t *provider, uint32_t result) {
 
     g_rpc.result = (int32_t)result;
 
-    /* restore the provider's saved context */
-    int_frame_t *old = (int_frame_t *)g_rpc.prov_old_ksp;
-    *old = g_rpc.prov_old;
+    /* restore the provider's saved context.  Only an ISR-frame provider has a
+     * real int_frame_t to write back; a cooperative cpu_switch_to context holds
+     * 4 saved registers at ksp, so overwriting it with the snapshot would
+     * corrupt it -- restore the bookkeeping pointers only. */
+    if (g_rpc.prov_old_resume == 1) {
+        int_frame_t *old = (int_frame_t *)g_rpc.prov_old_ksp;
+        *old = g_rpc.prov_old;
+    }
     provider->ksp = g_rpc.prov_old_ksp;
     provider->resume_frame = g_rpc.prov_old_resume;
     provider->state = g_rpc.prov_old_state;
