@@ -1,14 +1,14 @@
 # CatOS 跨夜执行状态
 
 - heartbeat: 2026-12-03 09:56
-- phase: FROZEN 09:30 后收口/验证（不改内核）
+- phase: FREEZE（09:30 冻结；14/14 全量复核 GREEN）
 - owner: OrganizerAgent（上游学习 + 14 件待办执行）
 - deadline: 2026-12-03 12:00 Asia/Shanghai
-- last_commit: 0d49d36（冻结前核验；HEAD=origin）
-- gate_payload: J3 `6030f6d2…`；**B12 `d41b1fd0…` 14/14 GREEN（载荷未变，晨间 finalize 复核通过）**；ISO `fe0a62cc…`
+- last_commit: 8fa1660（冻结后核验；本次为门禁复核记录）
+- gate_payload: **`20261203-1013-freeze` `d41b1fd0…` 14/14 GREEN（全量复核）**；J3 `6030f6d2…`；ISO `fe0a62cc…`
 - closed: K1、K2（ls 判 n/a）、J3、B12；A7.5 子项 ✅（4/4）
 - open: E12a、J7、K6、D4、I2、J8、A7.4、K3、D2b、I1
-- next: **11:30 总收口：汇总 14 件/证据/ISO，不改内核**
+- next: **11:30 总收口：输出最终报告与未关闭项，不改内核**
 - note: 任何 PARTIAL/ABORTED 不得写成通过；I1 需用户拍板，C 线未经批准不做；22:00–06:00 不 push 不同步
 
 ## 批次日志
@@ -135,3 +135,25 @@
 - B12 14 份日志 SHA256 去重后仅一个值 `d41b1fd0…`，与镜像载荷一致
 - 本地/远端 HEAD 均为 `0d49d36`
 - 冻结结论：无内核改动进入冻结窗口；14/14 的证据链保持可信，无假绿
+
+## 2026-12-03 10:26 09:30 冻结 / 14 门全量复核
+- 已冻结内核：不再改源码、不开新功能批次；只允许测试、文档收口与阻塞红门处理
+- 执行 `bash tools/gate_all.sh --no-build`（out `artifacts/gate/20261203-1013-freeze`）：**14/14 GREEN**
+- payload `d41b1fd01595ff8fc54cc09381ae1a7440902167deb24e7bb0f27a2f4fbcbbe2`；14 份日志首行 SHA256 去重后仅此一值
+- `catos.iso` sha256 `fe0a62cc764b435cda0ab156f006e9876ed0a60b1dbfc5eac3f9d7381f7c8231`；`verify_iso_payload.py` = `MATCH`（offset `10725376`，size `1689044`）
+- 无红门、无 PARTIAL/ABORTED；未伪绿
+
+### 14 件中仍 open / blocked
+| 项 | 状态 | 缺口 |
+|---|---|---|
+| E12a | 🔶 open | 根因已定位（7/3 = fr/cat/fw，涉事 WIP `bec0d3d` 未合入）；本轮不重试，前置是 threads `eip=0` 闭环 |
+| J7 | 🔶 open | 审计完成；键盘 ISR 唤醒窗口 `task.c:1854-1855`/`:1748` 未加睡眠锁，mutex/waitqueue 未实现 |
+| K6 | 🔶 open | ABI 注册表设计完成；`abi_reg.c`/`abi_call.c` 与 1000 次无泄漏探针未实现 |
+| D4 | 🔶 open | 只读 IDENTIFY 完成；`block` 抽象、AHCI DMA 读写、写后回读未接 |
+| I2 | 🔶 open | 配置持久化方案完成；`/etc/*.cfg` roundtrip 与 Settings `inst_register` 未实现 |
+| J8 | 🔶 open | 8 条 CE 负例最小集已出；N1/N2 构造器待补，5 条进 14 门未接入 |
+| A7.4 | 🔶 open | 串口帧日志 `damage_rects/z/clip` 只有规格，未实现；故 #11 不为 ✅ |
+| K3 | 🔶 open | 419 行兼容表设计完成；双层表 + 33 槽五类包装未实现 |
+| D2b | ⛔ blocked | 缺 RSA PKCS#1 验签、X.509 链、主机名、可信时间；自签 MITM 无法拒绝 |
+| I1 | ⛔ blocked | 引导路径 A/B/C 需用户拍板；未拍板不写盘、不改启动路径 |
+- 已关闭：K1、K2、J3、B12；A7.5 子项 ✅（4/4，T4/T5 未覆盖）
