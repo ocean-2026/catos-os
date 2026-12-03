@@ -33,9 +33,26 @@ def main():
     if rc != 0:
         return rc
 
-    # J8 N4: malformed CE01 headers must be rejected and the shell must survive.
+    # The attack CEs are not part of `build.sh iso`; compile on demand so the
+    # gate is self-sufficient on a clean tree.
+    bin_dir = os.path.join(ROOT, "kernel_v25", "extapp", "bin")
+    src_dir = os.path.join(ROOT, "kernel_v25", "extapp", "attacks")
+    for name in ("atk_pipe",):
+        ce = os.path.join(bin_dir, name + ".ce")
+        if not os.path.isfile(ce):
+            rc = run(["sh", os.path.join(ROOT, "kernel_v25", "extapp",
+                                        "build_ce.sh"),
+                      os.path.join(src_dir, name + ".c"), "bin"])
+            if rc != 0:
+                print("FAIL: could not build %s" % name)
+                return rc
+
+    # J8 negative set: N2 pipe close-abuse (A11) + N4 malformed CE01 headers
+    # (A16).  A14 (ring3 stack overflow) stays out: its long-standing verdict
+    # is C5 "attacker killed, shell does not return to a prompt", which is a
+    # known behaviour, not a gate-able pass/fail.
     rc = run([sys.executable, os.path.join(HERE, "crash_attack.py"),
-              "--only", "A16", "--iso", iso, "--logs", logs])
+              "--only", "A11,A16", "--iso", iso, "--logs", logs])
     if rc != 0:
         return rc
 

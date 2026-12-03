@@ -135,8 +135,9 @@ cd "$REPO" || exit 1
 FULLSET_RUN=0
 if [ "$FINALIZE" != "1" ] && [ -z "$SUBSET" ]; then FULLSET_RUN=1; fi
 
-# ce 门 = 单源检查 + J8 N4(A16 坏 PE，约 124s) + J8 N5(坏 FAT 链全卷 fsck，约 90s)
-want ce      && run ce     420  python3 tests/ce_gate.py "$ISO" "$OUT/ce-j8"
+# ce 门 = 单源检查 + J8 N2/N4(A11 管道 24s + A16 坏 PE 124s)
+#         + J8 N5(坏 FAT 链全卷 fsck，约 100s)
+want ce      && run ce     600  python3 tests/ce_gate.py "$ISO" "$OUT/ce-j8"
 want e3 && run e3      120 python3 tests/e3_regress.py "$ISO"
 want vprobe && run vprobe  180 python3 tests/vprobe_regress.py "$ISO"
 want pixel && run pixel   240 python3 tests/gui_pixel_regress.py "$ISO"
