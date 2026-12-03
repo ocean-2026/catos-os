@@ -191,3 +191,14 @@
 - J8 N4 已接：`tests/ce_gate.py` 把 A16 坏 PE 并入现有 `ce` 门；A16 10/10 拒绝、shell 存活
 - `ce` 子门 PASS，证据 `artifacts/gate/20261203-j8-ce/ce.log`；全量 14 门未跑，N5 接完后补
 - commit `46de232`（决策）、`b0a2353`（J8）；origin/main 已推送；D:\CatOs 已快进到 `b0a2353`
+
+## 2026-12-03 15:40 v2.83 下午冲刺收口
+- supervisor_heartbeat: 2026-12-03 15:40
+- phase: V2.83_DEV；HEAD `7096b13`（未 push）
+- gate_payload: **`20261203-v283-final` `d836dcd6…` 14/14 GREEN（全量）**；ISO `d511c07c…` 12,464,128 B
+- 本批完成：J8 N5（`46e5030`）、A7.4（`ac6a2d0`）、I2 第一刀（`deef24a`）、J8 N2（`7096b13`）
+- 探针：`fsck_volume_regress` 10/10、`a74_framelog_probe` 8/8、`i2_cfg_roundtrip` 7/7
+- open：I1-B、D2b、J7、K6、D4、K3、C 线；I2 剩余（cfg.c/原子写/Settings accent UI）；A7.4 两条验收断言
+- 已知：A14 栈溢出判 C5（不入 `ce` 门）；交付盘 AUTOSTAR=gui 已在 fsck 探针内处理
+- 报告：`artifacts/nightshift/V283-SPRINT-20261203.md`
+- 未 push / 未动 `D:\CatOs` 根目录 ISO；`artifacts/v282/p1-4/*` 未跟踪证据保持原样
