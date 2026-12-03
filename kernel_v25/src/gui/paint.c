@@ -86,6 +86,26 @@ static int clip_rect(int *x, int *y, int *w, int *h) {
 /* 当前正在绘制的块：blit 路径据此取覆盖率（签名冻结，靠绘制期线程态传递）。 */
 static const block *paint_cur;
 
+/* A7.4 帧日志：本帧实际写入像素数 + 本帧合成裁剪口记录。
+ * 只读统计，不参与绘制决策；帧首由 compose.c 复位。 */
+static uint32_t s_paint_px;
+#define PAINT_CLIP_REC_MAX 8
+static struct { int x, y, w, h; } s_clip_rec[PAINT_CLIP_REC_MAX];
+static int s_clip_rec_n;
+static uint32_t s_clip_rec_total;
+
+void paint_px_reset(void) { s_paint_px = 0; }
+uint32_t paint_px_count(void) { return s_paint_px; }
+
+void paint_clip_record_reset(void) { s_clip_rec_n = 0; s_clip_rec_total = 0; }
+uint32_t paint_clip_record_count(void) { return s_clip_rec_total; }
+int paint_clip_record_get(int i, int *x, int *y, int *w, int *h) {
+    if (i < 0 || i >= s_clip_rec_n) return 0;
+    *x = s_clip_rec[i].x; *y = s_clip_rec[i].y;
+    *w = s_clip_rec[i].w; *h = s_clip_rec[i].h;
+    return 1;
+}
+
 static void blend_px(int x, int y, uint32_t color, int cov);
 static int  clip_putpx(int x, int y, uint32_t rgb);
 static int  cap2_shape_declared(const block *b);
@@ -93,6 +113,7 @@ static int  cap2_shape_declared(const block *b);
 void gui_fill_rect(int x, int y, int w, int h, uint32_t rgb) {
     x -= trans_x(); y -= trans_y();
     if (!clip_rect(&x, &y, &w, &h)) return;
+    s_paint_px += (uint32_t)(w * h);
     gfx24_rect(x, y, w, h, rgb);
 }
 
@@ -122,6 +143,7 @@ void gui_blit24_stride(const uint8_t *src, int x, int y, int w, int h,
     /* 裁剪后源指针按原始步进（stride 列）偏移到被保留的子矩形起点。 */
     const uint8_t *s = src +
         ((uint32_t)(y - oy) * (uint32_t)stride + (uint32_t)(x - ox)) * 3u;
+    s_paint_px += (uint32_t)(w * h);
     gfx24_blit_stride(s, x, y, w, h, stride);
 }
 
@@ -167,6 +189,7 @@ void gui_blit24_scaled(int dx, int dy, int dw, int dh, const uint8_t *src,
             } else if (packed4) {
                 volatile uint32_t *dp = (volatile uint32_t *)(drow + (uint32_t)(X + i) * 4u);
                 *dp = sc | (0xFFu << 24);
+                s_paint_px++;
             } else {
                 clip_putpx(X + i, Y, sc);
             }
@@ -428,6 +451,7 @@ static int clip_putpx(int x, int y, uint32_t rgb) {
     if (g_clip.on && (x < g_clip.x0 || y < g_clip.y0 ||
                       x >= g_clip.x1 || y >= g_clip.y1)) return 0;
     gfx24_putpx(x, y, rgb);
+    s_paint_px++;
     return 1;
 }
 
@@ -1188,5 +1212,11 @@ void paint_begin_frame(void) {
 }
 
 void paint_clip_push_rect(int x, int y, int w, int h) {
+    if (s_clip_rec_n < PAINT_CLIP_REC_MAX) {
+        s_clip_rec[s_clip_rec_n].x = x; s_clip_rec[s_clip_rec_n].y = y;
+        s_clip_rec[s_clip_rec_n].w = w; s_clip_rec[s_clip_rec_n].h = h;
+        s_clip_rec_n++;
+    }
+    s_clip_rec_total++;
     paint_clip_push(x, y, w, h);
 }

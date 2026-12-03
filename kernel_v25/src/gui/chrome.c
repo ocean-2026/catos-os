@@ -4114,6 +4114,17 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "menuclick")) { gui_probe_menuclick(); return; }
         if (!strcmp_probe(arg, "menu-itest")) { gui_probe_menu_itest(); return; }
         if (!strcmp_probe(arg, "presence")) { gui_probe_presence(); return; }
+        {
+            char fw[16]; const char *fr = 0;
+            split_word(arg, fw, sizeof(fw), &fr);
+            if (!strcmp_probe(fw, "framelog")) {
+                int on = fr && !strcmp_probe(fr, "on");
+                gui_frame_log(on);
+                ser_write("FRAME:log "); ser_write(on ? "on" : "off");
+                ser_write("\n");
+                return;
+            }
+        }
         if (!strcmp_probe(arg, "diff"))   { gui_probe_diff(); return; }
         if (!strcmp_probe(arg, "theme"))  { gui_probe_theme(); return; }
         if (!strcmp_probe(arg, "reset"))  { gui_probe_reset(); return; }

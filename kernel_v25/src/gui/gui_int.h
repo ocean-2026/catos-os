@@ -43,6 +43,8 @@ struct gui_dmg_rect { int x, y, w, h; };
 int       gui_damage_export(int *n, struct gui_dmg_rect *out, int cap);
 /* damage 转储开关（默认关，探针显式打开）：1 时帧提交后打 DMG 串口行。 */
 void      gui_probe_dmg_dump(int on);
+/* A7.4 帧日志开关（默认关，`gui framelog on` 打开）：每帧输出 FRAME 行。 */
+void      gui_frame_log(int on);
 /* 多实例级联摆放：第 idx 个实例级联偏移 dx/dy；越右缘夹紧、越下缘回卷左上角。 */
 void      ui_cascade_place(block *b, int idx, int w, int h, int gap);
 void      stat_set_layout_nodes(uint32_t n);
@@ -59,6 +61,12 @@ void      paint_node_body(block *b);
 void      paint_node_clipped(block *b);
 void      paint_node_body_clipped(block *b);
 void      paint_clip_push_rect(int x, int y, int w, int h);
+/* A7.4 帧日志：本帧写入像素数 + 合成裁剪口记录（只读统计）。 */
+void      paint_px_reset(void);
+uint32_t  paint_px_count(void);
+void      paint_clip_record_reset(void);
+uint32_t  paint_clip_record_count(void);
+int       paint_clip_record_get(int i, int *x, int *y, int *w, int *h);
 void      gui_fill_rect(int x, int y, int w, int h, uint32_t rgb);
 void      gui_draw_text(int x, int y, const char *txt, uint32_t fg, uint8_t scale);
 void      gui_blit24(const uint8_t *src, int x, int y, int w, int h);

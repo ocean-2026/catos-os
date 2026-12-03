@@ -235,6 +235,57 @@ static void ser_dec_u(uint32_t v) {
     while (n) ser_putc(buf[--n]);
 }
 
+/* A7.4 帧日志（默认关，`gui framelog on` 打开）：每帧一行
+ *   FRAME t= n= px= dmg=<k>:x,y,w,h[;...] z=<min>,<max> clip=<k>:x,y,w,h[;...]
+ * 只读 dmg[]/paint_px/z 快照，不改绘制与提交决策；关闭时仅一次 bool 判断。
+ * 矩形一律规范化（w/h>0 由 dmg_add 保证）；每列表最多打 8 项，超出加 +N。 */
+static int s_framelog = 0;
+void gui_frame_log(int on) { s_framelog = on ? 1 : 0; }
+
+#define FRAMELOG_RECT_MAX 8
+
+static void framelog_rects(const char *tag, int n_total,
+                           int (*get)(int, int *, int *, int *, int *)) {
+    int k = n_total < FRAMELOG_RECT_MAX ? n_total : FRAMELOG_RECT_MAX;
+    ser_write(tag); ser_dec_u((uint32_t)n_total); ser_write(":");
+    for (int i = 0; i < k; i++) {
+        int x = 0, y = 0, w = 0, h = 0;
+        if (!get(i, &x, &y, &w, &h)) continue;
+        if (i) ser_write(";");
+        ser_dec_u((uint32_t)x); ser_write(",");
+        ser_dec_u((uint32_t)y); ser_write(",");
+        ser_dec_u((uint32_t)w); ser_write(",");
+        ser_dec_u((uint32_t)h);
+    }
+    if (k == 0) ser_write("-");
+    if (n_total > k) { ser_write("+"); ser_dec_u((uint32_t)(n_total - k)); }
+    ser_write(" ");
+}
+
+static int framelog_get_dmg(int i, int *x, int *y, int *w, int *h) {
+    if (i < 0 || i >= dmg_n) return 0;
+    *x = dmg[i].x; *y = dmg[i].y; *w = dmg[i].w; *h = dmg[i].h;
+    return 1;
+}
+
+static void framelog_dec(int v) {
+    if (v < 0) { ser_write("-"); ser_dec_u((uint32_t)(-v)); }
+    else       { ser_dec_u((uint32_t)v); }
+}
+
+static void frame_log_emit(int zmin, int zmax) {
+    ser_write("FRAME t="); ser_dec_u(s_frames + 1);
+    ser_write(" n="); ser_dec_u((uint32_t)dmg_n);
+    ser_write(" px="); ser_dec_u(paint_px_count());
+    ser_write(" ");
+    framelog_rects("dmg=", dmg_n, framelog_get_dmg);
+    ser_write("z="); framelog_dec(zmin); ser_write(","); framelog_dec(zmax);
+    ser_write(" ");
+    framelog_rects("clip=", (int)paint_clip_record_count(),
+                   paint_clip_record_get);
+    ser_write("\n");
+}
+
 static void dump_paint_order(void) {
     for (int i = 0; i < paint_count; i++) {
         block *b = paint_list[i];
@@ -400,6 +451,8 @@ void gui_frame(void) {
 
     dmg_reset();
     paint_begin_frame();
+    paint_px_reset();
+    paint_clip_record_reset();
 
     /* 帧前 hide：先把光标存底还原进影子，本帧新内容画在干净底色上；
      * 箭头在 dmg 矩形回拷之后由 show 重画（#229）。 */
@@ -484,6 +537,18 @@ void gui_frame(void) {
     stat_note_frame(t1 - t0, (uint32_t)dmg_n, area);
     perf_record(s_last_us, stat_damage_area(), stat_damage_rects());
     if (s_probe_dmg_dump) dump_damage();
+
+    if (s_framelog) {
+        int zmin = 0, zmax = 0, zseen = 0;
+        for (int i = 0; i < paint_count; i++) {
+            block *b = paint_list[i];
+            if (!b->snap) continue;
+            if (!zseen || b->z < zmin) zmin = b->z;
+            if (!zseen || b->z > zmax) zmax = b->z;
+            zseen = 1;
+        }
+        frame_log_emit(zmin, zmax);
+    }
 
     uint32_t seq = s_frames;
     if (seq == 0) {
