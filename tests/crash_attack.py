@@ -38,6 +38,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import sys
 import time
 
@@ -46,7 +47,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 from qemu_driver import (boot, find_qemu, kill_qemu, wait_for_prompt,
-                         type_text, sendkey, read_screen, cmd)  # noqa: E402
+                         type_text, sendkey, read_screen, cmd, force_text)  # noqa: E402
 
 ISO_BASELINE = os.path.join(HERE, "baseline-catos.iso")
 ISO = ISO_BASELINE if os.path.exists(ISO_BASELINE) \
@@ -242,6 +243,38 @@ def wait_done(s, p, deadline, fatal_out):
     return None, last, ""
 
 
+def strip_autostart(path):
+    """Remove /ETC/AUTOSTAR from a disposable disk copy.
+
+    The delivery disk sets AUTOSTAR=gui, so a guest with that disk enters
+    the graphical desktop and never exposes a text prompt.  A16 only needs
+    /bin, so drop the entry (mark it deleted) on the copy; the tracked
+    source image is never modified.
+    """
+    from fat32_list import Fat32
+    fs = Fat32(path)
+    etc = None
+    for name, attr, clus, size in fs.listdir(fs.root_clus):
+        if name.upper() == "ETC":
+            etc = clus
+            break
+    if etc is None:
+        return
+    for c in fs.chain(etc):
+        raw = fs.read_cluster(c)
+        for off in range(0, len(raw), 32):
+            e = raw[off:off + 32]
+            if len(e) < 32 or e[0] in (0x00, 0xE5):
+                continue
+            name = e[0:11].decode("latin-1").rstrip().upper()
+            if name.startswith("AUTOSTAR"):
+                abs_off = (fs.data_start + (c - 2) * fs.spc) * 512 + off
+                with open(path, "r+b") as f:
+                    f.seek(abs_off)
+                    f.write(b"\xE5")
+                return
+
+
 def prepare_disk(a):
     """Copy kernel_v25/catos_disk.img to tests/attack_disk.img and inject
     ONLY this attack's CEs (the pristine source is never booted, so attacks
@@ -261,6 +294,7 @@ def prepare_disk(a):
             if attempt == 11:
                 raise
             time.sleep(1.5)
+    strip_autostart(DISK_RUN)
     if a["ce"]:
         sh([sys.executable, inj, DISK_RUN,
             os.path.join(CE_BIN, CE_SRC[a["ce"]]), a["ce"]])
@@ -273,6 +307,9 @@ def run_one(qemu, a, log):
     prepare_disk(a)
     disk_before = sha16(DISK_RUN) if F2 else ""
     p, s = boot(qemu, ISO, PORT, disk=DISK_RUN)
+    # v2.56+ boots into gfx24 by default; the shell prompt is not readable
+    # from 0xB8000 until the text back-end owns it again.
+    force_text(s, settle=4.0)
     rec = dict(id=a["id"], name=a["name"], vector=a["vector"],
                ce=a["ce"] + (" " + a["args"] if a["args"] else ""),
                expect=a["expect"], result="?", detail="")
@@ -529,7 +566,8 @@ def main():
     bad = [r for r in results if not r["result"].startswith("OK")]
     print("\n%d attacks, %d not-OK, %.1f s -> %s" %
           (len(results), len(bad), time.time() - t0, summ))
-    return 0
+    # A gate must fail closed: a non-OK attack is a red gate, not a green one.
+    return 0 if not bad else 1
 
 
 if __name__ == "__main__":

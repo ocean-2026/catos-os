@@ -135,7 +135,7 @@ cd "$REPO" || exit 1
 FULLSET_RUN=0
 if [ "$FINALIZE" != "1" ] && [ -z "$SUBSET" ]; then FULLSET_RUN=1; fi
 
-want ce      && run ce      60  python3 tests/ce_single_source_gate.py
+want ce      && run ce     240  python3 tests/ce_gate.py "$ISO" "$OUT/ce-j8"
 want e3 && run e3      120 python3 tests/e3_regress.py "$ISO"
 want vprobe && run vprobe  180 python3 tests/vprobe_regress.py "$ISO"
 want pixel && run pixel   240 python3 tests/gui_pixel_regress.py "$ISO"
