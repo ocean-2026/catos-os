@@ -1,14 +1,14 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-03 09:04
-- phase: W5 09:30 冻结前只读核验完成（14/14 与 ISO 载荷一致）
+- heartbeat: 2026-12-03 09:56
+- phase: FROZEN 09:30 后收口/验证（不改内核）
 - owner: OrganizerAgent（上游学习 + 14 件待办执行）
 - deadline: 2026-12-03 12:00 Asia/Shanghai
-- last_commit: 39c5e4f（A7.5 批次；冻结前核验）
+- last_commit: 0d49d36（冻结前核验；HEAD=origin）
 - gate_payload: J3 `6030f6d2…`；**B12 `d41b1fd0…` 14/14 GREEN（载荷未变，晨间 finalize 复核通过）**；ISO `fe0a62cc…`
 - closed: K1、K2（ls 判 n/a）、J3、B12；A7.5 子项 ✅（4/4）
 - open: E12a、J7、K6、D4、I2、J8、A7.4、K3、D2b、I1
-- next: **09:30 冻结：只收口/验证，不改内核** → 11:30 总收口
+- next: **11:30 总收口：汇总 14 件/证据/ISO，不改内核**
 - note: 任何 PARTIAL/ABORTED 不得写成通过；I1 需用户拍板，C 线未经批准不做；22:00–06:00 不 push 不同步
 
 ## 批次日志
@@ -126,3 +126,12 @@
 - `catos.iso` 整镜像 sha256 = `fe0a62cc764b435cda0ab156f006e9876ed0a60b1dbfc5eac3f9d7381f7c8231`，size `12414976` B
 - 本地/远端 HEAD 均为 `39c5e4f`；未跟踪的 `artifacts/v282/p1-4/*` 3 个证据文件未动
 - 结论：当前证据链三方一致，无假绿；09:30 后只做收口/验证，不再改内核
+
+## 2026-12-03 09:56 09:30 冻结后核验
+- supervisor_heartbeat: 2026-12-03 09:56
+- 心跳 09:04，已超 20 分钟；按规则接管，但 09:30 后只做收口/验证，不改内核、不开新批次
+- `git log --since='2026-12-03 09:30'`：无新提交；工作树仅 3 个未跟踪的 v282/p1-4 证据文件，未动
+- `catos.iso` sha256 `fe0a62cc…` 未变；`verify_iso_payload.py` = `MATCH`，载荷 `d41b1fd0…`
+- B12 14 份日志 SHA256 去重后仅一个值 `d41b1fd0…`，与镜像载荷一致
+- 本地/远端 HEAD 均为 `0d49d36`
+- 冻结结论：无内核改动进入冻结窗口；14/14 的证据链保持可信，无假绿
