@@ -207,6 +207,34 @@
 - 报告：`artifacts/nightshift/V283-SPRINT-20261203.md`
 - 未 push / 未动 `D:\CatOs` 根目录 ISO；`artifacts/v282/p1-4/*` 未跟踪证据保持原样
 
+## 2026-12-04 00:10 R17 关机交付（子代理）
+- 分支 `feat/night2-shutdown`：`df709cb`（实现+探针）→ `480418c`（报告）→ `9dd1dcc`（复审 M1/M3/M4 + 审计 A1/A2 修复）
+- `sys_shutdown(mode)` 统一入口（power.c，无新增 .c）：fs_sync_all → fat_mark_clean → ahci_stop_all → ACPI S5 → legacy 端口 → honest reboot
+- 串口 `SHUTDOWN: stage=... acpi=... ports=... ahci=... result=...`；菜单 `ACT_SHUTDOWN=8`「关机(&Q)」
+- 探针 `tests/shutdown_probe.py`：S1/S2/S3/S3b/S4 PASS；S5（`-no-acpi`）为 QEMU 6.2 主机受限（无 PM 设备，诚实 reboot 兜底）
+- 门禁（复审前树）14/14 GREEN，payload `9d7c9e89…`，`artifacts/gate/20261203-r17/`
+- 未 push；VMware 未实测（本机无 vmrun）
+
+## 2026-12-04 00:20 T-09 根因与修复（子代理）
+- 分支 `feat/night2-t09`：`b1fa8df`
+- 根因：paging 关键静态簇被链接进 ring3 arena `[0x2000000,0x2800000)`，漂移到 VSYSCALL 槽 `0x2080000`，用户帧覆盖 `lfb_pde_last` → kdir 越界（`eip=0104b7b0`、`cr2=5299822c`）
+- 修复：`paging.o` 前置到最早 BSS 槽 + 9 符号纳入 strict 致命表；两 canary TU 下 14/14 GREEN，payload `e65cf779…`
+- **新增 .c 禁令解除**
+
+## 2026-12-04 01:12 合并收口
+- `main`：`0827c77`（R16 P1 `96fe23a`）← merge `feat/night2-integ`（`f9c3e3c`）= **`506f4be`**
+- 自动合并 `chrome.c`/`build.sh` 两处预期冲突点：R17 菜单项 + R16 几何 / `paging.o` 前置 + `GFX_MODE` 分支**均保留**，无手工取舍
+- 合并态 1024×768 全量 14 门（**带构建**）：`artifacts/gate/20261204-merge-1024`，payload `a11af024…`，`logs verified=14/14`，**RESULT=GREEN**，`pixel.log frame=1024x768`
+- 合并态 800×600 全量 14 门（`GFX_MODE=800x600` 同源构建）：`artifacts/gate/20261204-merge-800`，payload `8caeaf1d…`，**RESULT=GREEN**，`pixel.log frame=800x600`
+- vprobe 门内 10/10（420s 窗口、无 QEMU 抢占）；`20261203-r16p1` 的 `RED: missing:build` 记账红被上述两轮取代
+- 交付 ISO 重建为默认 1024×768：`kernel_v25/catos.iso` 12,507,136 B，MATCH，link strict RC=0；因构建非确定性，其 sha 与门禁载荷不同源（登记 T-2026-12-04-02）
+- 新登记：T-2026-12-04-01（`fat_cache` 仍跨 arena 地板，T-09 同类风险）、T-2026-12-04-02（构建非确定性）
+
+## 2026-12-04 02:50 12 件未开工清单启动
+- K6（`feat/k6-abi-reg`，工作树 `wt-night2/k6`）与 I2 第二刀（`feat/i2-cfg`，`wt-night2/i2`）并行开工，基点均为 `506f4be`
+- J7 排在 K6 之后（两者都要动 `task.c`，串行避免文件所有权冲突）
+- 22:00–06:00 只 commit 不 push；`D:\CatOs` 未动
+
 ## 2026-12-03 23:15 R16 P1（1024×768）状态
 - 已实现：be_vbe/be_vbe24 几何运行时化（g_disp_w/h 单实例，display.h inline）；四级回退 1024×768×32 → ×24 → 800×600 → 640×480，每级串口 `GFX:mode=WxHxBpp src=svga|bochs|fallback-bochs`；LFB 映射长度 = pitch*h；DISPI 虚拟高随实际高度重算；GUI 全部改 disp_w()/disp_h()（paint.c 静态缓冲改 DISP_MAX_W/H）；新增 `display mode WxH|auto` 与 `gui quad` 四窗探针。
 - 证据：pixel 6/6（1024，坐标按语义映射缩放）；drag frame_us=3842（≤3748×1.35=5060）；四窗截图 artifacts/gate/20261203-r16p1/shot-1024.png、shot-800.png。
