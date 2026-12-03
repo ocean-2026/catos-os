@@ -12,7 +12,10 @@
                                 机器仍存活（QEMU 未退出，终端仍可回显）。
   S4  ich9-ahci + SATA 盘    -> `AHCI:stop port=...` 逐端口行，ahci=stopped；
                                 无 SATA 的基线场景（S1）必须 ahci=none。
-  S5  `-no-acpi` 启动        -> acpi=none ports=ok result=poweroff，进程退出。
+  S5  `-no-acpi` 启动        -> acpi=none ports=ok；legacy 端口写入后若仍存活，
+                                诚实走 reboot（result=reboot + reason=...），不冒
+                                称 poweroff。本机 QEMU 6.2 无 PM 设备，该项为
+                                主机受限。
 
 用法:
   python3 tests/shutdown_probe.py [s1 s2 s3 s4 s5]
@@ -123,6 +126,8 @@ def expect_poweroff(ser, expect_acpi, expect_ahci, require_ports=True):
     missing = [st for st in req if not has(ser, "SHUTDOWN: stage=%s" % st)]
     check("stage 序列完整 fs/clean/ahci/done", not missing,
           "missing=%s" % missing)
+    check("clean 标记读回校验 FAT:clean-mark=ok",
+          has(ser, "FAT:clean-mark=ok"), "")
     done = [ln.strip() for ln in ser.splitlines() if "stage=done" in ln]
     dl = done[-1] if done else final_line(ser)
     res = kv(dl, "result")
@@ -173,11 +178,12 @@ def s2():
             return
         do(s, "gui", 1.0)
         time.sleep(8.0)
-        # Alt+N 开菜单（预选首项）；Down ×9 到末行“关机”（7 demo / 8 分隔 / 9 关机）。
+        # Alt+N 开菜单（预选首项）；Down ×8 到末行“关机”（0..6 应用 / 7 demo /
+        # 8 分隔行被导航跳过 / 9 关机）。
         q.sendkey(s, "alt-n", 0.8)
         time.sleep(1.0)
         shoot(s, "s2-menu-open.png")
-        for _ in range(9):
+        for _ in range(8):
             q.sendkey(s, "down", 0.25)
         time.sleep(0.5)
         shoot(s, "s2-menu-shutdown-row.png")
@@ -250,10 +256,10 @@ def s3b():
         time.sleep(1.0)
         q.type_text(s, "a", 0.2)
         time.sleep(0.5)
-        # 开菜单，Down×9 到关机行，Enter 走 on_menu_row -> 守卫拒绝。
+        # 开菜单，Down×8 到关机行（分隔行被跳过），Enter 走守卫拒绝。
         q.sendkey(s, "alt-n", 0.8)
         time.sleep(0.5)
-        for _ in range(9):
+        for _ in range(8):
             q.sendkey(s, "down", 0.25)
         time.sleep(0.5)
         q.sendkey(s, "ret", 0.8)
@@ -269,6 +275,89 @@ def s3b():
           bool(refused) and "reason=notepad-dirty" in refused[0],
           refused[0] if refused else "no refused line")
     check("S3b 机器仍存活（QEMU 未退出）", alive, "poll=%r" % rc)
+
+
+def s_reboot_guard():
+    """脏记事本 + `reboot`：重启同样被守卫拒绝（action=reboot），机器存活。"""
+    log = os.path.join(OUT, "s6-reboot-dirty-refused.serial.log")
+    if os.path.exists(log):
+        os.remove(log)
+    p, s = boot_guest(4737, log)
+    try:
+        if not enter_shell(s):
+            check("S6rb 进 shell", False, "no prompt")
+            return
+        do(s, "gui", 1.0)
+        time.sleep(8.0)
+        # 记事本打开 + 一字 -> dirty。
+        q.sendkey(s, "alt-n", 0.8)
+        time.sleep(0.5)
+        q.sendkey(s, "ret", 0.8)
+        time.sleep(1.0)
+        q.type_text(s, "a", 0.2)
+        time.sleep(0.5)
+        # 终端打开，发 reboot。
+        q.sendkey(s, "alt-t", 0.8)
+        time.sleep(0.5)
+        q.sendkey(s, "ret", 0.8)
+        time.sleep(1.5)
+        do(s, "reboot", 0.5)
+        time.sleep(3.0)
+        rc = p.poll()
+        alive = rc is None
+        do(s, "echo alive", 1.0)
+        time.sleep(1.0)
+    finally:
+        q.kill_qemu(p)
+    ser = read_ser(log)
+    refused = [ln.strip() for ln in ser.splitlines()
+               if "result=refused" in ln]
+    check("S6rb reboot 被守卫拒绝 action=reboot",
+          bool(refused) and "reason=notepad-dirty" in refused[0]
+          and "action=reboot" in refused[0],
+          refused[0] if refused else "no refused line")
+    check("S6rb 机器仍存活（未重启）", alive, "poll=%r" % rc)
+
+
+def s_close_clean():
+    """开记事本 -> 打字 -> 关窗 -> shutdown：关窗放弃缓冲后脏标志复位，
+    应正常关机，串口无 refused。"""
+    log = os.path.join(OUT, "s7-close-then-shutdown.serial.log")
+    if os.path.exists(log):
+        os.remove(log)
+    p, s = boot_guest(4738, log)
+    try:
+        if not enter_shell(s):
+            check("S7 进 shell", False, "no prompt")
+            return
+        do(s, "gui", 1.0)
+        time.sleep(8.0)
+        # 记事本打开 + 一字 -> dirty。
+        q.sendkey(s, "alt-n", 0.8)
+        time.sleep(0.5)
+        q.sendkey(s, "ret", 0.8)
+        time.sleep(1.0)
+        q.type_text(s, "a", 0.2)
+        time.sleep(0.5)
+        # Esc 关窗（既有语义：放弃未保存缓冲）。
+        q.sendkey(s, "esc", 0.8)
+        time.sleep(1.0)
+        # 终端打开，关机。
+        q.sendkey(s, "alt-t", 0.8)
+        time.sleep(0.5)
+        q.sendkey(s, "ret", 0.8)
+        time.sleep(1.5)
+        do(s, "shutdown", 0.5)
+        exited = wait_exit(p, 30.0)
+    finally:
+        q.kill_qemu(p)
+    ser = read_ser(log)
+    refused = [ln.strip() for ln in ser.splitlines()
+               if "result=refused" in ln]
+    check("S7 关窗后无 refused 拦截", not refused,
+          refused[0] if refused else "")
+    check("S7 QEMU 进程退出（正常关机）", exited, "poll=%r" % p.poll())
+    expect_poweroff(ser, "pm1a", "none", False)
 
 
 def s4():
@@ -299,6 +388,10 @@ def s4():
                   if ln.strip().startswith("AHCI:stop")]
     check("S4 AHCI:stop 逐端口行存在", len(stop_lines) > 0,
           "; ".join(stop_lines[:3]))
+    summary = [ln.strip() for ln in ser.splitlines()
+               if ln.strip().startswith("AHCI:stop-all")]
+    check("S4 AHCI:stop-all 汇总 ok/fail 可见", len(summary) > 0,
+          summary[0] if summary else "")
     check("S4 QEMU 进程退出", exited, "rc=%r" % p.returncode)
     expect_poweroff(ser, "pm1a", "stopped", False)
 
@@ -325,20 +418,25 @@ def s5():
     check("S5 legacy 端口已尝试 ports=ok", kv(dl, "ports") == "ok", dl)
     fallback = [ln.strip() for ln in ser.splitlines()
                 if "reason=firmware-no-poweroff" in ln]
+    # 诚实口径：非 ACPI 分支不提前声称 poweroff；端口写入后若仍存活，
+    # 最后一行必须是 result=reboot + reason，不得出现第二次 poweroff。
+    check("S5 存活后走 honest reboot（result=reboot + reason）",
+          kv(dl, "result") == "reboot" and bool(fallback), dl)
+    check("S5 无矛盾的 poweroff 结论",
+          not any("result=poweroff" in ln for ln in ser.splitlines()), dl)
     if fallback:
         # 主机限制：QEMU 6.2 -no-acpi 只实例化 PIIX3，不挂 PIIX4 PM，
         # 0x604/0xB004/0x4004 均无人解码；固件无法断电，内核按契约 honest
         # reboot（-no-reboot 下 QEMU 随之退出）。代码侧 legacy 路径保留给
         # Bochs/VBox 与带 ACPI 但缺 FADT 的固件。
-        check("S5 真关机 poweroff（主机受限，见报告 R17 §S5）",
+        check("S5 真断电 poweroff（主机受限，见报告 R17 §S5）",
               False, fallback[0])
-    else:
-        check("S5 真关机 poweroff", kv(dl, "result") == "poweroff", dl)
     check("S5 进程退出（-no-reboot 下 reboot 同样退出）", exited,
           "rc=%r" % rc)
 
 
-SCEN = {"s1": s1, "s2": s2, "s3": s3, "s3b": s3b, "s4": s4, "s5": s5}
+SCEN = {"s1": s1, "s2": s2, "s3": s3, "s3b": s3b, "s4": s4, "s5": s5,
+        "s6rb": s_reboot_guard, "s7": s_close_clean}
 
 
 def main():

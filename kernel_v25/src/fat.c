@@ -5,6 +5,7 @@
 #include "vga.h"        /* boot-time fsck notice */
 #include "hw.h"
 #include "kvheap.h"
+#include "serial_log.h"
 
 /* ---------- fixed layout constants ---------- */
 #define PART_START    1u        /* partition starts right after the MBR */
@@ -1994,17 +1995,49 @@ void fs_sync_all(void) {
     g_active = saved;
 }
 
-/* fat_mark_clean(): set the CatOS clean-shutdown marker in the FSInfo sector.
- * This FAT32 layout has no published BPB clean-shutdown bit; the marker
- * therefore lives in the reserved FSInfo byte 0x1F0: 0x55 = clean,
- * 0x00 = unclean/dirty.  The boot-time crash check pairs this with the
- * /BOOTLOG.BIN clean record written by diag.c.  Returns 0 on success,
- * -1 when no volume is mounted or the ATA read/write failed. */
+static void fat_ser_dec(int n) {
+    char b[8]; int o = 0;
+    if (n <= 0) { ser_putc('0'); return; }
+    while (n > 0) { b[o++] = (char)('0' + (n % 10)); n /= 10; }
+    while (o) ser_putc(b[--o]);
+}
+
+/* fat_mark_clean(): set the CatOS clean-shutdown marker in the FSInfo sector
+ * of every mounted volume.  This FAT32 layout has no published BPB
+ * clean-shutdown bit; the marker therefore lives in the reserved FSInfo byte
+ * 0x1F0: 0x55 = clean, 0x00 = unclean/dirty.  Each volume's byte is read
+ * back after the write and the compare result goes to the serial line as
+ * `FAT:clean-mark=ok|fail vol=N`.
+ * NOTE: this 0x1F0 marker has no boot-time consumer yet this round; the
+ * crash check still relies on the /BOOTLOG.BIN clean record written by
+ * diag.c.  A boot-time reader for this marker is a follow-up item.
+ * Returns 0 when every mounted volume marked + readback matches, -1 when
+ * no volume is mounted or any volume's ATA read/write failed. */
 int fat_mark_clean(void) {
-    if (!g_vol[g_active].d_present) return -1;
-    uint8_t sec[512];
-    if (ata_read(cur_drive, part_start + 1, 1, sec) != 0) return -1;
-    sec[0x1F0] = 0x55;
-    if (ata_write(cur_drive, part_start + 1, 1, sec) != 0) return -1;
+    int saved = g_active;
+    int present = 0, fail = 0;
+    for (int i = 0; i < FAT_VOL_MAX; i++) {
+        if (!g_vol[i].d_present) continue;
+        present++;
+        g_active = i;
+        uint8_t sec[512];
+        uint8_t back[512];
+        int ok = 0;
+        if (ata_read(cur_drive, part_start + 1, 1, sec) == 0) {
+            sec[0x1F0] = 0x55;
+            if (ata_write(cur_drive, part_start + 1, 1, sec) == 0 &&
+                ata_read(cur_drive, part_start + 1, 1, back) == 0 &&
+                back[0x1F0] == 0x55)
+                ok = 1;
+        }
+        ser_write("FAT:clean-mark=");
+        ser_write(ok ? "ok" : "fail");
+        ser_write(" vol=");
+        fat_ser_dec(i);
+        ser_write("\n");
+        if (!ok) fail++;
+    }
+    g_active = saved;
+    if (present == 0 || fail > 0) return -1;
     return 0;
 }

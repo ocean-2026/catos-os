@@ -2019,22 +2019,29 @@ static void cmd_mem(void) {
     }
 }
 
-/* R17: dirty-notepad guard shared by the terminal shutdown path.  Refuses
- * with an on-screen message + a serial refused line; never drops unsaved
- * text silently.  Returns 1 when shutdown must be aborted. */
-static int shutdown_guard_dirty(void) {
+/* R17: dirty-notepad guard shared by every path that loses in-memory state
+ * (shutdown, reboot, SAK reboot).  Refuses with an on-screen message + a
+ * serial refused line; never drops unsaved text silently.  The guard first
+ * confirms the notepad window is actually open -- a closed window must not
+ * keep refusing on a stale dirty flag.  Returns 1 when the action must be
+ * aborted. */
+static int shutdown_guard_dirty(const char *action) {
+    if (!gui_notepad_active()) return 0;
     if (!gui_notepad_dirty()) return 0;
     const char *p = gui_notepad_path();
-    con_write("shutdown: refused -- unsaved notepad (");
+    con_write("refused -- unsaved notepad (");
     con_write(p ? p : "?");
     con_write(")\n");
-    ser_write("SHUTDOWN: result=refused reason=notepad-dirty path=");
+    ser_write("SHUTDOWN: result=refused reason=notepad-dirty action=");
+    ser_write(action ? action : "?");
+    ser_write(" path=");
     ser_write(p ? p : "?");
     ser_write("\n");
     return 1;
 }
 
 static void cmd_reboot(void) {
+    if (shutdown_guard_dirty("reboot")) return;
     sys_shutdown(1);
 }
 
@@ -2047,6 +2054,10 @@ static void shell_sak_text(void) {
     char ans[16];
     kb_readline(ans, sizeof(ans));
     if (ans[0] == 'r' || ans[0] == 'R') {
+        if (shutdown_guard_dirty("reboot")) {
+            vga_write("reboot: refused -- unsaved notepad\n");
+            return;
+        }
         ser_write("GUI:sak reboot\n");
         bootlog_mark_clean();
         vga_write("Rebooting...\n");
@@ -2098,7 +2109,7 @@ static void cmd_hang(void) {
  * the dirty-notepad guard aborts before any disk/device teardown. */
 static void cmd_shutdown(void) {
     g_last_rc = 1;
-    if (shutdown_guard_dirty()) return;
+    if (shutdown_guard_dirty("shutdown")) return;
     sys_shutdown(0);
 }
 

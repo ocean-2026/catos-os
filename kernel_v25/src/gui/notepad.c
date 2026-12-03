@@ -364,6 +364,11 @@ void gui_notepad_close(void) {
     if (iid) inst_unregister(iid);
     if (np_buf) { kvmfree(np_buf); np_buf = 0; }
     if (np_linebuf) { kvmfree(np_linebuf); np_linebuf = 0; }
+    /* Closing the window drops the unsaved buffer (existing semantics); the
+     * dirty flag must not survive the close, otherwise the shutdown guard
+     * keeps refusing after the notepad is already gone. */
+    np_dirty = 0; np_len = 0; np_pos = 0; np_full = 0; np_scroll = 0;
+    np_path[0] = 0;
     /* focus 移交由唯一入口统一完成（04-C3.3 F-4）：跨 kind 取在跑最靠前实例接管；
      * 全表空才清钩子。记事本不再私有扫描补位。 */
     gui_focus_set(inst_focus_topmost());

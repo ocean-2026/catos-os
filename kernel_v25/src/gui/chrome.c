@@ -1615,6 +1615,8 @@ static void on_menu_row(block_id id, int32_t lx, int32_t ly) {
     int32_t arg = 0;
     for (int i = 0; i < menu_row_n; i++)
         if (menu_row_ids[i] == id) { kind = menu_row_kind[i]; arg = menu_row_arg[i]; break; }
+    /* Separator row: no-op, keep the menu open (no close, no action). */
+    if (kind == MENU_ROW_NONE) return;
     /* 顺序硬约束：先收菜单再执行动作。gui_menu_close() 会把全局 key hook
      * 清空，若先 open 组件再 close，组件刚装的键盘钩子会被这一清抹掉，
      * 表现为"窗口打开了但一个字都打不进去"（R4 终端无法输入根因）。 */
@@ -1636,10 +1638,11 @@ static void on_menu_row(block_id id, int32_t lx, int32_t ly) {
         case ACT_SETTINGS:    gui_settings_open(); break;
         case ACT_TERM:        gui_term_open();     break;
         case ACT_SHUTDOWN: {
-            /* R17: dirty-notepad guard, same rule as the terminal path. */
-            if (gui_notepad_dirty()) {
+            /* R17: dirty-notepad guard, same rule as the terminal path.  Only
+             * a live notepad window can be dirty; a closed one must not block. */
+            if (gui_notepad_active() && gui_notepad_dirty()) {
                 const char *np = gui_notepad_path();
-                ser_write("SHUTDOWN: result=refused reason=notepad-dirty path=");
+                ser_write("SHUTDOWN: result=refused reason=notepad-dirty action=shutdown path=");
                 ser_write(np ? np : "?");
                 ser_write("\n");
                 con_write("shutdown: refused -- unsaved notepad (");
@@ -1681,17 +1684,38 @@ static void menu_paint_sel(void) {
     }
 }
 
+/* A row that accepts focus/activation: separator (MENU_ROW_NONE) rows are
+ * skipped by keyboard navigation and ignored by Enter/mouse click. */
+static int row_is_active(int i) {
+    return i >= 0 && i < menu_row_n && menu_row_kind[i] != MENU_ROW_NONE;
+}
+
 static int menu_key(int code, void *ud) {
     (void)ud;
     if (!menu_open || menu_row_n <= 0) return 0;
     switch (code) {
-    case KB_UP:
-        menu_sel = (menu_sel <= 0) ? menu_row_n - 1 : menu_sel - 1;
-        menu_paint_sel(); return 1;
-    case KB_DOWN:
-        menu_sel = (menu_sel >= menu_row_n - 1) ? 0 : menu_sel + 1;
-        menu_paint_sel(); return 1;
-    case 10: {  /* Enter：执行当前选中项 */
+    case KB_UP: {
+        int cur = row_is_active(menu_sel) ? menu_sel : -1;
+        int next = cur;
+        for (int step = 0; step < menu_row_n; step++) {
+            next = (next <= 0) ? menu_row_n - 1 : next - 1;
+            if (row_is_active(next)) break;
+        }
+        if (row_is_active(next)) { menu_sel = next; menu_paint_sel(); }
+        return 1;
+    }
+    case KB_DOWN: {
+        int cur = row_is_active(menu_sel) ? menu_sel : -1;
+        int next = cur;
+        for (int step = 0; step < menu_row_n; step++) {
+            next = (next >= menu_row_n - 1) ? 0 : next + 1;
+            if (row_is_active(next)) break;
+        }
+        if (row_is_active(next)) { menu_sel = next; menu_paint_sel(); }
+        return 1;
+    }
+    case 10: {  /* Enter：执行当前选中项；分隔行 no-op，菜单保持打开 */
+        if (!row_is_active(menu_sel)) return 1;
         block *r = btable_get(menu_row_ids[menu_sel]);
         if (r && r->on_click) r->on_click(r->id, 0, 0);
         return 1;

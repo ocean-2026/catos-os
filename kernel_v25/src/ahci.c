@@ -317,34 +317,47 @@ static int stop_port(uint32_t bar, int port) {
     /* ST first, then FRE -- same order as the IDENTIFY bring-down. */
     cmd &= ~CMD_ST;
     wr(bar, pb + PXCMD, cmd);
-    (void)wait_bits(bar, pb + PXCMD, CMD_CR, 0);
+    int cr_to = wait_bits(bar, pb + PXCMD, CMD_CR, 0);
     cmd &= ~CMD_FRE;
     wr(bar, pb + PXCMD, cmd);
-    (void)wait_bits(bar, pb + PXCMD, CMD_FR, 0);
+    int fr_to = wait_bits(bar, pb + PXCMD, CMD_FR, 0);
     uint32_t after = rd(bar, pb + PXCMD);
     uint32_t cr = (after & CMD_CR) ? 1u : 0u;
     uint32_t fr = (after & CMD_FR) ? 1u : 0u;
+    uint32_t timeout = (cr_to != 0 || fr_to != 0) ? 1u : 0u;
     omsg("AHCI:stop port="); odec((uint32_t)port);
     omsg(" det="); odec(det);
     omsg(" cr="); odec(cr);
-    omsg(" fr="); odec(fr); omsg("\n");
-    return (cr == 0 && fr == 0) ? 0 : -1;
+    omsg(" fr="); odec(fr);
+    omsg(" timeout="); odec(timeout); omsg("\n");
+    return (cr == 0 && fr == 0 && timeout == 0) ? 0 : -1;
 }
 
 int ahci_stop_all(void) {
     if (ahci_stopped) return 1;
     if (ahci_nctrl == 0) {
+        /* Defensive fallback: if probe was never called (or moved/failed),
+         * run one self-check before declaring "no AHCI", so a real
+         * controller is not misreported as ahci=none. */
+        ahci_probe();
+    }
+    if (ahci_nctrl == 0) {
         omsg("ahci=none\n");
         return 0;
     }
+    int ok = 0, fail = 0;
     for (int c = 0; c < ahci_nctrl; c++) {
         uint32_t bar = ahci_ctrl_bar[c];
         uint32_t pi  = ahci_ctrl_pi[c];
         for (int p = 0; p < 32; p++) {
             if (!(pi & (1u << p))) continue;
-            stop_port(bar, p);
+            if (stop_port(bar, p) == 0) ok++; else fail++;
         }
     }
+    /* A per-port failure does not change the overall result (the driver is
+     * probe-only and has no queued commands), but it must be visible here. */
+    omsg("AHCI:stop-all ok="); odec((uint32_t)ok);
+    omsg(" fail="); odec((uint32_t)fail); omsg("\n");
     ahci_stopped = 1;
     return 1;
 }
