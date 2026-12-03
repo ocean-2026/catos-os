@@ -6,6 +6,9 @@
 #include "io.h"
 #include "paging.h"
 #include "serial_log.h"
+#include "fat.h"
+#include "ahci.h"
+#include "diag.h"
 
 static uint32_t rsdp_phys;
 static uint32_t fadt_phys;
@@ -221,3 +224,95 @@ const char *power_last_method(void) { return last_method; }
 /* ACPI-owned entry point (platform line D4/ACPI shutdown): the FADT PM1_CNT
  * write path.  power_shutdown_ports() remains the legacy ACPI-less fallback. */
 int acpi_poweroff(void) { return power_shutdown(); }
+
+/* ---- R17 unified shutdown entry ---------------------------------------- */
+/* mode: 0 = power off, 1 = reboot.  Both paths first drain the FS journal,
+ * mark the volume clean, and stop AHCI ports; the notepad dirty guard runs
+ * at the call sites (shell / start menu) so both UIs share one check.
+ *
+ * Serial contract (fixed shape, one line per stage, last line = verdict):
+ *   SHUTDOWN: stage=<fs|clean|ahci|acpi|ports|done|reboot>
+ *             acpi=<pm1a|none> ports=<ok|no> ahci=<stopped|none>
+ *             result=<poweroff|reboot|refused>
+ */
+static void sh_line(const char *stage, const char *acpi, const char *ports,
+                    const char *ahci, const char *result) {
+    ser_write("SHUTDOWN: stage="); ser_write(stage);
+    ser_write(" acpi="); ser_write(acpi);
+    ser_write(" ports="); ser_write(ports);
+    ser_write(" ahci="); ser_write(ahci);
+    ser_write(" result="); ser_write(result);
+    ser_write("\n");
+}
+
+static void sh_spin(uint32_t n) {
+    for (volatile uint32_t i = 0; i < n; i++)
+        if ((i & 0xFFFFFu) == 0) outb(0x80, 0);
+}
+
+static int shutdown_in_progress = 0;
+
+int sys_shutdown(int mode) {
+    /* One-shot guard: a second (re-entrant) call returns immediately instead
+     * of draining the FS / marking volumes a second time. */
+    if (shutdown_in_progress) return -1;
+    shutdown_in_progress = 1;
+
+    /* 1) drain FS cache / FAT journal for every mounted volume. */
+    sh_line("fs", "none", "no", "none", "none");
+    fs_sync_all();
+
+    /* 2) volume clean marker + clean bootlog record.  A clean-mark failure
+     * is surfaced on the serial line; teardown still proceeds (the bootlog
+     * record is the authoritative crash-check record this round). */
+    if (fat_mark_clean() != 0)
+        ser_write("SHUTDOWN: clean-mark=fail\n");
+    bootlog_mark_clean();
+    sh_line("clean", "none", "no", "none", "none");
+
+    /* 3) stop every AHCI port before power is lost. */
+    int ah = ahci_stop_all();
+    const char *ahci_str = ah > 0 ? "stopped" : "none";
+    sh_line("ahci", "none", "no", ahci_str, "none");
+
+    if (mode == 1) {
+        sh_line("reboot", "none", "no", ahci_str, "reboot");
+        ser_write("SHUTDOWN: reason=deliberate-reboot\n");
+        outb(0x64, 0xFE);
+        while (1) __asm__ volatile ("hlt");
+    }
+
+    /* 4) decide the platform path.
+     * The only place a `result=poweroff` verdict may be printed early is the
+     * ACPI branch, immediately before power_shutdown(): working firmware cuts
+     * power inside that call, so a verdict after it could never reach the
+     * serial port.  The non-ACPI branch must NOT claim poweroff in advance;
+     * there the legacy-port write itself is the power-off evidence, and the
+     * verdict stays `none` until we honestly observe we are still alive. */
+    int have = acpi_probe();
+    const char *acpi_str = have ? "pm1a" : "none";
+
+    if (have) {
+        /* ACPI path: verdict is printed right before the SLP_EN write. */
+        sh_line("done", "pm1a", "ok", ahci_str, "poweroff");
+        sh_line("acpi", "pm1a", "no", ahci_str, "none");
+        power_shutdown();
+        sh_spin(4000000u);
+    }
+
+    /* 5) legacy fixed ports for ACPI-less emulators, and as the fallback when
+     * an ACPI probe succeeded but power_shutdown() did not cut power.  The
+     * line is printed before the write; result=none means "write issued,
+     * outcome not yet observed". */
+    sh_line("ports", acpi_str, "ok", ahci_str, "none");
+    power_shutdown_ports();
+    sh_spin(2000000u);
+
+    /* 6) still alive after every path: honest warm reboot, never a silent
+     * hang, and never a second poweroff claim. */
+    sh_line("done", acpi_str, "ok", ahci_str, "reboot");
+    ser_write("SHUTDOWN: reason=firmware-no-poweroff\n");
+    outb(0x64, 0xFE);
+    while (1) __asm__ volatile ("hlt");
+    return -1;
+}

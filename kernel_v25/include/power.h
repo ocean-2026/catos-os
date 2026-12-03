@@ -41,4 +41,9 @@ const char *power_last_method(void);
 int  power_has_acpi(void);
 int  acpi_poweroff(void);        /* FADT PM1_CNT write; -1 = unsupported */
 
+/* R17 unified shutdown entry.  mode 0 = power off, 1 = reboot.  Runs the
+ * safe-shutdown sequence (FS flush, clean marker, AHCI stop) before acting
+ * on the platform.  Does not return on a working firmware path. */
+int  sys_shutdown(int mode);
+
 #endif /* POWER_H */

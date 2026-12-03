@@ -211,4 +211,10 @@ int  fat_write_cluster(uint32_t clus, const uint8_t *buf);
 extern int fat_mirror_last;
 int  fat_verify_mirror(void);
 
+/* R17 shutdown path: drain the FAT journal + FSInfo for every mounted
+ * volume, then set the clean-shutdown marker.  No new block driver: these
+ * only reuse the existing cache/journal. */
+void fs_sync_all(void);
+int  fat_mark_clean(void);   /* 0 = marked, -1 = no volume / ATA error */
+
 #endif

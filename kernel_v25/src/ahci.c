@@ -93,6 +93,15 @@ static void wr(uint32_t bar, uint32_t off, uint32_t v) {
     __asm__ volatile ("" ::: "memory");
 }
 
+/* R17: retain discovered controllers so the shutdown path can stop every
+ * port without re-scanning PCI.  The BAR mappings installed by ahci_probe()
+ * stay mapped; this driver never registered a block device. */
+#define AHCI_MAX_CTRL 4
+static uint32_t ahci_ctrl_bar[AHCI_MAX_CTRL];
+static uint32_t ahci_ctrl_pi[AHCI_MAX_CTRL];
+static int      ahci_nctrl  = 0;
+static int      ahci_stopped = 0;
+
 /* Poll until (v & mask) == want, up to ~2e6 reads.  PIT-free so the probe
  * can run before/after interrupts without depending on timer_ticks. */
 static int wait_bits(uint32_t bar, uint32_t off, uint32_t mask, uint32_t want) {
@@ -225,6 +234,7 @@ static void probe_port(uint32_t bar, int ctrl, int port) {
 }
 
 int ahci_probe(void) {
+    if (ahci_stopped) return 0;   /* R17: post-shutdown, no new activity */
     int found = 0;
     for (int bus = 0; bus < 16 && found < 4; bus++) {
         for (int dev = 0; dev < 32 && found < 4; dev++) {
@@ -267,6 +277,11 @@ int ahci_probe(void) {
                 wr(bar, AHCI_GHC, GHC_AE);
                 pi = rd(bar, AHCI_PI);   /* reset may change implemented ports */
 
+                if (ahci_nctrl < AHCI_MAX_CTRL) {
+                    ahci_ctrl_bar[ahci_nctrl] = bar;
+                    ahci_ctrl_pi[ahci_nctrl]  = pi;
+                    ahci_nctrl++;
+                }
                 found++;
                 /* First implemented port with a device; fall back to DET=3
                  * when PxSIG still reads 0xFFFFFFFF (QEMU ich9-ahci does
@@ -293,3 +308,58 @@ int ahci_probe(void) {
     if (!found) omsg("ahci: no AHCI controller (ATA PIO remains the disk path)\n");
     return found;
 }
+
+/* ---- R17 shutdown: stop every discovered port -------------------------- */
+static int stop_port(uint32_t bar, int port) {
+    uint32_t pb  = PORT_BASE(port);
+    uint32_t det = rd(bar, pb + PXSSTS) & 0x0Fu;
+    uint32_t cmd = rd(bar, pb + PXCMD);
+    /* ST first, then FRE -- same order as the IDENTIFY bring-down. */
+    cmd &= ~CMD_ST;
+    wr(bar, pb + PXCMD, cmd);
+    int cr_to = wait_bits(bar, pb + PXCMD, CMD_CR, 0);
+    cmd &= ~CMD_FRE;
+    wr(bar, pb + PXCMD, cmd);
+    int fr_to = wait_bits(bar, pb + PXCMD, CMD_FR, 0);
+    uint32_t after = rd(bar, pb + PXCMD);
+    uint32_t cr = (after & CMD_CR) ? 1u : 0u;
+    uint32_t fr = (after & CMD_FR) ? 1u : 0u;
+    uint32_t timeout = (cr_to != 0 || fr_to != 0) ? 1u : 0u;
+    omsg("AHCI:stop port="); odec((uint32_t)port);
+    omsg(" det="); odec(det);
+    omsg(" cr="); odec(cr);
+    omsg(" fr="); odec(fr);
+    omsg(" timeout="); odec(timeout); omsg("\n");
+    return (cr == 0 && fr == 0 && timeout == 0) ? 0 : -1;
+}
+
+int ahci_stop_all(void) {
+    if (ahci_stopped) return 1;
+    if (ahci_nctrl == 0) {
+        /* Defensive fallback: if probe was never called (or moved/failed),
+         * run one self-check before declaring "no AHCI", so a real
+         * controller is not misreported as ahci=none. */
+        ahci_probe();
+    }
+    if (ahci_nctrl == 0) {
+        omsg("ahci=none\n");
+        return 0;
+    }
+    int ok = 0, fail = 0;
+    for (int c = 0; c < ahci_nctrl; c++) {
+        uint32_t bar = ahci_ctrl_bar[c];
+        uint32_t pi  = ahci_ctrl_pi[c];
+        for (int p = 0; p < 32; p++) {
+            if (!(pi & (1u << p))) continue;
+            if (stop_port(bar, p) == 0) ok++; else fail++;
+        }
+    }
+    /* A per-port failure does not change the overall result (the driver is
+     * probe-only and has no queued commands), but it must be visible here. */
+    omsg("AHCI:stop-all ok="); odec((uint32_t)ok);
+    omsg(" fail="); odec((uint32_t)fail); omsg("\n");
+    ahci_stopped = 1;
+    return 1;
+}
+
+int ahci_is_stopped(void) { return ahci_stopped; }

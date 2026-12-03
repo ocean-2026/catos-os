@@ -21,6 +21,7 @@
 #include "lang.h"       /* i18n 第一刀：菜单/标题/任务栏/状态 trs 内联对 */
 #include "cdeconf.h"    /* v2.82 A1.4: /etc/cde.conf scheme -> gui token  */
 #include "ce.h"         /* ce_blk_rec2_t：声明语法 img=/icon= 探针落地 */
+#include "power.h"      /* R17: sys_shutdown() unified entry */
 
 static void geom_walk(block *b);
 static void gui_menu_toggle(block_id id, int32_t lx, int32_t ly);
@@ -157,6 +158,9 @@ static int      menu_sel     = -1;
 /* B12: 菜单动作项文案对提升到文件作用域，语言同步时按当前 g_lang 重解析。 */
 static const char *menu_app_en[7] = { "&Notepad", "&Canvas demo", "&Files", "&Images", "&Browser", "&Settings", "&Terminal" };
 static const char *menu_app_zh[7] = { "记事本(&N)", "画布演示(&C)", "文件(&F)", "图片(&I)", "浏览器(&B)", "设置(&S)", "终端(&T)" };
+/* R17: shutdown row (after the demo row, behind a separator). */
+static const char *menu_off_en = "Shut&down";
+static const char *menu_off_zh = "关机(&Q)";
 static void     menu_scroll_bottom(void);
 
 /* 应用动作码（菜单 ACTION 行 arg）。 */
@@ -168,6 +172,7 @@ static void     menu_scroll_bottom(void);
 #define ACT_BROWSER     5
 #define ACT_SETTINGS    6
 #define ACT_TERM        7
+#define ACT_SHUTDOWN    8
 
 #define DEMO_ICON_W 16
 #define DEMO_ICON_H 16
@@ -1545,8 +1550,12 @@ static void menu_lang_sync(void) {
         if (!row) continue;
         const char *label = 0;
         if (menu_row_kind[i] == MENU_ROW_ACTION) {
-            int a = menu_row_arg[i] - ACT_NOTEPAD;
-            if (a >= 0 && a < 7) label = trs(menu_app_en[a], menu_app_zh[a]);
+            if (menu_row_arg[i] == ACT_SHUTDOWN) {
+                label = trs(menu_off_en, menu_off_zh);
+            } else {
+                int a = menu_row_arg[i] - ACT_NOTEPAD;
+                if (a >= 0 && a < 7) label = trs(menu_app_en[a], menu_app_zh[a]);
+            }
         } else if (menu_row_kind[i] == MENU_ROW_DEMO) {
             label = trs("Launch &demo", "启动示例(&D)");
         }
@@ -1606,6 +1615,8 @@ static void on_menu_row(block_id id, int32_t lx, int32_t ly) {
     int32_t arg = 0;
     for (int i = 0; i < menu_row_n; i++)
         if (menu_row_ids[i] == id) { kind = menu_row_kind[i]; arg = menu_row_arg[i]; break; }
+    /* Separator row: no-op, keep the menu open (no close, no action). */
+    if (kind == MENU_ROW_NONE) return;
     /* 顺序硬约束：先收菜单再执行动作。gui_menu_close() 会把全局 key hook
      * 清空，若先 open 组件再 close，组件刚装的键盘钩子会被这一清抹掉，
      * 表现为"窗口打开了但一个字都打不进去"（R4 终端无法输入根因）。 */
@@ -1626,6 +1637,22 @@ static void on_menu_row(block_id id, int32_t lx, int32_t ly) {
         case ACT_BROWSER:     gui_browser_open(0); break;
         case ACT_SETTINGS:    gui_settings_open(); break;
         case ACT_TERM:        gui_term_open();     break;
+        case ACT_SHUTDOWN: {
+            /* R17: dirty-notepad guard, same rule as the terminal path.  Only
+             * a live notepad window can be dirty; a closed one must not block. */
+            if (gui_notepad_active() && gui_notepad_dirty()) {
+                const char *np = gui_notepad_path();
+                ser_write("SHUTDOWN: result=refused reason=notepad-dirty action=shutdown path=");
+                ser_write(np ? np : "?");
+                ser_write("\n");
+                con_write("shutdown: refused -- unsaved notepad (");
+                con_write(np ? np : "?");
+                con_write(")\n");
+                break;
+            }
+            sys_shutdown(0);
+            break;
+        }
         }
         break;
     default:
@@ -1657,17 +1684,38 @@ static void menu_paint_sel(void) {
     }
 }
 
+/* A row that accepts focus/activation: separator (MENU_ROW_NONE) rows are
+ * skipped by keyboard navigation and ignored by Enter/mouse click. */
+static int row_is_active(int i) {
+    return i >= 0 && i < menu_row_n && menu_row_kind[i] != MENU_ROW_NONE;
+}
+
 static int menu_key(int code, void *ud) {
     (void)ud;
     if (!menu_open || menu_row_n <= 0) return 0;
     switch (code) {
-    case KB_UP:
-        menu_sel = (menu_sel <= 0) ? menu_row_n - 1 : menu_sel - 1;
-        menu_paint_sel(); return 1;
-    case KB_DOWN:
-        menu_sel = (menu_sel >= menu_row_n - 1) ? 0 : menu_sel + 1;
-        menu_paint_sel(); return 1;
-    case 10: {  /* Enter：执行当前选中项 */
+    case KB_UP: {
+        int cur = row_is_active(menu_sel) ? menu_sel : -1;
+        int next = cur;
+        for (int step = 0; step < menu_row_n; step++) {
+            next = (next <= 0) ? menu_row_n - 1 : next - 1;
+            if (row_is_active(next)) break;
+        }
+        if (row_is_active(next)) { menu_sel = next; menu_paint_sel(); }
+        return 1;
+    }
+    case KB_DOWN: {
+        int cur = row_is_active(menu_sel) ? menu_sel : -1;
+        int next = cur;
+        for (int step = 0; step < menu_row_n; step++) {
+            next = (next >= menu_row_n - 1) ? 0 : next + 1;
+            if (row_is_active(next)) break;
+        }
+        if (row_is_active(next)) { menu_sel = next; menu_paint_sel(); }
+        return 1;
+    }
+    case 10: {  /* Enter：执行当前选中项；分隔行 no-op，菜单保持打开 */
+        if (!row_is_active(menu_sel)) return 1;
         block *r = btable_get(menu_row_ids[menu_sel]);
         if (r && r->on_click) r->on_click(r->id, 0, 0);
         return 1;
@@ -1729,6 +1777,29 @@ void gui_menu_open(void) {
     { block *lb = btable_get(lid); if (lb) lb->click_on_up = 1; }
     if (menu_row_n < 32) { menu_row_ids[menu_row_n] = lid; menu_row_kind[menu_row_n] = MENU_ROW_DEMO; menu_row_arg[menu_row_n] = 0; menu_row_n++; }
     b_text(lid, 0, trs("Launch &demo", "启动示例(&D)"));
+
+    /* R17: separator + Shut&down row, after the demo row. */
+    blk_spec sep = spec_panel(LAYER_OVERLAY, 172, 1, 0);
+    block_id sid = b_row(menu_root, &sep);
+    if (menu_row_n < 32) {
+        menu_row_ids[menu_row_n]  = sid;
+        menu_row_kind[menu_row_n]  = MENU_ROW_NONE;
+        menu_row_arg[menu_row_n]   = 0;
+        menu_row_n++;
+    }
+
+    blk_spec off = spec_panel(LAYER_OVERLAY, 172, 24, 0);
+    off.pad_l = 8;
+    off.on_click = on_menu_row;
+    block_id oid = b_row(menu_root, &off);
+    { block *ob = btable_get(oid); if (ob) ob->click_on_up = 1; }
+    if (menu_row_n < 32) {
+        menu_row_ids[menu_row_n]  = oid;
+        menu_row_kind[menu_row_n]  = MENU_ROW_ACTION;
+        menu_row_arg[menu_row_n]   = ACT_SHUTDOWN;
+        menu_row_n++;
+    }
+    b_text(oid, 0, trs(menu_off_en, menu_off_zh));
 
     /* 探针超高例：追加若干合成行，强制内容高度超过 max_h，走内部滚动。 */
     if (probe_menu_tall) {

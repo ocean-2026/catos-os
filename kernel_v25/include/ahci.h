@@ -15,4 +15,12 @@
  */
 int ahci_probe(void);
 
+/* R17 shutdown: stop every discovered controller/port (clear PxCMD.ST,
+ * wait CR=0, clear FRE, wait FR=0) and latch a global "stopped" flag.
+ * Returns 1 when at least one controller was stopped, 0 when there was
+ * no AHCI controller (`ahci=none`).  After this flag is set the probe
+ * path refuses any new activity. */
+int ahci_stop_all(void);
+int ahci_is_stopped(void);
+
 #endif /* CATOS_AHCI_H */
