@@ -49,6 +49,23 @@ extern char _bss_end[];             /* end of the flat kernel image     */
 
 /* ---- kernel directory: PSE entries identity-mapping the installed RAM -- */
 
+/* T-2026-12-03-09: the paging-critical cluster (kdir, bitmap, frames_base /
+ * frames_count / mem_top / map_top, lfb_pde_*) is dereferenced on the CALLER
+ * task's CR3 as well as on kdir (frame_alloc runs from syscall and
+ * demand-fault paths; sync_lfb_pdes walks kdir on the active directory).
+ * PDE 8/9 of every task directory are private 4 KiB page tables; the #D11
+ * supervisor mirror keeps kernel-static frames reachable there, but
+ * task_map_page() overwrites the mirror PTE for any slot the task maps
+ * itself (image / vsyscall / heap / stack).  If one of these tables lands in
+ * such a slot, the mirror PTE is replaced by a user PTE and the kernel reads
+ * garbage from the task frame under its own CR3 -- observed as a
+ * frame_alloc / sync_lfb_pdes #PF with a wild CR2 (CR2=0x5299822C repro).
+ *
+ * These symbols are therefore linked at the EARLIEST BSS slots (paging.o is
+ * placed first among BSS-bearing objects in build.sh; pe.ld reserves the
+ * GDT/IDT/TSS ahead of them), keeping the whole cluster below the ring3
+ * arena floor 0x2000000 in the low PSE identity map that task directories
+ * copy unchanged. */
 static uint32_t kdir[1024] __attribute__((aligned(4096)));
 
 /* ---- v2.12: VBE LFB PDE mirroring --------------------------------------
