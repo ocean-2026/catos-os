@@ -1,14 +1,14 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-03 06:22
-- phase: W3 晨间同步完成（已 merge + push，14/14 证据有效）
+- heartbeat: 2026-12-03 08:11
+- phase: W4 接管：A7.5 键冲突矩阵 4/4（hive 主源 > cde.conf）
 - owner: OrganizerAgent（上游学习 + 14 件待办执行）
 - deadline: 2026-12-03 12:00 Asia/Shanghai
-- last_commit: fe24368（晨间同步记录；origin 已同步）
+- last_commit: 80d6d8e（A7.5 探针 + 契约更正）
 - gate_payload: J3 `6030f6d2…`；**B12 `d41b1fd0…` 14/14 GREEN（载荷未变，晨间 finalize 复核通过）**；ISO `fe0a62cc…`
-- closed: K1、K2（ls 判 n/a）、J3、B12
-- open: E12a、J7、K6、D4、I2、J8、A7.4/7.5、K3、D2b、I1
-- next: **D:\CatOs 快进到 `abc06f9`/ISO `fe0a62cc…`（本地电脑执行）** → 09:30 冻结 → 11:30 收口
+- closed: K1、K2（ls 判 n/a）、J3、B12；A7.5 子项 ✅（4/4）
+- open: E12a、J7、K6、D4、I2、J8、A7.4、K3、D2b、I1
+- next: **09:30 冻结前不再改内核**；A7.5 已收口，A7.4 仍规格未实现 → 11:30 收口
 - note: 任何 PARTIAL/ABORTED 不得写成通过；I1 需用户拍板，C 线未经批准不做；22:00–06:00 不 push 不同步
 
 ## 批次日志
@@ -104,3 +104,14 @@
 - `origin/main=fe24368`，工作树仅有 3 个未跟踪的 v282 证据文件，未动
 - 本次判定：不接管、不重复开工、不 push、不改代码；仅记录巡检
 - next 不变：D:\CatOs 快进（本地电脑）→ 09:30 冻结 → 11:30 收口
+
+## 2026-12-03 08:11 监工巡检 / 接管（A7.5 收口）
+- supervisor_heartbeat: 2026-12-03 08:11
+- STATUS 心跳 06:22，已超 20 分钟；Organizer 空闲，按规则接管
+- 推进一批（文档/测试，无内核改动）：`tests/a75_precedence_probe.py` 真 QEMU 4 次重启
+- T1 hive light + 文件 dark → light；T2 hive only → light；T3 新卷 → dark；T6 坏值逐键拒绝后 dark → **4/4 PASS**
+- 关键裁决：v2.72 实际是 **L3 hive > L2 /etc/cde.conf**，原 A7.5 表写反；已按 `cdeconf.c:120-125` 更正
+- 未覆盖：T4 accent L1（仅 Settings UI，无 shell 命令）、T5 只读盘告警（需 readonly 专用启动）
+- A7.5 子项 ✅；A7.4 仍只有规格、未实现，故 14 件 #11 仍为 🔶
+- 未改内核、未重跑 14 门；B12/J3 证据仍有效
+- commit `80d6d8e`，06:00 后窗口允许 push
