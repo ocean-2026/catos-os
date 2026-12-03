@@ -1,14 +1,14 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-03 08:11
-- phase: W4 接管：A7.5 键冲突矩阵 4/4（hive 主源 > cde.conf）
+- heartbeat: 2026-12-03 09:04
+- phase: W5 09:30 冻结前只读核验完成（14/14 与 ISO 载荷一致）
 - owner: OrganizerAgent（上游学习 + 14 件待办执行）
 - deadline: 2026-12-03 12:00 Asia/Shanghai
-- last_commit: 80d6d8e（A7.5 探针 + 契约更正）
+- last_commit: 39c5e4f（A7.5 批次；冻结前核验）
 - gate_payload: J3 `6030f6d2…`；**B12 `d41b1fd0…` 14/14 GREEN（载荷未变，晨间 finalize 复核通过）**；ISO `fe0a62cc…`
 - closed: K1、K2（ls 判 n/a）、J3、B12；A7.5 子项 ✅（4/4）
 - open: E12a、J7、K6、D4、I2、J8、A7.4、K3、D2b、I1
-- next: **09:30 冻结前不再改内核**；A7.5 已收口，A7.4 仍规格未实现 → 11:30 收口
+- next: **09:30 冻结：只收口/验证，不改内核** → 11:30 总收口
 - note: 任何 PARTIAL/ABORTED 不得写成通过；I1 需用户拍板，C 线未经批准不做；22:00–06:00 不 push 不同步
 
 ## 批次日志
@@ -115,3 +115,14 @@
 - A7.5 子项 ✅；A7.4 仍只有规格、未实现，故 14 件 #11 仍为 🔶
 - 未改内核、未重跑 14 门；B12/J3 证据仍有效
 - commit `80d6d8e`，06:00 后窗口允许 push
+
+## 2026-12-03 09:04 冻结前只读核验（不开新批次）
+- supervisor_heartbeat: 2026-12-03 09:04
+- STATUS 心跳 08:11，超 20 分钟；按规则接管，但只做验证，不推进功能、不改内核
+- B12 门禁 `artifacts/gate/20261202-2317-b12m2/SUMMARY.txt`：14/14，`RESULT = GREEN`，payload `d41b1fd0…`
+- J3 门禁 `artifacts/gate/20261202-215030-j3/SUMMARY.txt`：14/14，`RESULT = GREEN`，payload `6030f6d2…`
+- B12 14 份测试日志首行 SHA256 全部 = `d41b1fd01595ff8fc54cc09381ae1a7440902167deb24e7bb0f27a2f4fbcbbe2`
+- `kernel.bin` sha256 = 同一值；`verify_iso_payload.py`：`RESULT=MATCH`，offset `10725376`，size `1689044`
+- `catos.iso` 整镜像 sha256 = `fe0a62cc764b435cda0ab156f006e9876ed0a60b1dbfc5eac3f9d7381f7c8231`，size `12414976` B
+- 本地/远端 HEAD 均为 `39c5e4f`；未跟踪的 `artifacts/v282/p1-4/*` 3 个证据文件未动
+- 结论：当前证据链三方一致，无假绿；09:30 后只做收口/验证，不再改内核
