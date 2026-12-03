@@ -206,3 +206,9 @@
 - 已知：A14 栈溢出判 C5（不入 `ce` 门）；交付盘 AUTOSTAR=gui 已在 fsck 探针内处理
 - 报告：`artifacts/nightshift/V283-SPRINT-20261203.md`
 - 未 push / 未动 `D:\CatOs` 根目录 ISO；`artifacts/v282/p1-4/*` 未跟踪证据保持原样
+
+## 2026-12-03 23:15 R16 P1（1024×768）状态
+- 已实现：be_vbe/be_vbe24 几何运行时化（g_disp_w/h 单实例，display.h inline）；四级回退 1024×768×32 → ×24 → 800×600 → 640×480，每级串口 `GFX:mode=WxHxBpp src=svga|bochs|fallback-bochs`；LFB 映射长度 = pitch*h；DISPI 虚拟高随实际高度重算；GUI 全部改 disp_w()/disp_h()（paint.c 静态缓冲改 DISP_MAX_W/H）；新增 `display mode WxH|auto` 与 `gui quad` 四窗探针。
+- 证据：pixel 6/6（1024，坐标按语义映射缩放）；drag frame_us=3842（≤3748×1.35=5060）；四窗截图 artifacts/gate/20261203-r16p1/shot-1024.png、shot-800.png。
+- 门禁 1024：ce/e3/pixel/drag/dedup/kinds/stack-*/link 13/14 GREEN；vprobe 因门禁 180s 墙钟超时判 RED（手动单独跑 10/10 PASS），已把 vprobe 超时放宽到 420s（判据不变）。
+- commit 96fe23a（未 push）。800×600 全量 14 门尚未跑完（仅 pixel 6/6 已证）。
