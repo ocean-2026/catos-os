@@ -10,6 +10,7 @@
  * 提示不支持。不新增进程或 IPC。
  */
 #include "gui/gui.h"
+#include "gui/lnk.h"
 #include "gui_int.h"
 #include "gui/tokens.h"
 #include "fs.h"
@@ -258,6 +259,14 @@ static void fm_open_entry(fm_inst_t *f, int i) {
             is_txt = 1;
     }
     fm_join(f->cwd, nm, path, sizeof(path));
+    if (lnk_is_path(nm)) {                    /* v2.83 R15：.lnk 解析后按目标分派 */
+        char tgt[FS_PATH_MAX]; int dep = 0;
+        int rc2 = lnk_resolve(path, tgt, sizeof(tgt), &dep);
+        fm_set_status(f, rc2 == LNK_OK ? trs("link", "快捷方式")
+                                       : lnk_err_name(rc2));
+        if (rc2 == LNK_OK) lnk_dispatch(tgt);
+        return;
+    }
     if (is_txt) {
         gui_notepad_open(path);   /* 钩子由记事本接管 */
     } else {

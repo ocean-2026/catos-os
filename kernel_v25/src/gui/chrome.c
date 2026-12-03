@@ -5,6 +5,7 @@
  * 不做应用节点化；CE 接入留 v2。
  */
 #include "gui/gui.h"
+#include "gui/lnk.h"
 #include "gui_int.h"
 #include "gui/tokens.h"
 #include "gui/svg.h"
@@ -994,6 +995,28 @@ static void desk_open_entry(int i) {
       while (nm[k] && o < (int)sizeof(path) - 1) path[o++] = nm[k++];
       path[o] = 0; }
 
+    /* v2.83 R15：.lnk 解析目标后按目标类型分派（最多 4 层，防环）。 */
+    if (lnk_is_path(nm)) {
+        char tgt[FS_PATH_MAX]; int dep = 0;
+        int rc2 = lnk_resolve(path, tgt, sizeof(tgt), &dep);
+        ser_write("LNK:desk src="); ser_write(path);
+        ser_write(" rc="); ser_write(lnk_err_name(rc2));
+        ser_write(" depth="); ser_dec((uint32_t)dep);
+        if (rc2 == LNK_OK) { ser_write(" tgt="); ser_write(tgt); }
+        ser_write("\n");
+        if (rc2 == LNK_OK) {
+            if (!fs_is_dir(tgt)) {
+                uint32_t cl = 0, sz = 0;
+                if (fs_resolve_file(tgt, &cl, &sz) != 0) {
+                    ser_write("LNK:dangling\n");
+                    return;
+                }
+            }
+            lnk_dispatch(tgt);
+            return;
+        }
+        return;
+    }
     if (is_dir)                       { gui_filemgr_open(path); return; }
     if (desk_ext_is(nm, "txt"))       { gui_notepad_open(path); return; }
     if (desk_ext_is(nm, "bmp") || desk_ext_is(nm, "ppm"))
@@ -4205,6 +4228,70 @@ static void gui_probe_v283shot(const char *what) {
     con_clear();
 }
 
+
+/* v2.83 R15 探针：.lnk 桌面双击打开目标、链深 ≤4、非绝对路径报错。 */
+static void gui_probe_lnk(void) {
+    gui_begin();
+    fs_write_text("/notes.txt", "lnk target body", 15);
+    fs_mkdir("/Desktop");
+    fs_write_text("/Desktop/t.lnk", "/notes.txt\n", 11);
+    fs_write_text("/Desktop/bad.lnk", "relative/path\n", 14);
+    build_desktop_icons(gui_root_block()->id);
+    layout_run();
+    gui_frame();
+
+    int idx = -1;
+    for (int i = 0; i < desk_n; i++)
+        if (desk_names[i][0] == 't' && desk_names[i][1] == '.') idx = i;
+    if (idx >= 0) {
+        block *it = btable_get(desk_item_blk[idx]);
+        if (it) {
+            int cx = it->x + it->w / 2, cy = it->y + it->h / 2;
+            gui_inject_press(cx, cy); gui_inject_release_at(cx, cy);
+            gui_inject_press(cx, cy); gui_inject_release_at(cx, cy);
+        }
+    }
+    ser_write("LNK:probe dbl_idx="); ser_dec((uint32_t)(idx + 1));
+    ser_write(" np="); ser_dec((uint32_t)gui_notepad_active());
+    ser_write(" path="); ser_write(gui_notepad_active() ? gui_notepad_path() : "-");
+    ser_write("\n");
+    gui_notepad_close();
+
+    /* 链：5 层应当 too-deep，3 层应 ok */
+    fs_write_text("/lnkend.txt", "end", 3);
+    int nn = 5;
+    for (int i = 0; i < nn; i++) {
+        char lp[16], tg[16];
+        int o = 0;
+        lp[o++] = '/'; lp[o++] = 'l'; lp[o++] = (char)('0' + i);
+        lp[o++] = '.'; lp[o++] = 'l'; lp[o++] = 'n'; lp[o++] = 'k'; lp[o] = 0;
+        int t = 0;
+        if (i + 1 < nn) {
+            tg[t++] = '/'; tg[t++] = 'l'; tg[t++] = (char)('0' + i + 1);
+            tg[t++] = '.'; tg[t++] = 'l'; tg[t++] = 'n'; tg[t++] = 'k'; tg[t] = 0;
+        } else {
+            const char *e2 = "/lnkend.txt";
+            while (*e2) tg[t++] = *e2++;
+            tg[t] = 0;
+        }
+        fs_write_text(lp, tg, (uint32_t)t);
+    }
+    char out2[FS_PATH_MAX]; int dep = 0;
+    int rc2 = lnk_resolve("/l0.lnk", out2, sizeof(out2), &dep);
+    ser_write("LNK:chain5 rc="); ser_write(lnk_err_name(rc2));
+    ser_write(" depth="); ser_dec((uint32_t)dep); ser_write("\n");
+    dep = 0;
+    rc2 = lnk_resolve("/l2.lnk", out2, sizeof(out2), &dep);
+    ser_write("LNK:chain3 rc="); ser_write(lnk_err_name(rc2));
+    ser_write(" depth="); ser_dec((uint32_t)dep);
+    if (rc2 == LNK_OK) { ser_write(" tgt="); ser_write(out2); }
+    ser_write("\n");
+    rc2 = lnk_target("/Desktop/bad.lnk", out2, sizeof(out2));
+    ser_write("LNK:bad rc="); ser_write(lnk_err_name(rc2)); ser_write("\n");
+    ser_write("LNK:done\n");
+    gui_end();
+}
+
 static void gui_probe_v283bugs(void) {
     gui_begin();
 
@@ -4571,6 +4658,7 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "fmmouse")) { gui_probe_fmmouse(); return; }
         if (!strcmp_probe(arg, "rounds")) { gui_probe_rounds(); return; }
         if (!strcmp_probe(arg, "v283bugs")) { gui_probe_v283bugs(); return; }
+        if (!strcmp_probe(arg, "lnkprobe")) { gui_probe_lnk(); return; }
         {
             char sw[16]; const char *sr = 0;
             split_word(arg, sw, sizeof(sw), &sr);

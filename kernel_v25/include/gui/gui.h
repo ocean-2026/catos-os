@@ -82,6 +82,7 @@ int       gui_notepad_dirty(void);
 int       gui_notepad_full(void);
 int       gui_notepad_len(void);
 const char *gui_notepad_text(void);
+const char *gui_notepad_path(void);
 block_id  gui_notepad_root(void);
 void      gui_notepad_focus(void);
 

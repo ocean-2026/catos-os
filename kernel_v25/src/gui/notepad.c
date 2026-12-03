@@ -560,6 +560,7 @@ int  gui_notepad_dirty(void)    { return np_dirty; }
 int  gui_notepad_full(void)     { return np_full; }
 int       gui_notepad_len(void)    { return np_len; }
 const char *gui_notepad_text(void) { return np_buf; }
+const char *gui_notepad_path(void) { return np_path; }
 block_id  gui_notepad_root(void)   { return np_root; }
 
 /* 任务栏按钮聚焦：复用根块点击路径（raise + 切回记事本键盘钩子）。 */

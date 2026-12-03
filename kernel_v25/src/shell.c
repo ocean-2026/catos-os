@@ -1,4 +1,5 @@
 #include "shell.h"
+#include "gui/lnk.h"
 #include "vga.h"
 #include "render.h"      /* display front-end: mode policy + text styles */
 #include "keyboard.h"
@@ -880,6 +881,102 @@ static uint32_t accent_hex_rgb(const char *s) {
 }
 
 /* v2.83 需求 8：round = 圆角模式（square / round / snap），写 /etc/desk.cfg。 */
+/* v2.83 R15：`.lnk` 快捷方式（方案 A）。`lnk <path>` 解析并打印；`lnk chain N` 造链验深度。 */
+static void cmd_lnk(const char *arg) {
+    if (!arg || !*arg) {
+        vga_write(trs("usage: lnk <file.lnk> | lnk chain N\n",
+                      "用法：lnk <文件.lnk> | lnk chain N\n"));
+        return;
+    }
+    if (arg[0] == 'c' && arg[1] == 'h' && arg[2] == 'a' && arg[3] == 'i' &&
+        arg[4] == 'n' && (arg[5] == ' ' || arg[5] == 0)) {
+        int n = 5;
+        const char *p = arg + 5;
+        while (*p == ' ') p++;
+        if (*p >= '0' && *p <= '9') { n = 0; while (*p >= '0' && *p <= '9') n = n * 10 + (*p++ - '0'); }
+        if (n < 1) n = 1;
+        if (n > 8) n = 8;
+        fs_write_text("/lnkend.txt", "end", 3);
+        for (int i = 0; i < n; i++) {
+            char lp[32], tg[32];
+            int o = 0;
+            lp[o++] = '/'; lp[o++] = 'l';
+            { char d[4]; int dn = 0; int v = i;
+              if (!v) d[dn++] = '0';
+              while (v) { d[dn++] = (char)('0' + v % 10); v /= 10; }
+              while (dn) lp[o++] = d[--dn]; }
+            lp[o++] = '.'; lp[o++] = 'l'; lp[o++] = 'n'; lp[o++] = 'k'; lp[o] = 0;
+            int t = 0;
+            if (i + 1 < n) {
+                tg[t++] = '/'; tg[t++] = 'l';
+                { char d[4]; int dn = 0; int v = i + 1;
+                  if (!v) d[dn++] = '0';
+                  while (v) { d[dn++] = (char)('0' + v % 10); v /= 10; }
+                  while (dn) tg[t++] = d[--dn]; }
+                tg[t++] = '.'; tg[t++] = 'l'; tg[t++] = 'n'; tg[t++] = 'k'; tg[t] = 0;
+            } else {
+                const char *e2 = "/lnkend.txt";
+                while (*e2) tg[t++] = *e2++;
+                tg[t] = 0;
+            }
+            fs_write_text(lp, tg, (uint32_t)t);
+        }
+        char out2[FS_PATH_MAX]; int dep = 0;
+        int rc2 = lnk_resolve("/l0.lnk", out2, sizeof(out2), &dep);
+        ser_write("lnk chain "); shell_ser_dec((int)n);
+        ser_write(" -> "); ser_write(lnk_err_name(rc2));
+        ser_write(" depth="); shell_ser_dec((int)dep);
+        if (rc2 == LNK_OK) { ser_write(" tgt="); ser_write(out2); }
+        ser_write("\n");
+        vga_write("lnk chain "); print_int((uint32_t)n);
+        vga_write(" -> "); vga_write(lnk_err_name(rc2));
+        vga_write(" depth="); print_int((uint32_t)dep);
+        if (rc2 == LNK_OK) { vga_write(" tgt="); vga_write(out2); }
+        vga_write("\n");
+        return;
+    }
+    char out2[FS_PATH_MAX]; int dep = 0;
+    int rc2 = lnk_resolve(arg, out2, sizeof(out2), &dep);
+    ser_write("lnk "); ser_write(arg); ser_write(" -> ");
+    ser_write(lnk_err_name(rc2));
+    ser_write(" depth="); shell_ser_dec((int)dep); ser_write("\n");
+    vga_write("lnk "); vga_write(arg); vga_write(" -> ");
+    vga_write(lnk_err_name(rc2));
+    vga_write(" depth="); print_int((uint32_t)dep);
+    if (rc2 == LNK_OK) { vga_write(" tgt="); vga_write(out2); }
+    vga_write("\n");
+}
+
+/* v2.83 R15：`open <file>` 用与桌面/资源管理器同一套 lnk+分派口径。 */
+static void cmd_open(const char *arg) {
+    if (!arg || !*arg) {
+        vga_write(trs("usage: open <path>\n", "用法：open <路径>\n"));
+        return;
+    }
+    char tgt[FS_PATH_MAX]; int dep = 0;
+    int rc2 = lnk_is_path(arg) ? lnk_resolve(arg, tgt, sizeof(tgt), &dep) : LNK_NOT_LNK;
+    if (rc2 == LNK_NOT_LNK) {
+        int n0 = 0; while (arg[n0]) n0++;
+        if (n0 >= (int)sizeof(tgt)) { vga_write("open: too long\n"); return; }
+        for (int i = 0; i <= n0; i++) tgt[i] = arg[i];
+        rc2 = LNK_OK;
+    }
+    if (rc2 != LNK_OK) {
+        vga_write("open: "); vga_write(lnk_err_name(rc2)); vga_write("\n");
+        return;
+    }
+    if (!fs_is_dir(tgt)) {
+        uint32_t cl = 0, sz = 0;
+        if (fs_resolve_file(tgt, &cl, &sz) != 0) {
+            vga_write("open: no such file\n");
+            return;
+        }
+    }
+    int dr = lnk_dispatch(tgt);
+    if (dr != 0) { vga_write("open: unsupported type\n"); return; }
+    vga_write("open: "); vga_write(tgt); vga_write("\n");
+}
+
 static void cmd_round(const char *arg) {
     const char *p = arg;
     skip_sp(&p);
@@ -1866,6 +1963,7 @@ static const char *BUILTIN_NAMES[] = {
     "theme",                                  /* v2.61: dark / light token palette switch */
     "accent",                                 /* v2.83 I2: accent colour -> /etc/cde.conf */
     "round",                                  /* v2.83 需求 8: 圆角模式 直角/圆润/吸附 */
+    "lnk", "open",                            /* v2.83 R15: .lnk 快捷方式 */
     "hive", "reg",                            /* v2.67: binary tree registry */
     "colors",                                 /* v2.72: live palette from hive */
     0
@@ -7102,7 +7200,7 @@ static const char *sh_cmds[] = {
     "fpu",
     "setenv","rain","sl","sndinfo","sndtest","stop","style","su","sudo","text","top",
     "head","tail","wc","tree","touch","udp","uname","unalias","unset","uptime","usb","useradd","userdel","useredit",
-    "users","vdiag","whoami","yes","shutdown","poweroff","theme","accent","round","hive","reg","colors",  /* v2.72 */
+    "users","vdiag","whoami","yes","shutdown","poweroff","theme","accent","round","lnk","open","hive","reg","colors",  /* v2.72 */
 };
 #define SH_NCMDS ((int)(sizeof(sh_cmds) / sizeof(sh_cmds[0])))
 
@@ -7664,6 +7762,8 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "theme"))      cmd_theme(arg);  /* v2.61 */
         else if (!strcmp_(cmd, "accent"))     cmd_accent(arg); /* v2.83 I2 */
         else if (!strcmp_(cmd, "round"))      cmd_round(arg);  /* v2.83 需求 8 */
+        else if (!strcmp_(cmd, "lnk"))        cmd_lnk(arg);    /* v2.83 R15 */
+        else if (!strcmp_(cmd, "open"))       cmd_open(arg);   /* v2.83 R15 */
         else if (!strcmp_(cmd, "colors"))     cmd_colors(arg); /* v2.72 */
         else if (!strcmp_(cmd, "hive") ||
                  !strcmp_(cmd, "reg"))        cmd_reg(arg);    /* v2.67 */
