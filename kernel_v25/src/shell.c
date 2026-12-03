@@ -2019,11 +2019,23 @@ static void cmd_mem(void) {
     }
 }
 
+/* R17: dirty-notepad guard shared by the terminal shutdown path.  Refuses
+ * with an on-screen message + a serial refused line; never drops unsaved
+ * text silently.  Returns 1 when shutdown must be aborted. */
+static int shutdown_guard_dirty(void) {
+    if (!gui_notepad_dirty()) return 0;
+    const char *p = gui_notepad_path();
+    con_write("shutdown: refused -- unsaved notepad (");
+    con_write(p ? p : "?");
+    con_write(")\n");
+    ser_write("SHUTDOWN: result=refused reason=notepad-dirty path=");
+    ser_write(p ? p : "?");
+    ser_write("\n");
+    return 1;
+}
+
 static void cmd_reboot(void) {
-    bootlog_mark_clean();     /* a deliberate reboot is a clean shutdown */
-    vga_write("Rebooting...\n");
-    outb(0x64, 0xFE);
-    while (1) __asm__ volatile ("hlt");
+    sys_shutdown(1);
 }
 
 /* TEXT 模式 SAK：安全模式提示 + 锁定 / 重启两动作（不画 GUI）。
@@ -2081,30 +2093,13 @@ static void cmd_hang(void) {
     while (1) __asm__ volatile ("hlt");
 }
 
-/* v2.61: power-off via APM BIOS protected-mode call (INT 15h AX=5001h).
- * Falls back to a warm reboot if the APM call is unavailable or fails.
- * Needs CAP_SYS or root. */
+/* R17: power-off via the unified sys_shutdown() entry (ACPI PM1_CNT ->
+ * legacy fixed ports -> honest reboot fallback).  Needs CAP_SYS or root;
+ * the dirty-notepad guard aborts before any disk/device teardown. */
 static void cmd_shutdown(void) {
-    /* v2.67: NO APM INT 15h.  A protected-mode INT 15h / AX=5001h went
-     * through our own IDT gate (vector 0x15), raised an exception, and the
-     * panic path drew a BSOD -- that was the "shutdown always bluescreens"
-     * report.  ACPI PM1_CNT is what QEMU / VMware / UEFI implement. */
     g_last_rc = 1;
-    bootlog_mark_clean();     /* ACPI poweroff is a clean shutdown */
-    con_write("shutdown: ACPI PM1_CNT (SLP_EN)\n");
-    if (power_shutdown() == 0) {
-        /* if the write worked the machine is already off */
-        for (volatile uint32_t spin = 0; spin < 4000000u; spin++)
-            if ((spin & 0xFFFFFu) == 0) outb(0x80, 0);
-        con_write("shutdown: ACPI had no effect, trying legacy power ports\n");
-    }
-    power_shutdown_ports();
-    for (volatile uint32_t spin = 0; spin < 2000000u; spin++)
-        if ((spin & 0xFFFFFu) == 0) outb(0x80, 0);
-    /* honest last resort: this firmware cannot power off */
-    con_write("shutdown: firmware reports no power-off; rebooting instead\n");
-    outb(0x64, 0xFE);
-    while (1) __asm__ volatile ("hlt");
+    if (shutdown_guard_dirty()) return;
+    sys_shutdown(0);
 }
 
 /* ---------- filesystem commands ---------- */

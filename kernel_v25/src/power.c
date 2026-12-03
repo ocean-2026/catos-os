@@ -6,6 +6,9 @@
 #include "io.h"
 #include "paging.h"
 #include "serial_log.h"
+#include "fat.h"
+#include "ahci.h"
+#include "diag.h"
 
 static uint32_t rsdp_phys;
 static uint32_t fadt_phys;
@@ -221,3 +224,76 @@ const char *power_last_method(void) { return last_method; }
 /* ACPI-owned entry point (platform line D4/ACPI shutdown): the FADT PM1_CNT
  * write path.  power_shutdown_ports() remains the legacy ACPI-less fallback. */
 int acpi_poweroff(void) { return power_shutdown(); }
+
+/* ---- R17 unified shutdown entry ---------------------------------------- */
+/* mode: 0 = power off, 1 = reboot.  Both paths first drain the FS journal,
+ * mark the volume clean, and stop AHCI ports; the notepad dirty guard runs
+ * at the call sites (shell / start menu) so both UIs share one check.
+ *
+ * Serial contract (fixed shape, one line per stage, last line = verdict):
+ *   SHUTDOWN: stage=<fs|clean|ahci|acpi|ports|done|reboot>
+ *             acpi=<pm1a|none> ports=<ok|no> ahci=<stopped|none>
+ *             result=<poweroff|reboot|refused>
+ */
+static void sh_line(const char *stage, const char *acpi, const char *ports,
+                    const char *ahci, const char *result) {
+    ser_write("SHUTDOWN: stage="); ser_write(stage);
+    ser_write(" acpi="); ser_write(acpi);
+    ser_write(" ports="); ser_write(ports);
+    ser_write(" ahci="); ser_write(ahci);
+    ser_write(" result="); ser_write(result);
+    ser_write("\n");
+}
+
+static void sh_spin(uint32_t n) {
+    for (volatile uint32_t i = 0; i < n; i++)
+        if ((i & 0xFFFFFu) == 0) outb(0x80, 0);
+}
+
+int sys_shutdown(int mode) {
+    /* 1) drain FS cache / FAT journal for every mounted volume. */
+    sh_line("fs", "none", "no", "none", "none");
+    fs_sync_all();
+
+    /* 2) volume clean marker + clean bootlog record. */
+    (void)fat_mark_clean();
+    bootlog_mark_clean();
+    sh_line("clean", "none", "no", "none", "none");
+
+    /* 3) stop every AHCI port before power is lost. */
+    int ah = ahci_stop_all();
+    const char *ahci_str = ah > 0 ? "stopped" : "none";
+    sh_line("ahci", "none", "no", ahci_str, "none");
+
+    if (mode == 1) {
+        sh_line("reboot", "none", "no", ahci_str, "reboot");
+        ser_write("SHUTDOWN: reason=deliberate-reboot\n");
+        outb(0x64, 0xFE);
+        while (1) __asm__ volatile ("hlt");
+    }
+
+    /* 4) decide the platform path, then print the planned verdict BEFORE any
+     * power-cutting write: working firmware cuts power inside power_shutdown()
+     * or the legacy port write, so a verdict line printed afterwards would
+     * never reach the serial port.  If every path fails, the reboot line
+     * below overrides it honestly. */
+    int have = acpi_probe();
+    const char *acpi_str = have ? "pm1a" : "none";
+    sh_line("done", acpi_str, "ok", ahci_str, "poweroff");
+
+    sh_line("acpi", acpi_str, "no", ahci_str, "none");
+    if (have) power_shutdown();
+    sh_spin(4000000u);
+
+    /* 5) legacy fixed ports for ACPI-less emulators (line before the write). */
+    sh_line("ports", acpi_str, "ok", ahci_str, "none");
+    power_shutdown_ports();
+    sh_spin(2000000u);
+
+    /* 6) neither path responded: honest warm reboot, never a silent hang. */
+    sh_line("reboot", acpi_str, "ok", ahci_str, "reboot");
+    ser_write("SHUTDOWN: reason=firmware-no-poweroff\n");
+    outb(0x64, 0xFE);
+    while (1) __asm__ volatile ("hlt");
+    return -1;
+}

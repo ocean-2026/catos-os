@@ -1978,3 +1978,33 @@ fail:
     if (refc)  kvmfree(refc);
     return rc;
 }
+
+/* ---- R17 shutdown flush / clean marker ---------------------------------- */
+/* fs_sync_all(): journaled FAT entries + FSInfo rewrite for every mounted
+ * volume.  Reads/writes go through the existing ATA PIO backend; no second
+ * block driver is registered. */
+void fs_sync_all(void) {
+    int saved = g_active;
+    for (int i = 0; i < FAT_VOL_MAX; i++) {
+        if (!g_vol[i].d_present) continue;
+        g_active = i;
+        cc_valid = 0;
+        fat_flush();
+    }
+    g_active = saved;
+}
+
+/* fat_mark_clean(): set the CatOS clean-shutdown marker in the FSInfo sector.
+ * This FAT32 layout has no published BPB clean-shutdown bit; the marker
+ * therefore lives in the reserved FSInfo byte 0x1F0: 0x55 = clean,
+ * 0x00 = unclean/dirty.  The boot-time crash check pairs this with the
+ * /BOOTLOG.BIN clean record written by diag.c.  Returns 0 on success,
+ * -1 when no volume is mounted or the ATA read/write failed. */
+int fat_mark_clean(void) {
+    if (!g_vol[g_active].d_present) return -1;
+    uint8_t sec[512];
+    if (ata_read(cur_drive, part_start + 1, 1, sec) != 0) return -1;
+    sec[0x1F0] = 0x55;
+    if (ata_write(cur_drive, part_start + 1, 1, sec) != 0) return -1;
+    return 0;
+}
