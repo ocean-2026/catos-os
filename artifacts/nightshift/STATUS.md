@@ -1,15 +1,15 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-03 12:59
-- phase: FROZEN_V2.82（v2.82 冻结；v2.83 J8 N4 已接入）
-- owner: OrganizerAgent（上游学习 + 14 件待办执行）
-- deadline: 2026-12-03 12:00 Asia/Shanghai
-- last_commit: b0a2353（J8 N4 并入 ce 门）
-- gate_payload: **`20261203-1013-freeze` `d41b1fd0…` 14/14 GREEN（全量复核）**；J3 `6030f6d2…`；ISO `fe0a62cc…`
-- closed: K1、K2（ls 判 n/a）、J3、B12；A7.5 子项 ✅（4/4）
+- heartbeat: 2026-12-03 13:33
+- phase: V2.83_DEV（v2.82 冻结；GRUB 仅引导层 GPL 例外已落；版本 2.83）
+- owner: MainAgent（v2.83 批次）
+- deadline: v2.83 滚动，不设跨夜 deadline
+- last_commit: 899448b（GRUB 窄例外交付与版本号切换）
+- gate_payload: **`20261203-131652` `f0a0bd15…` 14/14 GREEN（全量）**；ISO `5b47d13e…` 12,455,936 B
+- closed: v2.83 版本号与 GPL 交付；K1、K2（ls 判 n/a）、J3、B12；A7.5 子项 ✅（4/4）
 - open: E12a、J7、K6、D4、I2、J8、A7.4、K3、D2b、I1
-- next: **J8 N5 坏 FAT 链接入 → 全量 14 门；A7.4；I2；I1-B 待 GRUB GPL 例外**
-- note: 任何 PARTIAL/ABORTED 不得写成通过；I1 需用户拍板，C 线未经批准不做；22:00–06:00 不 push 不同步
+- next: **J8 N5 坏 FAT 链接入 → 全量 14 门；A7.4；I2；I1-B 可替换接口**
+- note: 任何 PARTIAL/ABORTED 不得写成通过；GRUB 例外只限引导层，已写入 ISO 根目录三件声明；22:00–06:00 不 push 不同步
 
 ## 批次日志
 
