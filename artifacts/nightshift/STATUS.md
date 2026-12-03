@@ -235,6 +235,19 @@
 - J7 排在 K6 之后（两者都要动 `task.c`，串行避免文件所有权冲突）
 - 22:00–06:00 只 commit 不 push；`D:\CatOs` 未动
 
+## 2026-12-04 06:20 同步完成 + ISO 出件（锁窗已过）
+- **远端先动了**：`origin/main` 已从 `5528813` 前进到 `ee58ddf`（2 条 docs 提交：browser.json 可行性评估、UI 设计稿硬约束）。本地先合并（`18c736f`），唯一冲突 `全局待办总表.md`，两侧保真：远端新增的 R13/R14/R15 三行**重编为 R18/R19/R20**（避免与本地 R13 能力继承 / R14 脚本 / R15 .lnk / R16 显示 / R17 关机 撞号）。
+- **push 成功**：`ee58ddf..18c736f main -> main`，`git ls-remote origin main` = `18c736fcb13c0dac15ca7fc40092bfb0ea037c6e`；凭据用一次性 `GIT_ASKPASS` + `/tmp/.catos_pat`，日志已脱敏，用后即删。
+- **bundle**：`catos-20261204-18c736f.bundle`（160 K，prereq `5528813…`，23 提交），已上传 → `https://aka.doubaocdn.com/s/AHuJy5U7uC`。
+- **交付 ISO**：`catos-v2.83.iso`（仓库根）12,507,136 B，sha256 `e97b91adf1e95c4c855de90619d6c4faacf42b639766ec368733299795a57a95`，`verify_iso_payload=MATCH`；`catos-v2.79.iso` 未动。构建载荷 `kernel.bin=6da211cd…` 与门禁载荷 `a11af024…` 不同源（T-2026-12-04-02），门禁结论仍以两轮 merge 目录为准。
+- **`D:\CatOs` 未落地**：Windows 设备（杨氏）当前离线，无法执行 `git fetch <bundle>` / `merge --ff-only` / 拷 ISO。bundle URL 与命令已备好，设备上线后即可补齐；`catos-v2.82.iso` 在云主机侧不存在（12,414,976 B 的旧件只在 D 盘）。
+
+## 2026-12-04 06:5x I2 第二刀合入（`2e57b6c`）
+- `feat/i2-cfg`（`88f85df`）：`cfg.c/cfg.h` 统一配置层、原子写 `.bak`、`/etc/style` 严格 key=value、Settings Accent 色板；探针 18/18
+- 分支门禁补齐并 `--finalize`：14/14 GREEN，payload `bfaff914…`
+- 合并态双分辨率各一轮 14 门：1024×768 `a22006be…`（`artifacts/gate/20261204-i2merge`）、800×600 `f18982fd…`（`artifacts/gate/20261204-i2merge-800`），均 `logs verified=14/14`
+- 终版 `catos-v2.83.iso` 由该合并态重建覆盖（见下条指纹），旧 `e97b91ad…` 作废
+
 ## 2026-12-03 23:15 R16 P1（1024×768）状态
 - 已实现：be_vbe/be_vbe24 几何运行时化（g_disp_w/h 单实例，display.h inline）；四级回退 1024×768×32 → ×24 → 800×600 → 640×480，每级串口 `GFX:mode=WxHxBpp src=svga|bochs|fallback-bochs`；LFB 映射长度 = pitch*h；DISPI 虚拟高随实际高度重算；GUI 全部改 disp_w()/disp_h()（paint.c 静态缓冲改 DISP_MAX_W/H）；新增 `display mode WxH|auto` 与 `gui quad` 四窗探针。
 - 证据：pixel 6/6（1024，坐标按语义映射缩放）；drag frame_us=3842（≤3748×1.35=5060）；四窗截图 artifacts/gate/20261203-r16p1/shot-1024.png、shot-800.png。
