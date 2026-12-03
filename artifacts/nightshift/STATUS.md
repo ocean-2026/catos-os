@@ -1,13 +1,13 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-03 13:33
+- heartbeat: 2026-12-03 19:59
 - phase: V2.83_DEV（v2.82 冻结；GRUB 仅引导层 GPL 例外已落；版本 2.83）
 - owner: MainAgent（v2.83 批次）
 - deadline: v2.83 滚动，不设跨夜 deadline
-- last_commit: 899448b（GRUB 窄例外交付与版本号切换）
+- last_commit: 16839d0（v2.83 GUI 八需求：批1 完成 + 批2/批3 初版）
 - gate_payload: **`20261203-131652` `f0a0bd15…` 14/14 GREEN（全量）**；ISO `5b47d13e…` 12,455,936 B
 - closed: v2.83 版本号与 GPL 交付；K1、K2（ls 判 n/a）、J3、B12；A7.5 子项 ✅（4/4）
-- open: E12a、J7、K6、D4、I2、J8、A7.4、K3、D2b、I1
+- open: GUI 批2 探针校准（deskicons 重建 + wheel/rclick 注入）、GUI 批3 探针未跑、v2.83 全量 14 门待收口；E12a、J7、K6、D4、K3、D2b、I1
 - next: **J8 N5 坏 FAT 链接入 → 全量 14 门；A7.4；I2；I1-B 可替换接口**
 - note: 任何 PARTIAL/ABORTED 不得写成通过；GRUB 例外只限引导层，已写入 ISO 根目录三件声明；22:00–06:00 不 push 不同步
 
@@ -15,6 +15,7 @@
 
 | 时间 | 批次 | 内容 | 结果 |
 |---|---|---|---|
+| 19:59 | GUI | 八需求三批：批1 窗口 chrome 探针 13/13 PASS；批2 3/10、批3 编译通过未跑 | 见 `V283-GUI-20261203.md` |
 | 21:05 | 对齐 | `git fetch` + ff 到 `origin/main 14255ee` | 工作树干净 |
 | 21:06 | P0-A | 4 路只读子代理读上游 A/B/C/D 维度 | 运行中 |
 | 21:07 | P0-B | `artifacts/nightshift/UPSTREAM.md` 8 条（4 adopt / 3 defer / 1 reject） | 已 push（f4a0a1d） |
