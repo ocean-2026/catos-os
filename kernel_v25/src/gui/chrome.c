@@ -10,6 +10,7 @@
 #include "gui/tokens.h"
 #include "gui/svg.h"
 #include "gfx24.h"
+#include "display.h"
 #include "render.h"
 #include "rtc.h"
 #include "serial_log.h"
@@ -118,8 +119,8 @@ static int      taskbar_h   = 32;
 
 /* v2.83 需求 4：桌面可用区（扣任务栏）。全屏窗口按此铺满。 */
 void gui_work_area(int *w, int *h) {
-    if (w) *w = GFX24_W;
-    if (h) *h = GFX24_H - taskbar_h;
+    if (w) *w = disp_w();                 /* v2.83 R16 P0：单一几何来源 */
+    if (h) *h = disp_h() - taskbar_h;
 }
 static int      probe_tb_high = 0;
 static int      probe_menu_tall = 0;
@@ -1438,8 +1439,8 @@ void gui_demo_build(void) {
     if (probe_with_sample) demo_add_sample();
 
     /* 任务栏：全出血贴底，宽 = 屏宽，交叉轴 END 钉下边缘。高度两档：默认 32，高 48。 */
-    taskbar_h = probe_tb_high ? 48 : 32;
-    blk_spec bar_tb = spec_panel(LAYER_CHROME, GFX24_W, taskbar_h, 0);
+    taskbar_h = probe_tb_high ? DISP_TASKBAR + 16 : DISP_TASKBAR;
+    blk_spec bar_tb = spec_panel(LAYER_CHROME, disp_w(), taskbar_h, 0);
     bar_tb.align_cross = XALN_END;
     bar_tb.pad_l = 8; bar_tb.pad_r = 8;   /* v2.82 R1 P1-1: symmetric side padding */
     taskbar_id = b_row(root_id, &bar_tb);
@@ -1893,8 +1894,8 @@ void gui_probe_idempotent(void) {
     int fail = 0;
 
     gui_begin();
-    gui_root_block()->w = 800;
-    gui_root_block()->h = 600;
+    gui_root_block()->w = disp_w();
+    gui_root_block()->h = disp_h();
 
     for (int round = 0; round < 20; round++) {
         seed = seed * 1664525u + 1013904223u;
@@ -1953,8 +1954,8 @@ void gui_probe_leak(void) {
 
 void gui_probe_dirty(void) {
     gui_begin();
-    gui_root_block()->w = 800;
-    gui_root_block()->h = 600;
+    gui_root_block()->w = disp_w();
+    gui_root_block()->h = disp_h();
 
     blk_spec col = spec_panel(LAYER_CONTENT, 0, 0, 0);
     col.gap = 2;
@@ -1991,8 +1992,8 @@ void gui_probe_dirty(void) {
 
 void gui_probe_drag(void) {
     gui_begin();
-    gui_root_block()->w = 800;
-    gui_root_block()->h = 600;
+    gui_root_block()->w = disp_w();
+    gui_root_block()->h = disp_h();
 
     blk_spec wa = spec_panel(LAYER_WORK, 120, 80, 1);
     block_id A = b_stack(0, &wa);
@@ -2102,8 +2103,8 @@ void gui_probe_deny(void) {
 
 void gui_probe_hit(void) {
     gui_begin();
-    gui_root_block()->w = 800;
-    gui_root_block()->h = 600;
+    gui_root_block()->w = disp_w();
+    gui_root_block()->h = disp_h();
 
     blk_spec lo = spec_panel(LAYER_CONTENT, 160, 100, 1);
     b_stack(0, &lo);
@@ -2756,8 +2757,8 @@ void gui_probe_diff(void) {
     static blk_spec sp_root, sp_child;
 
     gui_begin();
-    gui_root_block()->w = 800;
-    gui_root_block()->h = 600;
+    gui_root_block()->w = disp_w();
+    gui_root_block()->h = disp_h();
 
     memset(&sp_root, 0, sizeof(sp_root));
     sp_root.req_w = 200; sp_root.req_h = 120;

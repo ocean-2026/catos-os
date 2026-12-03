@@ -20,9 +20,10 @@
  * RGB values are 0x00RRGGBB, the same encoding as con_set_style_rgb().
  */
 #include <stdint.h>
+#include "display.h"
 
-#define GFX24_W         800
-#define GFX24_H         600
+#define GFX24_W         DISP_W
+#define GFX24_H         DISP_H
 #define GFX24_BPP       24
 #define GFX24_PITCH     (GFX24_W * 3)
 #define GFX24_FB_BYTES  (GFX24_PITCH * GFX24_H)

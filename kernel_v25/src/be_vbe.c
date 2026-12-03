@@ -42,10 +42,11 @@
 #include "io.h"
 #include "paging.h"
 
-#define VBE_W 800
-#define VBE_H 600
-#define VBE_COLS 100
-#define VBE_ROWS 37                     /* 37 * 16 = 592 px visible */
+#include "display.h"
+#define VBE_W DISP_W
+#define VBE_H DISP_H
+#define VBE_COLS DISP_COLS
+#define VBE_ROWS DISP_ROWS                     /* 37 * 16 = 592 px visible */
 #define VBE_MAX_VIRT_ROWS 256           /* cap virtual height at 4096 px */
 #define VBE_MIN_PAN_ROWS  (VBE_ROWS + 8)/* below this, panning is useless */
 

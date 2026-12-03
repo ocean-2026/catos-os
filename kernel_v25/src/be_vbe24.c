@@ -38,6 +38,7 @@
 #include "render.h"
 #include "render_be.h"
 #include "gfx24.h"
+#include "display.h"
 #include "mouse.h"
 #include "svga.h"
 #include "io.h"
@@ -526,7 +527,7 @@ int vbe24_shadow_init(void) {
         uint32_t half = 640u * 480u * 3u;
         g_shadow = kvmalloc(half, 0);
         if (g_shadow) {
-            g_shadow_w = 640; g_shadow_h = 480;
+            g_shadow_w = 640; g_shadow_h = 480;   /* P0 降级档保持 640×480 */
             g_shadow_pitch = 640u * 3u; g_shadow_mode = 2;
         } else {
             g_shadow = 0; g_shadow_mode = 0;
