@@ -1,14 +1,14 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-03 11:33
-- phase: FINAL（最终收口完成；冻结未破）
+- heartbeat: 2026-12-03 12:59
+- phase: FROZEN_V2.82（v2.82 冻结；v2.83 J8 N4 已接入）
 - owner: OrganizerAgent（上游学习 + 14 件待办执行）
 - deadline: 2026-12-03 12:00 Asia/Shanghai
-- last_commit: 613f40c（FINAL.md + 总表状态）
+- last_commit: b0a2353（J8 N4 并入 ce 门）
 - gate_payload: **`20261203-1013-freeze` `d41b1fd0…` 14/14 GREEN（全量复核）**；J3 `6030f6d2…`；ISO `fe0a62cc…`
 - closed: K1、K2（ls 判 n/a）、J3、B12；A7.5 子项 ✅（4/4）
 - open: E12a、J7、K6、D4、I2、J8、A7.4、K3、D2b、I1
-- next: **交付主代理；I1 待用户拍板，D2b 待立项，D:\CatOs 待同步**
+- next: **J8 N5 坏 FAT 链接入 → 全量 14 门；A7.4；I2；I1-B 待 GRUB GPL 例外**
 - note: 任何 PARTIAL/ABORTED 不得写成通过；I1 需用户拍板，C 线未经批准不做；22:00–06:00 不 push 不同步
 
 ## 批次日志
@@ -183,3 +183,11 @@
 - 跟踪文件无未提交修改；3 个未跟踪 `artifacts/v282/p1-4/*` 证据保留未动
 - FINAL 报告 commit `613f40c`；本地/远端 HEAD 以 push 后为准
 - `D:\CatOs` 未同步：当前只有云主机 Linux 环境，待本地更新 ISO `fe0a62cc…`（12,414,976 B）
+
+## 2026-12-03 12:59 v2.82 冻结与 v2.83 首刀
+- 用户决策已落盘：`docs/developer/90-待办/决策记录-2026-12-03.md`；AGENTS §2.1、11-roadmap、总表 §1 同步
+- v2.82 冻结；新功能进 v2.83；根目录 ISO 不动；不新建 cron；PAT 暂不换
+- I1 选 B，但 GRUB GPLv3 与“不引入 GPL”红线冲突：许可例外未批前只做接口/外部验证，不嵌入交付 ISO
+- J8 N4 已接：`tests/ce_gate.py` 把 A16 坏 PE 并入现有 `ce` 门；A16 10/10 拒绝、shell 存活
+- `ce` 子门 PASS，证据 `artifacts/gate/20261203-j8-ce/ce.log`；全量 14 门未跑，N5 接完后补
+- commit `46de232`（决策）、`b0a2353`（J8）；origin/main 已推送；D:\CatOs 已快进到 `b0a2353`
