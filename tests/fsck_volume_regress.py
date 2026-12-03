@@ -166,8 +166,48 @@ def find_free_root_slot(G, img):
     raise RuntimeError("root directory has no free slot")
 
 
+def strip_autostart(path):
+    """Neutralize /ETC/AUTOSTAR on the disposable copy.
+
+    The v2.82+ delivery disk sets AUTOSTAR=gui, so a raw copy boots into the
+    graphical desktop and never exposes a text prompt.  Marking the entry
+    deleted would orphan its cluster and inflate fsck's `lost` count, so the
+    file body is overwritten with a non-`gui` value instead: the entry stays
+    referenced, the cluster stays allocated, and only the launch behaviour
+    changes.
+    """
+    from fat32_list import Fat32
+    fs = Fat32(path)
+    etc = None
+    for name, attr, clus, size in fs.listdir(fs.root_clus):
+        if name.upper() == "ETC":
+            etc = clus
+            break
+    if etc is None:
+        return
+    for c in fs.chain(etc):
+        raw = fs.read_cluster(c)
+        for off in range(0, len(raw), 32):
+            e = raw[off:off + 32]
+            if len(e) < 32 or e[0] in (0x00, 0xE5):
+                continue
+            name = e[0:11].decode("latin-1").rstrip().upper()
+            if not name.startswith("AUTOSTAR"):
+                continue
+            clus = (struct.unpack("<H", e[20:22])[0] << 16) | \
+                   struct.unpack("<H", e[26:28])[0]
+            if clus < 2:
+                return
+            body_off = (fs.data_start + (clus - 2) * fs.spc) * 512
+            with open(path, "r+b") as f:
+                f.seek(body_off)
+                f.write(b"no\x00")
+            return
+
+
 def patch_image(src, dst):
     shutil.copy2(src, dst)
+    strip_autostart(dst)
     G = parse_geometry(dst)
 
     free = [c for c in range(2, G["hi"]) if fat_get(G, dst, c) == 0]

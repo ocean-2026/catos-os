@@ -33,8 +33,20 @@ def main():
     if rc != 0:
         return rc
 
-    return run([sys.executable, os.path.join(HERE, "crash_attack.py"),
-                "--only", "A16", "--iso", iso, "--logs", logs])
+    # J8 N4: malformed CE01 headers must be rejected and the shell must survive.
+    rc = run([sys.executable, os.path.join(HERE, "crash_attack.py"),
+              "--only", "A16", "--iso", iso, "--logs", logs])
+    if rc != 0:
+        return rc
+
+    # J8 N5: corrupted FAT chain on a disposable volume copy -> read-only
+    # full-volume fsck must report lost=1 cross=1 bad=1 loop=1, stay stable
+    # on a second pass and never panic.
+    rc = run([sys.executable, os.path.join(HERE, "fsck_volume_regress.py"),
+              iso, "--port", "4571"])
+    if rc != 0:
+        return rc
+    return 0
 
 
 if __name__ == "__main__":
