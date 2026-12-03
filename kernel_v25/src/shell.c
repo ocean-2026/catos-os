@@ -32,7 +32,8 @@
 #include "acpi.h"       /* platform ACPI table diagnostic (`acpi`)          */
 #include "smp.h"        /* SMP topology diagnostic (`smp`)                  */
 #include "palette.h"    /* v2.67 semantic colour roles from the hive        */
-#include "cdeconf.h"    /* v2.82 A1.4: /etc/cde.conf appearance mirror       */
+#include "cdeconf.h"
+#include "gui/tokens.h"    /* v2.82 A1.4: /etc/cde.conf appearance mirror       */
 
 /* v2.82 R1 P1-4: single version source for user-visible strings;
  * the constant lives in include/catos_version.h. */
@@ -876,6 +877,36 @@ static uint32_t accent_hex_rgb(const char *s) {
         v = (v << 4) | (uint32_t)d;
     }
     return v;
+}
+
+/* v2.83 需求 8：round = 圆角模式（square / round / snap），写 /etc/desk.cfg。 */
+static void cmd_round(const char *arg) {
+    const char *p = arg;
+    skip_sp(&p);
+    const char *names[3] = { "square", "round", "snap" };
+    const char *zh[3] = { "直角", "圆润", "智能吸附" };
+    if (!*p) {
+        uint8_t m = gui_desk_shape_mode();
+        vga_write(trs("round: ", "round: "));
+        vga_write(names[m % 3]);
+        vga_write(trs("  (2 = smart snap, snap=", "  （2 = 智能吸附，snap="));
+        vga_write(gui_desk_snap_on() ? "on" : "off");
+        vga_write(")\n");
+        return;
+    }
+    for (int i = 0; i < 3; i++) {
+        if (strcmp_(p, names[i]) == 0 || strcmp_(p, zh[i]) == 0) {
+            gui_desk_set_shape((uint8_t)i);
+            cdeconf_save_shape((uint8_t)i);
+            gui_mark_dirty(gui_root_block());
+            gui_force_next_frame();
+            vga_write(trs("round: -> ", "round: -> "));
+            vga_write(names[i]); vga_write("\n");
+            return;
+        }
+    }
+    vga_write(trs("round: need square|round|snap\n",
+                  "round: 需要 square|round|snap\n"));
 }
 
 static void cmd_accent(const char *arg) {
@@ -1834,6 +1865,7 @@ static const char *BUILTIN_NAMES[] = {
     "pkg", "wc", "tree",       /* NIGHT-P4 */
     "theme",                                  /* v2.61: dark / light token palette switch */
     "accent",                                 /* v2.83 I2: accent colour -> /etc/cde.conf */
+    "round",                                  /* v2.83 需求 8: 圆角模式 直角/圆润/吸附 */
     "hive", "reg",                            /* v2.67: binary tree registry */
     "colors",                                 /* v2.72: live palette from hive */
     0
@@ -7061,7 +7093,7 @@ static const char *sh_cmds[] = {
     "fpu",
     "setenv","rain","sl","sndinfo","sndtest","stop","style","su","sudo","text","top",
     "head","tail","wc","tree","touch","udp","uname","unalias","unset","uptime","usb","useradd","userdel","useredit",
-    "users","vdiag","whoami","yes","shutdown","poweroff","theme","accent","hive","reg","colors",  /* v2.72 */
+    "users","vdiag","whoami","yes","shutdown","poweroff","theme","accent","round","hive","reg","colors",  /* v2.72 */
 };
 #define SH_NCMDS ((int)(sizeof(sh_cmds) / sizeof(sh_cmds[0])))
 
@@ -7622,6 +7654,7 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "size"))       cmd_size(arg);
         else if (!strcmp_(cmd, "theme"))      cmd_theme(arg);  /* v2.61 */
         else if (!strcmp_(cmd, "accent"))     cmd_accent(arg); /* v2.83 I2 */
+        else if (!strcmp_(cmd, "round"))      cmd_round(arg);  /* v2.83 需求 8 */
         else if (!strcmp_(cmd, "colors"))     cmd_colors(arg); /* v2.72 */
         else if (!strcmp_(cmd, "hive") ||
                  !strcmp_(cmd, "reg"))        cmd_reg(arg);    /* v2.67 */

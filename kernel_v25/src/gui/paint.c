@@ -477,6 +477,15 @@ static int snap_pad(int v) {
     return 24;
 }
 
+/* v2.83 需求 8：智能吸附——边距 ≤ N px 视为贴边（默认 8，可关）。
+ * 只在既有 per-corner 贴边判定上加容差，不重写合成器。 */
+static int near_edge(int a, int b_) {
+    int d = a - b_;
+    if (d < 0) d = -d;
+    int n = gui_desk_snap_on() ? gui_desk_snap_px() : 0;
+    return d <= n;
+}
+
 static void flush_edges(block *b, int *fl, int *fr, int *ft, int *fb) {
     *fl = *fr = *ft = *fb = 0;
     block *p = b->parent;
@@ -488,16 +497,18 @@ static void flush_edges(block *b, int *fl, int *fr, int *ft, int *fb) {
     if (cw < 0) cw = 0;
     if (ch < 0) ch = 0;
     if (b->bleed) { cx = p->x; cy = p->y; cw = p->w; ch = p->h; }
-    if (b->x      == cx)     *fl = 1;
-    if (b->x + b->w == cx + cw) *fr = 1;
-    if (b->y      == cy)     *ft = 1;
-    if (b->y + b->h == cy + ch) *fb = 1;
-    /* 同列兄弟紧贴：相接边整条方角。 */
+    if (near_edge(b->x, cx))     *fl = 1;
+    if (near_edge(b->x + b->w, cx + cw)) *fr = 1;
+    if (near_edge(b->y, cy))     *ft = 1;
+    if (near_edge(b->y + b->h, cy + ch)) *fb = 1;
+    /* 同列兄弟紧贴（含吸附容差）：相接边整条方角。 */
     for (block *s = p->first_child; s; s = s->next_sibling) {
         if (s == b) continue;
-        if (s->x == b->x && s->x + s->w == b->x + b->w) {
-            if (s->y + s->h == b->y) *ft = 1;
-            if (b->y + b->h == s->y) *fb = 1;
+        int dx = b->x - s->x; if (dx < 0) dx = -dx;
+        int dw = (b->x + b->w) - (s->x + s->w); if (dw < 0) dw = -dw;
+        if (dx == 0 && dw == 0) {
+            if (near_edge(s->y + s->h, b->y)) *ft = 1;
+            if (near_edge(b->y + b->h, s->y)) *fb = 1;
         }
     }
 }
@@ -581,6 +592,18 @@ static void fill_round(block *b, int ri_tl, int ri_tr, int ri_bl, int ri_br,
     }
 }
 
+
+static void corner_ris(block *b, int base, int *tl, int *tr, int *bl, int *br);
+
+int gui_corner_resolve(block *b, int corner) {
+    if (!b) return -1;
+    int tl, tr, bl, br;
+    int base = calm_r_index(b->w, b->h);
+    corner_ris(b, base, &tl, &tr, &bl, &br);
+    switch (corner) {
+    case 0: return tl; case 1: return tr; case 2: return bl; default: return br;
+    }
+}
 static void corner_ris(block *b, int base,
                        int *tl, int *tr, int *bl, int *br) {
     int fl, fr, ft, fb;
@@ -1048,10 +1071,15 @@ void paint_node_body(block *b) {
         break;
     case BLK_BUTTON: {
         uint32_t bgc = bg, fgc = fg;
-        if (b->focused) { fgc = bg; bgc = fg; }   /* 按压/聚焦反色反馈 */
-        body_fill(b, bgc);
-        if (border_on)
-            body_border(b, tok->border, bgc, bw, b->border_sides);
+        /* v2.83：声明 NO_FILL_COLOR 的按钮透明——只画字形/图标，底色由
+         * 父条透出（标题栏 [-][□][x] 不得在蓝底上再铺一块方块）。 */
+        int nofill = (b->st.bg == NO_FILL_COLOR);
+        if (b->focused && !nofill) { fgc = bg; bgc = fg; }   /* 按压/聚焦反色反馈 */
+        if (!nofill) {
+            body_fill(b, bgc);
+            if (border_on)
+                body_border(b, tok->border, bgc, bw, b->border_sides);
+        }
         int l_inset = 0;
         if (b->img && *b->img) {
             /* 缓存命中 O(槽数) 哈希比对；失败/回落已在 svg.c 内打点一次。 */

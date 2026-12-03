@@ -67,6 +67,8 @@ uint32_t  paint_px_count(void);
 void      paint_clip_record_reset(void);
 uint32_t  paint_clip_record_count(void);
 int       paint_clip_record_get(int i, int *x, int *y, int *w, int *h);
+/* v2.83 需求 8 探针：逐角解析结果（-1 = 贴边方角）。 */
+int       gui_corner_resolve(block *b, int corner);
 void      gui_fill_rect(int x, int y, int w, int h, uint32_t rgb);
 void      gui_draw_text(int x, int y, const char *txt, uint32_t fg, uint8_t scale);
 void      gui_blit24(const uint8_t *src, int x, int y, int w, int h);
@@ -127,6 +129,7 @@ int       gui_text_trim(const char *txt, int max_w, uint8_t scale,
 /* icons.c：内置单色图标（16/32 两档） + tint 令牌着色 */
 void      icon_draw(block *b, uint32_t fg, uint32_t accent);
 int       icon_glyph_run(block *b, uint8_t idx, uint32_t color, int x0, int y0, int scale);
+uint8_t   icon_for_entry(const char *name, int is_dir);   /* v2.83 共用条目图标映射 */
 
 /* sb.c：标准滚动条（track + thumb + 滚轮 + 拖 thumb） */
 int       sb_visible(block *b);
@@ -179,6 +182,7 @@ int       blkgen_build(void);
 void      gui_inject_press(int x, int y);
 void      gui_inject_move(int x, int y);
 void      gui_inject_release(void);
+void      gui_inject_rpress(int x, int y);   /* v2.83 探针：右键命中链 */
 void      gui_inject_release_at(int x, int y);   /* v2.83 探针：指定松开坐标重算命中 */
 void      gui_inject_hover(int x, int y);
 void      gui_inject_press_block(block_id id);
@@ -217,6 +221,19 @@ void      ib_render(block_id id);
 
 /* paint.c 边框绘制（settings.c / shadows.c 复用；此前仅 shadows.c 本地 extern） */
 void      gui_draw_border(int x, int y, int w, int h, uint32_t color, uint8_t bw);
+
+/* titlebar.c 统一窗口标题栏（v2.83）：[-][□][x] 三钮 + 跟随宽度 + 拖动由
+ * 窗口根的 DRAG_TITLE 承担（本 helper 不再各窗手写标题条）。 */
+typedef struct {
+    block_id bar, text, bmin, bfull, bclose;
+} gui_tbar_t;
+
+void      gui_tbar_build(block_id root, const blk_spec *bar_proto,
+                         const char *text,
+                         void (*on_close)(block_id, int32_t, int32_t),
+                         void *usr, int with_min, gui_tbar_t *out);
+int       gui_tbar_key(int code);        /* F10 最小化 / F11 全屏（聚焦实例） */
+void      gui_work_area(int *w, int *h); /* 桌面可用区（扣任务栏） */
 
 /* settings.c 外观设置组件 + 风格档位（app / calm） */
 void      gui_settings_open(void);

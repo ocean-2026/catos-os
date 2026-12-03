@@ -13,7 +13,7 @@
 #include "gfx24.h"
 
 /* 每行 16 位：col c 对应位 (15-c)。 */
-static const uint16_t ICON_GLYPH[9][16] = {
+static const uint16_t ICON_GLYPH[10][16] = {
     /* 0 menu：三条横杠 */
     { 0x0000,0x0000,0x0000,0x0000,
       0xFFF8,0x0000,0x0000,0xFFF8,
@@ -54,6 +54,11 @@ static const uint16_t ICON_GLYPH[9][16] = {
       0x0810,0x0420,0x0240,0x0180,
       0x0180,0x0240,0x0420,0x0810,
       0x0000,0x0000,0x0000,0x0000 },
+    /* 9 image：画框 + 山形（v2.83 桌面/资源管理器共用条目图标表） */
+    { 0x0000,0xFFFE,0x8002,0x8382,
+      0x87C2,0x8DC2,0x8982,0x8002,
+      0x9C02,0xB802,0xF002,0x8002,
+      0xFFFE,0x0000,0x0000,0x0000 },
     /* 8 catos：猫头（CatOS_Logo_Pixel 16×16，bit15=col0） */
     { 0x0000,0x0240,0x0660,0x0FF0,
       0x17E8,0x3BDC,0x7C3E,0xFDFF,
@@ -138,9 +143,34 @@ void icon_draw(block *b, uint32_t fg, uint32_t accent) {
 /* 品牌/复用入口：在块 b 的 (x0,y0) 起按 scale 画第 idx 号内置字形。
  * 与 icon_draw 共用同一张表与同一套混合路径，调用方不要再抄一份循环。
  * 返回占用宽度 16*scale（像素），越界由 blk_cov 钳制。 */
+/* v2.83：条目 → 字形索引（桌面图标列与资源管理器行共用这一份映射，
+ * 两处不再各写一份）。只复用现有字形，不新增 BLK_KIND。 */
+uint8_t icon_for_entry(const char *name, int is_dir) {
+    if (is_dir) return 4;                      /* folder */
+    const char *dot = 0;
+    for (const char *p = name; p && *p; p++) if (*p == '.') dot = p;
+    if (!dot || !dot[1]) return 3;             /* file（通用） */
+    const char *e = dot + 1;
+    /* 逐字符大小写折叠比对（无 strcasecmp 依赖）。 */
+    struct { const char *ext; uint8_t idx; } tab[] = {
+        { "txt", 3 }, { "md", 3 }, { "log", 3 }, { "cfg", 3 }, { "conf", 3 },
+        { "bmp", 9 }, { "ppm", 9 }, { "png", 9 }, { "jpg", 9 },
+    };
+    for (unsigned i = 0; i < sizeof(tab) / sizeof(tab[0]); i++) {
+        int k = 0, ok = 1;
+        for (; tab[i].ext[k]; k++) {
+            char c = e[k];
+            if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+            if (c != tab[i].ext[k]) { ok = 0; break; }
+        }
+        if (ok && e[k] == 0) return tab[i].idx;
+    }
+    return 3;                                   /* 未知扩展名：通用文件图标 */
+}
+
 int icon_glyph_run(block *b, uint8_t idx, uint32_t color, int x0, int y0, int scale) {
     if (!b || scale <= 0) return 0;
-    if (idx >= 9) idx = 0;
+    if (idx >= 10) idx = 0;
     const uint16_t *glyph = ICON_GLYPH[idx];
     for (int row = 0; row < 16; row++) {
         uint16_t bits = glyph[row];

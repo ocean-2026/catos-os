@@ -6,6 +6,7 @@
  * gui_rebuild 全量重建；两条路径必须得到同一棵块树（验收 §9.1）。
  */
 #include "gui/gui.h"
+#include "gui/tokens.h"
 #include "gui_int.h"
 #include "kstring.h"
 
@@ -115,6 +116,7 @@ static void apply_spec(block *b, const blk_spec *s) {
     b->pix_w = s->pix_w;
     b->pix_h = s->pix_h;
     b->on_click = s->on_click;
+    b->on_rclick = s->on_rclick;
     b->on_drag  = s->on_drag;
     b->on_dblclick = s->on_dblclick;
     b->render   = s->render;
@@ -132,6 +134,19 @@ static block *create_block(blk_kind kind, block_id parent_id,
     b->icon_fit = 0;                                /* 默认整格 2× 居中；桌面条目显式置 1 */
     block *p = btable_get(parent_id);
     apply_spec(b, s);
+    /* v2.83 需求 8：root 的直属子块（窗口 / 菜单 / 桌面条目）未显式声明
+     * corner_radius 时，取 desk_default 形状档。显式声明（>0）仍优先；
+     * chrome/bg 层（任务栏、桌面底）不参与。 */
+    if (p && p->kind == BLK_ROOT &&
+        (b->layer == LAYER_WORK || b->layer == LAYER_OVERLAY) &&
+        b->st.corner_radius == 0) {
+        const gui_desk_default_t *d = gui_desk_default();
+        b->st.corner_radius = d->corner_radius;
+        b->st.corner_mode   = d->corner_mode;
+        for (int i = 0; i < 4; i++) b->st.radius4[i] = d->radius4[i];
+        if (d->border_w && b->st.border_w == 0) b->st.border_w = d->border_w;
+        if (d->elevation && b->st.elevation == 0) b->st.elevation = d->elevation;
+    }
     tree_attach(p ? p : gui_root_block(), b);
     b->dirty_layout = 1;
     return b;

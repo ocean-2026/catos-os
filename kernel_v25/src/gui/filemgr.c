@@ -36,6 +36,7 @@ typedef struct fm_inst {
     uint32_t  inst_id;                  /* registry 登记句柄，0 = 未登记（P4-c-2） */
     block_id  root, pathbar, list, status_blk, title_blk;
     block_id  rows[FM_MAX_ENT];
+    block_id  row_txt[FM_MAX_ENT];      /* v2.83：行内文字块（图标 + 文字两段） */
     char      cwd[FS_PATH_MAX];
     char      names[FM_MAX_ENT][FS_NAME_MAX];
     struct fs_raw_ent raw[FM_MAX_ENT];
@@ -50,6 +51,11 @@ typedef struct fm_inst {
 static fm_inst_t *pool[FM_MAX] = { 0 };
 
 static void fm_row_click(block_id id, int32_t lx, int32_t ly);
+static void fm_row_dblclick(block_id id, int32_t lx, int32_t ly);
+static void fm_row_rclick(block_id id, int32_t lx, int32_t ly);
+static void fm_build_rows(fm_inst_t *f);
+static void fm_open_entry(fm_inst_t *f, int i);
+static void fm_open_parent(fm_inst_t *f);
 static blk_spec cv_panel_local(uint16_t layer, int32_t w, int32_t h, uint8_t border);
 static void fm_focus(int slot);
 static fm_inst_t *fm_slot_inst(int slot);
@@ -126,6 +132,67 @@ static void fm_row_label(fm_inst_t *f, int i) {
     }
 }
 
+/* v2.83：行 = [图标][文字]；图标与桌面共用 icon_for_entry()，不再各写一份。 */
+static void fm_build_rows(fm_inst_t *f) {
+    if (!f || !f->list) return;
+    block *list = btable_get(f->list);
+    if (list) while (list->first_child) b_remove(list->first_child->id);
+    for (int i = 0; i < f->n; i++) f->rows[i] = 0;
+    for (int v = 0; v < FM_ROWS_VIEW && v < f->n - f->scroll; v++) {
+        int i = f->scroll + v;
+        blk_spec row = cv_panel_local(LAYER_WORK, FM_BODY_W, FM_ROW_H, 0);
+        row.on_click = fm_row_click;
+        row.on_dblclick = fm_row_dblclick;
+        row.on_rclick = fm_row_rclick;
+        row.usr = f;
+        row.z = i;
+        block_id rid = b_row(f->list, &row);
+        f->rows[i] = rid;
+        blk_spec ic = cv_panel_local(LAYER_WORK, 16, 16, 0);
+        ic.align_cross = XALN_CENTER;
+        ic.tint_role = 3;
+        b_icon(rid, &ic, icon_for_entry(f->names[i], fm_is_dir(f, i)));
+        f->row_txt[i] = b_text(rid, 0, f->labels[i]);
+    }
+    layout_run();
+    if (f->root) gui_mark_dirty(f->root);
+}
+
+static void fm_row_dblclick(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *row = btable_get(id);
+    fm_inst_t *f = row ? (fm_inst_t *)row->usr : 0;
+    if (!f || !f->in_use) return;
+    fm_open_entry(f, (int)row->z);
+    ser_write("FM:dbl idx="); fm_ser_dec((uint32_t)row->z); ser_write("\n");
+}
+
+static void fm_row_rclick(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    block *row = btable_get(id);
+    fm_inst_t *f = row ? (fm_inst_t *)row->usr : 0;
+    if (!f || !f->in_use) return;
+    fm_open_parent(f);                 /* 右键 = 返回上级 */
+    ser_write("FM:rclick up "); ser_write(f->cwd); ser_write("\n");
+}
+
+/* 滚轮：上下各 3 行，滚动窗内重排（不重建实例、不动选中）。 */
+static int fm_wheel(int dz, void *ud) {
+    fm_inst_t *f = (fm_inst_t *)ud;
+    if (!f || !f->in_use || f->n <= FM_ROWS_VIEW) return 1;
+    int ns = f->scroll - dz * 3;
+    if (ns < 0) ns = 0;
+    if (ns > f->n - FM_ROWS_VIEW) ns = f->n - FM_ROWS_VIEW;
+    if (ns != f->scroll) {
+        f->scroll = ns;
+        fm_build_rows(f);
+        ser_write("FM:wheel scroll="); fm_ser_dec((uint32_t)ns); ser_write("\n");
+    }
+    return 1;
+}
+
+int gui_fm_wheel_fn(void) { return fm_wheel; }
+
 static void fm_refresh(fm_inst_t *f) {
     fm_clear_rows(f);
     int hidden = 0;
@@ -141,19 +208,23 @@ static void fm_refresh(fm_inst_t *f) {
     f->sel = 0; f->scroll = 0;
     for (int i = 0; i < f->n; i++) fm_row_label(f, i);
 
-    if (f->n == 0) fm_set_status(f, trs("empty", "空目录"));
-    else           fm_set_status(f, trs("ready", "就绪"));
-
-    for (int v = 0; v < FM_ROWS_VIEW && v < f->n; v++) {
-        int i = f->scroll + v;
-        blk_spec row = cv_panel_local(LAYER_WORK, FM_BODY_W, FM_ROW_H, 0);
-        row.on_click = fm_row_click;
-        row.usr = f;
-        row.z = i;
-        block_id rid = b_row(f->list, &row);
-        f->rows[i] = rid;
-        b_text(rid, 0, f->labels[i]);
+    /* v2.83：空目录不再打 "empty"（中性口径：只报条目数）。 */
+    {
+        char msg[32];
+        char num[12]; int q = 0;
+        uint32_t v = (uint32_t)f->n;
+        if (!v) num[q++] = '0';
+        while (v) { num[q++] = (char)('0' + v % 10); v /= 10; }
+        xcopy(msg, sizeof(msg), (f->n == 0) ? trs("no items", "无条目") : trs("items ", "条目 "));
+        if (f->n > 0) {
+            char tail[8]; int m = 0;
+            while (q) tail[m++] = num[--q];
+            tail[m] = 0;
+            xcat(msg, sizeof(msg), tail);
+        }
+        fm_set_status(f, msg);
     }
+    fm_build_rows(f);
     layout_run();
     if (f->root) gui_mark_dirty(f->root);
 }
@@ -222,8 +293,8 @@ static void fm_row_click(block_id id, int32_t lx, int32_t ly) {
     f->sel = i;
     for (int k = 0; k < f->n; k++) fm_row_label(f, k);
     for (int k = 0; k < f->n; k++) {
-        block *rb = btable_get(f->rows[k]);
-        if (rb) { rb->text = f->labels[k]; gui_mark_dirty(rb->id); }
+        block *tb = btable_get(f->row_txt[k]);
+        if (tb) { tb->text = f->labels[k]; gui_mark_dirty(tb->id); }
     }
 }
 
@@ -342,8 +413,8 @@ static int fm_key(int code, void *ud) {
     }
     for (int k = 0; k < f->n; k++) fm_row_label(f, k);
     for (int k = 0; k < f->n; k++) {
-        block *rb = btable_get(f->rows[k]);
-        if (rb) { rb->text = f->labels[k]; gui_mark_dirty(rb->id); }
+        block *tb = btable_get(f->row_txt[k]);
+        if (tb) { tb->text = f->labels[k]; gui_mark_dirty(tb->id); }
     }
     return 1;
 }
@@ -375,6 +446,7 @@ void gui_filemgr_open(const char *path) {
     root.pad_l = 8; root.pad_r = 8; root.pad_t = 8; root.pad_b = 8;
     root.gap = 4;
     root.focusable = 1;
+    root.drag_mode = DRAG_TITLE;   /* v2.83 需求 3：标题带拖动 */
     root.on_click = fm_root_click;
     root.usr = f;
     f->root = b_column(root_id, &root);
@@ -385,24 +457,16 @@ void gui_filemgr_open(const char *path) {
     ser_write(" x="); fm_ser_dec((uint32_t)pr->x);
     ser_write(" y="); fm_ser_dec((uint32_t)pr->y); ser_write("\n");
 
-    blk_spec title = cv_panel_local(LAYER_WORK, FM_BODY_W, 16, 0);
-    title.role_bg = ROLE_BAR; title.bg = INHERIT_COLOR;
-    title.align_cross = XALN_CENTER;
-    title.align_main = ALN_SPACE_BETWEEN;   /* 左标签 + 右 Close 分列，与终端/记事本/设置一致 */
-    title.render = fm_title_render;
-    title.usr = f;
-    block_id bar = b_row(f->root, &title);
-    f->title_blk = bar;
     char *tt = f->title_buf;
     xcopy(tt, sizeof(f->title_buf), trs("Files ", "文件 "));
     { char d[2]; d[0] = (char)('0' + slot + 1); d[1] = 0; xcat(tt, sizeof(f->title_buf), d); }
-    b_text(bar, 0, tt);
-    blk_spec close = cv_panel_local(LAYER_WORK, 20, 14, 1);
-    close.border_w = 1;
-    close.align_cross = XALN_CENTER;
-    close.on_click = fm_close_click;
-    close.usr = f;
-    b_button(bar, &close, "x");
+    /* v2.83 需求 1/2/4：统一标题栏（保留 fm_title_render 的聚焦 accent 底）。 */
+    blk_spec title = cv_panel_local(LAYER_WORK, FM_BODY_W, 16, 0);
+    title.render = fm_title_render;
+    title.usr = f;
+    gui_tbar_t tbar;
+    gui_tbar_build(f->root, &title, tt, fm_close_click, f, 1, &tbar);
+    f->title_blk = tbar.bar;
 
     blk_spec pb = cv_panel_local(LAYER_WORK, FM_BODY_W, 16, 0);
     f->pathbar = b_text(f->root, &pb, f->cwd);
@@ -499,8 +563,8 @@ void gui_fm_select(int slot, int i) {
     f->sel = i;
     for (int k = 0; k < f->n; k++) fm_row_label(f, k);
     for (int k = 0; k < f->n; k++) {
-        block *rb = btable_get(f->rows[k]);
-        if (rb) { rb->text = f->labels[k]; gui_mark_dirty(rb->id); }
+        block *tb = btable_get(f->row_txt[k]);
+        if (tb) { tb->text = f->labels[k]; gui_mark_dirty(tb->id); }
     }
 }
 

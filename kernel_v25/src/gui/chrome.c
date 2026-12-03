@@ -114,6 +114,12 @@ static char clock_last[16] = "";
 static block_id taskbar_id = 0;
 static block_id start_id   = 0;
 static int      taskbar_h   = 32;
+
+/* v2.83 需求 4：桌面可用区（扣任务栏）。全屏窗口按此铺满。 */
+void gui_work_area(int *w, int *h) {
+    if (w) *w = GFX24_W;
+    if (h) *h = GFX24_H - taskbar_h;
+}
 static int      probe_tb_high = 0;
 static int      probe_menu_tall = 0;
 
@@ -323,6 +329,7 @@ static void shot_free_float_build(void) {
 
 /* 探针场景标志（仅 shot-* 开屏档使用，不进产品默认桌面）。 */
 static int probe_no_sample;     /* 不建示例面板，避免压住待测窗口顶角 */
+static int probe_with_sample;   /* v2.83：`gui sample` 显式要一个窗口（像素组用） */
 static int probe_menu_raise;    /* 菜单上移，避开任务栏裁切 BL/BR */
 static int probe_card_only;     /* 控件卡参照帧：只建卡片，不放按钮/输入栏 */
 static int probe_flush_inset;   /* C 轮：父卡内嵌贴左/贴顶 + 贴右/贴底对照子块 */
@@ -807,8 +814,9 @@ static block_id demo_add_sample(void) {
     title.bg = INHERIT_COLOR;
     block_id bar = b_row(sample, &title);
     blk_spec title_txt = spec_panel(LAYER_WORK, 96, 16, 0);
+    title_txt.role_bg = ROLE_BAR;   /* 与标题条同底：文字块不得再铺一块 panel 色 */
     title_txt.align_cross = XALN_CENTER;
-    b_text(bar, &title_txt, trs("CatOS Sample", "CatOS 示例"));
+    b_text(bar, &title_txt, trs("Window", "窗口"));
 
     blk_spec body = spec_panel(LAYER_WORK, 320, 176, 0);
     body.pad_l = 4; body.pad_r = 4; body.pad_t = 4; body.pad_b = 4;
@@ -1087,8 +1095,9 @@ static void desk_item_drag(block_id id, int32_t dx, int32_t dy, uint8_t phase) {
 /* v2.82 R3: 桌面条目显示为"桌面上的文件"——每个条目一个图标 + 文件名。
  * R5: 条目为根块下的自由布局容器，整块可拖；A7.6 用 BOUND_LOOSE（顶部条在屏内、
  * 可部分出屏），位置持久化到 /etc/desktop.layout；无记录条目按右侧纵向列兜底排布。 */
-static uint8_t desk_item_icon(int is_dir) {
-    return is_dir ? 4 : 3;
+/* v2.83 需求 7：桌面与资源管理器共用 icon_for_entry()（此处只做转发）。 */
+static uint8_t desk_item_icon(const char *name, int is_dir) {
+    return icon_for_entry(name, is_dir);
 }
 
 /* 一个 UTF-8 码点的字节长度（非法序列按单字节回落，与内核 utf8_to_u16 一致）。 */
@@ -1132,17 +1141,9 @@ static void build_desktop_icons(block_id root_id) {
     desk_layout_load();
 
     if (n == 0) {
-        /* D1: 空桌面提示为纯文字块——不带面板底色、自然宽、屏幕居中，
-         * 完整显示 "Empty"（此前 spec_panel 带 ROLE_PANEL 底且被列宽裁剪）。
-         * 根块是 STACK 布局：居中走 align_main/align_cross，不用 anchor。 */
-        blk_spec t = spec_panel(LAYER_WORK, 0, 16, 0);
-        t.role_bg = ROLE_NONE;
-        t.bg = INHERIT_COLOR;
-        t.align_main = ALN_CENTER;
-        t.align_cross = XALN_CENTER;
-        t.wrap_lines = 1; t.ellipsis = 1;
-        block_id tb = b_free(root_id, &t);
-        b_text(tb, 0, trs("Empty", "空桌面"));
+        /* v2.83 需求 7：桌面为空时不画任何提示（不留 "Empty"/"空桌面"），
+         * 直接留空；有文件时由下面的图标列承担信息量。 */
+        ser_write("DESK:empty n=0\n");
     } else {
         /* 兜底纵向列：靠右、从上到下；持久化坐标覆盖兜底位置。 */
         int fx = GFX24_W - 64 - DESK_ITEM_W;
@@ -1183,10 +1184,14 @@ static void build_desktop_icons(block_id root_id) {
             blk_spec ic = spec_panel(LAYER_WORK, 32, 32, 0);
             ic.align_cross = XALN_CENTER;
             ic.tint_role = 3;                  /* accent：跟主题令牌走 */
-            block_id ic_id = b_icon(it, &ic, desk_item_icon(is_dir));
+            uint8_t icon_idx = desk_item_icon(shown, is_dir);
+            block_id ic_id = b_icon(it, &ic, icon_idx);
             block *ic_b = btable_get(ic_id);
             if (ic_b) ic_b->icon_fit = 1;      /* P0-2：桌面图标墨迹撑满块框 */
 
+            ser_write("DESK:item "); ser_write(shown);
+            ser_write(" icon="); ser_dec((uint32_t)icon_idx);
+            ser_write(" dir="); ser_dec(is_dir ? 1u : 0u); ser_write("\n");
             desk_label(shown, desk_labels[i], sizeof(desk_labels[i]));
             blk_spec lb = spec_panel(LAYER_WORK, 0, 16, 0);   /* 自然宽 + 居中，文件名才像 Windows 图标下标签 */
             lb.role_bg = ROLE_NONE;            /* P0-1r：标签去面板底色条，继承桌面背景 */
@@ -1396,7 +1401,9 @@ void gui_demo_build(void) {
     block_id bg_id = b_rect(root_id, &bg);
     btable_get(bg_id)->bleed = 1;
 
-    if (!probe_no_sample) demo_add_sample();
+    /* v2.83 需求 6：开机不再自建示例面板；只有菜单 `launch demo` 或显式探针
+     * （gui sample / shot-*）才建。空桌面由桌面图标列承担信息量。 */
+    if (probe_with_sample) demo_add_sample();
 
     /* 任务栏：全出血贴底，宽 = 屏宽，交叉轴 END 钉下边缘。高度两档：默认 32，高 48。 */
     taskbar_h = probe_tb_high ? 48 : 32;
@@ -2007,6 +2014,7 @@ void gui_probe_drag(void) {
 void gui_probe_deny(void) {
     gui_begin();
     gui_demo_build();
+    demo_add_sample();          /* v2.83：开机不再自建，探针显式要一个正控窗 */
     layout_run();
 
     block *root = gui_root_block();
@@ -4104,6 +4112,244 @@ static void gui_idle_loop(void) {
     }
 }
 
+/* v2.83 需求 8 探针：desk_default 形状档 + 智能吸附。
+ * 面板贴左边缘（6px，落在 8px 阈值内）时该角必须降为方角；关掉吸附后同一位置
+ * 不再贴边。默认（root 直属子块未声明 corner_radius）必须取 desk_default。 */
+static void tbar_probe_dec(uint32_t v);
+
+static void gui_probe_rounds(void) {
+    ser_write("ROUND:mode="); tbar_probe_dec(gui_desk_shape_mode());
+    ser_write(" on="); tbar_probe_dec(gui_desk_snap_on());
+    ser_write(" px="); tbar_probe_dec((uint32_t)gui_desk_snap_px()); ser_write("\n");
+
+    gui_begin();
+    blk_spec p = spec_panel(LAYER_WORK, 120, 80, 0);
+    block_id pid = b_column(gui_root_block()->id, &p);
+    block *pb = btable_get(pid);
+    gui_set_pos(pb, 6, 40);
+    layout_run(); gui_frame();
+    ser_write("ROUND:default radius="); tbar_probe_dec(pb->st.corner_radius);
+    ser_write(" mode="); tbar_probe_dec(pb->st.corner_mode); ser_write("\n");
+    ser_write("ROUND:snap tl="); tbar_probe_dec((uint32_t)(gui_corner_resolve(pb, 0) < 0 ? 1 : 0));
+    ser_write(" tr="); tbar_probe_dec((uint32_t)(gui_corner_resolve(pb, 1) < 0 ? 1 : 0));
+    ser_write(" bl="); tbar_probe_dec((uint32_t)(gui_corner_resolve(pb, 2) < 0 ? 1 : 0));
+    ser_write(" br="); tbar_probe_dec((uint32_t)(gui_corner_resolve(pb, 3) < 0 ? 1 : 0));
+    ser_write("\n");
+
+    gui_desk_set_snap(0, 8);
+    layout_run(); gui_frame();
+    ser_write("ROUND:nosnap tl="); tbar_probe_dec((uint32_t)(gui_corner_resolve(pb, 0) < 0 ? 1 : 0));
+    ser_write(" tr="); tbar_probe_dec((uint32_t)(gui_corner_resolve(pb, 1) < 0 ? 1 : 0));
+    ser_write("\n");
+
+    gui_desk_set_shape(0);   /* 直角档 */
+    layout_run(); gui_frame();
+    ser_write("ROUND:square mode="); tbar_probe_dec(gui_desk_shape_mode());
+    ser_write(" ctlmode="); tbar_probe_dec(pb->st.corner_mode); ser_write("\n");
+    gui_desk_set_shape(2);   /* 智能吸附档 */
+    layout_run(); gui_frame();
+    ser_write("ROUND:snapmode mode="); tbar_probe_dec(gui_desk_shape_mode());
+    ser_write(" on="); tbar_probe_dec(gui_desk_snap_on()); ser_write("\n");
+    gui_desk_set_shape(1);   /* 复位圆润 */
+    b_remove(pid);
+    gui_end();
+    ser_write("ROUND:done\n");
+}
+
+/* v2.83 需求 7 探针：/Desktop 里放 txt/bmp/ppm/dir/未知 五类，重建桌面并
+ * 输出每条目的图标索引（桌面与资源管理器共用 icon_for_entry）。 */
+static void gui_probe_deskicons(void) {
+    fs_mkdir("/Desktop");
+    fs_write_text("/Desktop/a.txt", "x", 1);
+    fs_write_text("/Desktop/b.bmp", "x", 1);
+    fs_write_text("/Desktop/c.ppm", "x", 1);
+    fs_write_text("/Desktop/e.zzz", "x", 1);
+    fs_mkdir("/Desktop/dir1");
+    gui_begin();
+    layout_run();
+    gui_frame();
+    gui_end();
+    ser_write("DESKICONS:done\n");
+}
+
+/* v2.83 需求 7 探针：文件管理鼠标交互（单击/双击/滚轮/右键）。 */
+static void gui_probe_fmmouse(void) {
+    fs_mkdir("/Wtest");
+    fs_mkdir("/Wtest/sub");
+    for (int i = 0; i < 20; i++) {
+        char p[32]; int m = 0;
+        const char *pre = "/Wtest/f";
+        while (pre[m]) { p[m] = pre[m]; m++; }
+        if (i < 10) { p[m++] = (char)('0' + i); }
+        else { p[m++] = '1'; p[m++] = (char)('0' + (i - 10)); }
+        p[m++] = '.'; p[m++] = 't'; p[m++] = 'x'; p[m++] = 't'; p[m] = 0;
+        fs_write_text(p, "y", 1);
+    }
+    gui_begin();
+    gui_filemgr_open("/Wtest");
+    gui_force_next_frame(); layout_run(); gui_frame();
+
+    const inst_rec_t *a = inst_active();
+    block *w = a ? btable_get(a->root) : 0;
+    if (!w) { ser_write("FMMOUSE:no-window\n"); gui_end(); return; }
+    block *list = 0;
+    for (block *c = w->first_child; c; c = c->next_sibling)
+        if (c->kind == BLK_COLUMN) list = c;
+    if (!list || !list->first_child) { ser_write("FMMOUSE:no-list\n"); gui_end(); return; }
+    block *row = list->first_child;
+
+    int cx = row->x + row->w / 2, cy = row->y + row->h / 2;
+    gui_inject_press(cx, cy); gui_inject_release_at(cx, cy);
+    ser_write("FMMOUSE:click row="); ser_dec((uint32_t)row->z); ser_write("\n");
+
+    gui_inject_press(cx, cy); gui_inject_release_at(cx, cy);   /* 快速二击 */
+    gui_force_next_frame(); layout_run(); gui_frame();
+
+    gui_inject_wheel(list->x + list->w / 2, list->y + list->h / 2, 1);
+    gui_force_next_frame(); layout_run(); gui_frame();
+
+    gui_inject_rpress(cx, cy);
+    gui_force_next_frame(); layout_run(); gui_frame();
+    gui_filemgr_close();
+    gui_end();
+    ser_write("FMMOUSE:done\n");
+}
+
+/* v2.83 需求 1/2/3/4 探针：标题栏三钮、透明底、拖动、最小化/全屏与还原。
+ * 只用公开注入入口（gui_inject_press/move/release），不改生产路径。 */
+static void tbar_probe_dec(uint32_t v) {
+    char b[12]; int n = 0;
+    if (!v) { ser_putc('0'); return; }
+    while (v) { b[n++] = (char)('0' + v % 10); v /= 10; }
+    while (n) ser_putc(b[--n]);
+}
+
+static void tbar_probe_hex(uint32_t v) {
+    for (int i = 20; i >= 0; i -= 4) {
+        int d = (int)((v >> i) & 0xF);
+        ser_putc((char)(d < 10 ? '0' + d : 'A' + d - 10));
+    }
+}
+
+static void tbar_click(block *b) {
+    if (!b) return;
+    int cx = b->x + b->w / 2, cy = b->y + b->h / 2;
+    gui_inject_press(cx, cy);
+    gui_inject_release_at(cx, cy);
+}
+
+static void gui_probe_tbar(void) {
+    /* 需求 6：开机后工作层根数必须为 0（不再自建 sample）。 */
+    int roots = 0;
+    for (block *c = gui_root_block()->first_child; c; c = c->next_sibling)
+        if (c->layer == LAYER_WORK) roots++;
+    ser_write("TBAR:roots n="); tbar_probe_dec((uint32_t)roots); ser_write("\n");
+
+    gui_begin();
+    gui_notepad_open("/notes.txt");
+    gui_force_next_frame();
+    layout_run(); gui_frame();
+
+    const inst_rec_t *a = inst_active();
+    block *w = a ? btable_get(a->root) : 0;
+    if (!w) { ser_write("TBAR:probe no-window\n"); gui_end(); return; }
+    block *bar = w->first_child ? btable_get(w->first_child->id) : 0;
+    if (!bar) { ser_write("TBAR:probe no-bar\n"); gui_end(); return; }
+
+    int cw = w->w - (w->pad_l + w->pad_r);
+    ser_write("TBAR:probe root_w="); tbar_probe_dec((uint32_t)w->w);
+    ser_write(" cw="); tbar_probe_dec((uint32_t)cw);
+    ser_write(" bar_w="); tbar_probe_dec((uint32_t)bar->w);
+    ser_write(" same="); tbar_probe_dec(bar->w == cw ? 1u : 0u);
+    ser_write("\n");
+
+    /* 钮组是 bar 的第二个子块，三个钮在组内紧凑排列。 */
+    block *grp = 0;
+    for (block *c = bar->first_child; c; c = c->next_sibling) grp = c;
+    block *btn[3] = { 0, 0, 0 };
+    int nb = 0;
+    if (grp) for (block *c = grp->first_child; c && nb < 3; c = c->next_sibling)
+        btn[nb++] = c;
+
+    if (nb >= 3) {
+        /* 需求 1：三个钮都声明 NO_FILL_COLOR 且无描边 = 不铺底，只剩字形。 */
+        uint32_t bg = btn[2]->st.bg;
+        ser_write("TBAR:btn bg="); tbar_probe_hex(bg);
+        ser_write(" noborder="); tbar_probe_dec(btn[2]->st.border_w == 0 ? 1u : 0u);
+        ser_write(" nofill="); tbar_probe_dec(bg == NO_FILL_COLOR ? 1u : 0u);
+        ser_write("\n");
+    }
+    /* 需求 4：最小化 → 隐藏但实例保留、焦点让出；focus_set 即还原。 */
+    if (nb >= 3) {
+        tbar_click(btn[0]);
+        gui_force_next_frame(); layout_run(); gui_frame();
+        ser_write("TBAR:minstate vis="); tbar_probe_dec(w->visible);
+        ser_write(" mined="); tbar_probe_dec(w->mined);
+        ser_write(" active="); tbar_probe_dec(inst_active() ? 1u : 0u);
+        ser_write("\n");
+        gui_focus_set(a->inst_id);
+        gui_force_next_frame(); layout_run(); gui_frame();
+        ser_write("TBAR:minrestore vis="); tbar_probe_dec(w->visible);
+        ser_write(" mined="); tbar_probe_dec(w->mined); ser_write("\n");
+    }
+    /* 需求 4 键盘入口：F10 最小化 / F11 全屏（走 gui_tbar_key）。 */
+    if (nb >= 3) {
+        gui_tbar_key(KB_F10); gui_force_next_frame(); layout_run(); gui_frame();
+        ser_write("TBAR:key10 vis="); tbar_probe_dec(w->visible); ser_write("\n");
+        gui_focus_set(a->inst_id);
+        gui_force_next_frame(); layout_run(); gui_frame();
+        ser_write("TBAR:key10restore vis="); tbar_probe_dec(w->visible); ser_write("\n");
+    }
+    /* 需求 4：全屏铺满工作区并记住还原几何。 */
+    if (nb >= 3) {
+        int aw = 0, ah = 0; gui_work_area(&aw, &ah);
+        int ow = w->w, oh = w->h;
+        tbar_click(btn[1]);
+        gui_force_next_frame(); layout_run(); gui_frame();
+        ser_write("TBAR:full w="); tbar_probe_dec((uint32_t)w->w);
+        ser_write(" h="); tbar_probe_dec((uint32_t)w->h);
+        ser_write(" want="); tbar_probe_dec((uint32_t)aw);
+        ser_write(","); tbar_probe_dec((uint32_t)ah);
+        ser_write(" maxed="); tbar_probe_dec(w->maxed); ser_write("\n");
+        tbar_click(btn[1]);
+        gui_force_next_frame(); layout_run(); gui_frame();
+        ser_write("TBAR:fulloff w="); tbar_probe_dec((uint32_t)w->w);
+        ser_write(" h="); tbar_probe_dec((uint32_t)w->h);
+        ser_write(" back="); tbar_probe_dec(w->w == ow && w->h == oh ? 1u : 0u);
+        ser_write(" maxed="); tbar_probe_dec(w->maxed); ser_write("\n");
+    }
+    /* 需求 3：拖标题带移动整窗；拖动过程中损伤必须覆盖「旧 ∪ 新」框。 */
+    {
+        int ox = w->x, oy = w->y, ow = w->w, oh = w->h;
+        int gx = bar->x + 24, gy = bar->y + bar->h / 2;
+        gui_inject_press(gx, gy);
+        gui_inject_move(gx + 40, gy + 30);
+        gui_force_next_frame(); layout_run(); gui_frame();
+        struct gui_dmg_rect dr[16]; int dn = 0;
+        gui_damage_export(&dn, dr, 16);
+        int cover_old = 0, cover_new = 0;
+        for (int i = 0; i < dn; i++) {
+            if (dr[i].x <= ox && dr[i].y <= oy &&
+                dr[i].x + dr[i].w >= ox + ow && dr[i].y + dr[i].h >= oy + oh)
+                cover_old = 1;
+            if (dr[i].x <= w->x && dr[i].y <= w->y &&
+                dr[i].x + dr[i].w >= w->x + w->w && dr[i].y + dr[i].h >= w->y + w->h)
+                cover_new = 1;
+        }
+        ser_write("TBAR:drag dx="); tbar_probe_dec((uint32_t)(w->x - ox));
+        ser_write(" dy="); tbar_probe_dec((uint32_t)(w->y - oy));
+        ser_write(" moved="); tbar_probe_dec(w->moved ? 1u : 0u);
+        ser_write(" old="); tbar_probe_dec(cover_old);
+        ser_write(" new="); tbar_probe_dec(cover_new);
+        ser_write(" rects="); tbar_probe_dec((uint32_t)dn);
+        ser_write("\n");
+        gui_inject_release_at(gx + 40, gy + 30);
+    }
+    gui_notepad_close();
+    gui_end();
+    ser_write("TBAR:probe done\n");
+}
+
 /* I2: headless Settings panel probe -- registers with the instance table and
  * unregisters on close, so the serial log proves both directions. */
 static void gui_probe_settings(void) {
@@ -4131,6 +4377,10 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "idle"))  { gui_probe_idle(); return; }
         if (!strcmp_probe(arg, "home"))  { gui_probe_home(); return; }
         if (!strcmp_probe(arg, "setpanel")) { gui_probe_settings(); return; }
+        if (!strcmp_probe(arg, "tbar")) { gui_probe_tbar(); return; }
+        if (!strcmp_probe(arg, "deskicons")) { gui_probe_deskicons(); return; }
+        if (!strcmp_probe(arg, "fmmouse")) { gui_probe_fmmouse(); return; }
+        if (!strcmp_probe(arg, "rounds")) { gui_probe_rounds(); return; }
         if (!strcmp_probe(arg, "menu"))  { gui_probe_menu(); return; }
         if (!strcmp_probe(arg, "menuclick")) { gui_probe_menuclick(); return; }
         if (!strcmp_probe(arg, "menu-itest")) { gui_probe_menu_itest(); return; }
@@ -4272,6 +4522,7 @@ void gui_shell_cmd(const char *arg) {
     else if (!strcmp_probe(word, "shot-flush-vgroup")) { probe_flush_vgroup = 1; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-flush-bleed")) { probe_flush_bleed = 1; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-empty")) { probe_no_sample = 1; }
+    else if (!strcmp_probe(word, "sample")) { probe_with_sample = 1; }
     else if (!strcmp_probe(word, "shot-light")) shot_tok = TOK_LIGHT;
     else if (!strcmp_probe(word, "shot-hc"))    shot_tok = TOK_HIGH_CONTRAST;
     else if (!strcmp_probe(word, "shot-reset")) shot_reset = 1;

@@ -929,6 +929,7 @@ static void br_build_ui(br_inst_t *b) {
     blk_spec root = br_panel(LAYER_WORK, BR_VP_W + 16, BR_VP_H + 86, 1);
     root.pad_l = 8; root.pad_r = 8; root.pad_t = 8; root.pad_b = 8;
     root.gap = 4; root.focusable = 1;
+    root.drag_mode = DRAG_TITLE;   /* v2.83 需求 3：标题带拖动 */
     root.on_click = br_root_click;
     root.usr = b;
     b->root = b_column(root_id, &root);
@@ -940,19 +941,13 @@ static void br_build_ui(br_inst_t *b) {
     /* 标题条：标签 + 方形关闭钮（与 term/notepad/settings/filemgr/images 同款语汇）。
      * 必须是 root 首个子块：registry 的 reg_title_accent 靠它切聚焦 accent（P1-3）。 */
     {
+        /* v2.83 需求 1/2/4：统一标题栏（跟随宽度 + [-][□][x]，钮不铺底）。 */
         blk_spec title = br_panel(LAYER_WORK, BR_VP_W, 20, 0);
-        title.role_bg = ROLE_BAR; title.bg = INHERIT_COLOR;
-        title.align_cross = XALN_CENTER;
-        title.align_main = ALN_SPACE_BETWEEN;
         title.pad_l = 4;
-        block_id tbar = b_row(b->root, &title);
-        b->title_blk = b_text(tbar, 0, trs("Browser", "浏览器"));   /* 静态字面量：b_text 只存指针，不可传栈上缓冲 */
-        blk_spec cbtn = br_panel(LAYER_WORK, 20, 16, 1);
-        cbtn.border_w = 1;
-        cbtn.align_cross = XALN_CENTER;
-        cbtn.on_click = br_click_close;
-        cbtn.usr = b;
-        b_button(tbar, &cbtn, "x");
+        gui_tbar_t tbar;
+        gui_tbar_build(b->root, &title, trs("Browser", "浏览器"),
+                       br_click_close, b, 1, &tbar);
+        b->title_blk = tbar.text;   /* B12 语言同步重写标题文本块 */
         b->blocks++;
     }
 

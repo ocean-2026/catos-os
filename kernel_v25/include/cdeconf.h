@@ -1,6 +1,8 @@
 #ifndef CDECONF_H
 #define CDECONF_H
 
+#include <stdint.h>
+
 /*
  * cdeconf.h -- v2.82 A1.4: /etc/cde.conf appearance configuration mirror.
  *
@@ -47,5 +49,8 @@ int cdeconf_accent_rgb(unsigned *rgb);
 /* Persist an accent value ("#RRGGBB") while preserving the theme line.
  * Called by the shell `accent` command after applying the colour. */
 void cdeconf_save_accent(const char *hex);
+
+/* v2.83 需求 8：圆角模式（0 直角 / 1 圆润 / 2 智能吸附）持久化到 /etc/desk.cfg。 */
+void cdeconf_save_shape(uint8_t mode);
 
 #endif /* CDECONF_H */

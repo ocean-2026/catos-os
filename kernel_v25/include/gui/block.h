@@ -15,6 +15,8 @@ struct svg_icon;                /* v3 svg.c 光栅化图标（运行时缓存句
 
 /* 声明色哨兵：0xFFFFFFFF 表示继承父块/角色，不固化具体 RGB。 */
 #define INHERIT_COLOR 0xFFFFFFFFu
+/* v2.83："不铺底"（透明钮）——与 INHERIT_COLOR 区分，显式跳过底色填充。 */
+#define NO_FILL_COLOR  0xFFFFFFFEu
 
 typedef uint32_t block_id;          /* 0 = 无效；>=1 全局唯一 */
 
@@ -128,6 +130,8 @@ typedef struct {
     void (*on_click)(block_id id, int32_t lx, int32_t ly);
     void (*on_drag )(block_id id, int32_t dx, int32_t dy, uint8_t phase);
     void (*on_dblclick)(block_id id, int32_t lx, int32_t ly);
+    /* v2.83：右键（返回上级 / 上下文动作）；append-only，0 = 不响应。 */
+    void (*on_rclick)(block_id id, int32_t lx, int32_t ly);
     /* 组件自绘回调：合成层在默认绘制之后、裁剪框内调用；回调只打脏位，
      * 不做嵌套提交。usr 为组件私有上下文（v1 单实例，内核内使用）。 */
     void (*render)(block_id id);
@@ -272,6 +276,8 @@ typedef struct block {
     void (*on_click)(block_id id, int32_t lx, int32_t ly);
     void (*on_drag )(block_id id, int32_t dx, int32_t dy, uint8_t phase);
     void (*on_dblclick)(block_id id, int32_t lx, int32_t ly);
+    /* v2.83：右键（返回上级 / 上下文动作）；append-only，0 = 不响应。 */
+    void (*on_rclick)(block_id id, int32_t lx, int32_t ly);
     /* v2.83: 1 = 松开且仍命中同块才回调 on_click（按钮/菜单行/开始菜单行）；
      * 0 = 保持旧的按下即触发（画布/可拖面板等，本轮不推广）。 */
     uint8_t  click_on_up;
@@ -292,6 +298,12 @@ typedef struct block {
      * has_old=0 时以下四个值无效。收集进 damage 后即清零。 */
     int32_t  old_x, old_y, old_w, old_h;
     uint8_t  has_old;
+
+    /* v2.83 标题栏按钮状态（append-only，内部字段，不入 blk_spec / CE ABI）：
+     * mined = 已最小化（保留实例，仅隐藏）；maxed = 已铺满工作区；
+     * rg_* 为全屏前的几何快照，供还原。 */
+    uint8_t  mined, maxed;
+    int32_t  rg_x, rg_y, rg_w, rg_h;
 } block;
 
 #endif /* CATOS_GUI_BLOCK_H */

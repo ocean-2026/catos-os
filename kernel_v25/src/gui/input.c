@@ -230,6 +230,13 @@ static block *resolve_interaction(block *b, int x, int y,
         return target;
     }
 
+    /* 0) 可点击控件优先：标题带里的 [-][□][x] 等声明了 on_click 的子块不得被
+     * 窗口拖动吞掉（v2.83 需求 4：标题栏按钮必须可点）。命中链上 target 之前
+     * 若已有可点击块，本次手势按点击处理，不进拖拽/缩放。 */
+    for (block *cb = b; cb && cb != target; cb = cb->parent) {
+        if (cb->on_click || cb->on_dblclick) { *mode = DRAG_NONE; return target; }
+    }
+
     /* 1) resize 边缘带（优先于拖拽带）。 */
     if (in_resize_band(target, x, y)) {
         *mode = DRAG_RESIZE;
@@ -472,6 +479,15 @@ static void on_release(int x, int y) {
     if (sb) sb_mouse(sb, 0, 0, 2);
 }
 
+/* v2.83：右键派发到命中链上最近声明 on_rclick 的块（文件管理返回上级等）。 */
+static void on_right_press(int x, int y) {
+    block *b = hit_test(x, y);
+    block *act = b;
+    while (act && !act->on_rclick) act = act->parent;
+    if (act && act->on_rclick)
+        act->on_rclick(act->id, x - act->x, y - act->y);
+}
+
 void gui_pump_input(void) {
     mouse_event_t e;
     while (mouse_poll_event(&e)) {
@@ -479,6 +495,7 @@ void gui_pump_input(void) {
             on_wheel(e.x, e.y, e.dz);
             continue;
         }
+        if (e.down && (e.changed & MOUSE_BTN_RIGHT)) { on_right_press(e.x, e.y); continue; }
         if (e.down && (e.changed & MOUSE_BTN_LEFT)) on_press(e.x, e.y);
         else if (!(e.buttons & MOUSE_BTN_LEFT)) {
             pressed_block = 0;
@@ -516,6 +533,8 @@ void gui_pump_input(void) {
             /* Alt+字母：菜单加速键（开菜单 / 直达匹配），一律吞键，不落输入框。 */
             gui_menu_accel(k);
             k = -1;
+        } else if ((k == KB_F10 || k == KB_F11) && gui_tbar_key(k)) {
+            k = -1;                              /* v2.83：最小化 / 全屏 */
         } else if (key_hook) {
             if (key_hook(k, key_ud)) k = -1;          /* 组件消费，不走默认路径 */
         } else if (pop_key(k)) {
@@ -571,6 +590,7 @@ void gui_input_reset(void) {
 /* ---- 探针注入钩子：复用真实命中 / 拖拽路径，不另起一套模拟。 ---- */
 void gui_inject_press(int x, int y)  { on_press(x, y); }
 void gui_inject_move(int x, int y)   { on_drag_move(x, y); }
+void gui_inject_rpress(int x, int y) { on_right_press(x, y); }
 void gui_inject_release(void)        { on_release(armed_x0, armed_y0); }
 void gui_inject_release_at(int x, int y) { on_release(x, y); }
 void gui_inject_wheel(int x, int y, int dz) { on_wheel(x, y, dz); }

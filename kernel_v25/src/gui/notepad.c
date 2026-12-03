@@ -284,6 +284,7 @@ void gui_notepad_open(const char *path) {
     root.pad_t = NP_PAD; root.pad_b = NP_PAD;
     root.gap = NP_PAD;
     root.focusable = 1;
+    root.drag_mode = DRAG_TITLE;   /* v2.83 需求 3：标题带拖动整窗（落 pos_x/pos_y） */
     root.on_click = np_root_click;
     np_root = b_column(root_id, &root);
     block *pr = btable_get(np_root);
@@ -291,20 +292,11 @@ void gui_notepad_open(const char *path) {
     pr->st.corner_radius = 16;   /* §16.1 外框 r16 */
     ui_z_front(pr);   /* z 来源 (c)：挂树时取一次本层 max+1，只赋本块 */
 
-    /* 标题条：固定串标签 + 关闭块，两端分列不叠（E4-⑦）。路径已在状态行显示。 */
+    /* v2.83 需求 1/2/4：统一标题栏（宽度跟随窗口 + [-][□][x]，钮不铺底）。 */
     blk_spec title = np_panel(LAYER_WORK, NP_BODY_W, NP_TITLE_H, 0);
-    title.role_bg = ROLE_BAR;
-    title.bg = INHERIT_COLOR;
-    title.align_cross = XALN_CENTER;
-    title.align_main = ALN_SPACE_BETWEEN;
-    block_id bar = b_row(np_root, &title);
     xcopy(np_title, sizeof(np_title), trs("Notepad", "记事本"));
-    b_text(bar, 0, np_title);
-    blk_spec close = np_panel(LAYER_WORK, 20, NP_TITLE_H - 4, 1);
-    close.border_w = 1;
-    close.align_cross = XALN_CENTER;
-    close.on_click = np_close_click;
-    b_button(bar, &close, "x");
+    gui_tbar_t tbar;
+    gui_tbar_build(np_root, &title, np_title, np_close_click, 0, 1, &tbar);
 
     /* 文本区块（自绘）。 */
     blk_spec body = np_panel(LAYER_WORK, NP_BODY_W, NP_BODY_H, 0);

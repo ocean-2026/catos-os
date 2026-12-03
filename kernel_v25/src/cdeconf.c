@@ -7,6 +7,7 @@
  * /etc/lang, /etc/env and /etc/style.
  */
 #include "cdeconf.h"
+#include "gui/tokens.h"
 #include "fs.h"
 #include "hive.h"
 #include "palette.h"
@@ -15,6 +16,7 @@
 #include <stdint.h>
 
 #define CDE_PATH "/etc/cde.conf"
+#define DESK_PATH "/etc/desk.cfg"   /* v2.83：圆角模式 / 智能吸附 */
 
 static char g_scheme[16];   /* last theme= label read from the file ("" if none) */
 static char g_accent[10];   /* last accent= value read ("#RRGGBB", "" if none)   */
@@ -115,6 +117,8 @@ int cdeconf_accent_rgb(unsigned *rgb) {
     return 0;
 }
 
+static void desk_cfg_load(void);
+
 void cdeconf_load(void) {
     g_scheme[0] = 0;
     g_accent[0] = 0;
@@ -179,6 +183,67 @@ void cdeconf_load(void) {
             cde_reject_unknown(key);
         }
     }
+    desk_cfg_load();
+}
+
+/* v2.83 需求 8：圆角模式与吸附开关的持久化（独立小文件，不进 cde.conf 的
+ * 严格键集，避免 A7.3 的 unknown-key 拒收）。 */
+static void desk_cfg_load(void) {
+    char buf[96];
+    int n = fs_read_text(DESK_PATH, buf, (int)sizeof(buf) - 1);
+    if (n <= 0) return;
+    buf[n] = 0;
+    uint8_t mode = gui_desk_shape_mode();
+    int snap = gui_desk_snap_on();
+    int px = gui_desk_snap_px();
+    char *q = buf;
+    while (*q) {
+        char *line = q;
+        while (*q && *q != '\n') q++;
+        if (*q) *q++ = 0;
+        while (*line == ' ') line++;
+        char *eq = line;
+        while (*eq && *eq != '=') eq++;
+        if (!*eq) continue;
+        *eq = 0;
+        const char *val = eq + 1;
+        if (cde_eq_ci(line, "shape")) {
+            if (cde_eq_ci(val, "square")) mode = 0;
+            else if (cde_eq_ci(val, "round")) mode = 1;
+            else if (cde_eq_ci(val, "snap")) mode = 2;
+            else cde_reject_value("shape", val);
+        } else if (cde_eq_ci(line, "snap")) {
+            int v = 0;
+            if (cde_eq_ci(val, "off")) { snap = 0; }
+            else if (cde_eq_ci(val, "on")) { snap = 1; }
+            else if (cde_uint(val, &v) == 0) { snap = v > 0; px = v; }
+            else cde_reject_value("snap", val);
+        }
+    }
+    gui_desk_set_shape(mode);
+    gui_desk_set_snap(snap, px);
+}
+
+void cdeconf_save_shape(uint8_t mode) {
+    char buf[64]; int o = 0;
+    const char *head = "# CatOS desk shape (v2.83 requirement 8).\n";
+    for (int i = 0; head[i]; i++) buf[o++] = head[i];
+    const char *sk = "shape=";
+    for (int i = 0; sk[i]; i++) buf[o++] = sk[i];
+    const char *v = (mode == 0) ? "square" : (mode == 1) ? "round" : "snap";
+    for (int i = 0; v[i]; i++) buf[o++] = v[i];
+    buf[o++] = '\n';
+    if (mode == 2) {
+        const char *nk = "snap=";
+        for (int i = 0; nk[i]; i++) buf[o++] = nk[i];
+        char num[4]; int q = 0, px = gui_desk_snap_px();
+        if (!px) num[q++] = '0';
+        while (px) { num[q++] = (char)('0' + px % 10); px /= 10; }
+        while (q) buf[o++] = num[--q];
+        buf[o++] = '\n';
+    }
+    fs_mkdir("/etc");
+    fs_write_text(DESK_PATH, buf, (uint32_t)o);
 }
 
 void cdeconf_save_theme(const char *scheme) {

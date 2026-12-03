@@ -51,6 +51,28 @@ enum gui_token {
     TOK_NTOK
 };
 
+/* v2.83 需求 8：桌面直属子块默认形状档（desk_default）。窗口 / 菜单 / 桌面条目
+ * 在未显式声明 corner_radius 时取这一套；显式声明仍优先。
+ * shape_mode: 0 = 直角（corner_mode=1 强制直角）/ 1 = 圆润（2 强制圆角）/
+ *             2 = 智能吸附（2 + 邻边 ≤ snap_px 的角落贴边降为 0）。 */
+typedef struct {
+    uint8_t corner_radius;     /* 0 = 按块尺寸走阶梯（等价旧行为） */
+    uint8_t corner_mode;       /* 0 继承 / 1 强制直角 / 2 强制圆角 */
+    uint8_t radius4[4];        /* TL TR BR BL */
+    uint8_t border_w;
+    uint8_t elevation;
+    uint8_t shape_mode;        /* 选择器口径，见上 */
+    uint8_t snap_on;           /* 智能吸附开关（默认 1） */
+    uint8_t snap_px;           /* 吸附阈值 px（默认 8） */
+} gui_desk_default_t;
+
+const gui_desk_default_t *gui_desk_default(void);
+void  gui_desk_set_shape(uint8_t mode);      /* 0/1/2，持久化由调用方负责 */
+void  gui_desk_set_snap(int on, int px);
+uint8_t gui_desk_shape_mode(void);
+int   gui_desk_snap_on(void);
+int   gui_desk_snap_px(void);
+
 /* 语义着色角色：块按角色跟随活动令牌，而不是固化当时的 RGB。 */
 enum gui_role {
     ROLE_NONE = 0,

@@ -9,6 +9,7 @@
  * 运行期切换立即整树标脏重绘。不引入进程 / IPC / 显示服务。
  */
 #include "gui/gui.h"
+#include "cdeconf.h"
 #include "gui_int.h"
 #include "gui/tokens.h"
 #include "fs.h"
@@ -33,6 +34,10 @@ static block_id  st_opt[2];
 static char      st_opt_txt[2][24];
 static block_id  st_title_blk;      /* B12: 标题文本块 */
 static block_id  st_cat_blk;         /* B12: 分类文本块 */
+/* v2.83 需求 8：圆角模式选择器（复用同一单选渲染，不另造控件） */
+static block_id  st_shape[3];
+static char      st_shape_txt[3][24];
+#define ST_SHAPE_N 3
 static uint32_t  st_inst_id;         /* I2: registry 登记句柄（0 = 未登记） */
 
 static void st_dec(uint32_t v) {
@@ -99,6 +104,15 @@ static blk_spec st_panel(uint16_t layer, int32_t w, int32_t h, uint8_t border) {
     return s;
 }
 
+static void st_shape_label(int i) {
+    const char *name = (i == 0) ? trs("Square", "直角")
+                     : (i == 1) ? trs("Rounded", "圆润")
+                                : trs("Smart snap", "智能吸附");
+    int o = 0;
+    while (*name && o < 23) st_shape_txt[i][o++] = *name++;
+    st_shape_txt[i][o] = 0;
+}
+
 static void st_option_label(int i) {
     const char *name = (i == 0) ? trs("App custom", "应用自定义")
                                 : trs("Calm & soft", "舒缓轻柔");
@@ -125,6 +139,11 @@ static void st_radio_render(block_id id) {
 }
 
 void st_refresh_options(void) {
+    for (int i = 0; i < ST_SHAPE_N; i++) {
+        st_shape_label(i);
+        block *sb = btable_get(st_shape[i]);
+        if (sb) { sb->text = st_shape_txt[i]; gui_mark_dirty(sb->id); }
+    }
     for (int i = 0; i < 2; i++) {
         st_option_label(i);
         block *b = btable_get(st_opt[i]);
@@ -141,6 +160,35 @@ void st_lang_sync(void) {
     block *c = btable_get(st_cat_blk);
     if (c) { c->text = trs("Appearance", "外观"); gui_mark_dirty(c->id); }
     st_refresh_options();
+}
+
+/* 圆角模式单选：选中 = gui_desk_shape_mode()；点击即应用 + 持久化 + 整树重绘。 */
+static void st_shape_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b) return;
+    const struct style *tok = gui_active_style();
+    int idx = (int)(intptr_t)b->usr;
+    int sel = (int)gui_desk_shape_mode() == idx;
+    gui_draw_border(b->x, b->y, b->w, b->h, tok->border, 1);
+    if (sel) {
+        int dw = 8, dh = 8;
+        gui_fill_rect(b->x + (b->w - dw) / 2, b->y + (b->h - dh) / 2,
+                      dw, dh, tok->accent);
+    }
+}
+
+static void st_shape_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *b = btable_get(id);
+    if (!b) return;
+    uint8_t mode = (uint8_t)b->z;
+    gui_desk_set_shape(mode);
+    cdeconf_save_shape(mode);
+    for (int i = 0; i < ST_SHAPE_N; i++)
+        if (st_shape[i]) gui_mark_dirty(st_shape[i]);
+    /* 形状档随块创建时落盘，已建块要重解析：整树标脏重绘。 */
+    gui_mark_dirty(gui_root_block()->id);
+    ser_write("SETTINGS:shape="); st_dec(mode); ser_write("\n");
 }
 
 static void st_opt_click(block_id id, int32_t lx, int32_t ly) {
@@ -191,25 +239,19 @@ void gui_settings_open(void) {
     root.pad_t = ST_PAD; root.pad_b = ST_PAD;
     root.gap = ST_PAD;
     root.focusable = 1;
+    root.drag_mode = DRAG_TITLE;   /* v2.83 需求 3：标题带拖动 */
     root.on_click = st_root_click;
     st_root = b_column(root_id, &root);
     block *pr = btable_get(st_root);
     gui_set_pos(pr, 140, 64);
     pr->st.corner_radius = 16;   /* §16.1 外框 r16 */
 
-    /* 标题条：标签 + 关闭块。 */
+    /* 标题条：统一 helper（Settings 不上任务栏，故不给最小化钮）。 */
     blk_spec title = st_panel(LAYER_WORK, ST_PANEL_W - ST_PAD * 2, ST_TITLE_H, 0);
-    title.role_bg = ROLE_BAR;
-    title.bg = INHERIT_COLOR;
-    title.align_cross = XALN_CENTER;
-    title.align_main = ALN_SPACE_BETWEEN;   /* 08a：Settings 左、Close 右，分列不叠 */
-    block_id bar = b_row(st_root, &title);
-    st_title_blk = b_text(bar, 0, trs("Settings", "设置"));
-    blk_spec close = st_panel(LAYER_WORK, 20, ST_TITLE_H - 4, 1);
-    close.border_w = 1;
-    close.align_cross = XALN_CENTER;
-    close.on_click = st_close_click;
-    b_button(bar, &close, "x");
+    gui_tbar_t tbar;
+    gui_tbar_build(st_root, &title, trs("Settings", "设置"),
+                   st_close_click, 0, 0, &tbar);
+    st_title_blk = tbar.text;
 
     /* 主体：左栏分类 + 右栏选项。 */
     blk_spec body = st_panel(LAYER_WORK, ST_PANEL_W - ST_PAD * 2,
@@ -243,6 +285,25 @@ void gui_settings_open(void) {
         b_rect(st_opt[i], &rad);
 
         b_text(st_opt[i], 0, st_opt_txt[i]);
+    }
+
+    /* v2.83 需求 8：圆角模式分组（同一单选控件，仅多一组）。 */
+    blk_spec sh_cat = st_panel(LAYER_WORK, 160, 16, 0);
+    sh_cat.role_fg = ROLE_ACCENT;
+    b_text(opts_id, &sh_cat, trs("Corners", "圆角"));
+    for (int i = 0; i < ST_SHAPE_N; i++) {
+        st_shape_label(i);
+        blk_spec row = st_panel(LAYER_WORK, 160, 20, 1);
+        row.on_click = st_shape_click;
+        row.z = (int32_t)i;
+        row.gap = ST_PAD;
+        st_shape[i] = b_row(opts_id, &row);
+        blk_spec rad = st_panel(LAYER_WORK, 16, 16, 0);
+        rad.role_bg = ROLE_NONE; rad.bg = INHERIT_COLOR;
+        rad.render = st_shape_render;
+        rad.usr = (void *)(intptr_t)i;
+        b_rect(st_shape[i], &rad);
+        b_text(st_shape[i], 0, st_shape_txt[i]);
     }
 
     /* I2: register with the shared instance table so taskbar / focus routing /

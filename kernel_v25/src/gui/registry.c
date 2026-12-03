@@ -32,6 +32,8 @@ static uint32_t    g_next_id = 0;
  * 在聚焦时换成 accent、失焦时换回 bar。自定义 render 的标题条（term/fm）
  * 自绘已带 accent，这里只保证没有 render 的应用（notepad/settings/images/browser）
  * 也有同一套聚焦指示；找不到标题条就静默跳过。 */
+static void reg_ser_dec(uint32_t v);
+
 static void reg_title_accent(block *root, int on) {
     if (!root) return;
     for (block *c = root->first_child; c; c = c->next_sibling) {
@@ -143,6 +145,7 @@ extern int  (*gui_term_key_fn(void))(int code, void *ud);
 extern int  (*gui_term_wheel_fn(void))(int dz, void *ud);
 extern int  (*gui_np_key_fn(void))(int code, void *ud);
 extern int  (*gui_np_wheel_fn(void))(int dz, void *ud);
+extern int    gui_fm_wheel_fn(void);   /* v2.83 需求 7：文件管理滚轮 */
 extern int  (*gui_im_key_fn(void))(int code, void *ud);
 extern int  (*gui_fm_key_fn(void))(int code, void *ud);
 extern int  (*gui_br_key_fn(void))(int code, void *ud);
@@ -156,7 +159,7 @@ typedef hook_wheel_fn (*wheel_acc)(void);
  * designated initializer 漏项不报错，故 kinds_selfcheck() 做运行时完整性自检。 */
 const k_kind_row k_inst_kinds[INST_KIND_MAX] = {
     [INST_KIND_TERM] = { "term",    TB_KIND_TERM, gui_term_key_fn, gui_term_wheel_fn },
-    [INST_KIND_FM]   = { "files",   TB_KIND_FM,   gui_fm_key_fn,   0                 },
+    [INST_KIND_FM]   = { "files",   TB_KIND_FM,   gui_fm_key_fn,   gui_fm_wheel_fn   },
     [INST_KIND_BR]   = { "browser", TB_KIND_BR,   gui_br_key_fn,   0                 },
     [INST_KIND_NP]   = { "notepad", TB_KIND_NP,   gui_np_key_fn,   gui_np_wheel_fn   },
     [INST_KIND_IM]   = { "image",   TB_KIND_IM,   gui_im_key_fn,   0                 },
@@ -232,6 +235,17 @@ int gui_focus_set(uint32_t inst_id) {
     gui_set_key_hook(kf, g_recs[target].focus_ud);
     gui_set_wheel_hook(wf, g_recs[target].focus_ud);
     gui_raise_to_front(g_recs[target].root);
+    /* v2.83：被最小化（隐藏）的实例在任务栏点击 / 键盘聚焦时还原。 */
+    {
+        block *w = btable_get(g_recs[target].root);
+        if (w && w->mined) {
+            w->mined = 0;
+            w->visible = 1;
+            w->dirty_layout = 1;
+            w->dirty_paint = 1;
+            ser_write("TBAR:min off inst="); reg_ser_dec(inst_id); ser_write("\n");
+        }
+    }
     gui_mark_dirty(g_recs[target].root);
     return 1;
 }

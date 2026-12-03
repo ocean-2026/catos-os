@@ -52,6 +52,48 @@ const struct style *gui_token_style(enum gui_token t) {
 /* 当前生效主题；绘制路径一律取这里，不允许在 UI 路径写死 RGB。 */
 static const struct style *active_style = &tok_dark;
 
+/* v2.83 需求 8：桌面直属子块默认形状档。默认即"圆润"（16px 角），
+ * 与既有窗口观感一致；选择器可切直角 / 圆润 / 智能吸附。 */
+static gui_desk_default_t g_desk = {
+    .corner_radius = 16,
+    .corner_mode   = 2,
+    .radius4       = { 16, 16, 16, 16 },
+    .border_w      = 0,
+    .elevation     = 0,
+    .shape_mode    = 1,
+    .snap_on       = 1,
+    .snap_px       = 8,
+};
+
+const gui_desk_default_t *gui_desk_default(void) { return &g_desk; }
+uint8_t gui_desk_shape_mode(void) { return g_desk.shape_mode; }
+int     gui_desk_snap_on(void) { return g_desk.snap_on; }
+int     gui_desk_snap_px(void) { return g_desk.snap_px; }
+
+void gui_desk_set_shape(uint8_t mode) {
+    g_desk.shape_mode = mode;
+    if (mode == 0) {                       /* 直角 */
+        g_desk.corner_mode = 1;
+        g_desk.corner_radius = 0;
+    } else if (mode == 1) {                /* 圆润 */
+        g_desk.corner_mode = 2;
+        g_desk.corner_radius = 16;
+        g_desk.radius4[0] = g_desk.radius4[1] = 16;
+        g_desk.radius4[2] = g_desk.radius4[3] = 16;
+    } else {                               /* 智能吸附 */
+        g_desk.corner_mode = 2;
+        g_desk.corner_radius = 16;
+        g_desk.radius4[0] = g_desk.radius4[1] = 16;
+        g_desk.radius4[2] = g_desk.radius4[3] = 16;
+    }
+    g_desk.snap_on = (mode == 2) ? 1 : g_desk.snap_on;
+}
+
+void gui_desk_set_snap(int on, int px) {
+    g_desk.snap_on = on ? 1 : 0;
+    if (px > 0 && px <= 32) g_desk.snap_px = (uint8_t)px;
+}
+
 /* I2：accent 运行期覆盖槽（Settings / `accent` 命令 / 启动回贴）。
  * 未覆盖时 active_style 直接指向静态令牌；一旦覆盖，active_style 指向
  * 副本，切令牌时把新令牌拷进副本并保留覆盖色。 */

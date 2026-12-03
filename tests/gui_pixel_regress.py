@@ -117,7 +117,7 @@ def main():
     args = ap.parse_args()
 
     GROUP_CMD = {
-        "dark":  "gui",
+        "dark":  "gui sample",
         "light": "gui shot-light",
         "hc":    "gui shot-hc",
         "menu":  "gui shot-menu",
