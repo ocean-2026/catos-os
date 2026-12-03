@@ -573,6 +573,20 @@ function validate(tree){
     if (n.kind === 'popover' && n.anchor && !allIds.has(n.anchor))
       warns.push(`${path}: anchor="${n.anchor}" 找不到同 id 的块，回退到 place`);
     if (n.kind === 'image' && !n.img) warns.push(`${path}: image 无 img，渲染为占位框`);
+    /* 设计限制四查：字形表 / 图标槽位 / 圆角桶 / 叶子容器（违反即返工） */
+    if (n.text && typeof n.text === 'string') {
+      const bad = [...n.text].filter(ch => {
+        const c = ch.codePointAt(0);
+        return c > 0x7E && !(c >= 0x4E00 && c <= 0x9FA0) && !(c >= 0x3000 && c <= 0x303F) && !(c >= 0xFF00 && c <= 0xFF65);
+      });
+      if (bad.length) warns.push(`${path}: 字符 ${JSON.stringify(bad.slice(0,8).join(''))} 不在字形表（8×16 ASCII + 汉字），真机渲染成 ?`);
+    }
+    if (n.kind === 'icon') {
+      const idx = n.icon == null ? 0 : n.icon;
+      if (!(idx >= 0 && idx <= 8)) warns.push(`${path}: icon=${idx} 越界；只有 0 menu / 1 search / 2 settings / 3 file / 4 folder / 5 warn / 6 info / 7 close / 8 catos`);
+    }
+    if (typeof n.radius === 'number' && n.radius > 0 && n.radius < 64 && ![4,8,12,16,24,32,48].includes(n.radius))
+      warns.push(`${path}: radius:${n.radius} 会被 cap2_bucket 量化到 {4,8,12,16,24,32,48,64}`);
     if (['root','free'].includes(parentKind) && n.kind !== 'root' && !n.place && !n.pct)
       warns.push(`${path}: 绝对容器里没写 place，默认落在 0,0`);
     const kids = n.children || [];
@@ -679,7 +693,7 @@ T.desktop = {
 T.gallery = {
   kind:'root', id:'root', w:800, h:600, color:{ bg:'bg' },
   children:[
-    { kind:'text', place:[14,8], w:768, h:32, text:'BLK_KIND 全量 · 17 种', font:{ size:24 } },
+    { kind:'text', place:[14,8], w:768, h:32, text:'BLK_KIND 全量 17 种', font:{ size:24 } },
     { kind:'text', place:[14,44], w:768, h:16, text:'顺序与 include/gui/block.h 的 blk_kind 一致，append-only', color:{ fg:'line' }, font:{ size:16 } },
 
     { kind:'column', id:'cell-column', place:[16,68], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:4,
@@ -703,7 +717,7 @@ T.gallery = {
     { kind:'column', place:[598,68], w:186, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:4,
       children:[ { kind:'text', text:'BLK_TEXT', font:{ size:16 } },
                   { kind:'text', text:'8 / 16 / 24 / 32 四档', font:{ size:16 } },
-                  { kind:'text', text:'ellipsis 会截断长行…', font:{ size:16 }, ellipsis:true, wrap:false } ] },
+                  { kind:'text', text:'ellipsis 会截断长行', font:{ size:16 }, ellipsis:true, wrap:false } ] },
 
     { kind:'column', place:[16,176], w:180, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
       children:[ { kind:'text', text:'RECT / SPACER', font:{ size:16 } },
@@ -742,7 +756,7 @@ T.gallery = {
       lines:['BLK_TERM 80x24','line 16px',''], caret:true },
 
     { kind:'column', place:[598,284], w:186, h:96, color:{ bg:'panel' }, border:{ w:1, color:'line' }, pad:8, gap:6,
-      children:[ { kind:'text', text:'BLK_ICON · 16px 单色', font:{ size:16 } },
+      children:[ { kind:'text', text:'BLK_ICON 16px', font:{ size:16 } },
                   { kind:'row', h:32, gap:8, children:[
                     { kind:'icon', w:32, h:32, icon:1, tint:'accent' },
                     { kind:'icon', w:32, h:32, icon:2, tint:'fg' },
@@ -888,7 +902,7 @@ T.browser = {
             { kind:'column', w:550, pad:12, gap:6, color:{ bg:'panel' }, border:{ w:1, color:'line' }, radius:8,
               children:[
                 { kind:'text', text:'CatOS Browser', font:{ size:24 } },
-                { kind:'text', text:'v0 · 块式渲染 · 单条连接', color:{ fg:'line' } }
+                { kind:'text', text:'v0 | single connection', color:{ fg:'line' } }
               ] },
             { kind:'row', w:550, h:88, gap:8,
               children:[
@@ -914,11 +928,11 @@ T.browser = {
             { kind:'column', w:550, pad:12, gap:6, color:{ bg:'panel' }, border:{ w:1, color:'line' }, radius:8,
               children:[
                 { kind:'text', text:'v0 支持范围', font:{ size:16, bold:true } },
-                { kind:'text', text:'标签 h1–h3 / p / ul / li / a / b / img / table 摊平；CSS 只认内联 bg / pad / border / req_w。', wrap:true }
+                { kind:'text', text:'h1-h3 / p / ul / li / a / b / img / table 摊平；CSS 只认内联 bg / pad / border / req_w。', wrap:true }
               ] }
           ] },
         /* 状态行 16px */
-        { kind:'text', place:[8,330], w:540, h:18, text:'ready · 0 B · 块树渲染器 100%', font:{ size:16, lineH:18 }, color:{ fg:'line' } }
+        { kind:'text', place:[8,330], w:540, h:18, text:'ready | 0 B | 100%', font:{ size:16, lineH:18 }, color:{ fg:'line' } }
       ] }
   ]
 };
@@ -1078,7 +1092,7 @@ document.getElementById('guide').innerHTML = `
 </ul>
 
 <h4>3. 树结构</h4>
-<p>根必须是 <code>{"kind":"root","w":800,"h":600}</code>。<code>root</code> / <code>free</code> 是绝对坐标容器，子块用 <code>place:[x,y]</code>；<code>column</code> / <code>row</code> / <code>surface</code> / <code>popover</code> 是流式容器，子块按 <code>gap</code> 与 <code>pad</code> 排；<code>stack</code> 的子块仍用 <code>place</code> 叠放（应用子树）。</p>
+<p>根必须是 <code>{"kind":"root","w":800,"h":600}</code>。<code>root</code> / <code>free</code> 是绝对坐标容器，子块用 <code>place:[x,y]</code>；<code>column</code> / <code>row</code> / <code>popover</code> 是流式容器；<code>surface</code> 是叶子块（子块叠在内容原点，卡片请用 <code>column</code>），子块按 <code>gap</code> 与 <code>pad</code> 排；<code>stack</code> 的子块仍用 <code>place</code> 叠放（应用子树）。</p>
 
 <h4>4. 常用字段</h4>
 <table>
@@ -1097,14 +1111,28 @@ document.getElementById('guide').innerHTML = `
   <tr><td>overflow</td><td>clip / visible / scroll</td><td>scroll 出滚动条</td></tr>
 </table>
 
-<h4>5. 边界（别当成全能）</h4>
+<h4>5. 设计限制（硬约束，违反即返工）</h4>
+<p>下面每一条都对应内核真实实现。原型会画得像，但真机不会照单全收——照着设计稿画之前先过一遍这张表。这类错<b>下不为例</b>：校验条已内置下列检查，见到黄条就改，别提交。</p>
+<table>
+  <tr><th>限制</th><th>内核真相</th><th>违规后果 / 正确做法</th></tr>
+  <tr><td><code>surface</code> 是叶子块</td><td><code>layout.c</code> 只把 COLUMN/ROW/STACK/ROOT/FREE 当容器，<code>BLK_SURFACE</code> 落 <code>default: break</code></td><td>多子块全叠在父内容原点 → 卡片必须用 <code>column</code></td></tr>
+  <tr><td>图标只有 9 个</td><td><code>icons.c</code> 的 <code>ICON_GLYPH[9][16]</code>：0 menu / 1 search / 2 settings / 3 file / 4 folder / 5 warn / 6 info / 7 close / 8 catos</td><td>拿 2 当"文档"、8 当"猫头 logo"都是错的 → 按语义选，不要按编号占位</td></tr>
+  <tr><td>字形只有 ASCII + 汉字</td><td><code>render_font.c</code>：8×16 ASCII(0x20..0x7E) + Unifont 汉字</td><td><code>‹ › ⟳ ★ ⋯ × − □</code> 一律渲染成 <code>?</code> → 换 ASCII 或内置图标</td></tr>
+  <tr><td>圆角会被量化</td><td><code>paint.c</code> <code>cap2_bucket</code> → <code>{4,8,12,16,24,32,48,64}</code></td><td><code>radius:6</code> 落 4/8 → 写 4 或 8</td></tr>
+  <tr><td>栅格只在 calm 档</td><td><code>grid_snap</code> 把 pad/gap 归到 {4,8,12,16,24}，仅 <code>style_calm==1</code> 生效（默认 0）</td><td>切 "Calm &amp; soft" 后 16/20/22px 紧凑工具条会被抬到 ≥24 → 设计紧凑 chrome 要留余量</td></tr>
+  <tr><td>字号四档</td><td><code>font_size</code> 0=16 / 1=8 / 2=16 / 3=24 / 4=32</td><td>13px、18px 不存在</td></tr>
+  <tr><td>尺寸按现状，不按设计稿</td><td><code>browser.c</code>：<code>BR_VP_W=560</code> / <code>BR_VP_H=300</code>，整窗 560×358</td><td>照 640×480 画 → 真机装不下；先查 <code>BR_*</code> 常量再定窗</td></tr>
+  <tr><td>现状浏览器没有的</td><td>无 tab strip、无视口滚动、<code>tk_name</code> 无 div/span、<code>br_css</code> 无 border-radius</td><td>这些是目标版能力，画进"现状"稿就是假需求 → 单独立项</td></tr>
+</table>
+
+<h4>6. 边界（别当成全能）</h4>
 <ul>
   <li>近似项：<code>ordered16</code> 抖动被简化为 16 档不透明度；<code>squircle</code> 依赖浏览器的 <code>corner-shape</code>，不支持的浏览器退化成圆角。</li>
   <li>未实现：真位图解码、真终端行环、滚动惯性、键盘焦点链、拖拽重排。</li>
-  <li>校验只查契约合法性（kind、范围、id 重复、squircle 混用），不查视觉重叠。</li>
+  <li>校验只查契约合法性（kind、范围、id 重复、squircle 混用、字形表、图标槽位、圆角桶、叶子容器），不查视觉重叠。</li>
 </ul>
 
-<h4>6. 与实机的关系</h4>
+<h4>7. 与实机的关系</h4>
 <p>画布默认是 <b>flat</b>（现状：直角、无阴影、不透明），切到 <b>g2</b> 只是预览目标绘制能力，不代表内核已实现。三主题对应 <code>tokens.c</code>；HC 下边框 2px、圆角全 0。</p>
 `;
 
