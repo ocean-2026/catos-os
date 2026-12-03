@@ -49,6 +49,20 @@ KEY_TABLES = (
     "gdt",
     "idt",
     "tss",
+    # T-2026-12-03-09: paging-critical tables are dereferenced on the caller
+    # task's CR3 as well as on kdir (frame_alloc/frame_free run from syscall
+    # and demand-fault paths; sync_lfb_pdes walks kdir on the active dir).
+    # Their mirror PTE can be overwritten by a task-mapped slot; landing in
+    # the arena window reads garbage from the task frame -> wild-index #PF.
+    "bitmap",
+    "kdir",
+    "frames_base",
+    "frames_count",
+    "mem_top",
+    "map_top",
+    "lfb_pde_first",
+    "lfb_pde_last",
+    "lfb_pdes_ready",
 )
 
 
