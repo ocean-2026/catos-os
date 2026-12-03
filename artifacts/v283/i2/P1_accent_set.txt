@@ -1,0 +1,1 @@
+root@catos:/# accent #1e90ff accent: applied #1e90ff -> /etc/cde.conf root@catos:/# 

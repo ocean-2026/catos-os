@@ -5,9 +5,14 @@
  * module deliberately adds no CE ABI entry and no shell command; it is the
  * file-backed mirror next to the hive registry, on the same line as
  * /etc/lang, /etc/env and /etc/style.
+ *
+ * I2 second cut: parsing and persistence go through the unified cfg layer
+ * (src/cfg.c): bounded key=value parse with per-line fallback + serial
+ * evidence, and best-effort atomic write (.new -> verify -> .bak -> commit).
  */
 #include "cdeconf.h"
 #include "gui/tokens.h"
+#include "cfg.h"
 #include "fs.h"
 #include "hive.h"
 #include "palette.h"
@@ -23,12 +28,6 @@ static char g_accent[10];   /* last accent= value read ("#RRGGBB", "" if none)  
 
 /* ---- local freestanding helpers (mirror the shell/palette local ones) ----- */
 
-static int cde_len(const char *s) {
-    int n = 0;
-    while (s && s[n]) n++;
-    return n;
-}
-
 static int cde_eq_ci(const char *a, const char *b) {
     if (!a || !b) return 0;
     while (*a && *b) {
@@ -39,15 +38,6 @@ static int cde_eq_ci(const char *a, const char *b) {
         a++; b++;
     }
     return *a == 0 && *b == 0;
-}
-
-static void cde_trim(char *s) {
-    char *p = s;
-    while (*p == ' ' || *p == '\t' || *p == '\r') p++;
-    if (p != s) { char *d = s; while ((*d++ = *p++)); }
-    int n = cde_len(s);
-    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t' || s[n - 1] == '\r'))
-        s[--n] = 0;
 }
 
 static int hex_digit(char c) {
@@ -99,8 +89,6 @@ static int cde_uint(const char *s, int *out) {
     return 0;
 }
 
-static void cde_write_file(const char *scheme, const char *accent);
-
 static int scheme_valid(const char *n) {
     return cde_eq_ci(n, "dark") || cde_eq_ci(n, "light") ||
            cde_eq_ci(n, "solarized") || cde_eq_ci(n, "mono");
@@ -117,6 +105,49 @@ int cdeconf_accent_rgb(unsigned *rgb) {
     return 0;
 }
 
+/* ---- boot load: hive stays primary (L3 > L2), per A7.5 ------------------- */
+
+struct load_ud {
+    int hive_labeled;
+    int hive_accent_set;
+};
+
+static int load_cb(const char *key, const char *val, void *ud) {
+    struct load_ud *u = (struct load_ud *)ud;
+
+    if (cde_eq_ci(key, "theme")) {
+        if (!scheme_valid(val)) { cde_reject_value(key, val); return 0; }
+        int m = 0;
+        while (val[m] && m < 15) { g_scheme[m] = val[m]; m++; }
+        g_scheme[m] = 0;
+        if (!u->hive_labeled) pal_apply_scheme(val, 0);
+    } else if (cde_eq_ci(key, "accent")) {
+        uint32_t rgb;
+        if (parse_hex6(val, &rgb) != 0) { cde_reject_value(key, val); return 0; }
+        int m = 0;
+        while (val[m] && m < 9) { g_accent[m] = val[m]; m++; }
+        g_accent[m] = 0;
+        /* I2: accent has its own hive key; adopt the file only when that
+         * key carries no label (per-key L3 > L2 precedence, A7.5). */
+        if (!u->hive_accent_set) pal_set_rgb(PAL_ACCENT, rgb);
+        ser_write("SETTINGS:accent restored=");
+        ser_write(g_accent);
+        ser_write("\n");
+    } else if (cde_eq_ci(key, "fontsize")) {
+        int fs = 0;
+        if (cde_uint(val, &fs) != 0 || fs < 8 || fs > 32)
+            { cde_reject_value(key, val); return 0; }
+        /* reserved: no runtime font-size state; validated but not applied */
+    } else if (cde_eq_ci(key, "taskbar")) {
+        if (!cde_eq_ci(val, "bottom")) { cde_reject_value(key, val); return 0; }
+        /* reserved: taskbar is fixed to the bottom edge; not applied */
+    } else {
+        /* A7.3: unknown keys must be rejected loudly, not silently ignored. */
+        cde_reject_unknown(key);
+    }
+    return 0;
+}
+
 static void desk_cfg_load(void);
 
 void cdeconf_load(void) {
@@ -124,65 +155,17 @@ void cdeconf_load(void) {
     g_accent[0] = 0;
     if (!fs_fs_ready()) return;
 
-    char buf[256];
-    int n = fs_read_text(CDE_PATH, buf, (int)sizeof(buf) - 1);
-    if (n <= 0) return;                 /* missing file -> compiled defaults */
-    buf[n] = 0;
-
     /* The hive stays the primary source (v2.72 rule).  Adopt the file only
      * when the hive carries no scheme label yet; a label that reads
      * "custom" means the palette was hand-edited, also treat as unlabeled. */
     const char *hive_theme = hive_sz("HKLM\\Software\\CatOS\\Terminal\\Theme", "");
-    int hive_labeled = hive_theme && *hive_theme &&
-                       !cde_eq_ci(hive_theme, "custom");
+    struct load_ud u;
+    u.hive_labeled = hive_theme && *hive_theme &&
+                     !cde_eq_ci(hive_theme, "custom");
+    const char *ha = hive_sz("HKLM\\Software\\CatOS\\Terminal\\Colors\\Accent", "");
+    u.hive_accent_set = ha && *ha;
 
-    char *q = buf;
-    while (*q) {
-        char *line = q;
-        while (*q && *q != '\n') q++;
-        if (*q) *q++ = 0;
-        cde_trim(line);
-        if (!*line || *line == '#') continue;
-
-        char *eq = line;
-        while (*eq && *eq != '=') eq++;
-        if (!*eq) continue;
-        *eq = 0;
-        char *key = line, *val = eq + 1;
-        cde_trim(key);
-        cde_trim(val);
-
-        if (cde_eq_ci(key, "theme")) {
-            if (!scheme_valid(val)) { cde_reject_value(key, val); continue; }
-            int m = 0;
-            while (val[m] && m < 15) { g_scheme[m] = val[m]; m++; }
-            g_scheme[m] = 0;
-            if (!hive_labeled) pal_apply_scheme(val, 0);
-        } else if (cde_eq_ci(key, "accent")) {
-            uint32_t rgb;
-            if (parse_hex6(val, &rgb) != 0) { cde_reject_value(key, val); continue; }
-            int m = 0;
-            while (val[m] && m < 9) { g_accent[m] = val[m]; m++; }
-            g_accent[m] = 0;
-            /* I2: accent has its own hive key; adopt the file only when that
-             * key carries no label (per-key L3 > L2 precedence, A7.5). */
-            {
-                const char *ha = hive_sz("HKLM\\Software\\CatOS\\Terminal\\Colors\\Accent", "");
-                if (!ha || !*ha) pal_set_rgb(PAL_ACCENT, rgb);
-            }
-        } else if (cde_eq_ci(key, "fontsize")) {
-            int fs = 0;
-            if (cde_uint(val, &fs) != 0 || fs < 8 || fs > 32)
-                { cde_reject_value(key, val); continue; }
-            /* reserved: no runtime font-size state; validated but not applied */
-        } else if (cde_eq_ci(key, "taskbar")) {
-            if (!cde_eq_ci(val, "bottom")) { cde_reject_value(key, val); continue; }
-            /* reserved: taskbar is fixed to the bottom edge; not applied */
-        } else {
-            /* A7.3: unknown keys must be rejected loudly, not silently ignored. */
-            cde_reject_unknown(key);
-        }
-    }
+    cfg_load_all(CDE_PATH, load_cb, &u);
     desk_cfg_load();
 }
 
@@ -246,8 +229,11 @@ void cdeconf_save_shape(uint8_t mode) {
     fs_write_text(DESK_PATH, buf, (uint32_t)o);
 }
 
-void cdeconf_save_theme(const char *scheme) {
-    if (!scheme || !scheme_valid(scheme)) return;
+/* Persist the scheme label (and the current accent mirror) through the cfg
+ * atomic-write layer.  Returns 0 on success, negative on a write failure;
+ * the caller must not swallow the code (session-only warning on failure). */
+int cdeconf_save_theme(const char *scheme) {
+    if (!scheme || !scheme_valid(scheme)) return -1;
     /* v2.82 R1 P0-1: keep the in-memory mirror in step with the live scheme.
      * gui_demo_build() reads cdeconf_scheme() when a session is rebuilt; the
      * old code wrote the file only, so a re-entered desktop still saw the
@@ -257,111 +243,30 @@ void cdeconf_save_theme(const char *scheme) {
         while (scheme[m] && m < (int)sizeof(g_scheme) - 1) { g_scheme[m] = scheme[m]; m++; }
         g_scheme[m] = 0;
     }
-    if (!fs_fs_ready()) return;
+    if (!fs_fs_ready()) return -1;
 
-    /* Preserve an existing accent= mirror line; otherwise mirror the live
-     * PAL_ACCENT role. */
-    char accent[10] = {0};
-    char old[256];
-    int on = fs_read_text(CDE_PATH, old, (int)sizeof(old) - 1);
-    if (on > 0) {
-        old[on] = 0;
-        char *q = old;
-        while (*q) {
-            char *line = q;
-            while (*q && *q != '\n') q++;
-            if (*q) *q++ = 0;
-            char *eq = line;
-            while (*eq && *eq != '=') eq++;
-            if (*eq) {
-                *eq = 0;
-                cde_trim(line); cde_trim(eq + 1);
-                if (cde_eq_ci(line, "accent") && *(eq + 1)) {
-                    int m = 0;
-                    while (eq[1 + m] && m < 8) { accent[m] = eq[1 + m]; m++; }
-                    accent[m] = 0;
-                }
-            }
-        }
-    }
-    {
-        uint32_t probe;
-        if (accent[0] && parse_hex6(accent, &probe) != 0) accent[0] = 0;
-    }
-    if (!accent[0]) {
-        const char *h = pal_hex(PAL_ACCENT);
-        int m = 0;
-        while (h[m] && m < 8) { accent[m] = h[m]; m++; }
-        accent[m] = 0;
-    }
-
-    cde_write_file(scheme, accent);
+    int rc = cfg_set(CDE_PATH, "theme", scheme);
+    /* Keep an accent mirror line: prefer the in-memory value, else the live
+     * PAL_ACCENT role (matches the pre-I2 behaviour). */
+    const char *acc = g_accent[0] ? g_accent : pal_hex(PAL_ACCENT);
+    if (cfg_set(CDE_PATH, "accent", acc) != 0) rc = -1;
+    if (rc != 0) ser_write("CDECONF:write-fail theme (session-only, not persisted)\n");
+    return rc;
 }
 
-/* I2: shared writer.  `scheme`/`accent` may be "" -> that line is omitted. */
-static void cde_write_file(const char *scheme, const char *accent) {
-    char buf[256];
-    int o = 0;
-    const char *head = "# CatOS appearance mirror (v2.82 A1.4); hive stays primary.\n";
-    for (int i = 0; head[i]; i++) buf[o++] = head[i];
-    if (scheme && *scheme) {
-        const char *tk = "theme=";
-        for (int i = 0; tk[i]; i++) buf[o++] = tk[i];
-        for (int i = 0; scheme[i] && o < (int)sizeof(buf) - 2; i++) buf[o++] = scheme[i];
-        buf[o++] = '\n';
-    }
-    if (accent && *accent) {
-        const char *ak = "accent=";
-        for (int i = 0; ak[i]; i++) buf[o++] = ak[i];
-        for (int i = 0; accent[i] && o < (int)sizeof(buf) - 2; i++) buf[o++] = accent[i];
-        buf[o++] = '\n';
-    }
-
-    fs_mkdir("/etc");   /* volume missing the directory: backstop, like settings.c */
-    fs_write_text(CDE_PATH, buf, (uint32_t)o);
-}
-
-/* I2: persist accent= while keeping the current theme label. */
-void cdeconf_save_accent(const char *hex) {
+/* Persist an accent value ("#RRGGBB") while preserving the theme line.
+ * Returns 0 on success, negative on a write failure. */
+int cdeconf_save_accent(const char *hex) {
     uint32_t rgb;
-    if (!hex || parse_hex6(hex, &rgb) != 0) return;
+    if (!hex || parse_hex6(hex, &rgb) != 0) return -1;
     {
         int m = 0;
         while (hex[m] && m < (int)sizeof(g_accent) - 1) { g_accent[m] = hex[m]; m++; }
         g_accent[m] = 0;
     }
-    if (!fs_fs_ready()) return;
+    if (!fs_fs_ready()) return -1;
 
-    /* Recover the theme label from memory, else from the file's theme= line. */
-    char scheme[16] = {0};
-    if (g_scheme[0]) {
-        int m = 0;
-        while (g_scheme[m] && m < 15) { scheme[m] = g_scheme[m]; m++; }
-        scheme[m] = 0;
-    } else {
-        char old[256];
-        int on = fs_read_text(CDE_PATH, old, (int)sizeof(old) - 1);
-        if (on > 0) {
-            old[on] = 0;
-            char *q = old;
-            while (*q) {
-                char *line = q;
-                while (*q && *q != '\n') q++;
-                if (*q) *q++ = 0;
-                cde_trim(line);
-                char *eq = line;
-                while (*eq && *eq != '=') eq++;
-                if (!*eq) continue;
-                *eq = 0;
-                cde_trim(line); cde_trim(eq + 1);
-                if (cde_eq_ci(line, "theme") && scheme_valid(eq + 1)) {
-                    int m = 0;
-                    while (eq[1 + m] && m < 15) { scheme[m] = eq[1 + m]; m++; }
-                    scheme[m] = 0;
-                    break;
-                }
-            }
-        }
-    }
-    cde_write_file(scheme, hex);
+    int rc = cfg_set(CDE_PATH, "accent", hex);
+    if (rc != 0) ser_write("CDECONF:write-fail accent (session-only, not persisted)\n");
+    return rc;
 }

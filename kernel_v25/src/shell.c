@@ -34,6 +34,7 @@
 #include "smp.h"        /* SMP topology diagnostic (`smp`)                  */
 #include "palette.h"    /* v2.67 semantic colour roles from the hive        */
 #include "cdeconf.h"
+#include "cfg.h"        /* I2 second cut: unified key=value config layer     */
 #include "gui/tokens.h"    /* v2.82 A1.4: /etc/cde.conf appearance mirror       */
 
 /* v2.82 R1 P1-4: single version source for user-visible strings;
@@ -811,7 +812,9 @@ static void cmd_theme(const char *arg) {
         vga_write("' (dark|light|solarized|mono)\n");
         return;
     }
-    cdeconf_save_theme(name);   /* v2.82 A1.4: mirror the scheme to /etc/cde.conf */
+    if (cdeconf_save_theme(name) != 0)
+        vga_write(trs("theme: mirror write failed (session-only, not persisted)\n",
+                      "theme: 镜像写入失败（仅本次会话，未持久化）\n"));
     gui_theme_sync_scheme(name); /* v2.82 R1 P0-1: push the scheme onto the live gui token palette */
     con_set_style_rgb(pal_rgb(PAL_FG), pal_rgb(PAL_BG), 0);
     /* v2.72: con_set_style_rgb() re-stamps the cells' snapshot background;
@@ -1031,11 +1034,90 @@ static void cmd_accent(const char *arg) {
     pal_set_rgb(PAL_ACCENT, rgb);
     gui_token_set_accent(rgb);
     gui_force_next_frame();
-    cdeconf_save_accent(hex);
+    if (cdeconf_save_accent(hex) != 0)
+        vga_write(trs("accent: persist failed (session-only, not persisted)\n",
+                      "accent: 持久化失败（仅本次会话，未持久化）\n"));
     con_set_style_rgb(pal_rgb(PAL_FG), pal_rgb(PAL_BG), 0);
     con_repaint_frame();
     vga_write(trs("accent: applied ", "accent: 已应用 ")); vga_write(hex);
     vga_write(trs(" -> /etc/cde.conf\n", " -> /etc/cde.conf\n"));
+}
+
+/* I2: cfg layer probe hook -- drives cfg_get / cfg_set / .bak inspection
+ * against an arbitrary /etc path so the roundtrip, atomic-write failure and
+ * backup evidence can be asserted from the external probe.  Probe-only:
+ * not advertised in the user-facing help. */
+static void cmd_cfgprobe(const char *arg) {
+    const char *p = arg;
+    skip_sp(&p);
+    char sub[16]; int n = 0;
+    while (*p && *p != ' ' && n < 15) { sub[n++] = *p++; }
+    sub[n] = 0;
+    skip_sp(&p);
+    char path[FS_PATH_MAX]; n = 0;
+    while (*p && *p != ' ' && n < FS_PATH_MAX - 1) { path[n++] = *p++; }
+    path[n] = 0;
+    skip_sp(&p);
+
+    if (!strcmp_(sub, "get")) {
+        char key[CFG_KEY_MAX]; n = 0;
+        while (*p && *p != ' ' && n < CFG_KEY_MAX - 1) { key[n++] = *p++; }
+        key[n] = 0;
+        char val[CFG_VAL_MAX];
+        int rc = cfg_get(path, key, val, sizeof(val));
+        vga_write("cfgprobe:get rc="); print_int(rc);
+        vga_write(" val="); vga_write(rc == 1 ? val : "-");
+        vga_write("\n");
+    } else if (!strcmp_(sub, "set")) {
+        char key[CFG_KEY_MAX]; n = 0;
+        while (*p && *p != ' ' && n < CFG_KEY_MAX - 1) { key[n++] = *p++; }
+        key[n] = 0;
+        skip_sp(&p);
+        char val[CFG_VAL_MAX]; n = 0;
+        while (*p && n < CFG_VAL_MAX - 1) { val[n++] = *p++; }
+        val[n] = 0;
+        int rc = cfg_set(path, key, val);
+        vga_write("cfgprobe:set rc=");
+        print_int(rc < 0 ? -rc : rc);
+        if (rc < 0) vga_write(" (failed)");
+        vga_write("\n");
+    } else if (!strcmp_(sub, "bak")) {
+        char bak[FS_PATH_MAX];
+        int m = 0;
+        while (path[m] && m < FS_PATH_MAX - 5) { bak[m] = path[m]; m++; }
+        const char *suf = ".bak";
+        for (int k = 0; suf[k]; k++) bak[m++] = suf[k];
+        bak[m] = 0;
+        uint32_t cl = 0, sz = 0;
+        int exists = (fs_resolve_file(bak, &cl, &sz) == 0);
+        vga_write("cfgprobe:bak exists="); print_int(exists ? 1 : 0);
+        vga_write("\n");
+    } else if (!strcmp_(sub, "raww") || !strcmp_(sub, "raw")) {
+        /* probe-only: seed an arbitrary raw line (malformed mirror).
+         * raww truncates, raw appends.  Bypasses the atomic layer on
+         * purpose: this exists to exercise the bounded parser's failure
+         * paths, not to persist a valid setting.  The remainder after the
+         * path is the verbatim line (keep '=' and '-' intact). */
+        skip_sp(&p);
+        char line[CFG_LINE_MAX]; int ln = 0;
+        while (*p && ln < CFG_LINE_MAX - 1) { line[ln++] = *p++; }
+        line[ln] = 0;
+        static char nb[4096];
+        int o = 0;
+        if (!strcmp_(sub, "raw")) {
+            int on = fs_read_text(path, nb, (int)sizeof(nb) - 1);
+            if (on > 0) {
+                for (int i = 0; i < on && o < (int)sizeof(nb) - 2; i++) nb[o++] = nb[i];
+                if (o > 0 && nb[o - 1] != '\n') nb[o++] = '\n';
+            }
+        }
+        for (int i = 0; i < ln && o < (int)sizeof(nb) - 2; i++) nb[o++] = line[i];
+        nb[o++] = '\n';
+        int rc = fs_write_text(path, nb, (uint32_t)o);
+        vga_write("cfgprobe:raw rc="); print_int(rc); vga_write("\n");
+    } else {
+        vga_write("cfgprobe: usage: get|set|bak <path> <key> [val]\n");
+    }
 }
 
 
@@ -7813,6 +7895,7 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "size"))       cmd_size(arg);
         else if (!strcmp_(cmd, "theme"))      cmd_theme(arg);  /* v2.61 */
         else if (!strcmp_(cmd, "accent"))     cmd_accent(arg); /* v2.83 I2 */
+        else if (!strcmp_(cmd, "cfgprobe"))   cmd_cfgprobe(arg); /* I2 cfg-layer probe */
         else if (!strcmp_(cmd, "round"))      cmd_round(arg);  /* v2.83 需求 8 */
         else if (!strcmp_(cmd, "lnk"))        cmd_lnk(arg);    /* v2.83 R15 */
         else if (!strcmp_(cmd, "open"))       cmd_open(arg);   /* v2.83 R15 */

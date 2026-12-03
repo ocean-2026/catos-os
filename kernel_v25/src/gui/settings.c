@@ -10,6 +10,8 @@
  */
 #include "gui/gui.h"
 #include "cdeconf.h"
+#include "cfg.h"
+#include "palette.h"
 #include "gui_int.h"
 #include "gui/tokens.h"
 #include "fs.h"
@@ -23,7 +25,7 @@
 void st_refresh_options(void);
 
 #define ST_PANEL_W   320
-#define ST_PANEL_H   200
+#define ST_PANEL_H   284
 #define ST_TITLE_H   24
 #define ST_PAD       8
 #define ST_PATH      "/etc/style"
@@ -40,6 +42,16 @@ static char      st_shape_txt[3][24];
 #define ST_SHAPE_N 3
 static uint32_t  st_inst_id;         /* I2: registry 登记句柄（0 = 未登记） */
 
+/* I2: Accent 预设色板（4 档；自由拾色器不在本刀范围）。 */
+#define ST_ACCENT_N 4
+static const uint32_t st_accent_rgb[ST_ACCENT_N] = {
+    0x4C8DFFu, 0x1E90FFu, 0x3B82F6u, 0xF85149u
+};
+static const char *const st_accent_hex[ST_ACCENT_N] = {
+    "#4c8dff", "#1e90ff", "#3b82f6", "#f85149"
+};
+static block_id  st_acc[ST_ACCENT_N];
+
 static void st_dec(uint32_t v) {
     char b[12]; int n = 0;
     if (!v) { ser_putc('0'); return; }
@@ -51,31 +63,41 @@ static void st_dec(uint32_t v) {
 
 static int       style_calm;      /* 0 = App custom，1 = Calm & soft */
 
-static int st_contains(const char *s, const char *needle) {
-    if (!s || !needle) return 0;
-    for (; *s; s++) {
-        const char *a = s, *b = needle;
-        while (*b && *a == *b) { a++; b++; }
-        if (!*b) return 1;
-    }
-    return 0;
+static int st_eq(const char *a, const char *b) {
+    if (!a || !b) return 0;
+    while (*a && *b) { if (*a != *b) return 0; a++; b++; }
+    return *a == 0 && *b == 0;
 }
 
 int gui_style_calm(void) { return style_calm; }
 
 void gui_style_load(void) {
-    char buf[64];
+    char val[16];
     style_calm = 0;
-    if (fs_read_text(ST_PATH, buf, sizeof(buf) - 1) > 0) {
-        buf[sizeof(buf) - 1] = 0;
-        if (st_contains(buf, "calm")) style_calm = 1;
+    int rc = cfg_get(ST_PATH, "style", val, sizeof(val));
+    if (rc == 1) {
+        style_calm = st_eq(val, "calm");
+    } else if (rc == 0) {
+        /* 向后兼容：严格 key=value 出现之前的裸值文件，整行 trim 后比较。 */
+        char buf[64];
+        int n = fs_read_text(ST_PATH, buf, sizeof(buf) - 1);
+        if (n > 0) {
+            buf[sizeof(buf) - 1] = 0;
+            char *p = buf;
+            while (*p == ' ' || *p == '\t' || *p == '\r') p++;
+            int m = 0;
+            char bare[16];
+            while (p[m] && p[m] != '\n' && m < 15) { bare[m] = p[m]; m++; }
+            bare[m] = 0;
+            style_calm = st_eq(bare, "calm");
+        }
     }
 }
 
 static void st_persist(void) {
-    fs_mkdir("/etc");   /* 卷上缺目录时兜底；不触碰交付盘镜像本体 */
-    if (style_calm) fs_write_text(ST_PATH, "style=calm\n", 12);
-    else            fs_write_text(ST_PATH, "style=app\n", 11);
+    const char *v = style_calm ? "calm" : "app";
+    if (cfg_set(ST_PATH, "style", v) != 0)
+        ser_write("SETTINGS:style write-fail (session-only)\n");
 }
 
 void gui_style_set(int calm) {
@@ -198,6 +220,72 @@ static void st_opt_click(block_id id, int32_t lx, int32_t ly) {
     gui_style_set(b->z);
 }
 
+/* ---- Accent 色板（I2 第二刀） ------------------------------------------- */
+
+static void st_acc_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b) return;
+    int idx = (int)(intptr_t)b->usr;
+    if (idx < 0 || idx >= ST_ACCENT_N) return;
+    uint32_t rgb = st_accent_rgb[idx];
+    gui_fill_rect(b->x, b->y, b->w, b->h, rgb);
+    const struct style *tok = gui_active_style();
+    uint32_t cur = 0;
+    gui_token_accent(&cur);
+    gui_draw_border(b->x, b->y, b->w, b->h,
+                    cur == rgb ? tok->fg : tok->border, 1);
+}
+
+static void st_acc_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *b = btable_get(id);
+    if (!b) return;
+    int idx = (int)b->z;
+    if (idx < 0 || idx >= ST_ACCENT_N) return;
+    uint32_t rgb = st_accent_rgb[idx];
+    pal_set_rgb(PAL_ACCENT, rgb);
+    gui_token_set_accent(rgb);
+    int rc = cdeconf_save_accent(st_accent_hex[idx]);
+    for (int i = 0; i < ST_ACCENT_N; i++)
+        if (st_acc[i]) gui_mark_dirty(st_acc[i]);
+    gui_mark_dirty(gui_root_block()->id);
+    gui_force_next_frame();
+    ser_write("SETTINGS:accent=");
+    ser_write(st_accent_hex[idx]);
+    ser_write(" rc=");
+    char db[12]; int dm = 0, dv = rc;
+    if (dv < 0) { ser_putc('-'); dv = -dv; }
+    if (!dv) db[dm++] = '0';
+    while (dv) { db[dm++] = (char)('0' + dv % 10); dv /= 10; }
+    while (dm) ser_putc(db[--dm]);
+    ser_write("\n");
+}
+
+/* 探针：无头打开 Settings，点击第 idx 个色板，回贴当前令牌 accent。 */
+void gui_probe_settings_accent(int idx) {
+    gui_begin();
+    gui_settings_open();
+    layout_run();
+    if (idx >= 0 && idx < ST_ACCENT_N && st_acc[idx]) {
+        block *b = btable_get(st_acc[idx]);
+        if (b) {
+            gui_inject_press(b->x + b->w / 2, b->y + b->h / 2);
+            gui_inject_release();
+        }
+    }
+    gui_frame();
+    ser_write("SETTINGS:accent-probe idx=");
+    char db[12]; int dm = 0, dv = idx < 0 ? 0 : idx;
+    if (!dv) db[dm++] = '0';
+    while (dv) { db[dm++] = (char)('0' + dv % 10); dv /= 10; }
+    while (dm) ser_putc(db[--dm]);
+    ser_write(" rgb=");
+    ser_write(pal_hex(PAL_ACCENT));
+    ser_write("\n");
+    gui_settings_close();
+    gui_end();
+}
+
 static void st_close_click(block_id id, int32_t lx, int32_t ly) {
     (void)id; (void)lx; (void)ly;
     gui_settings_close();
@@ -225,6 +313,7 @@ void gui_settings_close(void) {
     }
     if (st_root) { b_remove(st_root); st_root = 0; }
     st_opt[0] = st_opt[1] = 0;
+    for (int i = 0; i < ST_ACCENT_N; i++) st_acc[i] = 0;
     st_title_blk = st_cat_blk = 0;
     st_active = 0;
     gui_mark_dirty_union(0, rx, ry, rw, rh);
@@ -304,6 +393,25 @@ void gui_settings_open(void) {
         rad.usr = (void *)(intptr_t)i;
         b_rect(st_shape[i], &rad);
         b_text(st_shape[i], 0, st_shape_txt[i]);
+    }
+
+    /* I2: Accent 色板分组（4 预设；选中标记 = 前景色描边）。 */
+    blk_spec acc_cat = st_panel(LAYER_WORK, 160, 16, 0);
+    acc_cat.role_fg = ROLE_ACCENT;
+    b_text(opts_id, &acc_cat, trs("Accent", "强调色"));
+    blk_spec acc_row = st_panel(LAYER_WORK, 0, 24, 0);
+    acc_row.gap = ST_PAD;
+    block_id acc_row_id = b_row(opts_id, &acc_row);
+    for (int i = 0; i < ST_ACCENT_N; i++) {
+        blk_spec row = st_panel(LAYER_WORK, 24, 24, 1);
+        row.on_click = st_acc_click;
+        row.z = (int32_t)i;
+        st_acc[i] = b_row(acc_row_id, &row);
+        blk_spec sw = st_panel(LAYER_WORK, 24, 24, 0);
+        sw.role_bg = ROLE_NONE; sw.bg = INHERIT_COLOR;
+        sw.render = st_acc_render;
+        sw.usr = (void *)(intptr_t)i;
+        b_rect(st_acc[i], &sw);
     }
 
     /* I2: register with the shared instance table so taskbar / focus routing /

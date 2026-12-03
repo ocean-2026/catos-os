@@ -1,0 +1,1 @@
+root@catos:/# accent accent: #D299DD (file: #1e90ff) usage: accent #RRGGBB root@catos:/# 

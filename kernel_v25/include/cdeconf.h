@@ -32,8 +32,9 @@
 void cdeconf_load(void);
 
 /* Persist the active scheme name (and the current accent mirror) to
- * /etc/cde.conf.  Called by the shell `theme` command after a switch. */
-void cdeconf_save_theme(const char *scheme);
+ * /etc/cde.conf.  Called by the shell `theme` command after a switch.
+ * Returns 0 on success, negative on a write failure (caller warns). */
+int cdeconf_save_theme(const char *scheme);
 
 /* Last scheme label read from /etc/cde.conf ("" when the file had none).
  * Used by the desktop entry to pick the matching gui token. */
@@ -47,8 +48,9 @@ const char *cdeconf_accent(void);
 int cdeconf_accent_rgb(unsigned *rgb);
 
 /* Persist an accent value ("#RRGGBB") while preserving the theme line.
- * Called by the shell `accent` command after applying the colour. */
-void cdeconf_save_accent(const char *hex);
+ * Called by the shell `accent` command after applying the colour.
+ * Returns 0 on success, negative on a write failure (caller warns). */
+int cdeconf_save_accent(const char *hex);
 
 /* v2.83 需求 8：圆角模式（0 直角 / 1 圆润 / 2 智能吸附）持久化到 /etc/desk.cfg。 */
 void cdeconf_save_shape(uint8_t mode);
