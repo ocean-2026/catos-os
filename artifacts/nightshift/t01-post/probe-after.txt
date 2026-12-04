@@ -1,0 +1,3 @@
+PASS fat_cache    0x013d5440..0x017d5440 (size 0x400000) floor 0x02000000
+PASS fat_jsec     0x013d1040..0x013d1440 (size 0x400) floor 0x02000000
+RESULT = GREEN: fat_cache / fat_jsec below the arena floor.

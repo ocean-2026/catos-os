@@ -63,6 +63,14 @@ KEY_TABLES = (
     "lfb_pde_first",
     "lfb_pde_last",
     "lfb_pdes_ready",
+    # T-2026-12-04-01: FAT #1 cache and its dirty-sector map are read/written
+    # on the FAT syscall path while still on the caller task's CR3 (same
+    # failure class as T-09: a task-mapped slot can shadow the mirror frame
+    # and silently corrupt the cache instead of #PF).  fat.o is linked right
+    # after paging.o so the 4 MiB cache stays below the arena floor; a drift
+    # back into the window is fatal under --strict.
+    "fat_cache",
+    "fat_jsec",
 )
 
 
