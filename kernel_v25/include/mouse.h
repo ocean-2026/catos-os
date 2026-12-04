@@ -39,6 +39,11 @@ typedef struct {
     uint8_t  buttons;       /* live button mask MOUSE_BTN_*            */
     uint8_t  changed;       /* button mask that changed this packet    */
     uint8_t  down;          /* 1 = press edge, 0 = release edge        */
+    uint8_t  abs;           /* 1 = absolute-position event (tablet /
+                                 touch / synthetic entry); 0 = legacy
+                                 relative PS/2 packet.  x/y are the
+                                 target absolute pixel position in both
+                                 cases; this flag only marks the source. */
 } mouse_event_t;
 
 /* Boot-time bring-up: enable the aux port, turn IRQ12 on in the 8042
@@ -93,5 +98,19 @@ uint32_t mouse_packet_count(void);
 uint32_t mouse_irq_count(void);
 uint32_t mouse_aux_bytes(void);
 uint32_t mouse_kbd_bytes_irq12(void);
+
+/* touch-1205: absolute-coordinate injection.  Both entries route through the
+ * SAME event ring as the PS/2 relative path -- no second event channel is
+ * created.  The queued event carries abs=1; x/y are the target absolute
+ * pixel position, clamped to the live surface bounds (published by
+ * mouse_clamp).  mouse_inject_abs moves the pointer without a button edge;
+ * mouse_inject_click queues a left press then a left release at the target.
+ *
+ * Coexistence with the relative PS/2 path: a relative packet later on still
+ * accumulates deltas from whatever absolute position was last published, so
+ * the two sources share one maintained pointer and never race on a second
+ * queue. */
+void mouse_inject_abs(int x, int y);
+void mouse_inject_click(int x, int y);
 
 #endif /* MOUSE_H */
