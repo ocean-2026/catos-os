@@ -2787,6 +2787,60 @@ void gui_probe_menu_itest(void) {
     gui_end();
 }
 
+/* guibatch-1204 T-11：菜单外部点击关闭三目标（桌面空白 / 任务栏 / 其它窗口）
+ * + 菜单内部按下不误关。注入 press/release 走真实 on_press/on_release 路径。 */
+static void gui_probe_batch_menu(void) {
+    gui_begin();
+    layout_run();
+
+    /* 先开一个下层窗口作为「点其它窗口」目标。 */
+    gui_notepad_open(0);
+    layout_run(); gui_frame();
+    block *np = btable_get(gui_notepad_root());
+
+    int out_desktop = 0, out_taskbar = 0, out_window = 0, inside_kept = 0;
+
+    /* A 桌面空白：右上，避开菜单（左下）、记事本、任务栏。 */
+    gui_menu_open(); layout_run();
+    { int ax = disp_w() - 60, ay = 100;
+      gui_inject_press(ax, ay); gui_inject_release();
+      out_desktop = !gui_menu_is_open(); }
+
+    /* B 任务栏中段（Start 在最左，时钟在最右，中段留空）。 */
+    gui_menu_open(); layout_run();
+    { int bx = disp_w() / 2, by = disp_h() - taskbar_h / 2;
+      gui_inject_press(bx, by); gui_inject_release();
+      out_taskbar = !gui_menu_is_open(); }
+
+    /* C 其它窗口：记事本主体中心。 */
+    gui_menu_open(); layout_run();
+    { int cx = np ? np->x + np->w / 2 : 200;
+      int cy = np ? np->y + np->h / 2 : 200;
+      gui_inject_press(cx, cy); gui_inject_release();
+      out_window = !gui_menu_is_open(); }
+
+    /* D 菜单内部：按下不松开，外部关闭路径不得把菜单 dismiss。 */
+    gui_menu_open(); layout_run();
+    { int ridx = menu_row_find(MENU_ROW_ACTION, ACT_NOTEPAD);
+      block *row = ridx >= 0 ? btable_get(menu_row_ids[ridx]) : 0;
+      if (row) {
+          gui_inject_press(row->x + row->w / 2, row->y + row->h / 2);
+          inside_kept = gui_menu_is_open();
+          gui_inject_release();
+      } }
+
+    ser_write("BATCH:menu desktop="); ser_dec(out_desktop);
+    ser_write(" taskbar="); ser_dec(out_taskbar);
+    ser_write(" window="); ser_dec(out_window);
+    ser_write(" inside_kept="); ser_dec(inside_kept);
+    ser_write(" result=");
+    ser_dec((out_desktop && out_taskbar && out_window && inside_kept) ? 1u : 0u);
+    ser_write("\n");
+
+    gui_notepad_close();
+    gui_end();
+}
+
 void gui_probe_presence(void) {
     gui_begin();
     gui_demo_build();
@@ -4779,6 +4833,7 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "menu"))  { gui_probe_menu(); return; }
         if (!strcmp_probe(arg, "menuclick")) { gui_probe_menuclick(); return; }
         if (!strcmp_probe(arg, "menu-itest")) { gui_probe_menu_itest(); return; }
+        if (!strcmp_probe(arg, "batch-menu")) { gui_probe_batch_menu(); return; }
         if (!strcmp_probe(arg, "presence")) { gui_probe_presence(); return; }
         {
             char fw[16]; const char *fr = 0;

@@ -304,6 +304,15 @@ static void on_press(int x, int y) {
     /* 点在最上层浮层矩形外：先关闭浮层并回投 dismiss，本帧不再向下下发点击。 */
     if (pop_dismiss_at(x, y)) return;
     block *b = hit_test(x, y);
+
+    /* 菜单模态：点菜单外部（下层全部 inert 后命中为空，或命中低于 overlay 的
+     * chrome/work 块）只关闭菜单，不下发命中。必须在 !b 早退之前判——桌面空白、
+     * 任务栏、下层窗口被 modal inert 后命中为空，若先早退就会把这次点击吞掉，
+     * 菜单点其它位置关不掉（T-2026-12-04-11）。 */
+    if (gui_menu_is_open() && (!b || b->layer < LAYER_OVERLAY)) {
+        gui_menu_close();
+        return;
+    }
     if (!b) return;
 
     /* 滚动条 thumb 按下：进入拖动态，抢占窗口拖拽 / 点击回投（点在 track
@@ -315,13 +324,6 @@ static void on_press(int x, int y) {
         gui_mark_dirty(sc->id);
         return;
     }
-
-    /* 菜单模态：点菜单外部（含下层全部被 inert 后命中为空）只关闭菜单，不下发命中。 */
-    if (gui_menu_is_open() && (!b || b->layer < LAYER_OVERLAY)) {
-        gui_menu_close();
-        return;
-    }
-    if (!b) return;
 
     /* E 轮三态：左键按住期间记录命中块（优先上溯到按钮），供按下反馈；松开清空。 */
     { block *p = b; while (p && p->kind != BLK_BUTTON) p = p->parent;
