@@ -74,11 +74,15 @@ void      gui_probe_leak(void);
 /* 记事本 */
 void      gui_notepad_open(const char *path);
 void      gui_notepad_close(void);
+void      gui_notepad_request_close(void);
 int       gui_notepad_active(void);
 int       gui_notepad_lines(void);
 int       gui_notepad_scroll_top(void);
 int       gui_notepad_col(void);
+int       gui_notepad_row(void);
+int       gui_notepad_pos(void);
 int       gui_notepad_dirty(void);
+int       gui_notepad_dialog_open(void);
 int       gui_notepad_full(void);
 int       gui_notepad_len(void);
 const char *gui_notepad_text(void);
