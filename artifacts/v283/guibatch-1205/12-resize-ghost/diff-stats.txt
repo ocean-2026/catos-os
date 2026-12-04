@@ -1,0 +1,28 @@
+T-2026-12-04-12 宿主侧整帧像素 diff 统计（独立 shrink / grow 运行）
+================================================================
+判据: 与桌面底色三通道差 <=10 记背景；预期面板包围盒外非背景记残留。
+闭环: 残留(bord+fill+other, 不含 cursor) 必须为 0。探针内部读数仅辅助。
+
+探针串口读数:
+  shrink: G1204:ghost shrink old=1 new=1 clean=1 rects=1 bg=1973798 pxr=1973798 pxb=1973798 nx=200 ny=150 nw=70 nh=50 result=1
+  grow: G1204:ghost grow old=1 new=1 rects=1 w=160 h=120 result=1
+
+帧 shrink  after-shrink.ppm  分辨率 1280x1024  采样desk=(30, 30, 38)
+  预期面板: bbox=(200,150) 70x50
+  包围盒外非背景像素: {'cursor': 28}
+  残留像素(不含cursor): 0
+  检测到带框矩形: 1
+    bbox=(200,150) 70x50  border_px=236
+  预期面板之外无残留带框矩形。
+
+帧 grow  after-grow.ppm  分辨率 1280x1024  采样desk=(30, 30, 38)
+  预期面板: bbox=(200,150) 160x120
+  包围盒外非背景像素: {'cursor': 28}
+  残留像素(不含cursor): 0
+  检测到带框矩形: 1
+    bbox=(200,150) 160x120  border_px=556
+  预期面板之外无残留带框矩形。
+
+结论:
+  shrink: PASS (残留 0)
+  grow: PASS (残留 0)
