@@ -4782,6 +4782,48 @@ static void gui_probe_tbar(void) {
     ser_write("TBAR:probe done\n");
 }
 
+/* guibatch-1204 T-07：calm 主题下窗口/标题栏顶部两角角解析档 + 角点像素矩阵。
+ * app 主题整窗直角为设计；圆角口径只在 calm 生效，故取证固定切 calm。 */
+static void gui_probe_batch_corner(void) {
+    con_set_gui_mode(1);
+    con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE);
+    gui_style_set(1);
+    gui_begin();
+    gui_notepad_open("/notes.txt");
+    layout_run(); gui_frame();
+
+    block *r = btable_get(gui_notepad_root());
+    block *bar = 0;
+    if (r) for (block *c = r->first_child; c; c = c->next_sibling)
+        if (c->kind == BLK_ROW) { bar = c; break; }
+    if (!r || !bar) { ser_write("BATCH:corner no-win\n"); gui_end(); return; }
+
+    ser_write("BATCH:corner root "); tbar_probe_dec(r->x); ser_write(",");
+    tbar_probe_dec(r->y); ser_write(",");
+    tbar_probe_dec(r->w); ser_write(","); tbar_probe_dec(r->h);
+    ser_write(" bar "); tbar_probe_dec(bar->x); ser_write(",");
+    tbar_probe_dec(bar->y); ser_write(",");
+    tbar_probe_dec(bar->w); ser_write(","); tbar_probe_dec(bar->h);
+    ser_write(" root_ri tl="); tbar_probe_dec(gui_corner_resolve(r, 0));
+    ser_write(" tr="); tbar_probe_dec(gui_corner_resolve(r, 1));
+    ser_write(" bar_ri tl="); tbar_probe_dec(gui_corner_resolve(bar, 0));
+    ser_write(" tr="); tbar_probe_dec(gui_corner_resolve(bar, 1)); ser_write("\n");
+
+    for (int side = 0; side < 2; side++) {
+        ser_write("BATCH:corner "); ser_write(side ? "TR" : "TL");
+        for (int dy = 0; dy < 6; dy++) {
+            ser_write(" r"); tbar_probe_dec(dy); ser_write(":");
+            for (int dx = 0; dx < 6; dx++) {
+                int px = side ? r->x + r->w - 1 - dx : r->x + dx;
+                int py = r->y + dy;
+                tbar_probe_hex(gfx24_getpx(px, py)); ser_putc(' ');
+            }
+        }
+        ser_write("\n");
+    }
+    gui_idle_loop();
+}
+
 /* guibatch-1204 T-10：关闭钮三态（idle/hover/pressed）采样 + 既有 W3 声明复核。
  * 三态在同一帧循环内注入，逐个取内部角点像素；最后留 idle 帧等宿主截屏。 */
 static void gui_probe_batch_close(const char *state) {
@@ -4874,6 +4916,7 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "menuclick")) { gui_probe_menuclick(); return; }
         if (!strcmp_probe(arg, "menu-itest")) { gui_probe_menu_itest(); return; }
         if (!strcmp_probe(arg, "batch-menu")) { gui_probe_batch_menu(); return; }
+        if (!strcmp_probe(arg, "batch-corner")) { gui_probe_batch_corner(); return; }
         {
             char bc[16]; const char *bc2 = 0;
             split_word(arg, bc, sizeof(bc), &bc2);

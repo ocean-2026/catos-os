@@ -79,6 +79,12 @@ def main():
             time.sleep(1.0)
         elif mode == "menu":
             do(s, "gui batch-menu", 6.0)
+        elif mode == "corner":
+            do(s, "gui batch-corner", 6.0)
+            time.sleep(2.0)
+            ppm = "/tmp/batch_corner.ppm"
+            q.cmd(s, "screendump %s" % ppm, 2.0)
+            time.sleep(1.0)
         elif mode == "tbar":
             do(s, "gui tbar", 6.0)
         time.sleep(1.0)
@@ -103,6 +109,13 @@ def main():
         ppm = "/tmp/batch_close_%s.ppm" % state
         if os.path.exists(ppm):
             png = os.path.join(OUT, "06-close-btn", "close_%s.png" % state)
+            Image.open(ppm).save(png)
+            print("saved", png)
+    elif mode == "corner":
+        from PIL import Image
+        ppm = "/tmp/batch_corner.ppm"
+        if os.path.exists(ppm):
+            png = os.path.join(OUT, "07-corner", "corner_after_calm.png")
             Image.open(ppm).save(png)
             print("saved", png)
     else:

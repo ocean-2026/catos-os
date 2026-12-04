@@ -691,8 +691,18 @@ static void corner_ris(block *b, int base,
                        int *tl, int *tr, int *bl, int *br) {
     int fl, fr, ft, fb;
     flush_edges(b, &fl, &fr, &ft, &fb);
-    *tl = corner_ri(base, fl || ft);
-    *tr = corner_ri(base, fr || ft);
+    /* 顶部贴边的头部子块（标题栏）：上两角随父窗角半径一起收口，而不是被
+     * 贴边判成方角——否则矩形标题栏会在父窗圆角处露出尖锐直角（T-07）。
+     * 半径档取父块 gui_corner_resolve 同口径结果；父角方角（-1）时回落
+     * 本块贴边方角。不在此处硬编码半径。 */
+    /* 顶部贴边的头部子块（标题栏）：上两角随父窗角半径一起收口，而不是被
+     * 贴边判成方角——否则矩形标题栏会在父窗圆角处露出尖锐直角（T-07）。
+     * 半径档取父块 gui_corner_resolve 同口径结果；父角方角（-1）时回落
+     * 本块贴边方角。不在此处硬编码半径。 */
+    int ptl = ft ? gui_corner_resolve(b->parent, 0) : -1;
+    int ptr = ft ? gui_corner_resolve(b->parent, 1) : -1;
+    *tl = ptl >= 0 ? ptl : corner_ri(base, fl || ft);
+    *tr = ptr >= 0 ? ptr : corner_ri(base, fr || ft);
     *bl = corner_ri(base, fl || fb);
     *br = corner_ri(base, fr || fb);
 }
