@@ -1,0 +1,38 @@
+## useradd alice
+root@catos:/# useradd alice 101 101 11 user added (persisted to /etc/passwd) root@catos:/# 
+
+## useradd carol
+root@catos:/# useradd carol 103 103 0 user added (persisted to /etc/passwd) root@catos:/# 
+
+## grants (root -> alice)
+root@catos:/# grants GRANTOR GRANTEE CAPS TS root alice 0x11 5595 root@catos:/# 
+
+## login alice
+root@catos:/# login alice logged in as alice (uid 101) alice@catos:/$ 
+
+## alice -> carol NET
+alice@catos:/$ chcaps 1 carol capabilities updated alice@catos:/$ 
+
+## id carol (after grant)
+alice@catos:/$ id carol uid=103 gid=103 name=carol home=/home/carol caps=0x1 (net) pw=none shell=/bin/shell.ce alice@catos:/$ 
+
+## over-reach chcaps 3 carol (rejected)
+alice@catos:/$ chcaps 3 carol chcaps: cannot grant capabilities you do not hold alice@catos:/$ 
+
+## grants (alice -> carol)
+alice@catos:/$ grants GRANTOR GRANTEE CAPS TS root alice 0x11 5595 alice carol 0x1 9471 alice@catos:/$ 
+
+## login root
+alice@catos:/$ login root logged in as root (uid 0) root@catos:/# 
+
+## chcaps 0 alice (cascade trigger)
+root@catos:/# chcaps 0 alice capabilities updated root@catos:/# 
+
+## id carol (after cascade)
+root@catos:/# id carol uid=103 gid=103 name=carol home=/home/carol caps=0x0 (none) pw=none shell=/bin/shell.ce root@catos:/# 
+
+## grants (after cascade)
+root@catos:/# grants GRANTOR GRANTEE CAPS TS root alice 0x0 13871 root@catos:/# 
+
+## audit ring
+root@catos:/# audit 20 audit: extra operand '20' Try 'audit --help' for more information. root@catos:/# 

@@ -47,6 +47,7 @@
 #include "hivecmd.h"
 #include "posix.h"
 #include "sec.h"
+#include "kstring.h"  /* memset: scrub the sudo password stack buffer     */
 #include "dash.h"    /* v2.67 `hive` command front-end                   */
 #include "serial_log.h" /* SAK 安全模式串口打点 */
 #include "ssh.h"     /* v2.71 SSH-2 server session serving               */
@@ -2070,7 +2071,7 @@ static const char *BUILTIN_NAMES[] = {
     "date", "mem", "reboot", "hang", "shutdown", "poweroff", "dir", "ls", "cd", "mkdir",
     "rm", "cp", "mv", "format", "edit", "run", "sudo",
     "whoami", "id", "lsuser", "users", "caps", "login", "su", "useradd",
-    "userdel", "passwd", "chcaps", "chmod", "chown", "history", "ps",
+    "userdel", "passwd", "chcaps", "grants", "chmod", "chown", "history", "ps",
     "top", "jobs", "log", "hwinfo", "acpi", "smp", "sndinfo", "sndtest", "netcfg",
     "uptime", "kill", "curl", "ping", "dns", "udp", "netdiag", "sshd",
     "faultinfo", "crashlog", "fsck", "color",
@@ -4537,6 +4538,26 @@ static void cmd_lsuser(void) {
     }
 }
 
+/* T-02: list the /etc/grants delegation lineage (audit inspection). */
+static void cmd_grants(void) {
+    vga_write("GRANTOR          GRANTEE          CAPS      TS\n");
+    int any = 0;
+    for (int i = 0; i < 64; i++) {
+        const char *g = 0, *m = 0; uint32_t caps = 0, ts = 0;
+        if (grants_at(i, &g, &m, &caps, &ts) != 0) continue;
+        any = 1;
+        vga_write(g);
+        int gl = 0; while (g[gl]) gl++;
+        for (int p = gl; p < 17; p++) vga_putc(' ');
+        vga_write(m);
+        int ml = 0; while (m[ml]) ml++;
+        for (int p = ml; p < 18; p++) vga_putc(' ');
+        vga_write("0x"); print_hex(caps); vga_write("  ");
+        print_int((int)ts); vga_write("\n");
+    }
+    if (!any) vga_write("  (no grant records)\n");
+}
+
 static void cmd_caps_legend(void) {
     vga_write(trs("capability bits (per-user, /etc/passwd):\n", "能力位（每用户，/etc/passwd）：\n"));
     vga_write(trs("  0x0001 net      network: http/dns/udp/ping/ip\n", "  0x0001 net      网络：http/dns/udp/ping/ip\n"));
@@ -4552,6 +4573,112 @@ static void cmd_caps_legend(void) {
     vga_write("session: uid="); print_int(g_uid);
     vga_write(" caps=0x"); print_hex(g_caps);
     vga_write(" ("); print_caps(g_caps); vga_write(")\n");
+}
+
+/* T-2026-12-03-01 (scheme B'): `sudo` no longer promotes a session on a
+ * CAP_USERADM stub (that was the self-authorization hole: a holder of the
+ * single useradm bit could wrap `chcaps`/`useradd`/`passwd` in sudo and the
+ * subset check was short-circuited by g_uid == UID_ROOT).  Every elevation
+ * must authenticate against the root account's own password record:
+ *
+ *   route 1  root record unset  -> refused; an open root account is NEVER
+ *                                 treated as an empty-password door.
+ *   route 2  password wrong     -> refused; a failure counter is bumped and
+ *                                 only the count lands in the audit ring
+ *                                 (plaintext is never logged).
+ *   route 3  password right     -> the session is temporarily elevated to
+ *                                 UID_ROOT for the wrapped command only, then
+ *                                 restored.
+ *
+ * The typed password lives in a stack buffer that is scrubbed with memset
+ * plus an `asm volatile` memory barrier so the zeroing is not optimized
+ * away.  Input arrives through kb_readline_masked (echoes '*' to the console
+ * only; nothing goes to the serial port or the audit log).
+ *
+ * A session that is already uid 0 needs no elevation, so it runs the
+ * wrapped command directly (no second root prompt). */
+static uint32_t g_sudo_fail;     /* consecutive failed sudo authentications */
+
+static void sudo_scrub(char *buf, int len) {
+    memset(buf, 0, (unsigned int)len);
+    __asm__ volatile("" ::"r"(buf) : "memory");
+}
+
+static void cmd_sudo(char *arg, const char *out_redir, int append,
+                     const char *pipe_to) {
+    while (*arg == ' ') arg++;
+    char *scmd = arg;
+    char *sarg = arg;
+    while (*sarg && *sarg != ' ') sarg++;
+    if (*sarg) { *sarg = 0; sarg++; while (*sarg == ' ') sarg++; }
+    if (!*scmd) {
+        vga_write(trs("usage: sudo COMMAND [args...]\n",
+                      "用法：sudo COMMAND [args...]\n"));
+        return;
+    }
+    if (!strcmp_(scmd, "sudo")) {
+        vga_write(trs("sudo: no nested sudo\n", "sudo: 不支持嵌套 sudo\n"));
+        return;
+    }
+
+    /* Already root: there is nothing to elevate, run directly. */
+    if (g_uid == UID_ROOT) {
+        sec_audit(g_uid, "sudo", "already-root", 0);
+        char sub0[512]; int k0 = 0;
+        while (sarg[k0] && k0 < (int)sizeof(sub0) - 1) { sub0[k0] = sarg[k0]; k0++; }
+        sub0[k0] = 0;
+        if (!strcmp_(scmd, "run"))
+            cmd_run(sub0, UID_ROOT, out_redir, append, pipe_to);
+        else
+            shell_exec(scmd, sub0);
+        return;
+    }
+
+    user_rec_t *root = user_by_uid(UID_ROOT);
+    char pw[64];
+    pw[0] = 0;
+
+    /* route 1: no root password record -> refuse, never an open door. */
+    if (!root || !user_pw_is_set(root)) {
+        g_sudo_fail++;
+        sec_audit(g_uid, "sudo", "root-no-pw", (int)g_sudo_fail);
+        sudo_scrub(pw, sizeof(pw));
+        vga_write(trs("sudo: permission denied (root password not set)\n",
+                      "sudo: 权限不足（root 未设置口令）\n"));
+        return;
+    }
+
+    vga_write("Password: ");
+    kb_readline_masked(pw, sizeof(pw));
+
+    if (user_check_pw(root, pw) != 0) {
+        /* route 2: wrong password -> refuse; count only, no plaintext. */
+        sudo_scrub(pw, sizeof(pw));
+        g_sudo_fail++;
+        sec_audit(g_uid, "sudo", "auth-fail", (int)g_sudo_fail);
+        vga_write(trs("sudo: permission denied (incorrect password)\n",
+                      "sudo: 权限不足（口令错误）\n"));
+        return;
+    }
+    sudo_scrub(pw, sizeof(pw));
+
+    /* route 3: authenticated -> elevate for the wrapped command only. */
+    g_sudo_fail = 0;
+    sec_audit(g_uid, "sudo", "auth-ok", 0);
+    int ouid = g_uid, ogid = g_gid;
+    uint32_t ocaps = g_caps;
+    g_uid = UID_ROOT; g_gid = 0; g_caps = user_caps_of(UID_ROOT);
+
+    char sub[512];
+    int k = 0;
+    while (sarg[k] && k < (int)sizeof(sub) - 1) { sub[k] = sarg[k]; k++; }
+    sub[k] = 0;
+    if (!strcmp_(scmd, "run"))
+        cmd_run(sub, UID_ROOT, out_redir, append, pipe_to);
+    else
+        shell_exec(scmd, sub);
+
+    g_uid = ouid; g_gid = ogid; g_caps = ocaps;
 }
 
 /* login USER [PW]  /  su [USER [PW]] */
@@ -4745,9 +4872,12 @@ static void cmd_useradd(char *arg) {
         }
     }
     /* #181: newly created accounts are subject to the same subset rule:
-     * a non-root issuer cannot mint an account stronger than themselves. */
-    if (g_uid != UID_ROOT && (caps & ~g_caps) != 0) {
+     * a non-root issuer cannot mint an account stronger than themselves.
+     * T-02: the grant layer re-checks the subset rule independently. */
+    if ((g_uid != UID_ROOT && (caps & ~g_caps) != 0) ||
+        !grants_can_grant(g_uid, caps)) {
         vga_write(trs("useradd: cannot grant capabilities you do not hold\n", "useradd: 无法grant capabilities you do not hold\n"));
+        sec_audit(g_uid, "deny", name, (int)caps);
         return;
     }
     char home[48];
@@ -4760,6 +4890,13 @@ static void cmd_useradd(char *arg) {
     if (r != 0)  { vga_write(trs("useradd: failed (table full?)\n", "useradd: 失败 (table full?)\n")); return; }
     if (user_save() != 0) vga_write(trs("useradd: WARNING: could not persist /etc/passwd\n", "useradd: 警告： could not persist /etc/passwd\n"));
     else vga_write(trs("user added (persisted to /etc/passwd)\n", "用户已添加（已写入 /etc/passwd）\n"));
+    /* T-02: record the delegation lineage, if any caps were conferred. */
+    user_rec_t *issuer = user_by_uid(g_uid);
+    if (caps != 0 && issuer) {
+        grants_record(issuer->name, name, caps);
+        grants_save();
+        sec_audit(g_uid, "grant", name, (int)caps);
+    }
 }
 
 static void cmd_userdel(char *arg) {
@@ -4770,8 +4907,19 @@ static void cmd_userdel(char *arg) {
     if (atoi_(argv[0]) == 0 && argv[0][0] >= '0' && argv[0][0] <= '9') {
         /* numeric arg: refuse deleting root by number too */
     }
+    user_rec_t *victim = user_by_name(argv[0]);
+    uint32_t vcaps = victim ? victim->caps : 0;
+    int vuid = victim ? victim->uid : -1;
     int r = user_del(argv[0]);
     if (r == -1) { vga_write(trs("userdel: no such user\n", "userdel: 找不到用户\n")); return; }
+    /* T-02: drop the deleted account's delegated bits downstream, then
+     * purge every lineage row touching it. */
+    if (vuid >= 0) {
+        int aff = grants_revoke_cascade(vuid, vcaps);
+        grants_purge_user(argv[0]);
+        grants_save();
+        if (aff > 0) sec_audit(g_uid, "revoke", argv[0], aff);
+    }
     if (user_save() != 0) vga_write(trs("userdel: WARNING: could not persist\n", "userdel: 警告： could not persist\n"));
     else vga_write(trs("user deleted\n", "用户已删除\n"));
 }
@@ -4813,9 +4961,14 @@ static void cmd_chcaps(char *arg) {
     uint32_t want = hex32_(argv[0]);
     /* #181: a non-root issuer may only confer bits they already hold, so
      * a CAP_USERADM account cannot self/other-grant CAP_ALL (CAP_KILL/
-     * DEVICE/SYS/REBOOT ...).  Root is exempt. */
-    if (g_uid != UID_ROOT && (want & ~g_caps) != 0) {
+     * DEVICE/SYS/REBOOT ...).  Root is exempt.  T-02: grant-layer subset
+     * re-check. */
+    user_rec_t *tu0 = user_by_name(argv[1]);
+    uint32_t old = tu0 ? tu0->caps : 0;
+    if ((g_uid != UID_ROOT && (want & ~g_caps) != 0) ||
+        !grants_can_grant(g_uid, want)) {
         vga_write(trs("chcaps: cannot grant capabilities you do not hold\n", "chcaps: 无法grant capabilities you do not hold\n"));
+        sec_audit(g_uid, "deny", argv[1], (int)want);
         return;
     }
     if (user_set_caps(argv[1], want) != 0) {
@@ -4824,6 +4977,17 @@ static void cmd_chcaps(char *arg) {
     }
     if (user_save() != 0) vga_write(trs("chcaps: WARNING: could not persist\n", "chcaps: 警告： could not persist\n"));
     else vga_write(trs("capabilities updated\n", "权限位已更新\n"));
+    /* T-02: record the delegation; if the target lost bits, cascade-revoke
+     * those bits from everyone it had delegated to, recursively. */
+    uint32_t removed = old & ~want;
+    if (tu0) {
+        int aff = grants_revoke_cascade(tu0->uid, removed);
+        user_rec_t *issuer = user_by_uid(g_uid);
+        if (issuer) grants_record(issuer->name, argv[1], want);
+        grants_save();
+        if (removed != 0) sec_audit(g_uid, "revoke", argv[1], aff);
+        else sec_audit(g_uid, "grant", argv[1], (int)want);
+    }
     user_rec_t *tu = user_by_name(argv[1]);
     if (tu && g_uid == tu->uid) session_apply();
 }
@@ -7314,7 +7478,7 @@ static void bar_put_str(char *b, int *n, const char *s) {
  * parsing).  Multiple matches go into the candidate bar (the row under
  * the input line), exactly one replacement goes back into the line. */
 static const char *sh_cmds[] = {
-    "about","alias","autostart","bg","cal","caps","cat","cd","chcaps","chmod","chown","clear","cls",
+    "about","alias","autostart","bg","cal","caps","cat","cd","chcaps","grants","chmod","chown","clear","cls",
     "color","cowsay","cp","curl","date","df","dir","dns","echo","edit","env",
     "export","faultinfo","crashlog","fg","fortune","format","fsck","gfx","hang","help","hwinfo","acpi","smp",
     "bsod","blue","panicmode",
@@ -7528,6 +7692,7 @@ void shell_run(void) {
     user_db_init();
     acl_init();
     group_db_init();        /* v2.53 supplementary groups (/etc/group) */
+    grants_init();          /* T-02: capability delegation lineage (/etc/grants) */
     session_apply();                /* boot session = root (initial user) */
     btime_mark("S5 user/acl/session");
     if (!fs_fs_ready())
@@ -8002,31 +8167,9 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "edit"))      cmd_edit(arg);
         else if (!strcmp_(cmd, "run"))        cmd_run(arg, g_uid, out_redir, append, pipe_to);
         else if (!strcmp_(cmd, "sudo")) {
-            /* sudo CMD ...: run as root; requires CAP_USERADM (or root) */
-            if (!session_is_admin()) {
-                vga_write(trs("sudo: permission denied (need CAP_USERADM)\n", "sudo: 权限不足 (need CAP_USERADM)\n"));
-            } else {
-            while (*arg == ' ') arg++;
-            char *scmd = arg;
-            char *sarg = arg;
-            while (*sarg && *sarg != ' ') sarg++;
-            if (*sarg) { *sarg = 0; sarg++; while (*sarg == ' ') sarg++; }
-            if (!*scmd) { vga_write(trs("usage: sudo COMMAND [args...]\n", "用法：sudo COMMAND [args...]\n")); }
-            else if (!strcmp_(scmd, "run"))   cmd_run(sarg, UID_ROOT, out_redir, append, pipe_to);
-            else if (!strcmp_(scmd, "sudo")) {
-                vga_write(trs("sudo: no nested sudo\n", "sudo: 不支持嵌套 sudo\n"));
-            } else {
-                /* v2.68: re-enter the builtin dispatcher as root, so
-                 * `sudo ls` / `sudo top` work like Linux. */
-                char sub[512]; int k = 0;
-                while (sarg[k] && k < (int)sizeof(sub) - 1) { sub[k] = sarg[k]; k++; }
-                sub[k] = 0;
-                int ouid = g_uid, ogid = g_gid;
-                g_uid = UID_ROOT; g_gid = 0;
-                shell_exec(scmd, sub);
-                g_uid = ouid; g_gid = ogid;
-            }
-            }
+            /* T-2026-12-03-01: root-password elevation (scheme B'); see
+             * cmd_sudo().  No CAP_USERADM pass-through, no whitelist. */
+            cmd_sudo(arg, out_redir, append, pipe_to);
         }
         else if (!strcmp_(cmd, "whoami"))      cmd_whoami();
         else if (!strcmp_(cmd, "id"))          cmd_id(arg);
@@ -8042,6 +8185,7 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "userdel"))     cmd_userdel(arg);
         else if (!strcmp_(cmd, "passwd"))      cmd_passwd(arg);
         else if (!strcmp_(cmd, "chcaps"))      cmd_chcaps(arg);
+        else if (!strcmp_(cmd, "grants"))     cmd_grants();
         else if (!strcmp_(cmd, "chmod"))       cmd_chmod(arg);
         else if (!strcmp_(cmd, "chown"))       cmd_chown(arg);
         else if (!strcmp_(cmd, "history")) {

@@ -817,6 +817,175 @@ int group_info(int idx, char *name_out, int nlen, int *gid_out) {
     return ggroups[idx].nmem;
 }
 
+/* ---- T-2026-12-03-02: authorization lineage (/etc/grants) ------------
+ * Scheme B: a second persistent store beside /etc/passwd.  One row per
+ * delegated capability set:
+ *     grantor:grantee:caps:ts
+ * The passwd file still stores the raw caps bitmap; this table answers
+ * "who granted it", re-checks the subset rule at the grant layer, and
+ * drives cascade revocation: when a grantor loses (or is deleted) the
+ * bits it delegated, every grantee that received them through that hop
+ * loses the same bits, recursively.  No CE syscall slot, no block kind,
+ * and no record-format change to /etc/passwd. */
+#define GRANT_MAX 64
+typedef struct {
+    char     grantor[16];
+    char     grantee[16];
+    uint32_t caps;
+    uint32_t ts;
+    uint8_t  used;
+} grant_t;
+static grant_t g_grants[GRANT_MAX];
+static int g_grants_dirty;
+
+void grants_init(void) {
+    for (int i = 0; i < GRANT_MAX; i++) g_grants[i].used = 0;
+    static char buf[2048];
+    int n = fs_read_text("/etc/grants", buf, sizeof(buf));
+    if (n <= 0) return;
+    buf[n] = 0;
+    char *line = buf;
+    while (line && *line) {
+        char *nl = line;
+        while (*nl && *nl != '\n') nl++;
+        int eol = (*nl == '\n');
+        *nl = 0;
+        char *fld[4];
+        if (split_fields(line, fld, 4) == 4 && fld[0][0] && fld[1][0]) {
+            int slot = -1;
+            for (int j = 0; j < GRANT_MAX; j++)
+                if (!g_grants[j].used) { slot = j; break; }
+            if (slot < 0) break;
+            ucopy(g_grants[slot].grantor, fld[0], 16);
+            ucopy(g_grants[slot].grantee, fld[1], 16);
+            g_grants[slot].caps = parse_uint(fld[2], 16);
+            g_grants[slot].ts  = parse_uint(fld[3], 10);
+            g_grants[slot].used = 1;
+        }
+        line = eol ? nl + 1 : 0;
+    }
+}
+
+void grants_save(void) {
+    static char buf[2048];
+    const int cap = (int)sizeof(buf);
+    int o = 0;
+    char num[12];
+    for (int i = 0; i < GRANT_MAX; i++) {
+        if (!g_grants[i].used) continue;
+        buf_str(buf, &o, cap, g_grants[i].grantor); buf_put(buf, &o, cap, ':');
+        buf_str(buf, &o, cap, g_grants[i].grantee); buf_put(buf, &o, cap, ':');
+        emit_uint(num, g_grants[i].caps, 16); buf_num(buf, &o, cap, num);
+        buf_put(buf, &o, cap, ':');
+        emit_uint(num, g_grants[i].ts, 10); buf_num(buf, &o, cap, num);
+        buf_put(buf, &o, cap, '\n');
+    }
+    buf[o] = 0;
+    (void)fs_delete("/etc/grants");
+    if (fs_write_raw("/etc/grants", buf, (uint32_t)o) != 0) return;
+    g_grants_dirty = 0;
+}
+
+int grants_record(const char *grantor, const char *grantee, uint32_t caps) {
+    if (!grantor || !*grantor || !grantee || !*grantee) return -1;
+    int slot = -1;
+    for (int i = 0; i < GRANT_MAX; i++)
+        if (g_grants[i].used && useq(g_grants[i].grantor, grantor)
+            && useq(g_grants[i].grantee, grantee)) { slot = i; break; }
+    if (slot < 0)
+        for (int i = 0; i < GRANT_MAX; i++)
+            if (!g_grants[i].used) { slot = i; break; }
+    if (slot < 0) return -4;
+    ucopy(g_grants[slot].grantor, grantor, 16);
+    ucopy(g_grants[slot].grantee, grantee, 16);
+    g_grants[slot].caps = caps;
+    g_grants[slot].ts   = timer_ticks;
+    g_grants[slot].used = 1;
+    g_grants_dirty = 1;
+    return 0;
+}
+
+/* Subset check at the grant layer: root delegates freely; anyone else can
+ * only confer bits they currently hold.  Mirrors the shell subset rule so
+ * the lineage table cannot record a grant the issuer could not actually
+ * make. */
+int grants_can_grant(int grantor_uid, uint32_t want) {
+    if (grantor_uid == UID_ROOT) return 1;
+    uint32_t have = user_caps_of(grantor_uid);
+    return (want & ~have) == 0;
+}
+
+/* Walk the rows granted by `uid` and strip `removed` bits from every
+ * downstream grantee that received them through that hop, then recurse
+ * from that grantee for the same bits.  Returns the number of grantee
+ * records actually reduced. */
+int grants_revoke_cascade(int uid, uint32_t removed) {
+    if (removed == 0) return 0;
+    user_rec_t *u = user_by_uid(uid);
+    if (!u) return 0;
+    const char *from = u->name;
+    int affected = 0;
+    for (int i = 0; i < GRANT_MAX; i++) {
+        if (!g_grants[i].used || !useq(g_grants[i].grantor, from)) continue;
+        uint32_t lost = g_grants[i].caps & removed;
+        if (lost == 0) continue;
+        g_grants[i].caps &= ~lost;
+        if (g_grants[i].caps == 0) g_grants[i].used = 0;
+        g_grants_dirty = 1;
+        user_rec_t *g = user_by_name(g_grants[i].grantee);
+        if (g) {
+            uint32_t left = g->caps & ~lost;
+            if (left != g->caps) {
+                g->caps = left;
+                users_dirty = 1;
+                affected++;
+                affected += grants_revoke_cascade(g->uid, lost);
+            }
+        }
+    }
+    return affected;
+}
+
+/* Drop every row touching a deleted account (as grantor or grantee). */
+void grants_purge_user(const char *name) {
+    if (!name) return;
+    for (int i = 0; i < GRANT_MAX; i++)
+        if (g_grants[i].used &&
+            (useq(g_grants[i].grantor, name) ||
+             useq(g_grants[i].grantee, name))) {
+            g_grants[i].used = 0;
+            g_grants_dirty = 1;
+        }
+}
+
+/* Re-validate a grantee's stored caps against the live grant chains: a
+ * delegated bit survives only while its grantor still holds that bit.
+ * (Cascade revocation already strips broken chains from the stored bitmap;
+ * this is the read-side re-check used for inspection / evidence.) */
+uint32_t grants_effective(int uid) {
+    user_rec_t *u = user_by_uid(uid);
+    if (!u) return 0;
+    if (uid == UID_ROOT) return u->caps;
+    uint32_t valid = u->caps;
+    for (int i = 0; i < GRANT_MAX; i++) {
+        if (!g_grants[i].used || !useq(g_grants[i].grantee, u->name)) continue;
+        user_rec_t *g = user_by_name(g_grants[i].grantor);
+        uint32_t ghave = (g && g->uid != UID_ROOT) ? g->caps : CAP_ALL;
+        valid &= ~(g_grants[i].caps & ~ghave);
+    }
+    return valid;
+}
+
+int grants_at(int idx, const char **grantor, const char **grantee,
+              uint32_t *caps, uint32_t *ts) {
+    if (idx < 0 || idx >= GRANT_MAX || !g_grants[idx].used) return -1;
+    if (grantor)  *grantor  = g_grants[idx].grantor;
+    if (grantee)  *grantee  = g_grants[idx].grantee;
+    if (caps)     *caps     = g_grants[idx].caps;
+    if (ts)       *ts       = g_grants[idx].ts;
+    return 0;
+}
+
 int fs_perm_check(const char *path, int uid, int gid, int need) {
     /* need is a bitmask of PERM_READ/WRITE/EXEC.  mode is the standard
      * 12-bit unix layout: owner bits 6-8, group 3-5, other 0-2. */
