@@ -43,6 +43,8 @@ case "${GFX_MODE:-}" in
             echo "== gfx build: GFX_MODE=800x600 ==" ;;
   1024x768) CFLAGS="$CFLAGS -DCATOS_FORCE_W=1024 -DCATOS_FORCE_H=768"
             echo "== gfx build: GFX_MODE=1024x768 ==" ;;
+  1280x1024) CFLAGS="$CFLAGS -DCATOS_FORCE_W=1280 -DCATOS_FORCE_H=1024"
+            echo "== gfx build: GFX_MODE=1280x1024 ==" ;;
 esac
 
 # 桌面自启动（GUI_AUTOSTART=1）：盘内无 /etc/autostart 时开机进块桌面。

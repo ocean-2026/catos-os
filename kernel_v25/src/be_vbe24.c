@@ -764,24 +764,27 @@ static void v24_apply_geom(int w, int h, int bpp, const char *src) {
 }
 
 static int v24_enter(void) {
-    /* v2.83 R16 P1 四级回退：1024×768×32(SVGA) → 1024×768×24(dispi)
-     * → 800×600×24 → 640×480×24。svga_mode_set 非 0 即该级失败，直接下一级。
+    /* v2.83 R16 P3 六级回退：1280×1024×32(SVGA) → 1280×1024×24(dispi)
+     * → 1024×768×32(SVGA) → 1024×768×24(dispi) → 800×600×24 → 640×480×24。
+     * svga_mode_set 非 0 即该级失败，直接下一级；1024/800 档不得回归。
      * display_force_mode() 可把首选级钉到指定尺寸（验收两种分辨率用）。 */
     typedef struct { int w, h, bpp; } v24_mode_t;
-    v24_mode_t cand[6] = {
-        {1024, 768, 32}, {1024, 768, 24}, {800, 600, 24}, {640, 480, 24},
+    v24_mode_t cand[8] = {
+        {1280, 1024, 32}, {1280, 1024, 24},
+        {1024,  768, 32}, {1024,  768, 24},
+        { 800,  600, 24}, { 640,  480, 24},
         {0, 0, 0}, {0, 0, 0}
     };
-    int nc = 4;
+    int nc = 6;
     if (g_force_w && g_force_h) {
-        cand[4].w = g_force_w; cand[4].h = g_force_h; cand[4].bpp = 32;
-        cand[5].w = g_force_w; cand[5].h = g_force_h; cand[5].bpp = 24;
-        nc = 6;
-        /* 强制级排最前：把 [4],[5] 与 [0],[1] 交换 */
+        cand[6].w = g_force_w; cand[6].h = g_force_h; cand[6].bpp = 32;
+        cand[7].w = g_force_w; cand[7].h = g_force_h; cand[7].bpp = 24;
+        nc = 8;
+        /* 强制级排最前：把 [6],[7] 与 [0],[1] 交换 */
         for (int k = 0; k < 2; k++) {
             v24_mode_t t = cand[k];
-            cand[k] = cand[4 + k];
-            cand[4 + k] = t;
+            cand[k] = cand[6 + k];
+            cand[6 + k] = t;
         }
     }
     for (int i = 0; i < nc; i++) {

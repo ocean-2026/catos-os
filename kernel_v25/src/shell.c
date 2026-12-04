@@ -1283,14 +1283,14 @@ static void cmd_text(void) {
     }
 }
 
-/* v2.83 R16 P1：`display mode 800x600|1024x768|auto` —— 钉住首选模式并重入。 */
+/* v2.83 R16 P3：`display mode 800x600|1024x768|1280x1024|auto` —— 钉住首选模式并重入。 */
 static void cmd_display_mode(const char *arg) {
     int w = 0, h = 0, n = 0;
     const char *s = arg;
     if (!strcmp_(s, "auto") || !strcmp_(s, "0")) {
         display_force_mode(0, 0);
         if (con_reenter_graphics() == 0)
-            vga_write("display: mode=auto (1024x768 -> 800x600 -> 640x480)\n");
+            vga_write("display: mode=auto (1280x1024 -> 1024x768 -> 800x600 -> 640x480)\n");
         else
             vga_write("display: reenter failed\n");
         return;
@@ -1301,7 +1301,7 @@ static void cmd_display_mode(const char *arg) {
         while (*s >= '0' && *s <= '9') { h = h * 10 + (*s - '0'); s++; }
     }
     if (n < 3 || w < 640 || h < 480 || w > DISP_MAX_W || h > DISP_MAX_H) {
-        vga_write("usage: display mode 800x600 | 1024x768 | auto\n");
+        vga_write("usage: display mode 800x600 | 1024x768 | 1280x1024 | auto\n");
         return;
     }
     display_force_mode(w, h);

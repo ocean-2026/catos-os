@@ -34,7 +34,9 @@
  * switch (text / gfx / vbe / vbe24), so the per-packet clamp follows the
  * actual pixel surface instead of a stale compile-time 799/599 ceiling.
  * v2.83 P0: the old build-time 799/599 constants trapped the pointer in
- * the top-left ~78% rectangle on the 1024x768 desktop. */
+ * the top-left ~78% rectangle on the 1024x768 desktop.
+ * v2.83 P3: the same runtime bounds cover the 1280x1024 surface (ceiling
+ * 1279/1023); mouse_clamp(px_w, px_h) publishes px_w-1 / px_h-1. */
 static int      m_max_x = 799;
 static int      m_max_y = 599;
 
