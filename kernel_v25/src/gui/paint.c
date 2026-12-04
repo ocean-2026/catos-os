@@ -365,6 +365,12 @@ static uint32_t resolve_color(block *b, int which) {
     return which == 1 ? tok->bg : tok->fg;
 }
 
+/* NO_FILL_COLOR 是「透明无底」哨兵，不是可填充色：容器/文本/浮层铺底条件
+ * 必须把它算作未声明底色，否则标题栏钮组会在父条上再铺一块近白方块。 */
+static int declared_bg(block *b) {
+    return (b->st.bg && b->st.bg != NO_FILL_COLOR) || b->st.role_bg;
+}
+
 int gui_text_trim(const char *txt, int max_w, uint8_t scale,
                   char *out, int outsz) {
     int step = 8 * scale;
@@ -1115,7 +1121,7 @@ void paint_node_body(block *b) {
         /* 只在自己声明了底（st.bg / role_bg）时才铺底色：文本叶子压在同色容器上
          * 若沿父链继承底色，会把父条自身填充割成多段（P1-1 标题条三段拼接）。
          * 透明底 = 只画字形，由父块负责那一层像素。 */
-        if (b->st.bg || b->st.role_bg) body_fill(b, bg);
+        if (declared_bg(b)) body_fill(b, bg);
         txt_draw_block(b, fg);      /* cap2：折行/省略/字号/伪粗/等宽统一入口 */
         break;
     }
@@ -1156,6 +1162,13 @@ void paint_node_body(block *b) {
             body_fill(b, bgc);
             if (border_on)
                 body_border(b, tok->border, bgc, bw, b->border_sides);
+        } else {
+            /* NO_FILL 按钮的 hover/pressed 软底：按压比 hover 更深。底色走
+             * body_fill 同一圆角/裁剪口径，半径由既有角解析给出，不在此硬编码。 */
+            block *hov = gui_hover_target();
+            block *prs = gui_press_target();
+            if (hov == b || prs == b)
+                body_fill(b, prs == b ? tok->bg : tok->panel);
         }
         int l_inset = 0;
         if (b->img && *b->img) {
@@ -1184,7 +1197,7 @@ void paint_node_body(block *b) {
     case BLK_STACK:
     case BLK_FREE:
     case BLK_ROOT:
-        if (b->st.bg || b->st.role_bg) body_fill(b, bg);
+        if (declared_bg(b)) body_fill(b, bg);
         /* 顶层窗根显式声明 border_w 时补 1px 描边（P1-2 窗口无外框）；
          * 仍由本块声明驱动（eff_border_on），不给所有容器自动补边。 */
         if (border_on)
@@ -1192,7 +1205,7 @@ void paint_node_body(block *b) {
         break;
     case BLK_POPOVER:
         /* 浮层本体：底色 + 描边由这里画；几何（翻转/钳制）由 popover.c 在布局期算。 */
-        if (bg || b->st.role_bg) body_fill(b, bg);
+        if (declared_bg(b)) body_fill(b, bg);
         if (border_on)
             body_border(b, tok->border, bg, bw, b->border_sides);
         break;

@@ -52,6 +52,7 @@ def boot(serial):
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "shot"
     what = sys.argv[2] if len(sys.argv) > 2 else "np"
+    state = what if mode == "close" else (sys.argv[3] if len(sys.argv) > 3 else "idle")
     serial = os.path.join(OUT, "batch-%s.serial.log" % mode)
     p, s = boot(serial)
     try:
@@ -70,9 +71,16 @@ def main():
         elif mode == "corner":
             do(s, "gui batch-corner", 6.0)
         elif mode == "close":
-            do(s, "gui batch-close", 6.0)
+            do(s, "gui batch-close %s" % state, 6.0)
+            time.sleep(2.0)
+            ppm = "/tmp/batch_close_%s.ppm" % state
+            q.cmd(s, "screendump %s" % ppm, 2.0)
+            time.sleep(1.0)
+            time.sleep(1.0)
         elif mode == "menu":
             do(s, "gui batch-menu", 6.0)
+        elif mode == "tbar":
+            do(s, "gui tbar", 6.0)
         time.sleep(1.0)
     finally:
         try:
@@ -88,6 +96,13 @@ def main():
         ppm = "/tmp/batch_%s_base.ppm" % what
         if os.path.exists(ppm):
             png = os.path.join(OUT, "07-corner", "shot_%s_base.png" % what)
+            Image.open(ppm).save(png)
+            print("saved", png)
+    elif mode == "close":
+        from PIL import Image
+        ppm = "/tmp/batch_close_%s.ppm" % state
+        if os.path.exists(ppm):
+            png = os.path.join(OUT, "06-close-btn", "close_%s.png" % state)
             Image.open(ppm).save(png)
             print("saved", png)
     else:
