@@ -112,6 +112,19 @@ void        group_remove(const char *name);     /* roll back a created group    
 int         group_save(void);                   /* rewrite /etc/group           */
 int         user_in_group(int uid, int gid);    /* 1 = uid belongs to gid       */
 int         group_info(int idx, char *name_out, int nlen, int *gid_out);
+
+/* ---- T-2026-12-03-02 authorization lineage (/etc/grants) ----
+ * Rows: grantor:grantee:caps:ts.  The grant layer re-checks the subset
+ * rule, records who delegated what, and supports cascade revocation. */
+void        grants_init(void);
+void        grants_save(void);
+int         grants_record(const char *grantor, const char *grantee, uint32_t caps);
+int         grants_can_grant(int grantor_uid, uint32_t want);
+int         grants_revoke_cascade(int uid, uint32_t removed);
+void        grants_purge_user(const char *name);
+uint32_t    grants_effective(int uid);
+int         grants_at(int idx, const char **grantor, const char **grantee,
+                      uint32_t *caps, uint32_t *ts);
         /* iterate used slots; returns member count, -1 past end              */
 
 /* ---- access control list (persistent /etc/acl) ---- */
