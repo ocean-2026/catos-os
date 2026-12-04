@@ -254,6 +254,15 @@
 - **交付件已自测**：直接对 `kernel_v25/catos.iso`（即交付件同源二进制）跑 `tests/vprobe_regress.py` → `steps=10 ok=10 fail=0`
 - 终版 bundle（25 提交，prereq `5528813`）：`catos-20261204-final.bundle` 191 K → `https://aka.doubaocdn.com/s/ryR8G7wTOm`
 
+## 2026-12-04 13:10–16:00 D 盘同步 + fat_cache 修复 + 收口
+- **D:\CatOs 同步完成**：`ee58ddf → 2c225d9`（origin 直取；bundle 是 07:06 版只到 `9d4da37`，故改走 `fetch origin main`）。本地既有脏项（`M docs/.../上游学习/README.md`、`artifacts/delivery/*.bundle`）**未 checkout 未删**，ff 无冲突。
+- **ISO 落地**：`D:\CatOs\catos-v2.83.iso` 12,517,376 B，Windows 侧 `Get-FileHash` = `ce8a7bb0…`（当时版本），与云主机逐字节一致；`catos-v2.82.iso` 12,414,976 B 未动。后因 fat_cache 修复再出新版，D 盘需再同步一次终版 `6fa09b4c…`。
+- **T-2026-12-04-01 关闭**：`fat.o` 前置到 `paging.o` 之后（两条清单），`fat_cache 0x013d5440..0x017d5440`、`fat_jsec 0x013d1040..0x013d1440`（地板下余量 8.17 MiB）；两符号进 strict 致命表；新增 `tests/fatcache_layout_probe.py`；分支 14/14 GREEN（`1c3ecdda…`），合入 `f94f95f`。
+- **终态门禁**：`artifacts/gate/20261204-final`，payload `acedd3f1…`，`logs verified=14/14` GREEN，vprobe 门内 10/10。
+- **交付件与门禁同源**：`catos-v2.83.iso` 直接拷门禁产出的 ISO，12,517,376 B / `6fa09b4c…`，`verify MATCH`。
+- 新登记 T-2026-12-04-03（`cells`/`tmp_cells` 新漂入窗口）。
+- 收口口径：**21 件闭 7（33%）**、K6 未达标不合、未开工 9、不追求 4（+T-04/T-07 不在 21 内）；理由见 `收口-20261204-1600.md`。
+
 ## 2026-12-03 23:15 R16 P1（1024×768）状态
 - 已实现：be_vbe/be_vbe24 几何运行时化（g_disp_w/h 单实例，display.h inline）；四级回退 1024×768×32 → ×24 → 800×600 → 640×480，每级串口 `GFX:mode=WxHxBpp src=svga|bochs|fallback-bochs`；LFB 映射长度 = pitch*h；DISPI 虚拟高随实际高度重算；GUI 全部改 disp_w()/disp_h()（paint.c 静态缓冲改 DISP_MAX_W/H）；新增 `display mode WxH|auto` 与 `gui quad` 四窗探针。
 - 证据：pixel 6/6（1024，坐标按语义映射缩放）；drag frame_us=3842（≤3748×1.35=5060）；四窗截图 artifacts/gate/20261203-r16p1/shot-1024.png、shot-800.png。
