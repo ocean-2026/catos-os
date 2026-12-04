@@ -327,6 +327,15 @@ static const uint16_t MC_ARROW[MC_H] = {
     0x820, 0x810, 0x888, 0x950, 0xC28, 0x880
 };
 
+/* GM-2026-12-04-01: "pure white" solid arrow sprite (filled, same 12x12
+ * footprint and hotspot as the outline MC_ARROW).  Selected when
+ * mouse_cfg_style() reports the white variant; the outline sprite stays the
+ * default. */
+static const uint16_t MC_ARROW_W[MC_H] = {
+    0x800, 0xC00, 0xE00, 0xF00, 0xF80, 0xFC0,
+    0xFE0, 0xFF0, 0xF90, 0xF30, 0xE40, 0xC80
+};
+
 static void mc_restore(void) {
     if (!mc_valid) return;
     int shadow = dst_is_shadow();
@@ -378,11 +387,12 @@ static void mc_save_and_draw(int x, int y) {
             }
         }
     }
+    const uint16_t *spr = mouse_cfg_style() ? MC_ARROW_W : MC_ARROW;
     for (int j = 0; j < MC_H; j++) {
         int dy = y + j;
         if (dy < 0 || dy >= GFX24_H) continue;
         for (int i = 0; i < MC_W; i++) {
-            if (!(MC_ARROW[j] & (1u << (11 - i)))) continue;
+            if (!(spr[j] & (1u << (11 - i)))) continue;
             int dx = x + i;
             if (dx < 0 || dx >= GFX24_W) continue;
             put3(dx, dy, 0xFFFFFFu);

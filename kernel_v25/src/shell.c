@@ -7503,6 +7503,7 @@ void shell_run(void) {
     hive_init();              /* v2.67: binary hive; migrates /etc/reg + files */
     pal_init();               /* v2.67: colour roles from the hive             */
     cdeconf_load();           /* v2.82 A1.4: adopt /etc/cde.conf fallback mirror */
+    mouse_cfg_load();         /* GM-2026-12-04-01: /etc/mouse.cfg speed/style */
     lang_init();              /* v2.21 T50: load lang via reg, default en */
     btime_mark("S2 lang_init");
     env_init();               /* v2.23: load /etc/env, default PATH=/bin */

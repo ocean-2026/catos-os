@@ -19,6 +19,19 @@
 #include "intr.h"
 #include "keyboard.h"
 #include "task.h"
+#include "cfg.h"
+#include "serial_log.h"
+
+/* GM-2026-12-04-01: pointer speed multiplier + cursor style, persisted
+ * through the unified cfg layer in /etc/mouse.cfg.  The multiplier scales
+ * the signed packet deltas BEFORE the existing absolute clamp; the clamp
+ * itself keeps the same 0..m_max_x / 0..m_max_y semantics untouched. */
+#define MOUSE_CFG_PATH "/etc/mouse.cfg"
+#define MOUSE_SPEED_MIN 1
+#define MOUSE_SPEED_MAX 3
+
+static int      m_speed = 1;   /* delta multiplier (1 = legacy 1:1)       */
+static int      m_style = 0;   /* 0 = default outline arrow, 1 = white  */
 
 #define PS2_DATA   0x60
 #define PS2_STATUS 0x64
@@ -55,6 +68,81 @@ static volatile uint32_t aux_bytes;    /* aux bytes drained (diagnostics) */
 static volatile uint32_t kbd_bytes_irq12; /* kbd-routed bytes on line 12 */
 static volatile int      g_wheel_pending; /* v2.62: notches awaiting scroll  */
 static uint32_t          last_byte_ms;   /* 最近一个被接受 aux 字节的时刻     */
+
+/* ---- GM-2026-12-04-01: cfg-backed speed / cursor style ------------------- */
+
+static int m_eq_ci(const char *a, const char *b) {
+    if (!a || !b) return 0;
+    while (*a && *b) {
+        char ca = *a, cb = *b;
+        if (ca >= 'A' && ca <= 'Z') ca = (char)(ca + 32);
+        if (cb >= 'A' && cb <= 'Z') cb = (char)(cb + 32);
+        if (ca != cb) return 0;
+        a++; b++;
+    }
+    return *a == 0 && *b == 0;
+}
+
+static void m_write_dec(int v) {
+    char b[12]; int n = 0;
+    if (!v) { ser_putc('0'); return; }
+    while (v) { b[n++] = (char)('0' + v % 10); v /= 10; }
+    while (n) ser_putc(b[--n]);
+}
+
+static void m_cfg_log(void) {
+    ser_write("MOUSE:cfg speed=");
+    m_write_dec(m_speed);
+    ser_write(" style=");
+    ser_write(m_style ? "white" : "default");
+    ser_write("\n");
+}
+
+int mouse_cfg_speed(void) { return m_speed; }
+int mouse_cfg_style(void) { return m_style; }
+
+/* Boot load: missing file and any rejected value fall back to the defaults
+ * (speed=1, style=default); never aborts the rest of boot. */
+void mouse_cfg_load(void) {
+    m_speed = 1;
+    m_style = 0;
+    char val[16];
+    if (cfg_get(MOUSE_CFG_PATH, "speed", val, sizeof(val)) == 1) {
+        int v = 0, ok = val[0] != 0;
+        for (const char *p = val; *p; p++) {
+            if (*p < '0' || *p > '9') ok = 0;
+            else v = v * 10 + (*p - '0');
+        }
+        if (ok && v >= MOUSE_SPEED_MIN && v <= MOUSE_SPEED_MAX) m_speed = v;
+    }
+    if (cfg_get(MOUSE_CFG_PATH, "style", val, sizeof(val)) == 1) {
+        m_style = m_eq_ci(val, "white") ? 1 : 0;
+    }
+    m_cfg_log();
+}
+
+void mouse_cfg_set_speed(int speed) {
+    if (speed < MOUSE_SPEED_MIN) speed = MOUSE_SPEED_MIN;
+    if (speed > MOUSE_SPEED_MAX) speed = MOUSE_SPEED_MAX;
+    m_speed = speed;
+    char v[8]; int n = 0, t = speed;
+    if (!t) v[n++] = '0';
+    while (t) { v[n++] = (char)('0' + t % 10); t /= 10; }
+    for (int i = 0, j = n - 1; i < j; i++, j--) {
+        char c = v[i]; v[i] = v[j]; v[j] = c;
+    }
+    v[n] = 0;
+    if (cfg_set(MOUSE_CFG_PATH, "speed", v) != 0)
+        ser_write("MOUSE:cfg speed write-fail (session-only)\n");
+    m_cfg_log();
+}
+
+void mouse_cfg_set_style(int style) {
+    m_style = style ? 1 : 0;
+    if (cfg_set(MOUSE_CFG_PATH, "style", m_style ? "white" : "default") != 0)
+        ser_write("MOUSE:cfg style write-fail (session-only)\n");
+    m_cfg_log();
+}
 
 int mouse_take_wheel(void) {
     int w = g_wheel_pending;
@@ -161,6 +249,9 @@ static void assemble_packet(void) {
         if (dz > 7) dz -= 16;           /* signed nibble */
     }
 
+    /* GM-2026-12-04-01: speed multiplier scales the signed deltas; the
+     * absolute clamp below keeps the legacy 0..ceiling semantics untouched. */
+    if (m_speed > 1) { dx *= m_speed; sy *= m_speed; }
     abs_x += dx;
     abs_y += sy;
     if (abs_x < 0) abs_x = 0;

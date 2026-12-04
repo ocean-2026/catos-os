@@ -1,0 +1,18 @@
+MOUSECFG symbols: _abs_x=0x119f40c _abs_y=0x119f408 _m_max_x=0x119f414 _m_max_y=0x119f410
+MOUSECFG 800 symbols: _abs_x=0x119f414 _abs_y=0x119f410 _m_max_x=0x119f41c _m_max_y=0x119f418
+PASS boot1 default cfg logged                   MOUSE:cfg speed=1 style=default
+PASS boot1 default = speed 1 / default          MOUSE:cfg speed=1 style=default
+PASS after apply: speed=2 style=white           0=1/default 1=2/default 2=2/white
+PASS probe ack line present                     SETTINGS:mouse-probe line
+MOUSECFG speed=2 delta_x=400
+MOUSECFG speed=1 delta_x=200
+PASS ratio speed2:speed1 ~= 2:1                 d1=200 d2=400 ratio=2.00
+MOUSECFG 1024x768 corner=(1023,767) ceiling=(1023,767)
+PASS 1024x768 corner clamp (1023,767)           got (1023,767)
+PASS 1024x768 ceiling m_max=(1023,767)          got (1023,767)
+PASS reboot persisted speed=2 style=white       MOUSE:cfg speed=2 style=white
+MOUSECFG 800x600 corner=(799,599) ceiling=(799,599)
+PASS 800x600 corner clamp (799,599)             got (799,599)
+PASS 800x600 ceiling m_max=(799,599)            got (799,599)
+MOUSECFG fails=0
+MOUSECFG result=0
