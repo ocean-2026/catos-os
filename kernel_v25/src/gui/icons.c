@@ -2,7 +2,7 @@
  * icons.c -- cap2 内置单色图标（16 档位图；≥24px 块 2× 放大到 32 档）+ tint 着色。
  *
  * 图标号（b->icon）：0 menu / 1 search / 2 settings / 3 file / 4 folder /
- * 5 warn / 6 info / 7 close / 8 catos（CatOS 猫头 logo，品牌）。tint_role：0=不自着色(走 fg) 1=fg 2=bg
+ * 5 warn / 6 info / 7 close / 8 catos（CatOS 猫头 logo，品牌）/ 9 image（画框+山形）。tint_role：0=不自着色(走 fg) 1=fg 2=bg
  * 3=accent 4=border。逐像素经 blk_cov 覆盖率混合。
  *
  * 位图存储：9 图标 × 16 行 × 16bit = 288B 静态，未越 4KiB 红线。
@@ -54,16 +54,16 @@ static const uint16_t ICON_GLYPH[10][16] = {
       0x0810,0x0420,0x0240,0x0180,
       0x0180,0x0240,0x0420,0x0810,
       0x0000,0x0000,0x0000,0x0000 },
-    /* 9 image：画框 + 山形（v2.83 桌面/资源管理器共用条目图标表） */
-    { 0x0000,0xFFFE,0x8002,0x8382,
-      0x87C2,0x8DC2,0x8982,0x8002,
-      0x9C02,0xB802,0xF002,0x8002,
-      0xFFFE,0x0000,0x0000,0x0000 },
     /* 8 catos：猫头（CatOS_Logo_Pixel 16×16，bit15=col0） */
     { 0x0000,0x0240,0x0660,0x0FF0,
       0x17E8,0x3BDC,0x7C3E,0xFDFF,
       0xFDFF,0x7C3E,0x3BDC,0x17E8,
-      0x0FF0,0x07E0,0x03C0,0x0180 }
+      0x0FF0,0x07E0,0x03C0,0x0180 },
+    /* 9 image：画框 + 山形（v2.83 桌面/资源管理器共用条目图标表） */
+    { 0x0000,0xFFFE,0x8002,0x8382,
+      0x87C2,0x8DC2,0x8982,0x8002,
+      0x9C02,0xB802,0xF002,0x8002,
+      0xFFFE,0x0000,0x0000,0x0000 }
 };
 
 void icon_draw(block *b, uint32_t fg, uint32_t accent) {
@@ -79,7 +79,7 @@ void icon_draw(block *b, uint32_t fg, uint32_t accent) {
     }
 
     uint8_t ic = b->icon;
-    if (ic >= 9) ic = 0;
+    if (ic >= 10) ic = 0;
     const uint16_t *glyph = ICON_GLYPH[ic];
 
     if (b->icon_fit) {

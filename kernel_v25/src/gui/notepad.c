@@ -31,6 +31,7 @@ static int         np_row, np_col;
 static int         np_scroll;
 static int         np_dirty;
 static int         np_full;
+static int         np_save_err;          /* 最近一次保存失败（显式提示，不静默） */
 static uint32_t    np_inst_id;         /* registry 登记句柄，0 = 未登记（P4-c） */
 static int         np_key(int code, void *ud);
 static int         np_wheel(int dz, void *ud);
@@ -42,6 +43,15 @@ static fs_entry_t *np_file;
 static block_id    np_root;
 static block_id    np_body;
 static block_id    np_status_blk;
+
+/* 关闭三态弹窗（dirty 时弹出：保存 / 不保存 / 取消；非 dirty 直接关）。 */
+static block_id    dlg_root, dlg_b_save, dlg_b_nosave, dlg_b_cancel;
+static int         dlg_open;
+static int         dlg_sel;          /* 0 保存 / 1 不保存 / 2 取消 */
+
+static void np_close_now(void);
+static int  np_save(void);
+static void np_request_close(void);
 
 /* 在开判定：活跃身份只认 registry 登记句柄（04-C3.3 F-1），不另存私有 active。 */
 static int np_is_open(void) { return np_inst_id != 0; }
@@ -241,6 +251,7 @@ static void np_update_status(void) {
     xnum(np_status, sizeof(np_status), np_col + 1);
     xcat(np_status, sizeof(np_status), np_dirty ? trs("  dirty", "  未保存") : trs("  saved", "  已保存"));
     if (np_full) xcat(np_status, sizeof(np_status), trs("  full", "  已满"));
+    if (np_save_err) xcat(np_status, sizeof(np_status), trs("  save failed", "  保存失败"));
     block *st = btable_get(np_status_blk);
     if (st) {
         st->text = np_status;
@@ -341,7 +352,7 @@ static blk_spec np_panel(uint16_t layer, int32_t w, int32_t h, uint8_t border) {
 
 static void np_close_click(block_id id, int32_t lx, int32_t ly) {
     (void)id; (void)lx; (void)ly;
-    gui_notepad_close();
+    np_request_close();
 }
 
 /* 点击窗口任意位置：raise 置前 + 切回记事本自己的键盘钩子。 */
@@ -352,8 +363,80 @@ static void np_root_click(block_id id, int32_t lx, int32_t ly) {
     ser_write("FOCUS:kind=notepad idx=0\n");
 }
 
-void gui_notepad_close(void) {
+/* ---- 关闭三态弹窗 ---- */
+static void dlg_teardown(void) {
+    if (dlg_root) { b_remove(dlg_root); dlg_root = 0; }
+    dlg_b_save = dlg_b_nosave = dlg_b_cancel = 0;
+    dlg_open = 0;
+}
+
+static void dlg_do_save(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    np_save();
+    dlg_teardown();
+    np_close_now();
+}
+
+static void dlg_do_nosave(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    dlg_teardown();
+    np_close_now();
+}
+
+static void dlg_do_cancel(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    dlg_teardown();   /* 窗口保留，dirty 不变；R17 关机守卫继续按脏位拒绝 */
+}
+
+static void dlg_mark_sel(void) {
+    block *bs = btable_get(dlg_b_save), *bn = btable_get(dlg_b_nosave),
+          *bc = btable_get(dlg_b_cancel);
+    if (bs) bs->focused = (dlg_sel == 0);
+    if (bn) bn->focused = (dlg_sel == 1);
+    if (bc) bc->focused = (dlg_sel == 2);
+    gui_mark_dirty(dlg_root);
+}
+
+static void dlg_build(void) {
+    blk_spec d = np_panel(LAYER_OVERLAY, 300, 120, 1);
+    d.role_bg = ROLE_PANEL;
+    d.pad_l = 10; d.pad_r = 10; d.pad_t = 10; d.pad_b = 10;
+    dlg_root = b_column(gui_root_block()->id, &d);
+    block *pd = btable_get(dlg_root);
+    block *pr = btable_get(np_root);
+    int px = pr ? pr->x : 140, py = pr ? pr->y : 64;
+    gui_set_pos(pd, px + 30, py + 50);
+
+    blk_spec tp = np_panel(LAYER_OVERLAY, 276, 24, 0);
+    b_text(dlg_root, &tp, trs("Save changes?", "保存更改？"));
+
+    blk_spec rp = np_panel(LAYER_OVERLAY, 276, 30, 0);
+    rp.gap = 8;
+    block_id row = b_row(dlg_root, &rp);
+
+    blk_spec bp = np_panel(LAYER_OVERLAY, 88, 24, 1);
+    bp.role_bg = ROLE_PANEL; bp.border_w = 1;
+    bp.on_click = dlg_do_save;
+    dlg_b_save = b_button(row, &bp, trs("Save", "保存"));
+    bp.on_click = dlg_do_nosave;
+    dlg_b_nosave = b_button(row, &bp, trs("Don't save", "不保存"));
+    bp.on_click = dlg_do_cancel;
+    dlg_b_cancel = b_button(row, &bp, trs("Cancel", "取消"));
+
+    dlg_sel = 0;
+    dlg_mark_sel();
+    layout_run();
+}
+
+static void np_request_close(void) {
     if (!np_is_open()) return;
+    if (np_dirty) { dlg_open = 1; dlg_build(); }
+    else np_close_now();
+}
+
+static void np_close_now(void) {
+    if (!np_is_open()) return;
+    dlg_teardown();
     int rx = 0, ry = 0, rw = 0, rh = 0;
     block *pr = btable_get(np_root);
     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
@@ -367,7 +450,7 @@ void gui_notepad_close(void) {
     /* Closing the window drops the unsaved buffer (existing semantics); the
      * dirty flag must not survive the close, otherwise the shutdown guard
      * keeps refusing after the notepad is already gone. */
-    np_dirty = 0; np_len = 0; np_pos = 0; np_full = 0; np_scroll = 0;
+    np_dirty = 0; np_len = 0; np_pos = 0; np_full = 0; np_save_err = 0; np_scroll = 0;
     np_path[0] = 0;
     /* focus 移交由唯一入口统一完成（04-C3.3 F-4）：跨 kind 取在跑最靠前实例接管；
      * 全表空才清钩子。记事本不再私有扫描补位。 */
@@ -376,11 +459,19 @@ void gui_notepad_close(void) {
     gui_mark_dirty_union(0, rx, ry, rw, rh);
 }
 
+void gui_notepad_close(void) {
+    np_close_now();
+}
+
+void gui_notepad_request_close(void) {
+    np_request_close();
+}
+
 static void np_load(const char *path) {
     xcopy(np_path, sizeof(np_path), path ? path : "/notes.txt");
     np_file = fs_open_file(np_path);
     if (!np_file) np_file = fs_create_file(np_path);
-    np_len = 0; np_pos = 0; np_dirty = 0; np_full = 0; np_scroll = 0;
+    np_len = 0; np_pos = 0; np_dirty = 0; np_full = 0; np_save_err = 0; np_scroll = 0;
     if (np_file && np_file->size > 0 && np_file->size < FS_DATA_MAX) {
         np_len = np_file->size;
         for (int i = 0; i < np_len; i++) np_buf[i] = np_file->data[i];
@@ -467,10 +558,18 @@ void gui_notepad_open(const char *path) {
 /* ---- 键盘编辑 ----------------------------------------------------------- */
 
 static void np_insert(char c) {
-    if (np_len >= FS_DATA_MAX - 1) { np_full = 1; return; }
+    if (np_len >= FS_DATA_MAX - 1) {
+        /* 上限不得静默丢字：置满标记并串口打点，状态行随 np_full 提示“已满”。 */
+        if (!np_full) {
+            np_full = 1;
+            ser_write("NP:full len="); np_ser_dec(np_len); ser_write("\n");
+        }
+        return;
+    }
     for (int i = np_len; i > np_pos; i--) np_buf[i] = np_buf[i - 1];
     np_buf[np_pos++] = c;
     np_len++;
+    np_buf[np_len] = 0;   /* 维持末尾 NUL：模型以 np_len 为准，避免缓冲被当 C 串越界读 */
     np_dirty = 1;
 }
 
@@ -478,15 +577,18 @@ static void np_backspace(void) {
     if (np_pos <= 0) return;
     for (int i = np_pos - 1; i < np_len - 1; i++) np_buf[i] = np_buf[i + 1];
     np_len--; np_pos--;
+    np_buf[np_len] = 0;
     np_dirty = 1;
 }
 
 static int np_save(void) {
-    if (!np_file) return -1;
+    if (!np_file) { np_save_err = 1; return -1; }
     for (int i = 0; i < np_len; i++) np_file->data[i] = np_buf[i];
+    np_file->data[np_len] = 0;   /* 落盘视图同样补 NUL 兜底 */
     np_file->size = (uint16_t)np_len;
     int r = fs_save(np_file);
-    if (r == 0) { np_dirty = 0; np_full = 0; }
+    if (r == 0) { np_dirty = 0; np_full = 0; np_save_err = 0; }
+    else np_save_err = 1;
     return r;
 }
 
@@ -494,7 +596,25 @@ static int np_key(int code, void *ud) {
     (void)ud;
     if (!np_is_open()) return 0;
 
-    if (code == 27) { gui_notepad_close(); return 1; }      /* Esc 关闭 */
+    /* 关闭三态弹窗优先接管键盘：保存 / 不保存 / 取消。 */
+    if (dlg_open) {
+        if (code == KB_LEFT || code == KB_TAB) {
+            dlg_sel = (dlg_sel + 2) % 3; dlg_mark_sel(); return 1;
+        }
+        if (code == KB_RIGHT) {
+            dlg_sel = (dlg_sel + 1) % 3; dlg_mark_sel(); return 1;
+        }
+        if (code == 10) {   /* Enter：激活当前选中项 */
+            if (dlg_sel == 0) dlg_do_save(0, 0, 0);
+            else if (dlg_sel == 1) dlg_do_nosave(0, 0, 0);
+            else dlg_do_cancel(0, 0, 0);
+            return 1;
+        }
+        if (code == 27) { dlg_do_cancel(0, 0, 0); return 1; }   /* Esc = 取消 */
+        return 1;   /* 弹窗打开期间禁止向编辑器喂字 */
+    }
+
+    if (code == 27) { np_request_close(); return 1; }      /* Esc 关闭（dirty 先弹窗） */
     if (code == 19) {                                        /* Ctrl+S 保存 */
         int rc = np_save();
         np_update_status();
@@ -561,7 +681,10 @@ int  gui_notepad_active(void)  { return np_is_open(); }
 int  gui_notepad_lines(void)   { return np_line_count(); }
 int  gui_notepad_scroll_top(void) { np_clamp_scroll(); return np_scroll; }
 int  gui_notepad_col(void)      { return np_col; }
+int  gui_notepad_row(void)      { return np_row; }
+int  gui_notepad_pos(void)      { return np_pos; }
 int  gui_notepad_dirty(void)    { return np_dirty; }
+int  gui_notepad_dialog_open(void) { return dlg_open; }
 int  gui_notepad_full(void)     { return np_full; }
 int       gui_notepad_len(void)    { return np_len; }
 const char *gui_notepad_text(void) { return np_buf; }

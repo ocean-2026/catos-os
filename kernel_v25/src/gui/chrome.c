@@ -4548,6 +4548,233 @@ static void gui_probe_v283bugs(void) {
     gui_end();
 }
 
+/* ---- v2.83 批 guibatch-1204 取证探针（T-05/T-06/T-08，仅打点+留屏截屏） ---- */
+
+/* 有界转储记事本内部模型：长度以 np_len 为准，文本按长度逐字节写出，
+ * 不依赖末尾 NUL（避免把无 NUL 终止的编辑缓冲当 C 串越界读）。 */
+static void npfix_dump(const char *tag) {
+    int n = gui_notepad_len();
+    const char *t = gui_notepad_text();
+    ser_write("NPF:"); ser_write(tag);
+    ser_write(" len="); ser_dec((uint32_t)n);
+    ser_write(" lines="); ser_dec((uint32_t)gui_notepad_lines());
+    ser_write(" row="); ser_dec((uint32_t)gui_notepad_row());
+    ser_write(" col="); ser_dec((uint32_t)gui_notepad_col());
+    ser_write(" pos="); ser_dec((uint32_t)gui_notepad_pos());
+    ser_write(" dirty="); ser_dec((uint32_t)gui_notepad_dirty());
+    ser_write(" active="); ser_dec((uint32_t)gui_notepad_active());
+    ser_write(" dlg="); ser_dec((uint32_t)gui_notepad_dialog_open());
+    ser_write(" full="); ser_dec((uint32_t)gui_notepad_full());
+    ser_write(" digest="); ser_dec(np_digest());
+    ser_write(" text=");
+    for (int i = 0; i < n; i++) ser_putc((char)(unsigned char)t[i]);
+    ser_write("\n");
+}
+
+/* T-05：多行文本在行首 / 行中 / 行尾按 Enter 后，全文必须仍在、光标行列正确。 */
+static void gui_probe_np05(void) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("NPF:mode fail\n"); con_set_gui_mode(0); return;
+    }
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+    const char *seed = "alpha line\nbeta gamma\ndelta line";
+    fs_write_text("/np05.txt", seed, decl_strlen(seed));
+    gui_notepad_open("/np05.txt");
+    layout_run(); gui_frame();
+    npfix_dump("base");
+    gui_inject_key(KB_HOME); gui_inject_key(10);
+    layout_run(); gui_frame(); npfix_dump("enter-home");
+    gui_inject_key(KB_RIGHT); gui_inject_key(KB_RIGHT); gui_inject_key(10);
+    layout_run(); gui_frame(); npfix_dump("enter-mid");
+    gui_inject_key(KB_END); gui_inject_key(10);
+    layout_run(); gui_frame(); npfix_dump("enter-end");
+    /* 保存 → 关闭 → 重开：内容必须一致（长度 + 摘要）。 */
+    gui_inject_key(19);
+    npfix_dump("saved");
+    gui_notepad_close();
+    gui_notepad_open("/np05.txt");
+    npfix_dump("reopen");
+    gui_idle_loop();
+    gui_end();
+    con_set_gui_mode(0); con_force_text(); con_clear();
+}
+
+/* T-06：两轮 保存→关闭→重开→再改→再保存→重开；第二轮改动重开后必须可见；
+ * 另走变长路径（追加到接近上限），full/保存 rc 不得静默失败。 */
+static void gui_probe_np06(void) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("NPF:mode fail\n"); con_set_gui_mode(0); return;
+    }
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+
+    fs_write_text("/np06.txt", "AAAA", 4);
+    gui_notepad_open("/np06.txt");
+    gui_inject_key(19);                      /* Ctrl+S 第一轮 */
+    npfix_dump("r1-save");
+    gui_notepad_close();
+    gui_notepad_open("/np06.txt");
+    npfix_dump("r1-reopen");
+
+    gui_inject_key(KB_END);                   /* 第二轮：行尾追加 6 个 B */
+    for (int i = 0; i < 6; i++) gui_inject_key('B');
+    gui_inject_key(19);                      /* Ctrl+S 第二轮（变长） */
+    npfix_dump("r2-save");
+    gui_notepad_close();
+    gui_notepad_open("/np06.txt");
+    npfix_dump("r2-reopen");
+
+    /* 变长 / 上限路径：先灌 700 字符（跨 512B 簇），保存重开一致；
+     * 再继续灌到 FS_DATA_MAX 边界，np_full 必须置位并有显式打点，不得静默丢字。 */
+    fs_write_text("/np06g.txt", "seed", 4);
+    gui_notepad_close();
+    gui_notepad_open("/np06g.txt");
+    gui_inject_key(KB_END);
+    for (int i = 0; i < 700; i++) gui_inject_key('x');
+    gui_inject_key(19);
+    npfix_dump("grow-save");
+    gui_notepad_close();
+    gui_notepad_open("/np06g.txt");
+    npfix_dump("grow-reopen");
+    for (int i = 0; i < 4000; i++) gui_inject_key('x');
+    npfix_dump("grow-full");
+
+    gui_idle_loop();
+    gui_end();
+    con_set_gui_mode(0); con_force_text(); con_clear();
+}
+
+/* T-06 并入：关闭三态弹窗——dirty 弹保存/不保存/取消；非 dirty 直关；
+ * 取消保留窗口；保存落盘后关；不保存丢弃后关。R17 脏位守卫不被绕过。 */
+static void gui_probe_np07(void) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("NPF:mode fail\n"); con_set_gui_mode(0); return;
+    }
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+
+    fs_write_text("/np07.txt", "seed", 4);
+    gui_notepad_open("/np07.txt");
+    gui_inject_key(KB_END); gui_inject_key('X');
+    npfix_dump("dirty-before-close");
+
+    gui_notepad_request_close();          /* dirty → 弹三态 */
+    layout_run(); gui_frame();
+    npfix_dump("dlg-open");              /* active=1 dirty=1 dlg=1 */
+
+    gui_inject_key(27);                   /* Esc = 取消 */
+    layout_run(); gui_frame();
+    npfix_dump("after-cancel");          /* active=1 dirty=1 dlg=0 窗口仍在 */
+
+    gui_notepad_request_close();
+    layout_run(); gui_frame();
+    npfix_dump("dlg-again");
+    gui_inject_key(KB_RIGHT); gui_inject_key(10);  /* 不保存 */
+    layout_run(); gui_frame();
+    npfix_dump("after-nosave");          /* active=0 */
+
+    gui_notepad_open("/np07.txt");
+    gui_inject_key(KB_END); gui_inject_key('Y');
+    gui_notepad_request_close();
+    layout_run(); gui_frame();
+    npfix_dump("dlg-save");
+    gui_inject_key(10);                   /* 保存（sel=0） */
+    layout_run(); gui_frame();
+    npfix_dump("after-save-close");       /* active=0 */
+    gui_notepad_open("/np07.txt");
+    npfix_dump("reopen-after-save");     /* 内容含 Y */
+
+    gui_notepad_request_close();         /* 非 dirty 直关 */
+    layout_run(); gui_frame();
+    npfix_dump("non-dirty-close");        /* active=0 dlg=0 */
+
+    gui_idle_loop();
+    gui_end();
+    con_set_gui_mode(0); con_force_text(); con_clear();
+}
+
+/* 分态留屏截图：dlg=dirty 弹窗；cancel=取消后窗口仍在；nosave=不保存关闭；
+ * save=保存后关闭再开内容在；clean=非 dirty 直关。 */
+static void gui_probe_np07_shot(const char *stage) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("NPF:mode fail\n"); con_set_gui_mode(0); return;
+    }
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+
+    if (!strcmp_probe(stage, "cancel")) {
+        fs_write_text("/np07.txt", "seed", 4);
+        gui_notepad_open("/np07.txt");
+        gui_inject_key(KB_END); gui_inject_key('X');
+        gui_notepad_request_close(); layout_run(); gui_frame();
+        gui_inject_key(27); layout_run(); gui_frame();
+    } else if (!strcmp_probe(stage, "nosave")) {
+        fs_write_text("/np07.txt", "seed", 4);
+        gui_notepad_open("/np07.txt");
+        gui_inject_key(KB_END); gui_inject_key('X');
+        gui_notepad_request_close(); layout_run(); gui_frame();
+        gui_inject_key(KB_RIGHT); gui_inject_key(10); layout_run(); gui_frame();
+    } else if (!strcmp_probe(stage, "save")) {
+        fs_write_text("/np07.txt", "seed", 4);
+        gui_notepad_open("/np07.txt");
+        gui_inject_key(KB_END); gui_inject_key('Y');
+        gui_notepad_request_close(); layout_run(); gui_frame();
+        gui_inject_key(10); layout_run(); gui_frame();
+        gui_notepad_open("/np07.txt"); layout_run(); gui_frame();
+    } else if (!strcmp_probe(stage, "clean")) {
+        fs_write_text("/np07.txt", "seed", 4);
+        gui_notepad_open("/np07.txt");   /* 与磁盘一致，非 dirty */
+        gui_notepad_request_close(); layout_run(); gui_frame();
+    } else {  /* dlg：dirty 三态弹窗 */
+        fs_write_text("/np07.txt", "seed", 4);
+        gui_notepad_open("/np07.txt");
+        gui_inject_key(KB_END); gui_inject_key('X');
+        gui_notepad_request_close(); layout_run(); gui_frame();
+    }
+    npfix_dump(stage);
+
+    gui_idle_loop();
+    gui_end();
+    con_set_gui_mode(0); con_force_text(); con_clear();
+}
+
+/* T-08：Start 按钮图标号 + 桌面/条目图标索引转储，留桌面供截屏比对。
+ * 种子一个 .png（image 图标 9）与一个 .txt（file 图标 3），校验映射不错位、
+ * 不再被 &7 掩码截成 search/menu。 */
+static void gui_probe_menu08(void) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("M08:mode fail\n"); con_set_gui_mode(0); return;
+    }
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+    fs_write_text("/Desktop/shot.png", "\x89PNG", 4);
+    fs_write_text("/Desktop/notes.txt", "x", 1);
+    gui_demo_build();
+    layout_run(); gui_frame();
+    block *sb = btable_get(start_id);
+    ser_write("M08:start icon="); ser_dec(sb ? (uint32_t)sb->icon : 0xFFFFFFFFu);
+    ser_write("\n");
+    for (int i = 0; i < menu_row_n; i++) {
+        block *r = btable_get(menu_row_ids[i]);
+        if (!r) continue;
+        ser_write("M08:row="); ser_dec((uint32_t)i);
+        for (block *c = r->first_child; c; c = c->next_sibling) {
+            if (c->kind == BLK_ICON) { ser_write(" icon="); ser_dec((uint32_t)c->icon); }
+            if (c->text && *c->text) { ser_write(" text="); ser_write(c->text); }
+        }
+        ser_write("\n");
+    }
+    gui_idle_loop();
+    gui_end();
+    con_set_gui_mode(0); con_force_text(); con_clear();
+}
+
 static void gui_probe_rounds(void) {
     ser_write("ROUND:mode="); tbar_probe_dec(gui_desk_shape_mode());
     ser_write(" on="); tbar_probe_dec(gui_desk_snap_on());
@@ -4919,6 +5146,15 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "fmmouse")) { gui_probe_fmmouse(); return; }
         if (!strcmp_probe(arg, "rounds")) { gui_probe_rounds(); return; }
         if (!strcmp_probe(arg, "v283bugs")) { gui_probe_v283bugs(); return; }
+        if (!strcmp_probe(arg, "np05"))  { gui_probe_np05(); return; }
+        if (!strcmp_probe(arg, "np06"))  { gui_probe_np06(); return; }
+        if (!strcmp_probe(arg, "np07"))  { gui_probe_np07(); return; }
+        {
+            char sw[16]; const char *sr = 0;
+            split_word(arg, sw, sizeof(sw), &sr);
+            if (!strcmp_probe(sw, "np07s")) { gui_probe_np07_shot(sr ? sr : "dlg"); return; }
+        }
+        if (!strcmp_probe(arg, "menu08")) { gui_probe_menu08(); return; }
         if (!strcmp_probe(arg, "lnkprobe")) { gui_probe_lnk(); return; }
         if (!strcmp_probe(arg, "quad")) { gui_probe_quad(); return; }
         {
