@@ -2787,6 +2787,62 @@ void gui_probe_menu_itest(void) {
     gui_end();
 }
 
+/* guibatch-1204 T-11：菜单外部点击关闭三目标（桌面空白 / 任务栏 / 其它窗口）
+ * + 菜单内部按下不误关。注入 press/release 走真实 on_press/on_release 路径。 */
+static void gui_probe_batch_menu(void) {
+    con_set_gui_mode(1);
+    con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE);
+    gui_begin();
+    layout_run();
+
+    /* 先开一个下层窗口作为「点其它窗口」目标。 */
+    gui_notepad_open(0);
+    layout_run(); gui_frame();
+    block *np = btable_get(gui_notepad_root());
+
+    int out_desktop = 0, out_taskbar = 0, out_window = 0, inside_kept = 0;
+
+    /* A 桌面空白：右上，避开菜单（左下）、记事本、任务栏。 */
+    gui_menu_open(); layout_run();
+    { int ax = disp_w() - 60, ay = 100;
+      gui_inject_press(ax, ay); gui_inject_release();
+      out_desktop = !gui_menu_is_open(); }
+
+    /* B 任务栏中段（Start 在最左，时钟在最右，中段留空）。 */
+    gui_menu_open(); layout_run();
+    { int bx = disp_w() / 2, by = disp_h() - taskbar_h / 2;
+      gui_inject_press(bx, by); gui_inject_release();
+      out_taskbar = !gui_menu_is_open(); }
+
+    /* C 其它窗口：记事本主体中心。 */
+    gui_menu_open(); layout_run();
+    { int cx = np ? np->x + np->w / 2 : 200;
+      int cy = np ? np->y + np->h / 2 : 200;
+      gui_inject_press(cx, cy); gui_inject_release();
+      out_window = !gui_menu_is_open(); }
+
+    /* D 菜单内部：按下不松开，外部关闭路径不得把菜单 dismiss。 */
+    gui_menu_open(); layout_run();
+    { int ridx = menu_row_find(MENU_ROW_ACTION, ACT_NOTEPAD);
+      block *row = ridx >= 0 ? btable_get(menu_row_ids[ridx]) : 0;
+      if (row) {
+          gui_inject_press(row->x + row->w / 2, row->y + row->h / 2);
+          inside_kept = gui_menu_is_open();
+          gui_inject_release();
+      } }
+
+    ser_write("BATCH:menu desktop="); ser_dec(out_desktop);
+    ser_write(" taskbar="); ser_dec(out_taskbar);
+    ser_write(" window="); ser_dec(out_window);
+    ser_write(" inside_kept="); ser_dec(inside_kept);
+    ser_write(" result=");
+    ser_dec((out_desktop && out_taskbar && out_window && inside_kept) ? 1u : 0u);
+    ser_write("\n");
+
+    gui_notepad_close();
+    gui_end();
+}
+
 void gui_probe_presence(void) {
     gui_begin();
     gui_demo_build();
@@ -4726,6 +4782,86 @@ static void gui_probe_tbar(void) {
     ser_write("TBAR:probe done\n");
 }
 
+/* guibatch-1204 T-07：calm 主题下窗口/标题栏顶部两角角解析档 + 角点像素矩阵。
+ * app 主题整窗直角为设计；圆角口径只在 calm 生效，故取证固定切 calm。 */
+static void gui_probe_batch_corner(void) {
+    con_set_gui_mode(1);
+    con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE);
+    gui_style_set(1);
+    gui_begin();
+    gui_notepad_open("/notes.txt");
+    layout_run(); gui_frame();
+
+    block *r = btable_get(gui_notepad_root());
+    block *bar = 0;
+    if (r) for (block *c = r->first_child; c; c = c->next_sibling)
+        if (c->kind == BLK_ROW) { bar = c; break; }
+    if (!r || !bar) { ser_write("BATCH:corner no-win\n"); gui_end(); return; }
+
+    ser_write("BATCH:corner root "); tbar_probe_dec(r->x); ser_write(",");
+    tbar_probe_dec(r->y); ser_write(",");
+    tbar_probe_dec(r->w); ser_write(","); tbar_probe_dec(r->h);
+    ser_write(" bar "); tbar_probe_dec(bar->x); ser_write(",");
+    tbar_probe_dec(bar->y); ser_write(",");
+    tbar_probe_dec(bar->w); ser_write(","); tbar_probe_dec(bar->h);
+    ser_write(" root_ri tl="); tbar_probe_dec(gui_corner_resolve(r, 0));
+    ser_write(" tr="); tbar_probe_dec(gui_corner_resolve(r, 1));
+    ser_write(" bar_ri tl="); tbar_probe_dec(gui_corner_resolve(bar, 0));
+    ser_write(" tr="); tbar_probe_dec(gui_corner_resolve(bar, 1)); ser_write("\n");
+
+    for (int side = 0; side < 2; side++) {
+        ser_write("BATCH:corner "); ser_write(side ? "TR" : "TL");
+        for (int dy = 0; dy < 6; dy++) {
+            ser_write(" r"); tbar_probe_dec(dy); ser_write(":");
+            for (int dx = 0; dx < 6; dx++) {
+                int px = side ? r->x + r->w - 1 - dx : r->x + dx;
+                int py = r->y + dy;
+                tbar_probe_hex(gfx24_getpx(px, py)); ser_putc(' ');
+            }
+        }
+        ser_write("\n");
+    }
+    gui_idle_loop();
+}
+
+/* guibatch-1204 T-10：关闭钮三态（idle/hover/pressed）采样 + 既有 W3 声明复核。
+ * 三态在同一帧循环内注入，逐个取内部角点像素；最后留 idle 帧等宿主截屏。 */
+static void gui_probe_batch_close(const char *state) {
+    con_set_gui_mode(1);
+    con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE);
+    gui_begin();
+    gui_notepad_open("/notes.txt");
+    layout_run(); gui_frame();
+
+    const inst_rec_t *a = inst_active();
+    block *w = a ? btable_get(a->root) : 0;
+    block *bar = w && w->first_child ? btable_get(w->first_child->id) : 0;
+    block *grp = 0;
+    if (bar) { for (block *c = bar->first_child; c; c = c->next_sibling) grp = c; }
+    block *close = 0;
+    if (grp) { for (block *c = grp->first_child; c; c = c->next_sibling) close = c; }
+    if (!close) { ser_write("BATCH:close no-btn\n"); gui_end(); return; }
+
+    const char *st = state && *state ? state : "idle";
+    if (!strcmp_probe(st, "hover"))        gui_inject_hover_block(close->id);
+    else if (!strcmp_probe(st, "pressed")) gui_inject_press_block(close->id);
+    layout_run();
+    gui_mark_dirty(gui_root_block()->id);
+    gui_frame();
+
+    int px = close->x + 3, py = close->y + close->h / 2;
+    uint32_t c = gfx24_getpx(px, py);
+    ser_write("BATCH:close state="); ser_write(st);
+    ser_write(" rect "); tbar_probe_dec(close->x); ser_write(",");
+    tbar_probe_dec(close->y); ser_write(",");
+    tbar_probe_dec(close->w); ser_write(","); tbar_probe_dec(close->h);
+    ser_write(" icon="); tbar_probe_dec(close->icon);
+    ser_write(" nofill="); tbar_probe_dec(close->st.bg == NO_FILL_COLOR ? 1u : 0u);
+    ser_write(" noborder="); tbar_probe_dec(close->st.border_w == 0 ? 1u : 0u);
+    ser_write(" px="); tbar_probe_hex(c); ser_write("\n");
+    gui_idle_loop();
+}
+
 /* I2: headless Settings panel probe -- registers with the instance table and
  * unregisters on close, so the serial log proves both directions. */
 static void gui_probe_settings(void) {
@@ -4793,6 +4929,15 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "menu"))  { gui_probe_menu(); return; }
         if (!strcmp_probe(arg, "menuclick")) { gui_probe_menuclick(); return; }
         if (!strcmp_probe(arg, "menu-itest")) { gui_probe_menu_itest(); return; }
+        if (!strcmp_probe(arg, "batch-menu")) { gui_probe_batch_menu(); return; }
+        if (!strcmp_probe(arg, "batch-corner")) { gui_probe_batch_corner(); return; }
+        {
+            char bc[16]; const char *bc2 = 0;
+            split_word(arg, bc, sizeof(bc), &bc2);
+            if (!strcmp_probe(bc, "batch-close")) {
+                gui_probe_batch_close(bc2 ? bc2 : "idle"); return;
+            }
+        }
         if (!strcmp_probe(arg, "presence")) { gui_probe_presence(); return; }
         {
             char fw[16]; const char *fr = 0;

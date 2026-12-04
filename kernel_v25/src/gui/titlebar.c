@@ -113,7 +113,7 @@ int gui_tbar_key(int code) {
 }
 
 static block_id tbar_btn(block_id bar, const blk_spec *proto, int32_t h,
-                         const char *glyph,
+                         const char *glyph, uint8_t icon,
                          void (*cb)(block_id, int32_t, int32_t), void *usr) {
     blk_spec s = *proto;
     s.req_w = TBAR_BTN_W;
@@ -122,6 +122,7 @@ static block_id tbar_btn(block_id bar, const blk_spec *proto, int32_t h,
     s.bg = NO_FILL_COLOR;        /* 不铺底：标题条颜色透出，只留字形 */
     s.role_bg = ROLE_NONE;
     s.border_w = 0;
+    s.icon = icon;
     s.align_cross = XALN_CENTER;
     s.on_click = cb;
     s.usr = usr;
@@ -166,11 +167,11 @@ void gui_tbar_build(block_id root, const blk_spec *bar_proto, const char *text,
 
     block_id bmin = 0;
     if (with_min)
-        bmin = tbar_btn(grp_id, bar_proto, bh, "-", tbar_min_click, usr);
-    block_id bfull = tbar_btn(grp_id, bar_proto, bh, "[]", tbar_full_click, usr);
+        bmin = tbar_btn(grp_id, bar_proto, bh, "-", 0, tbar_min_click, usr);
+    block_id bfull = tbar_btn(grp_id, bar_proto, bh, "[]", 0, tbar_full_click, usr);
     block_id bclose = 0;
     if (on_close)
-        bclose = tbar_btn(grp_id, bar_proto, bh, "x", on_close, usr);
+        bclose = tbar_btn(grp_id, bar_proto, bh, "", 7, on_close, usr);
 
     if (out) {
         out->bar = bid; out->text = txt;
