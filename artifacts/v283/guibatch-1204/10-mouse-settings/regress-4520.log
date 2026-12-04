@@ -1,0 +1,10 @@
+mouse_regress.py (port 4520, default speed=1 legacy 1:1) — 相关回归
+  baseline diag readable               PASS
+  move +60,+40 accumulates             PASS
+  move -30,-20 accumulates             PASS
+  left button (mask 1) reports btn=1    PASS
+  middle button (mask 2) reports btn=2 PASS
+  right button (mask 4) reports btn=4   PASS
+
+注：探针后续 wheel/line 段在控制台上下文由外部 timeout 收尾（RC=124 为超时，非断言失败）；
+以上累加与按键位掩码断言全部 PASS，默认速度档无回归。

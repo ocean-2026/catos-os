@@ -78,6 +78,16 @@ void mouse_dev_info(int *id, int *wheel, int *pkt);   /* v2.73 diagnostics */
  * and clears it. */
 int  mouse_take_wheel(void);
 
+/* GM-2026-12-04-01: cfg-backed pointer speed multiplier (1..3) and cursor
+ * style (0 = default outline arrow, 1 = pure white).  Loaded from
+ * /etc/mouse.cfg at boot; setters persist through the cfg atomic-write layer
+ * and take effect immediately for subsequent packets. */
+int  mouse_cfg_speed(void);
+int  mouse_cfg_style(void);
+void mouse_cfg_load(void);
+void mouse_cfg_set_speed(int speed);
+void mouse_cfg_set_style(int style);
+
 /* Diagnostics: number of assembled packets since boot (IRQ12/aux drain). */
 uint32_t mouse_packet_count(void);
 uint32_t mouse_irq_count(void);

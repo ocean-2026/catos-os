@@ -4754,13 +4754,27 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "home"))  { gui_probe_home(); return; }
         if (!strcmp_probe(arg, "setpanel")) { gui_probe_settings(); return; }
         {
-            char swa[16]; const char *sra = 0;
+            char swa[32]; const char *sra = 0;
             split_word(arg, swa, sizeof(swa), &sra);
             if (!strcmp_probe(swa, "setpanel-accent")) {
                 int ix = 0;
                 if (sra) { while (*sra == ' ') sra++;
                            while (*sra >= '0' && *sra <= '9') { ix = ix * 10 + (*sra++ - '0'); } }
                 gui_probe_settings_accent(ix);
+                return;
+            }
+            if (!strcmp_probe(swa, "setpanel-mouse")) {
+                int sp = 1, st = 0;
+                if (sra) {
+                    char pw[8], sw2[8]; const char *rest = 0, *rest2 = 0;
+                    split_word(sra, pw, sizeof(pw), &rest);
+                    sp = 0;
+                    for (const char *p = pw; *p; p++) sp = sp * 10 + (*p - '0');
+                    if (rest) { while (*rest == ' ') rest++;
+                                split_word(rest, sw2, sizeof(sw2), &rest2);
+                                st = sw2[0] == '1' ? 1 : 0; }
+                }
+                gui_probe_settings_mouse(sp, st);
                 return;
             }
         }

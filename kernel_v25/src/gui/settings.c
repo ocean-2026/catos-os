@@ -16,6 +16,7 @@
 #include "gui/tokens.h"
 #include "fs.h"
 #include "gfx24.h"
+#include "mouse.h"
 #include "serial_log.h"
 #include <stdint.h>
 #include <stddef.h>
@@ -23,9 +24,11 @@
 #include "lang.h"       /* i18n 第一刀：标题/关闭按钮 trs 内联对（面板细分项留待下一刀） */
 
 void st_refresh_options(void);
+static void st_speed_label(int i);
+static void st_mstyle_label(int i);
 
 #define ST_PANEL_W   320
-#define ST_PANEL_H   284
+#define ST_PANEL_H   400
 #define ST_TITLE_H   24
 #define ST_PAD       8
 #define ST_PATH      "/etc/style"
@@ -51,6 +54,16 @@ static const char *const st_accent_hex[ST_ACCENT_N] = {
     "#4c8dff", "#1e90ff", "#3b82f6", "#f85149"
 };
 static block_id  st_acc[ST_ACCENT_N];
+
+/* GM-2026-12-04-01: mouse group -- speed multiplier radios (1x/2x) and
+ * cursor style radios (default outline / pure white).  Live state mirrors the
+ * mouse driver cfg layer; clicks apply + persist immediately. */
+#define ST_SPEED_N 2
+static block_id  st_speed[ST_SPEED_N];
+static char      st_speed_txt[ST_SPEED_N][24];
+#define ST_MSTYLE_N 2
+static block_id  st_mstyle[ST_MSTYLE_N];
+static char      st_mstyle_txt[ST_MSTYLE_N][24];
 
 static void st_dec(uint32_t v) {
     char b[12]; int n = 0;
@@ -172,6 +185,16 @@ void st_refresh_options(void) {
         /* 文本变更：选项行固定 160×24 矩形容器，整行标脏（含其子文本叶子）。 */
         if (b) { b->text = st_opt_txt[i]; gui_mark_dirty(b->id); }
     }
+    for (int i = 0; i < ST_SPEED_N; i++) {
+        st_speed_label(i);
+        block *b = btable_get(st_speed[i]);
+        if (b) gui_mark_dirty(b->id);
+    }
+    for (int i = 0; i < ST_MSTYLE_N; i++) {
+        st_mstyle_label(i);
+        block *b = btable_get(st_mstyle[i]);
+        if (b) gui_mark_dirty(b->id);
+    }
 }
 
 /* B12: 语言切换同步——标题/分类重解析，选项名复用 st_refresh_options()。 */
@@ -261,6 +284,100 @@ static void st_acc_click(block_id id, int32_t lx, int32_t ly) {
     ser_write("\n");
 }
 
+/* ---- GM-2026-12-04-01: mouse group ------------------------------------- */
+
+static void st_speed_label(int i) {
+    const char *name = (i == 0) ? "1x" : "2x";
+    int o = 0;
+    while (*name && o < 23) st_speed_txt[i][o++] = *name++;
+    st_speed_txt[i][o] = 0;
+}
+
+static void st_mstyle_label(int i) {
+    const char *name = (i == 0) ? trs("Default", "默认")
+                                : trs("Pure white", "纯白");
+    int o = 0;
+    while (*name && o < 23) st_mstyle_txt[i][o++] = *name++;
+    st_mstyle_txt[i][o] = 0;
+}
+
+static void st_speed_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b) return;
+    const struct style *tok = gui_active_style();
+    int idx = (int)(intptr_t)b->usr;
+    int sel = mouse_cfg_speed() == idx + 1;
+    gui_draw_border(b->x, b->y, b->w, b->h, tok->border, 1);
+    if (sel) {
+        int dw = 8, dh = 8;
+        gui_fill_rect(b->x + (b->w - dw) / 2, b->y + (b->h - dh) / 2,
+                      dw, dh, tok->accent);
+    }
+}
+
+static void st_mstyle_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b) return;
+    const struct style *tok = gui_active_style();
+    int idx = (int)(intptr_t)b->usr;
+    int sel = mouse_cfg_style() == idx;
+    gui_draw_border(b->x, b->y, b->w, b->h, tok->border, 1);
+    if (sel) {
+        int dw = 8, dh = 8;
+        gui_fill_rect(b->x + (b->w - dw) / 2, b->y + (b->h - dh) / 2,
+                      dw, dh, tok->accent);
+    }
+}
+
+static void st_speed_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *b = btable_get(id);
+    if (!b) return;
+    int idx = (int)b->z;
+    mouse_cfg_set_speed(idx + 1);
+    for (int i = 0; i < ST_SPEED_N; i++)
+        if (st_speed[i]) gui_mark_dirty(st_speed[i]);
+    gui_mark_dirty(gui_root_block()->id);
+    gui_force_next_frame();
+}
+
+static void st_mstyle_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *b = btable_get(id);
+    if (!b) return;
+    int idx = (int)b->z;
+    mouse_cfg_set_style(idx);
+    for (int i = 0; i < ST_MSTYLE_N; i++)
+        if (st_mstyle[i]) gui_mark_dirty(st_mstyle[i]);
+    gui_mark_dirty(gui_root_block()->id);
+    gui_force_next_frame();
+}
+
+/* 探针：无头打开 Settings，按需点击速度档 / 样式档，回贴鼠标 cfg 状态。 */
+void gui_probe_settings_mouse(int speed, int style) {
+    gui_begin();
+    gui_settings_open();
+    layout_run();
+    if (speed >= 1 && speed <= ST_SPEED_N && st_speed[speed - 1]) {
+        block *b = btable_get(st_speed[speed - 1]);
+        if (b) gui_inject_press(b->x + b->w / 2, b->y + b->h / 2);
+        gui_inject_release();
+    }
+    if (style >= 0 && style < ST_MSTYLE_N && st_mstyle[style]) {
+        block *b = btable_get(st_mstyle[style]);
+        if (b) gui_inject_press(b->x + b->w / 2, b->y + b->h / 2);
+        gui_inject_release();
+    }
+    gui_frame();
+    ser_write("SETTINGS:mouse-probe speed=");
+    st_dec((uint32_t)mouse_cfg_speed());
+    ser_write(" style=");
+    ser_write(mouse_cfg_style() ? "white" : "default");
+    ser_write("\n");
+    gui_settings_close();
+    gui_end();
+}
+
 /* 探针：无头打开 Settings，点击第 idx 个色板，回贴当前令牌 accent。 */
 void gui_probe_settings_accent(int idx) {
     gui_begin();
@@ -314,6 +431,8 @@ void gui_settings_close(void) {
     if (st_root) { b_remove(st_root); st_root = 0; }
     st_opt[0] = st_opt[1] = 0;
     for (int i = 0; i < ST_ACCENT_N; i++) st_acc[i] = 0;
+    for (int i = 0; i < ST_SPEED_N; i++) st_speed[i] = 0;
+    for (int i = 0; i < ST_MSTYLE_N; i++) st_mstyle[i] = 0;
     st_title_blk = st_cat_blk = 0;
     st_active = 0;
     gui_mark_dirty_union(0, rx, ry, rw, rh);
@@ -412,6 +531,39 @@ void gui_settings_open(void) {
         sw.render = st_acc_render;
         sw.usr = (void *)(intptr_t)i;
         b_rect(st_acc[i], &sw);
+    }
+
+    /* GM-2026-12-04-01: Mouse group: speed multiplier + cursor style. */
+    blk_spec ms_cat = st_panel(LAYER_WORK, 160, 16, 0);
+    ms_cat.role_fg = ROLE_ACCENT;
+    b_text(opts_id, &ms_cat, trs("Mouse", "鼠标"));
+    for (int i = 0; i < ST_SPEED_N; i++) {
+        st_speed_label(i);
+        blk_spec row = st_panel(LAYER_WORK, 160, 20, 1);
+        row.on_click = st_speed_click;
+        row.z = (int32_t)i;
+        row.gap = ST_PAD;
+        st_speed[i] = b_row(opts_id, &row);
+        blk_spec rad = st_panel(LAYER_WORK, 16, 16, 0);
+        rad.role_bg = ROLE_NONE; rad.bg = INHERIT_COLOR;
+        rad.render = st_speed_render;
+        rad.usr = (void *)(intptr_t)i;
+        b_rect(st_speed[i], &rad);
+        b_text(st_speed[i], 0, st_speed_txt[i]);
+    }
+    for (int i = 0; i < ST_MSTYLE_N; i++) {
+        st_mstyle_label(i);
+        blk_spec row = st_panel(LAYER_WORK, 160, 20, 1);
+        row.on_click = st_mstyle_click;
+        row.z = (int32_t)i;
+        row.gap = ST_PAD;
+        st_mstyle[i] = b_row(opts_id, &row);
+        blk_spec rad = st_panel(LAYER_WORK, 16, 16, 0);
+        rad.role_bg = ROLE_NONE; rad.bg = INHERIT_COLOR;
+        rad.render = st_mstyle_render;
+        rad.usr = (void *)(intptr_t)i;
+        b_rect(st_mstyle[i], &rad);
+        b_text(st_mstyle[i], 0, st_mstyle_txt[i]);
     }
 
     /* I2: register with the shared instance table so taskbar / focus routing /
