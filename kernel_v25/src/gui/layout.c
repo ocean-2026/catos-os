@@ -436,6 +436,19 @@ static void drag_clamp_bounds(block *b, int *nx, int *ny) {
     }
 }
 
+/* 几何/位置变更前缓存已提交的旧矩形：与拖拽路径（input.c）同一口径，供合成层
+ * 算「旧 ∪ 新」损伤。拖拽手势已在 input.c 快照过（has_old=1），这里不覆盖；
+ * 尚未落过绝对几何的新块（w/h 仍为 0）不记旧矩形，避免把零值/堆残留当旧框。
+ * 此前只有拖拽与全屏切换快照旧框，程序化位移/缩放（set_pos/set_geom）的旧位置
+ * 不进损伤，旧帧在缩短/挪位相位残留（T-2026-12-04-12）。 */
+static void snap_old_rect(block *b) {
+    if (b->has_old) return;
+    if (b->w <= 0 && b->h <= 0) return;
+    b->old_x = b->x; b->old_y = b->y;
+    b->old_w = b->w; b->old_h = b->h;
+    b->has_old = 1;
+}
+
 /* R1.1 声明几何 setter：事件 / 组件路径改几何的唯一入口。
  *
  * 共同规则：只写声明属性，不直接落绝对 x/y/w/h；置 moved=1、标脏，绝对几何
@@ -446,6 +459,7 @@ static void drag_clamp_bounds(block *b, int *nx, int *ny) {
  * gui_set_geom：写声明尺寸 req_w/req_h（-1 = auto），不写位置。 */
 void gui_set_pos(block *b, int x, int y) {
     if (!b) return;
+    snap_old_rect(b);
     int nx = x, ny = y;
     drag_clamp_bounds(b, &nx, &ny);
     b->pos_x = nx;
@@ -463,6 +477,7 @@ void gui_set_pos(block *b, int x, int y) {
  * input.c 先 gui_set_geom 再 gui_set_pos），否则位置语义不成立。 */
 void gui_set_geom(block *b, int w, int h) {
     if (!b) return;
+    snap_old_rect(b);
     b->req_w = w;
     b->req_h = h;
     b->dirty_layout = 1;
