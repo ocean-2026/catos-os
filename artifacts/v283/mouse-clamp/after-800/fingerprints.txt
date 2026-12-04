@@ -1,0 +1,17 @@
+# 800×600 验收构建指纹留存（L3 收口补记）
+# 构建时间：2026-12-04 21:21:45 (+08)
+# 表面：800×600×32 svga（串口 GFX:mode=800x600x32 src=svga，见 serial-800x600.log）
+# 说明：本轮为 L3 独立断言补验；构建后已用 after-l1/build-backup/ 的 1024 主构建
+#       回填 kernel_v25/build/kernel.* 与 kernel_v25/catos.iso，根目录交付 ISO 以
+#       1024 主构建指纹（a8ab05d5…3a6856）为准，未被本 800 版覆盖。
+
+kernel.bin sha256 : fc1fe21994bf7be65cf13c9c78acfc686382279cc000702dc70027bf828baa2d
+kernel.pe  sha256 : affe9db16e128c15a51ba4c0dd72ed1830793a373a25761c9a79da1fe68be0c6
+catos.iso  sha256 : cadf423e5ad5eea1a6bdae2afcfded14e20fb3d9637e350a21929e69697f383f
+ISO 大小          : 12,517,376 B
+
+# 探针（tests/mouse_clamp_v283_probe.py --expect 800x600，端口 4723）
+#   corner pos=(799,599) ceiling=(799,599) expect=(799,599)
+#   fails=0 result=0
+# 独立上限断言：从内核符号 _m_max_x/_m_max_y 读当前表面上限，
+#   1024×768 时期望 (1023,767)；800×600 时期望 (799,599)；切换后 ceiling 同步到新边界。

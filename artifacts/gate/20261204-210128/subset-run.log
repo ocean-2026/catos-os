@@ -1,0 +1,8 @@
+GREEN stack-region
+GREEN stack-flip
+GREEN stack-ztwo
+GREEN stack-window
+GREEN stack-menu
+GREEN link
+PARTIAL gate_all 20261204-210128 gates=[stack-region stack-flip stack-ztwo stack-window stack-menu link]
+PARTIAL = GREEN(本片)

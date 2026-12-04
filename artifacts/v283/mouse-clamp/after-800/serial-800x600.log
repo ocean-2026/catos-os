@@ -22,18 +22,18 @@ ahci: no AHCI controller (ATA PIO remains the disk path)
 [btime] 110ms S0 shell_run enter
 [btime] 110ms F0 fs_init enter
 [btime] 110ms F1 before fat_probe
-[btime] 110ms A0 ata_scan 4 slots
-[btime] 110ms A10 0
-[btime] 110ms A11 0
-[btime] 110ms A12 0
-[btime] 110ms A13 0
-[btime] 110ms A2 ata_scan done
-[btime] 110ms F2 fat_probe done
-[btime] 110ms F3 part_scan done
-[btime] 110ms S1 fs_init done
+[btime] 120ms A0 ata_scan 4 slots
+[btime] 120ms A10 0
+[btime] 120ms A11 0
+[btime] 120ms A12 0
+[btime] 120ms A13 0
+[btime] 120ms A2 ata_scan done
+[btime] 120ms F2 fat_probe done
+[btime] 120ms F3 part_scan done
+[btime] 120ms S1 fs_init done
 [btime] 120ms S2 lang_init
 [btime] 120ms S3 env_init
 GFX:mode=800x600x32 src=svga
-[btime] 120ms S4 ce_init
-[btime] 120ms S5 user/acl/session
-[btime] 120ms S9 shell prompt ready
+[btime] 140ms S4 ce_init
+[btime] 140ms S5 user/acl/session
+[btime] 140ms S9 shell prompt ready

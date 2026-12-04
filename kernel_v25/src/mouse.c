@@ -256,14 +256,37 @@ void mouse_dev_info(int *id, int *wheel, int *pkt) {
  * assemble_packet() reads these same bounds, so the ceiling follows the
  * live resolution (1024x768 / 800x600 / 640x480 / text 640x400) rather
  * than a fixed 799/599.  Non-positive dimensions leave the old bound in
- * place rather than collapsing the surface to a 0/1-pixel edge. */
+ * place rather than collapsing the surface to a 0/1-pixel edge.
+ *
+ * L1 concurrency guard: this runs in task context (switch_backend) while
+ * the IRQ12 top half (assemble_packet) reads m_max_x/m_max_y and
+ * abs_x/abs_y concurrently.  We save the original IF and mask IRQ12 for
+ * the whole re-sync, in the fixed order: cli -> pull the position back
+ * inside the new rectangle -> publish the new ceiling -> restore IF.
+ * With the ISR blocked for that window it can never observe a torn middle
+ * state: neither "new ceiling + old out-of-range position" nor "old
+ * ceiling + already-pulled position".  The original IF is restored only
+ * when it was set, so an already-disabled / nested caller is not
+ * accidentally re-enabled. */
 void mouse_clamp(int px_w, int px_h) {
-    if (px_w > 0) m_max_x = px_w - 1;
-    if (px_h > 0) m_max_y = px_h - 1;
+    uint32_t efl;
+    __asm__ volatile("pushfl; popl %0" : "=r"(efl));
+    __asm__ volatile("cli");
+
+    int nx = (px_w > 0) ? px_w - 1 : m_max_x;
+    int ny = (px_h > 0) ? px_h - 1 : m_max_y;
+
+    /* Pull the live position back inside the new rectangle first... */
     if (abs_x < 0) abs_x = 0;
     if (abs_y < 0) abs_y = 0;
-    if (px_w > 0 && abs_x > m_max_x) abs_x = m_max_x;
-    if (px_h > 0 && abs_y > m_max_y) abs_y = m_max_y;
+    if (abs_x > nx) abs_x = nx;
+    if (abs_y > ny) abs_y = ny;
+
+    /* ...then publish the new ceiling, consistent with the pulled position. */
+    m_max_x = nx;
+    m_max_y = ny;
+
+    if (efl & 0x200u) __asm__ volatile("sti");
 }
 
 /* IRQ12 top half.  Both the kbd and aux ISRs route through ps2_drain();

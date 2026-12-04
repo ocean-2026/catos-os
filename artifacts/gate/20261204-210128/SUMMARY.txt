@@ -1,0 +1,25 @@
+gate_all 20261204-210128
+booted payload sha256 = 2dcaf2b53ca668d3b44abf79ef6c9707cf9c8a0c089976a5f4cdee589903902c
+logs verified   = 14/14
+source HEAD     = 2cacf6e93d2966f767d5b9133fa913e99e0a3495
+work tree       = DIRTY (19 uncommitted entry/entries)
+  |  M artifacts/delivery/INDEX.md
+  |  M artifacts/gui-p3a/dmg-evidence.txt
+  |  M artifacts/nightshift/STATUS.md
+  |  M artifacts/v283/mouse-clamp/README.md
+  |  M artifacts/v283/mouse-clamp/after-800/probe-800.log
+  |  M artifacts/v283/mouse-clamp/after-800/serial-800x600.log
+  |  M "docs/developer/90-\345\276\205\345\212\236/\345\205\250\345\261\200\345\276\205\345\212\236\346\200\273\350\241\250.md"
+  |  M kernel_v25/src/mouse.c
+  |  M tests/mouse_clamp_v283_probe.py
+  |  M tools/gate_all.sh
+  | ?? artifacts/v282/p1-4/06-after-reject.png
+  | ?? artifacts/v282/p1-4/boot4_after_save.txt
+  | ?? artifacts/v282/p1-4/boot4_reject.txt
+  | ?? artifacts/v283/bugs/
+  | ?? artifacts/v283/i2/P1_cdeconf.txt
+  | ?? artifacts/v283/mouse-clamp/after-800/fingerprints.txt
+  | ?? artifacts/v283/mouse-clamp/after-l1/
+  | ?? artifacts/v283/mouse-clamp/after/main-1024-fingerprints.txt
+  | ?? artifacts/v283/tbar/
+RESULT = GREEN

@@ -61,22 +61,28 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
 | 项 | 值 |
 |---|---|
 | 镜像 | `/home/user/work/catos-os/catos-v2.83.iso`（12,517,376 B） |
-| ISO sha256 | `f7a322462d03c231a9c5cf3fb5cf446f8e6eebcf9b7bb5b4d23be90f651fd23c` |
-| 门禁载荷（kernel.bin）sha256 | `5dfa8413a74e85e9cd0f58a61bf3b6ec15dc9d3da3a260a6074131dd25b9853b` |
-| kernel.pe sha256 | `b9b0c5849b51cb29e88f52c53ab6adcba5381a872aa1a132075169ce2afe0e7f` |
+| ISO sha256 | `a8ab05d5bdba08df3c5083e1128d759ab1959a83b8a1412d619b3a06ee3a6856` |
+| 门禁载荷（kernel.bin）sha256 | `2dcaf2b53ca668d3b44abf79ef6c9707cf9c8a0c089976a5f4cdee589903902c` |
+| kernel.pe sha256 | `582dd4eec8b3e9ca6436a388c89540c0564b19b2b484442045cff8804c92dda6` |
+| 内嵌载荷布局 | `ISO_BLOB_OFFSET=10725376`、`SIZE=1749276`，`verify_iso_payload` → `RESULT=MATCH` |
 | 版本常量 | `CATOS_VERSION "2.83"` 未改；ABI（`mouse.h`）零改动 |
 | 修复提交 | `d8291fc` `fix(mouse): 指针钳位上限随运行期表面分辨率同步` |
 | 文档提交 | `e186946` `docs(mouse): 登记 v2.83 指针钳位缺陷 T-2026-12-04-04` |
 
 > 非确定性说明（T-2026-12-04-02）：内核构建存在非确定性，ISO 内嵌 blob 与门禁
 > 载荷 sha 天然可能不同源；本次实测 ISO 内嵌 blob == 门禁 kernel.bin
-> `5dfa8413…b9853b`，未为此改源码。
+> `2dcaf2b5…903902c`，未为此改源码。
+>
+> **上一版作废**：L1 收口前交付 ISO `f7a322462d03c231a9c5cf3fb5cf446f8e6eebcf9b7bb5b4d23be90f651fd23c`
+> （载荷 `5dfa8413…b9853b`，门禁目录 `artifacts/gate/20261204-200514/`）已被本轮
+> L1 重建覆盖，作废不再交付；以本表 `a8ab05d5…3a6856` 为准。
 
 ## 门禁
 
-- 目录：`artifacts/gate/20261204-200514/`
-- 结论：**14/14 GREEN**，`RESULT = GREEN`；`check_link_layout.py --strict` RC=0（仅既有 arena-window warn，无 fatal）。
-- 门禁跑在修复工作树上，对应源码提交 `d8291fc`（见该目录 `SUMMARY.txt` 收口补记）。
+- 目录：`artifacts/gate/20261204-210128/`
+- 结论：**14/14 GREEN**，`logs verified = 14/14`；`check_link_layout.py --strict` RC=0（仅既有 arena-window warn，无 fatal）。
+- 门禁跑在修复工作树上，SUMMARY 记录 source HEAD `2cacf6e` 与工作树脏/净摘要（L5 自证）。
+- 探针三场景复验：① 1024×768 极限 **(1023,767)**、ceiling (1023,767)；② 800×600 **(799,599)**、ceiling (799,599)；③ 1024→800 切换后 **(639,399)**、ceiling (799,599) 在界内；均 fails=0、result=0。
 
 ## 审计
 
@@ -85,11 +91,13 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
 
 ## 已知遗留（不阻断本次推送/同步）
 
-| 编号 | 级别 | 说明 |
+| 编号 | 级别 | 收口状态与说明 |
 |---|---|---|
-| L1 | 低 | `mouse_clamp()`（任务态）与 IRQ12 顶半段 `assemble_packet()` 存在良性竞态：双上限非原子更新 + 落点读-改-写，至多单包沿单轴错配钳位 / 丢一拍位移；无坐标数组索引、无内存安全问题，下一包即收敛，后端精灵逐像素裁剪兜底。建议后续在模式切换期间屏蔽 IRQ12 或先回拉位置再更新上限。 |
-| M1 | 中 | prefix 修复前对照未留存 ISO / kernel.bin / kernel.pe 的 sha，前后两次构建无法凭留存产物 sha 对照；仅留行为日志与截图旁证。 |
-| L3 | 低 | 800×600 after 构建未留存内核产物 sha（仅临时 /tmp 整镜像 sha 旁证）；该场景期望 (799,599) 与旧常量同值，只能守卫「无越界」，不能反向探测上限被意外放宽。 |
+| L1 | 低 | ✅ **已闭**（2026-12-04 收口轮）：`mouse_clamp()` 改为先 `pushfl` 存原 IF → `cli` 屏蔽 IRQ12 → 先把落点拉回新矩形 → 再发布新上限 `m_max_x/m_max_y` → 仅当原 IF 置位才 `sti`；嵌套 / 已关中断场景不被无条件放开。固定顺序保证 ISR 观察不到「新上限 + 旧越界落点」或「旧上限 + 已回拉落点」中间态。见 `kernel_v25/src/mouse.c` `mouse_clamp()` 注释。 |
+| M1 | 中 | ✅ **已闭**：prefix 修复前原产物已被后续门禁重建覆盖、不可回溯；README 如实说明未留存原因，未伪造缺失指纹，仅留行为日志与截图旁证。 |
+| L3 | 低 | ✅ **已闭**：800×600 验收构建的 kernel.bin / kernel.pe / ISO sha256 已留存于 `after-800/fingerprints.txt`（含构建时间与 `GFX:mode=800x600x32 src=svga` 串口行）；探针新增从内核符号读 `m_max_x/m_max_y` 的独立上限断言（1024×768 期望 1023/767、800×600 期望 799/599，切换后 ceiling 同步新边界）。 |
+| L4 | 低 | 已知不改：12×12 精灵原点裁剪是既有渲染约定（`be_vbe24.c:417-418,450-451`），非本次引入；未改渲染代码。 |
+| L2 | 低 | 已核对：私有端口 4723 登记于 `regression-ports.md`，与 guipix 同口、顺序执行、flock 互斥；不换口。 |
 
 ## 证据
 

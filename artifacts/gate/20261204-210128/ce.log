@@ -1,0 +1,24 @@
+SHA256 2dcaf2b53ca668d3b44abf79ef6c9707cf9c8a0c089976a5f4cdee589903902c  ce  21:01:28
++ /opt/python3.12/bin/python3 /home/user/work/catos-os/tests/ce_single_source_gate.py
+counts: gfx_rect_t=1 gfx_blit_t=1 ce_canvas_t=1 cv_present_t=1 ce_blk_rec_t=1 ce_blk_event_t=1 ce_blk_rec2_t=1 ce_blk_event2_t=1
+RESULT=PASS
++ /opt/python3.12/bin/python3 /home/user/work/catos-os/tests/crash_attack.py --only A11,A16 --iso /home/user/work/catos-os/kernel_v25/catos.iso --logs /home/user/work/catos-os/artifacts/gate/20261204-210128/ce-j8
+ISO   : /home/user/work/catos-os/kernel_v25/catos.iso  sha256=a8ab05d5bdba08df
+F2    : False   logs=/home/user/work/catos-os/artifacts/gate/20261204-210128/ce-j8
+A11 pipe-abuse   -> OK       attack completed (ATK-DONE)
+A16 ce-loader    -> OK       all 10 crafted headers rejected
+
+2 attacks, 0 not-OK, 167.3 s -> /home/user/work/catos-os/artifacts/gate/20261204-210128/ce-j8/summary.json
++ /opt/python3.12/bin/python3 /home/user/work/catos-os/tests/fsck_volume_regress.py /home/user/work/catos-os/kernel_v25/catos.iso --port 4571
+injected: lost=119 cross=120 loop=121<->122 bad=123->out-of-vol
+  summary-line-present               PASS
+  lost==1                            PASS
+  cross==1                           PASS
+  bad==1                             PASS
+  loop==1                            PASS
+  second-pass-stable-lost            PASS
+  second-pass-stable-cross           PASS
+  second-pass-stable-bad             PASS
+  second-pass-stable-loop            PASS
+  no-fatal-fault                     PASS
+fsck_volume_regress: 10/10 PASS

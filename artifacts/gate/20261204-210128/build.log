@@ -1,0 +1,8 @@
+# 本轮门禁以 --no-build 跑在已完成的 1024×768 主构建工作树上（不重复构建）。
+# 主构建时间：2026-12-04 20:59 (+08)，表面 1024x768x32 svga（串口 GFX:mode=1024x768x32 src=svga）。
+# 主构建产物指纹：
+#   kernel.bin 2dcaf2b53ca668d3b44abf79ef6c9707cf9c8a0c089976a5f4cdee589903902c
+#   kernel.pe  582dd4eec8b3e9ca6436a388c89540c0564b19b2b484442045cff8804c92dda6
+#   catos.iso  a8ab05d5bdba08df3c5083e1128d759ab1959a83b8a1412d619b3a06ee3a6856 (12,517,376 B)
+# 主构建二进制备份：artifacts/v283/mouse-clamp/after-l1/build-backup/
+#   （kernel.bin / kernel.pe / catos-1024.iso）；800×600 验收构建后已用该备份回填。

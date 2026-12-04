@@ -44,27 +44,42 @@ v2.83 默认图形模式已是 1024×768（`be_vbe24.c` 把 `GFX24_W` 重定义�
   - `corner-800x600.png`　截图（800×600）
 - `gate-SUMMARY.txt`　14/14 门禁 GREEN 摘要（`artifacts/gate/20261204-200514/`）
 
-## 门禁结论
+## 门禁结论（L1 收口轮，2026-12-04 21:01–21:20）
 
 - 全量 14/14 **GREEN**（ce e3 vprobe pixel drag dedup kinds stack-stack
   stack-region stack-flip stack-ztwo stack-window stack-menu link）。
 - 链接布局护栏 `check_link_layout.py --strict` **RC=0**（仅 arena-window
   既有 warn，无 fatal；与本修复无关的 `cells/tmp_cells` 等见 T-2026-12-04-03）。
-- 门禁载荷（kernel.bin）sha256 `5dfa8413a74e85e9cd0f58a61bf3b6ec15dc9d3da3a260a6074131dd25b9853b`。
+- 门禁目录：`artifacts/gate/20261204-210128/`；`logs verified = 14/14`，
+  SUMMARY 记录 source HEAD `2cacf6e` 与工作树脏/净摘要（L5 自证）。
+- 门禁载荷（kernel.bin）sha256 `2dcaf2b53ca668d3b44abf79ef6c9707cf9c8a0c089976a5f4cdee589903902c`；
+  kernel.pe sha256 `582dd4eec8b3e9ca6436a388c89540c0564b19b2b484442045cff8804c92dda6`。
 - 交付 ISO：仓库根目录 `catos-v2.83.iso`，12,517,376 B，
-  sha256 `f7a322462d03c231a9c5cf3fb5cf446f8e6eebcf9b7bb5b4d23be90f651fd23c`。
-  受已知内核构建非确定性（T-2026-12-04-02）影响，ISO 内嵌 blob sha 与门禁
-  载荷 sha 可能不同；本次实测二者一致（内嵌 blob == `5dfa8413…b9853b`），
-  未为此改源码。
+  sha256 `a8ab05d5bdba08df3c5083e1128d759ab1959a83b8a1412d619b3a06ee3a6856`。
+  `verify_iso_payload.py` → `RESULT=MATCH`，内嵌 blob == `2dcaf2b5…903902c`，
+  `ISO_BLOB_OFFSET=10725376`、`SIZE=1749276`。
+- 受已知内核构建非确定性（T-2026-12-04-02）影响，ISO 内嵌 blob sha 与门禁
+  载荷 sha 理论上可能不同；本次实测二者一致，未为此改源码。
+- **上一版作废**：L1 收口前的交付 ISO `f7a32246…51fd23c`（载荷
+  `5dfa8413…b9853b`，门禁目录 `artifacts/gate/20261204-200514/`）已被本轮
+  L1 重建覆盖，作废不再交付。
+
+## 已知不修改项
+
+- **L4（精灵原点裁剪，既有渲染约定，非本次引入，不改）**：12×12 光标精灵在
+  `be_vbe24.c:417-418, 450-451` 把精灵原点裁到 `W-12 / H-12`，即画面右/下缘
+  可见箭头尖端距边缘约 11px。这是既有的精灵放置约定，与本次指针坐标钳位修复
+  无关；命中测试用的是内核维护的落点坐标（`mouse_get_state` 快照），不受精灵
+  裁剪影响。如需贴边可见，另议精灵热点/裁剪策略，不在本 P0 范围。
 
 ## 产物 sha 留存（收口补记，M1 / L3）
 
 | 构建 | 产物 | 整镜像 ISO sha256 | 内核产物 sha | 留存状态 |
 |---|---|---|---|---|
-| 交付 / 门禁（1024×768） | `catos-v2.83.iso`、`kernel_v25/build/kernel.bin` | `f7a32246…51fd23c` | kernel.bin `5dfa8413…b9853b`；kernel.pe `b9b0c584…afe0e7f` | ✅ 入库 / build 目录留存 |
-| 中间修复后 1024 构建 | `/tmp/catos-1024.iso`（临时，未入库） | `4a3ceaf244321a7d293af6a79ff1ea502c2296aa54215dc3bfb066397660c801` | 已被门禁重建覆盖，不可回溯 | ⚠️ 仅收口时点 /tmp 旁证 |
-| 修复后 800×600 构建 | `/tmp/catos-800.iso`（临时，未入库） | `dcd9bb91e450645724478508b279d009af4ff7a313dcc055eba1b1409a86b043` | kernel.bin / kernel.pe 已被门禁重建覆盖，**blob/pe sha 不可回溯** | ⚠️ 仅整镜像 sha 旁证；该场景期望 (799,599) 与旧常量同值，只能守卫「无越界」 |
-| 修复前 prefix（1024×768） | 原 ISO / kernel.bin / kernel.pe | — | — | ❌ **原产物已覆盖，不可回溯**；仅留 `prefix/` 行为日志与截图旁证（行为 (799,599) 与修复前源码语义一致） |
+| 交付 / 门禁（1024×768，L1 收口轮） | `catos-v2.83.iso`、`kernel_v25/build/kernel.bin` | `a8ab05d5…3a6856` | kernel.bin `2dcaf2b5…903902c`；kernel.pe `582dd4ee…c92dda6` | ✅ 入库 / build 目录留存；备份见 `after-l1/build-backup/` |
+| 修复后 800×600 验收构建 | `kernel_v25/catos.iso`（验收后已回填 1024 主构建） | `cadf423e…7f383f` | kernel.bin `fc1fe219…828baa2d`；kernel.pe `affe9db1…68be0c6` | ✅ blob/pe sha 已留存；构建时间 2026-12-04 21:21:45 (+08)，串口 `GFX:mode=800x600x32 src=svga`；探针 corner (799,599)、ceiling (799,599)，fails=0 |
+| 上一版（L1 收口前，已作废） | 旧 `/tmp` 与门禁目录 `20261204-200514/` | 旧 ISO `f7a32246…51fd23c` | 旧 kernel.bin `5dfa8413…b9853b`；旧 kernel.pe `b9b0c584…afe0e7f` | ❌ 被 L1 重建覆盖，仅作作废注记，不交付、不复用 |
+| 修复前 prefix（1024×768） | 原 ISO / kernel.bin / kernel.pe | — | — | ❌ **原产物已覆盖，不可回溯**：修复前对照是在修复会话早期直接对旧构建引导取证，当时未按收口流程留存修复前 ISO/kernel.bin/kernel.pe 的 sha256；随后门禁一轮重建覆盖了 `kernel_v25/build/` 产物，旧 /tmp ISO 亦未保留。仅留 `prefix/` 行为日志与截图旁证（行为 (799,599) 与修复前源码语义一致），未伪造缺失指纹 |
 
 > `/tmp` 产物不入库、重启后可能丢失；上表整镜像 sha 仅作收口时点旁证，未伪造
 > 不可得的内核产物 sha。

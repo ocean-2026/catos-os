@@ -208,10 +208,22 @@ elif [ "$FINALIZE" = "1" ]; then
 fi
 
 DONE=1
+# L5: 记录本门禁跑在哪棵树上——HEAD 提交 + 工作树脏/净摘要，便于事后自证
+# 门禁构建的就是这棵工作树的源码。
+GIT_HEAD=$(git rev-parse HEAD 2>/dev/null || echo "unknown")
+GIT_PORCELAIN=$(git status --porcelain 2>/dev/null)
+GIT_DIRTY=$(printf '%s' "$GIT_PORCELAIN" | grep -c . || true)
 {
     echo "gate_all $TS"
     echo "booted payload sha256 = $SHA"
     echo "logs verified   = $NLOG/$EXPECT"
+    echo "source HEAD     = $GIT_HEAD"
+    if [ "$GIT_DIRTY" -gt 0 ]; then
+        echo "work tree       = DIRTY ($GIT_DIRTY uncommitted entry/entries)"
+        printf '%s\n' "$GIT_PORCELAIN" | sed 's/^/  | /'
+    else
+        echo "work tree       = CLEAN"
+    fi
     if [ -z "$FAILS" ]; then echo "RESULT = GREEN"; else echo "RESULT = RED:$FAILS"; fi
 } | tee "$OUT/SUMMARY.txt"
 

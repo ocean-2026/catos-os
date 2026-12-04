@@ -273,3 +273,16 @@
 - 证据：pixel 6/6（1024，坐标按语义映射缩放）；drag frame_us=3842（≤3748×1.35=5060）；四窗截图 artifacts/gate/20261203-r16p1/shot-1024.png、shot-800.png。
 - 门禁 1024：ce/e3/pixel/drag/dedup/kinds/stack-*/link 13/14 GREEN；vprobe 因门禁 180s 墙钟超时判 RED（手动单独跑 10/10 PASS），已把 vprobe 超时放宽到 420s（判据不变）。
 - commit 96fe23a（未 push）。800×600 全量 14 门尚未跑完（仅 pixel 6/6 已证）。
+
+## 2026-12-04 21:20 v2.83 指针钳位审计 §6 遗留收口
+
+- 基线 HEAD `2cacf6e`；本轮只收口审计 §6 遗留项，版本号仍 `"2.83"`，ABI 零改动，未动他人未跟踪产物。
+- **L1（已闭）**：`mouse_clamp()` 与 IRQ12 顶半段的非原子读改写改为关中断保护——`pushfl` 存原 IF → `cli` → 先回拉落点进新矩形 → 再发布 `m_max_x/m_max_y` → 仅当原 IF 置位才 `sti`；嵌套 / 已关中断不被无条件放开。固定顺序消除「新上限+旧越界落点」「旧上限+已回拉落点」中间态。实现见 `kernel_v25/src/mouse.c`。
+- **L3（已闭）**：800×600 验收构建 kernel.bin/pe/ISO sha256 留存 `artifacts/v283/mouse-clamp/after-800/fingerprints.txt`（含构建时间 21:21:45 +08 与 `GFX:mode=800x600x32 src=svga`）；探针新增内核符号 `_m_max_x/_m_max_y` 独立上限断言（1024×768→1023/767，800×600→799/599，切换后 ceiling 同步新边界）。
+- **L4（已知不改）**：12×12 精灵原点裁剪为既有渲染约定（`be_vbe24.c:417-418,450-451`），非本次引入，未改渲染代码。
+- **L5（已闭）**：`tools/gate_all.sh` 收尾 SUMMARY 写入 `git rev-parse HEAD` 与 `git status --porcelain` 摘要 + 脏/净判定，门禁自证跑在哪棵树。
+- **M1（已闭）**：prefix 修复前原产物已被重建覆盖、不可回溯；README 如实说明，未伪造缺失指纹。
+- **门禁**：`artifacts/gate/20261204-210128/`，`logs verified = 14/14` GREEN；`check_link_layout.py --strict` RC=0（仅既有 arena-window warn，无 fatal）。
+- **探针三场景复验**：① 1024×768 极限 (1023,767)、ceiling (1023,767)；② 800×600 (799,599)、ceiling (799,599)；③ 1024→800 切换后 (639,399)、ceiling (799,599)；均 fails=0、result=0。
+- **交付 ISO**：根目录 `catos-v2.83.iso` 12,517,376 B，sha256 `a8ab05d5bdba08df3c5083e1128d759ab1959a83b8a1412d619b3a06ee3a6856`，`verify_iso_payload=MATCH`（blob `2dcaf2b5…903902c`，offset 10725376，size 1749276）。上一版 `f7a32246…51fd23c` 因 L1 重建作废。
+- 证据：`artifacts/v283/mouse-clamp/`（README、after-l1/、after-800/、探针日志、串口、截图）；交付索引 `artifacts/delivery/INDEX.md`。

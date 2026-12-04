@@ -116,9 +116,15 @@ def main():
     pe = os.path.join(REPO, "kernel_v25", "build", "kernel.pe")
     ax = resolve_symbol(pe, "abs_x")
     ay = resolve_symbol(pe, "abs_y")
-    print("MCLAMP symbols: _abs_x=0x%x _abs_y=0x%x" % (ax or 0, ay or 0))
+    mx = resolve_symbol(pe, "m_max_x")
+    my = resolve_symbol(pe, "m_max_y")
+    print("MCLAMP symbols: _abs_x=0x%x _abs_y=0x%x _m_max_x=0x%x _m_max_y=0x%x"
+          % (ax or 0, ay or 0, mx or 0, my or 0))
     if ax is None or ay is None:
         print("MCLAMP FAIL: cannot resolve _abs_x/_abs_y in %s" % pe)
+        return 2
+    if mx is None or my is None:
+        print("MCLAMP FAIL: cannot resolve _m_max_x/_m_max_y in %s" % pe)
         return 2
 
     want_x, want_y = EXPECT_BOUNDS[args.expect]
@@ -136,19 +142,27 @@ def main():
         def pos():
             return read_kdata(sock, ax), read_kdata(sock, ay)
 
+        def ceiling():
+            return read_kdata(sock, mx), read_kdata(sock, my)
+
         x0, y0 = pos()
         print("MCLAMP boot  pos=(%s,%s) expect_surface=%s" % (x0, y0, args.expect))
 
         push_corner(sock)
         x1, y1 = pos()
-        print("MCLAMP corner pos=(%s,%s) expect=(%d,%d)"
-              % (x1, y1, want_x, want_y))
+        cx1, cy1 = ceiling()
+        print("MCLAMP corner pos=(%s,%s) ceiling=(%s,%s) expect=(%d,%d)"
+              % (x1, y1, cx1, cy1, want_x, want_y))
         shot = os.path.join(args.art, "corner-%s.ppm" % args.expect)
         capture_ppm(sock, shot)
 
         if x1 != want_x or y1 != want_y:
             fails.append("corner clamp: got (%s,%s), want (%d,%d)"
                          % (x1, y1, want_x, want_y))
+        # L3 独立断言：内核上限必须随表面放开，而不只是落点被钳住。
+        if cx1 != want_x or cy1 != want_y:
+            fails.append("ceiling: m_max=(%s,%s), want (%d,%d)"
+                         % (cx1, cy1, want_x, want_y))
 
         # 场景 3：运行期从大表面切到小表面，越界落点必须被拉回新边界。
         if args.switch_to:
@@ -163,8 +177,9 @@ def main():
             sendkey(sock, "ret", 1.0)
             time.sleep(6.0)
             post = pos()
-            print("MCLAMP post-switch pos=(%s,%s) bound=(%d,%d)"
-                  % (post[0], post[1], sx, sy))
+            pcx, pcy = ceiling()
+            print("MCLAMP post-switch pos=(%s,%s) ceiling=(%s,%s) bound=(%d,%d)"
+                  % (post[0], post[1], pcx, pcy, sx, sy))
             shot2 = os.path.join(args.art, "switch-%s-to-%s.ppm"
                                  % (args.expect, args.switch_to))
             capture_ppm(sock, shot2)
@@ -176,6 +191,9 @@ def main():
                                  % (post[0], post[1], sx, sy))
                 if post[0] < 0 or post[1] < 0:
                     fails.append("post-switch negative: (%d,%d)" % post)
+                if pcx != sx or pcy != sy:
+                    fails.append("post-switch ceiling: m_max=(%s,%s), want (%d,%d)"
+                                 % (pcx, pcy, sx, sy))
 
         # 附：切回文本后端读 `mouse` 诊断行（文本面 0xB8000 可读），
         # 仅留诊断证据；文本表面 640x400，落点已按文本边界钳位。

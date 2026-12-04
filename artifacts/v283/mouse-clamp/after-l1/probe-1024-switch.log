@@ -1,0 +1,8 @@
+MCLAMP symbols: _abs_x=0x119e40c _abs_y=0x119e408 _m_max_x=0x119e414 _m_max_y=0x119e410
+MCLAMP boot  pos=(400,300) expect_surface=1024x768
+MCLAMP corner pos=(1023,767) ceiling=(1023,767) expect=(1023,767)
+MCLAMP pre-switch pos=(993,707) -> 800x600
+MCLAMP post-switch pos=(639,399) ceiling=(799,599) bound=(799,599)
+MCLAMP mouse-diag text-mode: 639 399 0 0 41
+MCLAMP surface=1024x768 fails=0
+MCLAMP result=0
