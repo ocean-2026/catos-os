@@ -263,6 +263,11 @@
 - 新登记 T-2026-12-04-03（`cells`/`tmp_cells` 新漂入窗口）。
 - 收口口径：**21 件闭 7（33%）**、K6 未达标不合、未开工 9、不追求 4（+T-04/T-07 不在 21 内）；理由见 `收口-20261204-1600.md`。
 
+## 2026-12-04 16:05 第二次 D 盘同步（部分未完成）
+- `origin/main` 已到 `73c255c`（收口提交），云主机侧全部落地。
+- **D:\CatOs 仍停在 `2c225d9`**：切换 Windows 时设备转为离线（`DEVICE_OFFLINE`），未能再执行 `fetch/merge` 与 ISO 替换。已备 `catos-20261204-73c255c.bundle`（45 K，prereq `2c225d9`，含 `7f7b6fc`/`f94f95f`/`73c255c`）→ `https://aka.doubaocdn.com/s/2uPHkhat7K`；终版 ISO 下载 → `https://aka.doubaocdn.com/s/xLCZKXW7EM`。
+- **D 盘 ISO 仍是旧版**：`ce8a7bb0…`（12,517,376 B）需替换为终版 `6fa09b4c…`（同尺寸，门禁同源）。设备上线后：换 ISO → `Get-FileHash` 复核 → `git fetch origin main` + `merge --ff-only FETCH_HEAD` → `rev-parse HEAD` 应为 `73c255c`。
+
 ## 2026-12-03 23:15 R16 P1（1024×768）状态
 - 已实现：be_vbe/be_vbe24 几何运行时化（g_disp_w/h 单实例，display.h inline）；四级回退 1024×768×32 → ×24 → 800×600 → 640×480，每级串口 `GFX:mode=WxHxBpp src=svga|bochs|fallback-bochs`；LFB 映射长度 = pitch*h；DISPI 虚拟高随实际高度重算；GUI 全部改 disp_w()/disp_h()（paint.c 静态缓冲改 DISP_MAX_W/H）；新增 `display mode WxH|auto` 与 `gui quad` 四窗探针。
 - 证据：pixel 6/6（1024，坐标按语义映射缩放）；drag frame_us=3842（≤3748×1.35=5060）；四窗截图 artifacts/gate/20261203-r16p1/shot-1024.png、shot-800.png。
