@@ -98,6 +98,7 @@ static int  ls_u2a(uint32_t v, char *o);
 static void boot_autostart(void);
 static void cmd_autostart(const char *arg);
 static int  parse_redir(char *arg, char **out_redir, int *append, char **pipe_to);
+static int  split_words(char *s, char **out, int max);
 static void skip_sp(const char **pp);   /* v2.61: advance past spaces                   */
 /* v2.61: fwd-decl gfx sub-commands referenced from cmd_gfx above */
 static void cmd_svgainfo(void);
@@ -2020,7 +2021,26 @@ static void cmd_clip(char *arg) {
 
 /* v2.57: mouse / scrollback diagnostic for tests and inspection.
  * Prints absolute pixel position, button mask and scrollback view offset. */
-static void cmd_mouse(void) {
+static void cmd_mouse(char *arg) {
+    /* touch-1205: `mouse abs <x> <y>` moves the pointer to an absolute
+     * target; `mouse click <x> <y>` queues an absolute left press+release.
+     * Both feed the shared mouse event ring (abs=1), no second channel.
+     * Bare `mouse` keeps the legacy diagnostic.  The command prefix stays
+     * `mouse` to fit the 16-char shell command buffer. */
+    if (arg && *arg) {
+        char *mv[4];
+        int mc = split_words(arg, mv, 3);
+        if (mc >= 1 && (!strcmp_(mv[0], "abs") || !strcmp_(mv[0], "click"))) {
+            if (mc < 3) {
+                vga_write("mouse: usage: mouse abs|click <x> <y>\n");
+                return;
+            }
+            int ax = atoi_(mv[1]);
+            int ay = atoi_(mv[2]);
+            if (!strcmp_(mv[0], "abs")) mouse_inject_abs(ax, ay);
+            else                         mouse_inject_click(ax, ay);
+        }
+    }
     int x, y; uint8_t btn;
     mouse_get_state(&x, &y, &btn);
     vga_write("mouse: x="); print_int(x);
@@ -8102,7 +8122,7 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "vdiag"))      con_diag();
         else if (!strcmp_(cmd, "echo"))      cmd_echo(arg);
         else if (!strcmp_(cmd, "clip"))      cmd_clip(arg);
-        else if (!strcmp_(cmd, "mouse"))     cmd_mouse();
+        else if (!strcmp_(cmd, "mouse"))     cmd_mouse(arg);
         /* NIGHT-P3: Linux-style easter eggs */
         else if (!strcmp_(cmd, "cowsay"))    cmd_cowsay(arg);
         else if (!strcmp_(cmd, "sl"))         cmd_sl();
