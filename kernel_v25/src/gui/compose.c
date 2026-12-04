@@ -470,7 +470,11 @@ void gui_frame(void) {
         subtree_bbox(b, &x0, &y0, &x1, &y1);
         if (b->has_old) {
             int dx = b->old_x - b->x, dy = b->old_y - b->y;
+            /* 平移：子树随父刚性移动时，旧包围盒 = 新包围盒按父位移回推。 */
             dmg_add_pad(x0 + dx, y0 + dy, x1 - x0, y1 - y0);
+            /* 缩放：宽高同时改变，旧右/下缘不能由平移后的新包围盒覆盖；
+             * 旧块矩形（旧 x/y/w/h）直接并入损伤，旧几何边缘才不残留。 */
+            dmg_add_pad(b->old_x, b->old_y, b->old_w, b->old_h);
             b->has_old = 0;
         }
         dmg_add_pad(x0, y0, x1 - x0, y1 - y0);

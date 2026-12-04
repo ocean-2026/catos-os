@@ -3152,6 +3152,338 @@ static void gui_probe_cvdirty(void) {
     gui_end();
 }
 
+/* ---- v2.83 guibatch-1204：05 标题拖拽 / 09 八向缩放 探针（局部新增） ---- */
+
+static int g1204_btn_clicks;
+static void g1204_btn_cb(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly; g1204_btn_clicks++;
+}
+
+static void g1204_dump(const char *tag, block *b) {
+    if (!b) { ser_write(tag); ser_write(" id=0\n"); return; }
+    ser_write(tag);
+    ser_write(" id="); ser_dec(b->id);
+    ser_write(" k="); ser_dec(b->kind);
+    ser_write(" x="); ser_dec(b->x);
+    ser_write(" y="); ser_dec(b->y);
+    ser_write(" w="); ser_dec(b->w);
+    ser_write(" h="); ser_dec(b->h);
+    ser_write(" foc="); ser_dec(b->focusable);
+    ser_write(" drag="); ser_dec(b->drag_mode);
+    ser_write(" rdir="); ser_dec(b->resize_dir);
+    ser_write(" click="); ser_dec(b->on_click ? 1 : 0);
+    ser_write(" mv="); ser_dec(b->moved);
+    ser_write("\n");
+}
+
+/* T-2026-12-04-09：标题栏拖动窗口跟手；标题栏按钮点击不受影响；屏内约束。 */
+static void gui_probe_g1204_drag(void) {
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+
+    blk_spec rs = spec_panel(LAYER_WORK, 320, 200, 1);
+    rs.focusable = 1; rs.drag_mode = DRAG_TITLE; rs.drag_bounds = BOUND_SCREEN;
+    block_id W = b_column(0, &rs);
+    block *rw = btable_get(W);
+
+    blk_spec bs = spec_panel(LAYER_WORK, 320, 24, 0);
+    bs.role_bg = ROLE_BAR;
+    block_id BAR = b_row(W, &bs);
+    block *rb = btable_get(BAR);
+
+    blk_spec ts = spec_panel(LAYER_WORK, 120, 16, 0);
+    block_id TX = b_text(BAR, &ts, "TITLE");
+    block *rt = btable_get(TX);
+
+    blk_spec gs = spec_panel(LAYER_WORK, 40, 24, 0);
+    block_id GRP = b_row(BAR, &gs);
+    blk_spec bn = spec_panel(LAYER_WORK, 20, 20, 1);
+    bn.on_click = g1204_btn_cb;
+    block_id BTN = b_button(GRP, &bn, "x");
+    block *rb2 = btable_get(BTN);
+
+    layout_run(); gui_frame();
+
+    int px = rt->x + 8, py = rt->y + rt->h / 2;
+    block_id tid = 0; uint8_t rdir = 0;
+    int mode = gui_interaction_at(px, py, &tid, &rdir);
+
+    g1204_dump("G1204:W ", rw);
+    g1204_dump("G1204:BAR ", rb);
+    g1204_dump("G1204:TX ", rt);
+    g1204_dump("G1204:BTN ", rb2);
+    ser_write("G1204:drag hitmode="); ser_dec(mode);
+    ser_write(" tid="); ser_dec(tid);
+    ser_write(" rdir="); ser_dec(rdir); ser_write("\n");
+
+    int ox = rw->x, oy = rw->y;
+    gui_inject_press(px, py);
+    gui_inject_move(px + 40, py + 30);
+    gui_inject_release();
+    layout_run(); gui_frame();
+    int dx = rw->x - ox, dy = rw->y - oy;
+
+    g1204_btn_clicks = 0;
+    gui_inject_press(rb2->x + rb2->w / 2, rb2->y + rb2->h / 2);
+    gui_inject_release();
+    layout_run(); gui_frame();
+    int btn_ok = g1204_btn_clicks == 1;
+
+    gui_inject_press(rw->x + 20, rw->y + 12);
+    gui_inject_move(-300, -300);
+    gui_inject_release();
+    layout_run(); gui_frame();
+    int clamp_ok = rw->x >= 0 && rw->y >= 0;
+
+    int moved_ok = dx == 40 && dy == 30;
+    ser_write("G1204:drag dx="); ser_dec(dx);
+    ser_write(" dy="); ser_dec(dy);
+    ser_write(" moved="); ser_dec(moved_ok ? 1 : 0);
+    ser_write(" btn="); ser_dec(btn_ok ? 1 : 0);
+    ser_write(" clamp="); ser_dec(clamp_ok ? 1 : 0);
+    ser_write(" result="); ser_dec((moved_ok && btn_ok && clamp_ok) ? 1 : 0);
+    ser_write("\n");
+    gui_end();
+}
+
+/* T-2026-12-04-13：八向缩放（左/右/上/下 + 四角），最小尺寸 + 屏内约束。 */
+static void gui_probe_g1204_resize8(void) {
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+
+    blk_spec ps = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
+    block_id P = b_free(0, &ps);
+    blk_spec rs = spec_panel(LAYER_WORK, 100, 80, 1);
+    rs.resize_dir = RESIZE_L | RESIZE_R | RESIZE_T | RESIZE_B;
+    rs.resize_min_w = 40; rs.resize_min_h = 40;
+    rs.resize_max_w = 200; rs.resize_max_h = 200;
+    rs.drag_bounds = BOUND_SCREEN;
+    block_id R = b_rect(P, &rs);
+    block *pr = btable_get(R);
+    pr->x = 200; pr->y = 150; pr->moved = 1;
+    layout_run();
+
+    struct { const char *name; uint8_t want; int gx, gy, dx, dy; } dirs[8] = {
+        {"L",  RESIZE_L,           3, 40, -30,   0},
+        {"R",  RESIZE_R,          -3, 40,  40,   0},
+        {"T",  RESIZE_T,          40,  3,   0, -20},
+        {"B",  RESIZE_B,          40, -3,   0,  30},
+        {"TL", RESIZE_L|RESIZE_T,  3,  3, -30, -20},
+        {"TR", RESIZE_R|RESIZE_T, -3,  3,  40, -20},
+        {"BL", RESIZE_L|RESIZE_B,  3, -3, -30,  30},
+        {"BR", RESIZE_R|RESIZE_B, -3, -3,  40,  30},
+    };
+    int all_ok = 1;
+    for (int i = 0; i < 8; i++) {
+        gui_set_geom(pr, 100, 80);
+        gui_set_pos(pr, 200, 150);
+        layout_run();
+        int gx = pr->x + (dirs[i].gx < 0 ? pr->w + dirs[i].gx : dirs[i].gx);
+        int gy = pr->y + (dirs[i].gy < 0 ? pr->h + dirs[i].gy : dirs[i].gy);
+        block_id tid = 0; uint8_t rdir = 0;
+        int mode = gui_interaction_at(gx, gy, &tid, &rdir);
+        gui_inject_press(gx, gy);
+        gui_inject_move(gx + dirs[i].dx, gy + dirs[i].dy);
+        gui_inject_release();
+        layout_run();
+        int l = dirs[i].want;
+        /* 边缘跟随光标绝对坐标：按抓取点 + 拖动向量推算新四边，消除抓取边距口径差。 */
+        int nl0 = (l & RESIZE_L) ? gx + dirs[i].dx : 200;
+        int nr0 = (l & RESIZE_R) ? gx + dirs[i].dx : 300;
+        int nt0 = (l & RESIZE_T) ? gy + dirs[i].dy : 150;
+        int nb0 = (l & RESIZE_B) ? gy + dirs[i].dy : 230;
+        int ew = nr0 - nl0, eh = nb0 - nt0;
+        int ex = nl0, ey = nt0;
+        int res_ok = (mode == GUI_IT_RESIZE) && (rdir == dirs[i].want);
+        int geom_ok = pr->w == ew && pr->h == eh && pr->x == ex && pr->y == ey;
+        int ok = res_ok && geom_ok;
+        if (!ok) all_ok = 0;
+        ser_write("G1204:rs "); ser_write(dirs[i].name);
+        ser_write(" mode="); ser_dec(mode);
+        ser_write(" rdir="); ser_dec(rdir);
+        ser_write(" x="); ser_dec(pr->x);
+        ser_write(" y="); ser_dec(pr->y);
+        ser_write(" w="); ser_dec(pr->w);
+        ser_write(" h="); ser_dec(pr->h);
+        ser_write(" ew="); ser_dec(ew);
+        ser_write(" eh="); ser_dec(eh);
+        ser_write(" ex="); ser_dec(ex);
+        ser_write(" ey="); ser_dec(ey);
+        ser_write(" ok="); ser_dec(ok ? 1 : 0);
+        ser_write("\n");
+    }
+
+    gui_set_geom(pr, 100, 80); gui_set_pos(pr, 200, 150); layout_run();
+    gui_inject_press(pr->x + pr->w - 3, pr->y + pr->h - 3);
+    gui_inject_move(pr->x + 5, pr->y + 5);
+    gui_inject_release(); layout_run();
+    int min_ok = pr->w >= 40 && pr->h >= 40;
+
+    gui_set_geom(pr, 100, 80); gui_set_pos(pr, 200, 150); layout_run();
+    gui_inject_press(pr->x + 3, pr->y + pr->h / 2);
+    gui_inject_move(-300, pr->y + pr->h / 2);
+    gui_inject_release(); layout_run();
+    int clamp_ok = pr->x >= 0 && pr->y >= 0;
+
+    ser_write("G1204:rs min="); ser_dec(min_ok ? 1 : 0);
+    ser_write(" clamp="); ser_dec(clamp_ok ? 1 : 0);
+    ser_write(" result="); ser_dec((all_ok && min_ok && clamp_ok) ? 1 : 0);
+    ser_write("\n");
+    gui_end();
+}
+
+/* T-12 缩放残影：缩小窗口时损伤必须覆盖旧右/下缘（旧 ∪ 新），旧边缘像素被背景补齐。 */
+static void gui_probe_g1204_ghost(void) {
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+
+    blk_spec ps = spec_panel(LAYER_BG, disp_w(), disp_h(), 0);
+    block_id P = b_free(0, &ps);
+    blk_spec rs = spec_panel(LAYER_WORK, 120, 90, 1);
+    rs.resize_dir = RESIZE_R | RESIZE_B;
+    rs.drag_bounds = BOUND_SCREEN;
+    block_id R = b_rect(P, &rs);
+    block *pr = btable_get(R);
+    pr->x = 200; pr->y = 150; pr->moved = 1;
+    layout_run(); gui_frame();
+
+    int ox = pr->x, oy = pr->y, ow = pr->w, oh = pr->h;
+    uint32_t bg = gfx24_getpx(8, 8);
+
+    /* BR 角向内拖，缩到 70×50；旧右/下缘落在新包围盒之外。 */
+    gui_inject_press(ox + ow - 3, oy + oh - 3);
+    gui_inject_move(ox + 70 - 3, oy + 50 - 3);
+    gui_inject_release();
+    layout_run(); gui_frame();
+
+    struct gui_dmg_rect dr[16]; int dn = 0;
+    gui_damage_export(&dn, dr, 16);
+    int cover_old = 0, cover_new = 0;
+    for (int i = 0; i < dn; i++) {
+        if (dr[i].x <= ox && dr[i].y <= oy &&
+            dr[i].x + dr[i].w >= ox + ow && dr[i].y + dr[i].h >= oy + oh)
+            cover_old = 1;
+        if (dr[i].x <= pr->x && dr[i].y <= pr->y &&
+            dr[i].x + dr[i].w >= pr->x + pr->w && dr[i].y + dr[i].h >= pr->y + pr->h)
+            cover_new = 1;
+    }
+
+    uint32_t px_r = gfx24_getpx(ox + ow - 1, oy + oh / 2);
+    uint32_t px_b = gfx24_getpx(ox + ow / 2, oy + oh - 1);
+    int oldedge_clean = (px_r == bg) && (px_b == bg);
+
+    ser_write("G1204:ghost old="); ser_dec(cover_old);
+    ser_write(" new="); ser_dec(cover_new);
+    ser_write(" clean="); ser_dec(oldedge_clean);
+    ser_write(" rects="); ser_dec(dn);
+    ser_write(" bg="); ser_dec((int)bg);
+    ser_write(" pxr="); ser_dec((int)px_r);
+    ser_write(" pxb="); ser_dec((int)px_b);
+    ser_write(" result="); ser_dec((cover_old && cover_new) ? 1 : 0);
+    ser_write("\n");
+    gui_end();
+}
+
+/* T-09 真实记事本窗口：标题栏命中归属 + 拖动跟手（不做最小化/全屏循环）。 */
+static void gui_probe_g1204_np(void) {
+    gui_begin();
+    gui_notepad_open("/notes.txt");
+    gui_force_next_frame();
+    layout_run(); gui_frame();
+
+    const inst_rec_t *a = inst_active();
+    block *w = a ? btable_get(a->root) : 0;
+    if (!w) { ser_write("G1204:np no-window\n"); gui_end(); return; }
+    block *bar = w->first_child ? btable_get(w->first_child->id) : 0;
+
+    g1204_dump("G1204:np W ", w);
+    if (bar) g1204_dump("G1204:np BAR ", bar);
+    for (block *c = bar ? bar->first_child : 0; c; c = c->next_sibling)
+        g1204_dump("G1204:np child ", c);
+    for (block *c = w->first_child; c; c = c->next_sibling)
+        if (c != bar) g1204_dump("G1204:np wchild ", c);
+
+    int gx = bar ? bar->x + 24 : 0;
+    int gy = bar ? bar->y + bar->h / 2 : 0;
+    block_id tid = 0; uint8_t rdir = 0;
+    int mode = gui_interaction_at(gx, gy, &tid, &rdir);
+
+    int ox = w->x, oy = w->y;
+    gui_inject_press(gx, gy);
+    gui_inject_move(gx + 40, gy + 30);
+    gui_inject_release();
+    gui_force_next_frame(); layout_run(); gui_frame();
+
+    int dx = w->x - ox, dy = w->y - oy;
+    ser_write("G1204:np hitmode="); ser_dec(mode);
+    ser_write(" tid="); ser_dec(tid);
+    ser_write(" rdir="); ser_dec(rdir);
+    ser_write(" dx="); ser_dec(dx);
+    ser_write(" dy="); ser_dec(dy);
+    ser_write(" moved="); ser_dec(w->moved ? 1 : 0);
+    ser_write(" result="); ser_dec((mode == GUI_IT_MOVE && dx == 40 && dy == 30) ? 1 : 0);
+    ser_write("\n");
+    gui_notepad_close();
+    gui_end();
+}
+
+/* T-09 真实终端窗口：标题栏命中归属 + 拖动跟手（终端根块曾漏声明 DRAG_TITLE）。 */
+static void gui_probe_g1204_term(void) {
+    gui_begin();
+    gui_term_open();
+    gui_force_next_frame();
+    layout_run(); gui_frame();
+
+    block *w = btable_get(gui_term_root(0));
+    if (!w) { ser_write("G1204:term no-window\n"); gui_end(); return; }
+    block *bar = w->first_child ? btable_get(w->first_child->id) : 0;
+
+    g1204_dump("G1204:term W ", w);
+    if (bar) g1204_dump("G1204:term BAR ", bar);
+
+    int gx = bar ? bar->x + 24 : 0;
+    int gy = bar ? bar->y + bar->h / 2 : 0;
+    block_id tid = 0; uint8_t rdir = 0;
+    int mode = gui_interaction_at(gx, gy, &tid, &rdir);
+
+    int ox = w->x, oy = w->y;
+    gui_inject_press(gx, gy);
+    gui_inject_move(gx + 40, gy + 30);
+    gui_inject_release();
+    gui_force_next_frame(); layout_run(); gui_frame();
+
+    int dx = w->x - ox, dy = w->y - oy;
+    int drag_ok = (mode == GUI_IT_MOVE && dx == 40 && dy == 30);
+    ser_write("G1204:term hitmode="); ser_dec(mode);
+    ser_write(" tid="); ser_dec(tid);
+    ser_write(" rdir="); ser_dec(rdir);
+    ser_write(" dx="); ser_dec(dx);
+    ser_write(" dy="); ser_dec(dy);
+    ser_write(" moved="); ser_dec(w->moved ? 1 : 0);
+
+    /* 关闭按钮：取标题栏最右可点击子块，点击须命中按钮本身（不被标题拖动吞掉），点后实例关闭。 */
+    block *btn = 0;
+    for (block *c = bar ? bar->first_child : 0; c; c = c->next_sibling)
+        if (c->on_click) btn = c;
+    int btn_ok = 0, btn_closed = 0;
+    if (btn) {
+        int bx = btn->x + btn->w / 2, by = btn->y + btn->h / 2;
+        block_id btid = 0; uint8_t brd = 0;
+        int bmode = gui_interaction_at(bx, by, &btid, &brd);
+        gui_inject_press(bx, by);
+        gui_inject_release();
+        gui_force_next_frame(); layout_run(); gui_frame();
+        /* 可点击子块优先：命中不得进 MOVE；点击沿链派发，实例关闭即证明按钮生效。 */
+        btn_ok = (bmode != GUI_IT_MOVE);
+        btn_closed = (gui_term_root(0) == 0);
+        ser_write(" btnmode="); ser_dec(bmode);
+        ser_write(" closed="); ser_dec(btn_closed ? 1 : 0);
+    }
+    ser_write(" result="); ser_dec((drag_ok && btn_ok && btn_closed) ? 1 : 0);
+    ser_write("\n");
+    gui_end();
+}
+
 static void gui_probe_interact(void) {
     gui_begin();
     gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
@@ -5218,6 +5550,11 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "free"))    { gui_probe_free(); return; }
         if (!strcmp_probe(arg, "cvdirty")) { gui_probe_cvdirty(); return; }
         if (!strcmp_probe(arg, "interact")){ gui_probe_interact(); return; }
+        if (!strcmp_probe(arg, "g1204drag"))  { gui_probe_g1204_drag(); return; }
+        if (!strcmp_probe(arg, "g1204rs8"))   { gui_probe_g1204_resize8(); return; }
+        if (!strcmp_probe(arg, "g1204np"))    { gui_probe_g1204_np(); return; }
+        if (!strcmp_probe(arg, "g1204term"))  { gui_probe_g1204_term(); return; }
+        if (!strcmp_probe(arg, "g1204ghost")) { gui_probe_g1204_ghost(); return; }
         if (!strcmp_probe(arg, "term"))    { gui_probe_term(); return; }
         {
             char mw[16]; const char *mr = 0;
