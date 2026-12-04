@@ -405,6 +405,7 @@ static void t_build(int idx) {
     root.pad_t = T_PAD; root.pad_b = T_PAD;
     root.gap = T_PAD;
     root.focusable = 1;
+    root.drag_mode = DRAG_TITLE;   /* T-09：标题栏可拖动（与 filemgr/browser/settings/notepad 对齐） */
     root.on_click = t_root_click;
     root.usr = t;
     t->root = b_column(root_id, &root);

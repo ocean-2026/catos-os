@@ -275,8 +275,13 @@ static void layout_free_child(block *c, int fx, int fy, int fw, int fh) {
         if (c->pct_y > 0) y = ay + ah * (int)c->pct_y / 1000;
     }
 
-    /* 拖拽收敛为 pos 偏移属性；moved 后布局保留绝对几何，跨帧不重置。 */
-    if (!c->moved) {
+    /* 拖拽收敛为 pos 偏移属性；moved 后布局保留绝对几何，跨帧不重置。
+     * 与 column / 叶子继承路径一致：moved 块绝对位置取 pos_x/pos_y；
+     * 未 moved 才在锚点/父框坐标上叠加 pos 偏移。 */
+    if (c->moved) {
+        c->x = c->pos_x;
+        c->y = c->pos_y;
+    } else {
         c->x = x + c->pos_x;
         c->y = y + c->pos_y;
     }
