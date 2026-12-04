@@ -1,0 +1,5 @@
+gate_all 20261204-200514
+booted payload sha256 = 5dfa8413a74e85e9cd0f58a61bf3b6ec15dc9d3da3a260a6074131dd25b9853b
+logs verified   = 14/14
+RESULT = GREEN
+收口补记：本门禁跑在修复工作树上，对应源码提交 d8291fc；内嵌 blob sha 5dfa8413…b9853b 已经独立审计复核（artifacts/v283/mouse-clamp/audit-20261204-203740.md，结论「可交付」）。

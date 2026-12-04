@@ -36,6 +36,7 @@
 | panic | 4546 | v2.59 新增（测试内会自选空闲口时以 4546 为默认） |
 | pager | 4721 | v2.59 新增（落地后启用） |
 | ime | 4722 | v2.58 新增（落地后启用） |
+| mouse-clamp | 4723 | v2.83 新增（`tests/mouse_clamp_v283_probe.py`）；与 `guipix`（`run_full_regress.sh`）复用同口，sweep 内顺序执行、`flock` 互斥，不并发 |
 
 纪律：`tests/run_full_regress.sh` 用 `flock tests/regress_logs/.regress.lock` 做互斥，
 两个 clone 同时跑 sweep 时后来者直接退出（exit 3），不并行争端口。各 clone 内部做
