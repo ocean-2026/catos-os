@@ -286,3 +286,4 @@
 - **探针三场景复验**：① 1024×768 极限 (1023,767)、ceiling (1023,767)；② 800×600 (799,599)、ceiling (799,599)；③ 1024→800 切换后 (639,399)、ceiling (799,599)；均 fails=0、result=0。
 - **交付 ISO**：根目录 `catos-v2.83.iso` 12,517,376 B，sha256 `a8ab05d5bdba08df3c5083e1128d759ab1959a83b8a1412d619b3a06ee3a6856`，`verify_iso_payload=MATCH`（blob `2dcaf2b5…903902c`，offset 10725376，size 1749276）。上一版 `f7a32246…51fd23c` 因 L1 重建作废。
 - 证据：`artifacts/v283/mouse-clamp/`（README、after-l1/、after-800/、探针日志、串口、截图）；交付索引 `artifacts/delivery/INDEX.md`。
+- **L1 复审遗留（O1/O2，低危、不阻断，已挂账）**：O1 `mouse_clamp()` 三段内联汇编未加 `"memory"` clobber——当前 `-m32 -O2` 产物已反汇编确认访问顺序正确（`build/mouse.o` `_mouse_clamp`），补 clobber 需重建+重跑门禁，安排在下一轮构建时顺手做；O2 本轮门禁跑在 L1 未提交的工作树上（SUMMARY source HEAD `2cacf6e`、工作树 DIRTY），已由 blob sha（`2dcaf2b5…`）+ 独立引导闭环，下轮改为先提交再跑门禁。复审报告 `artifacts/v283/mouse-clamp/l1-recheck-2131.md`（结论：通过）。
