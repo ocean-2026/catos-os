@@ -3335,14 +3335,20 @@ static void gui_probe_g1204_resize8(void) {
 static void gui_idle_loop(void);
 
 /* T-12 缩放残影：缩放时损伤必须覆盖「旧 ∪ 新」；旧边缘像素被背景补齐。
- * 探针自身修复（补入口 VBE24 切换 / 帧节流复位 / 收尾留帧供宿主截屏）。
- * 缩小 120×90→70×50；放大 复位 120×90→160×120，各采一组损伤覆盖读数。 */
-static void gui_probe_g1204_ghost(void) {
+ * 本轮拆成两次独立运行：`g1204ghost-shrink` 只做大→小，`g1204ghost-grow`
+ * 只做小→大，宿主在各自相位结束后单独截屏（两段背靠背时宿主插不进中间帧）。
+ * 探针内部 damage/边缘读数仅作辅助，闭环判据以宿主整帧像素扫描为准。 */
+
+/* 共享搭建：桌面底 P + 可缩放面板 R，落位 (200,150) 120×90 并提交首帧。
+ * 位置走 gui_set_pos（写 pos_x/pos_y + moved），不直接戳绝对 x/y：直接写
+ * x/y 而 pos 留 0 时，layout 对 moved 块按 pos 落位到 (0,0)，首帧面板落在
+ * 原点，后续挪位旧框不进损伤即左上角残影（上一轮脚手架根因）。 */
+static block *g1204ghost_build(void) {
     con_set_gui_mode(1);
     if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
         ser_write("G1204:ghost mode=fail\n");
         con_set_gui_mode(0);
-        return;
+        return 0;
     }
     gui_begin();
     gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
@@ -3354,8 +3360,25 @@ static void gui_probe_g1204_ghost(void) {
     rs.drag_bounds = BOUND_SCREEN;
     block_id R = b_rect(P, &rs);
     block *pr = btable_get(R);
-    pr->x = 200; pr->y = 150; pr->moved = 1;
+    gui_set_pos(pr, 200, 150);
     layout_run(); gui_frame();
+    return pr;
+}
+
+/* 损伤覆盖辅助读数：旧框 O、新框 N 是否被任一损伤矩形完整包住。 */
+static int g1204ghost_covers(struct gui_dmg_rect *dr, int dn,
+                             int ox, int oy, int ow, int oh) {
+    for (int i = 0; i < dn; i++) {
+        if (dr[i].x <= ox && dr[i].y <= oy &&
+            dr[i].x + dr[i].w >= ox + ow && dr[i].y + dr[i].h >= oy + oh)
+            return 1;
+    }
+    return 0;
+}
+
+static void gui_probe_g1204_ghost_shrink(void) {
+    block *pr = g1204ghost_build();
+    if (!pr) return;
 
     uint32_t bg = gfx24_getpx(8, 8);
 
@@ -3363,21 +3386,14 @@ static void gui_probe_g1204_ghost(void) {
     int ox = pr->x, oy = pr->y, ow = pr->w, oh = pr->h;
     gui_force_next_frame();
     gui_inject_press(ox + ow - 3, oy + oh - 3);
-    gui_inject_move(ox + 70 - 3, oy + 50 - 3);
+    gui_inject_move(ox + 70, oy + 50);
     gui_inject_release();
     layout_run(); gui_frame();
 
     struct gui_dmg_rect dr[16]; int dn = 0;
     gui_damage_export(&dn, dr, 16);
-    int cover_old = 0, cover_new = 0;
-    for (int i = 0; i < dn; i++) {
-        if (dr[i].x <= ox && dr[i].y <= oy &&
-            dr[i].x + dr[i].w >= ox + ow && dr[i].y + dr[i].h >= oy + oh)
-            cover_old = 1;
-        if (dr[i].x <= pr->x && dr[i].y <= pr->y &&
-            dr[i].x + dr[i].w >= pr->x + pr->w && dr[i].y + dr[i].h >= pr->y + pr->h)
-            cover_new = 1;
-    }
+    int cover_old = g1204ghost_covers(dr, dn, ox, oy, ow, oh);
+    int cover_new = g1204ghost_covers(dr, dn, pr->x, pr->y, pr->w, pr->h);
 
     uint32_t px_r = gfx24_getpx(ox + ow - 1, oy + oh / 2);
     uint32_t px_b = gfx24_getpx(ox + ow / 2, oy + oh - 1);
@@ -3390,34 +3406,41 @@ static void gui_probe_g1204_ghost(void) {
     ser_write(" bg="); ser_dec((int)bg);
     ser_write(" pxr="); ser_dec((int)px_r);
     ser_write(" pxb="); ser_dec((int)px_b);
+    ser_write(" nx="); ser_dec(pr->x);
+    ser_write(" ny="); ser_dec(pr->y);
+    ser_write(" nw="); ser_dec(pr->w);
+    ser_write(" nh="); ser_dec(pr->h);
     ser_write(" result="); ser_dec((cover_old && cover_new && oldedge_clean) ? 1 : 0);
     ser_write("\n");
 
-    /* ---- 放大：复位 120×90，BR 角向外拖到 160×120。 ---- */
-    gui_set_geom(pr, 120, 90);
-    gui_set_pos(pr, 200, 150);
-    layout_run(); gui_frame();
+    /* 留活进 idle 循环，post-resize 帧供宿主 screendump；Esc 退出。 */
+    gui_idle_loop();
+    gui_end();
+    con_set_gui_mode(0);
+    con_force_text();
+    con_clear();
+}
+
+static void gui_probe_g1204_ghost_grow(void) {
+    block *pr = g1204ghost_build();
+    if (!pr) return;
+
+    /* ---- 放大：BR 角向外拖到 160×120。 ---- */
     int gx = pr->x, gy = pr->y, gw = pr->w, gh = pr->h;
     gui_force_next_frame();
     gui_inject_press(gx + gw - 3, gy + gh - 3);
-    gui_inject_move(gx + 160 - 3, gy + 120 - 3);
+    gui_inject_move(gx + 160, gy + 120);
     gui_inject_release();
     layout_run(); gui_frame();
 
-    int dn2 = 0;
-    gui_damage_export(&dn2, dr, 16);
-    int cover_old2 = 0, cover_new2 = 0;
-    for (int i = 0; i < dn2; i++) {
-        if (dr[i].x <= gx && dr[i].y <= gy &&
-            dr[i].x + dr[i].w >= gx + gw && dr[i].y + dr[i].h >= gy + gh)
-            cover_old2 = 1;
-        if (dr[i].x <= pr->x && dr[i].y <= pr->y &&
-            dr[i].x + dr[i].w >= pr->x + pr->w && dr[i].y + dr[i].h >= pr->y + pr->h)
-            cover_new2 = 1;
-    }
+    struct gui_dmg_rect dr[16]; int dn = 0;
+    gui_damage_export(&dn, dr, 16);
+    int cover_old2 = g1204ghost_covers(dr, dn, gx, gy, gw, gh);
+    int cover_new2 = g1204ghost_covers(dr, dn, pr->x, pr->y, pr->w, pr->h);
+
     ser_write("G1204:ghost grow old="); ser_dec(cover_old2);
     ser_write(" new="); ser_dec(cover_new2);
-    ser_write(" rects="); ser_dec(dn2);
+    ser_write(" rects="); ser_dec(dn);
     ser_write(" w="); ser_dec(pr->w);
     ser_write(" h="); ser_dec(pr->h);
     ser_write(" result="); ser_dec((cover_old2 && cover_new2) ? 1 : 0);
@@ -5601,7 +5624,9 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "g1204rs8"))   { gui_probe_g1204_resize8(); return; }
         if (!strcmp_probe(arg, "g1204np"))    { gui_probe_g1204_np(); return; }
         if (!strcmp_probe(arg, "g1204term"))  { gui_probe_g1204_term(); return; }
-        if (!strcmp_probe(arg, "g1204ghost")) { gui_probe_g1204_ghost(); return; }
+        if (!strcmp_probe(arg, "g1204ghost"))      { gui_probe_g1204_ghost_shrink(); return; }
+        if (!strcmp_probe(arg, "g1204ghost-shrink")){ gui_probe_g1204_ghost_shrink(); return; }
+        if (!strcmp_probe(arg, "g1204ghost-grow"))  { gui_probe_g1204_ghost_grow(); return; }
         if (!strcmp_probe(arg, "term"))    { gui_probe_term(); return; }
         {
             char mw[16]; const char *mr = 0;
