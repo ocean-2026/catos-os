@@ -1,0 +1,2 @@
+shrink: G1204:ghost shrink old=1 new=1 clean=1 rects=1 bg=1973798 pxr=1973798 pxb=1973798 result=1
+grow: G1204:ghost grow old=1 new=1 rects=1 w=157 h=117 result=1

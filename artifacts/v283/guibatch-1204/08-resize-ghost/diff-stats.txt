@@ -1,0 +1,24 @@
+T-2026-12-04-12 宿主侧像素 diff 统计
+=====================================
+
+帧: after.ppm  分辨率 1280x1024
+阈值: 与 desk (30, 30, 38) 三通道差 <= 10 记为背景（抗锯齿级）；超出记残留。
+desk 采样 (600,500)=(30, 30, 38)  fill 采样 (230,170)=(42, 42, 52)
+
+探针串口读数:
+  G1204:ghost shrink old=1 new=1 clean=1 rects=1 bg=1973798 pxr=1973798 pxb=1973798 result=1
+  G1204:ghost grow old=1 new=1 rects=1 w=157 h=117 result=1
+
+检测到带框矩形: 2
+  bbox=(0,0) 67x47  border_px=224
+  bbox=(200,150) 157x117  border_px=544
+
+主面板(grow 后): bbox=(200, 150, 157, 117, 544)  (串口 w=157 h=117)
+主面板包围盒外非 desk 像素: {'bord': 224, 'fill': 2925, 'other': 28}
+
+未被主面板覆盖的残留矩形:
+  bbox=(0,0) 67x47  border_px=224 fill_px=2925
+
+缩小旧边缘条带几何（post-grow 帧已被放大面板覆盖，宿主条带帧不可得，缩小残留以探针内部 pxr/pxb 为准）:
+  shrink right strip x[270,320) y[150,240): 非desk px=4500（参考值，非 shrink 相位判据）
+  shrink bottom strip x[200,270) y[200,240): 非desk px=2800（参考值，非 shrink 相位判据）

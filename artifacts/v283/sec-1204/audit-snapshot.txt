@@ -1,0 +1,1 @@
+ 7125 101 allow exec chcaps 7129 101 DENY grant carol 7723 101 allow exec id 8451 101 allow exec chcaps 8451 101 DENY deny carol 8993 101 allow exec grants 9613 101 allow exec login 10157 0 allow exec chcaps 10160 0 DENY revoke alice 10753 0 allow exec id 11267 0 allow exec grants 11753 0 allow exec audit root@catos:/# 

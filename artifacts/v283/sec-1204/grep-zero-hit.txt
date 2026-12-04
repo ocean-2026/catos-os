@@ -1,0 +1,7 @@
+# 口令串零命中核对（模式 = 测试口令本身）
+# 覆盖：屏幕快照(negative-sudo.log) + 串口(serial-sudo.log) + 审计环快照
+
+grep -F S3cretpw  -> 命中 0
+grep -F wrongpass  -> 命中 0
+
+serial bytes=1898, screen blob bytes=3398

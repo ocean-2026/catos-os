@@ -1,0 +1,12 @@
+R1 root未设口令拒绝提权                    PASS
+R1 提权后仍 user                       PASS
+R1 g_uid 不变 uid=100                PASS
+R2 错口令拒绝                           PASS
+R2 错口令后仍 user                      PASS
+R2 g_uid 不变 uid=100                PASS
+R2 失败计数入审计 auth-fail               PASS
+R3 对口令 whoami=root                 PASS
+R3 特权命令 uid=0                      PASS
+R3 退出后恢复 user                      PASS
+口令零命中(屏/串口/审计)                     PASS
+root 口令两次输入一致(无 mismatch)          PASS

@@ -1,0 +1,4 @@
+G1 越权授予被拒                          PASS
+G2 级联撤销 carol caps=0x0             PASS
+G3 audit 环含 grant/deny/revoke/auth-fail 行 PASS
+alice->carol NET 授予 caps=0x1       PASS
