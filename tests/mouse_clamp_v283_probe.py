@@ -46,6 +46,7 @@ from qemu_driver import (boot, find_qemu, kill_qemu, cmd,  # noqa: E402
 PORT = 4723
 
 EXPECT_BOUNDS = {
+    "1280x1024": (1279, 1023),
     "1024x768": (1023, 767),
     "800x600":  (799, 599),
 }

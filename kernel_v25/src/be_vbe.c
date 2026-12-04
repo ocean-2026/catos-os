@@ -343,16 +343,16 @@ static void vbe_apply_geom(int w, int h) {
 }
 
 static int vbe_enter(void) {
-    /* v2.83 R16 P1：1024×768 → 800×600 → 640×480（32bpp 文本后端）。
+    /* v2.83 R16 P3：1280×1024 → 1024×768 → 800×600 → 640×480（32bpp 文本后端）。
      * GFX_MODE 验收构建把首选级钉死，与图形后端同源。 */
-    int cand[4][2] = { {1024, 768}, {800, 600}, {640, 480}, {0, 0} };
-    int nc = 3;
+    int cand[5][2] = { {1280, 1024}, {1024, 768}, {800, 600}, {640, 480}, {0, 0} };
+    int nc = 4;
 #ifdef CATOS_FORCE_W
-    cand[3][0] = CATOS_FORCE_W; cand[3][1] = CATOS_FORCE_H;
+    cand[4][0] = CATOS_FORCE_W; cand[4][1] = CATOS_FORCE_H;
     { int t0 = cand[0][0], t1 = cand[0][1];
-      cand[0][0] = cand[3][0]; cand[0][1] = cand[3][1];
-      cand[3][0] = t0; cand[3][1] = t1; }
-    nc = 3;   /* 强制级替掉 1024×768 这一级，后面仍是 800/640 回退 */
+      cand[0][0] = cand[4][0]; cand[0][1] = cand[4][1];
+      cand[4][0] = t0; cand[4][1] = t1; }
+    nc = 4;   /* 强制级替掉 1280×1024 这一级，后面仍是 1024/800/640 回退 */
 #endif
     for (int i = 0; i < nc; i++) {
         vbe_wv = cand[i][0];
