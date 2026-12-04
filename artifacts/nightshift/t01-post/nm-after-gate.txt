@@ -1,0 +1,7 @@
+013d1020 00000004 b _cc_clus
+013d1024 00000004 b _fat_journal_ovf
+013d1028 00000018 b _fat_journal_n
+013d1040 00000400 b _fat_jsec
+013d1440 00004000 b _fat_journal
+013c9020 00008000 b _cc_buf
+013d5440 00400000 b _fat_cache
