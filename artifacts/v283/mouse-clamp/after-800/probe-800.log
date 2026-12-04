@@ -1,0 +1,14 @@
+MCLAMP 800x600 构建验收 —— 2026-12-04
+镜像：GFX_MODE=800x600 构建（CATOS_FORCE_W=800 / CATOS_FORCE_H=600），修复后源码
+探针：tests/mouse_clamp_v283_probe.py --expect 800x600
+串口：serial-800x600.log（GFX:mode=800x600x32 src=svga，帧 800x600）
+
+MCLAMP symbols: _abs_x=0x119e414 _abs_y=0x119e410
+MCLAMP boot  pos=(400,300) expect_surface=800x600
+MCLAMP corner pos=(799,599) expect=(799,599)
+MCLAMP mouse-diag text-mode: 639 399 0 0 40
+MCLAMP surface=800x600 fails=0
+MCLAMP result=0
+
+结论：800x600 表面下指针仍钳在 (799,599)，无越界；运行期边界与该表面一致。
+截图：corner-800x600.png。

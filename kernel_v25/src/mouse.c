@@ -29,10 +29,14 @@
 #define ST_IN_FULL   0x02
 #define ST_AUX_DATA  0x20
 
-/* Default clamp surface: gfx24 is 800x600; the console glue re-clamps on
- * every mode switch via mouse_clamp(). */
-#define MOUSE_MAX_X  799
-#define MOUSE_MAX_Y  599
+/* Active pointer bounds, in pixels, on the live surface.  They start at the
+ * legacy 800x600 gfx24 surface; mouse_clamp() re-syncs them on every mode
+ * switch (text / gfx / vbe / vbe24), so the per-packet clamp follows the
+ * actual pixel surface instead of a stale compile-time 799/599 ceiling.
+ * v2.83 P0: the old build-time 799/599 constants trapped the pointer in
+ * the top-left ~78% rectangle on the 1024x768 desktop. */
+static int      m_max_x = 799;
+static int      m_max_y = 599;
 
 #define EVQ_SZ 32
 /* 半帧停滞上限（毫秒）：中断流在半包中途停下时，超过该间隔即丢弃残缺包，
@@ -161,8 +165,8 @@ static void assemble_packet(void) {
     abs_y += sy;
     if (abs_x < 0) abs_x = 0;
     if (abs_y < 0) abs_y = 0;
-    if (abs_x > MOUSE_MAX_X) abs_x = MOUSE_MAX_X;
-    if (abs_y > MOUSE_MAX_Y) abs_y = MOUSE_MAX_Y;
+    if (abs_x > m_max_x) abs_x = m_max_x;
+    if (abs_y > m_max_y) abs_y = m_max_y;
 
     pkt_count++;
     enqueue_event(dx, sy, dz, buttons);
@@ -246,9 +250,20 @@ void mouse_dev_info(int *id, int *wheel, int *pkt) {
     if (pkt) *pkt = pkt_size;
 }
 
+/* Re-sync the pointer bounds to the active pixel surface, then pull any
+ * already-out-of-range position back inside the new rectangle.  Called by
+ * the console glue on every mode switch; the per-packet clamp in
+ * assemble_packet() reads these same bounds, so the ceiling follows the
+ * live resolution (1024x768 / 800x600 / 640x480 / text 640x400) rather
+ * than a fixed 799/599.  Non-positive dimensions leave the old bound in
+ * place rather than collapsing the surface to a 0/1-pixel edge. */
 void mouse_clamp(int px_w, int px_h) {
-    if (px_w > 0 && abs_x >= px_w) abs_x = px_w - 1;
-    if (px_h > 0 && abs_y >= px_h) abs_y = px_h - 1;
+    if (px_w > 0) m_max_x = px_w - 1;
+    if (px_h > 0) m_max_y = px_h - 1;
+    if (abs_x < 0) abs_x = 0;
+    if (abs_y < 0) abs_y = 0;
+    if (px_w > 0 && abs_x > m_max_x) abs_x = m_max_x;
+    if (px_h > 0 && abs_y > m_max_y) abs_y = m_max_y;
 }
 
 /* IRQ12 top half.  Both the kbd and aux ISRs route through ps2_drain();

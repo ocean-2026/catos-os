@@ -1,0 +1,16 @@
+MCLAMP 修复前（pre-fix）对照记录 —— 2026-12-04
+镜像：修复前构建的 catos-v2.83.iso（13:59 产物，源码尚未应用本修复）
+探针：tests/mouse_clamp_v283_probe.py --expect 1024x768
+串口：serial-1024x768.log（GFX:mode=1024x768x32 src=svga，帧 1024x768）
+
+MCLAMP symbols: _abs_x=0x119e40c _abs_y=0x119e408
+MCLAMP boot  pos=(400,300) expect_surface=1024x768
+MCLAMP corner pos=(799,599) expect=(1023,767)
+MCLAMP mouse-diag text-mode: 639 399 0 0 40
+MCLAMP surface=1024x768 fails=1
+MCLAMP  FAIL: corner clamp: got (799,599), want (1023,767)
+MCLAMP result=1
+
+结论：1024x768 表面下，指针被编译期 799/599 上限钳在左上 ~78% 矩形内，
+x>=800 / y>=600 永远到不了，与用户截图箭头尖端 x≈799 吻合。
+截图：corner-1024x768.png（修复前，指针停在 799,599）。
