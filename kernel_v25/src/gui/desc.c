@@ -162,7 +162,7 @@ block_id b_divider(block_id parent, const blk_spec *s) { block *b = create_block
 block_id b_icon (block_id parent, const blk_spec *s, uint8_t ic) {
     block *b = create_block(BLK_ICON, parent, s);
     if (!b) return 0;
-    b->icon = (uint8_t)(ic & 7);
+    b->icon = (uint8_t)(ic < 10 ? ic : 0);
     return b->id;
 }
 
