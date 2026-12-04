@@ -221,7 +221,8 @@ static int aux_read_ack(void) {
 
 /* ---- packet reassembly --------------------------------------------------- */
 
-static void enqueue_event(int dx, int dy, int dz, uint8_t buttons) {
+static void enqueue_event(int dx, int dy, int dz, uint8_t buttons,
+                          uint8_t is_abs) {
     uint8_t changed = last_buttons ^ buttons;
     mouse_event_t *e = &evq[evq_head];
     e->x = abs_x; e->y = abs_y;
@@ -229,6 +230,7 @@ static void enqueue_event(int dx, int dy, int dz, uint8_t buttons) {
     e->buttons = buttons;
     e->changed = changed;
     e->down = (uint8_t)(buttons & changed);
+    e->abs = is_abs;
     uint32_t n = (evq_head + 1) % EVQ_SZ;
     if (n != evq_tail) evq_head = n;    /* drop oldest on overflow */
     last_buttons = buttons;
@@ -262,7 +264,7 @@ static void assemble_packet(void) {
     if (abs_y > m_max_y) abs_y = m_max_y;
 
     pkt_count++;
-    enqueue_event(dx, sy, dz, buttons);
+    enqueue_event(dx, sy, dz, buttons, 0);
 
     /* v2.62: buffer the wheel notch here in the IRQ12 top half.  The old
      * design only drained wheel events from the keyboard read loop
@@ -282,6 +284,30 @@ uint32_t mouse_packet_count(void) { return pkt_count; }
 uint32_t mouse_irq_count(void)    { return irq_count; }
 uint32_t mouse_aux_bytes(void)    { return aux_bytes; }
 uint32_t mouse_kbd_bytes_irq12(void) { return kbd_bytes_irq12; }
+
+/* touch-1205: absolute-pointer entries.  Clamp to the live surface, publish
+ * the maintained position, and queue an abs=1 event on the SAME ring the
+ * PS/2 relative path feeds -- no second event channel. */
+static int abs_clamp_x(int x) { if (x < 0) x = 0; if (x > m_max_x) x = m_max_x; return x; }
+static int abs_clamp_y(int y) { if (y < 0) y = 0; if (y > m_max_y) y = m_max_y; return y; }
+
+void mouse_inject_abs(int x, int y) {
+    abs_x = abs_clamp_x(x);
+    abs_y = abs_clamp_y(y);
+    enqueue_event(0, 0, 0, last_buttons, 1);
+    ser_write("MOUSE:abs x="); m_write_dec(abs_x);
+    ser_write(" y="); m_write_dec(abs_y); ser_write("\n");
+}
+
+void mouse_inject_click(int x, int y) {
+    abs_x = abs_clamp_x(x);
+    abs_y = abs_clamp_y(y);
+    /* left press (absolute target), then left release (same target). */
+    enqueue_event(0, 0, 0, (uint8_t)(last_buttons | MOUSE_BTN_LEFT), 1);
+    enqueue_event(0, 0, 0, (uint8_t)(last_buttons & ~MOUSE_BTN_LEFT), 1);
+    ser_write("MOUSE:click x="); m_write_dec(abs_x);
+    ser_write(" y="); m_write_dec(abs_y); ser_write("\n");
+}
 
 static void mouse_feed(uint8_t b) {
     uint32_t now = uptime_ms();
