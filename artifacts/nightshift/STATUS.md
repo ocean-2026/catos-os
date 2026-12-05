@@ -287,3 +287,13 @@
 - **交付 ISO**：根目录 `catos-v2.83.iso` 12,517,376 B，sha256 `a8ab05d5bdba08df3c5083e1128d759ab1959a83b8a1412d619b3a06ee3a6856`，`verify_iso_payload=MATCH`（blob `2dcaf2b5…903902c`，offset 10725376，size 1749276）。上一版 `f7a32246…51fd23c` 因 L1 重建作废。
 - 证据：`artifacts/v283/mouse-clamp/`（README、after-l1/、after-800/、探针日志、串口、截图）；交付索引 `artifacts/delivery/INDEX.md`。
 - **L1 复审遗留（O1/O2，低危、不阻断，已挂账）**：O1 `mouse_clamp()` 三段内联汇编未加 `"memory"` clobber——当前 `-m32 -O2` 产物已反汇编确认访问顺序正确（`build/mouse.o` `_mouse_clamp`），补 clobber 需重建+重跑门禁，安排在下一轮构建时顺手做；O2 本轮门禁跑在 L1 未提交的工作树上（SUMMARY source HEAD `2cacf6e`、工作树 DIRTY），已由 blob sha（`2dcaf2b5…`）+ 独立引导闭环，下轮改为先提交再跑门禁。复审报告 `artifacts/v283/mouse-clamp/l1-recheck-2131.md`（结论：通过）。
+
+## 2026-12-05 08:45 v2.83 晨间收口（GUI 批次 + 触屏 + I1 + 双档门禁）
+
+- 代码基线：`c095c64`（三线合并：`602fc9c` A线 T-12、`0f03fc7` B线 绝对坐标、`b42f2f1` C线 I1）；版本号仍 `"2.83"`，ABI/块 kind 未动；`include/paging.h` 的 `USER_HEAP_MAX` 未动（B1 留给自举线单独一轮）。
+- **T-12 缩放残影（已闭环）**：根因 `gui_set_pos`/`gui_set_geom` 不快照旧提交矩形；`layout.c` 新增 `snap_old_rect()`。宿主整帧扫描缩小 0 残留、放大 0 残留（`artifacts/v283/guibatch-1205/12-resize-ghost/`，commit `0649c26`）。
+- **触屏/绝对坐标（降级完成，USB HID tablet 未通）**：`mouse_event_t` 增 `abs` 标志 + `mouse abs|click <x> <y>`；四角 (0,0)/(1023,0)/(0,767)/(1023,767) 全 PASS，相对增量叠加不抢包（`artifacts/v283/touch-1205/`，commits `38b6ad4`/`07c1b10`/`af3a2c3`/`24e8091`）。剩余：UHCI 多设备枚举 + HID 描述符/报告解析 + 第二传输链。
+- **I1 写盘（通过）**：新建 256 MiB raw 独立盘，`format` 写盘后**无 ISO 冷启动**到 `[btime] 750ms S9 shell prompt ready`，`ls /bin` = 32 entries（`artifacts/v283/i1-1205/`，commit `12a82e2`）；未碰真实盘/D 盘。
+- **门禁（双档 14/14 GREEN）**：1024 `artifacts/gate/20261205-0805/`（payload `4676e53d…30b0`，source HEAD `c095c64`，17 min）；800×600 `artifacts/gate/20261205-0826-800/`（payload `f6dbeaa4…e12f`，source HEAD `a6ee574`，分片跑 + `--finalize` 14/14）。
+- **交付 ISO**：根目录 `catos-v2.83.iso`，12,550,144 B，sha256 `c6877e4f2cb397756117fb9233ead58d82cd3948c511dfed092b871464729d5f`，`verify_iso_payload` → `RESULT=MATCH`（blob `4676e53d…30b0`，offset 10725376，size 1783532）；该 ISO 即 1024 门禁 boot 的同一产物。上一版 `a8ab05d5…` 作废。
+- 构建非确定性仍在（`T-2026-12-04-02`）：800 档首跑被并发重建打断（08:21 有人重编），作废重跑；判据仍以 `sha.txt` + `RESULT=MATCH` 为准。

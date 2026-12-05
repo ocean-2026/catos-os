@@ -1,3 +1,41 @@
+# 交付索引（CatOS v2.83 · 2026-12-05 晨间收口）
+
+## v2.83 成品（GUI 批次 + 触屏绝对坐标 + I1 写盘）
+
+| 项 | 值 |
+|---|---|
+| 镜像 | 仓库根 `catos-v2.83.iso`（12,550,144 B） |
+| ISO sha256 | `c6877e4f2cb397756117fb9233ead58d82cd3948c511dfed092b871464729d5f` |
+| 内嵌载荷 sha256 | `4676e53d4e4a27eba45b581f1212fd358a74a4c6d554f9f261aa34a8f27930b0` |
+| 载荷布局 | `ISO_BLOB_OFFSET=10725376`、`SIZE=1783532`、`verify_iso_payload` → `RESULT=MATCH` |
+| 源码基线 | `c095c64`（三线合并：`602fc9c`/`0f03fc7`/`b42f2f1`） |
+| 版本常量 | `CATOS_VERSION "2.83"` 未改 |
+
+## v2.83 门禁（两档 14/14 GREEN）
+
+| 档位 | 目录 | payload sha256 | source HEAD |
+|---|---|---|---|
+| 1024×768（交付 ISO 同源） | `artifacts/gate/20261205-0805/` | `4676e53d…30b0` | `c095c64` |
+| 800×600 强制档 | `artifacts/gate/20261205-0826-800/` | `f6dbeaa4…e12f` | `a6ee574` |
+
+- 两档 `logs verified = 14/14`、`RESULT = GREEN`；link `--strict` 退出码 0（仅既有 arena-window warn）。
+- 800 档为分片跑 + `--finalize`（VM 周期重启口径）；首跑因并发重建作废，未计入。
+- 构建非确定性（`T-2026-12-04-02`）仍在：两档 sha 天然不同，判据为 `sha.txt` + `RESULT=MATCH`，非 ISO 逐字节比对。
+
+## v2.83 本轮关闭/推进条目
+
+| 条目 | 结论 | 证据 |
+|---|---|---|
+| T-2026-12-04-05/06 notepad 回车清屏 / 二次保存 | 无头复现四类均未出现，已加 NUL 不变式与失败反馈硬化；现场待复核 | `artifacts/v283/guibatch-1204/01-*`、`02-*` |
+| T-2026-12-04-07/08/09/10/11/13 | 全部修复并合入 | `artifacts/v283/guibatch-1204/*` |
+| T-2026-12-04-12 缩放残影 | **闭环**：`snap_old_rect()` 补旧矩形损伤；宿主像素残留 0/0 | `artifacts/v283/guibatch-1205/12-resize-ghost/` |
+| 触屏绝对坐标（R14 批次） | **降级完成**：abs 事件 + `mouse abs/click`，四角 4/4；USB HID tablet 未通 | `artifacts/v283/touch-1205/` |
+| I1 写盘 | **通过**：新盘写盘 + 无 ISO 冷启动，`ls /bin` 32 entries | `artifacts/v283/i1-1205/` |
+| T-2026-12-03-01/02 sudo 与 grants | 负例 4/4 + 3/3 PASS | `artifacts/v283/sec-1204/` |
+| GM-2026-12-04-01 鼠标速度/光标样式 | `/etc/mouse.cfg` speed/style 生效并持久 | `artifacts/v283/guibatch-1204/10-mouse-settings/` |
+
+---
+
 # 交付索引（CatOS GUI 稳定性重构 v2.82 · 最终）
 
 ## 成品
