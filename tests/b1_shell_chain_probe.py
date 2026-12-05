@@ -200,6 +200,50 @@ def main():
         t = q.screen_text(s)
         check("|| left true skips right", has_line(t, "E1") and not has_line(t, "F1"), "E1 only")
 
+        # ---------------- B2. 内建 rc + 按段展开（J17 前置） ----------------
+        do(s, "clear", 0.6)
+        do(s, "mkdir /tmp/rcx", 0.9)
+        do(s, "mkdir /tmp/rcx", 0.9)
+        do(s, "echo m2=$?", 0.8)
+        t = q.screen_text(s)
+        check("mkdir duplicate -> rc!=0", not has_line(t, "m2=0"), t[-60:].replace("\n", " | "))
+
+        do(s, "clear", 0.6)
+        do(s, "rm /no_such_file_rcx", 0.9)
+        do(s, "echo r=$?", 0.8)
+        t = q.screen_text(s)
+        check("rm missing -> rc!=0", not has_line(t, "r=0"), t[-60:].replace("\n", " | "))
+
+        do(s, "clear", 0.6)
+        do(s, "cp /no_such_file_rcx /tmp/q", 0.9)
+        do(s, "echo c=$?", 0.8)
+        t = q.screen_text(s)
+        check("cp missing -> rc!=0", not has_line(t, "c=0"), t[-60:].replace("\n", " | "))
+
+        do(s, "clear", 0.6)
+        do(s, "mv /no_such_file_rcx /tmp/q2", 0.9)
+        do(s, "echo v=$?", 0.8)
+        t = q.screen_text(s)
+        check("mv missing -> rc!=0", not has_line(t, "v=0"), t[-60:].replace("\n", " | "))
+
+        # per-segment $? : the right side must see the LEFT segment's status
+        do(s, "clear", 0.6)
+        do(s, "cd /no_such_dir_rcx || echo seg=$?", 1.0)
+        t = q.screen_text(s)
+        check("|| right sees left rc (seg=1)", has_line(t, "seg=1"), t[-60:].replace("\n", " | "))
+
+        do(s, "clear", 0.6)
+        do(s, "echo ok && echo seg2=$?", 1.0)
+        t = q.screen_text(s)
+        check("&& right sees left rc 0", has_line(t, "seg2=0"), t[-60:].replace("\n", " | "))
+
+        do(s, "clear", 0.6)
+        do(s, "cd /no_such_dir_rcx && echo never_here", 1.0)
+        do(s, "echo after=$?", 0.9)
+        t = q.screen_text(s)
+        check("chain skip leaves rc=1", (not has_line(t, "never_here")) and has_line(t, "after=1"),
+              t[-70:].replace("\n", " | "))
+
         # ---------------- C. 引号 / 深度 ----------------
         do(s, "clear", 0.6)
         do(s, 'echo "a && b"', 1.0)

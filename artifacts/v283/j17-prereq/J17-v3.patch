@@ -1,0 +1,421 @@
+diff --git a/kernel_v25/src/shell.c b/kernel_v25/src/shell.c
+index dfe2feb..d8cee2f 100644
+--- a/kernel_v25/src/shell.c
++++ b/kernel_v25/src/shell.c
+@@ -88,6 +88,7 @@ static int session_is_admin(void);   /* v2.62: fwd decl for cmd_reg gate */
+ /* forward decls: the shared command dispatcher and the boot autostart
+  * runner (/etc/autostart scripts, v2.17) */
+ static void shell_exec(char *cmd, char *arg);
++static void shell_exec_line(char *line);   /* v2.84 draft: &&/|| chain entry */
+ /* v2.68: edit -c uses the former standalone printers internally */
+ static void cmd_cat(const char *arg);
+ static void cmd_head(char *arg);
+@@ -110,6 +111,10 @@ static void cmd_sndinfo(char *arg);
+ /* v2.65: exit status of the most recently completed command, readable as
+  * $? in typed lines and /etc/autostart scripts. */
+ static int g_last_rc;
++/* v2.84 draft: chain link counter for `&&`/`||`. Iterative dispatch, so this
++ * is a guard counter only, NOT a recursion depth that grows the kernel stack.
++ * .bss cost: 4 bytes (one int). */
++static int g_chain_depth;
+ static uint32_t g_caps;      /* v2.67: fwd decl for the hive command gate */
+ 
+ /* P1: set while /etc/autostart scripts run their commands.  Interactive
+@@ -2254,8 +2259,13 @@ static void cmd_shutdown(void) {
+ /* ---------- filesystem commands ---------- */
+ static void cmd_cd(const char *arg) {
+     int r = fs_chdir(arg);
+-    if (r == FS_ERR_NOENT)      vga_write(trs("cd: no such directory\n", "cd: 找不到目录\n"));
+-    else if (r == FS_ERR_NOTDIR) vga_write(trs("cd: not a directory\n", "cd: 不是目录\n"));
++    /* v2.84: a builtin must report its own status -- `&&`/`||` and `$?`
++     * branch on g_last_rc, and shell_exec pre-sets it to 0. */
++    if (r == FS_OK) { g_last_rc = 0; return; }
++    if (r == FS_ERR_NOENT)      { vga_write(trs("cd: no such directory\n", "cd: 找不到目录\n")); g_last_rc = 1; }
++    else if (r == FS_ERR_NOTDIR) { vga_write(trs("cd: not a directory\n", "cd: 不是目录\n")); g_last_rc = 2; }
++    else if (r == FS_ERR_RO)     g_last_rc = 13;
++    else                         g_last_rc = 1;
+ }
+ 
+ /* v2.24 forward declarations (helpers live across shell.c) */
+@@ -2284,15 +2294,17 @@ static int perm_write_on_parent(const char *path, char *parent, int pcap) {
+ /* v2.24: mkdir [-p] PATH.  Without -p the parent must already exist;
+  * with -p every missing level is created (FS_ERR_EXIST tolerated). */
+ static void cmd_mkdir_p(const char *arg, int parents) {
+-    if (!*arg) { vga_write(trs("usage: mkdir [-p] PATH\n", "用法：mkdir [-p] PATH\n")); return; }
++    g_last_rc = 1;                  /* v2.84: failures inherit 1, success clears */
++    if (!*arg) { vga_write(trs("usage: mkdir [-p] PATH\n", "用法：mkdir [-p] PATH\n")); g_last_rc = 2; return; }
+     char parent[FS_PATH_MAX];
+     if (perm_write_on_parent(arg, parent, sizeof(parent)) == -13) {
+         vga_write(trs("mkdir: permission denied\n", "mkdir: 权限不足\n"));
++        g_last_rc = 13;
+         return;
+     }
+     if (!parents) {
+         int r = fs_mkdir(arg);
+-        if (r == FS_OK)            return;
++        if (r == FS_OK)            { g_last_rc = 0; return; }
+         if (r == FS_ERR_NOENT)      vga_write(trs("mkdir: parent directory not found\n", "mkdir: 父目录不存在\n"));
+         else if (r == FS_ERR_NOTDIR) vga_write(trs("mkdir: parent is not a directory\n", "mkdir: 父目录不是目录\n"));
+         else if (r == FS_ERR_EXIST) vga_write(trs("mkdir: file or directory already exists\n", "mkdir: 文件或目录已存在\n"));
+@@ -2322,6 +2334,7 @@ static void cmd_mkdir_p(const char *arg, int parents) {
+                     vga_write("' (");
+                     print_int(r);
+                     vga_write(")\n");
++                    g_last_rc = 1;
+                     return;
+                 }
+             }
+@@ -2332,6 +2345,7 @@ static void cmd_mkdir_p(const char *arg, int parents) {
+             p2++;
+         }
+     }
++    g_last_rc = 0;
+ }
+ 
+ static void cmd_touch(const char *arg) {
+@@ -2896,6 +2910,13 @@ void spawn_and_maybe_wait(const char *path, int argc, char **argv, int bg, int u
+     }
+     g_fg_tid = tid;                 /* v2.60: track fg for ^C/^Z handling */
+     task_wait_child(task_by_tid(tid));
++    /* v2.84 draft: surface the foreground CE program's exit code so `&&`/`||`
++     * and `$?` can branch on it. exit_code persists in the reaped slot until
++     * the next spawn; -9 encodes a killed task. */
++    {
++        task_t *ch = task_by_tid(tid);
++        g_last_rc = ch ? ch->exit_code : 0;
++    }
+     g_fg_tid = -1;                  /* v2.60: fg task is done */
+ }
+ 
+@@ -3722,22 +3743,21 @@ int shell_ssh_exec_line(const char *line, char *out, int outmax, int *rc) {
+     int i;
+     for (i = 0; line[i] && i < 255; i++) buf[i] = line[i];
+     buf[i] = 0;
+-    env_expand(buf, (int)sizeof(buf));
++    /* v2.84: no whole-line expansion here -- shell_exec_line() expands each
++     * `&&`/`||` segment right before it runs, so `$?` is the left segment's. */
+ 
+-    /* split first token (same convention as the main loop) */
+-    char *cmd = buf;
+-    while (*cmd == ' ') cmd++;
+-    char *arg = cmd;
+-    while (*arg && *arg != ' ') arg++;
+-    if (*arg) { *arg = 0; arg++; while (*arg == ' ') arg++; }
+-    if (!*cmd) { if (rc) *rc = 0; if (out) out[0] = 0; return 0; }
++    {
++        char *sp = buf;
++        while (*sp == ' ') sp++;
++        if (!*sp) { if (rc) *rc = 0; if (out) out[0] = 0; return 0; }
++    }
+ 
+     ssh_cap_len = 0;
+     ssh_cap_on = 1;
+     int saved_script = g_script_mode;
+     g_script_mode = 1;                       /* pager streams, no -- More -- */
+     vga_set_tee(ssh_cap_char);
+-    shell_exec(cmd, arg);
++    shell_exec_line(buf);
+     vga_set_tee(0);
+     g_script_mode = saved_script;
+     ssh_cap_on = 0;
+@@ -5252,6 +5272,7 @@ static int rm_rec(const char *path, int depth) {
+ }
+ 
+ static void cmd_rm(const char *arg) {
++    g_last_rc = 1;                  /* v2.84: failures inherit 1, success clears */
+     int rec = 0, dironly = 0, force = 0;
+     while (*arg == ' ') arg++;
+     while (arg[0] == '-' && arg[1] && arg[1] != ' ') {
+@@ -5266,6 +5287,7 @@ static void cmd_rm(const char *arg) {
+     (void)force;
+     if (!*arg) {
+         vga_write(trs("usage: rm [-d|-r] [-f] FILE|DIR\n", "用法：rm [-d|-r] [-f] 文件或目录\n"));
++        g_last_rc = 2;
+         return;
+     }
+     {
+@@ -5286,10 +5308,10 @@ static void cmd_rm(const char *arg) {
+             return;
+         }
+         if (fs_perm_check(arg, g_uid, g_gid, PERM_WRITE) != 0) {
+-            vga_write(trs("rm: permission denied\n", "rm: 权限不足\n")); return;
++            { vga_write(trs("rm: permission denied\n", "rm: 权限不足\n")); g_last_rc = 13; return; }
+         }
+         int rd = fs_rmdir(arg);
+-        if (rd == 0) { acl_unset(arg); return; }
++        if (rd == 0) { acl_unset(arg); g_last_rc = 0; return; }
+         if (!force) {
+             if (rd == -3) vga_write(trs("rm: directory not empty\n", "rm: 目录 非空\n"));
+             else vga_write(trs("rm: directory remove failed\n", "rm: 目录 remove 失败\n"));
+@@ -5302,17 +5324,17 @@ static void cmd_rm(const char *arg) {
+         fs_canon_path(arg, abs, sizeof(abs));
+         if (!strcmp_(abs, "/")) { vga_write(trs("rm: refusing to remove /\n", "rm: 拒绝 to remove /\n")); return; }
+         int r = rm_rec(arg, 0);
+-        if (r == 0) return;
++        if (r == 0) { g_last_rc = 0; return; }
+         if (r == -13) vga_write(trs("rm: permission denied\n", "rm: 权限不足\n"));
+         else if (r == -5) vga_write(trs("rm: nesting too deep\n", "rm: 嵌套层数过深\n"));
+         else vga_write(trs("rm: directory remove failed (entries left behind?)\n", "rm: 目录 remove 失败 (entries left behind?)\n"));
+         return;
+     }
+     if (fs_perm_check(arg, g_uid, g_gid, PERM_WRITE) != 0) {
+-        vga_write(trs("rm: permission denied\n", "rm: 权限不足\n")); return;
++        { vga_write(trs("rm: permission denied\n", "rm: 权限不足\n")); g_last_rc = 13; return; }
+     }
+     int r = fs_delete(arg);
+-    if (r == 0) { acl_unset(arg); return; }
++    if (r == 0) { acl_unset(arg); g_last_rc = 0; return; }
+     if (r == FS_ERR_RO) vga_write(trs("rm: /dev: read-only virtual device\n", "rm: /dev: 只读虚拟设备\n"));
+     else                vga_write(trs("rm: no such file\n", "rm: 找不到文件\n"));
+ }
+@@ -5366,6 +5388,7 @@ static int fs_copy_file(const char *src, const char *dst) {
+ }
+ 
+ static void cmd_cp(char *arg) {
++    g_last_rc = 1;                  /* v2.84: failures inherit 1, success clears */
+     int rec = 0;
+     while (*arg == ' ') arg++;
+     if (arg[0] == '-' && (arg[1] == 'r' || arg[1] == 'R')) {
+@@ -5375,13 +5398,13 @@ static void cmd_cp(char *arg) {
+     }
+     char *src = arg;
+     while (*arg && *arg != ' ') arg++;
+-    if (!*arg) { vga_write(trs("usage: cp SRC DST\n", "用法：cp SRC DST\n")); return; }
++    if (!*arg) { vga_write(trs("usage: cp SRC DST\n", "用法：cp SRC DST\n")); g_last_rc = 2; return; }
+     *arg++ = 0;
+     while (*arg == ' ') arg++;
+     char *dst = arg;
+     while (*arg && *arg != ' ') arg++;
+     *arg = 0;
+-    if (!*src || !*dst) { vga_write(trs("usage: cp [-r] SRC DST\n", "用法：cp [-r] SRC DST\n")); return; }
++    if (!*src || !*dst) { vga_write(trs("usage: cp [-r] SRC DST\n", "用法：cp [-r] SRC DST\n")); g_last_rc = 2; return; }
+     /* v2.50: if DST is an existing directory, merge SRC into DST/<basename> */
+     char dstn[FS_PATH_MAX];
+     cp_target(dstn, sizeof(dstn), dst, src);
+@@ -5390,7 +5413,7 @@ static void cmd_cp(char *arg) {
+         fs_canon_path(src, abs, sizeof(abs));
+         if (!strcmp_(abs, "/")) { vga_write(trs("cp: refusing to copy /\n", "cp: 拒绝 to copy /\n")); return; }
+         int r = copy_rec(src, dstn, 0);
+-        if (r == 0) return;
++        if (r == 0) { g_last_rc = 0; return; }
+         if (r == -13) vga_write(trs("cp: permission denied\n", "cp: 权限不足\n"));
+         else if (r == -2) vga_write(trs("cp: cannot create target directory\n", "cp: 无法create target 目录\n"));
+         else if (r == -5) vga_write(trs("cp: nesting too deep\n", "cp: 嵌套层数过深\n"));
+@@ -5398,7 +5421,7 @@ static void cmd_cp(char *arg) {
+         return;
+     }
+     int r = fs_copy_file(src, dstn);
+-    if (r == 0) return;
++    if (r == 0) { g_last_rc = 0; return; }
+     if (r == -13) vga_write(trs("cp: permission denied\n", "cp: 权限不足\n"));
+     else if (r == FS_ERR_RO) vga_write(trs("cp: /dev: read-only virtual device\n", "cp: /dev: 只读虚拟设备\n"));
+     else if (r == -1) vga_write(trs("cp: no such file\n", "cp: 找不到文件\n"));
+@@ -5407,16 +5430,17 @@ static void cmd_cp(char *arg) {
+ }
+ 
+ static void cmd_mv(char *arg) {
++    g_last_rc = 1;                  /* v2.84: failures inherit 1, success clears */
+     while (*arg == ' ') arg++;
+     char *src = arg;
+     while (*arg && *arg != ' ') arg++;
+-    if (!*arg) { vga_write(trs("usage: mv SRC DST\n", "用法：mv SRC DST\n")); return; }
++    if (!*arg) { vga_write(trs("usage: mv SRC DST\n", "用法：mv SRC DST\n")); g_last_rc = 2; return; }
+     *arg++ = 0;
+     while (*arg == ' ') arg++;
+     char *dst = arg;
+     while (*arg && *arg != ' ') arg++;
+     *arg = 0;
+-    if (!*src || !*dst) { vga_write(trs("usage: mv SRC DST\n", "用法：mv SRC DST\n")); return; }
++    if (!*src || !*dst) { vga_write(trs("usage: mv SRC DST\n", "用法：mv SRC DST\n")); g_last_rc = 2; return; }
+     int r = fs_copy_file(src, dst);
+     if (r == 0) {
+         /* copy complete -> remove the source (write perm on it) */
+@@ -5429,6 +5453,7 @@ static void cmd_mv(char *arg) {
+             return;
+         }
+         acl_unset(src);
++        g_last_rc = 0;
+         return;
+     }
+     if (r == -13) vga_write(trs("mv: permission denied\n", "mv: 权限不足\n"));
+@@ -6877,9 +6902,17 @@ static void env_expand(char *line, int cap) {
+     for (int i = 0; line[i] && o < (int)sizeof(out) - 1; ) {
+         if (line[i] != '$') { out[o++] = line[i++]; continue; }
+         if (line[i + 1] == '$') { out[o++] = '$'; i += 2; continue; }
+-        /* v2.65: $? expands to the last command's exit status (single digit). */
++        /* v2.84 draft: $? expands to the full exit status (multi-digit and
++         * negative), not just the units digit. */
+         if (line[i + 1] == '?') {
+-            if (o < (int)sizeof(out) - 1) out[o++] = (char)('0' + (g_last_rc % 10));
++            int v = g_last_rc;
++            char tmp[12]; int k = 0;
++            if (v < 0) { if (o < (int)sizeof(out) - 1) out[o++] = '-'; v = -v; }
++            if (v == 0) tmp[k++] = '0';
++            while (v > 0 && k < (int)sizeof(tmp) - 1) {
++                tmp[k++] = (char)('0' + v % 10); v /= 10;
++            }
++            while (k > 0 && o < (int)sizeof(out) - 1) out[o++] = tmp[--k];
+             i += 2; continue;
+         }
+         int brace = 0;
+@@ -6908,40 +6941,135 @@ static void env_expand(char *line, int cap) {
+     line[j] = 0;
+ }
+ 
++/* v2.84 draft: chain support -------------------------------------------------
++ * Mechanism adapted from upstream 077fd14 (`&&`/`||`, quote-aware split, depth
++ * cap), rewritten as an ITERATIVE dispatch: each link reuses the same stack
++ * buffers, so chain length does not grow the 8 KiB kernel stack. g_last_rc is
++ * the single source for a segment's success/failure. No new static array;
++ * .bss cost is just the g_chain_depth int above (4 bytes). */
++#define CHAIN_MAX_LINKS 8
++
++static int chain_copy(char *dst, int cap, const char *src) {
++    int k = 0;
++    if (cap > 0) {
++        while (src[k] && k < cap - 1) { dst[k] = src[k]; k++; }
++        dst[k] = 0;
++    }
++    return k;
++}
++
++/* Scan `line` for the first top-level `&&` or `||` (ignored inside single or
++ * double quotes). On a match: fill left[]/right[], set *is_and, return 1;
++ * otherwise empty the buffers and return 0. */
++static int chain_split(const char *line, char *left, int lcap,
++                       char *right, int rcap, int *is_and) {
++    const char *sep = 0; int and = 0;
++    for (const char *p = line; *p; p++) {
++        if (*p == '"' || *p == '\'') {
++            char q = *p++;
++            while (*p && *p != q) p++;
++            if (!*p) break;
++            continue;
++        }
++        if (p[0] == '&' && p[1] == '&') { sep = p; and = 1; break; }
++        if (p[0] == '|' && p[1] == '|') { sep = p; and = 0; break; }
++    }
++    *is_and = and;
++    if (!sep) {
++        if (lcap > 0) left[0] = 0;
++        if (rcap > 0) right[0] = 0;
++        return 0;
++    }
++    int li = 0;
++    while (line + li < sep && li < lcap - 1) { left[li] = line[li]; li++; }
++    left[li] = 0;
++    const char *r = sep + 2;
++    while (*r == ' ') r++;
++    chain_copy(right, rcap, r);
++    return 1;
++}
++
++/* Split one segment into first token + remainder and hand it to shell_exec. */
++static void exec_segment(char *seg) {
++    /* v2.84: expand at execution time, not at line-read time.  This is what
++     * makes `$?` in `cd /x || echo rc=$?` mean "the status of the left
++     * segment" instead of "the status of the previous line". */
++    env_expand(seg, 256);
++    char *cmd = seg;
++    while (*cmd == ' ') cmd++;
++    char *arg = cmd;
++    while (*arg && *arg != ' ') arg++;
++    if (*arg) { *arg = 0; arg++; while (*arg == ' ') arg++; }
++    if (!*cmd) { g_last_rc = 0; return; }
++    shell_exec(cmd, arg);
++}
++
++/* Entry for one possibly-chained line. Iterates left -> right; the link
++ * counter guards a pathological long line, not stack growth. */
++static void shell_exec_line(char *line) {
++    char cur[256];
++    chain_copy(cur, sizeof(cur), line ? line : "");
++    g_chain_depth = 0;
++    while (1) {
++        char left[256], right[256];
++        int is_and = 0;
++        if (!chain_split(cur, left, sizeof(left), right, sizeof(right), &is_and)) {
++            exec_segment(cur);
++            return;
++        }
++        exec_segment(left);
++        int st = g_last_rc;
++        g_chain_depth++;
++        if (g_chain_depth > CHAIN_MAX_LINKS) {
++            vga_write("chain: too many links (max ");
++            print_int(CHAIN_MAX_LINKS);
++            vga_write(")\n");
++            return;
++        }
++        if (is_and && st != 0) return;    /* && : left failed -> skip */
++        if (!is_and && st == 0) return;    /* || : left ok    -> skip */
++        chain_copy(cur, sizeof(cur), right);
++    }
++}
++
+ static void cmd_export(char *arg) {
+-    if (!arg || !*arg) { env_list(); return; }
++    g_last_rc = 1;                  /* v2.84: failures inherit 1, success clears */
++    if (!arg || !*arg) { env_list(); g_last_rc = 0; return; }
+     /* #122: the env table is global and persisted to /etc/env; mutating it
+      * is a system-config write, so it goes through the same admin gate as
+      * useradd/chcaps.  (There is no per-session env store yet.) */
+-    if (!session_is_admin()) { vga_write(trs("export: permission denied\n", "export: 权限不足\n")); return; }
++    if (!session_is_admin()) { vga_write(trs("export: permission denied\n", "export: 权限不足\n")); g_last_rc = 13; return; }
+     char *eq = arg;
+     while (*eq && *eq != '=') eq++;
+-    if (!*eq) { vga_write(trs("usage: export KEY=VALUE | export KEY= | export | env\n", "用法：export KEY=VALUE | export KEY= | export | env\n")); return; }
++    if (!*eq) { vga_write(trs("usage: export KEY=VALUE | export KEY= | export | env\n", "用法：export KEY=VALUE | export KEY= | export | env\n")); g_last_rc = 2; return; }
+     *eq = 0;
+     int r = env_set_(arg, eq + 1);
+-    if (r == -1) { vga_write(trs("export: bad key or table full or value too long\n", "export: 错误的 key or table full or value too long\n")); return; }
++    if (r == -1) { vga_write(trs("export: bad key or table full or value too long\n", "export: 错误的 key or table full or value too long\n")); g_last_rc = 1; return; }
+     if (r == 0) vga_write("export: "); else vga_write("unset: ");
+     vga_write(arg);
+     if (r == 0) { vga_write("="); vga_write(eq + 1); }
+     vga_write("\n");
+     if (env_save() != 0)
+         vga_write(tr(L_ENV_NOSAVE));
++    g_last_rc = 0;
+ }
+ 
+ static void cmd_unset(char *arg) {
++    g_last_rc = 1;                  /* v2.84: failures inherit 1, success clears */
+     /* #122: global persisted env -- admin gate, same rationale as export. */
+-    if (!session_is_admin()) { vga_write(trs("unset: permission denied\n", "unset: 权限不足\n")); return; }
+-    if (!arg || !*arg) { vga_write(trs("usage: unset KEY\n", "用法：unset KEY\n")); return; }
++    if (!session_is_admin()) { vga_write(trs("unset: permission denied\n", "unset: 权限不足\n")); g_last_rc = 13; return; }
++    if (!arg || !*arg) { vga_write(trs("usage: unset KEY\n", "用法：unset KEY\n")); g_last_rc = 2; return; }
+     char key[ENV_KEY_MAX];
+     int i = 0;
+     for (; arg[i] && i < ENV_KEY_MAX - 1; i++) key[i] = arg[i];
+     key[i] = 0;
+-    if (env_set_(key, "") != 1) { vga_write(trs("unset: no such variable\n", "unset: 没有这个变量\n")); return; }
++    if (env_set_(key, "") != 1) { vga_write(trs("unset: no such variable\n", "unset: 没有这个变量\n")); g_last_rc = 1; return; }
+     vga_write("unset: ");
+     vga_write(key);
+     vga_write("\n");
+     if (env_save() != 0)
+         vga_write(tr(L_ENV_NOSAVE));
++    g_last_rc = 0;
+ }
+ 
+ /* ---------- v2.25 glyph scale (`size`, persisted in /etc/size) ---------- */
+@@ -7788,6 +7916,17 @@ void shell_run(void) {
+             }
+             continue;
+         }
++        /* v2.84: a top-level `&&`/`||` chain is handled BEFORE the whole-line
++         * expansion.  Each segment is expanded immediately before it runs, so
++         * `$?` inside the right-hand segment sees the LEFT segment's status
++         * (upstream 077fd14 semantics), not the previous line's. */
++        {
++            char _cl[256], _cr[256]; int _and = 0;
++            if (chain_split(input, _cl, sizeof(_cl), _cr, sizeof(_cr), &_and)) {
++                shell_exec_line(input);
++                continue;
++            }
++        }
+         env_expand(input, (int)sizeof(input));   /* v2.23: $KEY / ${KEY} */
+ 
+         /* Split first token */

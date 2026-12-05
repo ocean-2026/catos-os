@@ -1,0 +1,192 @@
+diff --git a/kernel_v25/src/be_vbe24.c b/kernel_v25/src/be_vbe24.c
+index 92370b9..6e2d737 100644
+--- a/kernel_v25/src/be_vbe24.c
++++ b/kernel_v25/src/be_vbe24.c
+@@ -78,6 +78,7 @@ static uint8_t v24_stride_now(void) { return v24_stride_now_; }
+ #include "io.h"
+ #include "paging.h"
+ #include "kvheap.h"
++#include "kstring.h"
+ #include "serial_log.h"
+ #ifdef CATOS_BENCH
+ #include "perf.h"
+@@ -103,10 +104,20 @@ static uint32_t lfb_bar_bytes = 16u * 1024u * 1024u;
+ static int      active;
+ static int      svga_backend;
+ 
++/* 格式分离（机制学上游 889bac8 的 screen_bpp/fb_bpp 分工，不抄代码）：
++ *  - 设备格式（=上游 screen_bpp）：LFB 实际像素布局，g_pitch/g_stride/g_*
++ *    由 enter() 按设备填 —— Bochs dispi 24bpp BGR，SVGA II 32bpp BGRX；
++ *  - 离屏目标格式（=上游 fb_bpp 的影子侧）：影子缓冲内部固定 RGB24 三字节，
++ *    与设备格式解耦；帧末回拷 LFB 时再按设备 stride 落字节。
++ * 当前目标 bpp：sink 打开时为 SHADOW_BPP，否则等同设备 bpp。
++ * 本切片只做命名与派生收口，不改任何像素写路径，基线必须零漂移。 */
++#define SHADOW_BPP    24u
++#define SHADOW_STRIDE 3u
++
+ /* Runtime pixel layout.  Bochs dispi: pitch 2400, 3-byte BGR.
+  * VMware SVGA II: pitch from the device (3200 on QEMU), 4-byte BGRX. */
+-static uint32_t g_pitch  = DISP_W * 3u;
+-static uint8_t  g_stride = 3;
++static uint32_t g_pitch  = DISP_W * SHADOW_STRIDE;
++static uint8_t  g_stride = SHADOW_STRIDE;
+ static uint8_t  g_r = 2, g_g = 1, g_b = 0, g_x = 3;
+ 
+ /* ---- 离屏合成影子缓冲（运行时堆分配，绝不进 .bss） -------------------------
+@@ -178,6 +189,13 @@ static uint32_t find_lfb(void) {
+         if ((vend == 0x1234u && did == 0x1111u) ||
+             (vend == 0x1B36u && did == 0x0100u) ||
+             (vend == 0x1AF4u && did == 0x1050u)) {
++            /* 【设备特定·QEMU std / Bochs / SVGA II】PCI command 寄存器
++             * (0x04) bit1 = memory space enable；未置位时 BAR 写入被静默
++             * 丢弃，模式设置“成功”但屏幕黑（上游 c55c84b 排掉的第 3 个坑）。
++             * 读回置位，不改其它位。 */
++            uint32_t cmd = pci_read32(0, dev, 0, 0x04);
++            if (!(cmd & 0x2u))
++                pci_write32(0, dev, 0, 0x04, cmd | 0x2u);
+             uint32_t bar = pci_read32(0, dev, 0, 0x10) & 0xFFFFFFF0u;
+             if (bar) {
+                 uint32_t sz = pci_bar_size(0, dev, 0, 0x10);
+@@ -207,7 +225,7 @@ static inline void put3(int x, int y, uint32_t c) {
+     uint8_t b = (uint8_t)(c), g = (uint8_t)(c >> 8), r = (uint8_t)(c >> 16);
+     if (dst_is_shadow()) {
+         uint8_t *p = g_shadow + (uint32_t)y * g_shadow_pitch
+-                              + (uint32_t)x * 3u;
++                              + (uint32_t)x * SHADOW_STRIDE;
+         p[0] = b; p[1] = g; p[2] = r;
+         return;
+     }
+@@ -240,11 +258,11 @@ static void fill(int x, int y, int w, int h, uint32_t c) {
+         uint8_t b = (uint8_t)c, g = (uint8_t)(c >> 8), r = (uint8_t)(c >> 16);
+         for (int j = 0; j < h; j++) {
+             uint8_t *p = g_shadow + (uint32_t)(y + j) * g_shadow_pitch
+-                                  + (uint32_t)x * 3u;
++                                  + (uint32_t)x * SHADOW_STRIDE;
+             for (int i = 0; i < w; i++) {
+-                p[(uint32_t)i * 3u]     = b;
+-                p[(uint32_t)i * 3u + 1] = g;
+-                p[(uint32_t)i * 3u + 2] = r;
++                p[(uint32_t)i * SHADOW_STRIDE]     = b;
++                p[(uint32_t)i * SHADOW_STRIDE + 1] = g;
++                p[(uint32_t)i * SHADOW_STRIDE + 2] = r;
+             }
+         }
+         return;
+@@ -349,7 +367,7 @@ static void mc_restore(void) {
+             const uint8_t *s = mc_save + (j * MC_W + i) * 4;
+             if (shadow) {
+                 uint8_t *p = g_shadow + (uint32_t)dy * g_shadow_pitch
+-                                        + (uint32_t)dx * 3u;
++                                        + (uint32_t)dx * SHADOW_STRIDE;
+                 p[0] = s[0]; p[1] = s[1]; p[2] = s[2];
+             } else {
+                 volatile uint8_t *p = lfb + (uint32_t)dy * g_pitch
+@@ -377,7 +395,7 @@ static void mc_save_and_draw(int x, int y) {
+             uint8_t *s = mc_save + (j * MC_W + i) * 4;
+             if (shadow) {
+                 const uint8_t *p = g_shadow + (uint32_t)dy * g_shadow_pitch
+-                                            + (uint32_t)dx * 3u;
++                                            + (uint32_t)dx * SHADOW_STRIDE;
+                 s[0] = p[0]; s[1] = p[1]; s[2] = p[2]; s[3] = 0xFFu;
+             } else {
+                 volatile uint8_t *p = lfb + (uint32_t)dy * g_pitch
+@@ -504,13 +522,13 @@ void gfx24_blit_stride(const uint8_t *src, int x, int y, int w, int h,
+         if (w <= 0 || h <= 0) return;
+         for (int j = 0; j < h; j++) {
+             uint8_t *d = g_shadow + (uint32_t)(y + j) * g_shadow_pitch
+-                                  + (uint32_t)x * 3u;
++                                  + (uint32_t)x * SHADOW_STRIDE;
+             for (int i = 0; i < w; i++) {
+                 const uint8_t *s = src +
+                     ((uint32_t)j * (uint32_t)src_stride + (uint32_t)i) * 3u;
+-                d[(uint32_t)i * 3u]     = s[2];   /* B */
+-                d[(uint32_t)i * 3u + 1] = s[1];   /* G */
+-                d[(uint32_t)i * 3u + 2] = s[0];   /* R */
++                d[(uint32_t)i * SHADOW_STRIDE]     = s[2];   /* B */
++                d[(uint32_t)i * SHADOW_STRIDE + 1] = s[1];   /* G */
++                d[(uint32_t)i * SHADOW_STRIDE + 2] = s[0];   /* R */
+             }
+         }
+         return;
+@@ -559,11 +577,15 @@ int vbe24_shadow_init(void) {
+     uint32_t ftot = 0, fused = 0; frame_stats(&ftot, &fused);
+     uint32_t before = kvheap_inuse_bytes();
+     ser_write("GUI:shadow init free_frames="); shadow_ser_dec(ftot - fused);
+-    ser_write(" need_full="); shadow_ser_dec((uint32_t)GFX24_W * GFX24_H * 3u / 4096u + 1u);
++    ser_write(" need_full="); shadow_ser_dec((uint32_t)GFX24_W * GFX24_H * SHADOW_STRIDE / 4096u + 1u);
+     ser_write("\n");
+-    uint32_t full = (uint32_t)GFX24_W * GFX24_H * 3u;
++    uint32_t full = (uint32_t)GFX24_W * GFX24_H * SHADOW_STRIDE;
+     g_shadow = kvmalloc(full, 0);
+     if (g_shadow) {
++        /* kvmalloc 复用空闲 extent 时不清零（kvheap.c:150-156）；显式清一遍，
++         * 免未被 seed 覆盖的区域烙上旧堆杂色（上游 c55c84b 排掉的第 5 个坑）。
++         * 与 P0 的 pitch 修正互补：这里管"内容干净"，那里管"行基址不越界"。 */
++        memset(g_shadow, 0, full);
+         g_shadow_w = GFX24_W; g_shadow_h = GFX24_H;
+         /* P0 (2026-12-05): the shadow buffer is ALWAYS 3 B/px, whatever the
+          * device stride is.  GFX24_PITCH is the *device* pitch and is 4 B/px
+@@ -571,14 +593,15 @@ int vbe24_shadow_init(void) {
+          * it here made row y start at y*W*4 inside a W*H*3 allocation, so the
+          * seed loop wrote past the extent into unmapped KVHEAP slots
+          * (#PF cr2=0x183ce41x).  Shadow pitch must derive from 3 B/px only. */
+-        g_shadow_pitch = (uint32_t)GFX24_W * 3u; g_shadow_mode = 1;
++        g_shadow_pitch = (uint32_t)GFX24_W * SHADOW_STRIDE; g_shadow_mode = 1;
+     } else {
+         ser_write("GUI:shadow full-alloc failed, try half\n");
+-        uint32_t half = 640u * 480u * 3u;
++        uint32_t half = 640u * 480u * SHADOW_STRIDE;
+         g_shadow = kvmalloc(half, 0);
+         if (g_shadow) {
++            memset(g_shadow, 0, half);
+             g_shadow_w = 640; g_shadow_h = 480;   /* P0 降级档保持 640×480 */
+-            g_shadow_pitch = 640u * 3u; g_shadow_mode = 2;
++            g_shadow_pitch = 640u * SHADOW_STRIDE; g_shadow_mode = 2;
+         } else {
+             g_shadow = 0; g_shadow_mode = 0;
+         }
+@@ -588,7 +611,7 @@ int vbe24_shadow_init(void) {
+     ser_write("GUI:shadow mode="); shadow_ser_dec((uint32_t)g_shadow_mode);
+     ser_write(" w="); shadow_ser_dec(g_shadow_w);
+     ser_write(" h="); shadow_ser_dec(g_shadow_h);
+-    ser_write(" bytes="); shadow_ser_dec(g_shadow ? g_shadow_w * g_shadow_h * 3u : 0u);
++    ser_write(" bytes="); shadow_ser_dec(g_shadow ? g_shadow_w * g_shadow_h * SHADOW_STRIDE : 0u);
+     ser_write(" heap_before="); shadow_ser_dec(before);
+     ser_write(" heap_after="); shadow_ser_dec(after);
+     ser_write("\n");
+@@ -610,7 +633,7 @@ void vbe24_shadow_blit_rect(int x, int y, int w, int h) {
+     for (int j = 0; j < h; j++) {
+         int dy = y + j;
+         const uint8_t *s = g_shadow + (uint32_t)dy * g_shadow_pitch
+-                                     + (uint32_t)x * 3u;
++                                     + (uint32_t)x * SHADOW_STRIDE;
+         volatile uint8_t *p = lfb + (uint32_t)dy * g_pitch
+                                   + (uint32_t)x * g_stride;
+         for (int i = 0; i < w; i++) {
+@@ -621,7 +644,7 @@ void vbe24_shadow_blit_rect(int x, int y, int w, int h) {
+                 p[g_b] = s[0]; p[g_g] = s[1]; p[g_r] = s[2];
+                 if (g_stride == 4u) p[g_x] = 0xFFu;
+             }
+-            s += 3u; p += g_stride;
++            s += SHADOW_STRIDE; p += g_stride;
+         }
+     }
+ }
+@@ -634,7 +657,7 @@ uint32_t gfx24_getpx(int x, int y) {
+     if (dst_is_shadow()) {
+         if (x < 0 || x >= (int)g_shadow_w || y < 0 || y >= (int)g_shadow_h) return 0;
+         const uint8_t *p = g_shadow + (uint32_t)y * g_shadow_pitch
+-                                   + (uint32_t)x * 3u;
++                                   + (uint32_t)x * SHADOW_STRIDE;
+         return ((uint32_t)p[2] << 16) | ((uint32_t)p[1] << 8) | (uint32_t)p[0];
+     }
+     if (!lfb || x < 0 || x >= GFX24_W || y < 0 || y >= GFX24_H) return 0;
+@@ -653,7 +676,7 @@ static void shadow_seed_from_lfb(void) {
+         for (int x = 0; x < sw; x++) {
+             uint32_t c = gfx24_getpx(x, y);
+             uint8_t *p = g_shadow + (uint32_t)y * g_shadow_pitch
+-                         + (uint32_t)x * 3u;
++                         + (uint32_t)x * SHADOW_STRIDE;
+             p[0] = (uint8_t)c;
+             p[1] = (uint8_t)(c >> 8);
+             p[2] = (uint8_t)(c >> 16);
