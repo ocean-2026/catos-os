@@ -565,7 +565,13 @@ int vbe24_shadow_init(void) {
     g_shadow = kvmalloc(full, 0);
     if (g_shadow) {
         g_shadow_w = GFX24_W; g_shadow_h = GFX24_H;
-        g_shadow_pitch = GFX24_PITCH; g_shadow_mode = 1;
+        /* P0 (2026-12-05): the shadow buffer is ALWAYS 3 B/px, whatever the
+         * device stride is.  GFX24_PITCH is the *device* pitch and is 4 B/px
+         * on the 32bpp SVGA path (and on Bochs when dispi picks 32bpp): using
+         * it here made row y start at y*W*4 inside a W*H*3 allocation, so the
+         * seed loop wrote past the extent into unmapped KVHEAP slots
+         * (#PF cr2=0x183ce41x).  Shadow pitch must derive from 3 B/px only. */
+        g_shadow_pitch = (uint32_t)GFX24_W * 3u; g_shadow_mode = 1;
     } else {
         ser_write("GUI:shadow full-alloc failed, try half\n");
         uint32_t half = 640u * 480u * 3u;
