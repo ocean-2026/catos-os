@@ -1,0 +1,15 @@
+v2（两趟固定点）关键 BSS 表 nm 快照 —— build/kernel.pe
+PE sha256 = cfa9efcb2b40325d30c0196927ac1154ddb79c5df1bf28fc00e3bbb161ee6800
+内核载荷 sha256 = aac361a1473fa34b5c8470471645ebf12f5b5092df896809c67aacb3ee91732e
+g_symtab_n = 2287
+
+013db020 00000004 b _cc_clus
+013db024 00000004 b _fat_journal_ovf
+013db028 00000018 b _fat_journal_n
+013db040 00000400 b _fat_jsec        (end 0x13db440, < 0x2000000 窗口地板)
+013db440 00004000 b _fat_journal
+013d3020 00008000 b _cc_buf
+013df440 00400000 b _fat_cache       (end 0x17df440, < 0x2000000 窗口地板)
+
+对照 t01-pre 基线：fat_cache 结束 0x17df440、fat_jsec 结束 0x13db440，
+关键系统调用/文件系统表未越入用户 arena 窗口，无布局回归。

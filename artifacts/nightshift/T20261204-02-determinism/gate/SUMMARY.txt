@@ -1,0 +1,20 @@
+gate_all 20261205-150611
+booted payload sha256 = aac361a1473fa34b5c8470471645ebf12f5b5092df896809c67aacb3ee91732e
+logs verified   = 14/14
+source HEAD     = 3a39cbbb622d1fa9fcf24684f3c2fb4faf32852a
+work tree       = DIRTY (14 uncommitted entry/entries)
+  |  M artifacts/gui-p3a/dmg-evidence.txt
+  |  M kernel_v25/build.sh
+  |  M kernel_v25/tools/gen_symtab.py
+  |  M tools/build_repro_check.sh
+  | ?? artifacts/nightshift/T20261204-02-determinism/
+  | ?? artifacts/nightshift/t04-03/
+  | ?? artifacts/v282/p1-4/06-after-reject.png
+  | ?? artifacts/v282/p1-4/boot4_after_save.txt
+  | ?? artifacts/v282/p1-4/boot4_reject.txt
+  | ?? artifacts/v283/bugs/
+  | ?? artifacts/v283/i2/P1_cdeconf.txt
+  | ?? artifacts/v283/mouse-clamp/after-l1/build-backup/
+  | ?? artifacts/v283/tbar/
+  | ?? kernel_v25/tools/check_symtab_fixedpoint.py
+RESULT = GREEN

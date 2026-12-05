@@ -1,0 +1,105 @@
+ime] 110ms K7b mouse_init
+[btime] 110ms S0 shell_run enter
+[btime] 110ms F0 fs_init enter
+[btime] 110ms F1 before fat_probe
+[btime] 110ms A0 ata_scan 4 slots
+[btime] 110ms A10 1
+[btime] 110ms A11 0
+[btime] 110ms A12 0
+[btime] 110ms A13 0
+[btime] 110ms A2 ata_scan done
+[btime] 120ms V0 probe_volume enter
+[btime] 130ms V1 FAT cache loaded
+[btime] 130ms V2 mirror verify done
+[btime] 130ms F2 fat_probe done
+[btime] 130ms F3 part_scan done
+[btime] 130ms S1 fs_init done
+CDECONF reject bad value key=theme val=neon
+CDECONF reject bad value key=accent val=red
+CDECONF reject unknown key=x
+CDECONF reject unknown key=focus
+[btime] 150ms S2 lang_init
+[btime] 160ms S3 env_init
+[btime] 170ms S4 ce_init
+[btime] 200ms S5 user/acl/session
+[btime] 200ms B0 builtins resolve+seed
+builtin: kept user-modified /bin/hello.ce
+builtin: kept user-modified /bin/calc.ce
+builtin: kept user-modified /bin/sysinfo.ce
+builtin: kept user-modified /bin/demo.ce
+builtin: kept user-modified /bin/curl.ce
+builtin: kept user-modified /bin/netinfo.ce
+builtin: kept user-modified /bin/spinner.ce
+builtin: kept user-modified /bin/crash.ce
+builtin: kept user-modified /bin/stackovf.ce
+builtin: kept user-modified /bin/perms.ce
+builtin: kept user-modified /bin/hw.ce
+builtin: kept user-modified /bin/gfxdemo.ce
+builtin: kept user-modified /bin/zhdemo.ce
+builtin: kept user-modified /bin/mmaptest.ce
+builtin: kept user-modified /bin/mmap.ce
+builtin: kept user-modified /bin/allocprobe.ce
+builtin: kept user-modified /bin/heaptest.ce
+builtin: kept user-modified /bin/go.ce
+builtin: kept user-modified /bin/cc.ce
+builtin: kept user-modified /bin/sndtest.ce
+builtin: kept user-modified /bin/vprobe.ce
+builtin: kept user-modified /bin/e3probe.ce
+builtin: kept user-modified /bin/sink_ce.ce
+builtin: kept user-modified /bin/captest.ce
+builtin: kept user-modified /bin/dektest.ce
+builtin: kept user-modified /bin/cap2test.ce
+builtin: kept user-modified /bin/ocntools.ce
+builtin: kept user-modified /bin/adofai.ce
+builtin: kept user-modified /bin/punctest.ce
+builtin: kept user-modified /bin/memlog.ce
+builtin: kept user-modified /bin/benchrt.ce
+builtin: kept user-modified /bin/blkgen.ce
+builtin: kept user-modified /bin/fpu.ce
+builtin: kept user-modified /bin/dltest.ce
+builtin: kept user-modified /bin/share_a.ce
+builtin: kept user-modified /bin/share_b.ce
+builtin: kept user-modified /bin/share_parent.ce
+builtin: kept user-modified /bin/rel8test.ce
+builtin: kept user-modified /bin/t1.ce
+builtin: kept user-modified /bin/threads.ce
+builtin: kept user-modified /bin/preempt.ce
+builtin: kept user-modified /bin/locale.ce
+builtin: kept user-modified /bin/heap.ce
+builtin: kept user-modified /bin/hello.elf
+builtin: kept user-modified /bin/libmath.so
+builtin: kept user-modified /bin/rel8.so
+builtin: kept user-modified /appdevelop/API.TXT
+builtin: kept user-modified /appdevelop/CEFORMAT.TXT
+builtin: kept user-modified /bin/node.ce
+builtin: kept user-modified /bin/TEST.JS
+builtin: kept user-modified /appdevelop/HELLO.C
+builtin: kept user-modified /bin/OCNTOOLS.CFG
+builtin: kept user-modified /bin/DEMO.csc
+builtin: kept user-modified /bin/DEMO1.TAD
+builtin: kept user-modified /bin/DEMO2.TAD
+builtin: kept user-modified /bin/DEMO.GO
+builtin: kept user-modified /bin/TEST.GO
+builtin: kept user-modified /bin/MINI_GO.GO
+builtin: kept user-modified /bin/MINI_IN.GO
+builtin: kept user-modified /bin/SYN.GO
+[btime] 580ms B1 builtins done
+[btime] 580ms S6 builtins installed
+[btime] 580ms P0 pkg repo resolve+seed
+[btime] 590ms S7 pkg repo seeded
+GUI:shadow init free_frames=55249 need_full=352
+GUI:shadow mode=1 w=800 h=600 bytes=1440000 heap_before=0 heap_after=1441792
+GUI:desk items=0
+GUI:frame first=1 us=21298 rects=1 area=480000 frame_us=21298
+GUI:frame n=31 us=46
+GUI:frame n=61 us=55
+GUI:frame n=91 us=54
+GUI:frame n=121 us=58
+GUI:frame n=151 us=38
+GUI:frame n=181 us=55
+GUI:frame n=211 us=64
+GUI:frame n=241 us=61
+GUI:frame n=271 us=51
+GUI:frame n=301 us=59
+[btime] 13260ms S8 autostart done
+[btime] 13270ms S9 shell prompt ready

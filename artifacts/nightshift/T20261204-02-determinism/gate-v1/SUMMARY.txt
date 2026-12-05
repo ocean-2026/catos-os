@@ -1,0 +1,18 @@
+gate_all gate
+booted payload sha256 = d6ddf7d7bb785c8f6b0ad6203faf62208d66000f8e6593c9a47350f7078efe8d
+logs verified   = 14/14
+source HEAD     = e87a4e88780db68d73fc322ef477972d56d4b519
+work tree       = DIRTY (12 uncommitted entry/entries)
+  |  M artifacts/gui-p3a/dmg-evidence.txt
+  |  M kernel_v25/build.sh
+  | ?? artifacts/nightshift/T20261204-02-determinism/
+  | ?? artifacts/nightshift/t04-03/
+  | ?? artifacts/v282/p1-4/06-after-reject.png
+  | ?? artifacts/v282/p1-4/boot4_after_save.txt
+  | ?? artifacts/v282/p1-4/boot4_reject.txt
+  | ?? artifacts/v283/bugs/
+  | ?? artifacts/v283/i2/P1_cdeconf.txt
+  | ?? artifacts/v283/mouse-clamp/after-l1/build-backup/
+  | ?? artifacts/v283/tbar/
+  | ?? tools/build_repro_check.sh
+RESULT = GREEN

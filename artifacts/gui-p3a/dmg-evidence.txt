@@ -1,6 +1,6 @@
 REGION_CLOSE P3a damage export orthogonal evidence
 quiet frame: {'rects': 0, 'area': 0, 'rs': []}
-close frame: {'rects': 1, 'area': 480000, 'rs': [(0, 0, 800, 600)]}
+close frame: {'rects': 1, 'area': 1310720, 'rs': [(0, 0, 1280, 1024)]}
 base_match=True bad=0/172032 orth_ok=True
   PASS :: close frame rects>=1
   PASS :: union covers window interior >=85%
