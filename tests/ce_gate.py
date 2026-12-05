@@ -59,11 +59,31 @@ def main():
     # J8 N5: corrupted FAT chain on a disposable volume copy -> read-only
     # full-volume fsck must report lost=1 cross=1 bad=1 loop=1, stay stable
     # on a second pass and never panic.
-    rc = run([sys.executable, os.path.join(HERE, "fsck_volume_regress.py"),
-              iso, "--port", "4571"])
-    if rc != 0:
-        return rc
-    return 0
+    #
+    # N5 uses three exit codes, and they mean different things:
+    #   0 = green (scan produced its summary, counts correct, pass 2 later)
+    #   1 = red   (a real assertion failed: wrong counts, panic, ...)
+    #   2 = NOT RUN (no summary within the deadline; the guest never got to
+    #       finish, or the screen stopped being readable).  NOT RUN is not a
+    #       pass and must not be reported as one -- retry once, and if it
+    #       still cannot run, fail the gate with a distinct message so the
+    #       log says "not run", not "wrong counts".
+    n5 = [sys.executable, os.path.join(HERE, "fsck_volume_regress.py"),
+          iso, "--port", "4571"]
+    for attempt in (1, 2):
+        rc = run(n5)
+        if rc == 0:
+            return 0
+        if rc == 1:
+            print("ce_gate: N5 RED (real failure) -- not retried", flush=True)
+            return 1
+        if rc != 2:
+            return rc
+        print("ce_gate: N5 NOT RUN (attempt %d/2) -- retrying" % attempt,
+              flush=True)
+    print("ce_gate: N5 NOT RUN twice; gate is NOT green "
+          "(needs a guest that reaches the fsck summary)", flush=True)
+    return 2
 
 
 if __name__ == "__main__":

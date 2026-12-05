@@ -49,3 +49,4 @@ threads
 preempt
 locale
 heap
+fwprobe

@@ -143,6 +143,12 @@ def main():
         ok = "uid=101" in txt and "gid=101" in txt and "caps=0x0" in txt
         step("id-guest", ok, "uid=101 gid=101 caps=0")
 
+        # 5b) §18.3 acceptance prep: a root-owned, root-only executable in
+        #     /home/user, so the guest (uid=100) must be refused with EACCES.
+        clear()
+        do("cp /bin/hello.ce /home/user/noperm.ce", 1.2)
+        do("chmod 700 /home/user/noperm.ce", 1.2)
+
         # 6) switch the session to the guest
         clear()
         do("login guest", 1.2)
@@ -176,6 +182,20 @@ def main():
         ok = ("uid=101" in txt and txt.count("EACCES") >= 2
               and txt.count("OK") >= 2)
         step("perms-guest", ok, "owner/group/other ACL enforced")
+
+        # 6b) §18.3: the guest may run /bin/hello.ce but not a root-only
+        #     executable in /home/user (must be EACCES/-13, not a crash).
+        clear()
+        do("run /bin/hello.ce", 1.5)
+        txt = screen()
+        step("guest-run-hello", "Hello from CE" in txt,
+             "hello.ce runs as guest")
+        clear()
+        do("run /home/user/noperm.ce", 1.5)
+        txt = screen()
+        step("guest-noperm-13",
+             "permission denied" in txt or "err -13" in txt,
+             "root-only executable refused (EACCES/-13)")
 
         # 9) privileged syscalls are denied by capability, not by absence
         # of hardware: the same probe returned net_init=-1 for root

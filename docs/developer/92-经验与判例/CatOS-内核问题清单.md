@@ -564,9 +564,23 @@ heap 4/4、go 7/7、qa_probe_final exit=0
 
 ### 18.3 待验证（QEMU 实机，云侧环境）
 
-- `tests/user_regress.py` 新增步骤：以 guest（uid=100）`run /bin/hello.ce`（OK）vs `run /home/user/noperm.ce`（应报 err -13，需 root 先 `chmod +x`）
+- `tests/user_regress.py`：**步骤已补进脚本**（2026-12-06）——root 阶段 `5b` 先 `cp /bin/hello.ce /home/user/noperm.ce` + `chmod 700`，guest 阶段 `6b` 断言 `run /bin/hello.ce` 出 `Hello from CE`、`run /home/user/noperm.ce` 出 `permission denied`（EACCES `-13`，文案源 `src/shell.c:190`）
 - `tests/qemu_regress.py` 全套 12/12 不应受影响
 - `tests/ot_regress.py` 16/16 不应受影响（adofai/ocntools 均在 /bin）
+
+**执行方式（不新建构建）**：GUI 线本轮门禁跑完、ISO 仍在时，用**同一个 ISO** 单实例跑
+`python3 tests/user_regress.py <同一 catos.iso> --port 4472`（端口避开并行门禁），证据落
+`artifacts/nightshift/t04-05/user-regress-<date>/`（串口 + 屏幕 + 脚本 stdout）。
+
+**结论只许三档（不许含糊）**：
+
+| 档 | 条件 | 处置 |
+|---|---|---|
+| ① 通过 | `guest-noperm-13` PASS 且 `guest-run-hello` PASS | 本条改「**已核验·通过**」，附串口/屏幕行（`run: permission denied: '/home/user/noperm.ce'` + `Hello from CE`），并把 user_regress 计数从 15/15 更新为实际通过数 |
+| ② 真缺陷 | 报的不是 `-13`（如 `-2`/`-8`/内核崩），或 hello 也跑不起来 | 开临时待办（bug，带日期，2 天 SLA），证据整段落盘，**不改**本条为通过 |
+| ③ 跑不起来 | 脚本自身报错、`cp`/`chmod` 在 root 阶段失败、或没有可复用 ISO | 本条保持「待验证」，写清**缺什么证据才能关闭**：缺 ISO（哪一版、哪个 commit 构建）／缺 `/home/user` 可写权限／缺 `chmod` 语义（ACL 未生效）——三选一必须点名，不许写"环境问题" |
+
+**当前状态**：步骤已就绪、**尚未执行**（QEMU 归 GUI 线）；关闭前不得先在表里标通过。
 
 ## 十九、截图审计轮：构建链、ACL 绕过、显示与字体（#97~#102，2026-11-12）
 

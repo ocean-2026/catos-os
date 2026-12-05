@@ -28,6 +28,7 @@ usage:
   python tests/fsck_volume_regress.py <catos.iso> [--qemu PATH] [--port N]
 """
 import os
+import re
 import shutil
 import struct
 import sys
@@ -58,26 +59,89 @@ class R(object):
                 print("      " + detail[-240:].replace("\n", " "))
 
 
-def drain_pager(s, wait=0.6, max_steps=12):
+SCAN_DEADLINE = 120.0     # full-volume scan self-doc: "about 100 s"
+SUMMARY_RE = re.compile(
+    r"volume scan:\s*lost=(\d+)\s+cross=(\d+)\s+bad=(\d+)\s+loop=(\d+)")
+UPTIME_RE = re.compile(r"uptime\.ms\s*:\s*(\d+)")
+
+
+class NotRun(Exception):
+    """The command never produced its expected line before the deadline.
+
+    NOT RUN is not PASS and not FAIL: the scan may have ended early, the
+    guest may have been descheduled, or the screen may have stopped being
+    readable.  Callers must retry once and must never overwrite evidence
+    collected by a completed (failed) run.
+    """
+
+
+def drain_pager(s, wait=0.6, max_steps=12, deadline=None):
     for _ in range(max_steps):
+        if deadline is not None and time.time() >= deadline:
+            return                        # out of budget, do not steal more
         if "-- more" not in screen_text(s).lower():
             return
         sendkey(s, "spc", wait)
 
 
-def run(s, c, wait=1.3):
+def run(s, c, expect=None, deadline=SCAN_DEADLINE, wait=1.3):
+    """Run one shell command and poll until `expect` matches.
+
+    Old shape was `sleep(1.3)` + at most 12 pager pages of 0.6 s (~8.5 s),
+    while the volume scan itself documents "about 100 s" — so a healthy
+    scan was routinely cut off mid-page and read as a red.  Now the wait is
+    bounded by `deadline` and driven by the expected line.
+
+    Returns (screen_text, elapsed_seconds).  Raises NotRun when the expected
+    line never appeared before the deadline (after draining pages with the
+    *remaining* budget, never a fresh 7 s).
+    """
     type_text(s, c)
     sendkey(s, "ret")
-    time.sleep(wait)
-    drain_pager(s)
-    return screen_text(s)
+    t0 = time.time()
+    d = t0 + deadline
+    while True:
+        time.sleep(0.8)
+        text = screen_text(s)
+        if expect is None:
+            if time.time() - t0 >= wait:
+                drain_pager(s, deadline=d)
+                return screen_text(s), time.time() - t0
+        elif expect.search(text):
+            drain_pager(s, deadline=d)
+            text = screen_text(s)
+            if expect.search(text):
+                return text, time.time() - t0
+        if time.time() >= d:
+            drain_pager(s, deadline=d)
+            text = screen_text(s)
+            if expect is not None and not expect.search(text):
+                raise NotRun("no /%s/ within %.0f s for %r"
+                             % (expect.pattern, deadline, c))
+            return text, time.time() - t0
 
 
-def clean_run(s, c, wait=1.5):
+def clean_run(s, c, **kw):
     type_text(s, "clear")
     sendkey(s, "ret")
     time.sleep(0.8)
-    return run(s, c, wait)
+    return run(s, c, **kw)
+
+
+def stamp_uptime(s):
+    """Guest-side uptime stamp, to prove pass 2 really is a later run.
+
+    `hw` prints `uptime.ms : N` (extapp/hw.c:59) before `[hw done]`.  Returns
+    int ms or None when the line scrolled away — None means "unproven", not
+    "zero".
+    """
+    try:
+        text, _ = run(s, "hw", expect=re.compile(r"\[hw done\]"),
+                      deadline=60.0)
+    except NotRun:
+        return None
+    hits = UPTIME_RE.findall(text)
+    return int(hits[-1]) if hits else None
 
 
 # ---------- offline FAT geometry + injection ---------------------------
@@ -250,6 +314,10 @@ def main():
     if "--port" in sys.argv:
         i = sys.argv.index("--port")
         port = int(sys.argv[i + 1])
+    deadline = SCAN_DEADLINE
+    if "--deadline" in sys.argv:
+        i = sys.argv.index("--deadline")
+        deadline = float(sys.argv[i + 1])
 
     src_disk = os.path.abspath(os.path.join(
         os.path.dirname(HERE), "kernel_v25", "catos_disk.img"))
@@ -261,6 +329,7 @@ def main():
 
     proc, sock = boot(qemu, iso, port, disk=dst_disk)
     r = R()
+    not_run = []
     try:
         force_text(sock)
         wait_for_prompt(sock)
@@ -268,7 +337,24 @@ def main():
         sendkey(sock, "ret")
         time.sleep(1.5)
 
-        t = clean_run(sock, "fsck")
+        up1 = stamp_uptime(sock)
+        print("pass1 uptime.ms=%s" % up1)
+        t = None
+        for attempt in (1, 2):
+            try:
+                t, el = clean_run(sock, "fsck", expect=SUMMARY_RE,
+                                  deadline=deadline)
+                print("pass1 attempt %d: %.1f s" % (attempt, el))
+                break
+            except NotRun as e:
+                # NOT RUN: keep any earlier failed run's evidence untouched.
+                not_run.append("pass1:%s" % e)
+                print("  NOT RUN (pass1 attempt %d): %s" % (attempt, e))
+        if t is None:
+            print("fsck_volume_regress: NOT RUN (scan never produced a "
+                  "summary in %d attempts)" % 2)
+            return 2
+
         r.check("summary-line-present", "volume scan:" in t, t)
         r.check("lost==1", "lost=1" in t, t)
         r.check("cross==1", "cross=1" in t, t)
@@ -276,22 +362,46 @@ def main():
         r.check("loop==1", "loop=1" in t, t)
 
         # read-only: a second fsck must report the same counts (nothing
-        # recovered/purged by the scan).
-        t = clean_run(sock, "fsck")
+        # recovered/purged by the scan) AND must be a genuinely later run.
+        up2 = stamp_uptime(sock)
+        print("pass2 uptime.ms=%s" % up2)
+        t2 = None
+        for attempt in (1, 2):
+            try:
+                t2, el = clean_run(sock, "fsck", expect=SUMMARY_RE,
+                                   deadline=deadline)
+                print("pass2 attempt %d: %.1f s" % (attempt, el))
+                break
+            except NotRun as e:
+                not_run.append("pass2:%s" % e)
+                print("  NOT RUN (pass2 attempt %d): %s" % (attempt, e))
+        if t2 is None:
+            print("fsck_volume_regress: NOT RUN (second pass never produced "
+                  "a summary); pass-1 evidence kept above")
+            return 2
+        t = t2
         r.check("second-pass-stable-lost", "lost=1" in t, t)
         r.check("second-pass-stable-cross", "cross=1" in t, t)
         r.check("second-pass-stable-bad", "bad=1" in t, t)
         r.check("second-pass-stable-loop", "loop=1" in t, t)
+        if up1 is not None and up2 is not None:
+            r.check("second-pass-is-later", up2 > up1,
+                    "uptime.ms pass1=%s pass2=%s" % (up1, up2))
+        else:
+            r.check("second-pass-is-later", False,
+                    "uptime unreadable (pass1=%s pass2=%s); not counted as "
+                    "proof" % (up1, up2))
 
-        t = clean_run(sock, "faultinfo")
+        t, _ = clean_run(sock, "faultinfo", wait=1.2)
         r.check("no-fatal-fault",
                 "panic" not in t.lower() and "fatal" not in t.lower(), t)
     finally:
         kill_qemu(proc)
 
-    print("fsck_volume_regress: %d/%d PASS%s" % (
+    print("fsck_volume_regress: %d/%d PASS%s%s" % (
         r.n - len(r.fails), r.n,
-        "" if not r.fails else "  FAILED: " + ", ".join(r.fails)))
+        "" if not r.fails else "  FAILED: " + ", ".join(r.fails),
+        "" if not not_run else "  NOT-RUN-RETRIED: %d" % len(not_run)))
     return 0 if not r.fails else 1
 
 
