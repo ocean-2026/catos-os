@@ -22,7 +22,7 @@
 
 set -u
 
-SRC=""; OUT=""; PORT=""; ISO=""; NO_BUILD=0; DRY_RUN=0
+SRC=""; OUT=""; PORT=""; ISO=""; NO_BUILD=0; DRY_RUN=0; DET=0
 
 usage() {
     sed -n '2,28p' "$0"
@@ -37,6 +37,7 @@ while [ $# -gt 0 ]; do
         --iso)       ISO="${2:-}"; shift 2 ;;
         --no-build)  NO_BUILD=1; shift ;;
         --dry-run)   DRY_RUN=1; shift ;;
+        --determinism) DET=1; shift ;;
         -h|--help)   usage ;;
         *) echo "verify_bootstrap: 未知参数 '$1'"; usage ;;
     esac
@@ -97,6 +98,47 @@ if [ "$DRY_RUN" -eq 1 ]; then
     echo "    wc -c $CC2 $CC3 ; md5sum $CC2 $CC3"
     echo "== dry-run 结束，退出 0 =="
     exit 0
+fi
+
+# ---- 确定性复跑模式（--determinism）：同一输入连跑两次 stage1，比两次 cc2 ----
+# B1 的前置判据：如果同一份源码两次编出的 cc2 都不同，cc2==cc3 不可能成立。
+if [ "$DET" -eq 1 ]; then
+    REPO=$(cd "$(dirname "$0")/.." && pwd)
+    ISO="${ISO:-$REPO/kernel_v25/catos.iso}"
+    DRIVER="$REPO/tests/cc_bootstrap_driver.py"
+    PY=""
+    for c in python3 py python; do
+        if command -v "$c" >/dev/null 2>&1; then PY="$c"; break; fi
+    done
+    [ -n "$PY" ] || { echo "FAIL: 宿主缺少 python3"; exit 2; }
+    [ -f "$DRIVER" ] || { echo "FAIL: 驱动缺失: $DRIVER"; exit 1; }
+    [ -f "$ISO" ] || { echo "FAIL: 镜像不存在: $ISO"; exit 1; }
+    BASE_PORT="${PORT:-5600}"
+    echo "== determinism: 同一源码连跑两次 stage1（out=$OUT/det1, $OUT/det2）=="
+    r=1
+    while [ "$r" -le 2 ]; do
+        RDIR="$OUT/det$r"
+        mkdir -p "$RDIR"
+        RP=$((BASE_PORT + r - 1))
+        "$PY" "$DRIVER" --iso "$ISO" --src "$SRC" --out "$RDIR" --port "$RP" \
+            > "$RDIR/driver.log" 2>&1
+        rc=$?
+        echo "run$r: driver rc=$rc  (log: $RDIR/driver.log)"
+        if [ ! -f "$RDIR/cc2.ce" ]; then
+            echo "FAIL: run$r 没有产出 cc2.ce —— 先修 stage1，再谈确定性"
+            exit 1
+        fi
+        r=$((r + 1))
+    done
+    "$PY" "$REPO/tools/ce_diff.py" "$OUT/det1/cc2.ce" "$OUT/det2/cc2.ce" \
+        | tee "$OUT/determinism-diff.txt"
+    rc=$?
+    if [ "$rc" -eq 0 ]; then
+        echo "PASS: 同一输入两次 stage1 产物字节级一致（确定性成立）"
+        exit 0
+    fi
+    echo "FAIL: cc 输出不确定 —— cc2==cc3 不可能成立，先修不确定性"
+    exit 1
 fi
 
 # ---- 真实模式：QEMU 双段编译由 cc_bootstrap_driver.py 编排，宿主侧只做比对 ----
@@ -163,6 +205,18 @@ echo "stage2   : $CC3  size=$S3  md5=$M3"
 FAIL=0
 if [ "$S2" != "$S3" ]; then echo "FAIL: 大小不一致 ($S2 != $S3)"; FAIL=1; fi
 if [ "$M2" != "$M3" ]; then echo "FAIL: md5 不一致 ($M2 != $M3)"; FAIL=1; fi
+
+# 不一致时必须定位到偏移/区段，不许只报一句 FAIL（口径见 tools/ce_diff.py 头注释）
+if [ "$FAIL" -ne 0 ] && [ -f "$REPO/tools/ce_diff.py" ]; then
+    PY=""
+    for c in python3 py python; do
+        if command -v "$c" >/dev/null 2>&1; then PY="$c"; break; fi
+    done
+    if [ -n "$PY" ]; then
+        echo
+        "$PY" "$REPO/tools/ce_diff.py" "$CC2" "$CC3" | tee "$OUT/cc-diff.txt"
+    fi
+fi
 
 if [ "$FAIL" -eq 0 ]; then
     echo "PASS: cc2 == cc3（大小与 md5 均一致，固定点成立）"
