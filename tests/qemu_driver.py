@@ -126,22 +126,33 @@ def _stage_image(path):
 
 
 def boot(qemu, iso, port, disk=None, extra_args=None, log=None,
-         monitor_wait=40):
+         drive_cache=None, serial=None, monitor_wait=40):
     """Start one QEMU guest and connect to its HMP monitor.
 
     Returns `(proc, sock)`.  The caller MUST keep `proc` and pass it to
     `kill_qemu(proc)` so that no other guest is disturbed.
+
+    On return `boot.staged_disk` holds the staged disk image QEMU actually
+    opened (None when no disk was passed); read-back MUST use that path,
+    not the caller's original seed copy.
     """
     iso = _stage_image(iso)
+    boot.staged_disk = None
     if disk:
         disk = _stage_image(disk)
+        boot.staged_disk = disk
     cmdline = [qemu, "-m", "256", "-no-reboot", "-net", "none",
                "-cdrom", iso, "-boot", "order=d", "-display", "none",
                "-monitor", "tcp:127.0.0.1:%d,server,nowait" % port]
     if extra_args:
         cmdline += list(extra_args)
     if disk:
-        cmdline += ["-drive", "file=%s,format=raw,if=ide" % disk]
+        drive_opt = "file=%s,format=raw,if=ide" % disk
+        if drive_cache:
+            drive_opt += ",cache=%s" % drive_cache
+        cmdline += ["-drive", drive_opt]
+    if serial:
+        cmdline += ["-serial", "file:%s" % serial]
     if log:
         cmdline += ["-D", log]
 
