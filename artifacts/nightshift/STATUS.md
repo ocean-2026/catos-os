@@ -297,3 +297,4 @@
 - **门禁（双档 14/14 GREEN）**：1024 `artifacts/gate/20261205-0805/`（payload `4676e53d…30b0`，source HEAD `c095c64`，17 min）；800×600 `artifacts/gate/20261205-0826-800/`（payload `f6dbeaa4…e12f`，source HEAD `a6ee574`，分片跑 + `--finalize` 14/14）。
 - **交付 ISO**：根目录 `catos-v2.83.iso`，12,550,144 B，sha256 `c6877e4f2cb397756117fb9233ead58d82cd3948c511dfed092b871464729d5f`，`verify_iso_payload` → `RESULT=MATCH`（blob `4676e53d…30b0`，offset 10725376，size 1783532）；该 ISO 即 1024 门禁 boot 的同一产物。上一版 `a8ab05d5…` 作废。
 - 构建非确定性仍在（`T-2026-12-04-02`）：800 档首跑被并发重建打断（08:21 有人重编），作废重跑；判据仍以 `sha.txt` + `RESULT=MATCH` 为准。
+- 盘上恢复默认 1024 档（08:46:35–08:47:21，46 s）：`kernel.bin` `78c2e98d…4165`、`catos.iso` `60eee0be…4478`（12,550,144 B，`RESULT=MATCH`）。因构建非确定性，该 sha 与交付 ISO `c6877e4f…d5f` 不同，**仅作工作树默认态**，交付以下载根目录 `catos-v2.83.iso` 的 sha 为准。
