@@ -12,6 +12,7 @@
 #include "gfx24.h"
 #include "render_be.h"
 #include "paging.h"
+#include "serial_log.h"
 
 /* 裁剪不再用定深栈（旧 CLIP_DEPTH=8 静态数组在 .bss，超深即静默丢裁剪）。
  * 生效裁剪口是单值 clip_rect_t，随 paint_node 递归帧按值下传：子帧
@@ -648,10 +649,16 @@ static void fill_round(block *b, int ri_tl, int ri_tr, int ri_bl, int ri_br,
     int rtr = ri_tr < 0 ? 0 : CALM_RADII[ri_tr];
     int rbl = ri_bl < 0 ? 0 : CALM_RADII[ri_bl];
     int rbr = ri_br < 0 ? 0 : CALM_RADII[ri_br];
-    if (rtl * 2 > w) rtl = w / 2;
-    if (rtr * 2 > w) rtr = w / 2;
-    if (rbl * 2 > w) rbl = w / 2;
-    if (rbr * 2 > w) rbr = w / 2;
+    /* T-2026-12-05-07：短边两向都要夹，且必须留直边段（2r < 短边）。
+     * 原来只夹宽度、且用 > 而不是 >=：2r == h 时上下弧正好在边中部相接，
+     * 缺口就出现在那里。 */
+    {
+        int lim = (w < h ? w : h) / 2;
+        if (lim > 0 && rtl >= lim) rtl = lim - 1;
+        if (lim > 0 && rtr >= lim) rtr = lim - 1;
+        if (lim > 0 && rbl >= lim) rbl = lim - 1;
+        if (lim > 0 && rbr >= lim) rbr = lim - 1;
+    }
 
     for (int row = 0; row < h; row++) {
         int rL = row < rtl ? rtl : (row >= h - rbl ? rbl : 0);
@@ -675,6 +682,61 @@ static void fill_round(block *b, int ri_tl, int ri_tr, int ri_bl, int ri_br,
     }
 }
 
+
+/* T-2026-12-05-07：半径硬约束 + 探针。
+ *
+ * 现象（用户实测）：弹窗本体与每颗按钮的左边、右边各被咬掉一个近似矩形的小
+ * 缺口，位置在边中部。这类"边中段缺口"只有一种成因：四角弧半径 2r 不小于短边，
+ * 上弧与下弧在边中部对撞，直边段长度 w-2r 归零甚至为负——缺口就长在直边该在的
+ * 地方。
+ *
+ * 根因在 corner_ris()：顶部贴边的子块会把父块的半径档直接继承下来
+ * （gui_corner_resolve(parent,..)），而父窗 300x120/520x360 的档位是 16/24；
+ * 一旦这个档位落到 24 高的按钮或 24 高的文字块上，r 就是 h 的一半甚至更多。
+ * resolve_corner() 的 lim 只保证 2r <= 短边，仍然没有直边段（2r == h 时上下弧
+ * 正好在中间相接，缺口宽度 = 整条弧的"零覆盖"尾部）。
+ *
+ * 这里做两件事：
+ *   corner_fit_ri(): 继承来的档位按本块短边降档，直到 2r 严格小于短边；
+ *                     连最小档 8 都放不下（短边 <= 16）就给直角。
+ *   corner_probe():  每个块几何/角度变化时打一行，供隔离图对账。 */
+static int corner_fit_ri(int ri, int w, int h) {
+    if (ri < 0) return -1;
+    int s = w < h ? w : h;
+    if (s <= 0) return -1;
+    while (ri > 0 && CALM_RADII[ri] * 2 >= s) ri--;
+    return (CALM_RADII[ri] * 2 >= s) ? -1 : ri;
+}
+
+static void p_ser_dec(int v) {
+    char nb[12]; int nn = 0; unsigned u = v < 0 ? (unsigned)(-v) : (unsigned)v;
+    if (v < 0) ser_putc('-');
+    if (!u) nb[nn++] = '0';
+    while (u) { nb[nn++] = (char)('0' + u % 10); u /= 10; }
+    while (nn) ser_putc(nb[--nn]);
+}
+
+static void corner_probe(block *b, int tl, int tr, int bl, int br, int bw) {
+    static int l_id = -1, l_tl, l_tr, l_bl, l_br, l_w, l_h, l_bw, l_x, l_y;
+    if (!b) return;
+    if (b->id == l_id && tl == l_tl && tr == l_tr && bl == l_bl && br == l_br &&
+        b->w == l_w && b->h == l_h && bw == l_bw && b->x == l_x && b->y == l_y) return;
+    l_id = b->id; l_tl = tl; l_tr = tr; l_bl = bl; l_br = br;
+    l_w = b->w; l_h = b->h; l_bw = bw; l_x = b->x; l_y = b->y;
+    ser_write("[corner] id="); p_ser_dec(b->id);
+    ser_write(" x="); p_ser_dec(b->x); ser_write(" y="); p_ser_dec(b->y);
+    ser_write(" ri="); p_ser_dec(tl); ser_putc(','); p_ser_dec(tr);
+    ser_putc(','); p_ser_dec(bl); ser_putc(','); p_ser_dec(br);
+    ser_write(" r="); p_ser_dec(tl < 0 ? 0 : CALM_RADII[tl]); ser_putc(',');
+    p_ser_dec(tr < 0 ? 0 : CALM_RADII[tr]); ser_putc(',');
+    p_ser_dec(bl < 0 ? 0 : CALM_RADII[bl]); ser_putc(',');
+    p_ser_dec(br < 0 ? 0 : CALM_RADII[br]);
+    ser_write(" mode="); p_ser_dec(b->st.corner_mode);
+    ser_write(" w="); p_ser_dec(b->w); ser_write(" h="); p_ser_dec(b->h);
+    ser_write(" bw="); p_ser_dec(bw);
+    ser_write(" straight="); p_ser_dec(b->w - 2 * (tl < 0 ? 0 : CALM_RADII[tl]));
+    ser_write("\n");
+}
 
 static void corner_ris(block *b, int base, int *tl, int *tr, int *bl, int *br);
 
@@ -701,10 +763,12 @@ static void corner_ris(block *b, int base,
      * 本块贴边方角。不在此处硬编码半径。 */
     int ptl = ft ? gui_corner_resolve(b->parent, 0) : -1;
     int ptr = ft ? gui_corner_resolve(b->parent, 1) : -1;
-    *tl = ptl >= 0 ? ptl : corner_ri(base, fl || ft);
-    *tr = ptr >= 0 ? ptr : corner_ri(base, fr || ft);
-    *bl = corner_ri(base, fl || fb);
-    *br = corner_ri(base, fr || fb);
+    /* T-2026-12-05-07：继承/自适应的档位一律按本块短边降档，保证 2r < 短边、
+     * 仍留出直边段；否则上下弧在边中部对撞出"凹矩形"缺口。 */
+    *tl = corner_fit_ri(ptl >= 0 ? ptl : corner_ri(base, fl || ft), b->w, b->h);
+    *tr = corner_fit_ri(ptr >= 0 ? ptr : corner_ri(base, fr || ft), b->w, b->h);
+    *bl = corner_fit_ri(corner_ri(base, fl || fb), b->w, b->h);
+    *br = corner_fit_ri(corner_ri(base, fr || fb), b->w, b->h);
 }
 
 /* ================= cap2：alpha 继承 / 抖动 / 逐角圆角 ==================== */
@@ -854,8 +918,20 @@ static void cap2_resolve(block *b, int r[4]) {
     int fl, fr, ft, fb;
     flush_edges(b, &fl, &fr, &ft, &fb);
     int flush[4] = { fl || ft, fr || ft, fl || fb, fr || fb };
-    for (int k = 0; k < 4; k++)
-        r[k] = resolve_corner(b, k, w, h, flush[k]);
+    for (int k = 0; k < 4; k++) {
+        int v = resolve_corner(b, k, w, h, flush[k]);
+        if (v > 0) {
+            /* T-2026-12-05-07：两点必须同时成立，否则边中部会出现缺口——
+             * (1) 半径量化到桶值：cap2_corner_cov() 用桶半径 R 算弧内偏移、
+             *     却用声明值 r 算直边起点 (w - r)，r 不在桶上时两者错位；
+             * (2) 保证 2r 严格小于短边，留出直边段。 */
+            v = CAP2_RADII[cap2_bucket(v)];
+            int lim = (w < h ? w : h) / 2;
+            if (lim > 0 && v >= lim) v = lim - 1;
+            if (v < 4) v = 0;
+        }
+        r[k] = v;
+    }
 }
 
 static int cap2_corner_cov(int shape, int r, int col, int row, int w, int h, int k) {
@@ -938,9 +1014,33 @@ static void fill_round_cap2(block *b, int r[4], uint32_t color) {
     }
 }
 
+/* T-2026-12-05-07：cap2 路径的几何探针（alpha/声明形状的块走这条路，
+ * 弹窗本体与按钮就在其中；calm 路径的探针在 corner_probe）。 */
+static void corner_probe_cap2(block *b, const int r[4], int bw) {
+    static int l_id = -1, l_r0, l_r1, l_r2, l_r3, l_w, l_h, l_bw, l_x, l_y;
+    if (!b) return;
+    int mr = r[0] > r[1] ? r[0] : r[1];
+    if (r[2] > mr) mr = r[2];
+    if (r[3] > mr) mr = r[3];
+    if (b->id == l_id && r[0] == l_r0 && r[1] == l_r1 && r[2] == l_r2 &&
+        r[3] == l_r3 && b->w == l_w && b->h == l_h && bw == l_bw &&
+        b->x == l_x && b->y == l_y) return;
+    l_id = b->id; l_r0 = r[0]; l_r1 = r[1]; l_r2 = r[2]; l_r3 = r[3];
+    l_w = b->w; l_h = b->h; l_bw = bw; l_x = b->x; l_y = b->y;
+    ser_write("[corner] id="); p_ser_dec(b->id);
+    ser_write(" x="); p_ser_dec(b->x); ser_write(" y="); p_ser_dec(b->y);
+    ser_write(" ri=-1,-1,-1,-1 r="); p_ser_dec(r[0]); ser_putc(',');
+    p_ser_dec(r[1]); ser_putc(','); p_ser_dec(r[2]); ser_putc(','); p_ser_dec(r[3]);
+    ser_write(" mode=cap2 w="); p_ser_dec(b->w); ser_write(" h="); p_ser_dec(b->h);
+    ser_write(" bw="); p_ser_dec(bw);
+    ser_write(" straight="); p_ser_dec(b->w - 2 * mr);
+    ser_write("\n");
+}
+
 static void body_fill_cap2(block *b, uint32_t color) {
     int r[4];
     cap2_resolve(b, r);
+    corner_probe_cap2(b, r, 0);
     fill_round_cap2(b, r, color);
 }
 
@@ -987,6 +1087,7 @@ static void body_border_cap2(block *b, uint32_t color, uint32_t bg,
     if (bw < 1) return;
     int r[4];
     cap2_resolve(b, r);
+    corner_probe_cap2(b, r, bw);
     if (!sides) {
         fill_round_cap2(b, r, color);
         block inner = *b;
@@ -1005,6 +1106,7 @@ static void body_fill(block *b, uint32_t color) {
         calm_masks_init();
         int tl, tr, bl, br;
         corner_ris(b, calm_r_index(b->w, b->h), &tl, &tr, &bl, &br);
+        corner_probe(b, tl, tr, bl, br, 0);
         fill_round(b, tl, tr, bl, br, color);
     } else {
         gui_fill_rect(b->x, b->y, b->w, b->h, color);
