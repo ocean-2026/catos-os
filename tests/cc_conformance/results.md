@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-05 13:55:31
+- 运行时间: 2026-12-05 14:26:13
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **76**
-- 实际 PASS: **49**；实际 FAIL: **27**
+- 用例总数: **80**
+- 实际 PASS: **53**；实际 FAIL: **27**
 
 > 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，未做美化。
 
@@ -86,3 +86,7 @@
 | 74 | `074-paren-deref-inc.c` | paren-deref-lvalue | PASS | **PASS** | 123 | - |
 | 75 | `075-paren-deref-assign.c` | paren-deref-lvalue | PASS | **PASS** | 109 | - |
 | 76 | `076-paren-deref-compound.c` | paren-deref-lvalue | PASS | **PASS** | 123 | - |
+| 77 | `077-macro-trail-comment.c` | pp-macro-comment | PASS | **PASS** | 112 | - |
+| 78 | `078-arith-avg-div.c` | arith-promotion | PASS | **PASS** | 113 | - |
+| 79 | `079-arith-div-neg.c` | arith-promotion | PASS | **PASS** | 70 | - |
+| 80 | `080-arith-mod-neg.c` | arith-promotion | PASS | **PASS** | 72 | - |

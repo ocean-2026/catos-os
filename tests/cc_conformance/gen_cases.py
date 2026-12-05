@@ -436,6 +436,26 @@ CASES_DEF = [
      "    (*p) += 2;\n"
      "    return v;\n"
      "}\n"),
+    ("077-macro-trail-comment.c", "pp-macro-comment", "PASS", "宏替换体尾部块注释不随展开带入",
+     "#define N 10 /* array size note */\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[N];\n"
+     "    a[0] = 1;\n"
+     "    return a[0];\n"
+     "}\n"),
+    ("078-arith-avg-div.c", "arith-promotion", "PASS", "复合表达式 (a+b)/2 除法",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 15; int b = 8;\n"
+     "    return (a + b) / 2;\n"
+     "}\n"),
+    ("079-arith-div-neg.c", "arith-promotion", "PASS", "负数除法截断向零 -17/5",
+     "int ce_main(int argc, char **argv) {\n"
+     "    return -17 / 5;\n"
+     "}\n"),
+    ("080-arith-mod-neg.c", "arith-promotion", "PASS", "负数取模 -17 % 5",
+     "int ce_main(int argc, char **argv) {\n"
+     "    return -17 % 5;\n"
+     "}\n"),
 ]
 
 

@@ -56,18 +56,18 @@ enum {
      *   DATA_MAX                      131,072  (128 KiB, R9)
      *   SYM_MAX * sizeof(sym_t)        77,824   (1,024 * 76)
      *   STRUCT_MAX * sizeof(stdef_t)   31,232   (16 * 1,952)
-     *   2 * REL_MAX * sizeof(int)       8,192
-     *   2 * CALLMAX * sizeof(int)       8,192
+     *   2 * REL_MAX * sizeof(int)      12,288   (1,536 * 2 * 4)
+     *   2 * CALLMAX * sizeof(int)      12,288   (1,536 * 2 * 4)
      *                                  ---------
-     *                                 1,321,728  <= 1,371,104 (slack 49,376 B)
+     *                                 1,329,920  <= 1,371,104 (slack 41,184 B)
      *
      * TOK_HEAP equals the TOK_MAX compile-time ceiling (28,000); the
      * self-hosting source draws ~27.5K tokens (measured 27,520-27,551), which
      * fits the heap instead of falling back to the 512-token static buffer.
      */
     TOK_HEAP = 28000,
-    SYM_MAX = 1024, LOC_MAX = 128, REL_MAX = 1024,
-    CALLMAX = 1024, APIREF_MAX = 256, DREL_MAX = 64, STRUCT_MAX = 16,
+    SYM_MAX = 1024, LOC_MAX = 128, REL_MAX = 1536,
+    CALLMAX = 1536, APIREF_MAX = 256, DREL_MAX = 64, STRUCT_MAX = 16,
     SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 24, CONST_MAX = 96,
     BRK_MAX = 64, LBL_MAX = 48, IMG_MAX = 262144,
     DATA_MAX = 131072
@@ -775,6 +775,25 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
                 int bs=xs; while(bs<e&&(in[bs]==' '||in[bs]=='\t'))bs++;
                 char repl[PP_REPL]; int bl=e-bs; if(bl>PP_REPL-1)bl=PP_REPL-1;
                 for(z=0;z<bl;z++)repl[z]=in[bs+z]; repl[bl]=0;
+                /* Strip comments from the macro body: a trailing block or
+                 * line comment is not a replacement token.  Without this the
+                 * comment text is carried into every expansion and can merge
+                 * with a comment at the use site (R10 lexical desync). */
+                {
+                    int w = 0, i2 = 0; char rb[PP_REPL];
+                    while (i2 < bl) {
+                        if (repl[i2] == '/' && i2 + 1 < bl && repl[i2+1] == '*') {
+                            int j = i2 + 2;
+                            while (j < bl && !(repl[j] == '*' && j + 1 < bl && repl[j+1] == '/')) j++;
+                            i2 = j + 2;
+                        } else if (repl[i2] == '/' && i2 + 1 < bl && repl[i2+1] == '/') {
+                            break;
+                        } else { rb[w++] = repl[i2++]; }
+                    }
+                    while (w > 0 && (rb[w-1] == ' ' || rb[w-1] == '\t')) rb[--w] = 0;
+                    rb[w] = 0;
+                    sncpy(repl, rb, PP_REPL - 1);
+                }
                 pp_macro_t *m=pp_mac_find(name,nl);
                 if (!m) {
                     if (g_nmac>=PP_MAC_MAX) { err_set("too many macros"); return 0; }
@@ -839,7 +858,7 @@ static uint32_t g_data_cap = 8192;
 static uint32_t g_dlen;
 
 /* relocations in the code: 32-bit immediates holding a data offset */
-#define REL_MAX 1024          /* string literals: ~600 in cc_self */
+#define REL_MAX 1536         /* string literals / static reloc refs */
 static int  g_rel_static[64];    /* 32 at + 32 off */
 static int *g_rel_at;
 static int *g_rel_off;
@@ -847,7 +866,7 @@ static uint32_t g_rel_cap = 32;
 static int g_nrel;
 
 /* call sites: absolute address of the callee resolved at the end */
-#define CALLMAX 1024
+#define CALLMAX 1536
 static int  g_call_static[64];   /* 32 at + 32 sym */
 static int *g_call_at;
 static int *g_call_sym;

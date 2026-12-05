@@ -1,0 +1,12 @@
+== building host cc ==
+== self-parse probe: /home/user/work/catos-cc-boot/kernel_v25/extapp/cc.c ==
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 131072 src 131072 tok 28000 data 131072 sym 1024 st 16
+source: /home/user/work/catos-cc-boot/kernel_v25/extapp/cc.c
+  131071 bytes, 27457 tokens
+  code 117253 B, data 87954 B
+  image 205231 bytes
+OK -> /home/user/work/catos-cc-boot/tests/cc_conformance/build/cc_host.out.ce
+probe_rc=0
+VERDICT: host cc parsed the source to completion.
