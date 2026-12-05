@@ -4661,6 +4661,7 @@ static int gui_idle_step(void) {
     s_idle_frame_tick = timer_ticks;
     gui_frame();
     gui_cvchan_frame_tick();          /* v2.81: 单帧 present 配额按帧重置 */
+    gui_canvas_frame_tick();          /* T-2026-12-05-05：演示画布每帧推进 */
     extern void decl_frame_tick(void);
     decl_frame_tick();                 /* P3: 单帧提交配额按帧重置 */
     return 1;

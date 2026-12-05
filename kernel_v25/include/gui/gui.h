@@ -103,6 +103,8 @@ void      cv_blit24(block_id id, const uint8_t *src, int x, int y,
 void      gui_canvas_demo(void);
 void      gui_canvas_close_all(void);
 int       gui_canvas_active(void);
+/* T-2026-12-05-05：演示画布每帧推进（桌面空闲环调用，给方块移动提供帧驱动）。 */
+void      gui_canvas_frame_tick(void);
 int       gui_canvas_w(void);
 int       gui_canvas_h(void);
 
