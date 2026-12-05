@@ -83,3 +83,22 @@ python3 tools/ce_diff.py --code-a 117253 --code-b 117253 \
 - `0` 通过；`1` 不通过/产物缺失/阶段未跑；`2` 参数或宿主环境错误。
 - 每轮把 rc、size、md5、sha256、定位摘要写进 `artifacts/cc-bootstrap/<日期-rNN>/evidence/`，并在总表 §18.x 记一行。
 - **一律不许**用 `--subset` 或跳过门禁来"凑"固定点结论；碰 `src/**` 必带 `--strict` + 全量 14 门。
+
+## 7. L2 层插桩判据：区分"指针越界"与"循环边界算错"
+
+**先给出可证伪的静态结论**：`save_image` 的循环
+`for (off = 0; off < g_olen; ) { n = min(g_olen - off, 16384); file_write(out, g_ob + off, n, off ? 1 : 0); off += n; }`
+在 `off`、`n`、指针全为 32 位、`n ≤ 16,384`、迭代 ≤ ⌈g_olen/16384⌉ 的前提下**不可能回绕**，且 `g_ob + off ≤ g_ob + g_olen`。所以"第 7 块失联"要么是**没发出去**，要么是**发出去没落地**，不是算错。
+
+判据（在 `src/task.c` 的 `SYS_FILE_WRITE` 打点，`[E]` 入口 / `[X]` 出口）：
+
+| 观测 | 结论 | 下一步 |
+|---|---|---|
+| 第 7 块**无 `[E]` 行** | guest 侧没发：cc 侧逻辑/崩溃/提前 return | 查 cc 的 `save_image` 循环与 `g_ob/g_olen`，看 `total != g_imglen` 的 `short write` 是否出现 |
+| 有 `[E]`、无 `[X]` | 卡在内核（死循环/极慢），不是越界 | 查 `fat_append_file` 链遍历、journal `ovf`、`fat_alloc` 扫描；用 `t` 增量判定是否吞吐问题 |
+| 有 `[E]` 有 `[X]` 且 `rc < 0` | **拒绝**：`validate_uaddr`（-3）或 `fs_perm_check`（-13）或 fs 内部（-1） | 打印 rc 原值定位：-3=用户指针区间不合法（**这才是"指针越界"**）、-13=权限、-1=fs |
+| 有 `[E]` 有 `[X]`、`rc = 0` 但 `landed < size` 或落盘体长 < 声明 | **短写**（最隐蔽） | 查 `sizeof(wbuf)`（指针=4）与 append 的"全或无"语义；cc 侧的 `<0` 判断看不见这种失败 |
+
+**已知硬隐患（判为 `rc=0` 但**不**代表全落盘的现实例子）**：`src/task.c:2134` 用 `sizeof(wbuf)`（指针 = 4）当段长上界，而缓冲是 `E3_FW_CHUNK = 4096`——16 KiB 的调用会被切成 4,096 次 4 字节追加。修 `sizeof(e3_fw_buf[0])` 后重跑 L2，若 `[X]` 的 `t` 从"每块数秒"降到"每块毫秒级"，即证吞吐放大是主因。
+
+**通过线**：L2 要求三次 stage1 的 `CC2.CE` size + md5 + sha256 全等，且 `[X] landed == size` 逐块成立；不满足就停在 L2，不进入 L3 比对。
