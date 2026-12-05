@@ -2131,7 +2131,7 @@ void isr_syscall(int_frame_t *f) {
                 r = 0;
                 while (off < (uint32_t)size) {
                     uint32_t n = (uint32_t)size - off;
-                    if (n > sizeof(wbuf)) n = (uint32_t)sizeof(wbuf);
+                    if (n > sizeof(e3_fw_buf[0])) n = (uint32_t)sizeof(e3_fw_buf[0]);
                     if (copy_from_user(t, wbuf,
                             (const void *)((uint32_t)a2 + off), n) != 0) {
                         r = -3; break;
