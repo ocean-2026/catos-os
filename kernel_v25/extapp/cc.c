@@ -45,32 +45,32 @@ enum {
     /* TOK_HEAP: how many tokens are actually requested from the heap.
      *
      * The self-hosting source draws NINE working sets from the per-task heap
-     * (cc_alloc() below).  Combo C raises the heap to 1.25 MiB; usable arena
-     * payload is USER_HEAP_MAX - sizeof(heap_hdr_t) = 1,305,568 B.  i386
+     * (cc_alloc() below).  R9 raises the heap to 1.3125 MiB; usable arena
+     * payload is USER_HEAP_MAX - heap reservation = 1,371,104 B.  i386
      * struct sizes: token_t 24 B, sym_t 76 B, stdef_t 1952 B:
      *
      *   OB_MAX                        131,072
      *   SRC_MAX                        131,072  (128 KiB)
      *   g_pp scratch (SRC_MAX)         131,072  (ninth set, R8)
      *   TOK_HEAP * sizeof(token_t)    672,000   (28,000 * 24)
-     *   DATA_MAX                       65,536
+     *   DATA_MAX                      131,072  (128 KiB, R9)
      *   SYM_MAX * sizeof(sym_t)        77,824   (1,024 * 76)
      *   STRUCT_MAX * sizeof(stdef_t)   31,232   (16 * 1,952)
      *   2 * REL_MAX * sizeof(int)       8,192
      *   2 * CALLMAX * sizeof(int)       8,192
      *                                  ---------
-     *                                 1,256,192  <= 1,305,568 (slack 49,376 B)
+     *                                 1,321,728  <= 1,371,104 (slack 49,376 B)
      *
      * TOK_HEAP equals the TOK_MAX compile-time ceiling (28,000); the
-     * self-hosting source draws 27,551 tokens (measured R8), which fits the
-     * heap instead of falling back to the 512-token static buffer.
+     * self-hosting source draws ~27.5K tokens (measured 27,520-27,551), which
+     * fits the heap instead of falling back to the 512-token static buffer.
      */
     TOK_HEAP = 28000,
     SYM_MAX = 1024, LOC_MAX = 128, REL_MAX = 1024,
     CALLMAX = 1024, APIREF_MAX = 256, DREL_MAX = 64, STRUCT_MAX = 16,
     SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 24, CONST_MAX = 96,
     BRK_MAX = 64, LBL_MAX = 48, IMG_MAX = 262144,
-    DATA_MAX = 65536
+    DATA_MAX = 131072
 };
 
 /* ---- runtime-initialised tables (brace init cannot take strings) ---- */
@@ -3037,6 +3037,10 @@ int ce_main(int argc, char **argv) {
             api->print_int(g_tok[g_ti].kind);
         }
         api->write("]\n");
+        /* R9 probe: dump data-section usage at failure (diagnostic only) */
+        api->write("  data "); api->print_int((int)g_dlen);
+        api->write("/"); api->print_int((int)g_data_cap);
+        api->write(" B\n");
         return 1;
     }
 

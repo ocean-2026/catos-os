@@ -1,0 +1,5 @@
+== stage 1 ==
+root@catos:/# /bin/cc.ce /SRC/CC.C /BIN/CC2.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 131072 src 131072 tok 28000 data 131072 sym 1024 st 16 source: /SRC/CC.C 131071 bytes, 27517 tokens cc: line 1912: expression expected [token: punct /] data 85973/131072 B [task 1 'cc' exit(1)] root@catos:/# 
+
+== stage 2 ==
+root@catos:/# /BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE catos: unknown command: /BIN/CC2.CE root@catos:/# 

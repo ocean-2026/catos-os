@@ -96,15 +96,15 @@ int    vma_contains(const vma_t *list, uint32_t addr);
  * (0x2100000..0x2400000) and must stay below USER_ARENA_END so it never
  * reaches the mmap extension arena in PDE 9.
  *
- * LAYOUT (R8 combo C -- heap 1.25 MiB, stack relocated up):
- * The 1.25 MiB heap VMA ends at 0x2240000.  The stack VMA is relocated to
- * [0x2320000, 0x2340000): heap end -> stack floor leaves an 896 KiB guard
- * gap, and stack top 0x2340000 stays below USER_ARENA_END 0x2400000.
+ * LAYOUT (R9 -- heap 1.3125 MiB, stack relocated up):
+ * The 1.3125 MiB heap VMA ends at 0x2250000.  The stack VMA is relocated to
+ * [0x2330000, 0x2350000): heap end -> stack floor leaves an 896 KiB guard
+ * gap, and stack top 0x2350000 stays below USER_ARENA_END 0x2400000.
  * task.c maps the stack from these macros only. */
-#define USER_HEAP_MAX   0x140000u      /* 1.25 MiB */
-#define USER_STACK_TOP  0x2340000u
-/* 128 KiB stack, relocated up (R8 combo C).
- * Floor 0x2320000, top 0x2340000; inside PDE 8, clear of heap end 0x2240000. */
+#define USER_HEAP_MAX   0x150000u      /* 1.3125 MiB */
+#define USER_STACK_TOP  0x2350000u
+/* 128 KiB stack, relocated up (R9).
+ * Floor 0x2330000, top 0x2350000; inside PDE 8, clear of heap end 0x2250000. */
 #define USER_STACK_SZ   0x20000u       /* 128 KiB */
 /* One unmapped page directly below the user stack.  A stack overflow that
  * steps past the last mapped stack page lands here, and the page-fault

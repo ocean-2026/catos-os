@@ -1,0 +1,5 @@
+0200e974 d g_data_cap
+02012a60 b g_dlen
+02012a64 b g_data
+02012a80 b g_data_static
+0201d2e0 b g_pp_static
