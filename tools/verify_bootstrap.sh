@@ -1,0 +1,158 @@
+#!/bin/sh
+# verify_bootstrap.sh -- B2: cc -> cc2 -> cc3 fixed-point verifier (host side).
+#
+# 口径（见 docs/developer/90-待办/全局待办总表.md §18.1 B2、§18.3 第 5 条）:
+#   stage 1: 阶段-1 编译器把 cc.c 编成 cc2.ce
+#   stage 2: cc2.ce 再把同一份 cc.c 编成 cc3.ce
+#   固定点成立  <=>  cc2.ce 与 cc3.ce 字节级一致（大小相等 且 md5 相等）
+#   只比 cc2 与 cc3；不拿历史产物（HOSTCC2_REF.CE / simout2/CC2.CE）当基准。
+#
+# 隔离硬边界（本轮，2026-12-05 自举线第一刀）:
+#   * 本脚本绝不真正调用 qemu-system-i386。QEMU 编排只在 --dry-run 下打印
+#     将执行的命令；真实双段编译要在门禁放行、QEMU 单实例独占的环境里做。
+#   * 宿主侧只做：参数校验、产物大小/md5 比对、gcc 版本记录、PASS/FAIL 判定。
+#
+# 用法:
+#   sh tools/verify_bootstrap.sh --src kernel_v25/extapp/cc.c --out artifacts/cc-bootstrap/stage \
+#        [--port 5555] [--iso catos-v2.83.iso] [--no-build] [--dry-run]
+#
+# 退出码: 0 = 固定点成立（cc2==cc3）; 1 = 比对失败/产物缺失/阶段未跑;
+#         2 = 参数错误或宿主环境缺工具。
+
+set -u
+
+SRC=""; OUT=""; PORT=""; ISO=""; NO_BUILD=0; DRY_RUN=0
+
+usage() {
+    sed -n '2,28p' "$0"
+    exit 2
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --src)       SRC="${2:-}"; shift 2 ;;
+        --out)       OUT="${2:-}"; shift 2 ;;
+        --port)      PORT="${2:-}"; shift 2 ;;
+        --iso)       ISO="${2:-}"; shift 2 ;;
+        --no-build)  NO_BUILD=1; shift ;;
+        --dry-run)   DRY_RUN=1; shift ;;
+        -h|--help)   usage ;;
+        *) echo "verify_bootstrap: 未知参数 '$1'"; usage ;;
+    esac
+done
+
+# ---- 宿主侧参数校验 ----------------------------------------------------------
+
+if [ -z "$SRC" ]; then echo "FAIL: --src 未指定（编译器源码 cc.c）"; exit 2; fi
+if [ -z "$OUT" ]; then echo "FAIL: --out 未指定（cc2.ce/cc3.ce 产物目录）"; exit 2; fi
+if [ ! -f "$SRC" ]; then echo "FAIL: 源码不存在: $SRC"; exit 2; fi
+if [ ! -r "$SRC" ]; then echo "FAIL: 源码不可读: $SRC"; exit 2; fi
+
+if [ -n "$PORT" ] && ! printf '%s' "$PORT" | grep -Eq '^[0-9]+$'; then
+    echo "FAIL: --port 必须是数字（dry-run 仅用于打印命令）"; exit 2
+fi
+# --iso 仅在真实模式下参与 QEMU 编排；dry-run 只把它打印进命令行，不要求存在。
+if [ "$DRY_RUN" -eq 0 ] && [ -n "$ISO" ] && [ ! -f "$ISO" ]; then
+    echo "FAIL: --iso 指定的镜像不存在: $ISO"; exit 2
+fi
+
+# 宿主 gcc 版本（记录进证据；不参与判定）
+GCC_BIN=""
+for c in gcc cc; do
+    if command -v "$c" >/dev/null 2>&1; then GCC_BIN="$c"; break; fi
+done
+if [ -n "$GCC_BIN" ]; then
+    GCC_VER="$($GCC_BIN --version | head -1)"
+else
+    GCC_VER="(no host gcc found)"
+fi
+
+mkdir -p "$OUT" 2>/dev/null || { echo "FAIL: 无法创建产物目录: $OUT"; exit 2; }
+
+CC2="$OUT/cc2.ce"
+CC3="$OUT/cc3.ce"
+
+# ---- dry-run: 只打印将执行的命令，不产生任何副作用、不调 qemu ----------------
+
+if [ "$DRY_RUN" -eq 1 ]; then
+    echo "== verify_bootstrap dry-run（不执行任何编译/QEMU/写产物操作）=="
+    echo "host gcc : $GCC_VER"
+    echo "src      : $SRC"
+    echo "out dir  : $OUT"
+    echo
+    echo "[stage 1] 阶段-1 编译器编译源码 -> cc2.ce（系统内 /bin/cc.ce）:"
+    echo "    /bin/cc.ce /SRC/CC.C $CC2"
+    echo "[stage 2] cc2.ce 再编译同一份源码 -> cc3.ce:"
+    echo "    $CC2 /SRC/CC.C $CC3"
+    if [ -n "$ISO" ]; then
+        QPORT="${PORT:-5555}"
+        echo
+        echo "[qemu] 门禁放行环境下才允许启动（本轮隔离，绝不真调）:"
+        echo "    qemu-system-i386 -m 256 -cdrom \"$ISO\" \\"
+        echo "        -serial telnet:127.0.0.1:$QPORT,server,nowait"
+    fi
+    echo
+    echo "[compare] 宿主侧比对 cc2.ce 与 cc3.ce 的大小 + md5:"
+    echo "    wc -c $CC2 $CC3 ; md5sum $CC2 $CC3"
+    echo "== dry-run 结束，退出 0 =="
+    exit 0
+fi
+
+# ---- 真实模式：本轮只做宿主侧比对；双段编译产物须由门禁环境生成 ----------------
+
+# QEMU 编排占位：真实启动函数保留到 B1/门禁轮。本轮按隔离规则直接拒绝。
+run_qemu_stage() {
+    echo "FAIL: 本轮自举线隔离，禁止启动 QEMU。"
+    echo "      cc2.ce/cc3.ce 须在门禁放行、QEMU 单实例独占的环境内生成后，"
+    echo "      再用本脚本做宿主侧比对。"
+    exit 1
+}
+
+if [ "$NO_BUILD" -eq 0 ]; then
+    echo "NOTE: --no-build 未指定；本轮宿主侧不构建 .ce（构建走 build_ce.sh / 门禁流）。"
+fi
+
+if [ ! -f "$CC2" ] || [ ! -f "$CC3" ]; then
+    echo "FAIL: 产物缺失，无法比对:"
+    [ -f "$CC2" ] || echo "      缺 $CC2"
+    [ -f "$CC3" ] || echo "      缺 $CC3"
+    echo "      （双段编译未在门禁环境跑；见上方隔离说明。）"
+    exit 1
+fi
+
+# ---- 大小 + md5 比对 ---------------------------------------------------------
+
+MD5_BIN=""
+for c in md5sum md5; do
+    if command -v "$c" >/dev/null 2>&1; then MD5_BIN="$c"; break; fi
+done
+if [ -z "$MD5_BIN" ]; then echo "FAIL: 宿主缺少 md5sum/md5"; exit 2; fi
+
+size_of() { wc -c < "$1" | tr -d ' '; }
+md5_of() {
+    if [ "$MD5_BIN" = "md5sum" ]; then
+        md5sum "$1" | awk '{print $1}'
+    else
+        md5 -q "$1"
+    fi
+}
+
+S2=$(size_of "$CC2"); S3=$(size_of "$CC3")
+M2=$(md5_of "$CC2");  M3=$(md5_of "$CC3")
+
+echo "== bootstrap fixed-point comparison =="
+echo "host gcc : $GCC_VER"
+echo "stage1   : $CC2  size=$S2  md5=$M2"
+echo "stage2   : $CC3  size=$S3  md5=$M3"
+
+FAIL=0
+if [ "$S2" != "$S3" ]; then echo "FAIL: 大小不一致 ($S2 != $S3)"; FAIL=1; fi
+if [ "$M2" != "$M3" ]; then echo "FAIL: md5 不一致 ($M2 != $M3)"; FAIL=1; fi
+
+if [ "$FAIL" -eq 0 ]; then
+    echo "PASS: cc2 == cc3（大小与 md5 均一致，固定点成立）"
+    exit 0
+else
+    echo "FAIL: 固定点不成立（cc2 != cc3）"
+    exit 1
+fi
