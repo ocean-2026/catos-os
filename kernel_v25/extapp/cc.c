@@ -40,32 +40,32 @@ catos_api_t *__ce_api = 0;
 #endif
 /* constants formerly #define-d */
 enum {
-    OB_MAX = 131072, CE_LOAD_BASE = 33554432, SRC_MAX = 114688,
-    TOK_MAX = 25000,
+    OB_MAX = 131072, CE_LOAD_BASE = 33554432, SRC_MAX = 131072,
+    TOK_MAX = 28000,
     /* TOK_HEAP: how many tokens are actually requested from the heap.
      *
-     * cc_self.c draws EIGHT working sets from the per-task heap (see
-     * cc_alloc() below).  With the B1 heap of 1 MiB the usable arena payload
-     * is USER_HEAP_MAX - sizeof(heap_hdr_t) = 1,048,568 B.  The eight
-     * requests must all fit in that budget (i386 struct sizes; token_t is
-     * 24 B, sym_t 76 B, stdef_t 1952 B):
+     * The self-hosting source draws NINE working sets from the per-task heap
+     * (cc_alloc() below).  Combo C raises the heap to 1.25 MiB; usable arena
+     * payload is USER_HEAP_MAX - sizeof(heap_hdr_t) = 1,305,568 B.  i386
+     * struct sizes: token_t 24 B, sym_t 76 B, stdef_t 1952 B:
      *
      *   OB_MAX                        131,072
-     *   SRC_MAX                        114,688  (112 KiB)
-     *   TOK_HEAP * sizeof(token_t)    600,000   (25,000 * 24)
+     *   SRC_MAX                        131,072  (128 KiB)
+     *   g_pp scratch (SRC_MAX)         131,072  (ninth set, R8)
+     *   TOK_HEAP * sizeof(token_t)    672,000   (28,000 * 24)
      *   DATA_MAX                       65,536
      *   SYM_MAX * sizeof(sym_t)        77,824   (1,024 * 76)
      *   STRUCT_MAX * sizeof(stdef_t)   31,232   (16 * 1,952)
      *   2 * REL_MAX * sizeof(int)       8,192
      *   2 * CALLMAX * sizeof(int)       8,192
      *                                  ---------
-     *                                 1,036,736  <= 1,048,568 (slack 11,832 B / 11.6 KiB)
+     *                                 1,256,192  <= 1,305,568 (slack 49,376 B)
      *
-     * TOK_HEAP equals the TOK_MAX compile-time ceiling (25,000); the
-     * self-hosting source draws ~24.2K tokens, which now fits the heap
-     * instead of falling back to the 512-token static buffer.
+     * TOK_HEAP equals the TOK_MAX compile-time ceiling (28,000); the
+     * self-hosting source draws 27,551 tokens (measured R8), which fits the
+     * heap instead of falling back to the 512-token static buffer.
      */
-    TOK_HEAP = 25000,
+    TOK_HEAP = 28000,
     SYM_MAX = 1024, LOC_MAX = 128, REL_MAX = 1024,
     CALLMAX = 1024, APIREF_MAX = 256, DREL_MAX = 64, STRUCT_MAX = 16,
     SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 24, CONST_MAX = 96,
@@ -224,7 +224,7 @@ static void ob_patch(uint32_t at, uint32_t v) {
  * tokens
  * ================================================================== */
 /* source text: heap preferred, small static fallback */
-#define SRC_MAX (112 * 1024)     /* 112 KiB source buffer */
+#define SRC_MAX (128 * 1024)     /* 128 KiB source buffer */
 static char   g_src_static[8192];
 static char  *g_src;              /* set to the fallback in ce_main */
 static uint32_t g_src_cap = 8192;
@@ -648,7 +648,8 @@ static int pp_resolve(catos_api_t *api, const char *h, char *out, int cap) {
 
 /* expand one plain line; output buffer guarded by cap */
 static void pp_putc(char c, char *out, uint32_t *o, uint32_t cap) {
-    if (*o < cap) out[*o]=(char)c;
+    if (*o >= cap) { err_set("preprocess buffer full"); return; }
+    out[*o] = (char)c;
     (*o)++;
 }
 
@@ -686,7 +687,7 @@ static void pp_expand_line(const char *line, int len, char *out, uint32_t *o, ui
 }
 
 static int pp_process(catos_api_t *api, const char *in, char *out,
-                      uint32_t *olen, int depth) {
+                      uint32_t *olen, int depth, uint32_t ocap) {
     uint32_t o=0;
     int n=slen(in), i=0;
     if (depth > PP_INC_DEPTH) { err_set("include depth exceeded"); return 0; }
@@ -745,7 +746,9 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
                                 int hn=pp_load_file(api,path,hbuf,sizeof(hbuf)-1);
                                 if (hn>=0) {
                                     char hout[16384]; uint32_t ho=0;
-                                    if (!pp_process(api,hbuf,hout,&ho,depth+1)) return 0;
+                                    if (!pp_process(api,hbuf,hout,&ho,depth+1,
+                                                    (uint32_t)sizeof(hout))) return 0;
+                                    if (o + ho > ocap) { err_set("include overflow"); return 0; }
                                     uint32_t k=0;
                                     for (k=0;k<ho;k++) out[o+k]=hout[k];
                                     o+=ho;
@@ -794,8 +797,8 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
             continue;
         }
         if (pp_cond_skip()) { i=e+1; continue; }
-        pp_expand_line(in+i, e-i, out, &o, 0xFFFFFFFFu);
-        pp_putc('\n', out, &o, 0xFFFFFFFFu);
+        pp_expand_line(in+i, e-i, out, &o, ocap);
+        pp_putc('\n', out, &o, ocap);
         i=e+1;
     }
     *olen=o;
@@ -2990,7 +2993,7 @@ int ce_main(int argc, char **argv) {
         g_pp = (char *)cc_alloc(api, SRC_MAX, g_pp_static,
                                 (uint32_t)sizeof(g_pp_static), &g_pp_cap);
         uint32_t pp_len = 0;
-        if (!pp_process(api, g_src, g_pp, &pp_len, 0)) {
+        if (!pp_process(api, g_src, g_pp, &pp_len, 0, g_pp_cap)) {
             api->write("cc: preprocess: "); api->write(g_msg); api->write("\n");
             return 1;
         }
