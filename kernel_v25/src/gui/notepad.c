@@ -69,6 +69,12 @@ static void xcat(char *d, int cap, const char *s) {
     for (int i = 0; i < n && o < cap - 1; i++) d[o++] = s[i];
     d[o] = 0;
 }
+/* T-2026-12-05-03：路径同一性判定（freestanding，不引 strcmp）。 */
+static int np_same_path(const char *a, const char *b) {
+    if (!a || !b) return 0;
+    while (*a && *b) { if (*a != *b) return 0; a++; b++; }
+    return *a == 0 && *b == 0;
+}
 static void np_ser_dec(int v) {
     char tmp[12]; int n = 0;
     if (v <= 0) { ser_putc('0'); return; }
@@ -500,6 +506,15 @@ void np_lang_sync(void) {
 }
 
 void gui_notepad_open(const char *path) {
+    /* T-2026-12-05-03：同一路径已打开且有未保存修改时只切焦点，不静默丢弃缓冲。
+     * 下面第一行的 gui_notepad_close() 走 np_close_now()（绕过脏位弹窗），
+     * 重复打开同一文件会把没保存的内容直接扔掉——这是"回车/双击后内容回到
+     * 上次保存"的第二条路径，必须挡在重开之前。 */
+    if (np_is_open() && np_dirty && path && np_same_path(np_path, path)) {
+        gui_focus_set(np_inst_id);
+        ser_write("NP:reopen-skip dirty same-path\n");
+        return;
+    }
     gui_notepad_close();
     np_buf = kvmalloc(FS_DATA_MAX, 16);
     if (!np_buf) return;
