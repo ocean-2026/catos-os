@@ -403,6 +403,20 @@ CASES_DEF = [
      "    unsigned char f = 8;\n"
      "    return e + f;\n"
      "}\n"),
+    ("072-ptr-array-strinit.c", "init-list", "PASS", "局部指针数组用字符串字面量花括号初始化并下标读取",
+     "int ce_main(int argc, char **argv) {\n"
+     "    static const char *dirs[] = { \"aa/\", \"bb/\", \"\", 0 };\n"
+     "    const char *p = dirs[1];\n"
+     "    int n = 0;\n"
+     "    if (p) n = 1;\n"
+     "    return n;\n"
+     "}\n"),
+    ("073-string-array-index.c", "init-list", "PASS", "指针数组元素（字符串）二次下标取字符",
+     "int ce_main(int argc, char **argv) {\n"
+     "    static const char *t[] = { \"abc\", \"def\" };\n"
+     "    char c = t[1][0];\n"
+     "    return c;\n"
+     "}\n"),
 ]
 
 

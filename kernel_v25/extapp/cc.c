@@ -40,7 +40,7 @@ catos_api_t *__ce_api = 0;
 #endif
 /* constants formerly #define-d */
 enum {
-    OB_MAX = 131072, CE_LOAD_BASE = 33554432, SRC_MAX = 98304,
+    OB_MAX = 131072, CE_LOAD_BASE = 33554432, SRC_MAX = 114688,
     TOK_MAX = 25000,
     /* TOK_HEAP: how many tokens are actually requested from the heap.
      *
@@ -51,7 +51,7 @@ enum {
      * 24 B, sym_t 76 B, stdef_t 1952 B):
      *
      *   OB_MAX                        131,072
-     *   SRC_MAX                        98,304
+     *   SRC_MAX                        114,688  (112 KiB)
      *   TOK_HEAP * sizeof(token_t)    600,000   (25,000 * 24)
      *   DATA_MAX                       65,536
      *   SYM_MAX * sizeof(sym_t)        77,824   (1,024 * 76)
@@ -59,7 +59,7 @@ enum {
      *   2 * REL_MAX * sizeof(int)       8,192
      *   2 * CALLMAX * sizeof(int)       8,192
      *                                  ---------
-     *                                 1,020,352  <= 1,048,568 (slack 28,216 B)
+     *                                 1,036,736  <= 1,048,568 (slack 11,832 B / 11.6 KiB)
      *
      * TOK_HEAP equals the TOK_MAX compile-time ceiling (25,000); the
      * self-hosting source draws ~24.2K tokens, which now fits the heap
@@ -224,7 +224,7 @@ static void ob_patch(uint32_t at, uint32_t v) {
  * tokens
  * ================================================================== */
 /* source text: heap preferred, small static fallback */
-#define SRC_MAX (96 * 1024)      /* cc_self.c is 85 KB */
+#define SRC_MAX (112 * 1024)     /* 112 KiB source buffer */
 static char   g_src_static[8192];
 static char  *g_src;              /* set to the fallback in ce_main */
 static uint32_t g_src_cap = 8192;
@@ -2001,10 +2001,25 @@ static void gen_local_decl(int need_semi) {
                     int neg = 0;
                     if (accept_op(OP_MINUS)) neg = 1;
                     int v = 0;
-                    if (cur()->kind == TK_NUM || cur()->kind == TK_CHR) { v = cur()->num; g_ti++; }
-                    else { err_set("bad local array initialiser"); return; }
+                    if (cur()->kind == TK_NUM || cur()->kind == TK_CHR) {
+                        v = cur()->num; g_ti++; e_mov_eax(v);
+                    } else if (cur()->kind == TK_STR && ptr) {
+                        /* local pointer array from string literals: append the
+                         * string to data and store its reloc'd address in slot */
+                        token_t *st = cur();
+                        if (g_dlen + (uint32_t)st->len + 1 > g_data_cap) {
+                            err_set("data section full"); return;
+                        }
+                        int o = (int)g_dlen;
+                        int w = str_decode((char *)&g_data[g_dlen],
+                                           (int)g_data_cap - 1 - (int)g_dlen,
+                                           st->sp, st->len);
+                        g_dlen += (uint32_t)w;
+                        if (g_dlen < g_data_cap) g_data[g_dlen++] = 0;
+                        e_data_addr(o);
+                        g_ti++;
+                    } else { err_set("bad local array initialiser"); return; }
                     if (neg) v = -v;
-                    e_mov_eax(v);
                     e_push_eax();
                     e_lea_eax_ebp(s->off + idx * (int)unit);
                     e_pop_ecx();
@@ -2525,7 +2540,7 @@ static void parse_program(void) {
                             for (;;) {
                                 token_t *y = peek(j);
                                 if (y->kind == TK_PUNCT && y->op == OP_RB) break;
-                                if (y->kind == TK_NUM || y->kind == TK_CHR) cnt++;
+                                if (y->kind == TK_NUM || y->kind == TK_CHR || y->kind == TK_STR) cnt++;
                                 j++;
                                 if (j > 128) break;
                             }
@@ -2610,14 +2625,38 @@ static void parse_program(void) {
                         int neg = 0;
                         if (accept_op(OP_MINUS)) neg = 1;
                         int v = 0;
-                        if (cur()->kind == TK_NUM || cur()->kind == TK_CHR) { v = cur()->num; g_ti++; }
-                        else { err_set("bad array initialiser"); return; }
-                        if (neg) v = -v;
                         uint32_t b2 = (uint32_t)g->addr + (uint32_t)(idx * (int)unit);
-                        g_data[b2] = (uint8_t)v;
-                        if (unit >= 2) g_data[b2 + 1] = (uint8_t)(v >> 8);
-                        if (unit >= 3) g_data[b2 + 2] = (uint8_t)(v >> 16);
-                        if (unit >= 4) g_data[b2 + 3] = (uint8_t)(v >> 24);
+                        if (cur()->kind == TK_NUM || cur()->kind == TK_CHR) {
+                            v = cur()->num; g_ti++;
+                            if (neg) v = -v;
+                            g_data[b2] = (uint8_t)v;
+                            if (unit >= 2) g_data[b2 + 1] = (uint8_t)(v >> 8);
+                            if (unit >= 3) g_data[b2 + 2] = (uint8_t)(v >> 16);
+                            if (unit >= 4) g_data[b2 + 3] = (uint8_t)(v >> 24);
+                        } else if (cur()->kind == TK_STR && unit == 4) {
+                            /* global pointer array from string literals: append
+                             * the string, store its data offset, record reloc */
+                            token_t *st = cur();
+                            if (g_dlen + (uint32_t)st->len + 1 > g_data_cap) {
+                                err_set("data section full"); return;
+                            }
+                            int o = (int)g_dlen;
+                            int w = str_decode((char *)&g_data[g_dlen],
+                                               (int)g_data_cap - 1 - (int)g_dlen,
+                                               st->sp, st->len);
+                            g_dlen += (uint32_t)w;
+                            if (g_dlen < g_data_cap) g_data[g_dlen++] = 0;
+                            g_data[b2] = (uint8_t)o;
+                            g_data[b2 + 1] = (uint8_t)(o >> 8);
+                            g_data[b2 + 2] = (uint8_t)(o >> 16);
+                            g_data[b2 + 3] = (uint8_t)(o >> 24);
+                            if (g_drel_n < DREL_MAX) {
+                                g_drel_at[g_drel_n] = (int)b2;
+                                g_drel_off[g_drel_n] = o;
+                                g_drel_n++;
+                            } else { err_set("too many data relocs"); return; }
+                            g_ti++;
+                        } else { err_set("bad array initialiser"); return; }
                         idx++;
                         accept_op(OP_COMMA);
                     }
