@@ -1,0 +1,13 @@
+gate_all 20261205-r3
+booted payload sha256 = 164a39e924907f51aeb7ab55db1056471802d5f84a55912c3e67f294050e16e2
+logs verified   = 14/14
+source HEAD     = c8feae449f50f14b020ef94cea3c9bff2883c939
+work tree       = DIRTY (7 uncommitted entry/entries)
+  |  M artifacts/gui-p3a/dmg-evidence.txt
+  |  M kernel_v25/extapp/cc.c
+  |  M kernel_v25/include/paging.h
+  |  M tests/cc_conformance/results.md
+  |  M tools/verify_bootstrap.sh
+  | ?? artifacts/cc-bootstrap/20261205-r3/
+  | ?? tests/cc_bootstrap_driver.py
+RESULT = RED: missing:build

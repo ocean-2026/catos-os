@@ -45,35 +45,27 @@ enum {
     /* TOK_HEAP: how many tokens are actually requested from the heap.
      *
      * cc_self.c draws EIGHT working sets from the per-task heap (see
-     * cc_alloc() below).  With the P0-3 heap of 512 KiB the usable
-     * arena payload is USER_HEAP_MAX - sizeof(heap_hdr_t) = 524,280 B.
-     * The eight requests must all fit in that budget:
+     * cc_alloc() below).  With the B1 heap of 1 MiB the usable arena payload
+     * is USER_HEAP_MAX - sizeof(heap_hdr_t) = 1,048,568 B.  The eight
+     * requests must all fit in that budget (i386 struct sizes; token_t is
+     * 24 B, sym_t 76 B, stdef_t 1952 B):
      *
      *   OB_MAX                        131,072
      *   SRC_MAX                        98,304
-     *   TOK_HEAP * sizeof(token_t)    115,200   (4,800 * 24)
+     *   TOK_HEAP * sizeof(token_t)    600,000   (25,000 * 24)
      *   DATA_MAX                       65,536
-     *   SYM_MAX * sizeof(sym_t)        65,536
-     *   STRUCT_MAX * sizeof(stdef_t)   28,160
+     *   SYM_MAX * sizeof(sym_t)        77,824   (1,024 * 76)
+     *   STRUCT_MAX * sizeof(stdef_t)   31,232   (16 * 1,952)
      *   2 * REL_MAX * sizeof(int)       8,192
      *   2 * CALLMAX * sizeof(int)       8,192
      *                                  ---------
-     *                                   520,192   <= 524,280  (slack 4,088)
+     *                                 1,020,352  <= 1,048,568 (slack 28,216 B)
      *
-     * The exact maximum is 4,968 tokens; 4,800 keeps a >4 KB margin.
-     * Requesting the full TOK_MAX (25,000 * 24 = 600,000 B) would NOT
-     * fit at all, so the token array silently fell back to the
-     * 512-token static buffer -- and because cc_alloc() did not set
-     * *cap on the failure path, g_tok_cap became 0 and the lexer
-     * rejected EVERY source with "source too complex".
-     *
-     * Consequence (documented, not a regression): the self-hosting
-     * bootstrap (compiling cc_self.c with itself, ~24.2K tokens) is
-     * NOT reachable under the 512 KiB heap.  Restoring it would need
-     * USER_HEAP_MAX = 1 MiB -- a user-level decision, out of scope
-     * here.  TOK_MAX stays 25,000 as the compile-time ceiling.
+     * TOK_HEAP equals the TOK_MAX compile-time ceiling (25,000); the
+     * self-hosting source draws ~24.2K tokens, which now fits the heap
+     * instead of falling back to the 512-token static buffer.
      */
-    TOK_HEAP = 4800,
+    TOK_HEAP = 25000,
     SYM_MAX = 1024, LOC_MAX = 128, REL_MAX = 1024,
     CALLMAX = 1024, APIREF_MAX = 256, DREL_MAX = 64, STRUCT_MAX = 16,
     SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 24, CONST_MAX = 96,
@@ -180,12 +172,12 @@ static void err_set(const char *m) {
  * fall back to the small static buffers so the compiler still runs on a
  * minimal kernel.
  *
- * The eight heap requests are reconciled with the 512 KiB budget by the
+ * The eight heap requests are reconciled with the 1 MiB budget by the
  * TOK_HEAP constant in the enum above; see its comment for the table.
  * ================================================================== */
-/* Heap working-set sizes.  USER_HEAP_MAX is 512 KiB total (P0-3),
+/* Heap working-set sizes.  USER_HEAP_MAX is 1 MiB total (B1),
  * shared with anything else the compiler allocates:
- *     code 128K + source 96K + tokens 112K + data 64K + ... ~= 508K. */
+ *     code 128K + source 96K + tokens 586K + data 64K + ... ~= 996K. */
 /* kernel loads the CE image at this base (include/ce.h CE_LOAD_BASE);
  * cc.c references it for absolute fixups so define it locally to stay
  * compilable against minimal headers. */
@@ -2355,8 +2347,8 @@ int ce_main(int argc, char **argv) {
      * The `fallback_cap` argument is the real capacity of the static
      * buffer in bytes; cc_alloc() writes it to *cap when the heap
      * request fails so the derived element count stays meaningful.
-     * The eight requests total 520,192 B, which fits the 524,280 B
-     * arena payload of the 512 KiB heap with 4,088 B to spare. */
+     * The eight requests total 1,020,352 B, which fits the 1,048,568 B
+     * arena payload of the 1 MiB heap with 28,216 B to spare. */
     g_ob  = (uint8_t *)cc_alloc(api, OB_MAX,  g_ob_static,
                                  (uint32_t)sizeof(g_ob_static),  &g_ob_cap);
     g_src = (char *)   cc_alloc(api, SRC_MAX, (void *)g_src_static,

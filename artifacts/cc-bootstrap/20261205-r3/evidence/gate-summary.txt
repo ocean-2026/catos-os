@@ -1,0 +1,36 @@
+== R3 B1 全量 14 门门禁摘要（默认 1024 档，--no-build 复用 09:04 构建）==
+门禁目录: artifacts/gate/20261205-r3
+booted payload sha256 (kernel.bin in catos.iso):
+  164a39e924907f51aeb7ab55db1056471802d5f84a55912c3e67f294050e16e2
+kernel.pe sha256 : 8c27565f68e850c832b55df841c4122487f2357dcf255c0fc25a008a7863f63c
+catos.iso sha256: dfa78d0850a8e5702b93a49af416d5b6a66f6a796f8a4f0dfbae113da97632d3
+ISO 载荷核对   : RESULT=MATCH（ISO_BLOB_OFFSET=10725376 SIZE=1733852）
+logs verified  : 14/14（每份日志首行 sha 与 booted payload 一致，--finalize 断言通过）
+
+逐门裁决（gate_all run 记录的 GREEN/RED + 各日志自身 verdict）:
+  01 ce           GREEN   A11 pipe-abuse OK；A16 坏 PE；2 attacks 0 not-OK；fsck_volume 10/10
+  02 e3           GREEN   steps=2 ok=2 fail=0（badptr / conc PASS）
+  03 vprobe       GREEN   steps=10 ok=10 fail=0（fr cat hw str strcpy wr fw pw）
+  04 pixel        GREEN   6/6 checks passed, RESULT=PASS
+  05 drag         GREEN   SUMMARY 2/2 PASS
+  06 dedup        GREEN   PASS np=1 im=1 unknown=0 click_im=1, RESULT=PASS
+  07 kinds        GREEN   KINDS ok n=6 miss=0, RESULT=PASS
+  08 stack-stack  GREEN   STACK_BUTTON=GREEN（其余组 SKIP）
+  09 stack-region GREEN  REGION_CLOSE=GREEN（其余组 SKIP）
+  10 stack-flip  GREEN   RAISE_FLIP=GREEN（其余组 SKIP）
+  11 stack-ztwo  GREEN   ZORDER_TERM=GREEN（其余组 SKIP）
+  12 stack-window GREEN   WINDOW_INK=GREEN（其余组 SKIP）
+  13 stack-menu   GREEN   MENU_SEL_ROW=GREEN（其余组 SKIP）
+  14 link         GREEN   check_link_layout.py --strict RC=0，0 个 [link][RISK]
+
+门禁级 RED: 无。
+
+注意: gate_all SUMMARY.txt 的 RESULT=RED 仅由 `missing:build` 记账项触发——
+本轮按要求 --no-build / --finalize，未重跑 build.sh，因此没有 build.log；
+该断言只校验“构建日志存在”，不代表任何门禁失败。14 份门禁日志本身 sha 一致、
+裁决均为 GREEN。
+
+过程备注: 主机约每 10 分钟周期性重启，后台门禁壳被清过两次（vprobe 首跑、
+stack-flip 首跑）；按既有分片策略重跑子集后全部补齐。vprobe 首跑在 strcpy 前
+中断，重跑 10/10 通过，判为瞬时主机抖动，非本次改动引入的回归。
+vprobe 窗口维持既有 420s，未改门禁脚本。

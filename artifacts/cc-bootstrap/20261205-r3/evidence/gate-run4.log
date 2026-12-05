@@ -1,0 +1,5 @@
+GREEN stack-ztwo
+GREEN stack-window
+GREEN stack-menu
+PARTIAL gate_all 20261205-r3 gates=[stack-ztwo stack-window stack-menu]
+PARTIAL = GREEN(本片)

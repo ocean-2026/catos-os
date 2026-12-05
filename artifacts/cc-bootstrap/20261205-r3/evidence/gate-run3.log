@@ -1,0 +1,4 @@
+GREEN stack-flip
+GREEN link
+PARTIAL gate_all 20261205-r3 gates=[stack-flip link]
+PARTIAL = GREEN(本片)

@@ -1,0 +1,15 @@
+disk staged: /tmp/catos_qemu_stage_f8my25lx/disk.img (source 106751 B, fs verify errs=0)
+== stage 1: /bin/cc.ce /SRC/CC.C /BIN/CC2.CE ==
+root@catos:/# /bin/cc.ce /SRC/CC.C /BIN/CC2.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 131072 src 98304 tok 25000 data 65536 sym 1024 st 16 source: /SRC/CC.C 98303 bytes, 19581 tokens cc: line 461: expected ] [token: id 'FNREL_MAX'] [task 1 'cc' exit(1)] root@catos:/# 
+== stage 2: /BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE ==
+root@catos:/# /BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE catos: unknown command: /BIN/CC2.CE root@catos:/# 
+readback: CC2.CE missing
+readback: CC3.CE missing
+
+==== 固定点比对（宿主侧 md5sum + wc -c）====
+CC2.CE (/BIN/CC2.CE): MISSING  (stage1 未产出；stage1 exit(1) at line 461)
+CC3.CE (/BIN/CC3.CE): MISSING
+  cc2 size = N/A   md5 = N/A
+  cc3 size = N/A   md5 = N/A
+固定点判据 cc2==cc3（大小与 md5 都相等）: **否**
+stage2 未执行（guest 报 "unknown command: /BIN/CC2.CE"，因 cc2 不存在）。

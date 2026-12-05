@@ -8,9 +8,10 @@
 #   只比 cc2 与 cc3；不拿历史产物（HOSTCC2_REF.CE / simout2/CC2.CE）当基准。
 #
 # 隔离硬边界（本轮，2026-12-05 自举线第一刀）:
-#   * 本脚本绝不真正调用 qemu-system-i386。QEMU 编排只在 --dry-run 下打印
-#     将执行的命令；真实双段编译要在门禁放行、QEMU 单实例独占的环境里做。
-#   * 宿主侧只做：参数校验、产物大小/md5 比对、gcc 版本记录、PASS/FAIL 判定。
+#   * 真实模式通过 tests/cc_bootstrap_driver.py 编排一次性、可清理的 QEMU 实例，
+#     双段编译在 guest 内完成；宿主侧只做产物大小/md5 比对。
+#   * --dry-run 只打印将执行的命令，不起 QEMU、不写产物。
+#   * 本脚本不构建 .ce；ISO/PE 由 build.sh 或门禁流先行产出。
 #
 # 用法:
 #   sh tools/verify_bootstrap.sh --src kernel_v25/extapp/cc.c --out artifacts/cc-bootstrap/stage \
@@ -98,29 +99,43 @@ if [ "$DRY_RUN" -eq 1 ]; then
     exit 0
 fi
 
-# ---- 真实模式：本轮只做宿主侧比对；双段编译产物须由门禁环境生成 ----------------
+# ---- 真实模式：QEMU 双段编译由 cc_bootstrap_driver.py 编排，宿主侧只做比对 ----
 
-# QEMU 编排占位：真实启动函数保留到 B1/门禁轮。本轮按隔离规则直接拒绝。
-run_qemu_stage() {
-    echo "FAIL: 本轮自举线隔离，禁止启动 QEMU。"
-    echo "      cc2.ce/cc3.ce 须在门禁放行、QEMU 单实例独占的环境内生成后，"
-    echo "      再用本脚本做宿主侧比对。"
-    exit 1
-}
-
-if [ "$NO_BUILD" -eq 0 ]; then
-    echo "NOTE: --no-build 未指定；本轮宿主侧不构建 .ce（构建走 build_ce.sh / 门禁流）。"
-fi
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+SRC="${SRC:-$REPO/kernel_v25/extapp/cc.c}"
+ISO="${ISO:-$REPO/kernel_v25/catos.iso}"
+DRIVER="$REPO/tests/cc_bootstrap_driver.py"
 
 if [ ! -f "$CC2" ] || [ ! -f "$CC3" ]; then
-    echo "FAIL: 产物缺失，无法比对:"
-    [ -f "$CC2" ] || echo "      缺 $CC2"
-    [ -f "$CC3" ] || echo "      缺 $CC3"
-    echo "      （双段编译未在门禁环境跑；见上方隔离说明。）"
-    exit 1
+    if [ ! -f "$DRIVER" ]; then
+        echo "FAIL: 驱动缺失: $DRIVER"; exit 1
+    fi
+    if [ ! -f "$ISO" ]; then
+        echo "FAIL: 镜像不存在（真实模式需要已构建的 ISO）: $ISO"; exit 1
+    fi
+    PY=""
+    for c in python3 py python; do
+        if command -v "$c" >/dev/null 2>&1; then PY="$c"; break; fi
+    done
+    if [ -z "$PY" ]; then echo "FAIL: 宿主缺少 python3"; exit 2; fi
+    echo "== 启动 QEMU 双段自举（driver: $DRIVER）=="
+    "$PY" "$DRIVER" --iso "$ISO" --src "$SRC" --out "$OUT" \
+        ${PORT:+--port "$PORT"}
+    if [ $? -ne 0 ]; then
+        echo "FAIL: 双段编译驱动未成功完成（见上方 guest 屏幕日志）。"
+        exit 1
+    fi
 fi
 
 # ---- 大小 + md5 比对 ---------------------------------------------------------
+
+if [ ! -f "$CC2" ] || [ ! -f "$CC3" ]; then
+    echo "== bootstrap fixed-point comparison =="
+    [ -f "$CC2" ] || echo "MISSING: $CC2"
+    [ -f "$CC3" ] || echo "MISSING: $CC3"
+    echo "FAIL: 产物缺失，固定点无法成立（双段编译未成功完成，见 driver/guest 日志）。"
+    exit 1
+fi
 
 MD5_BIN=""
 for c in md5sum md5; do

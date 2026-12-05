@@ -1,0 +1,12 @@
+== 启动 QEMU 双段自举（driver: /home/user/work/catos-cc-boot/tests/cc_bootstrap_driver.py）==
+disk staged: /tmp/catos_qemu_stage_v3l8b0er/disk.img (source 106751 B, fs verify errs=0)
+== stage 1: /bin/cc.ce /SRC/CC.C /BIN/CC2.CE ==
+root@catos:/# /bin/cc.ce /SRC/CC.C /BIN/CC2.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 131072 src 98304 tok 25000 data 65536 sym 1024 st 16 source: /SRC/CC.C 98303 bytes, 19581 tokens cc: line 461: expected ] [token: id 'FNREL_MAX'] [task 1 'cc' exit(1)] root@catos:/# 
+== stage 2: /BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE ==
+root@catos:/# /BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE catos: unknown command: /BIN/CC2.CE root@catos:/# 
+readback: CC2.CE missing
+readback: CC3.CE missing
+== bootstrap fixed-point comparison ==
+MISSING: artifacts/cc-bootstrap/20261205-r3/evidence/stage/cc2.ce
+MISSING: artifacts/cc-bootstrap/20261205-r3/evidence/stage/cc3.ce
+FAIL: 产物缺失，固定点无法成立（双段编译未成功完成，见 driver/guest 日志）。

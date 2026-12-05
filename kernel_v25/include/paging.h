@@ -90,13 +90,18 @@ int    vma_contains(const vma_t *list, uint32_t addr);
 #define USER_IMAGE_BASE 0x2000000u
 #define USER_VSYSCALL   0x2080000u
 #define USER_HEAP_BASE  0x2100000u
-/* P0-3: restored to the original project's 512 KiB.  The v2.6 VMA
- * refactor had shrunk it to 256 KiB, which starved any CE program
- * that keeps a large working buffer (e.g. the Go interpreter's arena
- * or the cc self-compiler's source/token tables).  The heap lives in
- * PDE 8 (0x2100000..0x2400000) and must stay below USER_ARENA_END so
- * it never reaches the mmap extension arena in PDE 9. */
-#define USER_HEAP_MAX   0x80000u       /* 512 KiB */
+/* B1 (P0): raised from 512 KiB to 1 MiB so the self-hosting cc.ce can draw
+ * its full source/token/code working set from the per-task heap instead of
+ * falling back to the tiny static buffers.  The heap lives in PDE 8
+ * (0x2100000..0x2400000) and must stay below USER_ARENA_END so it never
+ * reaches the mmap extension arena in PDE 9.
+ *
+ * LAYOUT NOTE (recorded, not fixed in this change): the 1 MiB heap VMA runs
+ * to 0x2200000, which overlaps the stack VMA [0x21e0000, 0x2200000) by
+ * 128 KiB.  The heap grows upward from 0x2100000; a working set near 1 MiB
+ * can intrude into the stack region.  Pairing this with a stack/arena move
+ * is a follow-up layout change, out of B1's sanctioned scope. */
+#define USER_HEAP_MAX   0x100000u      /* 1 MiB */
 #define USER_STACK_TOP  0x2200000u
 /* P0-3: restored to the original project's 128 KiB (was 64 KiB).
  * 0x21e0000..0x2200000 -- still inside PDE 8, and still clear of the
@@ -104,9 +109,7 @@ int    vma_contains(const vma_t *list, uint32_t addr);
 #define USER_STACK_SZ   0x20000u       /* 128 KiB */
 /* One unmapped page directly below the user stack.  A stack overflow that
  * steps past the last mapped stack page lands here, and the page-fault
- * path labels it STACK OVERFLOW instead of the generic "page fault".
- * The heap ends at 0x2180000, so this page (0x21d0000) is never part of a
- * VMA and stays absent for the life of the task. */
+ * path labels it STACK OVERFLOW instead of the generic "page fault". */
 #define USER_STACK_GUARD (USER_STACK_TOP - USER_STACK_SZ - 0x1000u)
 #define USER_ARENA_END  0x2400000u
 
