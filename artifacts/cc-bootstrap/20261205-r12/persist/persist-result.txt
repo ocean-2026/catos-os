@@ -1,0 +1,3 @@
+graceful: exists=False size=0 md5= head=b''
+kill: exists=False size=0 md5= head=b''
+VERDICT: write NOT persisted (real write failure)
