@@ -306,4 +306,8 @@ void      registry_selftest(void);
  * 业务路径不得直接写全局钩子或私有 active（04-C3.3 F-1/F-2）。 */
 int       gui_focus_set(uint32_t inst_id);
 
+/* T-2026-12-05-05 canvas 重绘诊断插桩（paint.c 局部 blit 与 canvas.c 自绘对账）。 */
+void cv_dbg_reset(void);
+void cv_dbg_note_blit(int off, int x, int y, int w, int h, int stride);
+
 #endif /* CATOS_GUI_INT_H */

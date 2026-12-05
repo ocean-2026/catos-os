@@ -153,7 +153,39 @@ void cv_vline(block_id id, int x, int y0, int y1, uint32_t rgb) {
     for (int y = y0; y <= y1; y++) cv_pixel(id, x, y, rgb);
 }
 
+/* ---- T-2026-12-05-05 诊断插桩：一次重绘的 fill / dirty / blit 三件套 ------
+ * 判据：fill 是 16x16、dirty 是 16x16、blit 也是 16x16 → 200x160 的底色/棋盘/
+ * 渐变从来没被 blit 过，屏幕上那片就是窗口底色（"方块一出现背景就消失"）。
+ * 若 blit 的 src_off/尺寸与 fill 不一致，则是局部 blit 用错 offset/stride。 */
+static int cv_dbg_in_paint;
+static int cv_dbg_fx, cv_dbg_fy, cv_dbg_fw, cv_dbg_fh;
+static int cv_dbg_fills, cv_dbg_blits;
+
+static void cv_dbg_dec(int v) {
+    char nb[12]; int nn = 0; unsigned u = v < 0 ? (unsigned)(-v) : (unsigned)v;
+    if (v < 0) ser_putc('-');
+    if (!u) nb[nn++] = '0';
+    while (u) { nb[nn++] = (char)('0' + u % 10); u /= 10; }
+    while (nn) ser_putc(nb[--nn]);
+}
+static void cv_dbg_rect(const char *tag, int x, int y, int w, int h) {
+    ser_write(tag); cv_dbg_dec(x); ser_putc(',');
+    cv_dbg_dec(y);  ser_putc(','); cv_dbg_dec(w); ser_putc('x'); cv_dbg_dec(h);
+}
+void cv_dbg_reset(void) { cv_dbg_fills = 0; cv_dbg_blits = 0; cv_dbg_in_paint = 0; }
+void cv_dbg_note_blit(int off, int x, int y, int w, int h, int stride) {
+    cv_dbg_blits++;
+    ser_write("[cv] blit off="); cv_dbg_dec(off);
+    ser_write(" dst="); cv_dbg_dec(x); ser_putc(','); cv_dbg_dec(y);
+    ser_write(" sz="); cv_dbg_dec(w); ser_putc('x'); cv_dbg_dec(h);
+    ser_write(" stride="); cv_dbg_dec(stride); ser_write("\n");
+}
+
 void cv_fill_rect(block_id id, int x, int y, int w, int h, uint32_t rgb) {
+    if (cv_dbg_in_paint) {              /* 插桩：记录本次重绘内的填充矩形 */
+        cv_dbg_fx = x; cv_dbg_fy = y; cv_dbg_fw = w; cv_dbg_fh = h;
+        cv_dbg_fills++;
+    }
     for (int yy = y; yy < y + h; yy++)
         for (int xx = x; xx < x + w; xx++) cv_pixel(id, xx, yy, rgb);
 }
@@ -202,6 +234,7 @@ void cv_dirty_clear(block *b) {
 /* ---- 自测演示：棋盘 + 渐变 + 移动小方块 ---------------------------------- */
 
 static void cv_demo_paint(block *b) {
+    cv_dbg_in_paint = 1; cv_dbg_fills = 0;
     uint8_t *buf = b->buf;
     int W = b->pix_w, H = b->pix_h;
     /* 底色深灰。 */
@@ -234,10 +267,27 @@ static void cv_demo_paint(block *b) {
      * 棋盘/渐变从来没上过屏（"小方块一出现背景就没了"），旧方块位置也不会被
      * 新背景盖住。整块重绘就必须整块标脏、整块 blit。 */
     cv_dirty(b->id, 0, 0, W, H);
+    /* 插桩出口行：本帧重画次数、最后一次填充、当前 dirty 并集、已发生 blit 次数。 */
+    cv_dbg_in_paint = 0;
+    ser_write("[cv] paint fr="); cv_dbg_dec((int)stat_frames());
+    ser_write(" buf="); cv_dbg_dec((int)(uintptr_t)b->buf);
+    cv_dbg_rect(" fill=", cv_dbg_fx, cv_dbg_fy, cv_dbg_fw, cv_dbg_fh);
+    ser_write(" fills="); cv_dbg_dec(cv_dbg_fills);
+    {
+        int rx, ry, rw, rh;
+        if (cv_dirty_rect(b, &rx, &ry, &rw, &rh)) cv_dbg_rect(" dirty=", rx, ry, rw, rh);
+        else ser_write(" dirty=none");
+    }
+    ser_write(" blits="); cv_dbg_dec(cv_dbg_blits);
+    ser_write(" pix="); cv_dbg_dec(b->pix_w); ser_putc('x'); cv_dbg_dec(b->pix_h);
+    ser_write("\n");
+    cv_dbg_blits = 0;
 }
 
-/* T-2026-12-05-05：演示块每帧推进。此前没有任何帧驱动力，方块位置只在别的
- * 事件（鼠标 hover/点击）顺带触发的重绘里才重算，现场就是"点一下才刷一次"。 */
+/* T-2026-12-05-05：演示块每帧推进。此前没有任何帧驱动力（没人周期性标脏），
+ * 方块位置只在别的重绘里才被重算；而整窗重绘的唯一稳定来源是 input.c:505-531
+ * 的 hover 进出（给 old_hov 全祖先 gui_mark_dirty）——所以现场表现为
+ * "只有鼠标进出窗口时方块才动"，这不是设计，是借了别人的脏区。 */
 void gui_canvas_frame_tick(void) {
     if (!cv_active || !cv_demo_blk) return;
     block *b = btable_get(cv_demo_blk);

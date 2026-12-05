@@ -1154,6 +1154,10 @@ void paint_node_body(block *b) {
         if (cv_dirty_rect(b, &rx, &ry, &rw, &rh)) {
             const uint8_t *s = b->buf +
                 ((uint32_t)ry * (uint32_t)b->pix_w + (uint32_t)rx) * 3u;
+            /* T-2026-12-05-05 插桩：每次局部 blit 的源偏移/目标/尺寸/stride，
+             * 与 cv_demo_paint 的 fill 矩形对账即可判定是不是只 blit 了 16x16。 */
+            cv_dbg_note_blit((int)(((uint32_t)ry * (uint32_t)b->pix_w + (uint32_t)rx) * 3u),
+                             b->x + rx, b->y + ry, rw, rh, b->pix_w);
             gui_blit24_stride(s, b->x + rx, b->y + ry, rw, rh, b->pix_w);
             cv_dirty_clear(b);
         }
