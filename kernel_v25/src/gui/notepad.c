@@ -597,6 +597,14 @@ static void np_backspace(void) {
 }
 
 static int np_save(void) {
+    /* T-2026-12-05-04：fs_open_file() 返回的是全系统唯一的静态句柄 g_ent（fs.c:28），
+     * 桌面布局落盘 / 配置持久化 / 客态 file_write 都会覆写它。记事本从打开起一直
+     * 持有这个别名，任何中途的文件访问都会让第二次保存写到别人的目录项上，原文件
+     * 停在首次内容（"只能保存开机第一次"）。保存前按路径重开，保证句柄就是本文件，
+     * 且重开与写盘之间不插入任何 fs 调用。 */
+    if (!np_path[0]) { np_save_err = 1; return -1; }
+    np_file = fs_open_file(np_path);
+    if (!np_file) np_file = fs_create_file(np_path);
     if (!np_file) { np_save_err = 1; return -1; }
     for (int i = 0; i < np_len; i++) np_file->data[i] = np_buf[i];
     np_file->data[np_len] = 0;   /* 落盘视图同样补 NUL 兜底 */
