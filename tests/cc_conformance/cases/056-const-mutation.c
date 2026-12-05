@@ -1,7 +1,7 @@
 /* case: 056-const-mutation.c
  * category: const-semantics
- * baseline: SEMI
- * feature: 对 const 量赋值：现状不报错（语义未强制）
+ * baseline: FAIL
+ * feature: 对 const 量赋值：R2 起报错（不再静默接受）
  */
 int ce_main(int argc, char **argv) {
     const int z = 3;

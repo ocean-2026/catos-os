@@ -95,7 +95,7 @@ CASES_DEF = [
      "}\n"),
 
     # ---- B. 64 位整型 (B3 第一批缺口) --------------------------------------
-    ("015-long-type.c", "int64", "FAIL", "long 类型声明",
+    ("015-long-type.c", "int64", "PASS", "long 类型声明（i386 ILP32，long 为 32 位）",
      "int ce_main(int argc, char **argv) {\n"
      "    long x = 1;\n"
      "    return (int)x;\n"
@@ -110,7 +110,7 @@ CASES_DEF = [
      "    unsigned long long x = 1;\n"
      "    return (int)x;\n"
      "}\n"),
-    ("018-long-arith.c", "int64", "FAIL", "long 算术表达式",
+    ("018-long-arith.c", "int64", "PASS", "long 算术表达式（32 位）",
      "int ce_main(int argc, char **argv) {\n"
      "    long a = 1; long b = 2;\n"
      "    return (int)(a + b);\n"
@@ -158,19 +158,19 @@ CASES_DEF = [
      "int ce_main(int argc, char **argv) { return 0; }\n"),
 
     # ---- E. 函数指针 (B3 第一批缺口) --------------------------------------
-    ("028-fptr-decl.c", "func-pointer", "FAIL", "函数指针声明",
+    ("028-fptr-decl.c", "func-pointer", "PASS", "函数指针声明",
      "int add(int a, int b) { return a + b; }\n"
      "int ce_main(int argc, char **argv) {\n"
      "    int (*fp)(int, int);\n"
      "    return 0;\n"
      "}\n"),
-    ("029-fptr-call.c", "func-pointer", "FAIL", "通过函数指针调用",
+    ("029-fptr-call.c", "func-pointer", "FAIL", "通过函数指针调用（(*fp) 前缀解引用写法未支持）",
      "int add(int a, int b) { return a + b; }\n"
      "int ce_main(int argc, char **argv) {\n"
      "    int (*fp)(int, int);\n"
      "    return (*fp)(1, 2);\n"
      "}\n"),
-    ("030-fptr-assign.c", "func-pointer", "FAIL", "函数指针赋值取函数地址",
+    ("030-fptr-assign.c", "func-pointer", "PASS", "函数指针赋值取函数地址",
      "int add(int a, int b) { return a + b; }\n"
      "int ce_main(int argc, char **argv) {\n"
      "    int (*fp)(int, int);\n"
@@ -244,12 +244,12 @@ CASES_DEF = [
      "}\n"),
 
     # ---- H. 多维数组 (B3 第一批缺口) --------------------------------------
-    ("045-array-2d-decl.c", "multi-array", "FAIL", "二维数组声明",
+    ("045-array-2d-decl.c", "multi-array", "PASS", "二维数组声明",
      "int ce_main(int argc, char **argv) {\n"
      "    int a[2][3];\n"
      "    return 0;\n"
      "}\n"),
-    ("046-array-2d-index.c", "multi-array", "FAIL", "二维数组下标访问",
+    ("046-array-2d-index.c", "multi-array", "PASS", "二维数组下标访问（行跨度按内维缩放）",
      "int ce_main(int argc, char **argv) {\n"
      "    int a[2][3];\n"
      "    return a[1][2];\n"
@@ -301,7 +301,7 @@ CASES_DEF = [
      "    const int *p;\n"
      "    return 0;\n"
      "}\n"),
-    ("056-const-mutation.c", "const-semantics", "SEMI", "对 const 量赋值：现状不报错（语义未强制）",
+    ("056-const-mutation.c", "const-semantics", "FAIL", "对 const 量赋值：R2 起报错（不再静默接受）",
      "int ce_main(int argc, char **argv) {\n"
      "    const int z = 3;\n"
      "    z = 4;\n"
@@ -357,10 +357,52 @@ CASES_DEF = [
      "    int32_t x = 0;\n"
      "    return (int)x;\n"
      "}\n"),
-    ("065-include-stdnoreturn.c", "headers", "SEMI", "#include <stdnoreturn.h> + noreturn（说明符被静默忽略，编译接受）",
+    ("065-include-stdnoreturn.c", "headers", "FAIL", "noreturn：R2 起明确报不支持（不再静默忽略）",
      "#include <stdnoreturn.h>\n"
      "noreturn void f(void) { }\n"
      "int ce_main(int argc, char **argv) { return 0; }\n"),
+
+    # ---- L. R2 新增：字符符号性 / 整型宽度 / 2-D 写入 / 指针调用 ----------------
+    ("066-unsigned-char-load.c", "char-signedness", "PASS", "unsigned char 加载按零扩展 movzx（200 不被符号化成 -56）",
+     "int ce_main(int argc, char **argv) {\n"
+     "    unsigned char c = 200;\n"
+     "    int x = c;\n"
+     "    return x;\n"
+     "}\n"),
+    ("067-signed-char-load.c", "char-signedness", "PASS", "signed char 加载按符号扩展 movsx",
+     "int ce_main(int argc, char **argv) {\n"
+     "    signed char a = -1;\n"
+     "    int x = a;\n"
+     "    return x;\n"
+     "}\n"),
+    ("068-int-widths.c", "int-width", "PASS", "short/long/signed/unsigned long 声明与转换（ILP32）",
+     "int ce_main(int argc, char **argv) {\n"
+     "    short a = -1;\n"
+     "    long b = 40000;\n"
+     "    signed int c = 5;\n"
+     "    unsigned long d = 6u;\n"
+     "    return a + (int)b + c + (int)d;\n"
+     "}\n"),
+    ("069-array-2d-write.c", "multi-array", "PASS", "二维数组写入与回读",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int g[2][3];\n"
+     "    g[1][2] = 9;\n"
+     "    int h = g[1][2];\n"
+     "    return h;\n"
+     "}\n"),
+    ("070-fptr-indirect-call.c", "func-pointer", "PASS", "函数指针赋值后经寄存器 call eax 间接调用",
+     "int add(int a, int b) { return a + b; }\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int (*fp)(int, int);\n"
+     "    fp = add;\n"
+     "    return fp(2, 3);\n"
+     "}\n"),
+    ("071-unsigned-char-const.c", "char-signedness", "PASS", "unsigned char 参与算术（零扩展后运算）",
+     "int ce_main(int argc, char **argv) {\n"
+     "    unsigned char e = 7;\n"
+     "    unsigned char f = 8;\n"
+     "    return e + f;\n"
+     "}\n"),
 ]
 
 

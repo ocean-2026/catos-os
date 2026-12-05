@@ -1,6 +1,6 @@
 /* case: 028-fptr-decl.c
  * category: func-pointer
- * baseline: FAIL
+ * baseline: PASS
  * feature: 函数指针声明
  */
 int add(int a, int b) { return a + b; }

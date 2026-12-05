@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 131072 src 98304 tok 4800 data 65536 sym 1024 st 16
+source: tests/cc_conformance/cases/070-fptr-indirect-call.c
+  289 bytes, 52 tokens
+  code 130 B, data 0 B
+  image 154 bytes
+OK -> /tmp/ccboot/070-fptr-indirect-call.ce

@@ -1,6 +1,6 @@
 /* case: 030-fptr-assign.c
  * category: func-pointer
- * baseline: FAIL
+ * baseline: PASS
  * feature: 函数指针赋值取函数地址
  */
 int add(int a, int b) { return a + b; }

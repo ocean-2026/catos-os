@@ -1,7 +1,7 @@
 /* case: 065-include-stdnoreturn.c
  * category: headers
- * baseline: SEMI
- * feature: #include <stdnoreturn.h> + noreturn（说明符被静默忽略，编译接受）
+ * baseline: FAIL
+ * feature: noreturn：R2 起明确报不支持（不再静默忽略）
  */
 #include <stdnoreturn.h>
 noreturn void f(void) { }

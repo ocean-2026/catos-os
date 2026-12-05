@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 131072 src 98304 tok 4800 data 65536 sym 1024 st 16
+source: tests/cc_conformance/cases/069-array-2d-write.c
+  225 bytes, 46 tokens
+  code 140 B, data 0 B
+  image 164 bytes
+OK -> /tmp/ccboot/069-array-2d-write.ce
