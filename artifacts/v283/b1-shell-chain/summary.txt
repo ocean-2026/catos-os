@@ -1,0 +1,11 @@
+FAIL $? after success == 0
+FAIL $? after unknown == 127
+FAIL $? after failed cd != 0
+FAIL && left true runs right
+PASS && left false skips right
+FAIL || left false runs right
+FAIL || left true skips right
+FAIL quoted && not split
+PASS 9-link chain does not panic
+FAIL shell alive after chain
+SUMMARY: 2/10
