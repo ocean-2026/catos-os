@@ -173,24 +173,18 @@ for src in src/usb_uhci.c src/kernel.c src/paging.c src/vga.c src/_layout_dummy.
     $CC $CFLAGS -c $src -o $obj
 done
 
-# T-2026-12-04-02 determinism fix.  bsod.c #includes src/symtab.inc, which is
-# generated from a linked PE.  The old flow compiled bsod.o against the
-# symtab.inc left over from the PREVIOUS build, and on a warm tree skipped the
-# provisional link altogether, so the table embedded in kernel.bin lagged one
-# generation and never converged: two builds of the same source differed.
+# Two-pass fixed point (T-2026-12-04-02).  bsod.c #includes src/symtab.inc,
+# which is generated from a linked PE.  A single pass embeds addresses from a
+# provisional PE whose bsod .rodata is empty, shifting every later symbol, so
+# the table points at the wrong functions.  The object list below is the
+# single source for every link line; the provisional build only swaps
+# bsod.o for bsod.prov.o, one-for-one.
 #
-# Every build, independent of history:
-#   1. compile a throwaway bsod object against an empty table so the
-#      provisional link resolves the bsod_enter/bsod_init/... references from
-#      shell.o/intr.o/diag.o
-#   2. provisional link of the final object set (bsod.o swapped for the
-#      throwaway) -> build/kernel.prov.pe (throwaway; the layout checker and
-#      gates read build/kernel.pe only, so this must never be mistaken for it)
-#   3. gen_symtab.py from that provisional PE -> src/symtab.inc
-#   4. recompile the real bsod.o against the fresh table, final link ->
-#      build/kernel.pe (link line below)
-# The object list below is the single source for both link lines; the
-# provisional build only swaps bsod.o for bsod.prov.o, one-for-one.
+#   Pass 1: empty-table bsod.prov.o -> provisional PE -> table v1 ->
+#           bsod.o(v1) -> intermediate L1 (final section layout).
+#   Pass 2: table v2 regenerated from L1 (same entry count, corrected
+#           addresses) -> recompile bsod.o(v2) -> final L2 = build/kernel.pe.
+# v1/v2 have the same size, so L1 and L2 share one layout and v2 stays valid.
 KERNEL_OBJS="build/boot.o build/cpu.o build/user.o build/task.o build/usb_uhci.o build/kernel.o build/paging.o build/fat.o build/vga.o build/_layout_dummy.o build/render.o build/render_font.o build/be_text.o build/be_gfx.o build/be_vbe.o build/be_vbe24.o build/svga.o build/stubs.o build/ime.o build/keyboard.o build/keys_table.o build/mouse.o build/clip.o build/pager.o build/rtc.o build/shell.o build/fs.o build/ata.o build/ahci.o build/part.o build/ce.o build/net.o build/netstack.o build/builtin_apps.o build/intr.o build/vma.o build/hw.o build/snd.o build/diag.o build/bsod.o build/serial_log.o build/lang.o build/cdeconf.o build/cfg.o build/hive.o build/hivecmd.o build/palette.o build/power.o build/acpi.o build/smp.o build/posix.o build/sec.o build/tui.o build/dash.o build/e1000.o build/es1371.o build/crypto.o build/ssh.o build/tls.o build/tls_aes.o build/perf.o build/bench_light.o build/bench_heavy.o build/btable.o build/tree.o build/desc.o build/layout.o build/paint.o build/compose.o build/input.o build/tokens.o build/chrome.o build/notepad.o build/canvas.o build/filemgr.o build/images.o build/browser.o build/inputbox.o build/settings.o build/term.o build/cvchan.o build/sak.o build/decl.o build/blkgen.o build/textlayout.o build/font8.o build/icons.o build/svg.o build/sb.o build/registry.o build/lnk.o build/titlebar.o build/shadows.o build/anim.o build/popover.o build/cap2probe.o build/cap2p_render.o build/cap2p_text.o build/cap2p_interact.o build/cap2p_ce.o build/aes.o build/uECC.o build/fpu.o build/dl.o build/fcache.o build/kvheap.o build/locale.o build/inflate.o build/png.o build/_layout_dummy2.o"
 
 cat > src/symtab.inc <<'EOF'
@@ -205,16 +199,32 @@ $CC $CFLAGS -c src/bsod.c -o build/bsod.prov.o
 
 if [ -n "$PY" ]; then
     PROV_OBJS=$(printf '%s' "$KERNEL_OBJS" | sed 's#build/bsod.o#build/bsod.prov.o#')
-    echo "== provisional link for symbol table =="
+    echo "== pass 1: provisional link =="
     $LD -m i386pe -T pe.ld --no-insert-timestamp \
         -o build/kernel.prov.pe $PROV_OBJS
-    echo "== generating kernel symbol table =="
+    echo "== generating symbol table v1 =="
     NM=$NM "$PY" tools/gen_symtab.py build/kernel.prov.pe src/symtab.inc
-    rm -f build/kernel.prov.pe
-fi
+    echo "== compiling bsod.c (table v1) =="
+    $CC $CFLAGS -c src/bsod.c -o build/bsod.o
+    echo "== pass 1: intermediate link L1 =="
+    $LD -m i386pe -T pe.ld --no-insert-timestamp \
+        -o build/kernel.L1.pe $KERNEL_OBJS
 
-echo "== compiling src/bsod.c =="
-$CC $CFLAGS -c src/bsod.c -o build/bsod.o
+    echo "== generating symbol table v2 from L1 =="
+    NM=$NM "$PY" tools/gen_symtab.py build/kernel.L1.pe src/symtab.inc
+    echo "== recompiling bsod.c (table v2) =="
+    $CC $CFLAGS -c src/bsod.c -o build/bsod.o
+else
+    cat > src/symtab.inc <<'EOF'
+/* stub: no symbols (python unavailable at build time) */
+#include <stdint.h>
+typedef struct { uint32_t addr; const char *name; } sym_t;
+static const sym_t g_symtab[] = {};
+static const unsigned g_symtab_n = 0;
+EOF
+    echo "== compiling src/bsod.c =="
+    $CC $CFLAGS -c src/bsod.c -o build/bsod.o
+fi
 rm -f build/bsod.prov.o
 
 echo "== linking (PE/COFF) =="
@@ -227,6 +237,15 @@ $LD -m i386pe -T pe.ld --no-insert-timestamp -o build/kernel.pe \
     $KERNEL_OBJS
 echo "== extracting flat binary =="
 $OBJCOPY -O binary build/kernel.pe build/kernel.bin
+# Two-pass fixed-point assertions (T-2026-12-04-02): L1 and the final L2
+# must share one symbol layout, and every embedded table address must
+# resolve in the final PE.  Intermediate PEs are independent files and are
+# removed below; check_link_layout / gates read only build/kernel.pe.
+if [ -n "$PY" ]; then
+    "$PY" tools/check_symtab_fixedpoint.py --convergence build/kernel.L1.pe build/kernel.pe
+    "$PY" tools/check_symtab_fixedpoint.py --inc build/kernel.pe src/symtab.inc
+fi
+rm -f build/kernel.prov.pe build/kernel.L1.pe
 # NOTE: the bss is zero-filled into the flat file on purpose.  Truncating
 # it at _load_end (letting the loader's [load_end, bss_end) fill do the
 # zeroing) breaks on GRUB 2.06's iso9660+a.out-kludge path: the first

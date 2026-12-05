@@ -36,6 +36,10 @@ def main():
               file=sys.stderr)
         raw = ""
 
+    # The table's own array/count symbols are data, not callable code.
+    # Listing them makes the provisional (empty-table) and full-table PEs
+    # produce different entry counts, which breaks the two-pass fixed point.
+    SELF_SYMBOLS = {"g_symtab", "g_symtab_n"}
     entries = []
     seen = set()
     for line in raw.splitlines():
@@ -49,7 +53,7 @@ def main():
             continue
         addr_i = int(addr, 16)
         name = strip_uscore(name)
-        if not name or name in seen:
+        if not name or name in SELF_SYMBOLS or name in seen:
             continue
         seen.add(name)
         entries.append((addr_i, name))

@@ -15,6 +15,8 @@
 #   C1.bin == C2.bin  (cold tree repeats)
 #   C1.bin == H1.bin  (no build-history dependence)
 #   same assertions for kernel.pe
+#   M5: every address in src/symtab.inc resolves in the final kernel.pe
+#       (multiset-aware; mismatch count must be 0)
 #
 # Usage:
 #   sh tools/build_repro_check.sh [--out DIR]
@@ -100,6 +102,18 @@ check cold-repeat-bin C 1 C 2 3
 check cold-repeat-pe  C 1 C 2 4
 check cold-vs-hot-bin C 1 H 1 3
 check cold-vs-hot-pe  C 1 H 1 4
+
+# --- Hard metric 5: embedded table addresses match the final PE --------------
+echo "== symtab.inc vs kernel.pe address check =="
+( cd "$K" && python3 tools/check_symtab_fixedpoint.py --inc build/kernel.pe src/symtab.inc ) \
+    > "$OUT/symtab-inc-check.log" 2>&1
+rc=$?
+if [ "$rc" -eq 0 ]; then
+    echo "MATCH  symtab-inc addresses resolve in final PE (0 mismatch)"
+else
+    echo "DIFFER symtab-inc check rc=$rc (see $OUT/symtab-inc-check.log)"
+    fail=1
+fi
 
 echo
 if [ "$fail" -eq 0 ]; then
