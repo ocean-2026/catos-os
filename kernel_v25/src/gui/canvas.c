@@ -30,6 +30,7 @@ struct cv_alloc {
 static struct cv_alloc cv_pool[2];
 static int             cv_root;            /* 演示组件根块 id */
 static int             cv_active;
+static block_id        cv_demo_blk;   /* 演示画布块：每帧推进需要它的 id */
 
 /* ---- 帧缓冲分配 / 归还 -------------------------------------------------- */
 
@@ -228,6 +229,20 @@ static void cv_demo_paint(block *b) {
     uint32_t fr = stat_frames();
     int sx = 72 + (int)((fr * 3) % (W - 24));
     cv_fill_rect(b->id, sx, 80, 16, 16, 0x4C8DFF);
+    /* T-2026-12-05-05：上面是整块重画（底色 + 棋盘 + 右侧渐变全部写进 b->buf），
+     * 但 cv_pixel() 只把落笔的 16×16 记成 dirty，合成层就只 blit 那一小块——
+     * 棋盘/渐变从来没上过屏（"小方块一出现背景就没了"），旧方块位置也不会被
+     * 新背景盖住。整块重绘就必须整块标脏、整块 blit。 */
+    cv_dirty(b->id, 0, 0, W, H);
+}
+
+/* T-2026-12-05-05：演示块每帧推进。此前没有任何帧驱动力，方块位置只在别的
+ * 事件（鼠标 hover/点击）顺带触发的重绘里才重算，现场就是"点一下才刷一次"。 */
+void gui_canvas_frame_tick(void) {
+    if (!cv_active || !cv_demo_blk) return;
+    block *b = btable_get(cv_demo_blk);
+    if (!b) return;
+    b->dirty_paint = 1;      /* 本帧重绘：cv_demo_paint 全量重画 + 整块标脏 */
 }
 
 static void cv_demo_render(block_id id) {
@@ -285,6 +300,7 @@ void gui_canvas_demo(void) {
     blk_spec cv = cv_panel(LAYER_WORK, CV_DEMO_W, CV_DEMO_H, 0);
     cv.render = cv_demo_render;
     block_id cid = b_canvas(cv_root, &cv, CV_DEMO_W, CV_DEMO_H);
+    cv_demo_blk = cid;
     /* 首帧 blit 前先把演示内容写入缓冲（回调在默认 blit 之后才执行，
      * 惰性填充会让第一帧只看到清空的黑缓冲）。 */
     block *cb = btable_get(cid);
