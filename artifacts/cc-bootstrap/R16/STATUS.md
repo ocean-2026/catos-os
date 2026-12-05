@@ -1,0 +1,65 @@
+# R16 STATUS（cc 自举，2026-12-06 00:17）
+
+- 分支：`feat/cc-bootstrap` @ `d3705be`（**未 push**，22:00–06:00 锁内）
+- 阶段：**备料完成，等 QEMU 窗口**（窗口现归 GUI 线，预计 40–60 min 后放）
+- 一句话状态：**G1 通、G2 待验、G3–G6 未通**；所有零 QEMU 的活已做完，剩下全部需要一次构建 + 一次客人跑。
+
+## 1. 六格差距（G1–G6）
+
+| 格 | 判据 | 现状 | 证据 / 依据 |
+|---|---|---|---|
+| **G1** stage1 能跑完 | 客态 `cc.ce` 解析整份源、`build_image` 成功、打印 `image N bytes` | ✅ **通**（R15：解析越过 1912 行、133,709 B 源 / 27,946 tokens，code 118,923 / data 88,154 / image 207,101 B；宿主 probe_rc=0） | `artifacts/cc-bootstrap/20261205-r16/README.md` 自检段；`tests/cc_self_probe.sh` |
+| **G2** stage1 落盘完整 | 盘上 `/BIN/CC2.CE` 的 size == 串口 `image N bytes`，且等于 landed 之和 | 🟡 **待验**（R15 曾出现两次 stage1 产物 69,764 / 49,656 不一致；P0 `sizeof(wbuf)` 已修 + cc 侧按实际字节累加已落地，但都还没在客人态核过） | `f0396c7`、`8b461ae`；`R16/G4G5-trace-plan.md` §2 的 X/F 打点 |
+| **G3** stage2 能起跑 | `run /BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE` 被 shell 接受、CC2 打印自己的 `image` 行 | ❌ **未通**（R15：stage2 无任何产物、无 CC3） | R15 LOG；`20261205-r10/evidence/blocker.md` |
+| **G4** stage2 落盘 CC3 | 盘上 `CC3.CE` 存在、size 合理（与 CC2 同量级） | ❌ **未通**（无 CC3 可核） | 同上 |
+| **G5** CC2 == CC3 | `ce_diff.py` 对两份产物判 `IDENTICAL`（逐字节，不用哈希下结论） | ❌ **未通**（缺 CC3）；工具已就绪：同产物 `IDENTICAL` rc=0，人为改 2 字节能精确报 `file offset 100020 -> body+100000` | `R16/dryrun/{diff-identical.txt,diff-mutated.txt}` |
+| **G6** 确定性与门禁 | 同输入重复跑一致 + `--strict` RC=0 + **全量 14 门** GREEN + payload 比对 | ❌ **未做**（本轮改动未过门禁；`--strict` 只在宿主构建后跑过 RC=0） | `R16/README.md` 构建自检 |
+
+## 2. 备料状态（全部零 QEMU，已完成）
+
+| 项 | 状态 |
+|---|---|
+| P0 内核修（`sizeof(wbuf)`→`sizeof(e3_fw_buf[0])`，4 B→4096 块） | ✅ 在树内（`f0396c7`） |
+| cc 侧加固（`ob8` 溢出标志、`SRC_MAX` 136 KiB 截断显式报错、`TOK 28,500`、`save_image` 按实际字节累加、新旧内核双模） | ✅ 在树内（`8b461ae`、`f0396c7`） |
+| `[E]/[X]` 打点补丁 | ✅ 备好未 apply：`patches/002-sys-file-write-trace.patch`（入口 a2/sz/m，出口 rc/landed/t） |
+| P0-only 回退补丁（只退打点、保留 P0） | ✅ `patches/001-p0-sizeof-wbuf.patch` |
+| P2（file_write 返回已写字节数） | ⏸ 未落地，需 14 门评估兼容性：`patches/004-p2-return-landed-bytes.patch` |
+| 宿主构建 + strict + 自检 | ✅ `catos.iso` 12,566,528 B；`--strict` RC=0；probe_rc=0 |
+| `verify_bootstrap.sh --dry-run` / `ce_diff.py` 判定链 | ✅ 三段命令正确、`IDENTICAL`/改坏字节两种结果都验过 |
+| 一致性套件 27 FAIL 分诊 | ✅ 本轮完成：`R16/conformance-triage.md`（18 A / 3 B / 6 C） |
+| G4/G5 读码时序 + 打点位置 | ✅ 本轮完成：`R16/G4G5-trace-plan.md` |
+
+## 3. 窗口时长与前置（给下一个接手的人）
+
+**前置**（缺一不可）：
+1. QEMU 空闲（当前 GUI 线 pid 30793 / monitor 4492，**不许抢**）；
+2. `feat/cc-bootstrap` @ `d3705be` 工作树干净（他人的 `be_vbe24.c` 等改动不在本仓，勿混）；
+3. `kernel_v25/catos.iso` 用当前树构建（**必须重新 build 一次**，因为 P0/cc 改动未进上一版 ISO）；
+4. 客人侧 `catos_disk.img` 有可写 `/BIN` 与 `/SRC/CC.C`（`verify_bootstrap.sh` 会准备）。
+
+**时长估算（单窗口，一次构建）**：
+
+| 步骤 | 预估 |
+|---|---|
+| apply 002 + `sh kernel_v25/build.sh` | 3–5 min |
+| stage1-only（客人跑 + 抓串口 + 落盘核对） | 2–3 min |
+| revert 002（保留 P0）+ 重建 | 3–5 min |
+| `check_link_layout.py --strict` | <1 min |
+| 全量 14 门（`--no-build`） | 20–30 min |
+| stage2 → CC3 → `ce_diff.py`（G4/G5） | 3–5 min |
+| **合计** | **≈ 35–45 min**（不含排队） |
+
+**如果只有 20 分钟**：先做 apply 002 + build + stage1 打点（G2 定位），**不要**开 14 门——半截门禁会污染 payload 证据。
+
+## 4. 交付判据（不许含糊）
+
+- G2 通过 = 串口 `X landed` 之和 == `image N bytes` **且** `staged_disk` 回读 `CC2.CE` 的 size 与之一致；
+- G3 通过 = 串口出现 CC2 自己的 `image M bytes` 行；
+- G4/G5 通过 = `ce_diff.py` 输出 `IDENTICAL`（rc=0），且两份产物 size 相同、非空；
+- G6 通过 = `--strict` RC=0 + 14/14 GREEN + payload `RESULT=MATCH`；`--subset` 不算。
+- 任何一环 NOT RUN（无串口行 / ISO 没重建 / 客人没起壳）都记 **NOT RUN**，不得写成 FAIL 或 PASS。
+
+## 5. 与其它线的关系
+
+- 本仓独立于 `catos-os` 的 GUI 线；R16 的 P0 与 catos-os 的 `SYS_FILE_WRITE` 补丁是**同一处缺陷的两份实现**，落地时以本仓 `f0396c7` 为准，避免双改冲突。
+- 一致性套件 A 类 18 条缺口**不阻塞** B1：cc 自举只用它自己写的子集。语义层补齐排在 B1 之后。
