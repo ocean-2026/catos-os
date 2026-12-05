@@ -26,3 +26,20 @@
 2. 按 §18.19 的判据表判读（无 E=guest 侧；有 E 无 X=内核卡住；rc<0=拒绝；rc=0 但落盘短=短写）
 3. revert 002（保留 P0）→ `--strict` + **全量 14 门**
 4. 门禁绿后跑 `verify_bootstrap.sh --determinism` → `verify_bootstrap.sh`（cc2 vs cc3）
+
+## 补丁清单（2026-12-06 00:20 更新）
+
+| 文件 | 内容 | 状态 |
+|---|---|---|
+| `patches/001-p0-sizeof-wbuf.patch` | P0 单行：`sizeof(wbuf)` → `sizeof(e3_fw_buf[0])` | **已在树内**（`f0396c7`），此文件用于"只退打点、保留 P0" |
+| `patches/002-sys-file-write-trace.patch` | `[E]/[X]` 打点（入口 a2/sz/m，出口 rc/landed/t） | 待窗口 apply |
+| `patches/003-cc-save-image-and-budget.patch` | cc 侧全套：`SRC_MAX` 136 KiB、截断显式报错、`ob8` 溢出标志、`TOK 28,500`、`save_image` 按实际字节累加（`r>0 ? r : n`，新旧内核双模） | **已在树内** |
+| `patches/004-p2-return-landed-bytes.patch` | P2 可选：`SYS_FILE_WRITE` 成功返回实际字节数（原 0=ok） | **未落地**，需 14 门评估兼容性（有 `==0` 判断的调用方会受影响） |
+
+## 宿主空跑（2026-12-06 00:10，零 QEMU）
+- `verify_bootstrap.sh --dry-run` → rc=0（打印 stage1/stage2/compare 三段命令）
+- `ce_diff.py` 对同一产物 → `IDENTICAL`，rc=0
+- 人为改坏两个字节（code+100000、data+205000）→ rc=1，输出：
+  `header: identical` / `first divergence: file offset 100020 -> body+100000` / `differing bytes: 2` / 两条 `run`。
+  **判据可用**：不靠哈希下结论、能精确到字节与区段。
+- 证据：`dryrun/{verify-dryrun.txt,diff-identical.txt,diff-mutated.txt,A.ce,B.ce}`

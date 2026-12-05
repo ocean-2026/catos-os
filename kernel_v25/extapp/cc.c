@@ -2873,30 +2873,44 @@ static int save_image(catos_api_t *api, const char *out) {
     if (g_ob_ovf) { api->write("cc: code buffer overflow\n"); return 0; }
 
     /* 1. the 20-byte header */
-    if (api->file_write(out, (const char *)g_hdr, 20, mode) < 0) goto werr;
-    mode = 1; total += 20;
+    {
+        int r = api->file_write(out, (const char *)g_hdr, 20, mode);
+        if (r < 0) goto werr;
+        mode = 1; total += r > 0 ? r : 20;   /* R16: prefer real count */
+    }
 
     /* 2. code */
     for (uint32_t off = 0; off < g_olen; ) {
         uint32_t n = g_olen - off;
         if (n > 16384u) n = 16384u;
-        if (api->file_write(out, (const char *)(g_ob + off), (int)n, mode) < 0) goto werr;
-        off += n; total += (int)n;
+        {
+            int r = api->file_write(out, (const char *)(g_ob + off), (int)n, mode);
+            if (r < 0) goto werr;
+            total += r > 0 ? r : (int)n;     /* R16: real bytes when reported */
+        }
+        off += n;
     }
 
     /* 3. data */
     for (uint32_t off = 0; off < g_dlen; ) {
         uint32_t n = g_dlen - off;
         if (n > 16384u) n = 16384u;
-        if (api->file_write(out, (const char *)(g_data + off), (int)n, mode) < 0) goto werr;
-        off += n; total += (int)n;
+        {
+            int r = api->file_write(out, (const char *)(g_data + off), (int)n, mode);
+            if (r < 0) goto werr;
+            total += r > 0 ? r : (int)n;     /* R16: real bytes when reported */
+        }
+        off += n;
     }
 
     /* 4. the __ce_api slot (kernel fills it at load time) */
     {
         uint8_t zero[4] = { 0, 0, 0, 0 };
-        if (api->file_write(out, (const char *)zero, 4, mode) < 0) goto werr;
-        total += 4;
+        {
+            int r = api->file_write(out, (const char *)zero, 4, mode);
+            if (r < 0) goto werr;
+            total += r > 0 ? r : 4;          /* R16: real bytes when reported */
+        }
     }
 
     /* R16: rc==0 only proves the kernel accepted each call, not that the

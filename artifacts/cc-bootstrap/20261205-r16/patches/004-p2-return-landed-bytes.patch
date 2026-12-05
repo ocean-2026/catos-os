@@ -1,0 +1,15 @@
+diff --git a/kernel_v25/src/task.c b/kernel_v25/src/task.c
+index db43689..5efdf3f 100644
+--- a/kernel_v25/src/task.c
++++ b/kernel_v25/src/task.c
+@@ -2141,7 +2141,9 @@ void isr_syscall(int_frame_t *f) {
+                     off += n;
+                 }
+             }
+-            ret = r == 0 ? 0 : (uint32_t)r;
++            /* R16-P2: success returns the number of bytes actually handed to the
++             * fs, so callers can detect short writes.  0 previously meant ok. */
++            ret = r == 0 ? off : (uint32_t)r;
+         }
+         break;
+     }
