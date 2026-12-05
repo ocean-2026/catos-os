@@ -1,0 +1,30 @@
+
+/tmp/cc_img.bin:     file format binary
+
+
+Disassembly of section .data:
+
+000038c8 <.data+0x38c8>:
+    38c8:	8b 45 d0             	mov    -0x30(%ebp),%eax
+    38cb:	85 c0                	test   %eax,%eax
+    38cd:	74 38                	je     0x3907
+    38cf:	8b 55 e0             	mov    -0x20(%ebp),%edx
+    38d2:	8b 07                	mov    (%edi),%eax
+    38d4:	8d 54 1a 01          	lea    0x1(%edx,%ebx,1),%edx
+    38d8:	8b 5d d8             	mov    -0x28(%ebp),%ebx
+    38db:	03 5d d0             	add    -0x30(%ebp),%ebx
+    38de:	89 75 d8             	mov    %esi,-0x28(%ebp)
+    38e1:	eb 0b                	jmp    0x38ee
+    38e3:	8d 74 26 00          	lea    0x0(%esi,%eiz,1),%esi
+    38e7:	90                   	nop
+    38e8:	0f b6 0a             	movzbl (%edx),%ecx
+    38eb:	83 c2 01             	add    $0x1,%edx
+    38ee:	83 f8 ff             	cmp    $0xffffffff,%eax
+    38f1:	74 08                	je     0x38fb
+    38f3:	8b 75 dc             	mov    -0x24(%ebp),%esi
+    38f6:	88 0c 06             	mov    %cl,(%esi,%eax,1)
+    38f9:	8b 07                	mov    (%edi),%eax
+    38fb:	83 c0 01             	add    $0x1,%eax
+    38fe:	89 07                	mov    %eax,(%edi)
+    3900:	39 da                	cmp    %ebx,%edx
+    3902:	75 e4                	jne    0x38e8
