@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-05 08:57:41
+- 运行时间: 2026-12-05 09:50:59
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
 - 用例总数: **71**
-- 实际 PASS: **39**；实际 FAIL: **32**
+- 实际 PASS: **44**；实际 FAIL: **27**
 
 > 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，未做美化。
 
@@ -66,15 +66,15 @@
 | 54 | `054-const-global.c` | const-semantics | PASS | **PASS** | 62 | - |
 | 55 | `055-const-pointer.c` | const-semantics | PASS | **PASS** | 56 | - |
 | 56 | `056-const-mutation.c` | const-semantics | FAIL | **FAIL** | 0 | cc: line 8: assignment to const object [token: punct =] |
-| 57 | `057-include-float.c` | headers | FAIL | **FAIL** | 0 | cc: line 8: undeclared name [token: id 'f'] |
-| 58 | `058-include-iso646.c` | headers | FAIL | **FAIL** | 0 | cc: line 9: expected ; [token: id 'b'] |
-| 59 | `059-include-limits.c` | headers | FAIL | **FAIL** | 0 | cc: line 8: undeclared name [token: punct ;] |
-| 60 | `060-include-stdalign.c` | headers | FAIL | **FAIL** | 0 | cc: line 8: undeclared name [token: punct (] |
-| 61 | `061-include-stdarg.c` | headers | FAIL | **FAIL** | 0 | cc: line 8: undeclared name [token: id 'ap'] |
-| 62 | `062-include-stdbool.c` | headers | FAIL | **FAIL** | 0 | cc: line 8: undeclared name [token: id 'b'] |
-| 63 | `063-include-stddef.c` | headers | FAIL | **FAIL** | 0 | cc: line 8: undeclared name [token: id 'n'] |
-| 64 | `064-include-stdint.c` | headers | FAIL | **FAIL** | 0 | cc: line 8: undeclared name [token: id 'x'] |
-| 65 | `065-include-stdnoreturn.c` | headers | FAIL | **FAIL** | 0 | cc: line 7: unsupported type or qualifiernoreturn [token: id 'void'] |
+| 57 | `057-include-float.c` | headers | FAIL | **FAIL** | 0 | cc: line 32: unsupported type or qualifierfloat [token: id 'FLT_MAX'] |
+| 58 | `058-include-iso646.c` | headers | FAIL | **FAIL** | 0 | cc: line 30: expected ; [token: id 'b'] |
+| 59 | `059-include-limits.c` | headers | FAIL | **PASS** | 100 | - |
+| 60 | `060-include-stdalign.c` | headers | FAIL | **FAIL** | 0 | cc: line 21: undeclared name [token: punct (] |
+| 61 | `061-include-stdarg.c` | headers | FAIL | **PASS** | 56 | - |
+| 62 | `062-include-stdbool.c` | headers | FAIL | **PASS** | 75 | - |
+| 63 | `063-include-stddef.c` | headers | FAIL | **PASS** | 78 | - |
+| 64 | `064-include-stdint.c` | headers | FAIL | **PASS** | 110 | - |
+| 65 | `065-include-stdnoreturn.c` | headers | FAIL | **FAIL** | 0 | cc: line 19: unsupported type or qualifiernoreturn [token: id 'void'] |
 | 66 | `066-unsigned-char-load.c` | char-signedness | PASS | **PASS** | 93 | - |
 | 67 | `067-signed-char-load.c` | char-signedness | PASS | **PASS** | 95 | - |
 | 68 | `068-int-widths.c` | int-width | PASS | **PASS** | 157 | - |

@@ -151,6 +151,7 @@ static int is_alpha(int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 
 static int is_alnum(int c) { return is_alpha(c) || is_digit(c); }
 static int is_space(int c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
 static int is_upper(int c) { return c >= 'A' && c <= 'Z'; }
+static int name_eqn(const char *a, const char *b, int nb);
 
 static int  g_err;
 static char g_msg[64];
@@ -228,6 +229,10 @@ static char   g_src_static[8192];
 static char  *g_src;              /* set to the fallback in ce_main */
 static uint32_t g_src_cap = 8192;
 static uint32_t g_slen;
+/* expanded-source buffer written by the preprocessor before tokenize() */
+static char   g_pp_static[8192];
+static char  *g_pp;
+static uint32_t g_pp_cap = 8192;
 
 enum { TK_EOF = 0, TK_ID, TK_NUM, TK_STR, TK_CHR, TK_PUNCT };
 
@@ -402,6 +407,398 @@ static int tokenize(void) {
     g_tok[g_ntok].len = 0;
     g_tok[g_ntok].sp = &g_src[g_slen];
     g_tok[g_ntok].line = line;
+    return 1;
+}
+
+/* ====================================================================
+ * preprocessor (B3 batch 2): object-like macros, conditional compilation,
+ * #include.  A text pre-pass over g_src runs BEFORE tokenize(): it resolves
+ * directives and expands object macros, so the existing lexer/parser only see
+ * plain C.  Function-like macros and the # / ## token operators are recognised
+ * but explicitly reported unsupported -- never silently swallowed.
+ * ================================================================== */
+#define PP_MAC_MAX 64
+#define PP_INC_MAX 32
+#define PP_INC_DEPTH 8
+#define PP_NAME 32
+#define PP_REPL 160
+
+typedef struct {
+    char name[PP_NAME];
+    char repl[PP_REPL];
+    int  fn;        /* 1 = function-like macro (unsupported this round) */
+    int  argc;
+} pp_macro_t;
+static pp_macro_t g_mac[PP_MAC_MAX];
+static int g_nmac;
+
+static char g_inc_vis[PP_INC_MAX][128];
+static int g_nvis;
+
+typedef struct { int skip; int taken; } pp_cond_t;
+static pp_cond_t g_pcond[16];
+static int g_pcdepth;
+
+static pp_macro_t *pp_mac_find(const char *n, int len) {
+    int i;
+    for (i = 0; i < g_nmac; i++)
+        if (name_eqn(g_mac[i].name, n, len)) return &g_mac[i];
+    return 0;
+}
+
+static int pp_ident(int c) { return is_alnum(c) || c == '_'; }
+
+static int pp_cmp(const char *a, const char *b, int n) {
+    int i;
+    for (i = 0; i < n; i++) if (a[i] != b[i]) return 1;
+    return 0;
+}
+
+static int pp_is_dir(const char *in, int ds, int dl, const char *name) {
+    return dl == (int)slen(name) && !pp_cmp(in + ds, name, dl);
+}
+
+static int pp_cond_skip(void) {
+    int i;
+    for (i = 0; i < g_pcdepth; i++) if (g_pcond[i].skip) return 1;
+    return 0;
+}
+
+/* ---- integer constant expression evaluator (for #if / #elif) ---- */
+typedef struct { const char *s; int n; int i; } pp_lex_t;
+
+static int pp_e_or(pp_lex_t *L);
+static int pp_e_and(pp_lex_t *L);
+static int pp_e_bor(pp_lex_t *L);
+static int pp_e_bxor(pp_lex_t *L);
+static int pp_e_band(pp_lex_t *L);
+static int pp_e_eq(pp_lex_t *L);
+static int pp_e_rel(pp_lex_t *L);
+static int pp_e_shift(pp_lex_t *L);
+static int pp_e_add(pp_lex_t *L);
+static int pp_e_mul(pp_lex_t *L);
+static int pp_e_unary(pp_lex_t *L);
+static int pp_e_primary(pp_lex_t *L);
+
+static void pp_lx_skip(pp_lex_t *L) {
+    while (L->i < L->n && (L->s[L->i] == ' ' || L->s[L->i] == '\t')) L->i++;
+}
+
+static int pp_e_or(pp_lex_t *L) {
+    int v = pp_e_and(L);
+    for (;;) { pp_lx_skip(L);
+        if (L->i+1 < L->n && L->s[L->i]=='|' && L->s[L->i+1]=='|') { L->i+=2; int r=pp_e_and(L); v=v||r; }
+        else break; }
+    return v;
+}
+static int pp_e_and(pp_lex_t *L) {
+    int v = pp_e_bor(L);
+    for (;;) { pp_lx_skip(L);
+        if (L->i+1 < L->n && L->s[L->i]=='&' && L->s[L->i+1]=='&') { L->i+=2; int r=pp_e_bor(L); v=v&&r; }
+        else break; }
+    return v;
+}
+static int pp_e_bor(pp_lex_t *L) {
+    int v = pp_e_bxor(L);
+    for (;;) { pp_lx_skip(L); if (L->s[L->i]=='|') { L->i++; v|=pp_e_bxor(L); } else break; }
+    return v;
+}
+static int pp_e_bxor(pp_lex_t *L) {
+    int v = pp_e_band(L);
+    for (;;) { pp_lx_skip(L); if (L->s[L->i]=='^') { L->i++; v^=pp_e_band(L); } else break; }
+    return v;
+}
+static int pp_e_band(pp_lex_t *L) {
+    int v = pp_e_eq(L);
+    for (;;) { pp_lx_skip(L); if (L->s[L->i]=='&') { L->i++; v&=pp_e_eq(L); } else break; }
+    return v;
+}
+static int pp_e_eq(pp_lex_t *L) {
+    int v = pp_e_rel(L);
+    for (;;) { pp_lx_skip(L);
+        if (L->i+1<L->n && L->s[L->i]=='=' && L->s[L->i+1]=='=') { L->i+=2; int r=pp_e_rel(L); v=(v==r); }
+        else if (L->i+1<L->n && L->s[L->i]=='!' && L->s[L->i+1]=='=') { L->i+=2; int r=pp_e_rel(L); v=(v!=r); }
+        else break; }
+    return v;
+}
+static int pp_e_rel(pp_lex_t *L) {
+    int v = pp_e_shift(L);
+    for (;;) { pp_lx_skip(L);
+        if (L->i+1<L->n && L->s[L->i]=='<' && L->s[L->i+1]=='=') { L->i+=2; int r=pp_e_shift(L); v=(v<=r); }
+        else if (L->i+1<L->n && L->s[L->i]=='>' && L->s[L->i+1]=='=') { L->i+=2; int r=pp_e_shift(L); v=(v>=r); }
+        else if (L->s[L->i]=='<') { L->i++; int r=pp_e_shift(L); v=(v<r); }
+        else if (L->s[L->i]=='>') { L->i++; int r=pp_e_shift(L); v=(v>r); }
+        else break; }
+    return v;
+}
+static int pp_e_shift(pp_lex_t *L) {
+    int v = pp_e_add(L);
+    for (;;) { pp_lx_skip(L);
+        if (L->i+1<L->n && L->s[L->i]=='<' && L->s[L->i+1]=='<') { L->i+=2; int r=pp_e_add(L); v<<=r; }
+        else if (L->i+1<L->n && L->s[L->i]=='>' && L->s[L->i+1]=='>') { L->i+=2; int r=pp_e_add(L); v>>=r; }
+        else break; }
+    return v;
+}
+static int pp_e_add(pp_lex_t *L) {
+    int v = pp_e_mul(L);
+    for (;;) { pp_lx_skip(L);
+        if (L->s[L->i]=='+') { L->i++; v+=pp_e_mul(L); }
+        else if (L->s[L->i]=='-') { L->i++; v-=pp_e_mul(L); }
+        else break; }
+    return v;
+}
+static int pp_e_mul(pp_lex_t *L) {
+    int v = pp_e_unary(L);
+    for (;;) { pp_lx_skip(L);
+        if (L->s[L->i]=='*') { L->i++; v*=pp_e_unary(L); }
+        else if (L->s[L->i]=='/') { L->i++; int r=pp_e_unary(L); v = r? v/r : 0; }
+        else if (L->s[L->i]=='%') { L->i++; int r=pp_e_unary(L); v = r? v%r : 0; }
+        else break; }
+    return v;
+}
+static int pp_e_unary(pp_lex_t *L) {
+    pp_lx_skip(L);
+    if (L->s[L->i]=='-') { L->i++; return -pp_e_unary(L); }
+    if (L->s[L->i]=='!') { L->i++; return !pp_e_unary(L); }
+    if (L->s[L->i]=='~') { L->i++; return ~pp_e_unary(L); }
+    return pp_e_primary(L);
+}
+static int pp_e_primary(pp_lex_t *L) {
+    pp_lx_skip(L);
+    if (L->s[L->i]=='(') { L->i++; int v=pp_e_or(L); pp_lx_skip(L); if (L->s[L->i]==')') L->i++; return v; }
+    if (is_digit((unsigned char)L->s[L->i])) {
+        int v=0;
+        if (L->s[L->i]=='0' && L->i+1<L->n && (L->s[L->i+1]=='x'||L->s[L->i+1]=='X')) {
+            L->i+=2;
+            while (L->i<L->n) {
+                char d=L->s[L->i]; int nv=-1;
+                if(d>='0'&&d<='9') nv=d-'0';
+                else if(d>='a'&&d<='f') nv=d-'a'+10;
+                else if(d>='A'&&d<='F') nv=d-'A'+10;
+                if(nv<0) break; v=v*16+nv; L->i++;
+            }
+        } else {
+            while (L->i<L->n && is_digit((unsigned char)L->s[L->i])) v=v*10+(L->s[L->i++]-'0');
+        }
+        return v;
+    }
+    if (pp_ident(L->s[L->i])) {
+        int s=L->i;
+        while (L->i<L->n && pp_ident(L->s[L->i])) L->i++;
+        int nl=L->i-s;
+        if (nl==7 && !pp_cmp(L->s+s,"defined",7)) {
+            pp_lx_skip(L);
+            int par=0;
+            if (L->s[L->i]=='(') { par=1; L->i++; pp_lx_skip(L); }
+            int xs=L->i; while (L->i<L->n && pp_ident(L->s[L->i])) L->i++;
+            char nm[PP_NAME]; int q, l2=L->i-xs; if(l2>PP_NAME-1)l2=PP_NAME-1;
+            for(q=0;q<l2;q++) nm[q]=L->s[xs+q]; nm[l2]=0;
+            if (par && L->s[L->i]==')') L->i++;
+            return pp_mac_find(nm,l2) ? 1 : 0;
+        }
+        pp_macro_t *m = pp_mac_find(L->s+s, nl);
+        if (m && !m->fn) {
+            pp_lex_t R; R.s=m->repl; R.n=slen(m->repl); R.i=0;
+            return pp_e_or(&R);
+        }
+        return 0;   /* undeclared identifier -> 0 */
+    }
+    return 0;
+}
+
+static int pp_eval(const char *expr) {
+    pp_lex_t L; L.s=expr; L.n=slen(expr); L.i=0;
+    return pp_e_or(&L) ? 1 : 0;
+}
+
+/* ---- file helpers ---- */
+static int pp_load_file(catos_api_t *api, const char *path, char *buf, int cap) {
+    int n=0, got;
+    for (;;) {
+        int want=cap-1-n;
+        if (want<=0) break;
+        if (want>16384) want=16384;
+        got=api->file_read(path, buf+n, want, n);
+        if (got<0) return n>0 ? n : -1;
+        if (got==0) break;
+        n+=got;
+        if (got<want) break;
+    }
+    return n;
+}
+
+static int pp_resolve(catos_api_t *api, const char *h, char *out, int cap) {
+    char cand[160];
+    static const char *dirs[] = { "include/cc_std/", "", "/SRC/", 0 };
+    int d;
+    for (d=0; dirs[d]; d++) {
+        int dl=slen(dirs[d]), hl=slen(h);
+        if (dl+hl >= (int)sizeof(cand)-1) continue;
+        int k;
+        for (k=0;k<dl;k++) cand[k]=dirs[d][k];
+        for (k=0;k<hl;k++) cand[dl+k]=h[k];
+        cand[dl+hl]=0;
+        char probe[4];
+        if (api->file_read(cand, probe, sizeof(probe), 0) >= 0) {
+            sncpy(out, cand, cap-1); return 1;
+        }
+    }
+    return 0;
+}
+
+/* expand one plain line; output buffer guarded by cap */
+static void pp_putc(char c, char *out, uint32_t *o, uint32_t cap) {
+    if (*o < cap) out[*o]=(char)c;
+    (*o)++;
+}
+
+static void pp_expand_line(const char *line, int len, char *out, uint32_t *o, uint32_t cap) {
+    int i=0;
+    while (i<len) {
+        int c=line[i];
+        if (c=='"') { pp_putc(line[i++],out,o,cap);
+            while (i<len && line[i]!='"') { if(line[i]=='\\'&&i+1<len) pp_putc(line[i++],out,o,cap); pp_putc(line[i++],out,o,cap); }
+            if(i<len) pp_putc(line[i++],out,o,cap);
+            continue; }
+        if (c=='\'') { pp_putc(line[i++],out,o,cap);
+            while (i<len && line[i]!='\'') { if(line[i]=='\\'&&i+1<len) pp_putc(line[i++],out,o,cap); pp_putc(line[i++],out,o,cap); }
+            if(i<len) pp_putc(line[i++],out,o,cap);
+            continue; }
+        if (pp_ident(c)) {
+            int s=i;
+            while (i<len && pp_ident(line[i])) i++;
+            int nl=i-s;
+            pp_macro_t *m=pp_mac_find(line+s,nl);
+            if (m) {
+                if (m->fn) {
+                    g_err=1;
+                    sncpy(g_msg,"function-like macro not supported",sizeof(g_msg)-1);
+                } else {
+                    pp_expand_line(m->repl, slen(m->repl), out, o, cap);
+                }
+            } else {
+                int k; for(k=0;k<nl;k++) pp_putc(line[s+k],out,o,cap);
+            }
+            continue;
+        }
+        pp_putc(line[i++],out,o,cap);
+    }
+}
+
+static int pp_process(catos_api_t *api, const char *in, char *out,
+                      uint32_t *olen, int depth) {
+    uint32_t o=0;
+    int n=slen(in), i=0;
+    if (depth > PP_INC_DEPTH) { err_set("include depth exceeded"); return 0; }
+    while (i<n) {
+        int e=i;
+        while (e<n && in[e]!='\n') e++;
+        int k=i;
+        while (k<e && (in[k]==' '||in[k]=='\t')) k++;
+        if (k<e && in[k]=='#') {
+            int di=k+1;
+            while (di<e && (in[di]==' '||in[di]=='\t')) di++;
+            int ds=di;
+            while (di<e && pp_ident(in[di])) di++;
+            int dl=di-ds;
+            if (pp_is_dir(in,ds,dl,"ifdef") || pp_is_dir(in,ds,dl,"ifndef")) {
+                int xs=di; while(xs<e&&(in[xs]==' '||in[xs]=='\t'))xs++;
+                int xe=xs; while(xe<e&&pp_ident(in[xe]))xe++;
+                char nm[PP_NAME]; int nl=xe-xs, q; if(nl>PP_NAME-1)nl=PP_NAME-1;
+                for(q=0;q<nl;q++)nm[q]=in[xs+q]; nm[nl]=0;
+                int def=pp_mac_find(nm,nl)?1:0;
+                int taken = pp_is_dir(in,ds,dl,"ifndef") ? !def : def;
+                if (g_pcdepth<16) { g_pcond[g_pcdepth].skip=!taken; g_pcond[g_pcdepth].taken=taken; g_pcdepth++; }
+            } else if (pp_is_dir(in,ds,dl,"if") || pp_is_dir(in,ds,dl,"elif")) {
+                char expr[128]; int el=e-di; if(el>127)el=127; int q;
+                for(q=0;q<el;q++)expr[q]=in[di+q]; expr[el]=0;
+                int v=pp_eval(expr);
+                if (pp_is_dir(in,ds,dl,"if")) {
+                    if (g_pcdepth<16) { g_pcond[g_pcdepth].skip=!v; g_pcond[g_pcdepth].taken=v?1:0; g_pcdepth++; }
+                } else if (g_pcdepth>0) {
+                    pp_cond_t *c=&g_pcond[g_pcdepth-1];
+                    if (c->taken) c->skip=1;
+                    else { c->skip=!v; c->taken=v?1:0; }
+                }
+            } else if (pp_is_dir(in,ds,dl,"else")) {
+                if (g_pcdepth>0) { pp_cond_t *c=&g_pcond[g_pcdepth-1]; c->skip=c->taken; }
+            } else if (pp_is_dir(in,ds,dl,"endif")) {
+                if (g_pcdepth>0) g_pcdepth--;
+            } else if (pp_is_dir(in,ds,dl,"include")) {
+                if (!pp_cond_skip()) {
+                    int hs=di; while(hs<e&&(in[hs]==' '||in[hs]=='\t'))hs++;
+                    char qq=in[hs];
+                    if (qq=='<'||qq=='"') {
+                        char close=qq=='<'?'>':'"';
+                        int he=hs+1;
+                        while(he<e&&in[he]!=close)he++;
+                        int hl=he-hs-1, z;
+                        char h[128]; if(hl>127)hl=127;
+                        for(z=0;z<hl;z++)h[z]=in[hs+1+z]; h[hl]=0;
+                        char path[128];
+                        if (pp_resolve(api,h,path,sizeof(path))) {
+                            int vis=0, v;
+                            for(v=0;v<g_nvis;v++) if(!pp_cmp(g_inc_vis[v],path,slen(path))){vis=1;break;}
+                            if (!vis) {
+                                if (g_nvis<PP_INC_MAX) { sncpy(g_inc_vis[g_nvis],path,127); g_nvis++; }
+                                char hbuf[16384];
+                                int hn=pp_load_file(api,path,hbuf,sizeof(hbuf)-1);
+                                if (hn>=0) {
+                                    char hout[16384]; uint32_t ho=0;
+                                    if (!pp_process(api,hbuf,hout,&ho,depth+1)) return 0;
+                                    uint32_t k=0;
+                                    for (k=0;k<ho;k++) out[o+k]=hout[k];
+                                    o+=ho;
+                                }
+                            }
+                        } else { err_set("include not found"); return 0; }
+                    }
+                }
+            } else if (pp_is_dir(in,ds,dl,"define")) {
+                int xs=di; while(xs<e&&(in[xs]==' '||in[xs]=='\t'))xs++;
+                int ns=xs; while(xs<e&&pp_ident(in[xs]))xs++;
+                char name[PP_NAME]; int nl=xs-ns, z; if(nl>PP_NAME-1)nl=PP_NAME-1;
+                for(z=0;z<nl;z++)name[z]=in[ns+z]; name[nl]=0;
+                int argc=0, fn=0;
+                if (xs<e && in[xs]=='(') {
+                    fn=1; xs++;
+                    while(xs<e && in[xs]!=')') {
+                        if (pp_ident(in[xs])) argc++;
+                        while(xs<e && in[xs]!=',' && in[xs]!=')') xs++;
+                        if (xs<e && in[xs]==',') xs++;
+                    }
+                    if (xs<e) xs++;
+                }
+                int bs=xs; while(bs<e&&(in[bs]==' '||in[bs]=='\t'))bs++;
+                char repl[PP_REPL]; int bl=e-bs; if(bl>PP_REPL-1)bl=PP_REPL-1;
+                for(z=0;z<bl;z++)repl[z]=in[bs+z]; repl[bl]=0;
+                pp_macro_t *m=pp_mac_find(name,nl);
+                if (!m) {
+                    if (g_nmac>=PP_MAC_MAX) { err_set("too many macros"); return 0; }
+                    m=&g_mac[g_nmac++];
+                }
+                sncpy(m->name,name,PP_NAME-1);
+                sncpy(m->repl,repl,PP_REPL-1);
+                m->fn=fn; m->argc=argc;
+            } else if (pp_is_dir(in,ds,dl,"undef")) {
+                int xs=di; while(xs<e&&(in[xs]==' '||in[xs]=='\t'))xs++;
+                int xe=xs; while(xe<e&&pp_ident(in[xe]))xe++;
+                int nl=xe-xs, j;
+                for (j=0;j<g_nmac;j++) {
+                    if (name_eqn(g_mac[j].name, in+xs, nl)) {
+                        g_nmac--; g_mac[j]=g_mac[g_nmac]; break;
+                    }
+                }
+            }
+            i=e+1;
+            continue;
+        }
+        if (pp_cond_skip()) { i=e+1; continue; }
+        pp_expand_line(in+i, e-i, out, &o, 0xFFFFFFFFu);
+        pp_putc('\n', out, &o, 0xFFFFFFFFu);
+        i=e+1;
+    }
+    *olen=o;
     return 1;
 }
 
@@ -1474,6 +1871,74 @@ static int const_size(void) {
     return neg ? -v : v;
 }
 
+/* ---- integer constant expression over the token stream (global/static
+ * initialisers: -MAX-1, 1 + 2, bitwise / comparisons, parens, enum ids).
+ * Emits no code; returns the folded value. */
+static int cexpr_primary(void);
+static int cexpr_unary(void);
+static int cexpr_mul(void);
+static int cexpr_add(void);
+static int cexpr_cmp(void);
+static int cexpr_eq(void);
+
+static int cexpr_primary(void) {
+    if (at_op(OP_LP)) { g_ti++; int v=cexpr_eq(); accept_op(OP_RP); return v; }
+    if (cur()->kind == TK_NUM) { int v=cur()->num; g_ti++; return v; }
+    if (cur()->kind == TK_CHR) { int v=cur()->num; g_ti++; return v; }
+    if (cur()->kind == TK_ID) {
+        const_t *c = c_find(cur()->sp, cur()->len);
+        if (c) { g_ti++; return c->val; }
+        err_set("constant expression: unknown identifier"); return 0;
+    }
+    err_set("bad constant expression"); return 0;
+}
+static int cexpr_unary(void) {
+    if (accept_op(OP_MINUS)) return -cexpr_unary();
+    if (accept_op(OP_NOT))   return !cexpr_unary();
+    if (accept_op(OP_TILDE)) return ~cexpr_unary();
+    return cexpr_primary();
+}
+static int cexpr_mul(void) {
+    int v=cexpr_unary();
+    for (;;) {
+        if (at_op(OP_STAR))      { g_ti++; int r=cexpr_unary(); v*=r; }
+        else if (at_op(OP_SLASH)){ g_ti++; int r=cexpr_unary(); v = r? v/r : 0; }
+        else if (at_op(OP_PERCENT)){ g_ti++; int r=cexpr_unary(); v = r? v%r : 0; }
+        else break;
+    }
+    return v;
+}
+static int cexpr_add(void) {
+    int v=cexpr_mul();
+    for (;;) {
+        if (at_op(OP_PLUS))  { g_ti++; v+=cexpr_mul(); }
+        else if (at_op(OP_MINUS)){ g_ti++; v-=cexpr_mul(); }
+        else break;
+    }
+    return v;
+}
+static int cexpr_cmp(void) {
+    int v=cexpr_add();
+    for (;;) {
+        if (at_op(OP_LT)){ g_ti++; int r=cexpr_add(); v=v<r; }
+        else if (at_op(OP_GT)){ g_ti++; int r=cexpr_add(); v=v>r; }
+        else if (at_op(OP_LE)){ g_ti++; int r=cexpr_add(); v=v<=r; }
+        else if (at_op(OP_GE)){ g_ti++; int r=cexpr_add(); v=v>=r; }
+        else break;
+    }
+    return v;
+}
+static int cexpr_eq(void) {
+    int v=cexpr_cmp();
+    for (;;) {
+        if (at_op(OP_EQ)){ g_ti++; int r=cexpr_cmp(); v=(v==r); }
+        else if (at_op(OP_NE)){ g_ti++; int r=cexpr_cmp(); v=(v!=r); }
+        else break;
+    }
+    return v;
+}
+static int cexpr_value(void) { return cexpr_eq(); }
+
 /* parse a function-pointer declarator `(*name)(params)` after the return type
  * has been consumed; returns 0 if the cursor is not at `(*`.  The parameters
  * are skipped (arity is not checked in this first cut). */
@@ -2159,12 +2624,8 @@ static void parse_program(void) {
                     g_ti++;                       /* consume ']' */
                     if (!is_arr) err_set("brace init on scalar");
                 } else {
-                    int neg = 0;
-                    if (accept_op(OP_MINUS)) neg = 1;
-                    int v = 0;
-                    if (cur()->kind == TK_NUM || cur()->kind == TK_CHR) { v = cur()->num; g_ti++; }
-                    else { err_set("constant initialiser expected"); return; }
-                    if (neg) v = -v;
+                    int v = cexpr_value();
+                    if (g_err) return;
                     uint32_t base = (uint32_t)g->addr;
                     g_data[base] = (uint8_t)v;
                     if (!is_arr) {
@@ -2416,6 +2877,23 @@ int ce_main(int argc, char **argv) {
     }
     g_slen = (uint32_t)n;
     g_src[g_slen] = 0;
+
+    /* B3 batch 2: preprocess (object macros, conditionals, #include) before
+     * lexing.  The expanded source is written back into g_src; g_pp is the
+     * scratch expansion buffer. */
+    {
+        g_pp = (char *)cc_alloc(api, SRC_MAX, g_pp_static,
+                                (uint32_t)sizeof(g_pp_static), &g_pp_cap);
+        uint32_t pp_len = 0;
+        if (!pp_process(api, g_src, g_pp, &pp_len, 0)) {
+            api->write("cc: preprocess: "); api->write(g_msg); api->write("\n");
+            return 1;
+        }
+        g_slen = pp_len;
+        uint32_t c = 0;
+        for (c = 0; c < pp_len; c++) g_src[c] = g_pp[c];
+        g_src[g_slen] = 0;
+    }
 
     if (!tokenize()) {
         api->write("cc: lexer: "); api->write(g_msg); api->write("\n");

@@ -1,0 +1,10 @@
+OK    float.h
+OK    iso646.h
+OK    limits.h
+OK    stdalign.h
+OK    stdarg.h
+OK    stdbool.h
+OK    stddef.h
+OK    stdint.h
+OK    stdnoreturn.h
+PASS: all 9 cc_std headers compile clean (no error) under gcc -std=c89 -pedantic
