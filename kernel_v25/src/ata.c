@@ -255,6 +255,14 @@ int ata_write(int d, uint32_t lba, uint8_t count, const void *buf) {
     }
     outb(drv->base + 7, CMD_FLUSH);                       /* flush write cache */
     ata_wait_ready(drv);
+    /* T-2026-12-05-04：FLUSH 是唯一能把写缓存真正压到介质上的命令，原来发完不问
+     * 结果就 return 0，驱动器拒绝（ERR）/设备故障（DF）会被当成写成功，上层据此
+     * 清脏位、状态行显示"已保存"。这里采样状态位，失败如实返回 -1。 */
+    {
+        uint8_t st = inb(drv->base + 7);
+        if (st & 0x01) return -1;                         /* ERR */
+        if (st & 0x20) return -1;                         /* DF  */
+    }
     return 0;
 }
 
