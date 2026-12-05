@@ -36,15 +36,19 @@ import cc_bootstrap_driver as drv  # noqa: E402
 EXPECT = b"hello"
 
 
-def run_once(qemu, iso, src, out, port, mode, fname, wait_shutdown=20):
-    stage = tempfile.mkdtemp(prefix="catos_qemu_stage_r12_")
+def run_once(qemu, iso, src, out, port, mode, fname, wait_shutdown=20,
+             drive_cache=None):
+    stage = tempfile.mkdtemp(prefix="catos_qemu_stage_r13_")
     disk = os.path.join(stage, "disk.img")
     src_len, verrs = drv.prep_disk(disk, src)
-    print("[%s] disk staged: source %d B, errs=%s" % (mode, src_len, verrs))
+    print("[%s] disk staged: source %d B, errs=%s cache=%s"
+          % (mode, src_len, verrs, drive_cache or "default"))
 
+    serial = os.path.join(out, mode + ".serial")
     proc = sock = None
     try:
-        proc, sock = qemu_driver.boot(qemu, iso, port, disk=disk)
+        proc, sock = qemu_driver.boot(qemu, iso, port, disk=disk,
+                                      drive_cache=drive_cache, serial=serial)
         qemu_driver.force_text(sock)
         if not qemu_driver.wait_for_prompt(sock, 90):
             raise RuntimeError("prompt never appeared (%s)" % mode)
@@ -56,7 +60,7 @@ def run_once(qemu, iso, src, out, port, mode, fname, wait_shutdown=20):
         wrote = qemu_driver.screen_text(sock)
         print("[%s] write screen: %s" % (mode, wrote[-200:]))
 
-        if mode == "graceful":
+        if mode in ("graceful", "wt"):
             qemu_driver.type_text(sock, "shutdown")
             qemu_driver.sendkey(sock, "ret", 1.0)
             try:
@@ -70,8 +74,9 @@ def run_once(qemu, iso, src, out, port, mode, fname, wait_shutdown=20):
         if proc is not None and mode == "kill":
             qemu_driver.kill_qemu(proc)
 
-    r = drv.read_back(disk, fname)
-    result = {"mode": mode, "file": fname, "stage": stage}
+    r = drv.read_back(qemu_driver.boot.staged_disk or disk, fname)
+    result = {"mode": mode, "file": fname, "stage": stage,
+              "disk": qemu_driver.boot.staged_disk or disk}
     if r is None:
         result.update(exists=False, size=0, md5="", head=b"")
         print("[%s] readback: %s MISSING" % (mode, fname))
@@ -104,11 +109,17 @@ def main():
                            args.port, "graceful", "P.TXT"))
     results.append(run_once(qemu, args.iso, args.src, args.out,
                             args.port + 1, "kill", "Q.TXT"))
+    results.append(run_once(qemu, args.iso, args.src, args.out,
+                            args.port + 2, "wt", "W.TXT",
+                            drive_cache="writethrough"))
 
     g = next(r for r in results if r["mode"] == "graceful")
     k = next(r for r in results if r["mode"] == "kill")
-    if not g["exists"] and not k["exists"]:
-        verdict = "write NOT persisted (real write failure)"
+    w = next(r for r in results if r["mode"] == "wt")
+    if w["exists"] and not g["exists"]:
+        verdict = "cache/flush semantics: writethrough persists, default does not"
+    elif not g["exists"] and not k["exists"] and not w["exists"]:
+        verdict = "write NOT persisted (real write failure; all cache modes missing)"
     elif g["exists"] and not k["exists"]:
         verdict = "write works; dirty blocks not flushed before hard kill (cache-flush artifact)"
     elif g["exists"] and k["exists"]:

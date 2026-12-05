@@ -74,22 +74,18 @@ def prep_disk(disk_path, src_path):
 
 
 def read_back(disk_path, name):
-    """Return (bytes, size, md5) for a /BIN/<name> file, or None."""
+    """Return (bytes, size, md5) for a file anywhere under the root tree."""
     sys.path.insert(0, HERE)
     from fat32_list import Fat32
     fs = Fat32(disk_path)
-    root = fs.listdir(fs.root_clus)
-    bin_clus = None
-    for full, attr, clus, size in root:
-        if full.upper() == "BIN":
-            bin_clus = clus
-            break
-    if bin_clus is None:
-        return None
-    for full, attr, clus, size in fs.listdir(bin_clus):
-        if full.upper() == name.upper():
-            data = fs.read_file(clus, size)
-            return data, size, hashlib.md5(data).hexdigest()
+    target = name.upper()
+    for _full, _attr, sub, _size in fs.listdir(fs.root_clus):
+        if not (_attr & 0x10):
+            continue
+        for full, attr, clus, size in fs.listdir(sub):
+            if full.upper() == target:
+                data = fs.read_file(clus, size)
+                return data, size, hashlib.md5(data).hexdigest()
     return None
 
 
@@ -149,8 +145,9 @@ def main():
             qemu_driver.kill_qemu(proc)
     finally:
         # read back regardless of guest exit state
+        rb_disk = qemu_driver.boot.staged_disk or disk
         for name in ("CC2.CE", "CC3.CE"):
-            rb = read_back(disk, name)
+            rb = read_back(rb_disk, name)
             if rb is None:
                 print("readback: %s missing" % name)
                 continue
