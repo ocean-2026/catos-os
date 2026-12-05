@@ -417,6 +417,25 @@ CASES_DEF = [
      "    char c = t[1][0];\n"
      "    return c;\n"
      "}\n"),
+    # ---- 括号包裹的解引用左值（R7：左值穿透括号） -------------------------
+    ("074-paren-deref-inc.c", "paren-deref-lvalue", "PASS", "(*p)++ 括号解引用自增",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int v = 3; int *p = &v;\n"
+     "    (*p)++;\n"
+     "    return v;\n"
+     "}\n"),
+    ("075-paren-deref-assign.c", "paren-deref-lvalue", "PASS", "(*p) = v 括号解引用赋值",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int v = 3; int *p = &v;\n"
+     "    (*p) = 7;\n"
+     "    return v;\n"
+     "}\n"),
+    ("076-paren-deref-compound.c", "paren-deref-lvalue", "PASS", "(*p) += v 括号解引用复合赋值",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int v = 3; int *p = &v;\n"
+     "    (*p) += 2;\n"
+     "    return v;\n"
+     "}\n"),
 ]
 
 

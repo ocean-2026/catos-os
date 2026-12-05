@@ -137,7 +137,10 @@ static void ser_exc_log(int_frame_t *f) {
     ser_hex("int=", f->intno); ser_hex("err=", f->err);
     ser_hex("eip=", f->eip);   ser_hex("cr2=", cpu_cr2_read());
     ser_hex("cs=",  f->cs);    ser_hex("efl=", f->eflags);
-    ser_hex("eax=", f->eax);   ser_hex("esp=", f->esp_k);
+    ser_hex("eax=", f->eax);   ser_hex("ecx=", f->ecx);
+    ser_hex("edx=", f->edx);   ser_hex("ebx=", f->ebx);
+    ser_hex("ebp=", f->ebp);   ser_hex("esi=", f->esi);
+    ser_hex("edi=", f->edi);   ser_hex("esp=", f->esp_k);
     ser_write("\n");
 }
 

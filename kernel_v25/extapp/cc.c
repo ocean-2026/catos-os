@@ -1322,6 +1322,72 @@ static void gen_postfix(void) {
                 return;
             }
         }
+        /* Parenthesized dereference lvalue: (*id) [++/-- | =v | op=v].
+         * The parens must NOT decay the lvalue to its loaded pointee:
+         * produce the pointee ADDRESS in EAX and hand it to the existing
+         * incdec / assignment paths, exactly like a bare *id target. */
+        if (cur()->kind == TK_PUNCT && cur()->op == OP_STAR &&
+            peek(1)->kind == TK_ID &&
+            peek(2)->kind == TK_PUNCT && peek(2)->op == OP_RP) {
+            token_t *id = peek(1);
+            sym_t *s = lfind(id->sp, id->len);
+            if (!s) s = gfind(id->sp, id->len);
+            if (s && s->kind != SY_FUNC) {
+                token_t *ox = peek(3);
+                int outer = (ox->kind == TK_PUNCT) ? ox->op : 0;
+                g_ti += 3;                  /* * id ) */
+                g_lv_sz = (s->stidx >= 0) ? g_st[s->stidx].size : s->sz;
+                if (g_lv_sz < 1) g_lv_sz = 4;
+                g_lv_step = 1;
+                gen_load(s, 0);             /* eax = pointer value = pointee address */
+                if (outer == OP_INC || outer == OP_DEC) {
+                    g_ti++;
+                    do_incdec(outer, 0);
+                    return;
+                }
+                if (outer == OP_ASG || outer == OP_PLUSASG || outer == OP_MINUSASG ||
+                    outer == OP_MULASG || outer == OP_DIVASG || outer == OP_MODASG ||
+                    outer == OP_ANDASG || outer == OP_ORASG || outer == OP_XORASG) {
+                    e_push_eax();           /* keep lvalue address */
+                    if (outer == OP_ASG) {
+                        g_ti++;
+                        gen_assign_expr();
+                        e_mov_ecx_eax();
+                        e_pop_eax();
+                        if (g_lv_sz == 1) e_st8_eax_ptr(); else e_st_eax_ptr();
+                        e_mov_eax_ecx();
+                        return;
+                    }
+                    /* compound: old = [addr]; compute; store (mirror deref path) */
+                    ob8(0x8B); ob8(0x04); ob8(0x24); /* eax=[esp]=addr */
+                    e_ld_eax_ptr();
+                    e_mov_ecx_eax();
+                    e_push_ecx();
+                    g_ti++;
+                    gen_assign_expr();          /* eax = rhs */
+                    e_pop_ecx();                /* ecx = old */
+                    switch (outer) {
+                    case OP_PLUSASG:  e_bin_eax_ecx(0x01); break;
+                    case OP_MINUSASG: ob8(0x29); ob8(0xC1); e_mov_eax_ecx(); break;
+                    case OP_MULASG:   ob8(0x0F); ob8(0xAF); ob8(0xC1); break;
+                    case OP_ANDASG:   ob8(0x21); ob8(0xC1); e_mov_eax_ecx(); break;
+                    case OP_ORASG:    ob8(0x09); ob8(0xC1); e_mov_eax_ecx(); break;
+                    case OP_XORASG:   ob8(0x31); ob8(0xC1); e_mov_eax_ecx(); break;
+                    default: err_set("bad compound on deref"); break;
+                    }
+                    e_pop_ecx();                /* ecx = address */
+                    e_push_eax();               /* result */
+                    e_mov_eax_ecx();            /* eax = address */
+                    ob8(0x8B); ob8(0x0C); ob8(0x24); /* ecx=[esp]=result */
+                    if (g_lv_sz == 1) e_st8_eax_ptr(); else e_st_eax_ptr();
+                    e_pop_eax();
+                    return;
+                }
+                /* plain rvalue (*id): load the pointee through the address */
+                e_ld_eax_ptr();
+                return;
+            }
+        }
         gen_expr();
         if (!accept_op(OP_RP)) err_set("expected )");
         return;
