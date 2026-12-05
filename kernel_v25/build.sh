@@ -173,41 +173,49 @@ for src in src/usb_uhci.c src/kernel.c src/paging.c src/vga.c src/_layout_dummy.
     $CC $CFLAGS -c $src -o $obj
 done
 
-# v2.61: bsod.c #includes symtab.inc which depends on the linked PE.
-# Compile bsod LAST (after all other objects exist) so the provisional
-# link can produce kernel.pe without needing bsod.o.  We use a tiny
-# stub symtab if none exists yet so the one-shot compile does not fail.
-if [ ! -f src/symtab.inc ]; then
-    cat > src/symtab.inc <<'EOF'
-/* stub: no symbols until provisional link produces kernel.pe */
+# T-2026-12-04-02 determinism fix.  bsod.c #includes src/symtab.inc, which is
+# generated from a linked PE.  The old flow compiled bsod.o against the
+# symtab.inc left over from the PREVIOUS build, and on a warm tree skipped the
+# provisional link altogether, so the table embedded in kernel.bin lagged one
+# generation and never converged: two builds of the same source differed.
+#
+# Every build, independent of history:
+#   1. compile a throwaway bsod object against an empty table so the
+#      provisional link resolves the bsod_enter/bsod_init/... references from
+#      shell.o/intr.o/diag.o
+#   2. provisional link of the final object set (bsod.o swapped for the
+#      throwaway) -> build/kernel.prov.pe (throwaway; the layout checker and
+#      gates read build/kernel.pe only, so this must never be mistaken for it)
+#   3. gen_symtab.py from that provisional PE -> src/symtab.inc
+#   4. recompile the real bsod.o against the fresh table, final link ->
+#      build/kernel.pe (link line below)
+# The object list below is the single source for both link lines; the
+# provisional build only swaps bsod.o for bsod.prov.o, one-for-one.
+KERNEL_OBJS="build/boot.o build/cpu.o build/user.o build/task.o build/usb_uhci.o build/kernel.o build/paging.o build/fat.o build/vga.o build/_layout_dummy.o build/render.o build/render_font.o build/be_text.o build/be_gfx.o build/be_vbe.o build/be_vbe24.o build/svga.o build/stubs.o build/ime.o build/keyboard.o build/keys_table.o build/mouse.o build/clip.o build/pager.o build/rtc.o build/shell.o build/fs.o build/ata.o build/ahci.o build/part.o build/ce.o build/net.o build/netstack.o build/builtin_apps.o build/intr.o build/vma.o build/hw.o build/snd.o build/diag.o build/bsod.o build/serial_log.o build/lang.o build/cdeconf.o build/cfg.o build/hive.o build/hivecmd.o build/palette.o build/power.o build/acpi.o build/smp.o build/posix.o build/sec.o build/tui.o build/dash.o build/e1000.o build/es1371.o build/crypto.o build/ssh.o build/tls.o build/tls_aes.o build/perf.o build/bench_light.o build/bench_heavy.o build/btable.o build/tree.o build/desc.o build/layout.o build/paint.o build/compose.o build/input.o build/tokens.o build/chrome.o build/notepad.o build/canvas.o build/filemgr.o build/images.o build/browser.o build/inputbox.o build/settings.o build/term.o build/cvchan.o build/sak.o build/decl.o build/blkgen.o build/textlayout.o build/font8.o build/icons.o build/svg.o build/sb.o build/registry.o build/lnk.o build/titlebar.o build/shadows.o build/anim.o build/popover.o build/cap2probe.o build/cap2p_render.o build/cap2p_text.o build/cap2p_interact.o build/cap2p_ce.o build/aes.o build/uECC.o build/fpu.o build/dl.o build/fcache.o build/kvheap.o build/locale.o build/inflate.o build/png.o build/_layout_dummy2.o"
+
+cat > src/symtab.inc <<'EOF'
+/* stub: empty table for the provisional-link throwaway bsod object */
 #include <stdint.h>
 typedef struct { uint32_t addr; const char *name; } sym_t;
 static const sym_t g_symtab[] = {};
 static const unsigned g_symtab_n = 0;
 EOF
+echo "== compiling provisional bsod object =="
+$CC $CFLAGS -c src/bsod.c -o build/bsod.prov.o
+
+if [ -n "$PY" ]; then
+    PROV_OBJS=$(printf '%s' "$KERNEL_OBJS" | sed 's#build/bsod.o#build/bsod.prov.o#')
+    echo "== provisional link for symbol table =="
+    $LD -m i386pe -T pe.ld --no-insert-timestamp \
+        -o build/kernel.prov.pe $PROV_OBJS
+    echo "== generating kernel symbol table =="
+    NM=$NM "$PY" tools/gen_symtab.py build/kernel.prov.pe src/symtab.inc
+    rm -f build/kernel.prov.pe
 fi
+
 echo "== compiling src/bsod.c =="
 $CC $CFLAGS -c src/bsod.c -o build/bsod.o
-rm -f src/symtab.inc
-
-# v2.59-crashscreen: gen the CODE symbol table for the BSOD nearest-symbol
-# lookup.  bsod.c #includes src/symtab.inc, so it must exist before the C
-# compile above.  On a clean tree the previous PE is absent: fall back to a
-# temporary PE linked from the .o files that were just compiled, extract the
-# table from it, then do the real link below.  The .o set matches the final
-# link line one-for-one.
-if [ -n "$PY" ]; then
-    if [ ! -f build/kernel.pe ]; then
-        echo "== provisional link for symbol table =="
-        $LD -m i386pe -T pe.ld -o build/kernel.pe.tmp \
-    build/boot.o build/cpu.o build/user.o build/task.o build/usb_uhci.o build/kernel.o build/paging.o build/fat.o build/vga.o build/_layout_dummy.o build/render.o build/render_font.o build/be_text.o build/be_gfx.o build/be_vbe.o build/be_vbe24.o build/svga.o build/stubs.o build/ime.o build/keyboard.o build/rtc.o build/shell.o build/fs.o build/ata.o build/ahci.o build/part.o build/ce.o build/net.o build/netstack.o build/builtin_apps.o build/intr.o build/vma.o build/hw.o build/snd.o build/diag.o build/serial_log.o build/lang.o build/cdeconf.o build/cfg.o build/hive.o build/hivecmd.o build/palette.o build/power.o build/acpi.o build/smp.o build/posix.o build/sec.o build/tui.o build/dash.o build/e1000.o build/es1371.o build/crypto.o build/ssh.o build/tls.o build/tls_aes.o build/perf.o build/bench_light.o build/bench_heavy.o build/btable.o build/tree.o build/desc.o build/layout.o build/paint.o build/compose.o build/input.o build/tokens.o build/chrome.o build/notepad.o build/canvas.o build/filemgr.o build/images.o build/browser.o build/inputbox.o build/settings.o build/term.o build/cvchan.o build/sak.o build/decl.o build/blkgen.o build/textlayout.o build/font8.o build/icons.o build/svg.o build/sb.o build/registry.o build/lnk.o build/titlebar.o build/shadows.o build/anim.o build/popover.o build/cap2probe.o build/cap2p_render.o build/cap2p_text.o build/cap2p_interact.o build/cap2p_ce.o build/aes.o build/uECC.o build/fpu.o build/dl.o build/fcache.o build/kvheap.o build/locale.o build/inflate.o build/png.o build/_layout_dummy2.o 2>/dev/null || true
-        [ -f build/kernel.pe.tmp ] && mv build/kernel.pe.tmp build/kernel.pe
-    fi
-    if [ -f build/kernel.pe ]; then
-        echo "== generating kernel symbol table =="
-        NM=$NM "$PY" tools/gen_symtab.py build/kernel.pe src/symtab.inc
-    fi
-fi
+rm -f build/bsod.prov.o
 
 echo "== linking (PE/COFF) =="
 # NOTE: ld warns "section below image base" because our segments sit at
@@ -215,8 +223,8 @@ echo "== linking (PE/COFF) =="
 # is 0x400000.  Harmless: we only objcopy the flat image below.
 # Do NOT add --image-base 0x100000: it makes objcopy emit a 1 MB zero
 # gap at the start of kernel.bin, which breaks the multiboot image.
-$LD -m i386pe -T pe.ld -o build/kernel.pe \
-    build/boot.o build/cpu.o build/user.o build/task.o build/usb_uhci.o build/kernel.o build/paging.o build/fat.o build/vga.o build/_layout_dummy.o build/render.o build/render_font.o build/be_text.o build/be_gfx.o build/be_vbe.o build/be_vbe24.o build/svga.o build/stubs.o build/ime.o build/keyboard.o build/keys_table.o build/mouse.o build/clip.o build/pager.o build/rtc.o build/shell.o build/fs.o build/ata.o build/ahci.o build/part.o build/ce.o build/net.o build/netstack.o build/builtin_apps.o build/intr.o build/vma.o build/hw.o build/snd.o build/diag.o build/bsod.o build/serial_log.o build/lang.o build/cdeconf.o build/cfg.o build/hive.o build/hivecmd.o build/palette.o build/power.o build/acpi.o build/smp.o build/posix.o build/sec.o build/tui.o build/dash.o build/e1000.o build/es1371.o build/crypto.o build/ssh.o build/tls.o build/tls_aes.o build/perf.o build/bench_light.o build/bench_heavy.o build/btable.o build/tree.o build/desc.o build/layout.o build/paint.o build/compose.o build/input.o build/tokens.o build/chrome.o build/notepad.o build/canvas.o build/filemgr.o build/images.o build/browser.o build/inputbox.o build/settings.o build/term.o build/cvchan.o build/sak.o build/decl.o build/blkgen.o build/textlayout.o build/font8.o build/icons.o build/svg.o build/sb.o build/registry.o build/lnk.o build/titlebar.o build/shadows.o build/anim.o build/popover.o build/cap2probe.o build/cap2p_render.o build/cap2p_text.o build/cap2p_interact.o build/cap2p_ce.o build/aes.o build/uECC.o build/fpu.o build/dl.o build/fcache.o build/kvheap.o build/locale.o build/inflate.o build/png.o build/_layout_dummy2.o
+$LD -m i386pe -T pe.ld --no-insert-timestamp -o build/kernel.pe \
+    $KERNEL_OBJS
 echo "== extracting flat binary =="
 $OBJCOPY -O binary build/kernel.pe build/kernel.bin
 # NOTE: the bss is zero-filled into the flat file on purpose.  Truncating
