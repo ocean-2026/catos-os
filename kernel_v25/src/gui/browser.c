@@ -1018,6 +1018,7 @@ static void br_click_stop(block_id id, int32_t lx, int32_t ly);
 static void br_addr_click(block_id id, int32_t lx, int32_t ly);
 static void br_click_close(block_id id, int32_t lx, int32_t ly);
 static void br_close_inst(int slot, int report);
+static void br2_nav(br_inst_t *b, const char *url, int push);   /* v2 入口，定义见文件后半 */
 
 /* 地址栏自绘：编辑缓冲 + 光标竖线。 */
 static void br_addr_render(block_id id) {
@@ -1956,6 +1957,9 @@ static void br_close_inst(int slot, int report) {
     uint32_t iid = br_inst_id[slot];
     br_close_subtree(b);
     br_free_html(b);
+    for (int t = 0; t < BR2_TAB_MAX; t++) {          /* v2：3 个标签各自的历史栈 */
+        if (b->tab[t].hist) { kvmfree(b->tab[t].hist); b->tab[t].hist = 0; }
+    }
     kvmfree(b->phys); kvmfree(b->img_phys); kvmfree(b->pool); kvmfree(b->hist);
     b->phys = 0; b->img_phys = 0; b->pool = 0; b->hist = 0;
     b->in_use = 0;
@@ -2010,7 +2014,8 @@ static void br_submit(br_inst_t *b) {
         if (ab && ab->parent) gui_mark_dirty(ab->parent->id);
         return;
     }
-    br_navigate(b, norm, 1);
+    if (BR2_ENABLE) br2_nav(b, norm, 1);      /* v2：整树重建，别把 v2 树换成 v0 树 */
+    else            br_navigate(b, norm, 1);
 }
 
 static int br_key(int code, void *ud) {
