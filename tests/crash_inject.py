@@ -736,6 +736,8 @@ def main():
 
         # offline md5 of /CRASH.TXT
         data, cl, size = read_named_file(G, round_disk, TARGET)
+        row["dir_clus"] = cl
+        row["dir_size"] = size
         if data is None:
             row["md5"] = "MISSING"
             row["cls"] = "MISSING"
@@ -748,6 +750,14 @@ def main():
                 row["cls"] = "NEW"
             else:
                 row["cls"] = "OTHER"
+        # Keep a forensic copy of any torn / non-complete image so the
+        # OTHER verdict can be inspected offline after the guest exits.
+        if row["cls"] not in ("OLD", "NEW"):
+            try:
+                shutil.copy2(round_disk, os.path.join(
+                    args.workdir, "round_%02d.other.img" % i))
+            except OSError:
+                pass
 
         # verdict
         ok_fsck = row["fsck"] is not None and \
