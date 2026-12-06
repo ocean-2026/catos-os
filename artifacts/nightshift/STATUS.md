@@ -315,3 +315,12 @@
 - **截图证据**：当日 87 张 PNG 已按主题索引到 `artifacts/v283/截图清单-2026-12-05.md`（GUI 批次 36、缩放残影 14、绝对坐标 6、I1 写盘 3、P3 1280 3 等）。
 - **自举线**：R9–R11 见 §18.14–§18.16；R12 本轮已唤醒（先排 flush/snapshot 假象）。B5 未 PASS。
 - 未做（如实）：`T-2026-12-04-03` 的 A 档钉地板未动手（与 T-02 同改 `build.sh` 会互相污染，排队下一轮）；ce 门首跑偶发早断未深挖。
+
+## 2026-12-06 17:00–17:40 每日收束（v2.83 → 圆点版）
+
+- **上游核对**：`Nothing-Left2024/CatOS-Next` HEAD = `c55c84b`（17:03 `git ls-remote` 实测），与 12-05 记录一致，**新增 0**；记 `docs/developer/91-上游学习/上游复核-2026-12-06-无新增.md`。待消化仍为 J18（bpp 双变量分离），字体栅格不做。
+- **当天主线结果**：A v2（desc dangling-if）GREEN 14/14 payload `b1100c9a…`；三色圆点 titlebar GREEN 14/14 payload `a42ba264…`；`SYS_FILE_WRITE` 4 B 分块修复 + `fw_chunk_probe` PASS；§18.3 权限验收 26/26 关闭（gfx24 空屏真因：`0xB8000` 本就是空帧）；浏览器 v2 阶段 1 原型 16 帧全绿。
+- **交付 ISO**：`catos-v2.83.iso` 12,560,384 B，sha256 `16a3a106646fdee8c5e3ef54d07076165d83f2dcd131a258ab413e000f80df32`，`verify_iso_payload = MATCH`（blob `a42ba264…`），含 `/bin/fwprobe.ce`；旧件 `catos-v2.83-prev-20261206-1642.iso` 留档；`catos-v2.79.iso` 与 root `test_disk.img`（64 MiB，11-23 陈留）已清出仓库根（前者归 `artifacts/delivery/prev/`）。
+- **萃取**：新判例 `docs/developer/92-经验与判例/GUI证据通道与几何判例-2026-12-06.md`（gfx24 证据通道 / 16×16 画不出圆 / dangling-if 与 measured=0 的判读 / QEMU 闸门三坑）。
+- **推送**：`69c77bf`（A v2 合并）→ `7191a67`（三色圆点），origin/main 同步；`feat/browser-v2`、`feat/cc-bootstrap` 均已建远端。
+- **未闭合（如实）**：T-06-02 串口静音（根因未定）、T-06-03/04/05 四窗覆盖 3/7、ot_regress 6 项文案陈旧、ot_regress 退出码恒 0（T-06-05 号重复，见总表 §22）、B1 G1 未跑。
