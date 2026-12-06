@@ -25,6 +25,7 @@
 #include "clip.h"
 #include "task.h"
 #include "kvheap.h"
+#include "serial_log.h"
 
 #define CON_MAX_COLS 100        /* 800 / 8, the widest (VBE) terminal */
 #define CON_MAX_ROWS 80         /* 592 / 8  -> 75 rows, compact scale */
@@ -86,12 +87,16 @@ void render_sb_heap_init(void) {
     sb = (sb_cell_t *)kvmalloc((uint32_t)(SB_CELLS * sizeof(sb_cell_t)), 8);
     if (!sb) {
         sb_ready = -1;
+        /* console is not up yet at this point in kernel_main (render_init
+         * runs from vga_init later), so the notice is serial-only. */
+        ser_write("SB:alloc fail 8000000 B scrollback disabled\n");
         con_write("SB:alloc fail 8000000 B scrollback disabled\n");
         return;
     }
     for (i = 0; i < SB_CELLS; i++) sb[i] = zero;
     sb_head = sb_count = sb_view = 0;
     sb_ready = 1;
+    ser_write("SB:heap ok 8000000 B\n");
     con_write("SB:heap ok 8000000 B\n");
 #endif
 }
