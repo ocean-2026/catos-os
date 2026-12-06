@@ -126,7 +126,8 @@ void gui_work_area(int *w, int *h) {
 static int      probe_tb_high = 0;
 static int      probe_grow = 0;
 static int      shot_term = 0;    /* 探针：打开一个终端（cascade 槽 0 → (8,8)） */   /* 探针：打开后按拖动右下角手势拉高窗口 */
-static int      np_loop = 0;      /* 探针 T-06-15：notepad「改→关→save」循环次数 */
+static int      np_loop = 0;
+static int      np_double = 0;   /* 探针：关闭请求连发两次（复现孤儿弹窗） */      /* 探针 T-06-15：notepad「改→关→save」循环次数 */
 static int      probe_menu_tall = 0;
 
 /* C1：任务栏运行实例按钮注册表。每个在跑实例一个按钮（标题沿用实例池
@@ -5529,6 +5530,7 @@ static void np_save_loop_run(void) {
         }
         gui_frame();
         gui_notepad_request_close();
+        if (np_double) gui_notepad_request_close();   /* 连发：旧实现会叠出孤儿弹窗 */
         gui_presence_sweep(); gui_presence_sweep();
         gui_frame();
         int sr[4]; np_dlg_save_rect(sr);
@@ -5539,6 +5541,9 @@ static void np_save_loop_run(void) {
         gui_presence_sweep(); gui_presence_sweep();
         gui_frame();
         np_dlg_probe(&last_open, &last_att, dr);
+        int np_orphan = 0;   /* 桌面根直属 300x120 弹窗块（dlg_root 之外的孤儿） */
+        for (block *c = gui_root_block()->first_child; c; c = c->next_sibling)
+            if (c->kind == BLK_COLUMN && c->w == 300 && c->h == 120 && c->visible) np_orphan++;
         int still = np_probe_open();
         ser_write("GUI:np-save i="); ser_dec(i);
         ser_write(" save_rect="); ser_dec(sr[0]); ser_write(","); ser_dec(sr[1]);
@@ -5546,6 +5551,7 @@ static void np_save_loop_run(void) {
         ser_write(" dlg_open="); ser_dec(last_open);
         ser_write(" attached="); ser_dec(last_att);
         ser_write(" np_open="); ser_dec(still);
+        ser_write(" np_orphan="); ser_dec(np_orphan);
         ser_write("\n");
         if (!last_att && !still) pass++; else fail++;
         if (still) { gui_notepad_close(); gui_presence_sweep(); gui_presence_sweep(); }
@@ -5808,6 +5814,7 @@ void gui_shell_cmd(const char *arg) {
     else if (!strcmp_probe(word, "shot-settings")) { app_open = APP_SETTINGS; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-term"))     { shot_term = 1; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "np-save-loop")) { np_loop = 30; app_open = APP_NOTEPAD; probe_no_sample = 1; }
+    else if (!strcmp_probe(word, "np-save-loop2")) { np_loop = 30; np_double = 1; app_open = APP_NOTEPAD; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "notepad")) { app_open = APP_NOTEPAD; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
     else if (!strcmp_probe(word, "canvas"))   { app_open = APP_CANVAS; }
     else if (!strcmp_probe(word, "files"))    { app_open = APP_FILEMGR; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
