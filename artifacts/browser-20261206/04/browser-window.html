@@ -1,0 +1,74 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>CatOS Browser host prototype</title>
+<style>
+/* 受控 HTML 子集（见 HTML-块树-转换规范 v3）；几何为 8 的倍数，间距取 schema 档位。 */
+.win      { background: panel; border: 1px; padding: 0; }
+.titlebar { display: flex; flex-direction: row; justify-content: space-between;
+            align-items: center; background: bar; padding: 8;
+            width: 800px; height: 32px; }
+.tabs     { display: flex; flex-direction: row; align-items: center;
+            gap: 0; background: bar; width: 800px; height: 32px; }
+.tab      { width: 160px; height: 32px; background: bar; border: 1px; }
+.toolbar  { display: flex; flex-direction: row; align-items: center;
+            gap: 8; background: bar; width: 800px; height: 40px; }
+.tbtn     { width: 64px; height: 40px; background: bar; border: 1px; }
+.addr     { width: 480px; height: 24px; background: bg; border: 1px; }
+.menu     { width: 64px; height: 40px; background: bar; border: 1px; }
+.content  { display: flex; flex-direction: column; align-items: center;
+            gap: 8; background: bg; padding: 8; width: 800px; height: 464px; }
+.line     { width: 784px; height: 16px; }
+.card     { display: flex; flex-direction: column; gap: 8;
+            background: panel; padding: 8; width: 720px; height: 120px; }
+.card-title { width: 704px; height: 16px; }
+.card-body  { width: 704px; height: 48px; }
+.status   { display: flex; flex-direction: row; justify-content: space-between;
+            align-items: center; background: bar; padding: 8;
+            width: 800px; height: 32px; }
+.st-left  { width: 200px; height: 16px; }
+.st-right { width: 200px; height: 16px; }
+</style>
+</head>
+<body>
+  <div class="win" style="width:800px;height:600px;">
+    <!-- 标题条 -->
+    <div class="titlebar">
+      <span style="width:480px;height:16px;">CatOS Browser host proto</span>
+      <button class="tbtn" style="width:64px;height:16px;">Close</button>
+    </div>
+
+    <!-- 标签条 -->
+    <div class="tabs">
+      <button class="tab">Tab 1: Home</button>
+      <button class="tab">Tab 2: Docs</button>
+    </div>
+
+    <!-- 工具条：3 个导航按钮 + 长条地址栏 + 菜单按钮 -->
+    <div class="toolbar">
+      <button class="tbtn">Back</button>
+      <button class="tbtn">Fwd</button>
+      <button class="tbtn">Rel</button>
+      <input class="addr" type="text" placeholder="https://catos.local/docs"></input>
+      <button class="menu">Menu</button>
+    </div>
+
+    <!-- 内容区：文字行 + 圆角卡片 -->
+    <div class="content">
+      <span class="line">Stage 1 host prototype: block tree rendered on Linux, no QEMU.</span>
+      <span class="line">Layout and paint follow the frozen block-tree spec catos.blk/1.0.</span>
+      <div class="card" data-radius="16 16 16 16">
+        <span class="card-title">Card: rounded corner sample</span>
+        <span class="card-body">Panel block, per-corner radius 16. Preview draws an arc mask replicating paint.c corner masks.</span>
+      </div>
+    </div>
+
+    <!-- 状态行 -->
+    <div class="status">
+      <span class="st-left">Ready</span>
+      <span class="st-right" data-tabular>12:00:00</span>
+    </div>
+  </div>
+</body>
+</html>
