@@ -22,6 +22,7 @@
 #include "serial_log.h"
 #include "fs.h"
 #include "kvheap.h"
+#include "png.h"        /* v2 png 通道：png_probe/png_decode 逐行 sink */
 
 extern uint32_t uptime_ms(void);
 #include "keyboard.h"
@@ -71,7 +72,10 @@ extern uint32_t uptime_ms(void);
 #define BR2_BAND_TABS   24
 #define BR2_BAND_TOOL   24
 #define BR2_BAND_STATUS 24
-#define BR2_TAB_MAX     3                    /* BR_TAB_MAX */
+#define BR2_TAB_MAX     3
+#define BR2_IMG_W       600                  /* 图片展示宽（<=640，留内缩） */
+#define BR2_IMG_H       344                  /* 320x180 -> 600x338，8pt 对齐到 344 */
+#define BR2_CARD_W      640                  /* 卡片宽 = 696 - 56（左右各内缩 24） */
 #define BR2_TAB_W       112                  /* gap 0：tab i 恒在 8 + i*112 */
 #define BR2_TAB_CLOSE_W 20                   /* 标签右端 20px 命中区画 'x'，不建独立块 */
 #define BR2_TBAR_BTN_W  56                   /* Back/Fwd/Reload = 6 字符 + 描边 */
@@ -214,6 +218,9 @@ typedef struct br_inst {
     int       hist_cur;
 
     /* ---- v2（BR2_ENABLE=1 时启用；0 时这些字段全不被读写） ---- */
+    struct { block_id blk; char href[BR_URL_MAX]; } lk[BR2_LINK_MAX];
+    int       lk_n;                      /* 链接表：块 id -> href（v0 没捕获 href） */
+    int       err_kind;                  /* 0 无 / 1 https 阻断 / 2 取页失败 / 3 图过大 */
     br2_tab_t tab[BR2_TAB_MAX];          /* 3 个标签：URL / 历史 / 滚动位 / 页面 */
     int       n_tabs;
     int       active;
@@ -1125,6 +1132,10 @@ static void br2_window_build(br_inst_t *b);
 static void br2_tab_activate(br_inst_t *b, int i);
 static void br2_tab_close(br_inst_t *b, int i);
 static void br2_nav(br_inst_t *b, const char *url, int push);
+static void br2_link_click(block_id id, int32_t lx, int32_t ly);
+static void br2_err_page(br_inst_t *b, block_id vp, int kind);
+static void br2_img_page(br_inst_t *b, block_id vp);
+static void br2_card_stack(br_inst_t *b, block_id vp, const char *tag, int rows);
 
 /* 页面行文本：与宿主原型 browser_proto.py 的 DOCS 同构（便于交叉核对帧） */
 static void br2_doc_line(char *dst, int cap, const char *tag, int i) {
@@ -1142,7 +1153,28 @@ static int br2_doc_rows(const char *tag) {
     if (tag[0] == 'l') return 78;      /* long：≈3 屏（78×16=1248 > 416） */
     if (tag[0] == 'd') return 34;      /* docs */
     if (tag[0] == 'a') return 3;       /* about */
+    if (tag[0] == 'p' && tag[1] == 'a') return 8;   /* page：div 栈 + 链接 */
+    if (tag[0] == 'p') return 4;       /* png */
+    if (tag[0] == 'e') return 4;       /* err */
     return 18;                          /* home */
+}
+
+/* url 里是否有子串（大小写不敏感，够用） */
+static int br2_has(const char *s, const char *sub) {
+    if (!s || !sub || !*sub) return 0;
+    for (int i = 0; s[i]; i++) {
+        int k = 0;
+        while (sub[k]) {
+            char a = s[i + k], c = sub[k];
+            if (!a) return 0;
+            if (a >= 'A' && a <= 'Z') a += 32;
+            if (c >= 'A' && c <= 'Z') c += 32;
+            if (a != c) break;
+            k++;
+        }
+        if (!sub[k]) return 1;
+    }
+    return 0;
 }
 
 static br2_tab_t *br2_cur(br_inst_t *b) {
@@ -1157,51 +1189,215 @@ static void br2_clear_tree(br_inst_t *b) {
     if (b->root) { b_remove(b->root); b->root = 0; }
     b->addr_blk = b->content = b->status_blk = b->title_blk = 0;
     b->tab_strip = b->tab_plus = b->vp = 0;
+    b->lk_n = 0;
     for (int i = 0; i < BR2_TAB_MAX; i++) b->tab_blk[i] = 0;
     for (int i = 0; i < 3; i++) b->btn2[i] = 0;
     br_free_img(b);
-}
-
-/* 状态行两段：左短语 / 右统计（font_tabular，防跳秒抖动） */
-static void br2_status_text(br_inst_t *b, char *left, int lcap,
-                            char *right, int rcap) {
-    br2_tab_t *t = br2_cur(b);
-    left[0] = 0;
-    if (b->error) xcopy(left, lcap, b->err_msg[0] ? b->err_msg : trs("error", "出错"));
-    else xcopy(left, lcap, trs("Ready", "就绪"));
-
-    right[0] = 0;
-    xnum(right, rcap, (uint32_t)((t ? t->bytes : 0) / 1024));
-    xcat(right, rcap, " KB - ");
-    xnum(right, rcap, b->elapsed_ms);
-    xcat(right, rcap, " ms");
 }
 
 /* 视口内容：页高由块决定（sb.c 的 content_extent 自己算，这里不报高度） */
 static void br2_view_build(br_inst_t *b, block_id vp) {
     br2_tab_t *t = br2_cur(b);
     const char *tag = (t && t->doc_tag) ? t->doc_tag : "home";
-    int rows = br2_doc_rows(tag);
-    char lb[96];
+    if (tag[0] == 'e') { br2_err_page(b, vp, b->err_kind ? b->err_kind : 2); return; }
+    if (tag[0] == 'p' && tag[1] == 'n') { br2_img_page(b, vp); return; }
+    br2_card_stack(b, vp, tag, br2_doc_rows(tag));
+}
 
+/* 正文行 + 深度 2 的 div 栈（card > inner > 文本/链接） */
+static void br2_card_stack(br_inst_t *b, block_id vp, const char *tag, int rows) {
+    char lb[96];
     for (int i = 0; i < rows; i++) {
         if (i == 2) {
-            /* 卡片：div -> COLUMN；满宽会被 flush_rule 把贴边侧圆角归零，
-             * 所以宽取 BR2_CARD_W（696-56=640）由 align_cross=center 居中内缩。 */
-            blk_spec card = br_panel(LAYER_WORK, 640, 56, 1);
-            card.pad_l = 8; card.pad_r = 8; card.pad_t = 8; card.pad_b = 8;
+            /* 深度 1：卡片 = div -> COLUMN，1px 描边 + 半径 8 + 四周 pad 8。
+             * 宽 640 = 696 - 56（左右各内缩，避开 flush_rule 把贴边圆角归零）。 */
+            blk_spec card = br_panel(LAYER_WORK, BR2_CARD_W, 72, 1);
+            card.pad_l = card.pad_r = card.pad_t = card.pad_b = 8;
             card.gap = 0;
-            card.corner_tl = card.corner_tr = card.corner_br = card.corner_bl = 8;
             card.align_cross = XALN_START;
+            card.corner_tl = card.corner_tr = card.corner_br = card.corner_bl = 8;
             block_id cd = b_column(vp, &card);
-            blk_spec cl = br_panel(LAYER_WORK, 616, 16, 0);
-            b_text(cd, &cl, pool_put(b, "Card: div -> COLUMN, radius 8", 28));
-            b_text(cd, &cl, pool_put(b, "Second line inside the same card.", 34));
+            b->blocks++;
+
+            blk_spec h = br_panel(LAYER_WORK, BR2_CARD_W - 18, 16, 0);
+            h.font_bold = 1;
+            b_text(cd, &h, pool_put(b, "div depth 1: COLUMN pad8 radius8 border1", 41));
+            b->blocks++;
+
+            /* 深度 2：内层 div（无描边、半径 0、bg 色），证明嵌套容器 */
+            blk_spec in = br_panel(LAYER_WORK, BR2_CARD_W - 18, 32, 0);
+            in.pad_l = in.pad_r = in.pad_t = in.pad_b = 8;
+            in.gap = 0;
+            in.align_cross = XALN_START;
+            in.role_bg = ROLE_BG;
+            block_id id2 = b_column(cd, &in);
+            b->blocks++;
+
+            blk_spec l1 = br_panel(LAYER_WORK, BR2_CARD_W - 34, 16, 0);
+            b_text(id2, &l1, pool_put(b, "div depth 2: inner COLUMN pad8 radius0", 39));
+            b->blocks++;
+
+            /* 链接行：块级（span 没有 inline 布局，browser-v2.md §4.2） */
+            blk_spec lk = br_panel(LAYER_WORK, BR2_CARD_W - 34, 16, 0);
+            lk.role_fg = ROLE_ACCENT;
+            lk.on_click = br2_link_click;
+            lk.focusable = 1;
+            lk.usr = b;
+            block_id lid = b_text(id2, &lk, pool_put(b, "link: sample://local/docs", 26));
+            if (b->lk_n < BR2_LINK_MAX) {
+                b->lk[b->lk_n].blk = lid;
+                xcopy(b->lk[b->lk_n].href, BR_URL_MAX, "sample://local/docs");
+                b->lk_n++;
+            }
+            b->blocks++;
+            continue;                       /* 该行已被卡片吃下 */
         }
         blk_spec ln = br_panel(LAYER_WORK, BR2_LINE_W, 16, 0);
         br2_doc_line(lb, sizeof(lb), tag, i);
         b_text(vp, &ln, pool_put(b, lb, xlen(lb)));
+        b->blocks++;
     }
+}
+
+/* ---- PNG 通道（png.h v1：8 位、0/2/3/6、逐行 sink，见 images.c:215） ---- */
+
+static int br2_png_read(void *ctx, uint32_t off, void *dst, uint32_t len) {
+    return fs_read_at((const char *)ctx, (char *)dst, (int)off, (int)len);
+}
+
+static int br2_png_row(void *ctx, int y, const uint8_t *rgb, int w) {
+    br_inst_t *b = (br_inst_t *)ctx;
+    uint32_t n = (uint32_t)w * 3u;
+    uint8_t *d = b->img_buf + (uint32_t)y * n;
+    for (uint32_t i = 0; i < n; i++) d[i] = rgb[i];
+    return 0;
+}
+
+/* 解一张 PNG 进 img_buf；失败返回 <0（调用方退占位图）。 */
+static int br2_img_png(br_inst_t *b, const char *path) {
+    png_src  src;
+    png_info info;
+    src.ctx = (void *)path;
+    src.read = br2_png_read;
+    info.w = 0; info.h = 0; info.color_type = -1; info.bit_depth = 0; info.palette_n = 0;
+    if (png_probe(&src, &info) != PNG_OK) return -1;
+    if (br_img_alloc(b, info.w, info.h) < 0) return -1;
+    if (png_decode(&src, &info, br2_png_row, b) != PNG_OK) { br_free_img(b); return -1; }
+    b->img_w = info.w;
+    b->img_h = info.h;
+    return 0;
+}
+
+/* 无外部文件时的确定性棋盘格（320×180），证明"缓冲 → BLK_IMAGE → 布局 → 绘制"整链 */
+static int br2_img_synth(br_inst_t *b, int w, int h) {
+    if (br_img_alloc(b, w, h) < 0) return -1;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            uint8_t *d = b->img_buf + ((uint32_t)y * (uint32_t)w + x) * 3u;
+            int on = ((x / 20) ^ (y / 20)) & 1;
+            d[0] = (uint8_t)(on ? 0x2a : 0x16);
+            d[1] = (uint8_t)(on ? 0x6a : 0x30);
+            d[2] = (uint8_t)(on ? 0xc8 : 0x68);
+        }
+    }
+    b->img_w = w; b->img_h = h;
+    return 0;
+}
+
+static void br2_img_page(br_inst_t *b, block_id vp) {
+    char lb[128];
+    int dec = (br2_img_png(b, "/samples/demo.png") == 0);
+    if (!dec && br2_img_synth(b, 320, 180) < 0) return;
+
+    xcopy(lb, sizeof(lb), dec ? trs("PNG decoded -> 320x180 RGB",
+                                    "PNG 已解码 -> 320x180 RGB")
+                              : trs("no /samples/demo.png -> synth 320x180",
+                                    "无 /samples/demo.png -> 合成 320x180"));
+    blk_spec ln = br_panel(LAYER_WORK, BR2_LINE_W, 16, 0);
+    b_text(vp, &ln, pool_put(b, lb, xlen(lb)));
+    b->blocks++;
+
+    /* 等比放大到 600 宽（校验：dh = h*600/w = 338，仍在 640 卡片宽内） */
+    int dw = BR2_IMG_W, dh = b->img_h * BR2_IMG_W / (b->img_w ? b->img_w : 1);
+    dh = (dh + 7) & ~7;                  /* 8pt 网格：338 -> 344（与原型同数） */
+    blk_spec im = br_panel(LAYER_WORK, dw, dh, 1);
+    im.align_cross = XALN_CENTER;
+    block_id iid = b_image(vp, &im, b->img_buf, b->img_w, b->img_h);
+    if (iid) b->blocks++;
+    ser_write("BROWSER:v2 img src="); ser_write(dec ? "png" : "synth");
+    ser_write(" w="); br_dec((uint32_t)b->img_w);
+    ser_write(" h="); br_dec((uint32_t)b->img_h);
+    ser_write(" dw="); br_dec((uint32_t)dw);
+    ser_write(" dh="); br_dec((uint32_t)dh); ser_write("\n");
+
+    blk_spec l2 = br_panel(LAYER_WORK, BR2_LINE_W, 16, 0);
+    b_text(vp, &l2, pool_put(b, "img above: dw = 600, dh = h*600/w (aspect kept)", 48));
+    b->blocks++;
+}
+
+/* ---- 错误页：分类 + 一句人话 + Retry（无 HttpResponse 假象，§8） ---- */
+static void br2_err_page(br_inst_t *b, block_id vp, int kind) {
+    static const char *en_t[4] = { "", "HTTPS not supported", "Page load failed", "Image too large" };
+    static const char *zh_t[4] = { "", "不支持 https", "取页失败", "图片过大" };
+    static const char *en_m[4] = {
+        "",
+        "This kernel does not verify TLS certificates, so https is blocked on purpose (netstack.c -7).",
+        "The page could not be fetched. Check the address and try again.",
+        "The image exceeds 800x600 and was skipped."
+    };
+    static const char *zh_m[4] = {
+        "",
+        "本内核不校验证书，https 被有意阻断（netstack.c -7）。",
+        "取页失败，请检查地址后重试。",
+        "图片超过 800x600，已跳过。"
+    };
+    if (kind < 1 || kind > 3) kind = 2;
+
+    blk_spec card = br_panel(LAYER_WORK, BR2_CARD_W, 96, 1);
+    card.pad_l = card.pad_r = card.pad_t = card.pad_b = 8;
+    card.gap = 0;
+    card.align_cross = XALN_START;
+    card.corner_tl = card.corner_tr = card.corner_br = card.corner_bl = 8;
+    block_id cd = b_column(vp, &card);
+    b->blocks++;
+
+    blk_spec t1 = br_panel(LAYER_WORK, BR2_CARD_W - 18, 16, 0);
+    t1.font_bold = 1;
+    b_text(cd, &t1, pool_put(b, trs(en_t[kind], zh_t[kind]), (int)xlen(en_t[kind])));
+    b->blocks++;
+
+    blk_spec m1 = br_panel(LAYER_WORK, BR2_CARD_W - 18, 16, 0);
+    b_text(cd, &m1, pool_put(b, trs(en_m[kind], zh_m[kind]), 60));
+    b->blocks++;
+
+    blk_spec rl = br_panel(LAYER_WORK, BR2_TBAR_BTN_W, BR2_TBAR_BTN_H, 1);
+    rl.border_w = 1;
+    rl.on_click = br2_reload_click;
+    rl.usr = b;
+    if (b_button(cd, &rl, trs("Retry", "重试"))) b->blocks++;
+
+    blk_spec l3 = br_panel(LAYER_WORK, BR2_LINE_W, 16, 0);
+    b_text(vp, &l3, pool_put(b, "err page: kind 1=https 2=fetch 3=img", 34));
+    b->blocks++;
+}
+
+/* ---- 状态行：三态（就绪 / https 阻断 / 出错）+ 右段统计 ---- */
+static void br2_status_text(br_inst_t *b, char *left, int lcap,
+                            char *right, int rcap) {
+    br2_tab_t *t = br2_cur(b);
+    left[0] = 0;
+    if (b->err_kind == 1)      xcopy(left, lcap, trs("https not supported", "不支持 https"));
+    else if (b->error)         xcopy(left, lcap, b->err_msg[0] ? b->err_msg : trs("error", "出错"));
+    else                       xcopy(left, lcap, trs("Ready", "就绪"));
+
+    right[0] = 0;
+    if (t) {
+        xnum(right, rcap, (uint32_t)(t->bytes / 1024));
+        xcat(right, rcap, " KB - ");
+        xnum(right, rcap, b->elapsed_ms);
+        xcat(right, rcap, " ms");
+    }
+    if (b->error) { xcat(right, rcap, " | err "); xnum(right, rcap, (uint32_t)b->err_kind); }
 }
 
 static void br2_window_build(br_inst_t *b) {
@@ -1412,11 +1608,31 @@ static void br2_nav(br_inst_t *b, const char *url, int push) {
         t->hist_n++;
         t->hist_cur = t->hist_n - 1;
     }
-    t->bytes = 2048 + 60 * br2_doc_rows(t->doc_tag);
+
+    /* 页型判定：https 一律走"明确不支持"页（tls.h 不验证书 = 假安全，§7） */
+    b->error = 0; b->err_kind = 0; b->err_msg[0] = 0;
+    if (br2_has(url, "https://")) {
+        b->error = 1;
+        b->err_kind = 1;
+        t->ok = 0;
+        xcopy(b->err_msg, sizeof(b->err_msg), trs("https blocked", "https 已阻断"));
+        t->doc_tag = "err";
+    } else {
+        t->ok = 1;
+        if      (br2_has(url, "docs"))  t->doc_tag = "docs";
+        else if (br2_has(url, "long"))  t->doc_tag = "long";
+        else if (br2_has(url, "png"))   t->doc_tag = "png";
+        else if (br2_has(url, "page"))  t->doc_tag = "page";
+        else if (br2_has(url, "about")) t->doc_tag = "about";
+        else if (br2_has(url, "err"))   { t->doc_tag = "err"; b->error = 1; b->err_kind = 2; }
+        else                            t->doc_tag = "home";
+    }
+    t->doc_n = br2_doc_rows(t->doc_tag);
+    t->bytes = 2048 + 60 * t->doc_n;
+    t->scroll_y = 0;                          /* 新页回顶（每标签独立） */
     b->bytes = t->bytes;
-    b->ok = 1;
-    b->error = 0;
-    b->status_code = 200;
+    b->ok = t->ok;
+    b->status_code = b->error ? 0 : 200;
     xcopy(b->url, sizeof(b->url), url);
     xcopy(b->addr, sizeof(b->addr), url);
     b->addr_len = (int)xlen(b->addr);
@@ -1426,6 +1642,20 @@ static void br2_nav(br_inst_t *b, const char *url, int push) {
 }
 
 /* ---- 命中回调 ---- */
+
+static void br2_link_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *bl = btable_get(id);
+    br_inst_t *b = bl ? (br_inst_t *)bl->usr : 0;
+    if (!b) return;
+    for (int i = 0; i < b->lk_n; i++) {
+        if (b->lk[i].blk == id) {
+            ser_write("BROWSER:v2 link -> "); ser_write(b->lk[i].href); ser_write("\n");
+            br2_nav(b, b->lk[i].href, 1);
+            return;
+        }
+    }
+}
 
 static void br2_tab_click(block_id id, int32_t lx, int32_t ly) {
     (void)ly;

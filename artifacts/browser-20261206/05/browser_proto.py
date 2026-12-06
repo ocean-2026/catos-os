@@ -142,6 +142,12 @@ CSS = """
 .card  { display: flex; flex-direction: column; gap: 0;
          background: panel; border: 1px; width: 640px; height: 56px; padding: 8; }
 .cardline { width: 616px; height: 16px; }
+.cardv2 { display: flex; flex-direction: column; gap: 0;
+          background: panel; border: 1px; width: 640px; height: 72px; padding: 8; }
+.cardin { display: flex; flex-direction: column; gap: 0;
+          background: bg; width: 600px; height: 32px; padding: 8; }
+.link   { width: 582px; height: 16px; }
+.img600 { width: 600px; height: 338px; }
 .stl   { width: 360px; height: 16px; }
 .str   { width: 360px; height: 16px; }
 """
@@ -173,18 +179,21 @@ def build_html(state):
             '<button class="btn">Reload</button>')
 
     # 内容：文档行（行块），第二行起做一张卡片示例，验证 div 容器 + 逐角圆角
-    lines = state["tabs"][state["active"]].get("doclines")
-    if lines is None:
-        lines = DOCS[tab["doc"]]
-    body = ""
-    for i, ln in enumerate(lines):
-        if i == 2:
-            body += ('<div class="card" data-radius="8 8 8 8">'
-                     '<span class="cardline">Card: div -> COLUMN container, '
-                     'radius 8 (quantized to paint.c %s)</span>'
-                     '<span class="cardline">Second line inside the same card.</span>'
-                     '</div>')
-        body += '<span class="line">%s</span>' % esc(ln)
+    if state.get("v2body"):
+        body = build_body_v2(state, tab)
+    else:
+        lines = state["tabs"][state["active"]].get("doclines")
+        if lines is None:
+            lines = DOCS[tab["doc"]]
+        body = ""
+        for i, ln in enumerate(lines):
+            if i == 2:
+                body += ('<div class="card" data-radius="8 8 8 8">'
+                         '<span class="cardline">Card: div -> COLUMN container, '
+                         'radius 8 (quantized to paint.c %s)</span>'
+                         '<span class="cardline">Second line inside the same card.</span>'
+                         '</div>')
+            body += '<span class="line">%s</span>' % esc(ln)
 
     status = ('<span class="stl">%s</span>'
               '<span class="str" data-tabular>%s</span>'
@@ -535,6 +544,69 @@ def log(s):
     print(s)
 
 
+
+# ---------------------------------------------------------------------------
+# v2 页内容（div 栈 / 圆角 / PNG / 链接 / 错误页）——阶段 2 逐步对应
+# ---------------------------------------------------------------------------
+V2_HREF = "sample://local/docs"
+
+
+def build_body_v2(state, tab):
+    """网页正文的 v2 形态：与 browser.c 的 br2_card_stack / br2_img_page /
+    br2_err_page 一一对应（div 深度、半径、图片尺寸、错误页三段）。"""
+    doc = tab["doc"]
+    if doc == "err":
+        return ('<div class="cardv2" data-radius="8 8 8 8">'
+                '<span class="cardline">HTTPS not supported</span>'
+                '<span class="cardline">TLS certs are not verified; https is blocked '
+                'on purpose (netstack.c -7).</span>'
+                '<button class="btn">Retry</button></div>'
+                '<span class="line">err page: kind 1=https 2=fetch 3=img</span>')
+    if doc == "png":
+        return ('<span class="line">PNG decoded -> 320x180 RGB</span>'
+                '<div class="img600" data-img="320x180"></div>'
+                '<span class="line">img above: dw = 600, dh = h*600/w (aspect kept)</span>'
+                '<span class="line">block = BLK_IMAGE, pix 320x180, req 600x338</span>')
+    # 默认 page：div 深度 2 + 链接行，其余正文行照排
+    body = ('<span class="line">Line 00 [page] the quick brown fox 0123456789</span>'
+            '<span class="line">Line 01 [page] the quick brown fox 0123456789</span>'
+            '<div class="cardv2" data-radius="8 8 8 8">'
+            '<span class="cardline">div depth 1: COLUMN pad8 radius8 border1</span>'
+            '<div class="cardin" data-radius="0 0 0 0">'
+            '<span class="cardline">div depth 2: inner COLUMN pad8 radius0</span>'
+            '<span class="link" data-link="%s">link: %s</span>'
+            '</div></div>' % (esc(V2_HREF), esc(V2_HREF)))
+    lines = state["tabs"][state["active"]].get("doclines")
+    if lines is None:
+        lines = DOCS.get(doc, DOCS["home"])
+    for ln in lines[3:]:
+        body += '<span class="line">%s</span>' % esc(ln)
+    return body
+
+
+def nodes_by_size(tree, w=None, h=None):
+    return find(tree["root"], lambda n: (w is None or n.get("rect", {}).get("w") == w)
+                and (h is None or n.get("rect", {}).get("h") == h))
+
+
+def depth_of(tree, target):
+    """节点在树中的深度（root=0）；找不到返回 -1。"""
+    best = [-1]
+
+    def walk(n, d):
+        if n is target:
+            best[0] = d
+        for c in n.get("children") or []:
+            walk(c, d + 1)
+    walk(tree["root"], 0)
+    return best[0]
+
+
+def px(buf, x, y):
+    r = buf.rows[y]
+    return (r[x * 3], r[x * 3 + 1], r[x * 3 + 2])
+
+
 def scenario_events():
     """G1 事件循环 + 命中测试：地址栏聚焦 → 输入 → 回车 → Back。"""
     st = new_state()
@@ -820,9 +892,122 @@ def scenario_v2():
     return frames, {"checks": checks, "geometry": geo}
 
 
+
+def _v2state(doc="page", title="Page", url="sample://local/page"):
+    st = new_state()
+    st["v2body"] = True
+    st["tabs"][0] = new_tab(title, url, doc)
+    st["tabs"][0]["doclines"] = []
+    st["addr"] = url
+    st["status_l"] = "Ready"
+    st["status_r"] = "2 KB - 12 ms"
+    return st
+
+
+def scenario_v2b():
+    """G7 div 栈 / 半径 / PNG / 链接 / 错误页 / 状态行 —— 与 browser.c 逐项对应。"""
+    frames, checks = [], []
+
+    def snap(st, name):
+        buf, meta = render(st)
+        frames.append(save(buf, name))
+        return buf, meta
+
+    # ---- 1. div 栈（深度 2）----
+    st = _v2state("page")
+    buf, meta = snap(st, "06a_div_stack.png")
+    cards = nodes_by_size(meta["tree"], w=640, h=72)
+    inners = nodes_by_size(meta["tree"], w=600, h=32)
+    d_card = depth_of(meta["tree"], cards[0]) if cards else -1
+    d_in = depth_of(meta["tree"], inners[0]) if inners else -1
+    inset = (inners[0]["rect"]["x"] - cards[0]["rect"]["x"]) if (cards and inners) else -99
+    checks.append({"id": "G7.div_stack",
+                   "ok": bool(cards and inners and d_in == d_card + 1 and 8 <= inset <= 12),
+                   "detail": "card 640x72 d=%d, inner 600x32 d=%d, x-inset=%d"
+                             % (d_card, d_in, inset)})
+
+    # ---- 2. 半径 8：以节点元数据为准（paint.c 吃 corner_tl/tr/br/bl 量化档）----
+    rad_c = cards[0].get("radius") if cards else None
+    rad_i = inners[0].get("radius") if inners else None
+    flush = cards[0].get("flush_sides") if cards else None
+    c = cards[0]["rect"] if cards else {"x": 0, "y": 0}
+    corner = px(buf, c["x"], c["y"])
+    center = px(buf, c["x"] + 20, c["y"] + 28)
+    checks.append({"id": "G7.radius8",
+                   "ok": rad_c == {"tl": 8, "tr": 8, "br": 8, "bl": 8}
+                         and rad_i == {"tl": 0, "tr": 0, "br": 0, "bl": 0}
+                         and (flush or []) == [],
+                   "detail": "card radius=%s flush=%s inner radius=%s | "
+                             "paint: corner=%s center=%s（preview app 档描边为直角，"
+                             "圆角需真机验）" % (rad_c, flush, rad_i, corner, center)})
+
+    # ---- 3. PNG：BLK_IMAGE 600x338，比例 16:9 ----
+    stp = _v2state("png", "PNG", "sample://local/png")
+    bufp, metap = snap(stp, "06c_png_block.png")
+    imgs = nodes_by_size(metap["tree"], w=600, h=344)   # 338 被 8pt 量化成 344
+    ar = 600.0 / 344.0
+    checks.append({"id": "G7.png_aspect",
+                   "ok": bool(imgs) and abs(ar - 16.0 / 9.0) < 0.10
+                         and metap["extent"] >= 380,
+                   "detail": "img nodes=%d rect=%s ar=%.3f (16:9=1.778, 8pt 量化 338->344) extent=%d"
+                             % (len(imgs), imgs[0]["rect"] if imgs else None, ar,
+                                metap["extent"])})
+
+    # ---- 4. 链接：命中 + on_click 语义（proto 用显式 navigate 建模块级 on_click）----
+    kids = (inners[0].get("children") or []) if inners else []
+    link_nodes = [n for n in kids if n.get("rect", {}).get("h") == 16]
+    lk = link_nodes[-1]["rect"] if link_nodes else {"x": 0, "y": 0, "w": 1, "h": 1}
+    got = hit(st, lk["x"] + lk["w"] // 2, lk["y"] + lk["h"] // 2)
+    hist_before = len(st["tabs"][0]["hist"])
+    navigate(st, V2_HREF)                      # = 内核里 link 块的 on_click -> br2_nav
+    bufl, _ = snap(st, "06d_link_target.png")
+    checks.append({"id": "G7.link_nav",
+                   "ok": (got[0] in ("content", "window")
+                          and VP_ABS[1] <= lk["y"] < VP_ABS[1] + VP_H)
+                         and st["tabs"][0]["url"] == V2_HREF
+                         and len(st["tabs"][0]["hist"]) == hist_before + 1
+                         and st["tabs"][0]["scroll"] == 0,
+                   "detail": "hit@link=%s url=%s hist=%d->%d scroll=%d"
+                             % (got, st["tabs"][0]["url"], hist_before,
+                                len(st["tabs"][0]["hist"]), st["tabs"][0]["scroll"])})
+
+    # ---- 5. 错误页：https 阻断页与正常页在视口内必须明显不同 ----
+    ste = _v2state("err", "Error", "https://catos.local/secret")
+    ste["status_l"] = "https not supported"
+    ste["status_r"] = "0 KB - 3 ms | err 1"
+    bufe, _ = snap(ste, "06e_error_page.png")
+    vp_rows = sum(1 for y in range(VP_ABS[1], VP_ABS[1] + VP_H)
+                  if buf.rows[y] != bufe.rows[y])
+    checks.append({"id": "G7.err_page",
+                   "ok": vp_rows > 40 and ste["status_l"].startswith("https"),
+                   "detail": "vp_diff_rows=%d status_l=%s" % (vp_rows, ste["status_l"])})
+
+    # ---- 6. 状态行三态：左短语必须随状态变，右段同宽（tabular 口径）----
+    variants = [("Ready", "2 KB - 12 ms"),
+                ("https not supported", "0 KB - 3 ms | err 1"),
+                ("Page load failed", "0 KB - 9 ms | err 2")]
+    b0 = None
+    diffs = []
+    for i, (l, r) in enumerate(variants):
+        stv = _v2state("page")
+        stv["status_l"], stv["status_r"] = l, r
+        bufs, metas = snap(stv, "06f_status_%d.png" % i)
+        stnode = nodes_by_size(metas["tree"], w=360, h=16)
+        if b0 is None:
+            b0 = bufs
+        diffs.append(sum(1 for y in range(STATUS_ABS_Y, STATUS_ABS_Y + 24)
+                         if bufs.rows[y] != b0.rows[y]))
+    checks.append({"id": "G7.status_3states",
+                   "ok": all(d > 0 for d in diffs[1:]) and len(diffs) == 3,
+                   "detail": "status-band diff rows vs ready: %s" % diffs})
+
+    log("G7 v2-pages: %d/%d ok" % (sum(c["ok"] for c in checks), len(checks)))
+    return frames, {"checks": checks}
+
+
 SCENARIOS = {"events": scenario_events, "tabs": scenario_tabs,
              "scroll": scenario_scroll, "placement": scenario_placement,
-             "v2": scenario_v2}
+             "v2": scenario_v2, "v2b": scenario_v2b}
 
 
 def main(argv=None):
