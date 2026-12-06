@@ -113,3 +113,18 @@ sh artifacts/cc-bootstrap/R16/run-g1.sh            # 默认端口 4731
 **G5 工具预跑**：`tools/ce_diff.py` 在新树可直接跑（A/B 合成对：header identical、首差 offset 100020、`run @` 定位正常）；`tools/verify_bootstrap.sh` 语法通过且其 `--determinism` / `cc2 vs cc3` 分支均指向 `ce_diff.py`，路径可用。
 
 **预计占用窗口**：构建 ≈4–6 min + stage1（`--stage-wait 25s` + 关机 ≈1 min）+ 判读零 QEMU ≈2 s → **一轮 ≈6–8 min**，`run-g1.sh` 单轮 15 min 上限内一次跑完，不需拆段。
+
+## R16-E（17:0x 收束轮，零 QEMU）六格现状
+
+| 格 | 状态 | 依据 |
+|---|---|---|
+| G1 P0 生效（第 7 块是否发出） | **未跑**（今日窗口归收束主线） | 002 已 clean-to-apply，run-g1.sh 一键 6–8 min |
+| G2 落盘高度闭合 | 脚本就绪，**无真实客人数据** | `g2_judge.py` 四路径合成自测通过 |
+| G3 客人态确定性 | 未证（宿主已证 3×md5 全等） | 需 stage1 连跑两次 |
+| G4 stage1 出完整 CC2 | **未达**：断点 = offset 98,324（块 #6 末），缺 109,025 B；头字段正确 | `g4-prefix-break.md` |
+| G5 stage2 出 CC3 | 未达（依赖 G4） | — |
+| G6 `cc2==cc3` | 未达 | — |
+
+**明天第一件事**：抢第 2 位窗口跑 `run-g1.sh`（带 G2 判读）。若 `sum(landed)` 到 207,329 且 rc 全 0 → G1/G2 同时关闭，直接进 G3/G4；若仍停在第 7 块之前，则 P0 不是唯一原因，转向 `fs_write_raw_mode` 单次全或无（P1）。
+
+**004/P2 独立结论**：需同步改 3 处客人探针 + 1 处宿主判据（`p2-004-compat.md`），**不可与 002 混窗**。
