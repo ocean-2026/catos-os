@@ -592,9 +592,8 @@ def main():
     rj = os.path.join(args.workdir, "rounds.json")
     if os.path.exists(rj):
         try:
-            import json as _json
             with open(rj) as f:
-                old = _json.load(f)
+                old = json.load(f)
             for r in old.get("rounds", []):
                 r.setdefault("cls", "?")
                 r.setdefault("events", r.get("acc", 0))
@@ -832,7 +831,6 @@ def main():
           (old_target, n_old, "met" if reachable else "not met"))
 
     # persist rows for the report
-    import json
     with open(os.path.join(args.workdir, "rounds.json"), "w") as f:
         json.dump(dict(md5_old=md5_old, md5_new=md5_new, M=M,
                        E=E, status=status, required_old=old_target,
