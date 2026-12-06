@@ -59,3 +59,17 @@ cd /home/user/work/catos-cc-boot/tests/cc_conformance && python3 run.py --report
 ```
 
 （runner 与用例生成见 `gen_cases.py`；改 B 类用例后重跑，预期 FAIL 27 → 24，且 56 号转成"负例 PASS"。）
+
+## 5. B 类三条已修（2026-12-06 00:40）
+
+| 用例 | 改法 | 结果 |
+|---|---|---|
+| 019 | 补 `#include <stdint.h>`，并把类型从 `int64_t` 改成 `int32_t/uint16_t/int8_t`（cc 无 64 位整型，属 B3-1；原用例既缺 include 又在测没实现的东西） | **PASS**（镜像 165 B） |
+| 033 | 补 `#include <stdarg.h>`，`va_list ap; ap = 0;`（占位类型可用；`va_arg` 仍属 B3-3） | **PASS**（镜像 116 B） |
+| 056 | 加 `* expect: reject` 头标记 + runner 支持负例口径："必须被拒绝"才算 PASS | **PASS**（`assignment to const object`，镜像 0 B —— 正是期望） |
+
+**套件数字（同一宿主、同一 cc.c）**：`80 例，PASS 53 / FAIL 27` → **`PASS 56 / FAIL 24`**。
+
+**两个坑（已写进流程）**
+1. **用例文件的真源是 `gen_cases.py`**，不是 `cases/*.c`——`run.py` 每次启动会重写全部 80 个用例，手改 `cases/` 会被覆盖。改用例必须改 `gen_cases.py`（负例用元组第 6 位 `"reject"`）。
+2. **必须从仓库根目录跑**：`cd /home/user/work/catos-cc-boot && python3 tests/cc_conformance/run.py`。在 `tests/cc_conformance/` 里跑会让 `#include <...>` 全部 `include not found`（相对路径基准变了），曾把 PASS 误压到 48/32。

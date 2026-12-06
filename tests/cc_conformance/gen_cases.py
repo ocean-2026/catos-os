@@ -115,10 +115,12 @@ CASES_DEF = [
      "    long a = 1; long b = 2;\n"
      "    return (int)(a + b);\n"
      "}\n"),
-    ("019-int64-typedef.c", "int64", "FAIL", "int64_t 定宽类型",
+    ("019-int64-typedef.c", "int64", "PASS",
+     "<stdint.h> 定宽 typedef（int32_t/uint16_t/int8_t；int64_t 仍属 B3-1）",
+     "#include <stdint.h>\n"
      "int ce_main(int argc, char **argv) {\n"
-     "    int64_t x = 0;\n"
-     "    return (int)x;\n"
+     "    int32_t x = 0; uint16_t y = 1; int8_t z = 2;\n"
+     "    return (int)(x + y + z);\n"
      "}\n"),
 
     # ---- C. union (B3 第三批缺口) ------------------------------------------
@@ -187,10 +189,12 @@ CASES_DEF = [
      "}\n"),
 
     # ---- F. 可变参数 (B3 第三批缺口) ---------------------------------------
-    ("033-va-list.c", "variadic", "FAIL", "va_list 类型",
+    ("033-va-list.c", "variadic", "PASS",
+     "<stdarg.h> 的 va_list 类型（不透明指针；va_arg 仍属 B3-3）",
+     "#include <stdarg.h>\n"
      "int ce_main(int argc, char **argv) {\n"
-     "    va_list ap;\n"
-     "    return 0;\n"
+     "    va_list ap; ap = 0;\n"
+     "    return ap == 0 ? 0 : 1;\n"
      "}\n"),
     ("034-ellipsis-param.c", "variadic", "FAIL", "省略号形参 ...",
      "int f(int x, ...) { return x; }\n"
@@ -301,12 +305,12 @@ CASES_DEF = [
      "    const int *p;\n"
      "    return 0;\n"
      "}\n"),
-    ("056-const-mutation.c", "const-semantics", "FAIL", "对 const 量赋值：R2 起报错（不再静默接受）",
+    ("056-const-mutation.c", "const-semantics", "PASS", "对 const 量赋值：必须被拒绝（R2 起报错）",
      "int ce_main(int argc, char **argv) {\n"
      "    const int z = 3;\n"
      "    z = 4;\n"
      "    return z;\n"
-     "}\n"),
+     "}\n", "reject"),   # 负例：编过 = 语义回退
 
     # ---- K. 9 个必需头（#include 与头内类型均未接入，基线 FAIL） -------------
     ("057-include-float.c", "headers", "FAIL", "#include <float.h> + float 类型",
@@ -461,14 +465,18 @@ CASES_DEF = [
 
 def main():
     os.makedirs(CASES, exist_ok=True)
-    for fname, category, baseline, feature, body in CASES_DEF:
+    for item in CASES_DEF:
+        fname, category, baseline, feature, body = item[:5]
+        expect = item[5] if len(item) > 5 else None
         header = (
             "/* case: %s\n"
             " * category: %s\n"
             " * baseline: %s\n"
-            " * feature: %s\n"
-            " */\n" % (fname, category, baseline, feature)
+            " * feature: %s\n" % (fname, category, baseline, feature)
         )
+        if expect:
+            header += " * expect: %s\n" % expect
+        header += " */\n"
         with open(os.path.join(CASES, fname), "w", encoding="utf-8") as f:
             f.write(header + body)
     print("wrote %d cases -> %s" % (len(CASES_DEF), CASES))

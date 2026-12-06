@@ -42,7 +42,7 @@ import gen_cases  # noqa: E402
 
 
 def parse_header(text):
-    meta = {"category": "-", "baseline": "-", "feature": "-"}
+    meta = {"category": "-", "baseline": "-", "feature": "-", "expect": "-"}
     for key in meta:
         m = re.search(r"^\s*\*?\s*%s:\s*(.+?)\s*$" % key, text, re.M)
         if m:
@@ -124,8 +124,15 @@ def main():
         with open(src, encoding="utf-8") as f:
             meta = parse_header(f.read())
         res = run_case(host_bin, src, tmpdir)
-        verdict = "PASS" if res["pass"] else "FAIL"
-        if res["pass"]:
+        # Negative cases carry "* expect: reject": the compiler MUST refuse
+        # them, so "rejected" is the pass condition (and compiling them is a
+        # language-semantics bug, not a win).
+        if meta["expect"] == "reject":
+            ok = not res["pass"]
+        else:
+            ok = res["pass"]
+        verdict = "PASS" if ok else "FAIL"
+        if ok:
             n_pass += 1
         else:
             n_fail += 1

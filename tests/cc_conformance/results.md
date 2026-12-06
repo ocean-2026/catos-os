@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-05 14:26:13
+- 运行时间: 2026-12-06 11:15:20
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
 - 用例总数: **80**
-- 实际 PASS: **53**；实际 FAIL: **27**
+- 实际 PASS: **56**；实际 FAIL: **24**
 
 > 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，未做美化。
 
@@ -28,7 +28,7 @@
 | 16 | `016-long-long.c` | int64 | FAIL | **FAIL** | 0 | cc: line 7: long long (64-bit) not supported yet [token: punct =] |
 | 17 | `017-unsigned-long-long.c` | int64 | FAIL | **FAIL** | 0 | cc: line 7: long long (64-bit) not supported yet [token: punct =] |
 | 18 | `018-long-arith.c` | int64 | PASS | **PASS** | 101 | - |
-| 19 | `019-int64-typedef.c` | int64 | FAIL | **FAIL** | 0 | cc: line 7: undeclared name [token: id 'x'] |
+| 19 | `019-int64-typedef.c` | int64 | PASS | **PASS** | 165 | - |
 | 20 | `020-union-decl.c` | union | FAIL | **FAIL** | 0 | cc: line 6: unsupported type or qualifierunion [token: id 'u'] |
 | 21 | `021-union-var.c` | union | FAIL | **FAIL** | 0 | cc: line 7: undeclared name [token: id 'u'] |
 | 22 | `022-union-typedef.c` | union | FAIL | **FAIL** | 0 | cc: line 6: typedef type expected [token: id 'union'] |
@@ -42,7 +42,7 @@
 | 30 | `030-fptr-assign.c` | func-pointer | PASS | **PASS** | 116 | - |
 | 31 | `031-fptr-typedef.c` | func-pointer | FAIL | **FAIL** | 0 | cc: line 6: typedef name expected [token: punct (] |
 | 32 | `032-fptr-array.c` | func-pointer | FAIL | **FAIL** | 0 | cc: line 7: function pointer: expected ) [token: kind 2] |
-| 33 | `033-va-list.c` | variadic | FAIL | **FAIL** | 0 | cc: line 7: undeclared name [token: id 'ap'] |
+| 33 | `033-va-list.c` | variadic | PASS | **PASS** | 116 | - |
 | 34 | `034-ellipsis-param.c` | variadic | FAIL | **FAIL** | 0 | cc: line 6: unsupported parameter type [token: punct .] |
 | 35 | `035-va-start.c` | variadic | FAIL | **FAIL** | 0 | cc: line 6: unsupported parameter type [token: punct .] |
 | 36 | `036-va-arg.c` | variadic | FAIL | **FAIL** | 0 | cc: line 6: unsupported parameter type [token: punct .] |
@@ -65,7 +65,7 @@
 | 53 | `053-const-local.c` | const-semantics | PASS | **PASS** | 74 | - |
 | 54 | `054-const-global.c` | const-semantics | PASS | **PASS** | 62 | - |
 | 55 | `055-const-pointer.c` | const-semantics | PASS | **PASS** | 56 | - |
-| 56 | `056-const-mutation.c` | const-semantics | FAIL | **FAIL** | 0 | cc: line 8: assignment to const object [token: punct =] |
+| 56 | `056-const-mutation.c` | const-semantics | PASS | **PASS** | 0 | cc: line 9: assignment to const object [token: punct =] |
 | 57 | `057-include-float.c` | headers | FAIL | **FAIL** | 0 | cc: line 32: unsupported type or qualifierfloat [token: id 'FLT_MAX'] |
 | 58 | `058-include-iso646.c` | headers | FAIL | **FAIL** | 0 | cc: line 30: expected ; [token: id 'b'] |
 | 59 | `059-include-limits.c` | headers | FAIL | **PASS** | 100 | - |

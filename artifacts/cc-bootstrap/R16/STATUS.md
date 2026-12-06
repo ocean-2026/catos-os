@@ -63,3 +63,31 @@
 
 - 本仓独立于 `catos-os` 的 GUI 线；R16 的 P0 与 catos-os 的 `SYS_FILE_WRITE` 补丁是**同一处缺陷的两份实现**，落地时以本仓 `f0396c7` 为准，避免双改冲突。
 - 一致性套件 A 类 18 条缺口**不阻塞** B1：cc 自举只用它自己写的子集。语义层补齐排在 B1 之后。
+
+## 6. 窗口排队与 G1 脚本化（2026-12-06 00:45）
+
+**排队**：GUI 线（落 C/D/A + 06/07，约 60–70 min）→ **自举线（下一个窗口）** → 待办清账。窗口不在我方时一律零 QEMU，只做宿主层。
+
+**G1 已一条命令化**（窗口一到直接跑，不现场拼）：
+
+```sh
+cd /home/user/work/catos-cc-boot
+sh artifacts/cc-bootstrap/R16/run-g1.sh            # 默认端口 4731
+# 可选：--port 4741   --keep-trace（保留打点，调试用）
+```
+
+脚本做的事：窗口守卫（有 QEMU 就退出 3）→ `git apply 002` → `build.sh` → `tests/r15_stage1_probe.py`（stage1-only + 串口）→ `g1_judge.py` 判读 → `trap` 里 `git checkout -- task.c` 退打点（P0 已提交，不受影响）。
+
+**判读规则（已脚本化，`g1_judge.py`，退出码 0/1/2）**
+
+| 观测 | 判定 |
+|---|---|
+| 无 `E` 行 | `NOT RUN`（打点未生效/客人没起壳） |
+| `E` > `X` | `FAIL(kernel-stall)` 有调用没返回 |
+| 任一 `X rc != 0` | `FAIL(rejected)`，打印 rc 与首次 size/landed |
+| 任一 `landed < sz` | `FAIL(short-write)` 短写 |
+| `E` 数 < 期望次数（由屏幕 `code N/data M` 算） | `FAIL(guest-stopped)` 客人自己停发 |
+| CC2 头 `image_size+20 != 文件大小` | `FAIL(truncated-image)` 前缀镜像 |
+| 其余 | `PASS(complete)` |
+
+判读器已用合成轨迹离线自测四条路径（stall / guest-stopped / 全落 / PASS），行为符合预期；**真实客人数据尚未跑过（等窗口）**。
