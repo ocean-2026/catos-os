@@ -509,6 +509,17 @@ def main():
             return 2
         _, baseline = cal.debugcon_tail(0)
         base = cal.blockstats()
+        # Breadcrumbs already emitted during boot (probe / builtin install).
+        # The guest deadman counter g_inj_wr counts every completed write,
+        # including these pre-shell writes; a small raw N would therefore
+        # halt the guest during boot, before the cp overwrite.  Arm the
+        # threshold at boot_events + N so the breakpoint lands inside the cp
+        # write stream, and report N relative to that stream.
+        boot_ev = 0
+        if cal.debugcon and os.path.exists(cal.debugcon):
+            with open(cal.debugcon, "rb") as f:
+                boot_ev = len(WR_RE.findall(
+                    f.read().decode("latin-1", "replace")))
         t0 = time.time()
         cal.type("cp %s %s" % (args.new_src, "/" + TARGET))
         # wait for the write stream to go quiet; event count accumulates across tails
@@ -542,7 +553,8 @@ def main():
             elapsed=round(elapsed, 2),
             bs_sectors=(d_bytes // 512 if d_bytes is not None else None),
             observed_bps=(round(d_bytes / elapsed) if d_bytes and
-                          elapsed > 0 else None))
+                          elapsed > 0 else None),
+            boot_events=boot_ev)
         # Persist the raw acceptance evidence: actual qemu cmdline (must
         # show cache=none and no writeback), and pre/post `info blockstats`
         # raw output so the flush_operations delta is auditable offline.
@@ -612,15 +624,18 @@ def main():
         for p in (serial, debug):
             if os.path.exists(p):
                 os.remove(p)
-        row = dict(round=i, N=N, M=M, events=0, acc=0, fsck=None, md5=None,
+        row = dict(round=i, N=N, threshold=threshold, M=M, events=0, acc=0,
+                   fsck=None, md5=None,
                    cls="?", verdict="FAIL", note="", deadman=False,
                    bs_wr_bytes=None, bs_wr_ops=None, flush_ops=None,
                    bs_sectors=None, window="UNKNOWN",
                    crumbs_before=0, crumbs_after=0)
         port = args.port + (i % 200)
 
-        # arm the guest-side deadman: halt on the N-th completed write event
-        write_deadman_threshold(round_disk, N)
+        # arm the guest-side deadman: halt on the (boot_events + N)-th
+        # completed write event (see calibration note on pre-shell writes).
+        threshold = boot_ev + N
+        write_deadman_threshold(round_disk, threshold)
 
         # boot 1: crash during overwrite
         g = Guest(qemu, iso, round_disk, serial, port,
@@ -668,12 +683,12 @@ def main():
             else:
                 row["crumbs_before"] = len(WR_RE.findall(dbg_full))
                 row["crumbs_after"] = 0
-            row["events"] = row["crumbs_before"]
+            row["events"] = max(0, row["crumbs_before"] - boot_ev)
             if row["events"] == 0:
                 row["note"] = "no CRASH:wr events before watchdog"
-            if row["deadman"] and row["crumbs_before"] != N:
-                row["note"] = (row["note"] + " | deadman crumbs=%d != N=%d"
-                               % (row["crumbs_before"], N)).strip(" |")
+            if row["deadman"] and row["crumbs_before"] != threshold:
+                row["note"] = (row["note"] + " | deadman crumbs=%d != threshold=%d"
+                               % (row["crumbs_before"], threshold)).strip(" |")
             if row["deadman"] and row["crumbs_after"] != 0:
                 row["note"] = (row["note"] + " | %d crumbs after DEADMAN"
                                % row["crumbs_after"]).strip(" |")
