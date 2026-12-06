@@ -14,6 +14,7 @@
  * Returns the number of controllers found (0 = none).
  */
 int ahci_probe(void);
+int ahci_ready(void);        /* 1 = at least one controller enumerated */
 
 /* R17 shutdown: stop every discovered controller/port (clear PxCMD.ST,
  * wait CR=0, clear FRE, wait FR=0) and latch a global "stopped" flag.

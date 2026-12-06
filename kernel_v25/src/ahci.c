@@ -233,6 +233,8 @@ static void probe_port(uint32_t bar, int ctrl, int port) {
     omsg("\n");
 }
 
+int ahci_ready(void) { return ahci_nctrl > 0; }
+
 int ahci_probe(void) {
     if (ahci_stopped) return 0;   /* R17: post-shutdown, no new activity */
     int found = 0;
