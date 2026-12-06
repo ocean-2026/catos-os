@@ -46,6 +46,99 @@ extern uint32_t uptime_ms(void);
                                                * 256MiB 映像内堆/帧压力可控，
                                                * 更多实例留待后续。 */
 
+/* ==========================================================================
+ * browser v2 脚手架（2026-12-06 · 阶段 2 起点）
+ *
+ *   设计规格：docs/developer/93-设计规格/gui/browser-v2.md
+ *             （§2.4 实现参数表 · §3 标签页 · §5 滚动 · §7 https）
+ *   可跑原型：artifacts/browser-20261206/05/browser_proto.py
+ *             （16 帧 + 断言全绿：命中 9/9、标签 5/5、chrome_diff=0）
+ *
+ * 本块只"定数 / 定结构 / 定签名"，不改任何现有行为：
+ *   - 常量全部 BR2_ 前缀新增，上面 v0 的 BR_* 一个不动（阶段 2 迁完再删旧值）
+ *   - 不动 layout/paint/btable/desc：标签只是窗口内一条 ROW，不新增 BLK kind
+ *   - 几何全取 8 的倍数（宿主 html2blk 8pt 量化 / 内核 calm 档 grid_snap）
+ *     24*4 + 416 + 8*2 = 528；720 + 8*2 = 736
+ * ========================================================================== */
+#define BR2_VP_W        720                  /* 视口宽（8 的倍数，90 字符/行） */
+#define BR2_VP_H        416                  /* 视口高 = 26 行 × 16px，末行不会被切半 */
+#define BR2_WIN_W       736                  /* BR2_VP_W + pad*2 */
+#define BR2_WIN_H       528                  /* 4×24 + 416 + pad*2 */
+#define BR2_WIN_X       24                   /* 落位：24+736=760 ≤ 800 */
+#define BR2_WIN_Y       40                   /*       40+528=568 ≤ 600 */
+#define BR2_PAD         8
+#define BR2_BAND_TITLE  24
+#define BR2_BAND_TABS   24
+#define BR2_BAND_TOOL   24
+#define BR2_BAND_STATUS 24
+#define BR2_TAB_MAX     3                    /* BR_TAB_MAX */
+#define BR2_TAB_W       112                  /* gap 0：tab i 恒在 8 + i*112 */
+#define BR2_TAB_CLOSE_W 20                   /* 标签右端 20px 命中区画 'x'，不建独立块 */
+#define BR2_TBAR_BTN_W  56                   /* Back/Fwd/Reload = 6 字符 + 描边 */
+#define BR2_TBAR_BTN_H  24
+#define BR2_LINE_W      688                  /* BR2_VP_W - 16(pad) - 16(SB_RESERVE) */
+#define BR2_SB_THICK    6                    /* 阶段 2 与 sb.c 核对（见规格 §2.4） */
+#define BR2_SB_RESERVE  16                   /* 12 向上取 8 的倍数 */
+#define BR2_HTML_PAGES  24                   /* 每标签 24×4 KiB = 96 KiB（v0 是 288 KiB） */
+#define BR2_HTML_CAP    (BR2_HTML_PAGES * 4096)
+#define BR2_TAB_POOL    2048                 /* 每标签文本池（v0 全窗 4 KiB） */
+#define BR2_DEPTH_MAX   8                    /* 容器栈/样式栈深度上限 */
+#define BR2_LINK_MAX    64                   /* 单页内可点链接上限（存 href 到持久池） */
+
+/* 一个标签 = 一份独立文档上下文（URL/历史/HTML 帧页/滚动位/块树根）。
+ * 不注册进 registry：标签只活在窗口内部，窗口仍是唯一实例。 */
+typedef struct br2_tab {
+    char      url[BR_URL_MAX];
+    char      title[48];
+    char    (*hist)[BR_URL_MAX];             /* 每标签独立历史，深 BR_HIST_MAX */
+    int       hist_n;
+    int       hist_cur;
+    uint32_t *phys[BR2_HTML_PAGES];          /* 该标签的 HTML 帧页 */
+    int       pages;
+    uint8_t  *html;                          /* 字节保留：切回标签不重新取页 */
+    int       bytes;
+    int16_t   scroll_y;                      /* block.h:155 是 int16 */
+    int       ok;
+    int       status_code;
+    int       error;
+    block_id  root;                          /* 挂树时非 0；隐藏时 0 */
+} br2_tab_t;
+
+/* 一个窗口 = 一个 registry 实例（不动 inst_register 的归属模型）。 */
+typedef struct br2_win {
+    int       in_use;
+    int       slot;
+    br2_tab_t tab[BR2_TAB_MAX];
+    int       n_tabs;
+    int       active;
+    char      addr[BR_URL_MAX];
+    int       addr_len;
+    int       addr_pos;
+    int       addr_focused;
+    block_id  root;
+    block_id  addr_blk;
+    block_id  status_left;
+    block_id  status_right;
+    int       busy;                          /* 单连接：在飞请求时拒绝第二次导航 */
+    int       busy_frame;                    /* 导航前置一帧 "Loading"（无假进度条） */
+} br2_win_t;
+
+/* --------------------------------------------------------------------------
+ * 阶段 2 待实现（签名先定死，实现留空；一个函数一轮，别一把梭）
+ *   br2_win_of        : slot → br2_win_t*（或 0）
+ *   br2_win_build     : 建窗口骨架（标题条 / 标签条 / 工具条 / 视口 / 状态行）
+ *   br2_tabs_build    : 只重建标签条（切/建/关都走它，块数最少）
+ *   br2_tab_new       : 新建标签（满 3 个则回收最左非活动）
+ *   br2_tab_activate  : 卸旧子树 → 解析缓冲挂新树 → 恢复 scroll_y
+ *   br2_tab_close     : 回收帧/池 → 激活右邻（无则左邻，无则关窗）
+ *   br2_wheel         : 滚轮（父链找 OVF_SCROLL 祖先，一格 = 3 行 = 48px）
+ *   br2_scroll_to     : 设置 scroll_y 并只标视口一个脏矩形
+ *   br2_status_set    : 两段状态行（左短语 / 右统计，font_tabular）
+ *   br2_link_attach   : <a href> → 块 on_click + href 入持久池（v0 没捕获 href）
+ *   br2_err_page      : 错误页分类（-1/-2/-3/-5/-6/-7/-10/-11/-12/-13）
+ *   br2_img_embed     : PNG/BMP → BLK_CANVAS（png_decode 逐行 sink，见 images.c:215）
+ * -------------------------------------------------------------------------- */
+
 /* 极简 CSS 内联样式（v0.1 盒模型最小集）。 */
 struct br_css {
     uint32_t fg, bg;

@@ -1,0 +1,998 @@
+{
+  "schema": "catos.blk/1.0",
+  "title": "browser-host-proto",
+  "theme": "dark",
+  "root": {
+    "id": 0,
+    "kind": "root",
+    "layer": "work",
+    "visible": true,
+    "rect": {
+      "x": 0,
+      "y": 0,
+      "w": 800,
+      "h": 600
+    },
+    "children": [
+      {
+        "id": 1,
+        "kind": "column",
+        "layer": "work",
+        "visible": true,
+        "focusable": false,
+        "inert": false,
+        "layout": {
+          "flow": "column"
+        },
+        "padding": {
+          "t": 0,
+          "r": 0,
+          "b": 0,
+          "l": 0
+        },
+        "req": {
+          "w": 800,
+          "h": 600
+        },
+        "fill": "panel",
+        "children": [
+          {
+            "id": 2,
+            "kind": "row",
+            "layer": "work",
+            "visible": true,
+            "focusable": false,
+            "inert": false,
+            "layout": {
+              "flow": "row",
+              "align_main": "space_between",
+              "align_cross": "center"
+            },
+            "padding": {
+              "t": 8,
+              "r": 8,
+              "b": 8,
+              "l": 8
+            },
+            "req": {
+              "w": 800,
+              "h": 32
+            },
+            "fill": "bar",
+            "children": [
+              {
+                "id": 3,
+                "kind": "text",
+                "layer": "work",
+                "visible": true,
+                "focusable": false,
+                "inert": false,
+                "req": {
+                  "w": 480,
+                  "h": 16
+                },
+                "text": "CatOS Browser host proto",
+                "children": [],
+                "rect": {
+                  "x": 8,
+                  "y": 8,
+                  "w": 480,
+                  "h": 16
+                },
+                "flush_sides": [
+                  "L",
+                  "T",
+                  "B"
+                ],
+                "ce": {
+                  "id": 3,
+                  "parent": 2,
+                  "kind": 4,
+                  "layer": 200,
+                  "req_w": 480,
+                  "req_h": 16,
+                  "text_off": -1,
+                  "pix_off": -1,
+                  "pix_w": 0,
+                  "pix_h": 0,
+                  "res": -1
+                }
+              },
+              {
+                "id": 4,
+                "kind": "button",
+                "layer": "work",
+                "visible": true,
+                "focusable": false,
+                "inert": false,
+                "req": {
+                  "w": 64,
+                  "h": 16
+                },
+                "fill": "bar",
+                "stroke": {
+                  "w": 1,
+                  "sides": [
+                    "L"
+                  ],
+                  "color": null
+                },
+                "text": "Close",
+                "children": [],
+                "rect": {
+                  "x": 728,
+                  "y": 8,
+                  "w": 64,
+                  "h": 16
+                },
+                "flush_sides": [
+                  "R",
+                  "T",
+                  "B"
+                ],
+                "ce": {
+                  "id": 4,
+                  "parent": 2,
+                  "kind": 12,
+                  "layer": 200,
+                  "req_w": 64,
+                  "req_h": 16,
+                  "text_off": -1,
+                  "pix_off": -1,
+                  "pix_w": 0,
+                  "pix_h": 0,
+                  "res": -1
+                }
+              }
+            ],
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 800,
+              "h": 32
+            },
+            "flush_sides": [
+              "L",
+              "R",
+              "T"
+            ],
+            "ce": {
+              "id": 2,
+              "parent": 1,
+              "kind": 2,
+              "layer": 200,
+              "req_w": 800,
+              "req_h": 32,
+              "text_off": -1,
+              "pix_off": -1,
+              "pix_w": 0,
+              "pix_h": 0,
+              "res": -1
+            }
+          },
+          {
+            "id": 5,
+            "kind": "row",
+            "layer": "work",
+            "visible": true,
+            "focusable": false,
+            "inert": false,
+            "layout": {
+              "flow": "row",
+              "align_cross": "center",
+              "gap": 0
+            },
+            "req": {
+              "w": 800,
+              "h": 32
+            },
+            "fill": "bar",
+            "children": [
+              {
+                "id": 6,
+                "kind": "button",
+                "layer": "work",
+                "visible": true,
+                "focusable": false,
+                "inert": false,
+                "req": {
+                  "w": 160,
+                  "h": 32
+                },
+                "fill": "bar",
+                "stroke": {
+                  "w": 1,
+                  "sides": [
+                    "R"
+                  ],
+                  "color": null
+                },
+                "text": "Tab 1: Home",
+                "children": [],
+                "rect": {
+                  "x": 0,
+                  "y": 32,
+                  "w": 160,
+                  "h": 32
+                },
+                "flush_sides": [
+                  "L",
+                  "T",
+                  "B"
+                ],
+                "ce": {
+                  "id": 6,
+                  "parent": 5,
+                  "kind": 12,
+                  "layer": 200,
+                  "req_w": 160,
+                  "req_h": 32,
+                  "text_off": -1,
+                  "pix_off": -1,
+                  "pix_w": 0,
+                  "pix_h": 0,
+                  "res": -1
+                }
+              },
+              {
+                "id": 7,
+                "kind": "button",
+                "layer": "work",
+                "visible": true,
+                "focusable": false,
+                "inert": false,
+                "req": {
+                  "w": 160,
+                  "h": 32
+                },
+                "fill": "bar",
+                "stroke": {
+                  "w": 1,
+                  "sides": [
+                    "L",
+                    "R"
+                  ],
+                  "color": null
+                },
+                "text": "Tab 2: Docs",
+                "children": [],
+                "rect": {
+                  "x": 160,
+                  "y": 32,
+                  "w": 160,
+                  "h": 32
+                },
+                "flush_sides": [
+                  "T",
+                  "B"
+                ],
+                "ce": {
+                  "id": 7,
+                  "parent": 5,
+                  "kind": 12,
+                  "layer": 200,
+                  "req_w": 160,
+                  "req_h": 32,
+                  "text_off": -1,
+                  "pix_off": -1,
+                  "pix_w": 0,
+                  "pix_h": 0,
+                  "res": -1
+                }
+              }
+            ],
+            "rect": {
+              "x": 0,
+              "y": 32,
+              "w": 800,
+              "h": 32
+            },
+            "flush_sides": [
+              "L",
+              "R"
+            ],
+            "ce": {
+              "id": 5,
+              "parent": 1,
+              "kind": 2,
+              "layer": 200,
+              "req_w": 800,
+              "req_h": 32,
+              "text_off": -1,
+              "pix_off": -1,
+              "pix_w": 0,
+              "pix_h": 0,
+              "res": -1
+            }
+          },
+          {
+            "id": 8,
+            "kind": "row",
+            "layer": "work",
+            "visible": true,
+            "focusable": false,
+            "inert": false,
+            "layout": {
+              "flow": "row",
+              "align_cross": "center",
+              "gap": 8
+            },
+            "req": {
+              "w": 800,
+              "h": 40
+            },
+            "fill": "bar",
+            "children": [
+              {
+                "id": 9,
+                "kind": "button",
+                "layer": "work",
+                "visible": true,
+                "focusable": false,
+                "inert": false,
+                "req": {
+                  "w": 64,
+                  "h": 40
+                },
+                "fill": "bar",
+                "stroke": {
+                  "w": 1,
+                  "sides": [
+                    "R"
+                  ],
+                  "color": null
+                },
+                "text": "Back",
+                "children": [],
+                "rect": {
+                  "x": 0,
+                  "y": 64,
+                  "w": 64,
+                  "h": 40
+                },
+                "flush_sides": [
+                  "L",
+                  "T",
+                  "B"
+                ],
+                "ce": {
+                  "id": 9,
+                  "parent": 8,
+                  "kind": 12,
+                  "layer": 200,
+                  "req_w": 64,
+                  "req_h": 40,
+                  "text_off": -1,
+                  "pix_off": -1,
+                  "pix_w": 0,
+                  "pix_h": 0,
+                  "res": -1
+                }
+              },
+              {
+                "id": 10,
+                "kind": "button",
+                "layer": "work",
+                "visible": true,
+                "focusable": false,
+                "inert": false,
+                "req": {
+                  "w": 64,
+                  "h": 40
+                },
+                "fill": "bar",
+                "stroke": {
+                  "w": 1,
+                  "sides": [
+                    "L",
+                    "R"
+                  ],
+                  "color": null
+                },
+                "text": "Fwd",
+                "children": [],
+                "rect": {
+                  "x": 72,
+                  "y": 64,
+                  "w": 64,
+                  "h": 40
+                },
+                "flush_sides": [
+                  "T",
+                  "B"
+                ],
+                "ce": {
+                  "id": 10,
+                  "parent": 8,
+                  "kind": 12,
+                  "layer": 200,
+                  "req_w": 64,
+                  "req_h": 40,
+                  "text_off": -1,
+                  "pix_off": -1,
+                  "pix_w": 0,
+                  "pix_h": 0,
+                  "res": -1
+                }
+              },
+              {
+                "id": 11,
+                "kind": "button",
+                "layer": "work",
+                "visible": true,
+                "focusable": false,
+                "inert": false,
+                "req": {
+                  "w": 64,
+                  "h": 40
+                },
+                "fill": "bar",
+                "stroke": {
+                  "w": 1,
+                  "sides": [
+                    "L",
+                    "R"
+                  ],
+                  "color": null
+                },
+                "text": "Rel",
+                "children": [],
+                "rect": {
+                  "x": 144,
+                  "y": 64,
+                  "w": 64,
+                  "h": 40
+                },
+                "flush_sides": [
+                  "T",
+                  "B"
+                ],
+                "ce": {
+                  "id": 11,
+                  "parent": 8,
+                  "kind": 12,
+                  "layer": 200,
+                  "req_w": 64,
+                  "req_h": 40,
+                  "text_off": -1,
+                  "pix_off": -1,
+                  "pix_w": 0,
+                  "pix_h": 0,
+                  "res": -1
+                }
+              },
+              {
+                "id": 12,
+                "kind": "input",
+                "layer": "work",
+                "visible": true,
+                "focusable": false,
+                "inert": false,
+                "req": {
+                  "w": 480,
+                  "h": 24
+                },
+                "fill": "bg",
+                "stroke": {
+                  "w": 1,
+                  "sides": [
+                    "L",
+                    "R",
+                    "T",
+                    "B"
+                  ],
+                  "color": null
+                },
+                "text": "https://catos.local/docs",
+                "children": [],
+                "rect": {
+                  "x": 216,
+                  "y": 72,
+                  "w": 480,
+                  "h": 24
+                },
+                "ce": {
+                  "id": 12,
+                  "parent": 8,
+                  "kind": 13,
+                  "layer": 200,
+                  "req_w": 480,
+                  "req_h": 24,
+                  "text_off": -1,
+                  "pix_off": -1,
+                  "pix_w": 0,
+                  "pix_h": 0,
+                  "res": -1
+                }
+              },
+              {
+                "id": 13,
+                "kind": "button",
+                "layer": "work",
+                "visible": true,
+                "focusable": false,
+                "inert": false,
+                "req": {
+                  "w": 64,
+                  "h": 40
+                },
+                "fill": "bar",
+                "stroke": {
+                  "w": 1,
+                  "sides": [
+                    "L",
+                    "R"
+                  ],
+                  "color": null
+                },
+                "text": "Menu",
+                "children": [],
+                "rect": {
+                  "x": 704,
+                  "y": 64,
+                  "w": 64,
+                  "h": 40
+                },
+                "flush_sides": [
+                  "T",
+                  "B"
+                ],
+                "ce": {
+                  "id": 13,
+                  "parent": 8,
+                  "kind": 12,
+                  "layer": 200,
+                  "req_w": 64,
+                  "req_h": 40,
+                  "text_off": -1,
+                  "pix_off": -1,
+                  "pix_w": 0,
+                  "pix_h": 0,
+                  "res": -1
+                }
+              }
+            ],
+            "rect": {
+              "x": 0,
+              "y": 64,
+              "w": 800,
+              "h": 40
+            },
+            "flush_sides": [
+              "L",
+              "R"
+            ],
+            "ce": {
+              "id": 8,
+              "parent": 1,
+              "kind": 2,
+              "layer": 200,
+              "req_w": 800,
+              "req_h": 40,
+              "text_off": -1,
+              "pix_off": -1,
+              "pix_w": 0,
+              "pix_h": 0,
+              "res": -1
+            }
+          },
+          {
+            "id": 14,
+            "kind": "column",
+            "layer": "work",
+            "visible": true,
+            "focusable": false,
+            "inert": false,
+            "layout": {
+              "flow": "column",
+              "align_cross": "center",
+              "gap": 8
+            },
+            "padding": {
+              "t": 8,
+              "r": 8,
+              "b": 8,
+              "l": 8
+            },
+            "req": {
+              "w": 800,
+              "h": 464
+            },
+            "fill": "bg",
+            "children": [
+              {
+                "id": 15,
+                "kind": "text",
+                "layer": "work",
+                "visible": true,
+                "focusable": false,
+                "inert": false,
+                "req": {
+                  "w": 784,
+                  "h": 16
+                },
+                "text": "Stage 1 host prototype: block tree rendered on Linux, no QEMU.",
+                "children": [],
+                "rect": {
+                  "x": 8,
+                  "y": 112,
+                  "w": 784,
+                  "h": 16
+                },
+                "flush_sides": [
+                  "L",
+                  "R",
+                  "T"
+                ],
+                "ce": {
+                  "id": 15,
+                  "parent": 14,
+                  "kind": 4,
+                  "layer": 200,
+                  "req_w": 784,
+                  "req_h": 16,
+                  "text_off": -1,
+                  "pix_off": -1,
+                  "pix_w": 0,
+                  "pix_h": 0,
+                  "res": -1
+                }
+              },
+              {
+                "id": 16,
+                "kind": "text",
+                "layer": "work",
+                "visible": true,
+                "focusable": false,
+                "inert": false,
+                "req": {
+                  "w": 784,
+                  "h": 16
+                },
+                "text": "Layout and paint follow the frozen block-tree spec catos.blk/1.0.",
+                "children": [],
+                "rect": {
+                  "x": 8,
+                  "y": 136,
+                  "w": 784,
+                  "h": 16
+                },
+                "flush_sides": [
+                  "L",
+                  "R"
+                ],
+                "ce": {
+                  "id": 16,
+                  "parent": 14,
+                  "kind": 4,
+                  "layer": 200,
+                  "req_w": 784,
+                  "req_h": 16,
+                  "text_off": -1,
+                  "pix_off": -1,
+                  "pix_w": 0,
+                  "pix_h": 0,
+                  "res": -1
+                }
+              },
+              {
+                "id": 17,
+                "kind": "column",
+                "layer": "work",
+                "visible": true,
+                "focusable": false,
+                "inert": false,
+                "layout": {
+                  "flow": "column",
+                  "gap": 8
+                },
+                "padding": {
+                  "t": 8,
+                  "r": 8,
+                  "b": 8,
+                  "l": 8
+                },
+                "req": {
+                  "w": 720,
+                  "h": 120
+                },
+                "fill": "panel",
+                "radius": {
+                  "tl": 16,
+                  "tr": 16,
+                  "br": 16,
+                  "bl": 16
+                },
+                "radius_mode": "per_corner",
+                "children": [
+                  {
+                    "id": 18,
+                    "kind": "text",
+                    "layer": "work",
+                    "visible": true,
+                    "focusable": false,
+                    "inert": false,
+                    "req": {
+                      "w": 704,
+                      "h": 16
+                    },
+                    "text": "Card: rounded corner sample",
+                    "children": [],
+                    "rect": {
+                      "x": 48,
+                      "y": 168,
+                      "w": 704,
+                      "h": 16
+                    },
+                    "flush_sides": [
+                      "L",
+                      "R",
+                      "T"
+                    ],
+                    "ce": {
+                      "id": 18,
+                      "parent": 17,
+                      "kind": 4,
+                      "layer": 200,
+                      "req_w": 704,
+                      "req_h": 16,
+                      "text_off": -1,
+                      "pix_off": -1,
+                      "pix_w": 0,
+                      "pix_h": 0,
+                      "res": -1
+                    }
+                  },
+                  {
+                    "id": 19,
+                    "kind": "text",
+                    "layer": "work",
+                    "visible": true,
+                    "focusable": false,
+                    "inert": false,
+                    "req": {
+                      "w": 704,
+                      "h": 48
+                    },
+                    "text": "Panel block, per-corner radius 16. Preview draws an arc mask replicating paint.c corner masks.",
+                    "children": [],
+                    "rect": {
+                      "x": 48,
+                      "y": 192,
+                      "w": 704,
+                      "h": 48
+                    },
+                    "flush_sides": [
+                      "L",
+                      "R"
+                    ],
+                    "ce": {
+                      "id": 19,
+                      "parent": 17,
+                      "kind": 4,
+                      "layer": 200,
+                      "req_w": 704,
+                      "req_h": 48,
+                      "text_off": -1,
+                      "pix_off": -1,
+                      "pix_w": 0,
+                      "pix_h": 0,
+                      "res": -1
+                    }
+                  }
+                ],
+                "rect": {
+                  "x": 40,
+                  "y": 160,
+                  "w": 720,
+                  "h": 120
+                },
+                "ce": {
+                  "id": 17,
+                  "parent": 14,
+                  "kind": 1,
+                  "layer": 200,
+                  "req_w": 720,
+                  "req_h": 120,
+                  "text_off": -1,
+                  "pix_off": -1,
+                  "pix_w": 0,
+                  "pix_h": 0,
+                  "res": -1
+                }
+              }
+            ],
+            "rect": {
+              "x": 0,
+              "y": 104,
+              "w": 800,
+              "h": 464
+            },
+            "flush_sides": [
+              "L",
+              "R"
+            ],
+            "ce": {
+              "id": 14,
+              "parent": 1,
+              "kind": 1,
+              "layer": 200,
+              "req_w": 800,
+              "req_h": 464,
+              "text_off": -1,
+              "pix_off": -1,
+              "pix_w": 0,
+              "pix_h": 0,
+              "res": -1
+            }
+          },
+          {
+            "id": 20,
+            "kind": "row",
+            "layer": "work",
+            "visible": true,
+            "focusable": false,
+            "inert": false,
+            "layout": {
+              "flow": "row",
+              "align_main": "space_between",
+              "align_cross": "center"
+            },
+            "padding": {
+              "t": 8,
+              "r": 8,
+              "b": 8,
+              "l": 8
+            },
+            "req": {
+              "w": 800,
+              "h": 32
+            },
+            "fill": "bar",
+            "children": [
+              {
+                "id": 21,
+                "kind": "text",
+                "layer": "work",
+                "visible": true,
+                "focusable": false,
+                "inert": false,
+                "req": {
+                  "w": 200,
+                  "h": 16
+                },
+                "text": "Ready",
+                "children": [],
+                "rect": {
+                  "x": 8,
+                  "y": 576,
+                  "w": 200,
+                  "h": 16
+                },
+                "flush_sides": [
+                  "L",
+                  "T",
+                  "B"
+                ],
+                "ce": {
+                  "id": 21,
+                  "parent": 20,
+                  "kind": 4,
+                  "layer": 200,
+                  "req_w": 200,
+                  "req_h": 16,
+                  "text_off": -1,
+                  "pix_off": -1,
+                  "pix_w": 0,
+                  "pix_h": 0,
+                  "res": -1
+                }
+              },
+              {
+                "id": 22,
+                "kind": "text",
+                "layer": "work",
+                "visible": true,
+                "focusable": false,
+                "inert": false,
+                "req": {
+                  "w": 200,
+                  "h": 16
+                },
+                "font_tabular": 1,
+                "text": "12:00:00",
+                "children": [],
+                "rect": {
+                  "x": 592,
+                  "y": 576,
+                  "w": 200,
+                  "h": 16
+                },
+                "flush_sides": [
+                  "R",
+                  "T",
+                  "B"
+                ],
+                "ce": {
+                  "id": 22,
+                  "parent": 20,
+                  "kind": 4,
+                  "layer": 200,
+                  "req_w": 200,
+                  "req_h": 16,
+                  "text_off": -1,
+                  "pix_off": -1,
+                  "pix_w": 0,
+                  "pix_h": 0,
+                  "res": -1
+                }
+              }
+            ],
+            "rect": {
+              "x": 0,
+              "y": 568,
+              "w": 800,
+              "h": 32
+            },
+            "flush_sides": [
+              "L",
+              "R",
+              "B"
+            ],
+            "ce": {
+              "id": 20,
+              "parent": 1,
+              "kind": 2,
+              "layer": 200,
+              "req_w": 800,
+              "req_h": 32,
+              "text_off": -1,
+              "pix_off": -1,
+              "pix_w": 0,
+              "pix_h": 0,
+              "res": -1
+            }
+          }
+        ],
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 800,
+          "h": 600
+        },
+        "flush_sides": [
+          "L",
+          "R",
+          "T",
+          "B"
+        ],
+        "ce": {
+          "id": 1,
+          "parent": 0,
+          "kind": 1,
+          "layer": 200,
+          "req_w": 800,
+          "req_h": 600,
+          "text_off": -1,
+          "pix_off": -1,
+          "pix_w": 0,
+          "pix_h": 0,
+          "res": -1
+        }
+      }
+    ],
+    "ce": {
+      "id": 0,
+      "parent": 0,
+      "kind": 0,
+      "layer": 200,
+      "req_w": -1,
+      "req_h": -1,
+      "text_off": -1,
+      "pix_off": -1,
+      "pix_w": 0,
+      "pix_h": 0,
+      "res": -1
+    }
+  }
+}

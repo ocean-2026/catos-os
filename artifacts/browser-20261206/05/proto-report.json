@@ -1,0 +1,204 @@
+{
+  "scenarios": {
+    "events": {
+      "frames": [
+        "01a_events_idle.png",
+        "01b_events_addr_focus.png",
+        "01c_events_navigated.png",
+        "01d_events_back.png"
+      ],
+      "extra": [
+        {
+          "x": 664,
+          "y": 20,
+          "want": [
+            "title",
+            "min"
+          ],
+          "got": [
+            "title",
+            "min"
+          ],
+          "ok": true
+        },
+        {
+          "x": 716,
+          "y": 20,
+          "want": [
+            "title",
+            "close"
+          ],
+          "got": [
+            "title",
+            "close"
+          ],
+          "ok": true
+        },
+        {
+          "x": 28,
+          "y": 44,
+          "want": [
+            "tab",
+            0
+          ],
+          "got": [
+            "tab",
+            0
+          ],
+          "ok": true
+        },
+        {
+          "x": 132,
+          "y": 44,
+          "want": [
+            "newtab",
+            null
+          ],
+          "got": [
+            "newtab",
+            null
+          ],
+          "ok": true
+        },
+        {
+          "x": 28,
+          "y": 68,
+          "want": [
+            "btn",
+            "back"
+          ],
+          "got": [
+            "btn",
+            "back"
+          ],
+          "ok": true
+        },
+        {
+          "x": 88,
+          "y": 68,
+          "want": [
+            "btn",
+            "fwd"
+          ],
+          "got": [
+            "btn",
+            "fwd"
+          ],
+          "ok": true
+        },
+        {
+          "x": 308,
+          "y": 68,
+          "want": [
+            "addr",
+            null
+          ],
+          "got": [
+            "addr",
+            null
+          ],
+          "ok": true
+        },
+        {
+          "x": 308,
+          "y": 180,
+          "want": [
+            "content",
+            null
+          ],
+          "got": [
+            "content",
+            null
+          ],
+          "ok": true
+        },
+        {
+          "x": 308,
+          "y": 508,
+          "want": [
+            "status",
+            null
+          ],
+          "got": [
+            "status",
+            null
+          ],
+          "ok": true
+        }
+      ]
+    },
+    "tabs": {
+      "frames": [
+        "02a_tabs_1.png",
+        "02b_tabs_1_docs.png",
+        "02c_tabs_1_scrolled.png",
+        "02d_tabs_2.png",
+        "02e_tabs_3_max.png",
+        "02f_tabs_activate_1.png",
+        "02g_tabs_after_close.png"
+      ],
+      "extra": {
+        "checks": {
+          "max3": true,
+          "hist-independent": true,
+          "scroll-per-tab": true,
+          "other-tabs-untouched": true,
+          "close": true
+        },
+        "hist_lens": [
+          2,
+          1
+        ],
+        "tabs": 2,
+        "active": 0
+      }
+    },
+    "scroll": {
+      "frames": [
+        "03a_scroll_top.png",
+        "03b_scroll_1screen.png",
+        "03c_scroll_bottom.png"
+      ],
+      "extra": {
+        "extent": 1312,
+        "scroll": [
+          0,
+          432,
+          896
+        ],
+        "chrome_diff": [
+          0,
+          0
+        ],
+        "viewport_diff": 360,
+        "sb_diff": 264,
+        "wheel_on_toolbar_ignored": true,
+        "chrome_unchanged": true
+      }
+    },
+    "placement": {
+      "frames": [
+        "04a_desktop_1024x768.png",
+        "04b_desktop_800x600.png"
+      ],
+      "extra": {
+        "fits_1024": true,
+        "fits_800": true
+      }
+    }
+  },
+  "determinism": true,
+  "log": [
+    "G1 hit-probe: 9/9 ok",
+    "G2 max3                   OK",
+    "G2 hist-independent       OK",
+    "G2 scroll-per-tab         OK",
+    "G2 other-tabs-untouched   OK",
+    "G2 close                  OK",
+    "G3 extent=1312 scroll: 0 -> 432 -> 896",
+    "G3 chrome_diff top=0 bottom=0 | viewport_diff=360 | sb_diff=264 | wheel_on_toolbar_ignored=True",
+    "G4 placement 1024x768: right=760 bottom=568 fits=True",
+    "G4 placement 800x600: right=760 bottom=568 fits=True",
+    "determinism: True sha=7c09ec8ae596fb7d"
+  ]
+}
