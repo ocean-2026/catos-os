@@ -24,6 +24,7 @@
 #include "mouse.h"
 #include "clip.h"
 #include "task.h"
+#include "kvheap.h"
 
 #define CON_MAX_COLS 100        /* 800 / 8, the widest (VBE) terminal */
 #define CON_MAX_ROWS 80         /* 592 / 8  -> 75 rows, compact scale */
@@ -50,9 +51,50 @@ typedef struct {
     uint32_t cp;
     uint8_t  fg_idx, bg_idx, attrs, flags;
 } sb_cell_t;
+/* P1-a (T-2026-12-04-03): the 10,000-row archive is 8,000,000 B.  Kept in
+ * .bss it pushed _bss_end past the ring3 arena floor (0x02000000) and dragged
+ * ~1.5 MiB of kernel statics into a user-overwritable window.  Default: the
+ * archive comes from kvheap at boot (render_sb_heap_init).  Compile with
+ * -DRENDER_SB_STATIC to restore the old static array (rollback switch).
+ *
+ * sb_ready: 0 = not allocated yet (early boot: archiving skipped, no loss of
+ * correctness), 1 = usable, -1 = allocation failed -> scrollback disabled,
+ * logged once as `SB:alloc fail`. */
+#ifdef RENDER_SB_STATIC
 static sb_cell_t sb[CON_SB_ROWS][CON_MAX_COLS];
+#define SB_READY() 1
+#define SB_ROW(k)  (sb[k])
+#else
+#define SB_CELLS ((unsigned long)CON_SB_ROWS * (unsigned long)CON_MAX_COLS)
+static sb_cell_t *sb;
+static int sb_ready;
+#define SB_READY() (sb_ready > 0)
+#define SB_ROW(k)  (sb + (unsigned long)(k) * CON_MAX_COLS)
+#endif
 static int sb_head, sb_count, sb_view;
 static con_cell_t sb_live[CON_MAX_ROWS][CON_MAX_COLS];
+
+/* P1-a: allocate the scrollback archive off the .bss tail.  Called once from
+ * kernel.c right after kvheap_init(); safe to call twice.  Never panics:
+ * failure degrades to "no scrollback" with a one-line console notice. */
+void render_sb_heap_init(void) {
+#ifndef RENDER_SB_STATIC
+    sb_cell_t zero;
+    unsigned long i;
+    if (sb_ready) return;
+    zero.cp = 0; zero.fg_idx = 0; zero.bg_idx = 0; zero.attrs = 0; zero.flags = 0;
+    sb = (sb_cell_t *)kvmalloc((uint32_t)(SB_CELLS * sizeof(sb_cell_t)), 8);
+    if (!sb) {
+        sb_ready = -1;
+        con_write("SB:alloc fail 8000000 B scrollback disabled\n");
+        return;
+    }
+    for (i = 0; i < SB_CELLS; i++) sb[i] = zero;
+    sb_head = sb_count = sb_view = 0;
+    sb_ready = 1;
+    con_write("SB:heap ok 8000000 B\n");
+#endif
+}
 
 /* v2.25 full-screen UI takeover backup (one level) */
 static con_cell_t ui_backup[CON_MAX_ROWS][CON_MAX_COLS];
@@ -440,13 +482,13 @@ static void scroll_one(void) {
     int bar_was = bar_active;
     if (bar_was) con_status_bar_off();      /* restore the cells the bar stole */
     /* Archive the row we are about to discard BEFORE shifting the grid. */
-    if (sb_view == 0) {
+    if (sb_view == 0 && SB_READY()) {
         for (int x = 0; x < cols && x < CON_MAX_COLS; x++) {
-            sb[sb_head][x].cp      = cells[0][x].cp;
-            sb[sb_head][x].fg_idx  = cells[0][x].fg_idx;
-            sb[sb_head][x].bg_idx  = cells[0][x].bg_idx;
-            sb[sb_head][x].attrs   = cells[0][x].attrs;
-            sb[sb_head][x].flags   = cells[0][x].flags;
+            SB_ROW(sb_head)[x].cp     = cells[0][x].cp;
+            SB_ROW(sb_head)[x].fg_idx = cells[0][x].fg_idx;
+            SB_ROW(sb_head)[x].bg_idx = cells[0][x].bg_idx;
+            SB_ROW(sb_head)[x].attrs  = cells[0][x].attrs;
+            SB_ROW(sb_head)[x].flags  = cells[0][x].flags;
         }
         sb_head = (sb_head + 1) % CON_SB_ROWS;
         if (sb_count < CON_SB_ROWS) sb_count++;
@@ -1279,11 +1321,11 @@ static void sb_row_to_cell(int y, int j) {
     int k = (sb_head - 1 - j + CON_SB_ROWS * 2) % CON_SB_ROWS;
     for (int x = 0; x < cols && x < CON_MAX_COLS; x++) {
         con_cell_t *c = &cells[y][x];
-        c->cp     = sb[k][x].cp;
-        c->fg_idx = sb[k][x].fg_idx;
-        c->bg_idx = sb[k][x].bg_idx;
-        c->attrs  = sb[k][x].attrs;
-        c->flags  = sb[k][x].flags;
+        c->cp     = SB_ROW(k)[x].cp;
+        c->fg_idx = SB_ROW(k)[x].fg_idx;
+        c->bg_idx = SB_ROW(k)[x].bg_idx;
+        c->attrs  = SB_ROW(k)[x].attrs;
+        c->flags  = SB_ROW(k)[x].flags;
         c->fg     = render_clut(c->fg_idx);
         c->bg     = render_clut(c->bg_idx);
         c->gslot  = CELL_GSLOT_NONE;

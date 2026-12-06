@@ -6,6 +6,7 @@
 #include "intr.h"
 #include "paging.h"
 #include "kvheap.h"
+#include "render.h"
 #include "task.h"
 #include "fpu.h"
 #include "hw.h"
@@ -63,6 +64,7 @@ void kernel_main(uint32_t mb_magic, uint32_t mb_info) {
     paging_static_slot_guard_selftest();   /* #D11: prove static-slot overwrite is refused */
     kvheap_init();
     kvheap_selftest();                     /* 3A-1: page-backed contiguous heap probe */
+    render_sb_heap_init();                 /* P1-a: 8 MiB scrollback off the .bss tail */
     intr_enable();
     btime_mark("K3 intr+tasks+sti");
     hw_mem_boot(lo, hi);

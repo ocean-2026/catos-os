@@ -1,0 +1,148 @@
+{
+ "frames": [
+  {
+   "n": 1,
+   "check": "help-lists-cat",
+   "ok": true,
+   "detail": "",
+   "screen": "root@catos:/# cat catos: ? ? ? ? ? ? ? ? ? ? ? ? ? : note: ? gfx ? ? ? ? ? ? ? (switch to gfx mode to display CJK) edit -c root@catos:/# ",
+   "ppm": "/home/user/work/catos-qa/artifacts/nightshift/todo-clear/ot-frames/01-help-lists-cat.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 2,
+   "check": "help-lists-rm",
+   "ok": true,
+   "detail": "",
+   "screen": "root@catos:/# rm rm: missing operand Try 'rm --help' for more information. root@catos:/# ",
+   "ppm": "/home/user/work/catos-qa/artifacts/nightshift/todo-clear/ot-frames/02-help-lists-rm.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 3,
+   "check": "help-lists-cp",
+   "ok": true,
+   "detail": "",
+   "screen": "root@catos:/# cp cp: missing operand Try 'cp --help' for more information. root@catos:/# ",
+   "ppm": "/home/user/work/catos-qa/artifacts/nightshift/todo-clear/ot-frames/03-help-lists-cp.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 4,
+   "check": "help-lists-mv",
+   "ok": true,
+   "detail": "",
+   "screen": "root@catos:/# mv mv: missing operand Try 'mv --help' for more information. root@catos:/# ",
+   "ppm": "/home/user/work/catos-qa/artifacts/nightshift/todo-clear/ot-frames/04-help-lists-mv.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 5,
+   "check": "format-ok",
+   "ok": true,
+   "detail": "",
+   "screen": "root@catos:/# mv mv: missing operand Try 'mv --help' for more information. root@catos:/# format Format FAT32 volume? This erases ALL files. Disk: 64 MiB IDE, FAT32, 512B/sector 8 sectors/cluster. Proceed? (y/n) y FAT32 volume formatted. Top-level dirs: /dev /etc /bin /sbin /lib /usr /home /root /tmp /var /proc /sys /mnt /boot Installed missing built-in app(s)/doc(s) from kernel image. root@catos:/# ",
+   "ppm": "/home/user/work/catos-qa/artifacts/nightshift/todo-clear/ot-frames/05-format-ok.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 6,
+   "check": "cat-shows-chart",
+   "ok": true,
+   "detail": "",
+   "screen": " tile 0 tile 90 speed 200 tile 180 tile 270 tile 0 tile 90 tile 180 twirl tile 270 tile 0 tile 90 tile 180 tile 270 root@catos:/# ",
+   "ppm": "/home/user/work/catos-qa/artifacts/nightshift/todo-clear/ot-frames/06-cat-shows-chart.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 7,
+   "check": "cat-no-deny",
+   "ok": true,
+   "detail": "",
+   "screen": " tile 0 tile 90 speed 200 tile 180 tile 270 tile 0 tile 90 tile 180 twirl tile 270 tile 0 tile 90 tile 180 tile 270 root@catos:/# ",
+   "ppm": "/home/user/work/catos-qa/artifacts/nightshift/todo-clear/ot-frames/07-cat-no-deny.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 8,
+   "check": "mv-done",
+   "ok": true,
+   "detail": "",
+   "screen": "root@catos:/# ls /tmp c2.tad --- 1 entries root@catos:/# ",
+   "ppm": "/home/user/work/catos-qa/artifacts/nightshift/todo-clear/ot-frames/08-mv-done.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 9,
+   "check": "rm-done",
+   "ok": true,
+   "detail": "",
+   "screen": "root@catos:/# ls /tmp --- 0 entries root@catos:/# ",
+   "ppm": "/home/user/work/catos-qa/artifacts/nightshift/todo-clear/ot-frames/09-rm-done.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 10,
+   "check": "ot-banner",
+   "ok": false,
+   "detail": "| known bug T-2026-12-06-12: CE text I/O mangled in the text console -- see frames/10-ot-banner.png",
+   "screen": " not found: ? type 'help' for the command list not found: ? type 'help' for the command list not found: ! type 'help' for the command list external command missing: ! external command missing: ! external command missing: ? external command missing: ! external command missing: ? external command missing: ? external command missing: ? ?cea:/$ ?cea:/$",
+   "ppm": "/home/user/work/catos-qa/artifacts/nightshift/todo-clear/ot-frames/10-ot-banner.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 11,
+   "check": "ot-help-suite",
+   "ok": false,
+   "detail": "| known bug T-2026-12-06-12: every help glyph printed as '?' -- frames/11-ot-help-suite.png",
+   "screen": " ?? ? ?? ? ?? ? ?? ? ?? ? G? ? ! ?? ?? ? ! ?? ?? ? ! ?? ?? ? ! ?? ?? ? ! ?? ?? ? ?? ? ? ?? ? ?? ? ? ?? ? ?? ? ?? ? ?? ? ?? ? G? ? Note: ls/cd/mkdir/cat/edit/run/ping/curl/... are kernel-shell commands now -- type 'exit' and use them there. ?cea:/$ ?cea:/$",
+   "ppm": "/home/user/work/catos-qa/artifacts/nightshift/todo-clear/ot-frames/11-ot-help-suite.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 12,
+   "check": "ot-help-no-dupes",
+   "ok": true,
+   "detail": "",
+   "screen": " ?? ? ?? ? ?? ? ?? ? ?? ? G? ? ! ?? ?? ? ! ?? ?? ? ! ?? ?? ? ! ?? ?? ? ! ?? ?? ? ?? ? ? ?? ? ?? ? ? ?? ? ?? ? ?? ? ?? ? ?? ? G? ? Note: ls/cd/mkdir/cat/edit/run/ping/curl/... are kernel-shell commands now -- type 'exit' and use them there. ?cea:/$ ?cea:/$",
+   "ppm": "/home/user/work/catos-qa/artifacts/nightshift/todo-clear/ot-frames/12-ot-help-no-dupes.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 13,
+   "check": "ot-exit",
+   "ok": true,
+   "detail": "",
+   "screen": " [task 1 'ocntools' exit(0)] root@catos:/# ",
+   "ppm": "/home/user/work/catos-qa/artifacts/nightshift/todo-clear/ot-frames/13-ot-exit.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 14,
+   "check": "adofai-menu",
+   "ok": true,
+   "detail": "",
+   "screen": " ===== ADOFAI (TEXT) ===== [1] DEMO 1 TUTORIAL [2] DEMO 2 TWIRL & SPEED [3] LOAD LEVEL ESC = EXIT ",
+   "ppm": "/home/user/work/catos-qa/artifacts/nightshift/todo-clear/ot-frames/14-adofai-menu.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 15,
+   "check": "adofai-exit",
+   "ok": true,
+   "detail": "",
+   "screen": " ===== ADOFAI (TEXT) ===== [1] DEMO 1 TUTORIAL [2] DEMO 2 TWIRL & SPEED [3] LOAD LEVEL ESC = EXIT [task 1 'adofai' exit(0)] root@catos:/# ",
+   "ppm": "/home/user/work/catos-qa/artifacts/nightshift/todo-clear/ot-frames/15-adofai-exit.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 16,
+   "check": "no-faults",
+   "ok": true,
+   "detail": "",
+   "screen": "root@catos:/# faultinfo no fault recorded since boot root@catos:/# ",
+   "ppm": "/home/user/work/catos-qa/artifacts/nightshift/todo-clear/ot-frames/16-no-faults.ppm",
+   "ppm_bytes": 768015
+  }
+ ]
+}
