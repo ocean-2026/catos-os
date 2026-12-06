@@ -180,3 +180,30 @@ python3 tests/bg_probe.py
 sh tools/gate_all.sh --no-build --subset "<门名>" --out artifacts/gate/posix1206
 sh tools/gate_all.sh --no-build --finalize --out artifacts/gate/posix1206
 ```
+
+---
+
+## 四、21:40 后门禁补跑进度（21:56 快照，预算截止）
+
+当前载荷 `3b5b27befa1545dc2259882b3a47a7f24a57b08d6d921dcc1c2dc1df3fa51a21`，日志均在 `artifacts/gate/posix1206/`，首行 sha 一致。
+
+| 门 | 状态 | 判据 |
+|----|------|------|
+| link | GREEN | check_link_layout strict rc=0（仅既有 arena 静态区 warn） |
+| e3 | GREEN | badptr 等 verdict PASS |
+| pixel | GREEN | dark / dots / dots-hc 三组 RESULT=PASS |
+| drag | GREEN | SUMMARY 2/2 PASS（deny + drag） |
+| ce | GREEN | RESULT=PASS |
+| vprobe | GREEN | 首跑被中断(143)，重跑后 GREEN，verdict PASS |
+| dedup | GREEN | RESULT=PASS |
+| kinds | GREEN | RESULT=PASS |
+| stack-stack | GREEN | STACK_BUTTON=GREEN，其余组 SKIP |
+| stack-region | GREEN | REGION_CLOSE=GREEN，其余组 SKIP |
+| stack-flip | GREEN | RAISE_FLIP=GREEN，其余组 SKIP |
+| stack-ztwo | GREEN | ZORDER_TERM=GREEN，其余组 SKIP |
+| stack-window | **未跑（日志 MISSING）** | 待下一轮 |
+| stack-menu | **未跑（日志 MISSING）** | 待下一轮 |
+
+**门禁计数：12/14 GREEN；stack-window / stack-menu 缺失；`gate_all.sh --finalize` 未执行，14 份日志齐全性与 sha 一致性未断言，不构成 14/14 结论。** 未为凑绿改任何内核语义；vprobe 首跑 143 为中断/争用，重跑恢复。
+
+冻结 HEAD（21:41 docs-freeze）：`05541d107aa1961047eb70e3879eaa01f7181552`。后续门禁结果只改本报告，docs-only 提交；禁 push/merge/rebase。
