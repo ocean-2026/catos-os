@@ -36,6 +36,7 @@
 #include "gfx24.h"   /* v2.12 24bpp truecolour drawing */
 #include "mouse.h"   /* P1 (v2.69): mouse_get_state() for CE desktop slots 66-68 */
 #include "serial_log.h" /* v2.81: GUI:deny / cv_* breadcrumbs on COM1 */
+#include "posix_proc.h" /* posix-1206: minimal fork/exec/waitpid compat */
 
 /* Spawn/sched/syscall breadcrumbs.  Off by default: a release kernel must not
  * flood COM1.  Build with -DCATOS_SPAWN_TRACE=1 to re-enable the diag lines. */
@@ -586,6 +587,7 @@ void task_die_fault(int_frame_t *f) {
     whex(f->eip); w(" cr2="); whex(cr2); w("]\n");
     task_cleanup(t);
     t->exit_code = -1;
+    t->exit_sig = POSIX_SIGKILL;          /* fault-terminated: signaled */
     t->state = T_ZOMBIE;
     maybe_autoreap(t);                    /* v2.52: reap before waking parent */
     if (t->parent && t->parent->state == T_WAIT_CHILD) t->parent->state = T_READY;
@@ -602,7 +604,9 @@ void task_exit_current(int code) {
 #endif
     task_cleanup(t);
     t->exit_code = code;
+    t->exit_sig = 0;                 /* normal exit, not signal-terminated */
     t->state = T_ZOMBIE;
+    if (t->parent && !t->parent->pending_sig) t->parent->pending_sig = SIGCHLD;  /* posix-1206: child exit notice */
     /* 正式串口留证：ring3 CE 进程正常退出回打一行 `[CE] exited pid=.. code=.. name=..`，
      * 与 task_spawn_ce() 的 `[CE] spawn pid=..` 按 pid 配对；ring0 内核任务不打，避免刷屏。 */
     if (!t->ring0) {
@@ -680,7 +684,9 @@ int task_kill(int tid, int by_uid) {
     if (t->state == T_ZOMBIE) return 0;
     task_cleanup(t);                      /* switches cr3 to the kernel dir */
     t->exit_code = -9;
+    t->exit_sig = POSIX_SIGKILL;          /* killed: report signaled, not exit */
     t->state = T_ZOMBIE;
+    if (t->parent && !t->parent->pending_sig) t->parent->pending_sig = SIGCHLD;  /* posix-1206: child death notice */
     maybe_autoreap(t);                    /* v2.52: reap before waking parent */
     if (t->parent && t->parent->state == T_WAIT_CHILD) t->parent->state = T_READY;
     /* the killer keeps the CPU: switch cr3 back to our own space */
@@ -924,7 +930,13 @@ enum {
     /* Stage 3 block 4: minimal locale (slots 97..98). */
     SYS_SETLOCALE, SYS_LOCALE_QUERY,
     /* Stage 3 block 4b: LC_CTYPE classification (slot 99). */
-    SYS_LOCALE_CTYPE,    SYS_COUNT
+    SYS_LOCALE_CTYPE,
+    /* posix-1206: minimal process-compat layer (append-only; slots 100..102).
+     * Old binaries index only the prefix above and keep working unchanged. */
+    SYS_POSIX_FORK,
+    SYS_POSIX_EXEC,
+    SYS_POSIX_WAITPID,
+    SYS_COUNT
 };
 #define SYS_LS_NEXT 1000
 
@@ -1013,7 +1025,8 @@ static void build_vsyscall_page(uint8_t *page) {
         /*90*/2, /*91*/1, /*92*/3, /*93*/3, /*94*/3, /* open/close/read/write/lseek */
         /*95*/2,                                    /* fcache_stat(what,arg) */
         /*96*/0,                                    /* thread_switches() */
-        /*97*/2, /*98*/4, /*99*/1,                /* setlocale / locale_query / locale_ctype */    };
+        /*97*/2, /*98*/4, /*99*/1,                /* setlocale / locale_query / locale_ctype */
+        /*100*/0, /*101*/3, /*102*/3,            /* posix fork / exec / waitpid */    };
     uint32_t taddr[SYS_COUNT];
     /* Overflow segment: thunks that do not fit segment A go into the gap
      * right after the API table (16-byte aligned), before the ls thunk. */
@@ -2278,6 +2291,36 @@ void isr_syscall(int_frame_t *f) {
         ret = (uint32_t)ch->exit_code;
         break;
     }
+    /* ---- posix-1206: minimal fork/exec/waitpid compat (append-only) ---- */
+    case SYS_POSIX_FORK:
+        ret = (uint32_t)posix_fork(t, f);
+        break;
+    case SYS_POSIX_EXEC: {
+        char p[FS_PATH_MAX];
+        if (u2k_str(p, (const char *)a1, sizeof(p)) != 0) { ret = (uint32_t)-3; break; }
+        int argc = (int)a2; uint32_t argv_u = (uint32_t)a3;
+        if (argc < 0 || argc > CE_ARGC_MAX) { ret = (uint32_t)-3; break; }
+        static char *kargv[CE_ARGC_MAX];
+        static char kargv_buf[CE_ARGC_MAX][64];
+        int bad = 0;
+        for (int i = 0; i < argc; i++) {
+            uint32_t off = (uint32_t)i * 4u;
+            if (argv_u > USER_ARENA_END - 4u ||
+                off > USER_ARENA_END - 4u - argv_u) { bad = 1; break; }
+            uint32_t ent = argv_u + off;
+            uint32_t aup;
+            if (copy_from_user(t, &aup, (const void *)ent, 4) != 0) { bad = 1; break; }
+            if (!uaddr_in_vma(t, aup)) { bad = 1; break; }
+            if (u2k_str(kargv_buf[i], (const char *)aup, 64) != 0) { bad = 1; break; }
+            kargv[i] = kargv_buf[i];
+        }
+        if (bad) { ret = (uint32_t)-3; break; }
+        ret = (uint32_t)posix_exec_current(t, p, argc, kargv);
+        break;
+    }
+    case SYS_POSIX_WAITPID:
+        ret = (uint32_t)posix_waitpid(t, (int)a1, (uint32_t *)a2, (int)a3);
+        break;
     case SYS_BRK: {
         /* brk(new_brk): set the heap break.
          * arg1 = new brk address (0 = query current).
@@ -3430,6 +3473,7 @@ int task_spawn_r0(void (*entry)(void), const char *name, int daemon) {
     t->fpu_used = 0;
     t->wake_tick = 0;
     t->exit_code = 0;
+    t->exit_sig = 0;
     t->parent = cur_task;
     t->pgid = slot;
     t->heap_end = 0;
@@ -3585,6 +3629,7 @@ static int thread_create(task_t *parent, uint32_t entry, uint32_t arg) {
     t->thread_ret = 0;
     t->waiter = 0;
     t->exit_code = 0;
+    t->exit_sig = 0;
     t->wake_tick = 0;
     t->fpu_used = 0;
     t->pgid = parent->pgid;
@@ -3669,6 +3714,8 @@ static int thread_detach(int tid) {
  * COM1 面包屑（spawn pid / load fail code），供双击 .ce 等取证路径按 pid 配对。
  * 签名/导出符号不变，CE ABI 不受影响。 */
 static int task_spawn_ce_impl(const char *path, int argc, char **argv, int uid);
+static int ce_load_into(task_t *t, int slot, const char *path, int argc,
+                        char **argv, int uid);
 
 int task_spawn_ce(const char *path, int argc, char **argv, int uid) {
     int rc = task_spawn_ce_impl(path, argc, argv, uid);
@@ -3683,9 +3730,6 @@ int task_spawn_ce(const char *path, int argc, char **argv, int uid) {
 }
 
 static int task_spawn_ce_impl(const char *path, int argc, char **argv, int uid) {
-#if CATOS_SPAWN_TRACE
-    ser_write("[SPAWN] enter "); ser_write(path ? path : "(null)"); ser_write("\n");
-#endif
     int slot = -1;
     for (int i = 1; i < MAX_TASKS; i++)
         if (tasks[i].state == T_UNUSED) { slot = i; break; }
@@ -3694,6 +3738,18 @@ static int task_spawn_ce_impl(const char *path, int argc, char **argv, int uid) 
         ser_write("[SPAWN] ret -1 no slot\n");
 #endif
         return -1; }
+    return ce_load_into(&tasks[slot], slot, path, argc, argv, uid);
+}
+
+/* posix-1206: load a .ce image into an already-reserved slot `t`/`slot`.
+ * Shared by the legacy spawn path and the exec replacement path; the
+ * existing spawn behavior is unchanged -- this is the same body, split so
+ * exec can reuse it without duplicating the loader. */
+static int ce_load_into(task_t *t, int slot, const char *path, int argc,
+                        char **argv, int uid) {
+#if CATOS_SPAWN_TRACE
+    ser_write("[SPAWN] enter "); ser_write(path ? path : "(null)"); ser_write("\n");
+#endif
 
     uint32_t clus = 0, size = 0;
     if (!path || fs_resolve_file(path, &clus, &size) != 0) {
@@ -3784,7 +3840,8 @@ static int task_spawn_ce_impl(const char *path, int argc, char **argv, int uid) 
         if (img < 4 || api > img - 4) return -5;
     }
 
-    task_t *t = &tasks[slot];
+    /* `t`/`slot` arrive reserved by the caller (spawn picks a free slot;
+     * exec reuses the current task's slot). */
     /* v2.5: always reset redirect fields -- tasks[] is static and a reused
      * slot keeps stale pipe/file state which pipe_task_cleanup (or the
      * redirect path) would then act on, corrupting the resume frame. */
@@ -3805,7 +3862,14 @@ static int task_spawn_ce_impl(const char *path, int argc, char **argv, int uid) 
     t->log_lost = 0;
     uint8_t *ks = task_kstacks[slot - 1];
     uint32_t ks_top = (uint32_t)ks + sizeof(task_kstacks[0]);
-    for (uint32_t i = 0; i < sizeof(task_kstacks[0]); i++) ks[i] = 0;
+    /* posix-1206: on the exec-in-place path this IS the kernel stack we are
+     * currently running on; wiping it mid-call smashes the active C frame and
+     * the resume locals, which presents as a later ring-0 #PF.  Only scrub an
+     * inactive slot's stack (the legacy spawn case, where the child kstack
+     * must not retain the previous job's bytes). */
+    if (t != cur_task) {
+        for (uint32_t i = 0; i < sizeof(task_kstacks[0]); i++) ks[i] = 0;
+    }
 
     if (task_space_create(&t->space) != 0) return -6;
 #if CATOS_SPAWN_TRACE
@@ -4008,6 +4072,7 @@ static int task_spawn_ce_impl(const char *path, int argc, char **argv, int uid) 
     t->resume_frame = 1;
     t->wake_tick = 0;
     t->exit_code = 0;
+    t->exit_sig = 0;
     t->parent = cur_task;
     t->pgid = slot;              /* v2.52: standalone job owns its group */
     t->heap_end = USER_HEAP_BASE;
@@ -4041,4 +4106,58 @@ fail_space6:
     task_space_destroy(&t->space);
     task_free_vma_list(t);                /* #180 */
     return -6;
+}
+
+/* ---- posix-1206: narrow internals exposed to src/posix_proc.c ---------- */
+
+task_t *task_alloc_slot(void) {
+    for (int i = 1; i < MAX_TASKS; i++)
+        if (tasks[i].state == T_UNUSED) { tasks[i].tid = i; return &tasks[i]; }
+    return 0;
+}
+
+uint8_t *task_kstack_buf(int slot) {
+    if (slot < 1 || slot >= MAX_TASKS) return 0;
+    return task_kstacks[slot - 1];
+}
+
+void task_heap_root_set(int tid, uint32_t v) {
+    if (tid >= 0 && tid < MAX_TASKS) heap_free_root[tid] = v;
+}
+
+uint32_t task_heap_root_get(int tid) {
+    return (tid >= 0 && tid < MAX_TASKS) ? heap_free_root[tid] : 0;
+}
+
+/* exec(): tear down the current ring3 task's old image and reload a .ce
+ * into the SAME slot, reusing ce_load_into().  Credentials and the parent
+ * linkage are preserved across the replacement.  On success the task's
+ * saved frame points at the new entry; the caller (posix_exec_current)
+ * switches away so it is re-entered through that frame. */
+int task_exec_into_current(const char *path, int argc, char **argv, int uid) {
+    task_t *t = cur_task;
+    if (!t || t->ring0) return -1;
+    int slot = t->tid;
+    if (slot < 1 || slot >= MAX_TASKS) return -1;
+
+    task_t *save_parent = t->parent;
+    int save_uid = t->uid, save_gid = t->gid;
+    uint32_t save_caps = t->caps;
+
+    task_cleanup(t);                       /* frees old space/vma/pipes/log */
+    t->vm = 0;
+    t->out_pipe = -1;  t->in_pipe = -1;
+    t->out_file[0] = 0; t->out_append = 0;
+    t->bg_mode = 0;    t->daemon = 0;    t->pending_sig = 0;
+    t->proc = 0; t->is_thread = 0; t->detached = 0;
+    t->tls_va = 0; t->thr_stack_va = 0; t->thread_ret = 0;
+    t->waiter = 0; t->kstack_va = 0;
+    t->log_head = 0; t->log_tail = 0; t->log_lost = 0;
+
+    int rc = ce_load_into(t, slot, path, argc, argv, save_uid);
+    if (rc < 0) return rc;
+
+    t->parent = save_parent;
+    t->uid = save_uid; t->gid = save_gid; t->caps = save_caps;
+    return 0;
 }

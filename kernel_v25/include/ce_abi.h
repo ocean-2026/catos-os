@@ -342,7 +342,12 @@ typedef struct catos_api {
     int      (*locale_query)(int category, int what, char *buf, int len);            /*98*/
     /* Stage 3 block 4b: LC_CTYPE classification of a Unicode code point.
      * Returns a LC_CTYPE_* bitmask, or -1 for an invalid code point. */
-    int      (*locale_ctype)(int cp);                                                /*99*/} catos_api_t;
+    int      (*locale_ctype)(int cp);                                                /*99*/
+    /* posix-1206: minimal fork/exec/waitpid process-compat (append-only). */
+    int      (*posix_fork)(void);                                                    /*100*/
+    int      (*posix_exec)(const char *path, int argc, char **argv);                 /*101*/
+    int      (*posix_waitpid)(int pid, int *status, int options);                    /*102*/
+} catos_api_t;
 
 /* snd_info() selectors.  Kept in the user-visible header so CE apps do
  * not have to include the kernel-only snd.h.  Values are mirrored there. */

@@ -75,6 +75,11 @@ typedef struct task {
     task_space_t space;         /* ring3 address space (pt==0 if ring0)*/
     uint32_t    wake_tick;      /* T_SLEEPING wakeup                   */
     int         exit_code;
+    /* posix-1206: 0 = exited normally (exit_code holds the status);
+     * >0 = terminated by signal, value = POSIX_SIGKILL / signal number.
+     * Existing exit paths keep setting exit_code unchanged; this field is
+     * additive so old wait() callers see the same -9 they always did. */
+    int         exit_sig;
     struct task *parent;
     int         pgid;          /* v2.52: job/process group id (== tid for a
                                    standalone job; pipelines share one later) */
@@ -152,6 +157,17 @@ int      pe_to_ce_file(const char *pe_path, const char *ce_path,
 void     task_exit_current(int code) __attribute__((noreturn));
 int      task_kill(int tid, int by_uid);
 void     task_wait_child(task_t *child);
+
+/* ---- posix-1206: narrow internals exposed to the compat layer ----------
+ * The process-compat code lives in src/posix_proc.c; these accessors reach
+ * the per-slot statics that file is not allowed to touch directly. */
+task_t  *task_alloc_slot(void);                 /* free slot, or 0 */
+uint8_t *task_kstack_buf(int slot);             /* per-slot kernel stack */
+void     task_heap_root_set(int tid, uint32_t v);
+uint32_t task_heap_root_get(int tid);
+/* Replace the current ring3 task's image with a loaded .ce (exec). */
+int      task_exec_into_current(const char *path, int argc, char **argv,
+                                int uid);
 /* v2.52: minimal signal delivery.  Returns 0 ok, -1 no such task. */
 int      task_signal(int tid, int sig);
 /* Wait for a child to either exit (reaped, returns 0) or stop (returns 1). */

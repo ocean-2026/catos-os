@@ -50,3 +50,6 @@ preempt
 locale
 heap
 fwprobe
+pecho0
+pecho7
+posixtest

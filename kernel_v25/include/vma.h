@@ -17,4 +17,9 @@ uint32_t vma_mmap_anon(task_t *t, uint32_t len, int writable);
  * Returns 0, or a negative errno (-22 EINVAL). */
 int      vma_munmap(task_t *t, uint32_t addr, uint32_t len);
 
+/* list ops (posix-1206 fork clones the parent's VMA list through these). */
+vma_t    *vma_new(uint32_t start, uint32_t end, uint8_t kind, uint8_t writable);
+void      vma_free(vma_t *v);
+vma_t    *vma_insert(vma_t *list, vma_t *v);
+
 #endif /* VMA_H */
