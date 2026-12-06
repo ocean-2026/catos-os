@@ -1,0 +1,2 @@
+PASS fw_chunk
+  16 KiB one-shot write: size/md5 match, guest 10 ms, fsck clean

@@ -1,0 +1,40 @@
+{
+  "checks": {
+    "calls": null,
+    "fsck": {
+      "bad": 0,
+      "cross": 0,
+      "loop": 0,
+      "lost": 0
+    },
+    "fsck_host_s": 2.3,
+    "guest_ms": 10,
+    "guest_size": 16384,
+    "host_wall_ms": 2304,
+    "host_wall_note": "informational only: screen polling resolution ~2 s",
+    "marker_seen": true,
+    "md5_ok": true,
+    "rc": 0,
+    "readback": {
+      "md5": "e31815e10bf5465df8dfbb53332d8342",
+      "md5_expect": "e31815e10bf5465df8dfbb53332d8342",
+      "size": 16384
+    },
+    "readback_disk": "/tmp/catos_qemu_stage_3924/disk.img",
+    "size_ok": true
+  },
+  "guest_line": "/BIN/FWPROBE.CE /TMP/BIG.TXT 16384",
+  "guest_screen_tail": "root@catos:/# /BIN/FWPROBE.CE /TMP/BIG.TXT 16384 FWPROBE rc=0 size=16384 ms=10 done [task 1 'FWPROBE' exit(0)] root@catos:/# ",
+  "probe": "fw_chunk",
+  "reasons": [
+    "16 KiB one-shot write: size/md5 match, guest 10 ms, fsck clean"
+  ],
+  "stage": "/tmp/catos_fwprobe_stage_r7v8ghm4",
+  "state": "PASS",
+  "thresholds": {
+    "calls": 4,
+    "size": 16384,
+    "wall_ms_max": 2000,
+    "wall_ms_used": 2000
+  }
+}

@@ -2131,7 +2131,12 @@ void isr_syscall(int_frame_t *f) {
                 r = 0;
                 while (off < (uint32_t)size) {
                     uint32_t n = (uint32_t)size - off;
-                    if (n > sizeof(wbuf)) n = (uint32_t)sizeof(wbuf);
+                    /* wbuf is a POINTER: sizeof(wbuf) == 4 on i386, so the
+                     * old bound appended 4 bytes at a time -- a 16 KiB write
+                     * became 4096 fs_write_raw_mode() calls, each doing its
+                     * own FAT read-modify-write (R15: save_image 失联的另一
+                     * 半).  Size the chunk from the per-tid array element. */
+                    if (n > sizeof(e3_fw_buf[0])) n = (uint32_t)sizeof(e3_fw_buf[0]);
                     if (copy_from_user(t, wbuf,
                             (const void *)((uint32_t)a2 + off), n) != 0) {
                         r = -3; break;

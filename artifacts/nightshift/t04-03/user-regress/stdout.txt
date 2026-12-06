@@ -1,0 +1,24 @@
+PASS format           FAT32 volume ready
+PASS captest-root     root passes the gate; NIC genuinely absent
+PASS whoami-root      session user = root
+PASS lsuser           root + user seeded from /etc/passwd
+PASS useradd          persisted to /etc/passwd
+PASS id-guest         uid=101 gid=101 caps=0
+PASS login-guest      session switched
+PASS session-guest    prompt + whoami show guest
+PASS sudo-denied      CAP_USERADM required
+PASS format-denied    CAP_FSADMIN required
+PASS perms-guest      owner/group/other ACL enforced
+PASS guest-run-hello  hello.ce runs as guest
+FAIL guest-noperm-13  root-only executable refused (EACCES/-13)
+PASS cap-denied       CAP_NET/CAP_AUDIO denial: -13
+FAIL su-root          root: no password
+FAIL passwd-set       root admin sets user password
+FAIL pw-record-v2     record holds 64-bit salt + 128-bit digest
+FAIL pw-wrong-denied  wrong password rejected
+FAIL pw-right-ok      correct password logs in
+PASS session-user-pw  session = user
+PASS caps             bit legend + session caps
+PASS no-crash         kernel survived the whole session
+
+steps=22 ok=16 fail=6

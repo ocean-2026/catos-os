@@ -580,7 +580,18 @@ heap 4/4、go 7/7、qa_probe_final exit=0
 | ② 真缺陷 | 报的不是 `-13`（如 `-2`/`-8`/内核崩），或 hello 也跑不起来 | 开临时待办（bug，带日期，2 天 SLA），证据整段落盘，**不改**本条为通过 |
 | ③ 跑不起来 | 脚本自身报错、`cp`/`chmod` 在 root 阶段失败、或没有可复用 ISO | 本条保持「待验证」，写清**缺什么证据才能关闭**：缺 ISO（哪一版、哪个 commit 构建）／缺 `/home/user` 可写权限／缺 `chmod` 语义（ACL 未生效）——三选一必须点名，不许写"环境问题" |
 
-**当前状态**：步骤已就绪、**尚未执行**（QEMU 归 GUI 线）；关闭前不得先在表里标通过。
+**当前状态（2026-12-06 12:0x，实跑两次 + 诊断一次）**：落到 **③ 跑不起来**，未通过、也未定缺陷。
+
+- 两次 `python3 tests/user_regress.py kernel_v25/catos.iso`（端口 4472 / 4473，同一 ISO `12560384 B`，`artifacts/gate/20261206-112544/sha.txt`）结果**逐项完全一致**：`steps=22 ok=16 fail=6`，FAIL = `guest-noperm-13` + 连锁 `su-root / passwd-set / pw-record-v2 / pw-wrong-denied / pw-right-ok`（su 回不去 root，后面 5 步全废）。日志 `artifacts/nightshift/t04-03/user-regress/stdout.txt`、`stdout-retry.txt`——脚本 `step()` 只打 PASS/FAIL 与 note，**不含屏幕原文**。
+- 为拿屏幕原文另跑一次性诊断 `tests/_diag_noperm.py`（未纳入套件），两次都只得到**空白屏**（`artifacts/nightshift/t04-03/user-regress/diag.log` 每个断面为空），读屏通路在临时脚本里没建立起来（boot 默认 gfx24，`force_text`/`wait_for_prompt` 已加仍空）→ **屏幕证据仍缺**。
+- 代码侧已核（只读）：`cp` = `shell.c:5390` → `fs_copy_file`（`shell.c:5365`，`fs_resolve_file` 失败返 `-1`、目标写失败返 `-2`）；`chmod` = `chmod OCTAL PATH`（`shell.c:5036`，参数序与脚本一致，失败会打 `chmod: not the owner` / `acl table full`）；`su` 不是独立命令，走 `cmd_login(arg, 1)`（`shell.c:8340`）。
+
+**缺什么证据才能关闭（点名，不许写"环境问题"）**：
+1. **缺 `noperm.ce` 是否真的造出来了**：需要 root 阶段 `cp` + `chmod` 后的**屏幕原文**（`ls -l /home/user` 与 `cp`/`chmod` 的返回行），确认 `cp` 没有返回 `-1`/`-2`/`-13`——现只有 PASS/FAIL 摘要。
+2. **缺 `su` 期望的判定源**：需 `su` 之后的屏幕原文（是否输出 `password:`、是否 `no such user`），才能判定是回归还是套件对 `cmd_login(arg,1)` 的期望过时。
+3. **缺 `tests/qemu_regress.py` 12/12 与 `tests/ot_regress.py` 16/16 的同 ISO 记录**：本条明确要求"不受影响"，本轮未跑这两套，无法断言。
+
+补证的办法（下一窗口，同一 ISO、单实例）：`tests/user_regress.py` 加 `--dump-screen`（把每步 `screen_text` 写进日志），或把 `_diag_noperm.py` 的读屏修好；另跑 qemu_regress / ot_regress 各一次。**在此之前本条保持"待验证"，不得标已核验。**
 
 ## 十九、截图审计轮：构建链、ACL 绕过、显示与字体（#97~#102，2026-11-12）
 
