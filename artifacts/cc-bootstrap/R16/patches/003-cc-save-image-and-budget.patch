@@ -1,0 +1,145 @@
+diff --git a/kernel_v25/extapp/cc.c b/kernel_v25/extapp/cc.c
+index a9dd825..25cac9c 100644
+--- a/kernel_v25/extapp/cc.c
++++ b/kernel_v25/extapp/cc.c
+@@ -40,8 +40,8 @@ catos_api_t *__ce_api = 0;
+ #endif
+ /* constants formerly #define-d */
+ enum {
+-    OB_MAX = 131072, CE_LOAD_BASE = 33554432, SRC_MAX = 131072,
+-    TOK_MAX = 28000,
++    OB_MAX = 131072, CE_LOAD_BASE = 33554432, SRC_MAX = 139264,
++    TOK_MAX = 28500,
+     /* TOK_HEAP: how many tokens are actually requested from the heap.
+      *
+      * The self-hosting source draws NINE working sets from the per-task heap
+@@ -50,22 +50,23 @@ enum {
+      * struct sizes: token_t 24 B, sym_t 76 B, stdef_t 1952 B:
+      *
+      *   OB_MAX                        131,072
+-     *   SRC_MAX                        131,072  (128 KiB)
+-     *   g_pp scratch (SRC_MAX)         131,072  (ninth set, R8)
+-     *   TOK_HEAP * sizeof(token_t)    672,000   (28,000 * 24)
++     *   SRC_MAX                        139,264  (136 KiB; R14: self-host source
++     *                                  is 132,695 B, 128 KiB silently truncated)
++     *   g_pp scratch (SRC_MAX)         139,264  (ninth set, R8)
++     *   TOK_HEAP * sizeof(token_t)    684,000   (28,500 * 24, R16)
+      *   DATA_MAX                      131,072  (128 KiB, R9)
+      *   SYM_MAX * sizeof(sym_t)        77,824   (1,024 * 76)
+      *   STRUCT_MAX * sizeof(stdef_t)   31,232   (16 * 1,952)
+      *   2 * REL_MAX * sizeof(int)      12,288   (1,536 * 2 * 4)
+      *   2 * CALLMAX * sizeof(int)      12,288   (1,536 * 2 * 4)
+      *                                  ---------
+-     *                                 1,329,920  <= 1,371,104 (slack 41,184 B)
++     *                                 1,358,304  <= 1,371,104 (slack 12,800 B)
+      *
+      * TOK_HEAP equals the TOK_MAX compile-time ceiling (28,000); the
+      * self-hosting source draws ~27.5K tokens (measured 27,520-27,551), which
+      * fits the heap instead of falling back to the 512-token static buffer.
+      */
+-    TOK_HEAP = 28000,
++    TOK_HEAP = 28500,
+     SYM_MAX = 1024, LOC_MAX = 128, REL_MAX = 1536,
+     CALLMAX = 1536, APIREF_MAX = 256, DREL_MAX = 64, STRUCT_MAX = 16,
+     SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 24, CONST_MAX = 96,
+@@ -211,7 +212,10 @@ static uint32_t g_olen;
+ 
+ static uint8_t *ob_buf(void) { return g_ob; }
+ 
+-static void ob8(uint32_t v) { if (g_olen < g_ob_cap) g_ob[g_olen++] = (uint8_t)v; }
++static int g_ob_ovf;   /* R16: ob8 hit g_ob_cap (was silent) */
++static void ob8(uint32_t v) {
++    if (g_olen < g_ob_cap) g_ob[g_olen++] = (uint8_t)v; else g_ob_ovf = 1;
++}
+ static void ob32(uint32_t v) { ob8(v); ob8(v >> 8); ob8(v >> 16); ob8(v >> 24); }
+ static uint32_t ob_at(void) { return g_olen; }
+ static void ob_patch(uint32_t at, uint32_t v) {
+@@ -224,7 +228,7 @@ static void ob_patch(uint32_t at, uint32_t v) {
+  * tokens
+  * ================================================================== */
+ /* source text: heap preferred, small static fallback */
+-#define SRC_MAX (128 * 1024)     /* 128 KiB source buffer */
++#define SRC_MAX (136 * 1024)     /* 136 KiB source buffer (R14) */
+ static char   g_src_static[8192];
+ static char  *g_src;              /* set to the fallback in ce_main */
+ static uint32_t g_src_cap = 8192;
+@@ -2866,33 +2870,53 @@ static int save_image(catos_api_t *api, const char *out) {
+     int mode = 0;                      /* first chunk truncates the file */
+     int total = 0;
+ 
++    if (g_ob_ovf) { api->write("cc: code buffer overflow\n"); return 0; }
++
+     /* 1. the 20-byte header */
+-    if (api->file_write(out, (const char *)g_hdr, 20, mode) < 0) goto werr;
+-    mode = 1; total += 20;
++    {
++        int r = api->file_write(out, (const char *)g_hdr, 20, mode);
++        if (r < 0) goto werr;
++        mode = 1; total += r > 0 ? r : 20;   /* R16: prefer real count */
++    }
+ 
+     /* 2. code */
+     for (uint32_t off = 0; off < g_olen; ) {
+         uint32_t n = g_olen - off;
+         if (n > 16384u) n = 16384u;
+-        if (api->file_write(out, (const char *)(g_ob + off), (int)n, mode) < 0) goto werr;
+-        off += n; total += (int)n;
++        {
++            int r = api->file_write(out, (const char *)(g_ob + off), (int)n, mode);
++            if (r < 0) goto werr;
++            total += r > 0 ? r : (int)n;     /* R16: real bytes when reported */
++        }
++        off += n;
+     }
+ 
+     /* 3. data */
+     for (uint32_t off = 0; off < g_dlen; ) {
+         uint32_t n = g_dlen - off;
+         if (n > 16384u) n = 16384u;
+-        if (api->file_write(out, (const char *)(g_data + off), (int)n, mode) < 0) goto werr;
+-        off += n; total += (int)n;
++        {
++            int r = api->file_write(out, (const char *)(g_data + off), (int)n, mode);
++            if (r < 0) goto werr;
++            total += r > 0 ? r : (int)n;     /* R16: real bytes when reported */
++        }
++        off += n;
+     }
+ 
+     /* 4. the __ce_api slot (kernel fills it at load time) */
+     {
+         uint8_t zero[4] = { 0, 0, 0, 0 };
+-        if (api->file_write(out, (const char *)zero, 4, mode) < 0) goto werr;
+-        total += 4;
++        {
++            int r = api->file_write(out, (const char *)zero, 4, mode);
++            if (r < 0) goto werr;
++            total += r > 0 ? r : 4;          /* R16: real bytes when reported */
++        }
+     }
+ 
++    /* R16: rc==0 only proves the kernel accepted each call, not that the
++     * bytes reached the disk.  Height is verified on the host side
++     * (ce_diff.py: header image_size vs real body length) until P1 makes
++     * the kernel write all-or-nothing. */
+     if (total != g_imglen) { api->write("cc: short write\n"); return 0; }
+     return 1;
+ 
+@@ -3002,6 +3026,17 @@ int ce_main(int argc, char **argv) {
+         api->write("cc: cannot read source ("); api->print_int(n); api->write(")\n");
+         return 1;
+     }
++    /* R14: explicit truncation guard.  If the buffer is full but the file
++     * still has bytes past offset n, refuse to compile a crippled image
++     * instead of silently dropping the tail. */
++    if (n >= (int)g_src_cap - 1) {
++        char probe[1];
++        if (api->file_read(argv[1], probe, 1, n) > 0) {
++            api->write("cc: source truncated at "); api->print_int(n);
++            api->write(" bytes; file exceeds SRC_MAX\n");
++            return 1;
++        }
++    }
+     g_slen = (uint32_t)n;
+     g_src[g_slen] = 0;
+ 

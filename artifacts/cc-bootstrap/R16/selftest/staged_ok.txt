@@ -1,0 +1,1 @@
+artifacts/cc-bootstrap/R16/selftest/stage_ok.img

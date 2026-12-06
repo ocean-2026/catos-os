@@ -62,6 +62,16 @@ python3 tests/r15_stage1_probe.py --iso kernel_v25/catos.iso \
 # 4) 判读
 echo "-- judge --"
 python3 "$HERE/g1_judge.py" --serial "$OUT/serial.txt" --cc2 "$OUT/cc2.ce"
-rc=$?
-echo "== G1 done rc=$rc =="
+rc1=$?
+
+# 5) G2 判据（落盘高度闭合）：sum(landed)==image_size + staged 回读==屏幕 image
+echo "-- g2 judge --"
+python3 "$HERE/g2_judge.py" --serial "$OUT/serial.txt" --screen "$OUT/stage1-screen.txt" \
+        --staged "$OUT/staged_disk.txt" --seed "$OUT/seed_disk.txt" --name CC2.CE
+rc2=$?
+
+if [ "$rc1" -eq 2 ] || [ "$rc2" -eq 2 ]; then rc=2
+elif [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ]; then rc=0
+else rc=1; fi
+echo "== G1 done rc=$rc (g1=$rc1 g2=$rc2) =="
 exit $rc

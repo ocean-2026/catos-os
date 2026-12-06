@@ -91,3 +91,25 @@ sh artifacts/cc-bootstrap/R16/run-g1.sh            # 默认端口 4731
 | 其余 | `PASS(complete)` |
 
 判读器已用合成轨迹离线自测四条路径（stall / guest-stopped / 全落 / PASS），行为符合预期；**真实客人数据尚未跑过（等窗口）**。
+
+## R16-D（00:5x–01:2x，零 QEMU）补丁就绪度 / G2 判据 / G5 预跑
+
+**窗口排队（父代理统一排班，AGENTS.md §6.1）**：GUI 线（A 一发 + 14 门）→ **自举线第 2 位**。
+取窗口：`sh tools/qemu_window.sh status` 看 `artifacts/gate/QUEUE.md` 出现 `gui-A ... RELEASED`
+→ `sh tools/qemu_window.sh run cc-boot <分钟> -- sh artifacts/cc-bootstrap/R16/run-g1.sh`（单次 ≤15 min）。
+
+| 补丁 | 状态（`apply-patches.sh check`） |
+|---|---|
+| 001 P0 `sizeof(e3_fw_buf[0])` | IN-TREE（已在 `f0396c7`） |
+| 002 `[E]/[X]` 打点 | **clean-to-apply**（已按当前 HEAD 重生成，33 行；旧版含 P0 段导致 hunk 冲突） |
+| 003 cc 全套（SRC_MAX/ob8/TOK/双模累加） | IN-TREE（reverse-check ok） |
+| 004 P2 返回实际字节 | clean-to-apply，**不在此 apply**（返回值语义变更，待 14 门拍板） |
+
+**G2 判据脚本化**：`g2_judge.py`（已接进 `run-g1.sh` 第 5 步），四判据：
+`sum(landed)==image_size`／`--staged` 必须等于探针 dump 的 `boot.staged_disk`（等于 `seed_disk.txt` 即 FAIL seed-copy-read）／staged 回读 size == 屏幕 `image N bytes`／rc 全 0 且 E/X 配平。
+退出码 0/1/2；`NOT RUN` 永不计入 PASS/FAIL。
+合成数据四路径自测：PASS(rc=0)、short-write(rc=1)、seed-copy(rc=1)、空串口(rc=2) 全部符合预期。
+
+**G5 工具预跑**：`tools/ce_diff.py` 在新树可直接跑（A/B 合成对：header identical、首差 offset 100020、`run @` 定位正常）；`tools/verify_bootstrap.sh` 语法通过且其 `--determinism` / `cc2 vs cc3` 分支均指向 `ce_diff.py`，路径可用。
+
+**预计占用窗口**：构建 ≈4–6 min + stage1（`--stage-wait 25s` + 关机 ≈1 min）+ 判读零 QEMU ≈2 s → **一轮 ≈6–8 min**，`run-g1.sh` 单轮 15 min 上限内一次跑完，不需拆段。

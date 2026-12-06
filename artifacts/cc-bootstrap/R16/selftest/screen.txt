@@ -1,0 +1,2 @@
+build ok
+code 512 B, data 512 B image 1024 bytes
