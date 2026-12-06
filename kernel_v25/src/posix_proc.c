@@ -118,7 +118,10 @@ int posix_fork(task_t *cur, int_frame_t *f) {
         ch->name[i] = 0;
     }
 
-    /* clone the current syscall-return frame; the child resumes with eax=0 */
+    /* clone the current syscall-return frame; the child resumes with eax=0.
+     * NOTE: keep the full frame copy -- the TLS descriptor (%gs) and any
+     * selector inherited from the parent must survive; normalizing the
+     * segs to UDATA regresses the ring3 resume (TLS deref #PF). */
     int_frame_t *cf = (int_frame_t *)(ks_top - sizeof(int_frame_t) - 16u);
     memcpy(cf, f, sizeof(*cf));
     cf->eax = 0;
@@ -138,7 +141,13 @@ int posix_exec_current(task_t *cur, const char *path, int argc, char **argv) {
 
     /* Enter the freshly loaded image directly on its own entry frame.
      * This never returns: the old image and its syscall frame are abandoned,
-     * the same way a fresh spawned task is first entered through its frame. */
+     * the same way a fresh spawned task is first entered through its frame.
+     *
+     * NOTE (posix-1206): the trap-frame-rewrite + normal-return variant from
+     * RCA 4.3 was tried live and regressed (ring3 #PF entering the new
+     * image); the working path keeps the loader frame resume.  The active-
+     * stack overlap concern C1 is mitigated here by the kstack scrub guard
+     * in ce_load_into (scrub only when t != cur_task). */
     cur->state = T_RUNNING;
     tss_set_kstack(cur->kstack_top);
     cpu_cr3_write(cur->space.dir);
@@ -148,8 +157,11 @@ int posix_exec_current(task_t *cur, const char *path, int argc, char **argv) {
 
 int posix_waitpid(task_t *cur, int pid, uint32_t *status_u, int options) {
     (void)options;
-    task_t *ch = task_by_tid(pid);
-    if (!ch || ch->parent != cur) return -1;
+    /* Raw slot lookup: the legacy background-job autoreap may have already
+     * moved a killed child to T_UNUSED before we block; task_by_tid filters
+     * those out, so read the retained status straight from the slot. */
+    task_t *ch = task_slot_raw(pid);
+    if (!ch || ch->tid != pid || ch->parent != cur) return -1;
 
     while (ch->state != T_ZOMBIE && ch->state != T_UNUSED)
         task_block(T_WAIT_CHILD);

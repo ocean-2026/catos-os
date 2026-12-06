@@ -162,6 +162,7 @@ void     task_wait_child(task_t *child);
  * The process-compat code lives in src/posix_proc.c; these accessors reach
  * the per-slot statics that file is not allowed to touch directly. */
 task_t  *task_alloc_slot(void);                 /* free slot, or 0 */
+task_t  *task_slot_raw(int tid);                /* raw slot, no UNUSED filter */
 uint8_t *task_kstack_buf(int slot);             /* per-slot kernel stack */
 void     task_heap_root_set(int tid, uint32_t v);
 uint32_t task_heap_root_get(int tid);

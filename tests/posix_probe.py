@@ -56,7 +56,8 @@ def main():
             fh.truncate(64 * 1024 * 1024)
 
     proc, s = boot(qemu, iso, MONITOR_PORT, disk=disk,
-                   log=os.path.join(SHOTS, "qemu.log"))
+                   log=os.path.join(SHOTS, "qemu.log"),
+                   serial=os.path.join(SHOTS, "serial.log"))
     failures = []
     try:
         force_text(s)

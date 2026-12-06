@@ -3747,6 +3747,17 @@ static int task_spawn_ce_impl(const char *path, int argc, char **argv, int uid) 
  * exec can reuse it without duplicating the loader. */
 static int ce_load_into(task_t *t, int slot, const char *path, int argc,
                         char **argv, int uid) {
+    /* posix-1206 guard: t must be an element of the static tasks[] array.
+     * A corrupt/stack-spilled task pointer otherwise dereferences t->vm and
+     * faults in ring0.  Range check only: a freshly picked spawn slot has not
+     * had its tid stamped yet, so we do not require tid==slot here. */
+    if (t < &tasks[0] || t >= &tasks[MAX_TASKS]) {
+        ser_hex("[EXEC] bad task ptr t=", (uint32_t)t);
+        ser_hex(" slot=", (uint32_t)slot);
+        ser_hex(" cur=",  (uint32_t)cur_task);
+        ser_write("\n");
+        return -7;
+    }
 #if CATOS_SPAWN_TRACE
     ser_write("[SPAWN] enter "); ser_write(path ? path : "(null)"); ser_write("\n");
 #endif
@@ -4114,6 +4125,16 @@ task_t *task_alloc_slot(void) {
     for (int i = 1; i < MAX_TASKS; i++)
         if (tasks[i].state == T_UNUSED) { tasks[i].tid = i; return &tasks[i]; }
     return 0;
+}
+
+/* posix-1206: raw slot pointer that does NOT filter T_UNUSED.  A killed
+ * foreground child can be moved to T_UNUSED by the legacy background-job
+ * autoreap before the parent reaches waitpid(); its exit status fields are
+ * still retained, and the compat layer must be able to read them.  Caller
+ * must verify parentage; this never returns a slot outside [0, MAX_TASKS). */
+task_t *task_slot_raw(int tid) {
+    if (tid < 0 || tid >= MAX_TASKS) return 0;
+    return &tasks[tid];
 }
 
 uint8_t *task_kstack_buf(int slot) {
