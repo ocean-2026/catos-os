@@ -1258,6 +1258,12 @@ void paint_node_body(block *b) {
                 ((uint32_t)ry * (uint32_t)b->pix_w + (uint32_t)rx) * 3u;
             gui_blit24_stride(s, b->x + rx, b->y + ry, rw, rh, b->pix_w);
             cv_dirty_clear(b);
+        } else if (!b->usr && b->buf && b->pix_w > 0 && b->pix_h > 0) {
+            /* 手工挂表的 canvas（图片查看器视口）：缓冲来自组件自己的 frame_alloc
+             * 页链，没有 cv_pool 记录，脏矩形永远取不到 —— 旧实现因此一像素都不画
+             * （视口只剩面板底色，IMAGES 门只看"非桌面底"才没红）。这里按块级
+             * dirty_paint 整幅 blit，脏区仍由块矩形 + 裁剪栈收口。 */
+            gui_blit24(b->buf, b->x, b->y, b->pix_w, b->pix_h);
         }
         break;
     }

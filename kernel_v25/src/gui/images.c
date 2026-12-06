@@ -42,6 +42,7 @@ static uint32_t    im_inst_id;         /* registry 登记句柄，0 = 未登记�
 static int         im_key(int code, void *ud);
 
 static block_id    im_root;
+static block_id    im_vp;              /* 视口容器：声明式 grow=1，裁剪交给裁剪栈 */
 static block_id    im_img_blk;
 static block_id    im_status_blk;
 static uint8_t    *im_buf;
@@ -71,6 +72,12 @@ static void xnum(char *d, int cap, uint32_t v) {
     int o = xlen(d);
     while (m && o < cap - 1) d[o++] = tmp[--m];
     d[o] = 0;
+}
+
+/* 有符号十进制（平移偏移可为负；xnum 只收 uint32，先加符号再走无符号路径）。 */
+static void xsnum(char *d, int cap, int v) {
+    if (v < 0) { xcat(d, cap, "-"); v = -v; }
+    xnum(d, cap, (uint32_t)v);
 }
 
 static int im_ext_ok(const char *name) {
@@ -250,9 +257,9 @@ static void im_update_status(void) {
         xcat(im_status, sizeof(im_status), "x");
         xnum(im_status, sizeof(im_status), (uint32_t)im_h);
         xcat(im_status, sizeof(im_status), trs("  off=", "  偏移="));
-        xnum(im_status, sizeof(im_status), (uint32_t)im_off_x);
+        xsnum(im_status, sizeof(im_status), im_off_x);
         xcat(im_status, sizeof(im_status), ",");
-        xnum(im_status, sizeof(im_status), (uint32_t)im_off_y);
+        xsnum(im_status, sizeof(im_status), im_off_y);
         xcat(im_status, sizeof(im_status), trs("  decode=", "  解码="));
         xnum(im_status, sizeof(im_status), im_dec_us);
         xcat(im_status, sizeof(im_status), "us");
@@ -290,7 +297,7 @@ void gui_images_close(void) {
     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
     uint32_t iid = im_inst_id;
     if (im_root) { b_remove(im_root); im_root = 0; }
-    im_img_blk = im_status_blk = 0;
+    im_vp = im_img_blk = im_status_blk = 0;
     im_free_buf();
     im_inst_id = 0;
     if (iid) inst_unregister(iid);
@@ -314,10 +321,12 @@ static int im_key(int code, void *ud) {
     }
     block *b = btable_get(im_img_blk);
     if (b) {
-        b->x = 152 + im_off_x;
-        b->y = 72 + im_off_y;
-        /* 图像平移：图像块整块重绘（几何随偏移变，口径同原单块标脏）。 */
-        gui_mark_dirty(b->id);
+        /* 图像平移只改声明偏移 px_x/px_y（相对视口锚点），不落绝对 x/y：
+         * 窗口拉高/改宽后偏移语义仍然成立，绝对几何由下一帧 layout 落。 */
+        b->px_x = (int16_t)im_off_x;
+        b->px_y = (int16_t)im_off_y;
+        b->dirty_layout = 1;
+        if (im_vp) { btable_get(im_vp)->dirty_layout = 1; gui_mark_dirty(im_vp); }
     }
     im_update_status();
     return 1;
@@ -350,12 +359,16 @@ void gui_images_open(const char *path) {
     root.on_click = im_root_click;
     im_root = b_column(root_id, &root);
     block *pr = btable_get(im_root);
-    pr->x = 112; pr->y = 64; pr->moved = 1;
+    /* 窗口位置走声明位置 setter（pos_x/pos_y + moved），不手写 x/y：
+     * 直接赋值会在下一次 BLK_ROOT 的 stack 布局里被 pos_x=0 覆盖回左上角。 */
+    gui_set_pos(pr, 112, 64);
+    pr->st.corner_radius = 16;
 
-    /* 标题条：标签 + 关闭钮（与终端/记事本/设置/文件同一套语汇） */
+    /* 标题条：标签 + 关闭钮（与终端/记事本/设置/文件同一套语汇）。
+     * 横向 STRETCH：窗口拉宽后标题条跟着铺满，右侧关闭钮仍贴右。 */
     blk_spec title = im_panel(LAYER_WORK, VP_W, 20, 0);
     title.role_bg = ROLE_BAR; title.bg = INHERIT_COLOR;
-    title.align_cross = XALN_CENTER;
+    title.align_cross = XALN_STRETCH;
     title.align_main = ALN_SPACE_BETWEEN;
     title.pad_l = 4;
     block_id ibar = b_row(im_root, &title);
@@ -366,26 +379,41 @@ void gui_images_open(const char *path) {
     iclose.on_click = im_root_click;   /* 与整窗关闭回调一致 */
     b_button(ibar, &iclose, "x");
 
-    /* 视口块：缓冲为解码图，1:1 blit，超出视口由裁剪栈裁掉。 */
+    /* 视口容器：v3 声明式弹性 —— 在 root column 里 grow=1 吸收纵向剩余高度、
+     * 横向 STRETCH 跟随窗口宽度；越界不画由裁剪栈按本块内容框收口。
+     * 不再手算视口绝对坐标（原 152/72 是把窗口落位 + pad + 居中偏差写死）。 */
+    blk_spec vp = im_panel(LAYER_WORK, VP_W, VP_H, 0);
+    vp.grow = 1;
+    vp.align_cross = XALN_STRETCH;
+    im_vp = b_free(im_root, &vp);
+
+    /* 图像块：尺寸=解码图原始像素（1:1 不缩放），在视口内按双轴居中锚定；
+     * 平移/超出由 px 偏移与裁剪栈处理，几何不落绝对坐标。 */
     block *b = btable_alloc(BLK_CANVAS);
     if (b) {
-        tree_attach(btable_get(im_root), b);
-        b->req_w = VP_W; b->req_h = VP_H;
+        tree_attach(btable_get(im_vp), b);
+        b->req_w = im_ok ? im_w : VP_W;
+        b->req_h = im_ok ? im_h : VP_H;
         b->pix_w = im_ok ? im_w : 0;
         b->pix_h = im_ok ? im_h : 0;
         b->buf = im_buf;
         b->layer = LAYER_WORK; b->visible = 1;
+        b->anchor = ANC_HCENTER | ANC_VCENTER;
         b->dirty_layout = 1;
-        b->x = 152; b->y = 72;
         im_img_blk = b->id;
     }
 
+    /* 状态行：锚底（ANC_B）+ 横向跟随，窗口拉高后仍贴底。 */
     blk_spec st = im_panel(LAYER_WORK, VP_W, 16, 0);
+    st.anchor = ANC_B;
+    st.align_cross = XALN_STRETCH;
     im_status_blk = b_text(im_root, &st, im_status);
 
-    im_off_x = im_ok ? (VP_W - im_w) / 2 : 0;
-    im_off_y = im_ok ? (VP_H - im_h) / 2 : 0;
-    if (b) { b->x = 152 + im_off_x; b->y = 72 + im_off_y; }
+    /* 居中由视口内的双轴锚点负责，px 偏移只承载用户平移量（打开时 0）：
+     * 若在这里再补 (VP-im)/2，会与锚点各算一次，图整体偏出半个余量。 */
+    im_off_x = 0;
+    im_off_y = 0;
+    if (b) { b->px_x = 0; b->px_y = 0; }
     im_update_status();
     layout_run();
 
@@ -394,7 +422,7 @@ void gui_images_open(const char *path) {
     if (!im_inst_id) {
         /* 描述符满：半初始化子树拆除，不开新槽（04-C6.2）。 */
         if (im_root) b_remove(im_root);
-        im_root = im_img_blk = im_status_blk = 0;
+        im_root = im_vp = im_img_blk = im_status_blk = 0;
         im_free_buf();
         return;
     }
