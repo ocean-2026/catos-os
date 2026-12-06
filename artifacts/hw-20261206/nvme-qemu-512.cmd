@@ -1,0 +1,1 @@
+/home/user/.local/bin/qemu-system-i386 -m 512 -no-reboot -net none -cdrom /home/user/work/catos-hw/kernel_v25/catos.iso -boot order=d -display none -serial file:/home/user/work/catos-hw/artifacts/hw-20261206/nvme-serial-512.log -drive file=/tmp/catos_nvmedisk.img,format=raw,if=none,id=nvmedisk,file.locking=off -device nvme,serial=CATOSNVME01,drive=nvmedisk

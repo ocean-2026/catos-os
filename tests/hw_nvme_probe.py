@@ -22,10 +22,11 @@ import os, re, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
 ISO = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "kernel_v25", "catos.iso")
+MEM = os.environ.get("HWPROBE_MEM", "256")
 OUT = os.path.join(ROOT, "artifacts", "hw-20261206")
 os.makedirs(OUT, exist_ok=True)
 DISK = "/tmp/catos_nvmedisk.img"   # tmpfs: fcntl locking on the workdir fs misbehaves
-SERIAL = os.path.join(OUT, "nvme-serial.log")
+SERIAL = os.path.join(OUT, "nvme-serial-%s.log" % MEM)
 
 # ---- 造盘：8 MiB raw，LBA0 放可识别的 MBR ----
 img = bytearray(8 * 1024 * 1024)
@@ -54,14 +55,14 @@ qemu = find_qemu()
 if not qemu:
     print("SKIP qemu not found"); sys.exit(2)
 
-cmd = [qemu, "-m", "256", "-no-reboot", "-net", "none",
+cmd = [qemu, "-m", MEM, "-no-reboot", "-net", "none",
        "-cdrom", ISO, "-boot", "order=d", "-display", "none",
        "-serial", "file:%s" % SERIAL,
        "-drive", "file=%s,format=raw,if=none,id=nvmedisk,file.locking=off" % DISK,
        "-device", "nvme,serial=CATOSNVME01,drive=nvmedisk"]
 if os.path.exists(SERIAL):
     os.remove(SERIAL)
-log = open(os.path.join(OUT, "nvme-qemu.cmd"), "w")
+log = open(os.path.join(OUT, "nvme-qemu-%s.cmd" % MEM), "w")
 log.write(" ".join(cmd) + "\n"); log.close()
 
 ERRF = open(os.path.join(OUT, "nvme-qemu.err"), "w")

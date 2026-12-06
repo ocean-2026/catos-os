@@ -1,0 +1,48 @@
+[btime] 0ms K0 kernel_main enter
+[btime] 0ms K1 vga+kbd init
+[btime] 0ms K2 paging
+[intr] serial breadcrumb channel up
+[fpu] caps=0000000f  cr4=00000610  cr0=80000019 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=02180000  pid=00000000 
+[guard] static-slot guard rejected=1 intact=1 result=1
+kvheap selftest: PASS total=13 free=0 bytes=0
+[btime] 10ms K3 intr+tasks+sti
+[acpi] rsdp=000f59e0 fadt=1ffe17b9 madt=1ffe182d cpus=1
+[smp] fw_cpus=1 bsp_apic=0 lapic=fee00000 
+[btime] 110ms K4 mem+cpu calibrate
+[btime] 110ms K5 snd_init
+[btime] 110ms K6 usb_start
+
+[net] init begin
+[net] FAIL: no PCnet; PCI bus has 6 dev(s): 0x00008086:0x00001237:0x00060000 0x00008086:0x00007000:0x00060100 0x00008086:0x00007010:0x00010180 0x00008086:0x00007113:0x00068000 0x00001234:0x00001111:0x00030000 0x00001B36:0x00000010:0x00010802
+[btime] 110ms K7 net_init
+ahci: no AHCI controller (ATA PIO remains the disk path)
+[btime] 110ms K7c ahci_probe
+nvme: ctrl 361b:1000 bar=0xfebf0000 cap=0x0f0107ff
+nvme: controller ready
+nvme: model=QEMU ns=256
+nvme: nsid=1
+nvme: io queues ready (qid=1 depth=16)
+nvme: LBA0[0..63]=4341544f534e564d452d4c4241302d32 30323631323036000000000000000000 00000000000000000000000000000000 00000000000000000000000000000000
+nvme: mbr_sig55aa=yes
+[btime] 110ms K7d nvme_probe
+[btime] 120ms K7b mouse_init
+[btime] 120ms S0 shell_run enter
+[btime] 120ms F0 fs_init enter
+[btime] 120ms F1 before fat_probe
+[btime] 120ms A0 ata_scan 4 slots
+[btime] 120ms A10 0
+[btime] 120ms A11 0
+[btime] 120ms A12 0
+[btime] 120ms A13 0
+[btime] 120ms A2 ata_scan done
+[btime] 120ms F2 fat_probe done
+[btime] 120ms F3 part_scan done
+[btime] 120ms S1 fs_init done
+MOUSE:cfg speed=1 style=default
+[btime] 130ms S2 lang_init
+[btime] 130ms S3 env_init
+GFX:mode=1280x1024x32 src=bochs
+[btime] 150ms S4 ce_init
+[btime] 150ms S5 user/acl/session
+[btime] 160ms S9 shell prompt ready
