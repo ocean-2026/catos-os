@@ -1,3 +1,21 @@
+# 交付索引（CatOS v2.83 · 2026-12-06 14:43 重建：SYS_FILE_WRITE 分块修复）
+
+## v2.83 · 2026-12-06 重建件
+
+| 项 | 值 |
+|---|---|
+| 镜像 | 仓库根 `catos-v2.83.iso`（12,560,384 B） |
+| ISO sha256 | `22f34d129a72a74a2b6ea846f916f47551cb76cc2c05a485ab61902198f85b13` |
+| 内嵌载荷 | `kernel.bin` 1,792,044 B，`ISO_BLOB_OFFSET=10725376`、`verify_iso_payload` → `RESULT=MATCH` |
+| 载荷 sha256 | `c5a490235c0828ef7da540d170f57df1181477af61b1ee72025d7c16c9c0e472` |
+| 与上一件差异 | `task.c:2134` `sizeof(wbuf)`→`sizeof(e3_fw_buf[0])`（16 KiB 写由 4096 次 4 B 追加变 4 次块写）；`/bin/fwprobe.ce` 已内嵌 |
+| 来源提交 | `a8df03f`（工作树另含 GUI 线 `d32a0ae` 之后的文档改动） |
+| 上一件归档 | `artifacts/delivery/prev/catos-v2.83-prev-20261206-1443.iso` |
+
+门禁：`artifacts/gate/20261206-112544/` — 14/14 GREEN + `--finalize` GREEN（payload `c5a4902…`）。
+回归：`qemu_regress` 12/12 PASS；`user_regress` 26/26 PASS（§18.3 关闭证据）；
+`ot_regress` 9/16（6 项为帮助文案/CJK 断言的陈旧期望，见待办）。
+
 # 交付索引（CatOS v2.83 · 2026-12-05 晨间收口）
 
 ## v2.83 成品（GUI 批次 + 触屏绝对坐标 + I1 写盘）

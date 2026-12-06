@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from qemu_driver import (boot as _qemu_boot, find_qemu,          # noqa: E402
                          kill_qemu, screen_text, sendkey, type_text,
-                         wait_for_prompt)
+                         wait_for_prompt, force_text)
 
 REPO = os.path.dirname(HERE)
 MONITOR_PORT = 4466                 # this driver's own port; never 4444
@@ -56,6 +56,10 @@ def main():
     proc, sock = s
     ok = True
     try:
+        # v2.56: the boot default is gfx24, so the 0xB8000 text dump reads
+        # empty and every screen assertion fails with an empty tail.  Switch
+        # to the text back-end first, exactly like user_regress does.
+        force_text(sock)
         wait_for_prompt(sock)
         screen_text(sock)
 

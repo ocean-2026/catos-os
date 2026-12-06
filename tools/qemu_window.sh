@@ -10,10 +10,14 @@ Q=artifacts/gate/QUEUE.md
 cmd=$1; shift 2>/dev/null || true
 case "$cmd" in
   status)
-    if pgrep -x qemu-system-x86_64 >/dev/null 2>&1 || pgrep -x qemu-kvm >/dev/null 2>&1; then
-      echo "QEMU: BUSY (pid $(pgrep -x qemu-system-x86_64 | tr '\n' ' '))"
+    # CatOS boots qemu-system-i386 here: the old probe only looked for
+    # qemu-system-x86_64 / qemu-kvm and reported FREE while an i386 guest
+    # was mid-boot.  Match on the process name prefix instead.
+    if pgrep -f '^qemu-system-' >/dev/null 2>&1; then
+      echo "QEMU: BUSY (pid $(pgrep -f '^qemu-system-' | tr '\n' ' '))"
     else echo "QEMU: FREE"; fi
-    [ -f "$LOCK" ] && echo "lock owner: $(cat $LOCK)"
+    [ -f "$LOCK" ] && echo "lock owner: $(cat $LOCK 2>/dev/null)"
+    echo "last queue line: $(grep '^---' "$Q" 2>/dev/null | tail -1)"
     tail -5 "$Q" 2>/dev/null
     ;;
   run)

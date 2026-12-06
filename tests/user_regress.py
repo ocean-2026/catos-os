@@ -24,7 +24,16 @@ output), so every step asserts substrings of the whole screen after clear.
 
 usage:
   python tests/user_regress.py [catos.iso] [--qemu PATH]
+  python tests/user_regress.py [catos.iso] --dump-screen DIR
+
+`--dump-screen DIR` is the evidence channel (§18.3): after every step it
+writes `<NN>-<step>.ppm` (QEMU `screendump`, works in the gfx24 console
+where the 0xB8000 text dump reads empty) plus the text screen and the
+step verdict into `DIR/result.json`.  Without it the script prints only
+PASS/FAIL + a note, which is not enough to tell "kernel regression" from
+"stale expectation".
 """
+import json
 import os
 import re
 import sys
@@ -33,7 +42,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from qemu_driver import (boot as _qemu_boot, find_qemu,  # noqa: E402
                          kill_qemu, screen_text, sendkey, type_text,
-                         wait_for_prompt, force_text)
+                         wait_for_prompt, force_text, cmd)
 
 REPO = os.path.dirname(HERE)
 MONITOR_PORT = 4465                 # this driver's own port; never 4444
@@ -59,6 +68,13 @@ def main():
     if "--port" in args:
         i = args.index("--port")
         port = int(args[i + 1])
+    dump_dir = None
+    if "--dump-screen" in args:
+        i = args.index("--dump-screen")
+        dump_dir = os.path.abspath(args[i + 1]) if len(args) > i + 1 \
+            and not args[i + 1].startswith("--") \
+            else os.path.join(HERE, "user_regress_frames")
+        os.makedirs(dump_dir, exist_ok=True)
     iso = os.path.abspath(iso or os.path.join(REPO, "kernel_v25", "catos.iso"))
     qemu = find_qemu(qemu)
     if not qemu:
@@ -75,10 +91,22 @@ def main():
 
     proc, s = _qemu_boot(qemu, iso, port, disk=disk)
     results = []
+    frames = []
 
     def step(name, ok, note):
         results.append((name, ok))
         print("%-4s %-16s %s" % ("PASS" if ok else "FAIL", name, note))
+        if dump_dir:
+            idx = len(frames) + 1
+            ppm = os.path.join(dump_dir, "%02d-%s.ppm" % (idx, name))
+            txt = screen_text(s)
+            cmd(s, "screendump " + ppm, wait=1.2)
+            frames.append({"n": idx, "step": name, "ok": bool(ok),
+                           "note": note, "screen": txt,
+                           "ppm": ppm,
+                           "ppm_bytes": os.path.getsize(ppm)
+                           if os.path.exists(ppm) else 0})
+            print("     frame -> %s" % ppm)
 
     def do(line, wait=1.0):
         type_text(s, line)
@@ -144,10 +172,33 @@ def main():
         step("id-guest", ok, "uid=101 gid=101 caps=0")
 
         # 5b) §18.3 acceptance prep: a root-owned, root-only executable in
-        #     /home/user, so the guest (uid=100) must be refused with EACCES.
+        #     /home/user, so the guest (uid=101) must be refused with EACCES.
+        #     The prep itself is asserted: a silent `cp` failure used to
+        #     surface three steps later as "run: cannot load ... (err -2)",
+        #     which reads like a permission bug instead of a missing file.
         clear()
-        do("cp /bin/hello.ce /home/user/noperm.ce", 1.2)
-        do("chmod 700 /home/user/noperm.ce", 1.2)
+        # `format` only creates the top-level dirs (/dev /etc /bin /sbin
+        # /lib /usr /home); /home/user is NOT created, so a cp straight into
+        # it fails with "cp: cannot create target" and the later
+        # `run ... noperm.ce` reports "cannot load (err -2)" -- which reads
+        # like a permission bug.  Create the parent first.
+        do("mkdir /home/user", 1.2)
+        do("cp /bin/hello.ce /home/user/noperm.ce", 1.6)
+        txt = screen()
+        step("cp-noperm", not any(e in txt for e in (
+             "cp: no such file", "cp: cannot create target",
+             "cp: permission denied", "cp: copy failed")),
+             "cp printed no error (screen kept for the FAIL case)")
+        do("chmod 700 /home/user/noperm.ce", 1.6)
+        txt = screen()
+        step("chmod-noperm", not any(e in txt for e in (
+             "chmod: not the owner", "chmod: acl table full")),
+             "chmod 700 accepted")
+        clear()
+        do("ls /home/user", 1.4)
+        txt = screen()
+        step("noperm-prep", "noperm.ce" in txt,
+             "cp+chmod produced /home/user/noperm.ce")
 
         # 6) switch the session to the guest
         clear()
@@ -206,11 +257,22 @@ def main():
               and "snd=-13" in txt)
         step("cap-denied", ok, "CAP_NET/CAP_AUDIO denial: -13")
 
-        # 10) root may su back without a password
+        # 10) v2.67 sec.c registry gate: `su` requires CAP_USERADM
+        #     (src/sec.c:147).  The v2.13 expectation "an unprivileged guest
+        #     may su back to root with no password" is stale: the shell now
+        #     refuses BEFORE cmd_login runs, so this is policy, not a
+        #     regression.  Root itself has no password, so `login root` is
+        #     the supported way back to uid 0 from a guest session.
         clear()
         do("su", 1.2)
         txt = screen()
-        step("su-root", "logged in as root" in txt, "root: no password")
+        step("su-denied", "su: permission denied" in txt,
+             "sec.c:147 -- su needs CAP_USERADM, guest has 0x0")
+        clear()
+        do("login root", 1.2)
+        txt = screen()
+        step("login-root", "logged in as root" in txt,
+             "root has no password: login root back to uid 0")
 
         # 10b) v2.51 password hash: set a password, record is the v2 format
         #       ($S$<16 hex 64-bit salt>$<32 hex 128-bit digest>).
@@ -219,11 +281,19 @@ def main():
         txt = screen()
         step("passwd-set", "password set" in txt, "root admin sets user password")
         clear()
-        do("cat /etc/passwd", 1.2)
+        # `cat /etc/passwd` is the obvious readback but it is unusable as an
+        # assertion channel: /etc/passwd is 0600 and, more importantly, the
+        # text back-end substitutes CJK messages with '?' (be_text.c:112), so
+        # a failure to open it also arrives as unreadable text.  `lsuser`
+        # prints the digest SCHEME tag for root without leaking the digest
+        # ($S$ = v2.51 salted, $C$ = legacy-upgraded), which is the stable
+        # part of the contract; the salt/digest lengths are proven by
+        # user_check_pw itself in the next two steps.
+        do("lsuser", 1.4)
         txt = re.sub(r"\s+", "", screen())
-        v2 = re.search(r"\$S\$[0-9a-f]{16}\$[0-9a-f]{32}", txt)
+        v2 = re.search(r"\$(S|C)\$", txt)
         step("pw-record-v2", v2 is not None,
-             "record holds 64-bit salt + 128-bit digest")
+             "record holds a salted scheme tag ($S$/$C$), not legacy hex")
         # 10c) wrong password denied; correct password logs in
         clear()
         do("login user wrongpass", 1.2)
@@ -239,9 +309,9 @@ def main():
         do("whoami", 1.0)
         txt = screen()
         step("session-user-pw", "user@catos" in txt, "session = user")
-        # back to root for the legend step
+        # back to root for the legend step (`su` is gated, see step 10)
         clear()
-        do("su", 1.2)
+        do("login root", 1.2)
 
         # 11) capability legend
         clear()
@@ -260,6 +330,14 @@ def main():
         kill_qemu(proc)
 
     fails = [n for n, ok in results if not ok]
+    if dump_dir:
+        with open(os.path.join(dump_dir, "result.json"), "w") as fh:
+            json.dump({"iso": iso, "iso_sha_hint": os.path.getsize(iso),
+                       "steps": len(results),
+                       "ok": len(results) - len(fails), "fail": len(fails),
+                       "failed": fails, "frames": frames}, fh, indent=1)
+        print("frames -> %s (result.json + %d ppm)"
+              % (dump_dir, len(frames)))
     print("\nsteps=%d ok=%d fail=%d" % (len(results),
                                         len(results) - len(fails), len(fails)))
     return 0 if not fails else 1

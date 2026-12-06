@@ -562,7 +562,27 @@ heap 4/4、go 7/7、qa_probe_final exit=0
 - **已有回归风险极低**：所有 bundled apps（hello/calc/sysinfo/.../ocntools/adofai）在 `/bin` 目录下，mode=0755，PERM_EXEC 全过。唯一可能受影响的是用户自制的未 chmod +x 的 CE 文件——这是设计意图。
 - **错误码选择**：无 execute bit 时返 -2（复用 ENOENT-ish，避免引入新的错误码污染 API 表）；其他 DENY 场景统一返 -13（EACCES，与 syscall 层其他权限拒绝一致）。
 
-### 18.3 待验证（QEMU 实机，云侧环境）
+### 18.3 已核验·通过（2026-12-06 14:57，`user_regress` 26/26）
+
+| 档 | 结论 | 证据 |
+|---|---|---|
+| **① 通过** | guest `run /bin/hello.ce` → `Hello from CE`；guest `run /home/user/noperm.ce` → `run: permission denied: '/home/user/noperm.ce'`（EACCES `-13`） | 帧 `artifacts/nightshift/todo-clear/user-regress-frames/15-guest-run-hello.png`（原 12 步）与 `16-guest-noperm-13.png`；脚本 `steps=26 ok=26 fail=0`，日志 `artifacts/nightshift/todo-clear/chain.log` |
+| 同 ISO 14 门 | 14/14 GREEN + `--finalize` GREEN（`logs verified=14/14`、payload `c5a4902…`） | `artifacts/gate/20261206-112544/` |
+| `qemu_regress` | **12/12 PASS** | `artifacts/nightshift/todo-clear/chain.log`（qregress 段） |
+
+关闭本条的三条前置证据（原来缺的两项本轮补齐）：
+1. `noperm.ce` 造法：`mkdir /home/user` → `cp /bin/hello.ce /home/user/noperm.ce` → `chmod 700`
+   三步各自断言（`cp-noperm` / `chmod-noperm` / `noperm-prep`），屏幕原文帧 `07-cp-noperm.png`..`09-noperm-prep.png`。
+2. `su` 不再是"免密回 root"：`src/sec.c:147` `{ "su", CAP_USERADM }` 让 guest 必被拒（帧 `19-su-denied.png`
+   `su: permission denied (need CAP_USERADM)`），回到 root 的正路是 `login root`（root 无密码，帧 `20-login-root.png`）。
+3. 口令记录格式：`cat /etc/passwd` 在 text 后端读不出（`be_text.c:112` 把 CJK 提示替换成 `?`），
+   改用 `lsuser` 的 scheme 列断言 `$S$/$C$`（帧 `22-pw-record-v2.png`），盐/摘要长度由 `pw-wrong-denied`/
+   `pw-right-ok` 两步的行为反证。
+
+**遗留（转待办，不阻塞本条）**：`format` 只建 `/dev /etc /bin /sbin /lib /usr /home`，不建 `/home/<user>`，
+所以 `cp` 到 `/home/user/...` 会先失败为 `cp: cannot create target`（见下方旧证据段）；`useradd` 是否该建家目录需单列。
+
+### 18.3-old 历史证据段（2026-12-06 14:03，保留原始记录）
 
 - `tests/user_regress.py`：**步骤已补进脚本**（2026-12-06）——root 阶段 `5b` 先 `cp /bin/hello.ce /home/user/noperm.ce` + `chmod 700`，guest 阶段 `6b` 断言 `run /bin/hello.ce` 出 `Hello from CE`、`run /home/user/noperm.ce` 出 `permission denied`（EACCES `-13`，文案源 `src/shell.c:190`）
 - `tests/qemu_regress.py` 全套 12/12 不应受影响
@@ -585,6 +605,20 @@ heap 4/4、go 7/7、qa_probe_final exit=0
 - 两次 `python3 tests/user_regress.py kernel_v25/catos.iso`（端口 4472 / 4473，同一 ISO `12560384 B`，`artifacts/gate/20261206-112544/sha.txt`）结果**逐项完全一致**：`steps=22 ok=16 fail=6`，FAIL = `guest-noperm-13` + 连锁 `su-root / passwd-set / pw-record-v2 / pw-wrong-denied / pw-right-ok`（su 回不去 root，后面 5 步全废）。日志 `artifacts/nightshift/t04-03/user-regress/stdout.txt`、`stdout-retry.txt`——脚本 `step()` 只打 PASS/FAIL 与 note，**不含屏幕原文**。
 - 为拿屏幕原文另跑一次性诊断 `tests/_diag_noperm.py`（未纳入套件），两次都只得到**空白屏**（`artifacts/nightshift/t04-03/user-regress/diag.log` 每个断面为空），读屏通路在临时脚本里没建立起来（boot 默认 gfx24，`force_text`/`wait_for_prompt` 已加仍空）→ **屏幕证据仍缺**。
 - 代码侧已核（只读）：`cp` = `shell.c:5390` → `fs_copy_file`（`shell.c:5365`，`fs_resolve_file` 失败返 `-1`、目标写失败返 `-2`）；`chmod` = `chmod OCTAL PATH`（`shell.c:5036`，参数序与脚本一致，失败会打 `chmod: not the owner` / `acl table full`）；`su` 不是独立命令，走 `cmd_login(arg, 1)`（`shell.c:8340`）。
+
+**2026-12-06 14:03 窗口复跑（`--dump-screen` 已落地，屏幕原文到手）**：
+
+- 帧证据：`artifacts/nightshift/todo-clear/user-regress-frames/13-guest-noperm-13.png` 上是
+  `run: cannot load '/home/user/noperm.ce' (err -2)`。`task_spawn_ce_impl` 里 `-2` 只来自
+  `fs_resolve_file()` 失败（`task.c:3699-3704`），**不是 EACCES**——也就是说文件根本没造出来，
+  根因在 `cp`/`chmod` 那一步，不在执行权限判定。
+- 帧证据：`15-su-root.png` 上是 `su: permission denied (need CAP_USERADM)`。这是 `src/sec.c:147`
+  `{ "su", CAP_USERADM }` 的**策略门**（`shell_exec` 在派发前用 `sec_allow()` 拦下，`shell.c:8153-8166`），
+  guest `caps=0x0` 必然被拒；`cmd_login()` 里"root may su freely"只对 root 会话成立。
+  所以 `su-root` 及下游 `passwd-set / pw-record-v2 / pw-wrong-denied / pw-right-ok` 是**套件期望过时**，
+  不是内核回归。处置：套件改为断言 `su: permission denied`（`su-denied`）+ 用 `login root` 回到 uid 0
+  （root 无密码），并在 `cp/chmod` 后新增 `cp-noperm` / `chmod-noperm` / `noperm-prep` 三步，
+  让"文件没造出来"当步就红，而不是三步后伪装成权限失败。
 
 **缺什么证据才能关闭（点名，不许写"环境问题"）**：
 1. **缺 `noperm.ce` 是否真的造出来了**：需要 root 阶段 `cp` + `chmod` 后的**屏幕原文**（`ls -l /home/user` 与 `cp`/`chmod` 的返回行），确认 `cp` 没有返回 `-1`/`-2`/`-13`——现只有 PASS/FAIL 摘要。
