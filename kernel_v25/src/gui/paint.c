@@ -693,6 +693,30 @@ static void fill_round_px(block *b, int rtl, int rtr, int rbl, int rbr,
     }
 }
 
+/* v2.83 T-2026-12-06-13 复用入口：任意矩形按短边连续裁半径 + 解析式圆角填充。
+ *
+ * 资源管理器改造（T-06-20/-21/-22）要吃同一份几何：`radius:"pill"` 的 12x12
+ * 圆点（2r == 短边）、20px 高搜索框（2r == 短边）都正好落在旧降档逻辑画不出
+ * 胶囊的临界上。以后一律调这两个函数，不许各写一份圆角画法：
+ *   int  gui_radius_fit(int r_req, int w, int h);   // r = min(r_req,(min(w,h)-1)/2)
+ *   void gui_fill_round_rect(x,y,w,h,r,color);      // 四角同半径、抗锯齿、无档位跳变
+ */
+int gui_radius_fit(int r_req, int w, int h) {
+    int s = w < h ? w : h;
+    int cap = (s - 1) / 2;
+    if (cap < 0) cap = 0;
+    if (r_req < 0) r_req = 0;
+    return r_req > cap ? cap : r_req;
+}
+
+void gui_fill_round_rect(int x, int y, int w, int h, int r, uint32_t color) {
+    block tmp;
+    unsigned char *z = (unsigned char *)&tmp;
+    for (unsigned i = 0; i < sizeof(tmp); i++) z[i] = 0;
+    tmp.x = x; tmp.y = y; tmp.w = w; tmp.h = h;
+    fill_round_px(&tmp, r, r, r, r, color);
+}
+
 /* 档位索引入口：转成像素半径后交给解析式填充（保留旧调用方签名）。 */
 static void fill_round(block *b, int ri_tl, int ri_tr, int ri_bl, int ri_br,
                        uint32_t color) {
