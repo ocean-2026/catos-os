@@ -1,0 +1,24 @@
+hwprobe: begin
+hwprobe: pci
+00:00.0 8086:1237 bridge Intel 440FX - 82441FX PMC
+00:01.0 8086:7000 bridge Intel PIIX3 ISA
+00:01.1 8086:7010 storage Intel PIIX3 IDE
+00:01.3 8086:7113 bridge Intel PIIX4 ACPI
+00:02.0 1234:1111 display QEMU Virtual VGA
+00:03.0 1b36:0010 storage 
+00:04.0 8086:7020 serial 
+hwprobe: acpi
+  rsdp=0x000f59d0
+  fadt=0x0ffe17c0
+  madt=present
+  dsdt=0x0ffe0040
+  cpus=1 ioapics=1 isos=5
+hwprobe: e820
+  #0 type=1 base=0x00000000:0x00000000 len=0x00000000:0x0009fc00
+  #1 type=2 base=0x00000000:0x0009fc00 len=0x00000000:0x00000400
+  #2 type=2 base=0x00000000:0x000f0000 len=0x00000000:0x00010000
+  #3 type=1 base=0x00000000:0x00100000 len=0x00000000:0x0fed6000
+  #4 type=2 base=0x00000000:0x0ffd6000 len=0x00000000:0x0002a000
+  #5 type=2 base=0x00000000:0xfffc0000 len=0x00000000:0x00040000
+  entries=6 mem_lower_kb=639 mem_upper_kb=260952
+hwprobe: end

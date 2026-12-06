@@ -17,6 +17,7 @@
 #include "fpu.h"
 #include "hw.h"
 #include "devreg.h"
+#include "hwprobe.h"
 #include "snd.h"        /* v2.11 SB16 info / self-test commands */
 #include "gfx24.h"      /* v2.12 24bpp truecolour drawing surface */
 #include "gui/gui.h"    /* 块化声明式 GUI 子系统（内核态） */
@@ -512,6 +513,7 @@ static void cmd_help(void) {
     help_row("umount DIR",  "detach the partition bound to DIR");
     help_row("df",          "per-mountpoint volume usage");
     help_row("devlist",     "driver registry: bound drivers + PCI inventory");
+    help_row("hwprobe",     "machine self-description: PCI / ACPI / E820 dump");
     help_row("faultinfo",   "show the last fatal fault (vector, CR2, PF bits)");
     help_row("crashlog",    "show the saved panic record (crashlog --full for raw)");
     help_row("edit FILE",   "nano-style full-screen editor; -c/-c N/-c -N prints");
@@ -8196,6 +8198,7 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "alias"))     cmd_alias(arg);
         else if (!strcmp_(cmd, "df"))        cmd_df();
         else if (!strcmp_(cmd, "devlist"))   devreg_dump();
+        else if (!strcmp_(cmd, "hwprobe"))   hwprobe_dump();
         else if (!strcmp_(cmd, "mount"))     cmd_mount(arg);
         else if (!strcmp_(cmd, "umount"))     cmd_umount(arg);
         else if (!strcmp_(cmd, "unalias"))   cmd_unalias(arg);
