@@ -261,6 +261,7 @@ GROUP_BG = {
     "dots": DARK_BG,
     "dots-hc": HC_BG,
     "dots-term": DARK_BG,
+    "tbar-keys": DARK_BG,
     "dark": DARK_BG,
     "light": LIGHT_BG,
     "hc": HC_BG,
