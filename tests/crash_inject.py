@@ -317,6 +317,7 @@ class Guest(object):
             cmdline += ["-debugcon", "file:%s" % self.debugcon,
                         "-global", "isa-debugcon.iobase=0xE9"]
         cmdline += ["-serial", "file:%s" % self.serial]
+        self.cmdline = cmdline
         err = open(self.disk + ".qemu-err", "wb")
         self.proc = subprocess.Popen(cmdline, stdout=subprocess.DEVNULL,
                                       stderr=err)
@@ -535,6 +536,17 @@ def main():
             bs_sectors=(d_bytes // 512 if d_bytes is not None else None),
             observed_bps=(round(d_bytes / elapsed) if d_bytes and
                           elapsed > 0 else None))
+        # Persist the raw acceptance evidence: actual qemu cmdline (must
+        # show cache=none and no writeback), and pre/post `info blockstats`
+        # raw output so the flush_operations delta is auditable offline.
+        ev = os.path.join(args.workdir, "calib.evidence.txt")
+        with open(ev, "w") as f:
+            f.write("=== actual qemu command line ===\n")
+            f.write(" ".join(cal.cmdline) + "\n\n")
+            f.write("=== blockstats BEFORE overwrite ===\n")
+            f.write(base["raw"] + "\n")
+            f.write("=== blockstats AFTER overwrite ===\n")
+            f.write(cur["raw"] + "\n")
         print("calibration: M=%d sectors E=%d events  flush_delta=%s  "
               "delta_bytes=%s sectors=%s elapsed=%.1fs observed=%.0f B/s" %
               (M, E, flush_delta, d_bytes, calib_bs["bs_sectors"], elapsed,
@@ -582,7 +594,8 @@ def main():
         row = dict(round=i, N=N, M=M, events=0, acc=0, fsck=None, md5=None,
                    cls="?", verdict="FAIL", note="", deadman=False,
                    bs_wr_bytes=None, bs_wr_ops=None, flush_ops=None,
-                   bs_sectors=None, window="UNKNOWN")
+                   bs_sectors=None, window="UNKNOWN",
+                   crumbs_before=0, crumbs_after=0)
         port = args.port + (i % 200)
 
         # arm the guest-side deadman: halt on the N-th completed write event
@@ -619,9 +632,30 @@ def main():
                     idle = 0.0
                 if row["deadman"] or idle >= 20.0:
                     break
-            row["events"] = last_ev
-            if last_ev == 0:
+            # Re-parse the whole 0xE9 breadcrumb file offline: split at the
+            # DEADMAN marker and count write events before/after it.  The
+            # acceptance bar: on a deadman hit the pre-marker count must be
+            # exactly N, and there must be NO breadcrumb after the marker.
+            dbg_full = ""
+            if g.debugcon and os.path.exists(g.debugcon):
+                with open(g.debugcon, "rb") as f:
+                    dbg_full = f.read().decode("latin-1", "replace")
+            if "CRASH:DEADMAN" in dbg_full:
+                pre, post = dbg_full.split("CRASH:DEADMAN", 1)
+                row["crumbs_before"] = len(WR_RE.findall(pre))
+                row["crumbs_after"] = len(WR_RE.findall(post))
+            else:
+                row["crumbs_before"] = len(WR_RE.findall(dbg_full))
+                row["crumbs_after"] = 0
+            row["events"] = row["crumbs_before"]
+            if row["events"] == 0:
                 row["note"] = "no CRASH:wr events before watchdog"
+            if row["deadman"] and row["crumbs_before"] != N:
+                row["note"] = (row["note"] + " | deadman crumbs=%d != N=%d"
+                               % (row["crumbs_before"], N)).strip(" |")
+            if row["deadman"] and row["crumbs_after"] != 0:
+                row["note"] = (row["note"] + " | %d crumbs after DEADMAN"
+                               % row["crumbs_after"]).strip(" |")
             cur = g.blockstats()
             row["bs_base_bytes"] = base["wr_bytes"]
             row["bs_wr_bytes"] = cur["wr_bytes"]
