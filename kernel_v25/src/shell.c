@@ -23,6 +23,7 @@
 #include "lock.h"
 #include "fpu.h"
 #include "hw.h"
+#include "hwprobe.h"
 #include "snd.h"
 #include "cs4231a.h"
 #include "opl2.h"        /* v2.11 SB16 info / self-test commands */
@@ -547,6 +548,7 @@ static void cmd_help(void) {
     help_row("mount <1..4|hd0pN> DIR", "bind a FAT32 partition to an empty dir");
     help_row("umount DIR",  "detach the partition bound to DIR");
     help_row("df",          "per-mountpoint volume usage");
+    help_row("hwprobe",     "machine self-description: PCI / ACPI / E820 dump");
     help_row("faultinfo",   "show the last fatal fault (vector, CR2, PF bits)");
     help_row("crashlog",    "show the saved panic record (crashlog --full for raw)");
     help_row("edit FILE",   "nano-style full-screen editor; -c/-c N/-c -N prints");
@@ -9366,6 +9368,7 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "unset"))     cmd_unset(arg);
         else if (!strcmp_(cmd, "alias"))     cmd_alias(arg);
         else if (!strcmp_(cmd, "df"))        cmd_df();
+        else if (!strcmp_(cmd, "hwprobe"))   hwprobe_dump();
         else if (!strcmp_(cmd, "mount"))     cmd_mount(arg);
         else if (!strcmp_(cmd, "umount"))     cmd_umount(arg);
         else if (!strcmp_(cmd, "unalias"))   cmd_unalias(arg);
