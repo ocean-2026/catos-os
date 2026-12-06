@@ -141,6 +141,30 @@ def main():
             ok &= check("help-lists-" + name, want in t,
                         "" if want in t else "| want %r, screen: %s" % (want, t[-160:]))
 
+        # -- 1b: the SAME contract, read from the real `help` dump ----------
+        # pager.c has been a pass-through since v2.63, so `help` streams and
+        # only the last 25 rows stay on screen (that is why 1 checks the bare
+        # commands instead).  The honest way to read the whole list is the
+        # console scrollback the shell already ships: PgUp / PgDn, one page
+        # per press (keyboard.c:614-629 -> con_scrollback).  Two pages up and
+        # the mid section -- where rm/cp/mv live -- comes back into view.
+        type_text(sock, "clear"); sendkey(sock, "ret"); time.sleep(0.8)
+        type_text(sock, "help"); sendkey(sock, "ret"); time.sleep(1.5)
+        # keep paging until the rows show up (help is long: file builtins sit
+        # above the job-control / registry sections, ~4-6 pages in)
+        for _ in range(12):
+            sendkey(sock, "pgup", 0.30)
+            if "rm FILE" in screen_text(sock):
+                break
+        time.sleep(0.8)
+        t = screen_text(sock)
+        ok &= check("help-scrollback", "rm FILE" in t and "cp SRC DST" in t,
+                    "" if ("rm FILE" in t and "cp SRC DST" in t)
+                    else "| scrollback did not reach the rm/cp rows: " + t[-260:])
+        for _ in range(14):
+            sendkey(sock, "pgdn", 0.12)
+        sendkey(sock, "ret", 0.6)     # leave the view at the live screen
+
         # -- 2: clean volume -----------------------------------------------
         # NOTE: format wipes and then reinstalls the built-in apps, which
         # takes several seconds; anything typed before the prompt returns
