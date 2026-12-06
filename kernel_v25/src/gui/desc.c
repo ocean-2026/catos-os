@@ -22,7 +22,8 @@ static void apply_spec(block *b, const blk_spec *s) {
     if (b->pct_w != s->pct_w || b->pct_h != s->pct_h ||
         b->min_w != s->min_w || b->min_h != s->min_h ||
         b->max_w != s->max_w || b->max_h != s->max_h ||
-        b->anchor != s->anchor || b->overflow != s->overflow)
+        b->anchor != s->anchor || b->overflow != s->overflow ||
+        b->grow != s->grow)                    /* v3 主轴弹性：并入同一条件，保持单语句体 */
         geo_changed = 1;
 
     b->req_w = s->req_w; b->req_h = s->req_h;
@@ -32,6 +33,7 @@ static void apply_spec(block *b, const blk_spec *s) {
     b->align_main = s->align_main;
     b->align_cross = s->align_cross;
     b->align_self = s->align_self;
+    b->grow = s->grow;                 /* v3：0 = 不吸收（旧行为） */
     b->layer = s->layer;
     b->z = s->z;
     b->visible = s->visible;

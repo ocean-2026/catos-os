@@ -494,9 +494,11 @@ void gui_filemgr_open(const char *path) {
     b_text(rfid, 0, trs("Refresh", "刷新"));
 
     blk_spec list = cv_panel_local(LAYER_WORK, FM_BODY_W, FM_BODY_H, 0);
+    list.grow = 1;                     /* v3：列表吸收纵向剩余高度 */
     f->list = b_column(f->root, &list);
 
     blk_spec st = cv_panel_local(LAYER_WORK, FM_BODY_W, 16, 0);
+    st.anchor = ANC_B;                 /* v3：状态行贴底 */
     f->status_blk = b_text(f->root, &st, f->status);
 
     fm_refresh(f);
