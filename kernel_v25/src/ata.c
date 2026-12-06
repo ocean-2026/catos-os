@@ -22,8 +22,10 @@
 /* Guest-side deadman (crash injection only, compiled out of release builds):
  * after the N-th completed write command the guest halts instead of returning,
  * so the on-disk image is the exact breakpoint state -- no fuzzy host-poll
- * window.  N is loaded once from reserved sector LBA 31, first 4 bytes
- * little-endian; 0 (or unreadable) leaves the deadman off. */
+ * window.  N is loaded once from reserved sector disk LBA 32 (partition
+ * offset 31; WAL occupies part_start+30 = disk LBA 31, so the threshold was
+ * moved off that sector to avoid sharing its first 4 bytes with WAL_MAGIC),
+ * first 4 bytes little-endian; 0 (or unreadable) leaves the deadman off. */
 static volatile uint32_t g_inj_wr = 0;
 static volatile uint32_t g_inj_deadman = 0;
 static int g_inj_loaded = 0;
@@ -32,7 +34,7 @@ static uint8_t inj_sec[512];
 static void inj_load_deadman(void) {
     if (g_inj_loaded) return;
     g_inj_loaded = 1;
-    if (ata_read(0, 31, 1, inj_sec) == 0) {
+    if (ata_read(0, 32, 1, inj_sec) == 0) {
         g_inj_deadman = (uint32_t)inj_sec[0] | ((uint32_t)inj_sec[1] << 8)
                       | ((uint32_t)inj_sec[2] << 16)
                       | ((uint32_t)inj_sec[3] << 24);
@@ -309,7 +311,7 @@ int ata_write(int d, uint32_t lba, uint8_t count, const void *buf) {
 
         /* Guest-side deadman: halt on the N-th completed write so the image
          * is the breakpoint state.  Threshold loaded from reserved sector
-         * LBA 31 (0 = off).  cli; hlt loop -- never returns to the host OS. */
+         * disk LBA 32 (0 = off).  cli; hlt loop -- never returns to the host OS. */
         g_inj_wr++;
         inj_load_deadman();
         if (g_inj_deadman != 0 && g_inj_wr >= g_inj_deadman) {
