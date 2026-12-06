@@ -1,0 +1,2 @@
+[link] _bss_end = 0x019da838  arena window = [0x02000000, 0x02800000)
+[link] layout OK: syscall-path tables are below the arena window.

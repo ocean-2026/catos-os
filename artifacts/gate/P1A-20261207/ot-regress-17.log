@@ -1,0 +1,21 @@
+# ot_regress 顺带确认（P1-a payload 446bc0df，12-07 03:04–03:07，gate 独占）
+# 目的：确认 T-2026-12-06-13「ocntools 文本整片 ?」不再出现
+PASS help-lists-cat
+PASS help-lists-rm
+PASS help-lists-cp
+PASS help-lists-mv
+PASS help-scrollback
+PASS format-ok
+PASS cat-shows-chart
+PASS cat-no-deny
+PASS mv-done
+PASS rm-done
+PASS ot-banner
+PASS ot-help-suite
+PASS ot-help-no-dupes
+PASS ot-exit
+PASS adofai-menu
+PASS adofai-exit
+PASS no-faults
+
+ALL PASS (17/17)

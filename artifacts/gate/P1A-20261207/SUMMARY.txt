@@ -1,0 +1,6 @@
+gate_all P1A-20261207
+booted payload sha256 = 446bc0dfe187cf90e0bcd4866aca267079197701210a10c03632f852e971536b
+logs verified   = 14/14
+source HEAD     = 6a32e897603be115fe63d39bc45e7fcf02470232
+work tree       = CLEAN
+RESULT = GREEN
