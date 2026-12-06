@@ -128,6 +128,8 @@ static int      probe_grow = 0;
 static int      shot_term = 0;    /* 探针：打开一个终端（cascade 槽 0 → (8,8)） */   /* 探针：打开后按拖动右下角手势拉高窗口 */
 static int      np_loop = 0;
 static int      np_double = 0;   /* 探针：关闭请求连发两次（复现孤儿弹窗） */      /* 探针 T-06-15：notepad「改→关→save」循环次数 */
+static int      np_min_probe = 0;
+static int      np_min_hold = 0;  /* 探针：最小化后保持，供像素取证 */ /* 探针 T-06-17：点黄点最小化 + 逐帧看 vis/mined */
 static int      probe_menu_tall = 0;
 
 /* C1：任务栏运行实例按钮注册表。每个在跑实例一个按钮（标题沿用实例池
@@ -5513,6 +5515,57 @@ static void gui_probe_settings(void) {
     gui_end();
 }
 
+/* T-2026-12-06-17 判据：点一次黄点（左起第一颗）后
+ *   - 串口只允许 1 行 "TBAR:min click"、0 行 "TBAR:min off"；
+ *   - 同一帧与下一帧都要 vis=0 mined=1（H2：被 apply_spec 从 spec 复活则下一帧 vis=1）；
+ *   - 再点一次 → 回到原 rect，窗口内容完好。 */
+static void np_min_probe_run(void) {
+    int r0[4]; np_probe_root(r0);
+    /* 三键：最右圆右缘距窗边 8，圆 16、隙 4 → 最左圆心 = 右缘 - 8 - 8 - 40 */
+    int cx = r0[0] + r0[2] - 8 - 8 - 40;
+    int cy = r0[1] + 4 + 12;
+    int v = 0, m = 0;
+    np_probe_vis(&v, &m);
+    ser_write("GUI:min before rect "); ser_dec(r0[0]); ser_write(","); ser_dec(r0[1]);
+    ser_write(","); ser_dec(r0[2]); ser_write(","); ser_dec(r0[3]);
+    ser_write(" vis="); ser_dec(v); ser_write(" mined="); ser_dec(m);
+    ser_write(" dot="); ser_dec(cx); ser_write(","); ser_dec(cy); ser_write("\n");
+
+    gui_inject_press(cx, cy); gui_inject_release();
+    gui_presence_sweep();
+    gui_frame();
+    np_probe_vis(&v, &m);
+    int a[4]; np_probe_root(a);
+    ser_write("GUI:min f1 vis="); ser_dec(v); ser_write(" mined="); ser_dec(m);
+    ser_write(" rect "); ser_dec(a[0]); ser_write(","); ser_dec(a[1]);
+    ser_write(","); ser_dec(a[2]); ser_write(","); ser_dec(a[3]); ser_write("\n");
+
+    gui_force_next_frame();
+    gui_presence_sweep();
+    gui_frame();
+    gui_force_next_frame();
+    gui_frame();
+    np_probe_vis(&v, &m);
+    int b[4]; np_probe_root(b);
+    ser_write("GUI:min f2 vis="); ser_dec(v); ser_write(" mined="); ser_dec(m);
+    ser_write(" rect "); ser_dec(b[0]); ser_write(","); ser_dec(b[1]);
+    ser_write(","); ser_dec(b[2]); ser_write(","); ser_dec(b[3]); ser_write("\n");
+
+    if (np_min_hold) { ser_write("GUI:min held vis=0\n"); gui_frame(); return; }
+    gui_inject_press(cx, cy); gui_inject_release();
+    gui_presence_sweep(); gui_frame();
+    np_probe_vis(&v, &m);
+    int c[4]; np_probe_root(c);
+    ser_write("GUI:min restore vis="); ser_dec(v); ser_write(" mined="); ser_dec(m);
+    ser_write(" rect "); ser_dec(c[0]); ser_write(","); ser_dec(c[1]);
+    ser_write(","); ser_dec(c[2]); ser_write(","); ser_dec(c[3]);
+    ser_write(" same=");
+    ser_dec((c[0] == r0[0] && c[1] == r0[1] && c[2] == r0[2] && c[3] == r0[3]) ? 1 : 0);
+    ser_write("\n");
+    gui_force_next_frame();
+    gui_frame();
+}
+
 /* T-2026-12-06-15 判据：连续 N 次「改内容 → 请求关闭 → 点 Save」。
  * 每轮断言：弹窗块不在块表（attached=0）、记事本已关（np_open=0）。
  * 旧实现会叠出孤儿弹窗（重复 request_close 各自建一个，后一个覆盖 dlg_root），
@@ -5815,6 +5868,7 @@ void gui_shell_cmd(const char *arg) {
     else if (!strcmp_probe(word, "shot-term"))     { shot_term = 1; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "np-save-loop")) { np_loop = 30; app_open = APP_NOTEPAD; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "np-save-loop2")) { np_loop = 30; np_double = 1; app_open = APP_NOTEPAD; probe_no_sample = 1; }
+    else if (!strcmp_probe(word, "np-min")) { np_min_probe = 1; app_open = APP_NOTEPAD; probe_no_sample = 1; if (rest && style_contains(rest, "hold")) np_min_hold = 1; }
     else if (!strcmp_probe(word, "notepad")) { app_open = APP_NOTEPAD; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
     else if (!strcmp_probe(word, "canvas"))   { app_open = APP_CANVAS; }
     else if (!strcmp_probe(word, "files"))    { app_open = APP_FILEMGR; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
@@ -5882,6 +5936,7 @@ void gui_shell_cmd(const char *arg) {
     if (free_overflow) shot_free_overflow_build();
     if (free_interact) shot_free_interact_build();
     if (app_open == APP_NOTEPAD) gui_notepad_open(app_path[0] ? app_path : 0);
+    if (np_min_probe) np_min_probe_run();
     if (np_loop > 0) np_save_loop_run();
     if (app_open == APP_CANVAS)  gui_canvas_demo();
     if (app_open == APP_FILEMGR) gui_filemgr_open(app_path[0] ? app_path : 0);

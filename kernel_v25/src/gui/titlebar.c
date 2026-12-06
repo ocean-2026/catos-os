@@ -62,6 +62,10 @@ static void tbar_minimize(block *w, const char *why) {
     w->visible = 0;
     gui_focus_set(0);                       /* 让出实例焦点与键盘钩子 */
     gui_mark_dirty_union(0, w->x, w->y, w->w, w->h);   /* 旧框由桌面重合成补齐 */
+    /* T-2026-12-06-17：窗根自己已 invisible，paint 直接跳过它；union 只覆盖同层
+     * 兄弟，桌面底没人重画 → 像素留在屏幕上，现场就是"点了只掉焦点、窗口不收起"。
+     * 根全树标脏，保证洞被补齐。 */
+    gui_mark_dirty(gui_root_block()->id);
     gui_force_next_frame();
     ser_write("TBAR:min "); ser_write(why);
     ser_write(" id="); tbar_dec(w->id); ser_write("\n");

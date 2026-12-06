@@ -37,6 +37,9 @@ static void apply_spec(block *b, const blk_spec *s) {
     b->layer = s->layer;
     b->z = s->z;
     b->visible = s->visible;
+    /* T-2026-12-06-17：mined 是运行期状态，spec 缺省 visible=1 不得把它复活
+     * （否则最小化只到下一帧就被声明式布局拉回来）。 */
+    if (b->mined) b->visible = 0;
     b->focusable = s->focusable;
     b->inert = s->inert;
 
