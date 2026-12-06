@@ -30,6 +30,13 @@ int  ata_read(int d, uint32_t lba, uint8_t count, void *buf);
 /* Write `count` sectors starting at LBA from buf. 0 = ok, -1 = error. */
 int  ata_write(int d, uint32_t lba, uint8_t count, const void *buf);
 
+/* Flush the drive write cache (CMD_FLUSH 0xE7) and wait for ready.
+ * 0 ok / -1 ERR|DF|absent.  Explicit durability barrier: called after the
+ * file-data phase completes and before any FAT / directory metadata is
+ * committed, so a crash cannot leave metadata pointing at data that never
+ * reached the media. */
+int  ata_flush_cache(int d);
+
 /* ---- legacy single-drive API (drive 0) ---- */
 int  ata_read_sectors(uint32_t lba, uint8_t count, void *buf);
 int  ata_write_sectors(uint32_t lba, uint8_t count, const void *buf);

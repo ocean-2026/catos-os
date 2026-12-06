@@ -243,6 +243,133 @@ static void fat_flush(void) {
     fsinfo_update();
 }
 
+/* ---------- metadata undo WAL (crash consistency, item c) ----------
+ *
+ * One fixed reserved sector holds a single commit record for the most
+ * recent directory-entry commit.  Only metadata (one 32-byte dirent) is
+ * journaled; file data is never copied into the log.
+ *
+ * Record layout (512 bytes, all little-endian):
+ *   0   magic   0x474C5743 ('CWLG')
+ *   4   seq     monotonic commit sequence
+ *   8   state   0=empty 1=pending 2=committed
+ *   12  parent  parent directory cluster
+ *   16  dclus   directory cluster holding the slot
+ *   20  slot    slot index inside dclus
+ *   24  old[32] pre-commit dirent (rollback image)
+ *   56  new[32] post-commit dirent
+ *   88  cksum   byte sum of bytes 0..87
+ *
+ * Protocol:
+ *   1. before the dirent sector is overwritten: write state=pending with
+ *      both old and new images, flush;
+ *   2. write the committed dirent sector, flush;
+ *   3. clear the record (state=empty).
+ * A crash between 1 and 2 leaves state=pending; mount recovery restores the
+ * old image.  A crash after 2 either left the committed dirent or tore the
+ * sector, and the pending image is no longer needed, so the record is
+ * cleared on next mount.
+ *
+ * The journal sector lives in the reserved region (LBA part_start+30),
+ * away from DBR / FSInfo / DBR-backup / FATs / data area.  Every WAL ATA
+ * failure is soft: the write path proceeds rather than aborting a save. */
+#define WAL_MAGIC      0x474C5743u
+#define WAL_STATE_EMPTY      0u
+#define WAL_STATE_PENDING    1u
+#define WAL_STATE_COMMITTED  2u
+#define WAL_LBA_OFF         30u
+#define WAL_REC_OLD          24
+#define WAL_REC_NEW          56
+#define WAL_REC_CKSUM        88
+
+static uint32_t wal_cksum(const uint8_t *r) {
+    uint32_t s = 0;
+    for (int i = 0; i < WAL_REC_CKSUM; i++) s += r[i];
+    return s;
+}
+
+static int wal_write_raw(const uint8_t *rec) {
+    if (ata_write(cur_drive, part_start + WAL_LBA_OFF, 1, rec) != 0)
+        return -1;
+    return 0;   /* ata_write already issues CMD_FLUSH */
+}
+
+static void wal_clear(void) {
+    uint8_t rec[512];
+    memz(rec, sizeof(rec));
+    wal_write_raw(rec);
+}
+
+/* Stage a pending record before the dirent commit.  Soft-fails: returns 0
+ * even when the log could not be written (the save still proceeds). */
+static void wal_pending(uint32_t parent, uint32_t dclus, uint32_t slot,
+                        const uint8_t *oldb, const uint8_t *newb) {
+    uint8_t rec[512];
+    memz(rec, sizeof(rec));
+    rec[0] = (uint8_t)(WAL_MAGIC & 0xFF);
+    rec[1] = (uint8_t)((WAL_MAGIC >> 8) & 0xFF);
+    rec[2] = (uint8_t)((WAL_MAGIC >> 16) & 0xFF);
+    rec[3] = (uint8_t)((WAL_MAGIC >> 24) & 0xFF);
+    rec[8] = (uint8_t)WAL_STATE_PENDING;
+    rec[12] = (uint8_t)(parent & 0xFF);
+    rec[13] = (uint8_t)((parent >> 8) & 0xFF);
+    rec[14] = (uint8_t)((parent >> 16) & 0xFF);
+    rec[15] = (uint8_t)((parent >> 24) & 0xFF);
+    rec[16] = (uint8_t)(dclus & 0xFF);
+    rec[17] = (uint8_t)((dclus >> 8) & 0xFF);
+    rec[18] = (uint8_t)((dclus >> 16) & 0xFF);
+    rec[19] = (uint8_t)((dclus >> 24) & 0xFF);
+    rec[20] = (uint8_t)(slot & 0xFF);
+    rec[21] = (uint8_t)((slot >> 8) & 0xFF);
+    rec[22] = (uint8_t)((slot >> 16) & 0xFF);
+    rec[23] = (uint8_t)((slot >> 24) & 0xFF);
+    memcpy_(rec + WAL_REC_OLD, oldb, 32);
+    memcpy_(rec + WAL_REC_NEW, newb, 32);
+    uint32_t cs = wal_cksum(rec);
+    rec[WAL_REC_CKSUM]      = (uint8_t)(cs & 0xFF);
+    rec[WAL_REC_CKSUM + 1]  = (uint8_t)((cs >> 8) & 0xFF);
+    rec[WAL_REC_CKSUM + 2]  = (uint8_t)((cs >> 16) & 0xFF);
+    rec[WAL_REC_CKSUM + 3]  = (uint8_t)((cs >> 24) & 0xFF);
+    wal_write_raw(rec);
+}
+
+/* Mount-time convergence: replay a pending record (roll back the torn
+ * dirent), then clear the log.  Runs after the FAT mirror is repaired. */
+static void wal_recover(void) {
+    uint8_t rec[512];
+    memz(rec, sizeof(rec));
+    if (ata_read(cur_drive, part_start + WAL_LBA_OFF, 1, rec) != 0) return;
+    uint32_t magic = (uint32_t)rec[0] | ((uint32_t)rec[1] << 8)
+                   | ((uint32_t)rec[2] << 16) | ((uint32_t)rec[3] << 24);
+    if (magic != WAL_MAGIC) return;                 /* empty / never used */
+    uint32_t state = rec[8];
+    uint32_t cs = (uint32_t)rec[WAL_REC_CKSUM]
+                | ((uint32_t)rec[WAL_REC_CKSUM + 1] << 8)
+                | ((uint32_t)rec[WAL_REC_CKSUM + 2] << 16)
+                | ((uint32_t)rec[WAL_REC_CKSUM + 3] << 24);
+    if (wal_cksum(rec) != cs) {                      /* corrupt log: drop it */
+        wal_clear();
+        return;
+    }
+    if (state == WAL_STATE_PENDING) {
+        uint32_t dclus = (uint32_t)rec[16] | ((uint32_t)rec[17] << 8)
+                       | ((uint32_t)rec[18] << 16) | ((uint32_t)rec[19] << 24);
+        uint32_t slot  = (uint32_t)rec[20] | ((uint32_t)rec[21] << 8)
+                       | ((uint32_t)rec[22] << 16) | ((uint32_t)rec[23] << 24);
+        static uint8_t dbuf[FAT_CLUSTER_SZ_MAX];
+        if (dclus >= 2 && dclus < clus_hi() &&
+            fat_read_cluster(dclus, dbuf) == 0) {
+            memcpy_(dbuf + slot * DENT_SIZE, rec + WAL_REC_OLD, 32);
+            fat_write_cluster(dclus, dbuf);
+        }
+#ifdef CATOS_CRASH_INJECT
+        ser_write("WAL:recovered pending dirent\n");
+#endif
+    }
+    wal_clear();
+}
+
+
 uint32_t fat_alloc(void) {
     /* #48 deep fix: verify the candidate is really free ON DISK before
      * committing.  When the in-memory FAT cache is stale (a file was
@@ -1173,12 +1300,22 @@ int fat_update_entry(uint32_t dirclus, const uint8_t *name83,
             if (e->name[0] == 0xE5) continue;
             if (e->attr == 0x0F || (e->attr & 0x08)) continue;
             if (name83_eq(e->name, name83)) {
+                uint8_t oldb[32], newb[32];
+                memcpy_(oldb, e, 32);
                 e->clus_lo = (uint16_t)(cluster & 0xFFFF);
                 e->clus_hi = (uint16_t)(cluster >> 16);
                 e->size = size;
                 fat_stamp(&e->wrt_date, &e->wrt_time);
                 e->acc_date = e->wrt_date;
-                return fat_write_cluster(c, buf);
+                memcpy_(newb, e, 32);
+                /* Two-phase dirent commit (item b): stage the undo image as
+                 * pending before the sector is overwritten; clear the log
+                 * only after the committed dirent is durable.  A crash in
+                 * between rolls back to oldb at mount time. */
+                wal_pending(dirclus, c, (uint32_t)i, oldb, newb);
+                if (fat_write_cluster(c, buf) != 0) return -1;
+                wal_clear();
+                return 0;
             }
         }
         uint32_t n = fat_get(c);
@@ -1240,6 +1377,12 @@ int fat_write_file(uint32_t clus, const char *data, uint32_t size) {
         prev = c;
         c = fat_get(c);
     }
+
+    /* Ordering barrier (item a): every data cluster is on the media before
+     * the FAT chain links / EOC are committed below.  The FLUSH waits for the
+     * drive write cache to drain, so metadata cannot be published ahead of
+     * the data it describes. */
+    ata_flush_cache(cur_drive);
 
     /* truncate the rest of the old chain */
     while (c >= 2 && c < clus_hi() && fat_get(c) != FAT_EOC) {
@@ -1364,6 +1507,9 @@ static int probe_volume(int slot, uint8_t drive, uint32_t part_lba) {
      * can allocate through the stale copy. */
     if (fat_verify_mirror() > 0)
         vga_write("fsck: FAT mirror was inconsistent, repaired from FAT #1\n");
+    /* Mount convergence (item c): roll back any dirent left mid-commit by
+     * the undo WAL, then clear the log. */
+    wal_recover();
     btime_mark("V2 mirror verify done");
     g_vol[slot].d_present = 1;
     return 0;
@@ -1686,6 +1832,9 @@ int fat_append_file(uint32_t clus, uint32_t old_size, const char *data, uint32_t
         prev = c;
         c = fat_get(c);
     }
+    /* Ordering barrier (item a): appended data durable before the chain's
+     * EOC link is committed to the FAT. */
+    ata_flush_cache(cur_drive);
     if (prev) {
         if (aundo_n < 512) { aundo[aundo_n].clus = prev; aundo[aundo_n].old = fat_get(prev); aundo_n++; }
         fat_set(prev, FAT_EOC);

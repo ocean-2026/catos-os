@@ -1,0 +1,119 @@
+# rel-1206 写盘可靠性（掉电一致性）报告
+
+- 工作树：`/home/user/work/catos-rel`，分支 `rel-1206`（从 `main=1f86add` 干净检出）
+- 任务目标：写盘从"写完靠 fsck 事后查"升级为"掉电后只可能是旧完整版或新完整版，不存在半截"。
+- 实施顺序：a) 元数据有序写（数据先落盘并 FLUSH，再更新目录项/FAT）；b) 目录项二阶段提交；c) 挂载时重放/收敛。
+- 自检口径（未放宽）："过坎"的证据只能是 `tests/crash_inject.py` 一条命令跑完，每轮 fsck 四项全 0 且 md5 命中两个预期值之一；任何失败轮原样记录 N、fsck 行、md5、现象，不重跑掩盖。**"过了入口"不等于"过了坎"。**
+
+> **结论先行**：本轮 10 轮注入在判据口径下全部 PASS（fsck 0/0/0/0，md5 命中新完整版），但**每轮实际都是写流跑完之后才被 kill（acc=M=95）**，尚未拿到真正"写到一半断电"的样本。因此有序写/二阶段/WAL 回滚的**崩溃时刻行为均属未验证**，见下"未验证 / 已知限制"。这不构成"过坎"结论。
+
+## 改动清单（未 push / 未 merge，仅本地 commit）
+
+| 文件 | 改动 |
+|---|---|
+| `kernel_v25/src/ata.h` | 声明 `ata_flush_cache(int d)`：显式写缓存 FLUSH 屏障。 |
+| `kernel_v25/src/ata.c` | 实现 `ata_flush_cache`（CMD_FLUSH 0xE7，采样 ERR/DF）；`#ifdef CATOS_CRASH_INJECT` 下在每次真实 `ata_write` 完成后吐 `CRASH:wr lba=.. n=..` 串口面包屑，供注入脚本按真实写完成事件计数。 |
+| `kernel_v25/src/fat.c` | (a) `fat_write_file` / `fat_append_file` 数据阶段结束后、FAT 链提交前插 FLUSH 屏障；(b) 目录项提交前写 pending 撤销记录，提交落盘后清日志；(c) 固定保留扇区的元数据撤销 WAL + 挂载时 `wal_recover()` 回滚半截目录项；镜像校验后执行。 |
+| `kernel_v25/build.sh` | `CRASH_INJECT=1` 时加 `-DCATOS_CRASH_INJECT`；默认发布构建不带该开关，面包屑编译排除。 |
+| `tests/crash_inject.py` | 掉电注入判据脚本（见下"复跑命令"）。 |
+
+### 设计要点
+
+- **有序写 (a)**：数据簇写完 → `ata_flush_cache` 等写缓存排空 → 再持久化 FAT 链链接/EOC → 最后写目录项。元数据不可能先于它描述的数据上盘。
+- **二阶段目录项提交 (b)**：覆盖目录项前，先把旧 32 字节目录项与新 32 字节目录项写入 pending WAL；目录项扇区落盘并 FLUSH 后再清日志。磁盘任意时刻旧项要么完整可读，要么已被新项完整替换；pending 窗口内崩溃由挂载回滚兜底。
+- **元数据 WAL (c)**：日志区固定在保留段 LBA `part_start+30`，只记目录项元数据（不复制文件数据），记录含 magic/state/parent/dclus/slot/old/new/校验和。挂载收敛顺序：FAT 镜像校验修复 → `wal_recover()` 回滚 pending 记录 → 清日志。WAL 的 ATA 失败一律软失败，不中断保存路径。
+- **插桩隔离**：`CRASH:wr` 计数面包屑、`WAL:recovered` 提示只在 `-DCATOS_CRASH_INJECT` 构建出现；发布路径行为不变。计数观测真实 `ata_write` 完成事件，不用计时器/假计数器。
+
+## 复跑命令
+
+```
+# 判据脚本（一条命令复跑全部轮次，输出 PASS/FAIL 表）
+python3 tests/crash_inject.py --rounds 20 --seed 20261206
+
+# 分片排队（11 分钟窗口），--start/--rounds 可续跑，rounds.json 自动合并
+python3 tests/crash_inject.py --rounds 5 --start 0  --seed 20261206
+python3 tests/crash_inject.py --rounds 5 --start 5  --seed 20261206
+```
+
+- 种子盘：从引导磁盘离线构造 `/CRASH.TXT` 旧完整版；新完整版取盘上已有文件 `/BIN/GO.CE`（离线读得 md5）。
+- 校准轮：干净覆盖一次，按真实 `CRASH:wr` 事件数得到总写扇区数 **M=95**。
+- 每轮：复制种子盘 → 引导 → 发 `cp /BIN/GO.CE /CRASH.TXT` → 第 N 个扇区写完成后立即 `kill -9`（非干净关机）→ 重启同盘跑 `fsck` → 离线读回 `/CRASH.TXT` 算 md5。
+- 单轮 PASS 条件：`lost=0 cross=0 bad=0 loop=0` 且 md5 ∈ {md5_old, md5_new}。
+- 轮次明细落 `artifacts/rel-1206/crash-inject/rounds.json`。
+
+### 本轮预期摘要
+
+- `md5_old = 98214f7c8bb6b6bc067d3aa639755da3`（旧完整版，2999 字节 `CRASH-OLD-…O` 模式）
+- `md5_new = e17c71481f82d0ebfa5572fd1d97970b`（新完整版，`/BIN/GO.CE` 22524 字节）
+- 校准总写扇区 M=95；随机种子 20261206。
+
+## 已验证
+
+| 项 | 证据 |
+|---|---|
+| 生产构建（无插桩开关）编译/链接/出 ISO 干净 | `artifacts/rel-1206/build-prod.log`、`build-prod2.log`；重建后 `kernel.bin` sha256=`37f1756b…d62950a1861422b8f43e95ef99e2ddfc65d413c`，与门禁首行记录一致（确定性重建）。 |
+| 插桩构建（`CRASH_INJECT=1`）编译干净，面包屑在镜像内 | `artifacts/rel-1206/build-inject.log`；`kernel.bin` 内含 `CRASH:wr lba=`、`WAL:recovered pending dirent` 字符串。 |
+| `ce` 门禁 GREEN | `artifacts/gate/rel-1206-prod/ce.log`：A11 管道滥用 OK、A16 坏 PE 10 个头全部被拒；fsck 全卷回归 pass1/pass2 稳定（lost/cross/bad/loop 各 1，二轮稳定不增长）。 |
+| `e3` 门禁 GREEN | `artifacts/gate/rel-1206-prod/e3.log`：badptr 等异常路径 PASS。 |
+| `vprobe` 门禁 GREEN（10/10） | `artifacts/gate/rel-1206-prod/vprobe.log`：format + fr/cat/hw/str/strcpy/wr/fw/pw 全 PASS。 |
+| `link` 门禁 GREEN（rc=0） | `kernel_v25/tools/check_link_layout.py kernel_v25/build/kernel.pe --strict`，仅既有 arena 窗口告警，无布局错误。 |
+| 注入脚本可一条命令跑通并产出判据表 | 10 轮全部产出 N、acc、fsck 四项、md5 分类、PASS/FAIL；`rounds.json` 落盘。 |
+| 干净写路径上有序写屏障/WAL 代码被执行过 | 校准轮与每轮覆盖写均走 `fat_write_file → 屏障 FLUSH → FAT 持久化 → fat_update_entry(pending WAL → 目录项 → 清 WAL)` 路径，引导与覆盖写均正常起壳、无挂载失败。 |
+
+## 未验证 / 已知限制
+
+1. **未拿到真正"写到一半断电"的样本**：10 轮 `acc` 全部 = M=95，即 kill 落到写流结束之后。当前观测到的是"写完整完成 → abrupt cut"，不是中途掉电。早期 N（如轮 1 N=9）也没能在第 9 个扇区后即时切断——主机侧串口文件轮询滞后于客内 PIO 突发，阈值触发时写流已跑完。**中间态目录项/半截文件是否出现，未被观测到。**
+2. **WAL pending 回滚路径未在崩溃样本上验证**：`wal_recover()` 代码在位、编译通过，但本轮没有一轮留下 pending 记录供挂载回滚；"崩溃后旧项被还原"这一核心承诺没有证据。
+3. **旧完整版幸存路径未验证**：10 轮 md5 全部判为 NEW，没有一轮命中 OLD；"掉电后退回旧完整版"未被覆盖。
+4. **GUI 回归门禁已跑完且 GREEN**：14 门 finalize 14/14、sha 一致（见下"门禁"表）；这只证明 GUI/异常路径无回归，**不**构成掉电一致性证据。
+5. **写放大待审计**：校准串口里数据簇重复写、WAL 扇区（LBA 31）与 FSInfo 扇区反复出现的次数高于直觉预期；本轮未量化 `update_entry` 调用次数与每簇写入次数，需后续排查是否存在缓存回写重复。
+6. **几何/负载覆盖窄**：仅 64 MiB、spc=8、单文件 22524 字节（6 簇）；更大文件、多簇目录、跨目录链、第二分区均未注入。
+7. **二阶段提交的"切换槽位"仍是原地覆盖 + WAL 撤销**：没有实现独立临时项/别名槽位的改名切换；当前方案依赖 WAL 回滚兜底，不是纯槽位原子切换。
+8. **WAL 只覆盖既有目录项的更新路径**（`fat_update_entry` 命中分支）；新建文件/新建目录的全新槽位写入（`fat_mkfile_nt` / `fat_mkdir_nt`）尚未走 pending 记录，崩溃时新槽位可能留下半截目录项，依赖 fsck 收编。
+
+## 轮次记录（10 轮，种子 20261206，M=95）
+
+判据：fsck `lost/cross/bad/loop` 全 0 且 md5 ∈ {md5_old, md5_new}。`acc` = 主机实际观测到的已完成写扇区数（累计，跨串口尾片累加）。
+
+| 轮 | N（目标扇区） | acc（实测累计） | fsck 输出 | md5（前12） | 分类 | 判定 | 现象 / 备注 |
+|---|---|---|---|---|---|---|---|
+| 0 | 77 | 95 | lost=0 cross=0 bad=0 loop=0 | e17c71481f82 | NEW | PASS | acc=M，写完成后才切断；非中途掉电 |
+| 1 | 9 | 95 | lost=0 cross=0 bad=0 loop=0 | e17c71481f82 | NEW | PASS | N=9 早期点仍未中途切断；acc=M |
+| 2 | 35 | 95 | lost=0 cross=0 bad=0 loop=0 | e17c71481f82 | NEW | PASS | acc=M，写完成后切断 |
+| 3 | 84 | 95 | lost=0 cross=0 bad=0 loop=0 | e17c71481f82 | NEW | PASS | acc=M，写完成后切断 |
+| 4 | 41 | 95 | lost=0 cross=0 bad=0 loop=0 | e17c71481f82 | NEW | PASS | acc=M，写完成后切断 |
+| 5 | 70 | 95 | lost=0 cross=0 bad=0 loop=0 | e17c71481f82 | NEW | PASS | acc=M，写完成后切断 |
+| 6 | 45 | 95 | lost=0 cross=0 bad=0 loop=0 | e17c71481f82 | NEW | PASS | acc=M，写完成后切断 |
+| 7 | 50 | 95 | lost=0 cross=0 bad=0 loop=0 | e17c71481f82 | NEW | PASS | acc=M，写完成后切断 |
+| 8 | 95 | 95 | lost=0 cross=0 bad=0 loop=0 | e17c71481f82 | NEW | PASS | 末扇区点；acc=M |
+| 9 | 32 | 95 | lost=0 cross=0 bad=0 loop=0 | e17c71481f82 | NEW | PASS | acc=M，写完成后切断 |
+
+汇总：**PASS 10/10**（按判据口径）；但 10 轮均未观测到中途断电，无 OLD 命中、无 fsck 计数非零、无失败现象样本。串口/屏显原始件在 `artifacts/rel-1206/crash-inject/round_*.serial`。
+
+## 门禁（14 门，`--no-build`）
+
+| 门禁 | 状态 | 日志 |
+|---|---|---|
+| ce | GREEN | `gate/rel-1206-prod/ce.log` |
+| e3 | GREEN | `gate/rel-1206-prod/e3.log` |
+| vprobe | GREEN | `gate/rel-1206-prod/vprobe.log` |
+| link | GREEN（rc=0） | `check_link_layout.py --strict` |
+| pixel | GREEN | `gate/rel-1206-prod/pixel.log` |
+| drag | GREEN | `gate/rel-1206-prod/drag.log` |
+| dedup | GREEN | `gate/rel-1206-prod/dedup.log` |
+| kinds | GREEN | `gate/rel-1206-prod/kinds.log` |
+| stack-stack | GREEN（STACK_BUTTON=GREEN） | `gate/rel-1206-prod/stack-stack.log` |
+| stack-region | GREEN（REGION_CLOSE=GREEN） | `gate/rel-1206-prod/stack-region.log` |
+| stack-flip | GREEN（RAISE_FLIP=GREEN） | `gate/rel-1206-prod/stack-flip.log` |
+| stack-ztwo | GREEN（ZORDER_TERM=GREEN） | `gate/rel-1206-prod/stack-ztwo.log` |
+| stack-window | GREEN（WINDOW_INK=GREEN） | `gate/rel-1206-prod/stack-window.log` |
+| stack-menu | GREEN（MENU_SEL_ROW=GREEN） | `gate/rel-1206-prod/stack-menu.log` |
+
+> 门禁载荷 sha256 见 `gate/rel-1206-prod/sha.txt`；`gate_all.sh --finalize` 已核对：**logs verified = 14/14**，首行 sha 与镜像载荷 `37f1756b…` 一致，`RESULT = GREEN`。门禁覆盖的是 GUI/异常路径回归，**不等于**掉电一致性过坎。
+
+## 禁止项遵守情况
+
+- 未改版本串；未动 `catos-v2.83` ISO；未把 ISO 放仓库根目录。
+- 调试插桩（`CRASH:wr` 面包屑、`WAL:recovered` 提示）由 `CATOS_CRASH_INJECT` 编译开关隔离，发布构建排除；可靠性屏障/WAL 为常驻代码，不依赖插桩开关。
+- 仅在本工作树改动；未碰 `catos-os` 主树及 `catos-qa` / `catos-cc-boot` / `gui-browser-v2`。
+- 未 push / 未 merge / 未 rebase；凭证未入日志或文件。

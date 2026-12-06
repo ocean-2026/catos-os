@@ -37,6 +37,15 @@ if [ "${BENCH:-0}" = "1" ]; then
     echo "== bench build: -DCATOS_BENCH =="
 fi
 
+# Crash-injection build (CRASH_INJECT=1): compiles the serial breadcrumbs
+# that count real ata_write completions for tests/crash_inject.py.  Release
+# builds leave this off; the breadcrumbs are #ifdef'd out and the reliability
+# barriers / WAL do not depend on them.
+if [ "${CRASH_INJECT:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_CRASH_INJECT"
+    echo "== crash-inject build: -DCATOS_CRASH_INJECT =="
+fi
+
 # 验收构建（GFX_MODE=800x600）：把首选图形模式钉死，用于同源双分辨率跑门禁。
 case "${GFX_MODE:-}" in
   800x600)  CFLAGS="$CFLAGS -DCATOS_FORCE_W=800 -DCATOS_FORCE_H=600"

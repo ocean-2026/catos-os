@@ -2,6 +2,9 @@
 #include "task.h"
 #include "io.h"
 #include "hw.h"
+#ifdef CATOS_CRASH_INJECT
+#include "serial_log.h"
+#endif
 
 /* PIO ATA driver with channel/device discovery.
  *
@@ -258,6 +261,43 @@ int ata_write(int d, uint32_t lba, uint8_t count, const void *buf) {
     /* T-2026-12-05-04：FLUSH 是唯一能把写缓存真正压到介质上的命令，原来发完不问
      * 结果就 return 0，驱动器拒绝（ERR）/设备故障（DF）会被当成写成功，上层据此
      * 清脏位、状态行显示"已保存"。这里采样状态位，失败如实返回 -1。 */
+    {
+        uint8_t st = inb(drv->base + 7);
+        if (st & 0x01) return -1;                         /* ERR */
+        if (st & 0x20) return -1;                         /* DF  */
+    }
+#ifdef CATOS_CRASH_INJECT
+    /* Crash-injection breadcrumb: one event per real write command that
+     * completed against the media.  The host side counts completed sectors
+     * from these events; no timer / fake counter is used.  Compiled out of
+     * every release build. */
+    {
+        static char crb[12];
+        ser_write("CRASH:wr lba=");
+        uint32_t v = lba; int o = 0;
+        if (v == 0) crb[o++] = '0';
+        while (v > 0) { crb[o++] = (char)('0' + v % 10); v /= 10; }
+        while (o > 0) ser_putc(crb[--o]);
+        ser_write(" n=");
+        v = count; o = 0;
+        if (v == 0) crb[o++] = '0';
+        while (v > 0) { crb[o++] = (char)('0' + v % 10); v /= 10; }
+        while (o > 0) ser_putc(crb[--o]);
+        ser_write("\n");
+    }
+#endif
+    return 0;
+}
+
+/* Explicit cache-flush barrier (see ata.h).  Sends CMD_FLUSH and samples the
+ * status byte the same way ata_write() does; never touches the data path. */
+int ata_flush_cache(int d) {
+    const ata_drv_t *drv = ata_bundle(d);
+    if (!drv) return -1;
+    ata_wait_ready(drv);
+    ata_select(drv, 0);
+    outb(drv->base + 7, CMD_FLUSH);
+    ata_wait_ready(drv);
     {
         uint8_t st = inb(drv->base + 7);
         if (st & 0x01) return -1;                         /* ERR */
