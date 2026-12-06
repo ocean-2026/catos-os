@@ -1,0 +1,4 @@
+DLG x=170 y=111 w=300 h=120
+SAVE x=180 y=148 w=88 h=24
+NOSAVE x=274 y=148 w=88 h=24
+CANCEL x=368 y=148 w=88 h=24

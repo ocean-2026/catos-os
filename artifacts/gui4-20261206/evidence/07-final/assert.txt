@@ -1,0 +1,9 @@
+PASS id=DLG    L x=170 行=127..214 缺口行数=0 [] (含角区共3) r=16 w=300 h=120 straight=268
+PASS id=DLG    R x=469 行=127..214 缺口行数=0 [] (含角区共3) r=16 w=300 h=120 straight=268
+PASS id=SAVE   L x=180 行=156..163 缺口行数=0 [] (含角区共0) r=8 w=88 h=24 straight=72
+PASS id=SAVE   R x=267 行=156..163 缺口行数=0 [] (含角区共0) r=8 w=88 h=24 straight=72
+PASS id=NOSAVE L x=274 行=156..163 缺口行数=0 [] (含角区共0) r=8 w=88 h=24 straight=72
+PASS id=NOSAVE R x=361 行=156..163 缺口行数=0 [] (含角区共0) r=8 w=88 h=24 straight=72
+PASS id=CANCEL L x=368 行=156..163 缺口行数=0 [] (含角区共0) r=8 w=88 h=24 straight=72
+PASS id=CANCEL R x=455 行=156..163 缺口行数=0 [] (含角区共0) r=8 w=88 h=24 straight=72
+BORDER_ASSERT = PASS
