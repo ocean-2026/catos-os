@@ -546,8 +546,11 @@ void gui_pump_input(void) {
             k = -1;
         } else if ((k == KB_F10 || k == KB_F11) && gui_tbar_key(k)) {
             k = -1;                              /* v2.83：最小化 / 全屏 */
-        } else if (k == 10 && gui_desk_key_enter()) {
-            k = -1;                              /* v2.83 T-06：桌面回车打开选中条目 */
+        } else if (k == 10 && !key_hook && gui_desk_key_enter()) {
+            /* v2.83 T-06：桌面回车打开选中条目——只在没有组件持有键盘钩子时生效。
+             * T-2026-12-05-03：原实现无条件先于 key_hook 抢 Enter，记事本里按回车
+             * 会被桌面重新打开选中条目，旧的未保存缓冲被丢弃（表现为"回车内容消失"）。 */
+            k = -1;
         } else if (key_hook) {
             if (key_hook(k, key_ud)) k = -1;          /* 组件消费，不走默认路径 */
         } else if (pop_key(k)) {

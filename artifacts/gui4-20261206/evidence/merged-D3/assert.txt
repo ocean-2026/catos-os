@@ -1,0 +1,2 @@
+content=b'onetwo' size=6
+SAVE_ASSERT=PASS

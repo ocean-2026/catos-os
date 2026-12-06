@@ -1009,7 +1009,10 @@ int fs_save(fs_entry_t *f) {
     if (!fs_ready || !f) return -1;
     fs_rcache_invalidate();   /* size/cluster may change on persist */
     if (fat_write_file(f->cluster, f->data, f->size) != 0) return -1;
-    fat_update_entry(f->parent_cluster, f->name83, f->cluster, f->size);
+    /* T-2026-12-05-04：目录项回写（cluster/size）原先丢弃返回值、仍 return 0，
+     * 上层拿到"成功"，重开却还是旧 size/旧内容。元数据没落盘同样是保存失败。 */
+    if (fat_update_entry(f->parent_cluster, f->name83, f->cluster, f->size) != 0)
+        return -1;
     return 0;
 }
 

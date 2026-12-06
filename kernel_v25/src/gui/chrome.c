@@ -989,6 +989,13 @@ static int desk_item_index(block_id id) {
 }
 
 static void desk_open_entry(int i) {
+    /* T-2026-12-05-03：打开即消费选中态。desk_sel 原只在点空白/重建桌面时清零，
+     * 双击/回车开窗后仍残留，桌面回车就会在窗口有焦点时继续抢键。 */
+    if (desk_sel >= 0 && desk_sel < desk_n) {
+        block *o = btable_get(desk_item_blk[desk_sel]);
+        if (o) gui_mark_dirty(o->id);
+        desk_sel = -1;
+    }
     char nm[FS_NAME_MAX];
     desk_copy(nm, sizeof(nm), desk_names[i]);
     int n = desk_xlen(nm);

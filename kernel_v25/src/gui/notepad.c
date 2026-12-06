@@ -11,6 +11,7 @@
 #include "fs.h"
 #include "lang.h"       /* i18n 第一刀：标题/状态 trs 内联对 */
 #include "gfx24.h"
+#include "display.h"
 #include "keyboard.h"
 #include "serial_log.h"
 #include <stdint.h>
@@ -68,6 +69,12 @@ static void xcat(char *d, int cap, const char *s) {
     int o = xlen(d); int n = xlen(s);
     for (int i = 0; i < n && o < cap - 1; i++) d[o++] = s[i];
     d[o] = 0;
+}
+/* T-2026-12-05-03：路径同一性判定（freestanding，不引 strcmp）。 */
+static int np_same_path(const char *a, const char *b) {
+    if (!a || !b) return 0;
+    while (*a && *b) { if (*a != *b) return 0; a++; b++; }
+    return *a == 0 && *b == 0;
 }
 static void np_ser_dec(int v) {
     char tmp[12]; int n = 0;
@@ -398,6 +405,11 @@ static void dlg_mark_sel(void) {
 }
 
 static void dlg_build(void) {
+    /* T-2026-12-05-06：尺寸/字号/内边距一律保持原值（实测文字没有溢出、留白正常），
+     * 只修两件真问题：位置夹取与立即合成。
+     * 宽度预算：内容宽 = 300 - 2*10 = 280；按钮行 88*3 + gap*2 原为 8 -> 280 > 276
+     * 内容框，第三颗被 clamp 成 84、行尾挤满。把 gap 收到 6：88*3 + 12 = 276，
+     * 与内容框严格相等，不动按钮与文字。 */
     blk_spec d = np_panel(LAYER_OVERLAY, 300, 120, 1);
     d.role_bg = ROLE_PANEL;
     d.pad_l = 10; d.pad_r = 10; d.pad_t = 10; d.pad_b = 10;
@@ -405,13 +417,26 @@ static void dlg_build(void) {
     block *pd = btable_get(dlg_root);
     block *pr = btable_get(np_root);
     int px = pr ? pr->x : 140, py = pr ? pr->y : 64;
-    gui_set_pos(pd, px + 30, py + 50);
+    /* 位置夹取：原写死 父窗+30/+50，父窗靠右/靠下时整块出屏被裁。先夹进父窗
+     * 矩形，再夹进屏幕，负坐标回 0。 */
+    int dx = px + 30, dy = py + 50;
+    if (pr) {
+        if (dx + 300 > pr->x + pr->w) dx = pr->x + pr->w - 300;
+        if (dy + 120 > pr->y + pr->h) dy = pr->y + pr->h - 120;
+        if (dx < pr->x) dx = pr->x;
+        if (dy < pr->y) dy = pr->y;
+    }
+    if (dx + 300 > disp_w()) dx = disp_w() - 300;
+    if (dy + 120 > disp_h()) dy = disp_h() - 120;
+    if (dx < 0) dx = 0;
+    if (dy < 0) dy = 0;
+    gui_set_pos(pd, dx, dy);
 
     blk_spec tp = np_panel(LAYER_OVERLAY, 276, 24, 0);
     b_text(dlg_root, &tp, trs("Save changes?", "保存更改？"));
 
     blk_spec rp = np_panel(LAYER_OVERLAY, 276, 30, 0);
-    rp.gap = 8;
+    rp.gap = 6;
     block_id row = b_row(dlg_root, &rp);
 
     blk_spec bp = np_panel(LAYER_OVERLAY, 88, 24, 1);
@@ -426,6 +451,11 @@ static void dlg_build(void) {
     dlg_sel = 0;
     dlg_mark_sel();
     layout_run();
+    /* T-2026-12-05-06：建完立刻提交一帧。原来只置脏，呈现交给桌面空闲环的
+     * 3-tick 门控（gui_idle_step）甚至下一次外部事件，现场是"点关闭要过一会
+     * 才弹出询问框"。与其它即时开窗路径一致：force + 直接合成。 */
+    gui_force_next_frame();
+    gui_frame();
 }
 
 static void np_request_close(void) {
@@ -500,6 +530,15 @@ void np_lang_sync(void) {
 }
 
 void gui_notepad_open(const char *path) {
+    /* T-2026-12-05-03：同一路径已打开且有未保存修改时只切焦点，不静默丢弃缓冲。
+     * 下面第一行的 gui_notepad_close() 走 np_close_now()（绕过脏位弹窗），
+     * 重复打开同一文件会把没保存的内容直接扔掉——这是"回车/双击后内容回到
+     * 上次保存"的第二条路径，必须挡在重开之前。 */
+    if (np_is_open() && np_dirty && path && np_same_path(np_path, path)) {
+        gui_focus_set(np_inst_id);
+        ser_write("NP:reopen-skip dirty same-path\n");
+        return;
+    }
     gui_notepad_close();
     np_buf = kvmalloc(FS_DATA_MAX, 16);
     if (!np_buf) return;
@@ -582,6 +621,14 @@ static void np_backspace(void) {
 }
 
 static int np_save(void) {
+    /* T-2026-12-05-04：fs_open_file() 返回的是全系统唯一的静态句柄 g_ent（fs.c:28），
+     * 桌面布局落盘 / 配置持久化 / 客态 file_write 都会覆写它。记事本从打开起一直
+     * 持有这个别名，任何中途的文件访问都会让第二次保存写到别人的目录项上，原文件
+     * 停在首次内容（"只能保存开机第一次"）。保存前按路径重开，保证句柄就是本文件，
+     * 且重开与写盘之间不插入任何 fs 调用。 */
+    if (!np_path[0]) { np_save_err = 1; return -1; }
+    np_file = fs_open_file(np_path);
+    if (!np_file) np_file = fs_create_file(np_path);
     if (!np_file) { np_save_err = 1; return -1; }
     for (int i = 0; i < np_len; i++) np_file->data[i] = np_buf[i];
     np_file->data[np_len] = 0;   /* 落盘视图同样补 NUL 兜底 */
