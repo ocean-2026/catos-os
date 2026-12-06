@@ -19,28 +19,28 @@ kvheap selftest: PASS total=13 free=0 bytes=0
 ahci: no AHCI controller (ATA PIO remains the disk path)
 [btime] 110ms K7c ahci_probe
 [btime] 110ms K7b mouse_init
-[btime] 110ms S0 shell_run enter
-[btime] 110ms F0 fs_init enter
-[btime] 110ms F1 before fat_probe
-[btime] 110ms A0 ata_scan 4 slots
-[btime] 110ms A10 1
-[btime] 110ms A11 0
-[btime] 110ms A12 0
-[btime] 110ms A13 0
-[btime] 110ms A2 ata_scan done
-[btime] 110ms V0 probe_volume enter
-[btime] 120ms V1 FAT cache loaded
-[btime] 120ms V2 mirror verify done
-[btime] 120ms F2 fat_probe done
-[btime] 120ms F3 part_scan done
-[btime] 190ms S1 fs_init done
+[btime] 120ms S0 shell_run enter
+[btime] 120ms F0 fs_init enter
+[btime] 120ms F1 before fat_probe
+[btime] 120ms A0 ata_scan 4 slots
+[btime] 120ms A10 1
+[btime] 120ms A11 0
+[btime] 120ms A12 0
+[btime] 120ms A13 0
+[btime] 120ms A2 ata_scan done
+[btime] 120ms V0 probe_volume enter
+[btime] 140ms V1 FAT cache loaded
+[btime] 140ms V2 mirror verify done
+[btime] 140ms F2 fat_probe done
+[btime] 140ms F3 part_scan done
+[btime] 160ms S1 fs_init done
 MOUSE:cfg speed=1 style=default
-[btime] 210ms S2 lang_init
-[btime] 210ms S3 env_init
+[btime] 240ms S2 lang_init
+[btime] 240ms S3 env_init
 GFX:mode=1280x1024x32 src=bochs
-[btime] 220ms S4 ce_init
-[btime] 240ms S5 user/acl/session
-[btime] 240ms B0 builtins resolve+seed
+[btime] 270ms S4 ce_init
+[btime] 360ms S5 user/acl/session
+[btime] 360ms B0 builtins resolve+seed
 builtin: kept user-modified /bin/hello.ce
 builtin: kept user-modified /bin/calc.ce
 builtin: kept user-modified /bin/sysinfo.ce
@@ -101,46 +101,46 @@ builtin: kept user-modified /bin/TEST.GO
 builtin: kept user-modified /bin/MINI_GO.GO
 builtin: kept user-modified /bin/MINI_IN.GO
 builtin: kept user-modified /bin/SYN.GO
-[btime] 400ms B1 builtins done
-[btime] 400ms S6 builtins installed
-[btime] 400ms P0 pkg repo resolve+seed
-[btime] 400ms P1 pkg repo done
-[btime] 400ms S7 pkg repo seeded
-[btime] 410ms S8 autostart done
-[btime] 420ms S9 shell prompt ready
+[btime] 1110ms B1 builtins done
+[btime] 1110ms S6 builtins installed
+[btime] 1110ms P0 pkg repo resolve+seed
+[btime] 1140ms P1 pkg repo done
+[btime] 1140ms S7 pkg repo seeded
+[btime] 1190ms S8 autostart done
+[btime] 1190ms S9 shell prompt ready
 [CE] spawn pid=1 //bin/cc.ce
 E a2=0200ec04  sz=00000014  m=00000000 
-X rc=00000000  landed=00000014  t=000085de 
+X rc=00000000  landed=00000014  t=00008520 
 E a2=02100008  sz=00004000  m=00000001 
-X rc=00000000  landed=00004000  t=000085e8 
+X rc=00000000  landed=00004000  t=0000852a 
 E a2=02104008  sz=00004000  m=00000001 
-X rc=00000000  landed=00004000  t=000085f2 
+X rc=00000000  landed=00004000  t=00008534 
 E a2=02108008  sz=00004000  m=00000001 
-X rc=00000000  landed=00004000  t=000085fc 
+X rc=00000000  landed=00004000  t=0000853e 
 E a2=0210c008  sz=00004000  m=00000001 
-X rc=00000000  landed=00004000  t=000085fc 
+X rc=00000000  landed=00004000  t=00008548 
 E a2=02110008  sz=00004000  m=00000001 
-X rc=00000000  landed=00004000  t=00008606 
+X rc=00000000  landed=00004000  t=00008552 
 E a2=02114008  sz=00004000  m=00000001 
-X rc=00000000  landed=00004000  t=00008610 
+X rc=00000000  landed=00004000  t=0000855c 
 E a2=02118008  sz=00004000  m=00000001 
-X rc=00000000  landed=00004000  t=0000861a 
+X rc=00000000  landed=00004000  t=00008566 
 E a2=0211c008  sz=00001183  m=00000001 
-X rc=00000000  landed=00001183  t=0000861a 
+X rc=00000000  landed=00001183  t=00008570 
 E a2=021e9000  sz=00004000  m=00000001 
-X rc=00000000  landed=00004000  t=00008624 
+X rc=00000000  landed=00004000  t=0000857a 
 E a2=021ed000  sz=00004000  m=00000001 
-X rc=00000000  landed=00004000  t=00008624 
+X rc=00000000  landed=00004000  t=00008584 
 E a2=021f1000  sz=00004000  m=00000001 
-X rc=00000000  landed=00004000  t=0000862e 
+X rc=00000000  landed=00004000  t=0000858e 
 E a2=021f5000  sz=00004000  m=00000001 
-X rc=00000000  landed=00004000  t=00008638 
+X rc=00000000  landed=00004000  t=00008598 
 E a2=021f9000  sz=00004000  m=00000001 
-X rc=00000000  landed=00004000  t=00008642 
+X rc=00000000  landed=00004000  t=000085a2 
 E a2=021fd000  sz=0000185a  m=00000001 
-X rc=00000000  landed=0000185a  t=0000864c 
+X rc=00000000  landed=0000185a  t=000085ac 
 E a2=0234fe64  sz=00000004  m=00000001 
-X rc=00000000  landed=00000004  t=0000864c 
+X rc=00000000  landed=00000004  t=000085b6 
 GUI:decl leaked=0
 [CE] exited pid=1 code=0 name=cc
 SHUTDOWN: stage=fs acpi=none ports=no ahci=none result=none

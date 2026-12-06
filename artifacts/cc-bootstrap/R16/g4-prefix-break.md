@@ -61,3 +61,20 @@ body                = 207,329 B = 12 × 16,384 + 10,721
 - 用 67 B / 38 B / 314 B 三个极小源复现：CC2 全部 `pp_len=0`，其中带 `#include` 的 58 B 源能正确报 `include not found`（说明指令识别通路是通的，丢的是"普通行拷贝"分支）。
 
 **指向**：cc 自己生成的代码里，`pp_process` 这类"局部变量多 + 多个 char 数组"的函数栈帧分配可疑——CC2 体中 25 处 `sub $0x0,%esp`（零字节帧）。判据：若函数有局部数组却分配 0 字节栈，则局部变量互相覆盖，`o` 被清零 → 输出为空。
+
+---
+
+## 4. 2026-12-06 20:19 复核：断点已消失（G4 不再被它堵）
+
+同一条命令（`run cc-boot 12 -- run-g1.sh`）在新 HEAD 上重跑，`[E]/[X]` 打点全开：
+
+```
+E lines=16  X lines=16
+sum(landed)=207349   image=207349 (code=119171 data=88154)
+RESULT: PASS(complete)   all 16 writes landed fully; CC2 height matches header
+```
+
+- 头块 20 B + 13 次 body 写（12 × 16,384 + 10,721）全部 rc=0、landed==sz，**没有停在 98,324**。
+- 第 7 块起不再缺 E 行 ⇒ 历史断点是 P0（`sizeof(wbuf)` 4 B）与 cc 侧累加口径共同造成，`f0396c7`/`8b461ae` 之后消失。
+- 因此 §3 的"P0 不是唯一原因、转 P1"这一支**不成立**，G4 的前置阻塞解除：可以直接进 stage2（`run /BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE`）。
+- 证据：`R16/g1/EVIDENCE-20261206-2020.md`、`R16/g1/serial.txt`、`R16/g1/cc2.ce`（md5 `25b5164d54ca8798a0a21ae91a53f93e`）。

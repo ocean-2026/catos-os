@@ -93,9 +93,15 @@ def main():
         import hashlib
         _d = open(staged, "rb").read()
         rb_size, rb_md5 = len(_d), hashlib.md5(_d).hexdigest()
-        hdr_img = int.from_bytes(_d[12:16], "little") if len(_d) >= 16 else 0
-        if hdr_img and landed_sum != hdr_img:
-            fails.append(f"short-write-sum: sum(landed)={landed_sum} != image_size={hdr_img}")
+        # ce_header_t (include/ce.h:55-60): magic[4] @0, entry @4, bss_size @8,
+        # api_offset @12, image_size @16.  Reading [12:16] picked up
+        # api_offset (207325 on this build) instead of image_size (207329),
+        # which made every complete image look like a 24-byte short write.
+        hdr_img = int.from_bytes(_d[16:20], "little") if len(_d) >= 20 else 0
+        # the 16 syscalls carry the whole file: CE_HDR (20 B) + image payload
+        if hdr_img and landed_sum != hdr_img + 20:
+            fails.append(f"short-write-sum: sum(landed)={landed_sum} != "
+                         f"image_size={hdr_img}+20")
         if image and rb_size != image:
             fails.append(f"size-mismatch: readback={rb_size} != screen image={image}")
         staged = staged + "(probe cc2 fallback)"
@@ -107,10 +113,11 @@ def main():
             fails.append(f"readback-not-found: /{a.name} 不在 staged 盘上")
         else:
             data_b, rb_size, rb_md5 = rb
-            hdr_img = int.from_bytes(data_b[12:16], "little") if len(data_b) >= 16 else 0
-            # G2-a
-            if hdr_img and landed_sum != hdr_img:
-                fails.append(f"short-write-sum: sum(landed)={landed_sum} != image_size={hdr_img}")
+            hdr_img = int.from_bytes(data_b[16:20], "little") if len(data_b) >= 20 else 0
+            # G2-a: image_size excludes the 20-byte CE header (ce.h:55-60)
+            if hdr_img and landed_sum != hdr_img + 20:
+                fails.append(f"short-write-sum: sum(landed)={landed_sum} != "
+                             f"image_size={hdr_img}+20")
             # G2-c
             if image and rb_size != image:
                 fails.append(f"size-mismatch: staged readback={rb_size} != screen image={image}")

@@ -1,19 +1,28 @@
-# R16 STATUS（cc 自举，2026-12-06 00:17）
+# R16 STATUS（cc 自举，2026-12-06 20:22 更新）
 
-- 分支：`feat/cc-bootstrap` @ `d3705be`（**未 push**，22:00–06:00 锁内）
-- 阶段：**备料完成，等 QEMU 窗口**（窗口现归 GUI 线，预计 40–60 min 后放）
-- 一句话状态：**G1 通、G2 待验、G3–G6 未通**；所有零 QEMU 的活已做完，剩下全部需要一次构建 + 一次客人跑。
+- 分支：`feat/cc-bootstrap`（**未 push**）
+- 阶段：**G1/G2 已按判据关闭**（2026-12-06 20:19–20:22 真跑一次，非"准备重跑"）
+- 一句话状态：**G1 通（16/16 次写全部 landed）、G2 通（闭合 207,349 = 207,329 + 20 头，回读 md5 一致）**；G3–G6 未通。
+- 本轮实测（命令 `sh tools/qemu_window.sh run cc-boot 12 -- sh artifacts/cc-bootstrap/R16/run-g1.sh`）：
+  - `kernel.bin` sha256 `395b79cf5a18de511c8c8189c7c886b8dd27e84a0788f31b7129d08b45f50bd5`
+  - 客人屏幕 `code 119171 B, data 88154 B, image 207349 bytes`；`/BIN/CC2.CE` 207,349 B md5 `25b5164d54ca8798a0a21ae91a53f93e`
+  - `g1_judge` rc=0 `PASS(complete)`（E=16 X=16，16 次写全 landed）；`g2_judge` rc=0 `PASS complete`
+  - 不再停在 98,324 —— R15 的块 #7 断点已消失（见 `g4-prefix-break.md` 追加段）
 
 ## 1. 六格差距（G1–G6）
 
 | 格 | 判据 | 现状 | 证据 / 依据 |
 |---|---|---|---|
-| **G1** stage1 能跑完 | 客态 `cc.ce` 解析整份源、`build_image` 成功、打印 `image N bytes` | ✅ **通**（R15：解析越过 1912 行、133,709 B 源 / 27,946 tokens，code 118,923 / data 88,154 / image 207,101 B；宿主 probe_rc=0） | `artifacts/cc-bootstrap/20261205-r16/README.md` 自检段；`tests/cc_self_probe.sh` |
-| **G2** stage1 落盘完整 | 盘上 `/BIN/CC2.CE` 的 size == 串口 `image N bytes`，且等于 landed 之和 | 🟡 **待验**（R15 曾出现两次 stage1 产物 69,764 / 49,656 不一致；P0 `sizeof(wbuf)` 已修 + cc 侧按实际字节累加已落地，但都还没在客人态核过） | `f0396c7`、`8b461ae`；`R16/G4G5-trace-plan.md` §2 的 X/F 打点 |
+| **G1** stage1 能跑完 | 客态 `cc.ce` 解析整份源、`build_image` 成功、打印 `image N bytes` | ✅ **通（2026-12-06 20:19 实测）**：源 134,121 B / 27,998 tokens → code 119,171 / data 88,154 / image 207,349 B；`g1_judge` rc=0 `PASS(complete)`，E=16 X=16 全 landed | `R16/g1/EVIDENCE-20261206-2020.md`、`R16/g1/serial.txt`、`R16/g1/kernel.sha` |
+| **G2** stage1 落盘完整 | 盘上 `/BIN/CC2.CE` 的 size == 串口 `image N bytes`，且等于 landed 之和 | ✅ **通（2026-12-06 20:22 判读）**：`sum(landed)=207,349 == image_size 207,329 + 20 B CE 头`；回读 207,349 B、md5 `25b5164d…`，与屏幕 image 一致；`g2_judge` rc=0 `PASS complete`（staged 临时盘已清理，按设计回落探针回读并 WARN） | 同上；判读器头偏移已修（见 §4） |
 | **G3** stage2 能起跑 | `run /BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE` 被 shell 接受、CC2 打印自己的 `image` 行 | ❌ **未通**（R15：stage2 无任何产物、无 CC3） | R15 LOG；`20261205-r10/evidence/blocker.md` |
 | **G4** stage2 落盘 CC3 | 盘上 `CC3.CE` 存在、size 合理（与 CC2 同量级） | ❌ **未通**（无 CC3 可核） | 同上 |
 | **G5** CC2 == CC3 | `ce_diff.py` 对两份产物判 `IDENTICAL`（逐字节，不用哈希下结论） | ❌ **未通**（缺 CC3）；工具已就绪：同产物 `IDENTICAL` rc=0，人为改 2 字节能精确报 `file offset 100020 -> body+100000` | `R16/dryrun/{diff-identical.txt,diff-mutated.txt}` |
 | **G6** 确定性与门禁 | 同输入重复跑一致 + `--strict` RC=0 + **全量 14 门** GREEN + payload 比对 | ❌ **未做**（本轮改动未过门禁；`--strict` 只在宿主构建后跑过 RC=0） | `R16/README.md` 构建自检 |
+
+## 4. 判读器修正（2026-12-06 20:25，工具 bug 非内核）
+
+`g2_judge.py` 一直在 `[12:16]` 上读 `image_size`，那实际是 `api_offset`；`ce_header_t`（`include/ce.h:55-60`）的 `image_size` 在 `[16:20]`。于是任何**完整**产物都会被判成 `short-write-sum`（207,349 vs 207,325）。已改为读 `[16:20]` 并显式按 `image_size + 20 B 头` 闭合，两处分支（staged 盘回读 / 探针 cc2 回落）都改了。
 
 ## 2. 备料状态（全部零 QEMU，已完成）
 
