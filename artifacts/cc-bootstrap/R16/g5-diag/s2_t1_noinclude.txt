@@ -1,0 +1,1 @@
+root@catos:/# /BIN/CC2.CE /SRC/T1.C /BIN/T1.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 131072 src 139264 tok 28500 data 131072 sym 1024 st 16 source: /SRC/T1.C cc: cannot read source (-1) [task 1 'CC2' exit(1)] root@catos:/# 

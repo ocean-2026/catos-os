@@ -28,7 +28,8 @@ int ce_main(int argc, char **argv) {
         for (i = 0; i < 16384; i++) chunk[i] = (char)('a' + (i % 26));
         int parts[7] = { 16384, 16384, 16384, 16384, 16384, 16384, 4096 };
         for (int w = 0; w < 7; w++) {
-            if (a->file_write("/tmp/big.txt", chunk, parts[w], w == 0 ? 0 : 1) != 0) {
+            /* P2: success returns bytes written (>0); only negative is failure */
+            if (a->file_write("/tmp/big.txt", chunk, parts[w], w == 0 ? 0 : 1) < 0) {
                 a->write("file_write FAIL\n"); return 1;
             }
         }

@@ -1,0 +1,1 @@
+/tmp/catos_qemu_stage_3612/disk.img

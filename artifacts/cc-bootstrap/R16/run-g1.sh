@@ -51,7 +51,7 @@ trap 'restore' EXIT INT TERM
 
 # 2) build
 echo "-- build --"
-sh kernel_v25/build.sh > "$OUT/build.log" 2>&1 || { echo "FAIL: build 失败，见 $OUT/build.log"; exit 1; }
+( cd kernel_v25 && sh build.sh ) > "$OUT/build.log" 2>&1 || { echo "FAIL: build 失败，见 $OUT/build.log"; exit 1; }
 sha256sum kernel_v25/build/kernel.bin | tee "$OUT/kernel.sha"
 
 # 3) stage1-only + 串口

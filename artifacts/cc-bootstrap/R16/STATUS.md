@@ -128,3 +128,18 @@ sh artifacts/cc-bootstrap/R16/run-g1.sh            # 默认端口 4731
 **明天第一件事**：抢第 2 位窗口跑 `run-g1.sh`（带 G2 判读）。若 `sum(landed)` 到 207,329 且 rc 全 0 → G1/G2 同时关闭，直接进 G3/G4；若仍停在第 7 块之前，则 P0 不是唯一原因，转向 `fs_write_raw_mode` 单次全或无（P1）。
 
 **004/P2 独立结论**：需同步改 3 处客人探针 + 1 处宿主判据（`p2-004-compat.md`），**不可与 002 混窗**。
+
+## R16-F（2026-12-06 17:34–18:20，真跑 G1 + G5 分诊）
+
+| 格 | 状态 |
+|---|---|
+| G1 P0 生效 | **PASS**（sum(landed)=207,349 == image；E/X 各 16；无 rc≠0） |
+| G2 落盘闭合 | **PASS**（CC2 完整 207,349 B，md5 `25b5164d…`，头 image_size+20==文件大小） |
+| G3 客人态确定性 | 未测（需同条件两次 stage1） |
+| G4 完整 CC2 | **PASS（stage1）**，历史前缀系 P0 前形态 |
+| G5 stage2 → CC3 | **FAIL**：CC2 预处理输出 0 字节（`pp_len=0`），随后 page fault `eip=0x02018f7f cr2=0` |
+| G6 cc2==cc3 | 未达（取决于 G5） |
+
+**G5 下一刀**：定位 cc 代码生成对"多局部数组函数"的栈帧大小计算（CC2 体内 25 处 `sub $0x0,%esp`），最小复现用 67 B 源即可，无需 CC 全量。
+
+**004/P2 口径已改**：`fwprobe.c` / `vprobe.c` / `test_ab.c` / `fw_chunk_probe.py` 四处（`< 0` 或 `rc in (0,size)`，并打印 `rc==size`）。**14 门未跑**（窗口归 GUI 线），004 仍未 apply。

@@ -117,7 +117,8 @@ def main():
     proc = sock = None
     stage1 = stage2 = ""
     try:
-        proc, sock = qemu_driver.boot(qemu, args.iso, args.port, disk=disk)
+        serial_path = os.path.join(args.out, "serial.txt")
+        proc, sock = qemu_driver.boot(qemu, args.iso, args.port, disk=disk, serial=serial_path)
         qemu_driver.force_text(sock)
         if not qemu_driver.wait_for_prompt(sock, 90):
             raise RuntimeError("guest shell prompt never appeared")

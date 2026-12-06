@@ -1,0 +1,14 @@
+diff --git a/kernel_v25/src/task.c b/kernel_v25/src/task.c
+index db43689..14ca8e5 100644
+--- a/kernel_v25/src/task.c
++++ b/kernel_v25/src/task.c
+@@ -2093,6 +2093,9 @@ void isr_syscall(int_frame_t *f) {
+          * full span, then copy through the task's page tables. */
+         if (validate_uaddr(t, a2, (uint32_t)max) != 0) { ret = (uint32_t)-3; break; }
+         if (fs_perm_check(p, uid, gid, PERM_READ) != 0) { ret = (uint32_t)-13; break; }
++        /* R16-DIAG read: who asks, for what span, at what offset */
++        ser_putc('R'); ser_hex(" a2=", (uint32_t)a2); ser_hex(" sz=", (uint32_t)a3);
++        ser_hex(" off=", (uint32_t)a4); ser_putc('\n');
+ #ifdef CATOS_BENCH
+         perf_fr_pre += perf_now() - _fp0;
+ #endif

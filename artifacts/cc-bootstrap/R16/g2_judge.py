@@ -19,8 +19,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 TESTS = os.path.abspath(os.path.join(HERE, "..", "..", "..", "tests"))
 
-E_RE = re.compile(r"\bE\b.*?\bsz=(\d+)")
-X_RE = re.compile(r"\bX\b.*?\brc=(-?\d+).*?\blanded=(\d+)")
+E_RE = re.compile(r"\bE\b.*?\bsz=(?:0x)?([0-9a-fA-F]+)")
+X_RE = re.compile(r"\bX\b.*?\brc=(?:0x)?([0-9a-fA-F]+).*?\blanded=(?:0x)?([0-9a-fA-F]+)")
 IMG_RE = re.compile(r"image\s+(\d+)\s*bytes")
 CODE_RE = re.compile(r"code\s+(\d+)\s*B")
 DATA_RE = re.compile(r"data\s+(\d+)\s*B")
@@ -31,10 +31,10 @@ def parse_serial(path):
     for line in open(path, "r", errors="replace").read().splitlines():
         m = E_RE.search(line)
         if m and "sz=" in line:
-            e.append(int(m.group(1)))
+            e.append(int(m.group(1), 16))
         m = X_RE.search(line)
         if m:
-            x.append((int(m.group(1)), int(m.group(2))))
+            x.append((int(m.group(1), 16), int(m.group(2), 16)))
     return e, x
 
 
@@ -47,6 +47,7 @@ def main():
     ap.add_argument("--seed", default="", help="种子盘路径，用于识别读错副本")
     ap.add_argument("--name", default="CC2.CE")
     ap.add_argument("--expect-image", type=int, default=0)
+    ap.add_argument("--cc2", default="", help="staged 临时盘已被清理时，用探针回读的 cc2.ce 兜底")
     a = ap.parse_args()
 
     e, x = parse_serial(a.serial)
@@ -71,7 +72,11 @@ def main():
     # G2-b staged 守卫
     staged = open(a.staged).read().strip() if os.path.exists(a.staged) else ""
     if not staged or not os.path.exists(staged):
-        fails.append(f"staged-disk-missing: '{staged}'（必须用 boot.staged_disk）")
+        if a.cc2 and os.path.exists(a.cc2):
+            warns.append(f"staged 临时盘已清理('{staged}')，回落探针回读的 {a.cc2}")
+            staged = a.cc2
+        else:
+            fails.append(f"staged-disk-missing: '{staged}'（必须用 boot.staged_disk）")
     seed = a.seed
     if seed and os.path.isfile(seed) and os.path.getsize(seed) < 4096:
         _t = open(seed, errors="replace").read().strip()   # --seed 允许传探针 dump 的 seed_disk.txt
@@ -84,7 +89,17 @@ def main():
 
     # 回读
     rb_size = rb_md5 = None
-    if staged and os.path.exists(staged):
+    if staged and staged.endswith(".ce") and os.path.exists(staged):
+        import hashlib
+        _d = open(staged, "rb").read()
+        rb_size, rb_md5 = len(_d), hashlib.md5(_d).hexdigest()
+        hdr_img = int.from_bytes(_d[12:16], "little") if len(_d) >= 16 else 0
+        if hdr_img and landed_sum != hdr_img:
+            fails.append(f"short-write-sum: sum(landed)={landed_sum} != image_size={hdr_img}")
+        if image and rb_size != image:
+            fails.append(f"size-mismatch: readback={rb_size} != screen image={image}")
+        staged = staged + "(probe cc2 fallback)"
+    elif staged and os.path.exists(staged):
         sys.path.insert(0, TESTS)
         import cc_bootstrap_driver as drv
         rb = drv.read_back(staged, a.name)

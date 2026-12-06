@@ -14,8 +14,8 @@
 """
 import argparse, os, re, struct, sys
 
-E_RE = re.compile(r'^E a2=0x([0-9a-fA-F]+) sz=0x([0-9a-fA-F]+) m=0x([0-9a-fA-F]+)')
-X_RE = re.compile(r'^X rc=0x([0-9a-fA-F]+) landed=0x([0-9a-fA-F]+) t=0x([0-9a-fA-F]+)')
+E_RE = re.compile(r'^E a2=(?:0x)?([0-9a-fA-F]+)\s+sz=(?:0x)?([0-9a-fA-F]+)\s+m=(?:0x)?([0-9a-fA-F]+)')
+X_RE = re.compile(r'^X rc=(?:0x)?([0-9a-fA-F]+)\s+landed=(?:0x)?([0-9a-fA-F]+)\s+t=(?:0x)?([0-9a-fA-F]+)')
 IMG_RE = re.compile(r'code (\d+) B, data (\d+) B')
 IMAGE_RE = re.compile(r'image (\d+) bytes')
 

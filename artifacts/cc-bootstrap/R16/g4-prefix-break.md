@@ -31,3 +31,33 @@ body                = 207,329 B = 12 × 16,384 + 10,721
 ## 4. 一句话给 G4
 
 > G4 差的不是"头字段"，而是 **第 7 块起的 109,025 字节**；判据是 `sum(landed) == image_size`（`g2_judge.py` 的 G2-a），一旦第 7 块发出且落满，`sum` 立刻闭合。
+
+---
+
+# G1 实测（2026-12-06 17:34–18:05，两次窗口）
+
+## 结论：前缀问题已消失，stage1 出的是完整镜像
+
+`run-g1.sh`（002 打点 + P0）实跑：
+
+| 项 | 值 |
+|---|---|
+| serial | `E`=16 `X`=16，`sum(landed)=207,349` |
+| 屏幕 | `code 119171 B, data 88154 B image 207349 bytes` |
+| 落盘 CC2.CE | **size=207,349 md5=25b5164d54ca8798a0a21ae91a53f93e** |
+| 头 | `image_size=207,329`，+20 == 文件大小 → complete |
+| 判读 | `g1_judge.py` → **PASS(complete)**；`g2_judge.py` 的 `sum(landed)==image` 亦闭合 |
+
+→ 历史"207,349 的精确前缀"是 **P0 前**的形态；P0（`sizeof(e3_fw_buf[0])`）落地后第 7 块及之后全部发出并落满。G1、G2 关闭，G4 的"高度不对"关闭。
+
+## G5：stage2 崩在 cc 自己编译出的预处理把"普通行"全丢了
+
+同一 ISO，`/BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE`：
+
+- 屏幕：`source: /SRC/CC.C ... 0 tokens` → `page fault at eip=0x02018f7f cr2=0x00000000`；
+- 串口（005 读打点）：stage1 与 stage2 的 `file_read` **9 次参数完全一致**（`sz=0x4000`、`off` 递增 0..0x20000）；
+- cc 内打印：两阶段 `pp_enter ocap=139264 n=<同值> pcdepth=0 skip0=0` 一致；
+- 但 `pp_len`：stage1 = 133,751（正常），**stage2 = 0**；`out[0]=out[1]=0` → **预处理一个字节都没写**；
+- 用 67 B / 38 B / 314 B 三个极小源复现：CC2 全部 `pp_len=0`，其中带 `#include` 的 58 B 源能正确报 `include not found`（说明指令识别通路是通的，丢的是"普通行拷贝"分支）。
+
+**指向**：cc 自己生成的代码里，`pp_process` 这类"局部变量多 + 多个 char 数组"的函数栈帧分配可疑——CC2 体中 25 处 `sub $0x0,%esp`（零字节帧）。判据：若函数有局部数组却分配 0 字节栈，则局部变量互相覆盖，`o` 被清零 → 输出为空。
