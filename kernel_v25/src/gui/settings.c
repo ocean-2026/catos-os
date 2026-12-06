@@ -461,15 +461,20 @@ void gui_settings_open(void) {
                    st_close_click, 0, 0, &tbar);
     st_title_blk = tbar.text;
 
-    /* 主体：左栏分类 + 右栏选项。 */
+    /* 主体：左栏分类 + 右栏选项。
+     * v3 贴底第一层：body 在 root column 里 grow=1 吸收纵向剩余高度，横向 STRETCH
+     * 跟随窗口宽度（窗口拉高/拉宽后主体跟着长，而不是停在打开时的尺寸）。 */
     blk_spec body = st_panel(LAYER_WORK, ST_PANEL_W - ST_PAD * 2,
                              ST_PANEL_H - ST_TITLE_H - ST_PAD * 2, 0);
     body.gap = ST_PAD;
+    body.grow = 1;
+    body.align_cross = XALN_STRETCH;
     block_id body_id = b_row(st_root, &body);
 
     blk_spec cat = st_panel(LAYER_WORK, 96, 0, 0);
     cat.role_bg = ROLE_BAR; cat.bg = INHERIT_COLOR;
     cat.pad_l = ST_PAD;    /* 08b：左内边距，首字母不被切 */
+    cat.align_cross = XALN_STRETCH;   /* 第二层：body 交叉轴（高）跟随，左栏底色铺到底 */
     block_id cat_id = b_column(body_id, &cat);
     blk_spec cat_row = st_panel(LAYER_WORK, 96, 24, 0);
     cat_row.role_fg = ROLE_ACCENT;
@@ -477,6 +482,8 @@ void gui_settings_open(void) {
 
     blk_spec opts = st_panel(LAYER_WORK, 0, 0, 0);
     opts.gap = ST_PAD;
+    opts.grow = 1;                     /* 右栏吃掉 body 横向剩余宽度 */
+    opts.align_cross = XALN_STRETCH;   /* 与 cat 同高，交叉轴跟随 body */
     block_id opts_id = b_column(body_id, &opts);
     for (int i = 0; i < 2; i++) {
         st_option_label(i);
@@ -557,6 +564,9 @@ void gui_settings_open(void) {
         row.on_click = st_mstyle_click;
         row.z = (int32_t)i;
         row.gap = ST_PAD;
+        /* 贴底第二层：opts column 内最后一组锚底（ANC_B），窗口拉高后
+         * 选项区最后一行压在主体底边，与 body/cat 的 STRETCH 同时成立才贴底。 */
+        if (i == ST_MSTYLE_N - 1) row.anchor = ANC_B;
         st_mstyle[i] = b_row(opts_id, &row);
         blk_spec rad = st_panel(LAYER_WORK, 16, 16, 0);
         rad.role_bg = ROLE_NONE; rad.bg = INHERIT_COLOR;
@@ -581,6 +591,16 @@ void gui_settings_open(void) {
 /* 08d：上报根框(i=-1)与选项行(i=0/1) bbox，供行框两两不相交断言。 */
 void st_layout_rects(int i, int *x, int *y, int *w, int *h) {
     block *b = (i < 0) ? btable_get(st_root) : btable_get(st_opt[i]);
+    if (!b) { if (x) *x = 0; if (y) *y = 0; if (w) *w = 0; if (h) *h = 0; return; }
+    if (x) *x = b->x; if (y) *y = b->y; if (w) *w = b->w; if (h) *h = b->h;
+}
+
+/* 探针：贴底判据用——最后一行（Mouse 组末项）的 y/h 与主体底边对照。
+ * 只读导出，不改任何几何；i=0 取选项区末行，i=1 取左栏分类块。 */
+void st_probe_rects(int i, int *x, int *y, int *w, int *h) {
+    block *b = 0;
+    if (i == 0) b = btable_get(st_mstyle[ST_MSTYLE_N - 1]);
+    else if (i == 1) b = btable_get(st_opt[0]);
     if (!b) { if (x) *x = 0; if (y) *y = 0; if (w) *w = 0; if (h) *h = 0; return; }
     if (x) *x = b->x; if (y) *y = b->y; if (w) *w = b->w; if (h) *h = b->h;
 }

@@ -243,6 +243,7 @@ void      gui_settings_open(void);
 void      gui_settings_close(void);
 int       gui_settings_active(void);
 void      st_layout_rects(int i, int *x, int *y, int *w, int *h);
+void      st_probe_rects(int i, int *x, int *y, int *w, int *h);
 int       gui_style_calm(void);
 void      gui_style_set(int calm);
 void      gui_style_load(void);

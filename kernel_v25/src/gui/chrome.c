@@ -124,6 +124,7 @@ void gui_work_area(int *w, int *h) {
     if (h) *h = disp_h() - taskbar_h;
 }
 static int      probe_tb_high = 0;
+static int      probe_grow = 0;   /* 探针：打开后按拖动右下角手势拉高窗口 */
 static int      probe_menu_tall = 0;
 
 /* C1：任务栏运行实例按钮注册表。每个在跑实例一个按钮（标题沿用实例池
@@ -5774,6 +5775,7 @@ void gui_shell_cmd(const char *arg) {
         if (style_contains(rest, "light")) shot_tok = TOK_LIGHT;
         else if (style_contains(rest, "hc")) shot_tok = TOK_HIGH_CONTRAST;
         if (style_contains(rest, "high")) probe_tb_high = 1;
+        if (style_contains(rest, "grow")) probe_grow = 1;
         if (style_contains(rest, "tall")) probe_menu_tall = 1;
     }
 
@@ -5843,6 +5845,26 @@ void gui_shell_cmd(const char *arg) {
             ser_dec(ow); ser_write(","); ser_dec(oh);
         }
         ser_write("\n");
+        /* 探针：真拖动右下角把窗口拉高（走 input 的 resize 手势 -> gui_set_geom），
+         * 用来验证"窗口变高后主体/选项区是否跟着贴底"，不手写几何。 */
+        if (probe_grow) {
+            gui_inject_press(rx + rw - 2, ry + rh - 2);
+            gui_inject_move(rx + rw + 180, ry + rh + 300);
+            gui_inject_release();
+            layout_run();
+            gui_frame();
+            st_layout_rects(-1, &rx, &ry, &rw, &rh);
+            ser_write("GUI:settings-grow root ");
+            ser_dec(rx); ser_write(","); ser_dec(ry); ser_write(",");
+            ser_dec(rw); ser_write(","); ser_dec(rh);
+            for (int i = 0; i < 2; i++) {
+                int ox, oy, ow, oh; st_probe_rects(i, &ox, &oy, &ow, &oh);
+                ser_write(i == 0 ? " last " : " optrow ");
+                ser_dec(ox); ser_write(","); ser_dec(oy);
+                ser_write(","); ser_dec(ow); ser_write(","); ser_dec(oh);
+            }
+            ser_write("\n");
+        }
     }
     if (shot_icons)      shot_icons_build(0, 0);
     if (shot_icons_bad)  shot_icons_build(1, 0);
