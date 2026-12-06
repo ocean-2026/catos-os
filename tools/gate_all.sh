@@ -148,7 +148,7 @@ want vprobe && run vprobe  420 python3 tests/vprobe_regress.py "$ISO"
 if want pixel; then
     stamp pixel
     pixel_rc=0
-    for pg in dark dots dots-hc dots-term; do
+    for pg in dark dots dots-hc dots-term tbar-keys; do
         echo "--- pixel group=$pg" >> "$OUT/pixel.log"
         timeout -k 5 120 python3 tests/gui_pixel_regress.py "$ISO" --group "$pg" >> "$OUT/pixel.log" 2>&1 || pixel_rc=1
     done

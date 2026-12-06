@@ -641,45 +641,67 @@ static int corner_cov(int ri, int r, int col, int row,
 static void calm_masks_init(void) { cap3_ensure(CAP3_SQ5); }
 
 /* 逐角覆盖率填充：角带逐像素混合，中段不透明直写；cov=0 保留父表面原值。 */
-static void fill_round(block *b, int ri_tl, int ri_tr, int ri_bl, int ri_br,
-                       uint32_t color) {
+/* v2.83 圆角几何（T-2026-12-06-08）：**解析式覆盖率**，不再查档位表降档。
+ *
+ * 旧实现 corner_fit_ri() 为了"保住直边段"按 CALM_RADII 档位一路下调
+ * （16 → 12 → 8 → 无），一旦 2r >= 短边就退成直角 —— 表现为"圆角突然被切掉
+ * 一块、接出一段直角"，即用户实测的矩形缺口。档位跳变（16→8）还会让同一圈
+ * 边框在角上出现台阶。
+ *
+ * 现在：请求半径按实际短边连续裁剪 r = min(r_req, (min(w,h)-1)/2)，四角各自
+ * 裁剪；覆盖率用像素中心到圆心的距离做线性抗锯齿，边与角连续，没有档位跳变，
+ * 也不会出现"2r == 短边"时两弧在边中部对撞的缺口（直边段恒 >= 1px）。 */
+static int corner_cov_px(int r, int dx, int dy) {
+    if (r <= 0) return 255;
+    /* 以 0.5px 为单位的定点：像素中心 (col+0.5,row+0.5)，圆心 (r-0.5,r-0.5)。 */
+    int dxh = 2 * (dx - r) + 1;
+    int dyh = 2 * (dy - r) + 1;
+    int d2 = dxh * dxh + dyh * dyh;
+    int rr = 2 * r;
+    int R2 = rr * rr;
+    if (d2 <= R2 - 2 * rr) return 255;
+    if (d2 >= R2 + 2 * rr) return 0;
+    return (R2 + 2 * rr - d2) * 255 / (4 * rr);
+}
+
+static void fill_round_px(block *b, int rtl, int rtr, int rbl, int rbr,
+                          uint32_t color) {
     int w = b->w, h = b->h;
     if (w <= 0 || h <= 0) return;
-    int rtl = ri_tl < 0 ? 0 : CALM_RADII[ri_tl];
-    int rtr = ri_tr < 0 ? 0 : CALM_RADII[ri_tr];
-    int rbl = ri_bl < 0 ? 0 : CALM_RADII[ri_bl];
-    int rbr = ri_br < 0 ? 0 : CALM_RADII[ri_br];
-    /* T-2026-12-05-07：短边两向都要夹，且必须留直边段（2r < 短边）。
-     * 原来只夹宽度、且用 > 而不是 >=：2r == h 时上下弧正好在边中部相接，
-     * 缺口就出现在那里。 */
-    {
-        int lim = (w < h ? w : h) / 2;
-        if (lim > 0 && rtl >= lim) rtl = lim - 1;
-        if (lim > 0 && rtr >= lim) rtr = lim - 1;
-        if (lim > 0 && rbl >= lim) rbl = lim - 1;
-        if (lim > 0 && rbr >= lim) rbr = lim - 1;
-    }
+    int cap = ((w < h ? w : h) - 1) / 2;     /* 直边段恒 >= 1px */
+    if (cap < 0) cap = 0;
+    if (rtl > cap) rtl = cap;
+    if (rtr > cap) rtr = cap;
+    if (rbl > cap) rbl = cap;
+    if (rbr > cap) rbr = cap;
 
     for (int row = 0; row < h; row++) {
-        int rL = row < rtl ? rtl : (row >= h - rbl ? rbl : 0);
-        int rR = row < rtr ? rtr : (row >= h - rbr ? rbr : 0);
-        int riL = row < rtl ? ri_tl : (row >= h - rbl ? ri_bl : -1);
-        int riR = row < rtr ? ri_tr : (row >= h - rbr ? ri_br : -1);
+        int top = row < rtl, bot = row >= h - rbl;
+        int rL = top ? rtl : (bot ? rbl : 0);
+        int topR = row < rtr, botR = row >= h - rbr;
+        int rR = topR ? rtr : (botR ? rbr : 0);
         int y = b->y + row;
-        /* 左角带逐像素。 */
+        int dyL = top ? row : (h - 1 - row);
+        int dyR = topR ? row : (h - 1 - row);
         for (int col = 0; col < rL; col++)
-            blend_px(b->x + col, y, color,
-                     corner_cov(riL, rL, col, row, w, h,
-                                row < rtl ? 0 : 2));
-        /* 右角带逐像素。 */
+            blend_px(b->x + col, y, color, corner_cov_px(rL, col, dyL));
         for (int col = w - rR; col < w; col++)
             blend_px(b->x + col, y, color,
-                     corner_cov(riR, rR, col, row, w, h,
-                                row < rtr ? 1 : 3));
-        /* 中段不透明。 */
+                     corner_cov_px(rR, w - 1 - col, dyR));
         int mx = rL, mw = w - rL - rR;
         if (mw > 0) gui_fill_rect(b->x + mx, y, mw, 1, color);
     }
+}
+
+/* 档位索引入口：转成像素半径后交给解析式填充（保留旧调用方签名）。 */
+static void fill_round(block *b, int ri_tl, int ri_tr, int ri_bl, int ri_br,
+                       uint32_t color) {
+    fill_round_px(b,
+                  ri_tl < 0 ? 0 : CALM_RADII[ri_tl],
+                  ri_tr < 0 ? 0 : CALM_RADII[ri_tr],
+                  ri_bl < 0 ? 0 : CALM_RADII[ri_bl],
+                  ri_br < 0 ? 0 : CALM_RADII[ri_br],
+                  color);
 }
 
 
@@ -704,8 +726,10 @@ static int corner_fit_ri(int ri, int w, int h) {
     if (ri < 0) return -1;
     int s = w < h ? w : h;
     if (s <= 0) return -1;
-    while (ri > 0 && CALM_RADII[ri] * 2 >= s) ri--;
-    return (CALM_RADII[ri] * 2 >= s) ? -1 : ri;
+    /* 不再按档位降档、也不再退成直角（那正是"圆角缺口"的成因）：
+     * 半径由 fill_round_px 按实际短边连续裁剪到 (s-1)/2，四角各自收口。 */
+    (void)w; (void)h;
+    return ri;
 }
 
 static void p_ser_dec(int v) {
@@ -1124,13 +1148,23 @@ static void body_border(block *b, uint32_t color, uint32_t bg,
         int tl, tr, bl, br;
         corner_ris(b, calm_r_index(b->w, b->h), &tl, &tr, &bl, &br);
         if (!sides) {
+            int p_tl = tl < 0 ? 0 : CALM_RADII[tl];
+            int p_tr = tr < 0 ? 0 : CALM_RADII[tr];
+            int p_bl = bl < 0 ? 0 : CALM_RADII[bl];
+            int p_br = br < 0 ? 0 : CALM_RADII[br];
             fill_round(b, tl, tr, bl, br, color);
             if (bw >= 1) {
                 block inner = *b;
                 inner.x += bw; inner.y += bw;
                 inner.w -= 2 * bw; inner.h -= 2 * bw;
-                if (inner.w > 0 && inner.h > 0)
-                    fill_round(&inner, tl, tr, bl, br, bg);
+                if (inner.w > 0 && inner.h > 0) {
+                    /* 同心描边：内圈半径 = 外圈 - 线宽，否则边框在角上变厚/断开。 */
+                    int i_tl = p_tl > bw ? p_tl - bw : 0;
+                    int i_tr = p_tr > bw ? p_tr - bw : 0;
+                    int i_bl = p_bl > bw ? p_bl - bw : 0;
+                    int i_br = p_br > bw ? p_br - bw : 0;
+                    fill_round_px(&inner, i_tl, i_tr, i_bl, i_br, bg);
+                }
             }
         } else {
             /* 按边声明：calm 圆角只作用于块体填充，描边走直边条带。 */

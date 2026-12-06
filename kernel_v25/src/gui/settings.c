@@ -454,11 +454,12 @@ void gui_settings_open(void) {
     gui_set_pos(pr, 140, 64);
     pr->st.corner_radius = 16;   /* §16.1 外框 r16 */
 
-    /* 标题条：统一 helper（Settings 不上任务栏，故不给最小化钮）。 */
+    /* 标题条：统一 helper。v2.83 T-2026-12-06-10：可缩放窗一律三键
+     * （原先 with_min=0，settings 右上角只有两个按钮，与其它窗不一致）。 */
     blk_spec title = st_panel(LAYER_WORK, ST_PANEL_W - ST_PAD * 2, ST_TITLE_H, 0);
     gui_tbar_t tbar;
     gui_tbar_build(st_root, &title, trs("Settings", "设置"),
-                   st_close_click, 0, 0, &tbar);
+                   st_close_click, 0, 1, &tbar);
     st_title_blk = tbar.text;
 
     /* 主体：左栏分类 + 右栏选项。

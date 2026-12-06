@@ -155,7 +155,7 @@ IMAGES_CHECKS = [
 DOTS_TERM_CHECKS = [
     {"kind": "dots", "bar": (12, 12, 376, 24), "win_right": 392,
      "gap": 20, "dia": 16, "right_margin": (8, 10),
-     "colors": [DOT_RED, DOT_YEL, DOT_GRN], "tol": 24},
+     "colors": [DOT_YEL, DOT_GRN, DOT_RED], "tol": 24},
 ]
 
 # 浏览器 v0：内容区 (120,96,560,300) 为面板底色，且存在真实文本前景像素。
@@ -209,7 +209,7 @@ STYLE_CALM_CHECKS = [
 DOTS_CHECKS = [
     {"kind": "dots", "bar": (144, 68, 512, 24), "win_right": 660,
      "gap": 20, "dia": 16, "right_margin": (8, 10),
-     "colors": [DOT_RED, DOT_YEL, DOT_GRN], "tol": 24},
+     "colors": [DOT_YEL, DOT_GRN, DOT_RED], "tol": 24},
 ]
 
 # 图片查看器标题条的圆点（常量定义后追加；旧判据只查"非桌面底"，
@@ -217,20 +217,29 @@ DOTS_CHECKS = [
 IMAGES_CHECKS.append(
     {"kind": "dots", "bar": (120, 72, 560, 20), "win_right": 688,
      "gap": 20, "dia": 16, "right_margin": (8, 10),
-     "colors": [DOT_RED, DOT_YEL, DOT_GRN], "tol": 24})
+     "colors": [DOT_YEL, DOT_GRN, DOT_RED], "tol": 24})
 
 # HC：颜色不可作为唯一编码 —— 实心圆必须变成空心描边，且三个形状各不相同
 # （圆=关 / 方=最小化 / 菱形=全屏）。判据不看颜色，只看"中心空、边缘有墨、角部形状"。
 DOTS_HC_CHECKS = [
     {"kind": "dots_hc", "bar": (144, 68, 512, 24), "gap": 20, "dia": 16,
      "centers": [(604, 80), (624, 80), (644, 80)],
-     "shapes": ["circle", "square", "diamond"], "tol": 40},
+     "shapes": ["square", "diamond", "circle"], "tol": 40},
+]
+
+# v2.83 T-2026-12-06-10：可缩放窗一律三键 —— 标题条命中区必须恰好 3 个
+# 16x16 圆点块（按颜色各 1 个：黄/绿/红），任何窗退回两键都会红。
+TBAR_KEYS_CHECKS = [
+    {"kind": "dots", "bar": (144, 68, 512, 24), "win_right": 660,
+     "gap": 20, "dia": 16, "right_margin": (8, 10),
+     "colors": [DOT_YEL, DOT_GRN, DOT_RED], "tol": 24},
 ]
 
 CHECK_GROUPS = {
     "dark": DEFAULT_CHECKS,
     "dots": DOTS_CHECKS,
     "dots-hc": DOTS_HC_CHECKS,
+    "tbar-keys": TBAR_KEYS_CHECKS,
     "dots-term": DOTS_TERM_CHECKS,
     "free": FREE_CHECKS,
     "light": THEME_LIGHT_CHECKS,

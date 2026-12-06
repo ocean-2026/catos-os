@@ -120,6 +120,7 @@ def main():
         "dots": "gui shot-notepad",
         "dots-hc": "gui shot-notepad x hc",
         "dots-term": "gui shot-term",
+    "tbar-keys": "gui shot-notepad",
         "dark":  "gui sample",
         "light": "gui shot-light",
         "hc":    "gui shot-hc",

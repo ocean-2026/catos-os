@@ -239,14 +239,16 @@ block_id gui_tbar_dots(block_id bar, const blk_spec *bar_proto, int32_t bar_h,
     grp.align_main = ALN_END;
     block_id grp_id = b_row(bar, &grp);
     if (!grp_id) return 0;
-    block_id bclose = tbar_dot(grp_id, bar_proto, bar_h, DOT_RGB_CLOSE,
-                               DOT_KIND_CLOSE, on_close, usr);
+    /* v2.83 T-2026-12-06-09：用户口径左起 黄(最小化) / 绿(全屏) / 红(关闭)。
+     * b_row 按建块先后排列，所以必须按显示顺序建：先 min、再 full、最后 close。 */
     block_id bmin = with_min
         ? tbar_dot(grp_id, bar_proto, bar_h, DOT_RGB_MIN,
                    DOT_KIND_MIN, tbar_min_click, usr)
         : 0;
     block_id bfull = tbar_dot(grp_id, bar_proto, bar_h, DOT_RGB_FULL,
                               DOT_KIND_FULL, tbar_full_click, usr);
+    block_id bclose = tbar_dot(grp_id, bar_proto, bar_h, DOT_RGB_CLOSE,
+                               DOT_KIND_CLOSE, on_close, usr);
     if (out) {
         out->bar = bar; out->text = 0;
         out->bmin = bmin; out->bfull = bfull; out->bclose = bclose;
@@ -307,16 +309,16 @@ void gui_tbar_build(block_id root, const blk_spec *bar_proto, const char *text,
     block_id grp_id = b_row(bid, &grp);
     if (!grp_id) return;
 
-    /* macOS 序：左红=关闭、中黄=最小化、右绿=全屏/还原。 */
+    /* v2.83 T-2026-12-06-09：左起 黄(最小化) / 绿(全屏) / 红(关闭)。 */
     block_id bclose = 0, bmin = 0, bfull = 0;
-    if (on_close)
-        bclose = tbar_dot(grp_id, bar_proto, bh, DOT_RGB_CLOSE, DOT_KIND_CLOSE,
-                          on_close, usr);
     if (with_min)
         bmin = tbar_dot(grp_id, bar_proto, bh, DOT_RGB_MIN, DOT_KIND_MIN,
                         tbar_min_click, usr);
     bfull = tbar_dot(grp_id, bar_proto, bh, DOT_RGB_FULL, DOT_KIND_FULL,
                      tbar_full_click, usr);
+    if (on_close)
+        bclose = tbar_dot(grp_id, bar_proto, bh, DOT_RGB_CLOSE, DOT_KIND_CLOSE,
+                          on_close, usr);
 
     if (out) {
         out->bar = bid; out->text = txt;
