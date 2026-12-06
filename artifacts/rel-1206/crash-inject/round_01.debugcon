@@ -313,24 +313,4 @@ CRASH:wr lba=1225 n=8
 CRASH:wr lba=2 n=1
 CRASH:wr lba=31 n=1
 CRASH:wr lba=289 n=8
-CRASH:wr lba=31 n=1
-CRASH:wr lba=1225 n=8
-CRASH:wr lba=1505 n=8
-CRASH:wr lba=1513 n=8
-CRASH:wr lba=1521 n=8
-CRASH:wr lba=33 n=1
-CRASH:wr lba=161 n=1
-CRASH:wr lba=34 n=1
-CRASH:wr lba=162 n=1
-CRASH:wr lba=2 n=1
-CRASH:wr lba=31 n=1
-CRASH:wr lba=289 n=8
-CRASH:wr lba=31 n=1
-CRASH:wr lba=1529 n=8
-CRASH:wr lba=1537 n=8
-CRASH:wr lba=34 n=1
-CRASH:wr lba=162 n=1
-CRASH:wr lba=2 n=1
-CRASH:wr lba=31 n=1
-CRASH:wr lba=289 n=8
-CRASH:wr lba=31 n=1
+CRASH:DEADMAN wr=315

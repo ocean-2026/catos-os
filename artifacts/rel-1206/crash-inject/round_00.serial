@@ -22,7 +22,7 @@ ahci: no AHCI controller (ATA PIO remains the disk path)
 [btime] 110ms S0 shell_run enter
 [btime] 110ms F0 fs_init enter
 [btime] 110ms F1 before fat_probe
-[btime] 110ms A0 ata_scan 4 slots
+[btime] 120ms A0 ata_scan 4 slots
 [btime] 120ms A10 1
 [btime] 120ms A11 0
 [btime] 120ms A12 0
@@ -32,15 +32,15 @@ ahci: no AHCI controller (ATA PIO remains the disk path)
 [btime] 130ms V1 FAT cache loaded
 [btime] 130ms V2 mirror verify done
 [btime] 130ms F2 fat_probe done
-[btime] 130ms F3 part_scan done
-[btime] 530ms S1 fs_init done
+[btime] 140ms F3 part_scan done
+[btime] 150ms S1 fs_init done
 MOUSE:cfg speed=1 style=default
-[btime] 1260ms S2 lang_init
-[btime] 1260ms S3 env_init
+[btime] 210ms S2 lang_init
+[btime] 210ms S3 env_init
 GFX:mode=1280x1024x32 src=bochs
-[btime] 1290ms S4 ce_init
-[btime] 2870ms S5 user/acl/session
-[btime] 2870ms B0 builtins resolve+seed
+[btime] 240ms S4 ce_init
+[btime] 310ms S5 user/acl/session
+[btime] 310ms B0 builtins resolve+seed
 builtin: kept user-modified /bin/hello.ce
 builtin: kept user-modified /bin/calc.ce
 builtin: kept user-modified /bin/sysinfo.ce
@@ -80,9 +80,9 @@ builtin: kept user-modified /bin/TEST.GO
 builtin: kept user-modified /bin/MINI_GO.GO
 builtin: kept user-modified /bin/MINI_IN.GO
 builtin: kept user-modified /bin/SYN.GO
-[btime] 14470ms B1 builtins done
-[btime] 14470ms S6 builtins installed
-[btime] 14470ms P0 pkg repo resolve+seed
-[btime] 14480ms S7 pkg repo seeded
-[btime] 15220ms S8 autostart done
-[btime] 15220ms S9 shell prompt ready
+[btime] 1110ms B1 builtins done
+[btime] 1110ms S6 builtins installed
+[btime] 1110ms P0 pkg repo resolve+seed
+[btime] 1120ms S7 pkg repo seeded
+[btime] 1170ms S8 autostart done
+[btime] 1170ms S9 shell prompt ready

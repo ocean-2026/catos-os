@@ -332,5 +332,4 @@ CRASH:wr lba=34 n=1
 CRASH:wr lba=162 n=1
 CRASH:wr lba=2 n=1
 CRASH:wr lba=31 n=1
-CRASH:wr lba=289 n=8
-CRASH:wr lba=31 n=1
+CRASH:DEADMAN wr=334

@@ -1,0 +1,17 @@
+=== actual qemu command line ===
+/home/user/.local/bin/qemu-system-i386 -m 256 -no-reboot -net none -cdrom /home/user/work/catos-rel/kernel_v25/catos.iso -boot order=d -display none -monitor tcp:127.0.0.1:4700,server,nowait -drive file=/tmp/catos-crash-gpsqbnop/calib.img,format=raw,if=ide,cache=none -debugcon file:/home/user/work/catos-rel/tests/../artifacts/rel-1206/crash-inject/calib.debugcon -global isa-debugcon.iobase=0xE9 -serial file:/home/user/work/catos-rel/tests/../artifacts/rel-1206/crash-inject/calib.serial
+
+=== blockstats BEFORE overwrite ===
+i[K[Din[K[D[Dinf[K[D[D[Dinfo[K[D[D[D[Dinfo [K[D[D[D[D[Dinfo b[K[D[D[D[D[D[Dinfo bl[K[D[D[D[D[D[D[Dinfo blo[K[D[D[D[D[D[D[D[Dinfo bloc[K[D[D[D[D[D[D[D[D[Dinfo block[K[D[D[D[D[D[D[D[D[D[Dinfo blocks[K[D[D[D[D[D[D[D[D[D[D[Dinfo blockst[K[D[D[D[D[D[D[D[D[D[D[D[Dinfo blocksta[K[D[D[D[D[D[D[D[D[D[D[D[D[Dinfo blockstat[K[D[D[D[D[D[D[D[D[D[D[D[D[D[Dinfo blockstats[K
+ide1-cd0: rd_bytes=2990080 wr_bytes=0 rd_operations=1460 wr_operations=0 flush_operations=0 wr_total_time_ns=0 rd_total_time_ns=117410881 flush_total_time_ns=0 rd_merged=0 wr_merged=0 idle_time_ns=26060707337
+ide0-hd0: rd_bytes=2866176 wr_bytes=600064 rd_operations=5598 wr_operations=1172 flush_operations=29 wr_total_time_ns=125865650 rd_total_time_ns=311838363 flush_total_time_ns=223235895 rd_merged=0 wr_merged=0 idle_time_ns=24690503139
+floppy0: rd_bytes=0 wr_bytes=0 rd_operations=0 wr_operations=0 flush_operations=0 wr_total_time_ns=0 rd_total_time_ns=0 flush_total_time_ns=0 rd_merged=0 wr_merged=0 idle_time_ns=0
+sd0: rd_bytes=0 wr_bytes=0 rd_operations=0 wr_operations=0 flush_operations=0 wr_total_time_ns=0 rd_total_time_ns=0 flush_total_time_ns=0 rd_merged=0 wr_merged=0 idle_time_ns=0
+(qemu) 
+=== blockstats AFTER overwrite ===
+i[K[Din[K[D[Dinf[K[D[D[Dinfo[K[D[D[D[Dinfo [K[D[D[D[D[Dinfo b[K[D[D[D[D[D[Dinfo bl[K[D[D[D[D[D[D[Dinfo blo[K[D[D[D[D[D[D[D[Dinfo bloc[K[D[D[D[D[D[D[D[D[Dinfo block[K[D[D[D[D[D[D[D[D[D[Dinfo blocks[K[D[D[D[D[D[D[D[D[D[D[Dinfo blockst[K[D[D[D[D[D[D[D[D[D[D[D[Dinfo blocksta[K[D[D[D[D[D[D[D[D[D[D[D[D[Dinfo blockstat[K[D[D[D[D[D[D[D[D[D[D[D[D[D[Dinfo blockstats[K
+ide1-cd0: rd_bytes=2990080 wr_bytes=0 rd_operations=1460 wr_operations=0 flush_operations=0 wr_total_time_ns=0 rd_total_time_ns=117410881 flush_total_time_ns=0 rd_merged=0 wr_merged=0 idle_time_ns=37286405804
+ide0-hd0: rd_bytes=2945536 wr_bytes=648704 rd_operations=5753 wr_operations=1267 flush_operations=32 wr_total_time_ns=136453084 rd_total_time_ns=321061989 flush_total_time_ns=227408061 rd_merged=0 wr_merged=0 idle_time_ns=3728591271
+floppy0: rd_bytes=0 wr_bytes=0 rd_operations=0 wr_operations=0 flush_operations=0 wr_total_time_ns=0 rd_total_time_ns=0 flush_total_time_ns=0 rd_merged=0 wr_merged=0 idle_time_ns=0
+sd0: rd_bytes=0 wr_bytes=0 rd_operations=0 wr_operations=0 flush_operations=0 wr_total_time_ns=0 rd_total_time_ns=0 flush_total_time_ns=0 rd_merged=0 wr_merged=0 idle_time_ns=0
+(qemu) 
