@@ -1,1 +1,1 @@
-/tmp/catos_qemu_stage_14108/disk.img
+/tmp/catos_qemu_stage_3128/disk.img

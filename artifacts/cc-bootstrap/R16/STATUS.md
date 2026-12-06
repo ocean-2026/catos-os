@@ -2,11 +2,13 @@
 
 - 分支：`feat/cc-bootstrap`（**未 push**）
 - 阶段：**G1/G2 已按判据关闭**（2026-12-06 20:19–20:22 真跑一次，非"准备重跑"）
-- 一句话状态：**G1 通（16/16 次写全部 landed）、G2 通（闭合 207,349 = 207,329 + 20 头，回读 md5 一致）**；G3–G6 未通。
+- 一句话状态：**G1/G2 关闭**——`run-g1.sh` 端到端 **rc=0**（g1=0 g2=0）：16/16 次写全部 landed，闭合 207,349 = 207,329 + 20 B CE 头，回读 md5 `25b5164d…` 与屏幕 image 一致；G3–G6 未通。
 - 本轮实测（命令 `sh tools/qemu_window.sh run cc-boot 12 -- sh artifacts/cc-bootstrap/R16/run-g1.sh`）：
   - `kernel.bin` sha256 `395b79cf5a18de511c8c8189c7c886b8dd27e84a0788f31b7129d08b45f50bd5`
   - 客人屏幕 `code 119171 B, data 88154 B, image 207349 bytes`；`/BIN/CC2.CE` 207,349 B md5 `25b5164d54ca8798a0a21ae91a53f93e`
   - `g1_judge` rc=0 `PASS(complete)`（E=16 X=16，16 次写全 landed）；`g2_judge` rc=0 `PASS complete`
+  - **20:48 端到端复跑（判读器 + run-g1 `--cc2` 修好后）：`run-g1.sh` 一次跑到 `== G1 done rc=0 (g1=0 g2=0) ==`**，证据 `R16/g1/EVIDENCE-20261206-2048.md`，`kernel.bin` sha256 `2b423cb8d2bf81c35801c49d3942592cee5b228b56c070ef8dd12cb7a23ec5b8`
+  - 观察（不属 cc 线）：两次相同输入构建出不同 `kernel.bin` sha（`395b79cf…` vs `2b423cb8…`），与既有 T-2026-12-04-02「构建非确定性」一致，G6 确定性判据会撞上它
   - 不再停在 98,324 —— R15 的块 #7 断点已消失（见 `g4-prefix-break.md` 追加段）
 
 ## 1. 六格差距（G1–G6）

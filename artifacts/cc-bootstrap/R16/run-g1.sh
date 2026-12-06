@@ -66,8 +66,13 @@ rc1=$?
 
 # 5) G2 判据（落盘高度闭合）：sum(landed)==image_size + staged 回读==屏幕 image
 echo "-- g2 judge --"
+# --cc2: the probe's staged temp dir is cleaned up when it exits, so the
+# staged_disk guard falls back to the image the probe itself read back
+# (g2_judge prints a WARN and keeps going).  Without this flag the end-to-end
+# run reported "staged-disk-missing" even on a perfect image.
 python3 "$HERE/g2_judge.py" --serial "$OUT/serial.txt" --screen "$OUT/stage1-screen.txt" \
-        --staged "$OUT/staged_disk.txt" --seed "$OUT/seed_disk.txt" --name CC2.CE
+        --staged "$OUT/staged_disk.txt" --seed "$OUT/seed_disk.txt" --name CC2.CE \
+        --cc2 "$OUT/cc2.ce"
 rc2=$?
 
 if [ "$rc1" -eq 2 ] || [ "$rc2" -eq 2 ]; then rc=2
