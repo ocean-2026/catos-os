@@ -159,44 +159,9 @@ static void layout_column(block *b,
     int n = 0;
     for (block *c = b->first_child; c; c = c->next_sibling) n++;
     if (n == 0) return;
-    int gap = n > 1 ? grid_snap(b->gap) : 0;
-
-    /* v3：pct_h 显式百分比高（相对父内容框；0 = 未声明 ≡ 旧行为）。 */
-    for (block *c = b->first_child; c; c = c->next_sibling) {
-        if (c->pct_h > 0) {
-            int h = ch * (int)c->pct_h / 1000;
-            if (c->min_h > 0 && h < c->min_h) h = c->min_h;
-            if (c->max_h > 0 && h > c->max_h) h = c->max_h;
-            c->h = h < 0 ? 0 : h;
-        }
-    }
-
-    int total_h = 0, grow_w = 0;
-    for (block *c = b->first_child; c; c = c->next_sibling) {
-        total_h += c->h;
-        grow_w += c->grow;
-    }
+    int total_h = 0, gap = n > 1 ? grid_snap(b->gap) : 0;
+    for (block *c = b->first_child; c; c = c->next_sibling) total_h += c->h;
     total_h += gap * (n - 1);
-
-    /* v3 主轴弹性：父框剩余高度按 grow 权重分给子块（单 flex 子块 = 长高填满
-     * 剩余），整数余数补给最后一个 grow 子块。grow 全为 0 时本段不生效，
-     * 后续落位与旧实现逐像素一致（未声明新语义的子树不受影响）。 */
-    if (grow_w > 0) {
-        int slack = ch - total_h;
-        if (slack > 0) {
-            block *lastg = 0;
-            int given = 0;
-            for (block *c = b->first_child; c; c = c->next_sibling) {
-                if (!c->grow) continue;
-                int add = slack * (int)c->grow / grow_w;
-                c->h += add; given += add; lastg = c;
-            }
-            if (lastg && given < slack) lastg->h += slack - given;
-            total_h = 0;
-            for (block *c = b->first_child; c; c = c->next_sibling) total_h += c->h;
-            total_h += gap * (n - 1);
-        }
-    }
 
     int y0;
     if (b->align_main == ALN_CENTER)      y0 = cy + (ch - total_h) / 2;
@@ -212,16 +177,10 @@ static void layout_column(block *b,
     for (block *c = b->first_child; c; c = c->next_sibling) {
         int ox, oy, ow, oh;
         child_box(c, fx, fy, fw, fh, cx, cy, cw, ch, &ox, &oy, &ow, &oh);
-        /* v3：主轴 anchor（ANC_B / ANC_VCENTER）在 COLUMN 内消费——此前只有
-         * FREE 子块认 anchor，窗口拉高后状态行/工具条永远停在打开时的位置。
-         * 未声明 anchor 仍走 ALN_START（y 游标），锚定子块不推进主轴游标。 */
-        int yy = y, anchored = 0;
-        if (c->anchor & ANC_B)            { yy = cy + ch - c->h - c->px_y; anchored = 1; }
-        else if (c->anchor & ANC_VCENTER) { yy = cy + (ch - c->h) / 2 + c->px_y; anchored = 1; }
-        place_child(c, ox, oy, ow, oh, 0, ox, yy);
+        place_child(c, ox, oy, ow, oh, 0, ox, y);
         clamp_child(b, c, ox, oy, ow, oh);
         layout_node(c, c->x, c->y, c->w, c->h);
-        if (!anchored) y += c->h + gap + slot;
+        y += c->h + gap + slot;
     }
 }
 

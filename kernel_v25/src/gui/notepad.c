@@ -567,19 +567,14 @@ void gui_notepad_open(const char *path) {
     gui_tbar_t tbar;
     gui_tbar_build(np_root, &title, np_title, np_close_click, 0, 1, &tbar);
 
-    /* 文本区块（自绘）。v3：grow=1 吸收窗口纵向剩余高度（F11/拉高后文本区
-     * 跟着长高），横向 STRETCH 跟随窗口宽度；默认尺寸下剩余为 0，几何不变。 */
+    /* 文本区块（自绘）。 */
     blk_spec body = np_panel(LAYER_WORK, NP_BODY_W, NP_BODY_H, 0);
     body.render = np_render;
     body.focusable = 1;
-    body.grow = 1;
-    body.align_cross = XALN_STRETCH;
     np_body = b_rect(np_root, &body);
 
-    /* 状态行。v3：锚底（ANC_B）+ 横向跟随，窗口拉高后仍贴底。 */
+    /* 状态行。 */
     blk_spec st = np_panel(LAYER_WORK, NP_BODY_W, NP_STAT_H, 0);
-    st.anchor = ANC_B;
-    st.align_cross = XALN_STRETCH;
     np_status_blk = b_text(np_root, &st, np_status);
     np_update_status();
     layout_run();

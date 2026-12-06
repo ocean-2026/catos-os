@@ -193,11 +193,6 @@ typedef struct {
     const char   *img;
     uint8_t  icon_sz;
     uint8_t  icon_pos;
-
-    /* ---- v3 主轴弹性（append-only；0 = 未声明 ≡ 旧行为） ----
-     * COLUMN/ROW 内 grow>0 的子块按权重吸收本轴剩余空间（窗口拉高/最大化后
-     * body 跟着长高）；未声明 grow 的容器子树布局结果与旧实现逐像素一致。 */
-    uint8_t  grow;
 } blk_spec;
 
 /* 一帧 build() 产出的描述项；gui_commit_desc 按 id 与上帧 diff。 */
@@ -221,7 +216,6 @@ typedef struct block {
     int32_t    pad_t, pad_r, pad_b, pad_l;
     int32_t    gap;
     uint8_t    align_main, align_cross, align_self;
-    uint8_t    grow;                    /* v3：主轴剩余空间吸收权重，0 = 不吸收 */
 
     uint16_t   layer;
     int32_t    z;

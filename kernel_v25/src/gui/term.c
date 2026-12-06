@@ -442,11 +442,9 @@ static void t_build(int idx) {
     body.render = t_render;
     body.focusable = 1;
     body.usr = t;
-    body.grow = 1;                     /* v3：终端区吸收纵向剩余高度 */
     t->body = b_rect(t->root, &body);
 
     blk_spec st = t_panel(LAYER_WORK, T_BODY_W, T_STAT_H, 0);
-    st.anchor = ANC_B;                 /* v3：状态行贴底 */
     t->status = b_text(t->root, &st, "");
     t_update_status(t);
 }
