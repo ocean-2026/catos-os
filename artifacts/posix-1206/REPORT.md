@@ -1,22 +1,34 @@
 # posix-1206 — POSIX 兼容层最小闭环：验收报告
 
-- 工作树：`/home/user/work/catos-fork`，分支 `posix-1206`（基线 `main=1f86add`）
-- 范围（不做全兼容）：fork（地址空间 / 文件描述符复制，task_t clone 变体）→ exec（复用现有 `.ce` 加载）→ wait（拿到 exit code；区分正常退出 / 被信号终止）→ SIGCHLD 通知。
-- 结论先行：**本坎未过。** 内核侧骨架、syscall 槽位、ABI 追加、测试 `.ce` 与复跑脚本均已落地并通过编译/链接；但现场 live 验证中 **exec 路径在加载器内 #PF 崩溃**，三条用例（exit 0 / exit 7 / signaled）均未取得 PASS 证据，管道/后台回归与 14 门本轮未由本代理复跑。"过了入口（编译/启动）"不等于"过了坎"，下文逐条分列已验证 / 未验证。
+- 工作树：`/home/user/work/catos-fork`，分支 `posix-1206`（基线 `main=1f86add`）。
+- 范围（不做全兼容）：fork（地址空间 / 重定向 / 堆复制，task_t clone 变体）→ exec（复用现有 `.ce` 加载）→ waitpid（拿 exit code；区分正常退出 / 被信号终止）→ SIGCHLD 通知。
+- **结论先行：三态 live 探针与两条既有回归本轮已在当前 ISO 上跑通；14 门只 GREEN 2 门（link / e3），其余被 QEMU 窗口让位（暂停到 21:40）中断或未跑，finalize 未做。本坎尚未以 14/14 GREEN 收口。** 下文已验证 / 未验证分列，数字按当前 ISO 如实记录，不把部分绿写成接近绿。
 
-## 改动清单（提交于分支 posix-1206，未 push / 未 merge / 未 rebase；最终 HEAD 以 `git log -1` 为准）
+## 产物 sha（当前工作树源码，两次重出可复现一致）
+
+- `kernel_v25/build/kernel.pe`
+  `ec0953b4c71eaa9208ff3b3172750091d676725a0416498bf4716aa723c882f9`
+- `kernel_v25/build/kernel.bin`（镜像内被 boot 的载荷，门禁日志首行记的就是它）
+  `3b5b27befa1545dc2259882b3a47a7f24a57b08d6d921dcc1c2dc1df3fa51a21`
+- `kernel_v25/catos.iso`（12,564,480 字节）
+  `59eeea06018f3c0ee2f2de0a8f4d0207b89f870f93963ec57bcdf4f25e7ecda6`
+- 载荷一致性断言：`python3 tools/verify_iso_payload.py kernel_v25/catos.iso kernel_v25/build/kernel.bin` → `RESULT=MATCH`（ISO 内就是这份 kernel.bin）。
+- 记录文件：`artifacts/posix-1206/run/build8.sha`。
+- 工作树改动尚未 commit；`git rev-parse HEAD` 仍停在旧 WIP `c68d385…`，门禁 finalize 会把 work tree DIRTY 状态写进 SUMMARY。
+
+## 改动清单（未 push / 未 merge / 未 rebase）
 
 新增：
-- `kernel_v25/src/posix_proc.c`、`kernel_v25/include/posix_proc.h` —— 新进程语义（fork / exec / waitpid / 状态字编码）。
+- `kernel_v25/src/posix_proc.c`、`kernel_v25/include/posix_proc.h` —— fork / exec / waitpid / 状态字编码。
 - `kernel_v25/extapp/pecho0.c`（exit 0）、`pecho7.c`（exit 7）、`posixtest.c`（三场景编排）。
-- `tests/posix_probe.py`（live 探针）、`tests/posix_run.sh`（一条命令复跑：构建 → posix 探针 → 管道回归 → 后台回归 → 14 门）。
+- `tests/posix_probe.py`（live 探针）、`tests/posix_run.sh`（一条命令复跑）。
 
 修改（均为追加，不改既有编号语义）：
-- `kernel_v25/src/task.c`：syscall 枚举 append 槽 100 `SYS_POSIX_FORK` / 101 `SYS_POSIX_EXEC` / 102 `SYS_POSIX_WAITPID`；`nargs` 表追加；`task_t` 新增 `exit_sig` 字段；正常退出 / 被杀 / 缺页终止分别记录；子进程退出向父进程置 `pending_sig=SIGCHLD`；抽出 `ce_load_into` 供 spawn 与 exec 共用（spawn 行为不变）；暴露少量内部访问器。
-- `kernel_v25/include/task.h` / `vma.h` / `ce.h` / `ce_abi.h`：字段、VMA 列表操作原型、API 表尾追加三个函数指针。
+- `kernel_v25/src/task.c`：syscall 枚举 append 槽 100 `SYS_POSIX_FORK` / 101 `SYS_POSIX_EXEC` / 102 `SYS_POSIX_WAITPID`；`nargs` 表追加；`task_t` 新增 `exit_sig`；正常退出 / 被杀 / 缺页终止分别落位；子退出向父置 `pending_sig=SIGCHLD`；抽出 `ce_load_into` 供 spawn 与 exec 共用；新增窄访问器 `task_slot_raw`（不过滤 T_UNUSED，供被杀子进程回收后仍可读状态）；`task_exec_into_current`；kstack 防护（仅 `t != cur_task` 时 scrub 空闲槽栈）；loader 入口 task 指针范围护栏（见下「RCA 落地情况」）。
+- `kernel_v25/include/task.h` / `vma.h` / `ce.h` / `ce_abi.h`：字段、VMA 原型、API 表尾追加三指针。
 - `kernel_v25/build.sh`：登记 `posix_proc.c`；`kernel_v25/build/apps.list`：登记 pecho0 / pecho7 / posixtest。
 
-边界遵守：未改 `sec.c` caps；未改既有调度语义；旧 syscall 编号语义未动；兼容层在新文件；未改版本串；未动既有 `catos-v2.83` ISO；未把 ISO 放仓库根；凭证未入日志/文件。
+边界遵守：未改 `sec.c` caps；未改既有调度语义；旧 syscall 编号语义未动；兼容层在新文件；未改版本串；未动既有 `catos-v2.83` ISO；ISO 不入库；凭证未入日志 / 文件。
 
 ## 状态字约定（内核 ↔ ring3）
 
@@ -26,138 +38,145 @@
 
 ---
 
-## 一、已验证（带命令与输出）
+## 一、已验证（带命令与真实输出）
 
-### V1. 内核树在改动后可编译、可链接，无 error / undefined reference
-
-命令（单文件编译预检）：
-```
-cd kernel_v25 && gcc -m32 -ffreestanding -fno-pic -std=c99 -Iinclude \
-  -DuECC_WORD_SIZE=4 -c src/posix_proc.c -o /tmp/pp.o
-gcc ... -c src/task.c -o /tmp/tk.o
-```
-输出：两个对象 `rc=0`，无 `error:`（`task.c` 仅存既有 `perf_now` 隐式声明告警，与本次改动无关）。
-
-全量构建（日志 `artifacts/posix-1206/run/build3.log`，含一处 exec 路径自检防护，见 U1）：
-```
-sh kernel_v25/build.sh iso
-```
-结果：`kernel.pe` 1,906,819 字节（sha256 `cbd338051a2d87fddf31c324198f2013a6838c10b122800ed68e9f8468641f84`），`catos.iso` 12,564,480 字节（sha256 `7216f2b55432d7bfd0867d29b0e064bbc2dd5593df4e3a11286997e8b748fff8`）；日志中无 `error:`、无 `undefined reference`、无 `cannot find`，`posix_proc.o`（3,472 B）已入链接。
-
-### V2. 三个测试 `.ce` 可独立构建，ABI 槽位追加两侧对齐
+### V1. 当前源码可编译、可链接、可出 ISO，无 error / undefined reference
 
 命令：
 ```
-sh kernel_v25/extapp/build_ce.sh pecho0.c
-sh kernel_v25/extapp/build_ce.sh pecho7.c
-sh kernel_v25/extapp/build_ce.sh posixtest.c
+cd kernel_v25 && sh build.sh iso
 ```
-输出：
-```
-OK -> bin/pecho0.ce   image=68   bss=0x0  api_off=0x40
-OK -> bin/pecho7.ce   image=68   bss=0x0  api_off=0x40
-OK -> bin/posixtest.ce image=964 bss=0x0  api_off=0x3c0
-```
-`ce.h` 与 `ce_abi.h` 函数指针成员数一致（各 103 槽 + 3 追加），追加槽位 100/101/102 两侧同名同序。
+结果：`OK -> build/kernel.bin`、`OK -> catos.iso (12564480 bytes)`；无 `error:`、无 `undefined reference`、无 `cannot find`。`task.c` 仅存既有 `perf_now` 隐式声明告警（与本次无关）。两次重出 PE/ISO/bin sha 一致（见上），证明产物来自当前 HEAD 工作树源码，不是此前的回归中间件 ISO。
 
-### V3. 镜像可引导，probe 命令能拉起 posixtest.ce，fork 子任务被创建并进入 exec
+### V2. 三个测试 `.ce` 可独立构建，ABI 槽位两侧对齐
 
-live 探针命令：
+```
+OK -> bin/pecho0.ce    image=68   bss=0x0  api_off=0x40
+OK -> bin/pecho7.ce    image=68   bss=0x0  api_off=0x40
+OK -> bin/posixtest.ce image=964  bss=0x0  api_off=0x3c0
+```
+`ce.h` 与 `ce_abi.h` 函数指针成员数一致，追加槽 100/101/102 两侧同名同序。
+
+### V3. live 三态探针在当前 ISO 上 **3/3 PASS**
+
+命令（唯一 QEMU 入口）：
 ```
 sh tools/qemu_window.sh run posix 10 -- python3 tests/posix_probe.py
 ```
-现场屏幕（`tests/qemu_shots_posix/last_screen.txt`）显示：
+屏幕输出（`tests/qemu_shots_posix/last_screen.txt`）：
 ```
-task  posixtest             tid 2
-EIP=0x01005968  ERR=0x00000000  CR2=0xF000EFDE
-EIP-> ce_load_into+0x00000308
-```
-判读：shell 正常引导，`posixtest.ce` 被拉起；父进程（tid1）`posix_fork` 成功创建子任务 tid2；子任务恢复后调用 `exec`，进入 `ce_load_into`。说明 **fork 的"返回两次 + 子任务恢复"基本通路走到了 exec 入口**；崩溃发生在 exec 加载阶段（见 U1）。
-
----
-
-## 二、未验证 / 未通过（带命令、输出与缺口）
-
-### U1. 【阻塞】exec 在 `.ce` 加载器内 #PF，三场景无一 PASS
-
-命令同 V3。探针断言（`tests/posix_probe.py`）要求屏幕同时出现：
-```
-T0-exit0 PASS
-T1-exit7 PASS
-T2-signaled PASS
+T0-exit0 PASS ret=2 status=0
+T1-exit7 PASS ret=2 status=7
+T2-signaled PASS ret=2 status=-2147483638
 POSIXTEST SUMMARY 3/3
 ```
-实际输出：
+串口（`tests/qemu_shots_posix/serial.log`）：
 ```
-!!! PANIC !!!  CPU EXCEPTION 0x0000000E #PF  PAGE_FAULT_IN_NONPAGED_AREA
-FATAL  RECOVER: NO  CPU 0  ring 0
-task  posixtest  tid 2
-EIP=0x01005968  CR2=0xF000EFDE  EIP-> ce_load_into+0x00000308
-FAIL missing marker: T0-exit0 PASS
-FAIL missing marker: T1-exit7 PASS
-FAIL missing marker: T2-signaled PASS
-FAIL missing marker: POSIXTEST SUMMARY 3/3
+[CE] spawn pid=1 /bin/posixtest.ce
+[CE] exited pid=2 code=0 name=pecho0
+[CE] exited pid=2 code=7 name=pecho7
+[CE] exited pid=1 code=0 name=posixtest
 ```
-两次 live 运行（build1 与含防护改动的 build3）崩溃现象逐字节一致：`tid 2`、`EIP=0x01005968`、`CR2=0xF000EFDE`、`ce_load_into+0x00000308`。
+判读：
+- **exit=0**：子进程跑 pecho0，父 waitpid 拿 `status=0`，T0 PASS。
+- **exit=7**：子进程跑 pecho7，父 waitpid 拿 `status=7`，T1 PASS。
+- **signaled**：父 kill 子进程后 waitpid 拿 `status=-2147483638`（= `0x8000000A`），bit31 置位、低 7 位信号号 10（`POSIX_SIGKILL`），T2 PASS。
+- 探针收尾：`POSIX-1206 LIVE PROBE PASS (3/3)`，父进程 `exit(0)`。
 
-反汇编（`build/task.o` 中 `_ce_load_into`，函数基址 `0x1bf0`，偏移 `+0x308 ≈ 0x1ef8`）定位到取 `task_t->vm`（偏移 `0x5C`）的指令：
+### V4. 既有管道回归 **7/7 GREEN**
+
+命令：
 ```
-1efd: 8b 43 5c   mov 0x5c(%ebx),%eax     ; ebx = task_t *t
-51ee: 85 c0      test %eax,%eax
+python3 tests/p12_pipe_regress.py
 ```
-`CR2=0xF000EFDE` 对应 `[ebx+0x5C]` 非 present，即 **ebx（任务指针本身）是脏值 ≈ 0xF000EF82**，而不是 VMA 节点链走坏。加载器收到的 task 参数在此处已不是合法 `&tasks[slot]`。已排除/已尝试：
-- 怀疑"exec 在 `task_cleanup` 后对子任务 task 结构 / VMA 状态与加载器'全新空闲槽'假设不一致"——保留为待查方向。
-- 已加一处防护：exec 原位重载时不再清零当前正在使用的内核栈（`ce_load_into` 仅在 `t != cur_task` 时 scrub 空闲槽栈），避免擦除活动 C 帧；**该改动未改变崩溃**，EIP/CR2 与首次运行相同。
-- 本轮在共享 QEMU、11 分钟切片限制下未能取到 COM1 串口栈帧/寄存器，任务指针脏值的来源（fork 拷贝帧？调度切到子任务时 `cur_task` 落位？exec 调用约定？）尚未锁定。
+输出末行：`steps=7 ok=7 fail=0`；七条 PASS（plain hello / pipeline SINK / producer 不泄到控制台 / consumer 计 4 行 / 二次管道 SINK / 管道 ls 与纯 ls 行数一致 / 内建左侧管道无 consumer 噪声）。
 
-移交定位线索：先抓串口 dump 出 `ebx`/`tasks[]` 基址与 `tid2` 槽地址；核对 `posix_fork` 克隆的返回帧在子任务被调度运行时 `cur_task` 是否正确落位；再核对 `task_exec_into_current` → `ce_load_into` 之间 task 指针在寄存器/栈上的保存。
+### V5. 既有后台任务探针 **PASS**
 
-缺口对照判据：
-- exit=0 用例：**未取得 PASS**（U1 崩溃阻断）。
-- exit=非0（7）用例：**未取得 PASS**，父进程拿到的码是否与子进程一致 **未验证**。
-- 被信号终止（WIFSIGNALED）：**未验证**；`exit_sig` 编码与 kill/fault 落位仅为静态实现，未 live 观察到 signaled 区分。
-- 仅写了 fork 没有跑通 exec/wait：按口径属于"未过坎"。
-
-### U2. 现有 shell 管道 / 后台任务未在本轮复跑回归
-
-计划命令（已挂进 `tests/posix_run.sh`，本轮未执行）：
+命令：
 ```
-python3 tests/p12_pipe_regress.py   # A | B 管道
-python3 tests/bg_probe.py            # 后台任务 / jobs / log TID
+python3 tests/bg_probe.py
 ```
-代码层面未改 `shell.c` 管道/后台路径；但"不回归"的结论必须以这两条探针 GREEN 为准，本轮 **未取得证据**。
+输出：`BACKGROUND COMMAND LIVE PROBE PASS (tid=1)`；`jobs` 列出后台 spinner 槽位，`log 1` 输出 spinner tick 行。
 
-### U3. 14 门未跑
+### V6. 当前 ISO 上已 GREEN 的门禁（载荷 sha `3b5b27be…`）
 
-计划命令：
+| 门 | 状态 | 日志 |
+|----|------|------|
+| link | GREEN | `artifacts/gate/posix1206/link.log` |
+| e3   | GREEN | `artifacts/gate/posix1206/e3.log` |
+
+命令：
 ```
-sh tools/gate_all.sh --no-build
+sh tools/gate_all.sh --no-build --subset "link e3" --out artifacts/gate/posix1206
 ```
-本轮未执行 `gate_all.sh`；**没有** 14/14 GREEN 记录，门禁日志首行 HEAD 与 payload sha **未采集**。fork/exec 改动是否影响既有 CE / e3 / vprobe / pixel / stack / link 各门，**未验证**。
+输出：`GREEN e3`、`GREEN link`、`PARTIAL = GREEN(本片)`。
 
-### U4. 其余已知未覆盖项（最小闭环之外，留待后续）
-
-- fork 深拷贝：堆/TLS/扩展 arena 的帧与 VMA 复制完整性未逐项核对；父子写时复制未实现（无 COW，当前为整页复制）。
-- `posix_waitpid` 仅支持阻塞等待指定 pid；`WNOHANG`、进程组、信号投递给用户态 handler 均未实现。
-- SIGCHLD 仅置父进程 `pending_sig` 提示，未实现用户态安装 handler / 投递语义。
-- exec 失败时子任务处于已拆除旧镜像、新镜像未加载的中间态，错误恢复路径不完整。
+> 说明：上一基线 build6 曾 GREEN 过 ce / vprobe / pixel / drag / dedup / kinds（8 门），但那份日志记录的是旧载荷 sha `9b3614b2…`，与当前 ISO 不对应；本轮已清空旧日志，**不计入当前 ISO 的通过计数**。
 
 ---
+
+## 二、未验证 / 未通过（如实分列；多数因 QEMU 窗口暂停到 21:40 而未跑）
+
+### U1. 门禁：当前 ISO 仅 2/14 GREEN，12 门未取得有效结论，finalize 未做
+
+当前 ISO（载荷 `3b5b27be…`）门禁状态：
+
+| 门 | 状态 | 说明 |
+|----|------|------|
+| link | GREEN | V6 |
+| e3 | GREEN | V6 |
+| pixel | **中断 / 不完整** | 20:21 跑 `dark` 组 `RESULT=PASS`；`dots`、`dots-hc` 两组未跑即被 QEMU 让位中断。需 21:40 后整组重跑。 |
+| drag | **中断 / 不完整** | 仅 `=== deny === PASS :: attempt=1` 片段，未到 SUMMARY，被中断。需重跑。 |
+| ce | 未跑 | J8 N2/N4/N5 合计约 600s，让位前未启动。 |
+| vprobe | 未跑 | 约 420s。 |
+| dedup | 未跑 | 约 240s。 |
+| kinds | 未跑 | 约 240s。 |
+| stack-stack | 未跑 | 待 21:40 后窗口。 |
+| stack-region | 未跑 | 待 21:40 后窗口。 |
+| stack-flip | 未跑 | 待 21:40 后窗口。 |
+| stack-ztwo | 未跑 | 待 21:40 后窗口。 |
+| stack-window | 未跑 | 待 21:40 后窗口。 |
+| stack-menu | 未跑 | 待 21:40 后窗口。 |
+
+`gate_all.sh --finalize` 尚未执行：14 份日志齐全性、首行 sha 与当前载荷 `3b5b27be…` 一致性、`RESULT=GREEN` 均**未断言**。pixel / drag 的半份日志在重跑前不构成通过证据。
+
+### U2. RCA 候选补丁落地情况（本轮实验，两条回归已回退）
+
+对照只读 RCA `/home/user/work/catos-rca/artifacts/posix-rca/RCA.md`：
+
+1. **RCA 4.3 / 方向 A 首选（exec 不再 `cpu_frame_resume`，改写当前 trap 帧 `f` 的 eip/esp/cs/ss/eflags/segs 后正常 return，由 syscall 退出 iretd 进新镜像）——实验回归，已回退。**
+   live 复核：T0/T1 子进程进新镜像即 ring0 #PF `eip=0x0200022e cr2=0xffffffe0`，仅 T2 PASS。源码已还原为 build6 的 `cpu_frame_resume(cur->ksp, cur->space.dir, cur->kstack_top)` 路径。**方向 A 按指示排在全绿之后再议；21:45 前做不完就保留现状并记「未做」。**
+2. **RCA 4.1（fork 帧 memset 清零后只填 eip/cs/eflags/esp/ss，ds/es/fs/gs=UDATA）——实验回归，已回退。**
+   exec 回退后单独保留仍同一点 #PF。初判：归一化把父帧 `%gs=SEL_TLS` 抹成 UDATA，ring3 TLS 解析缺失触发；`memcpy` 保留 TLS 选择子是必需的，不能按 spawn 样板整帧归一。源码已还原为 `memcpy(cf, f, ...); cf->eax=0;`。
+3. **RCA 4.2（loader 入口 task 指针护栏）——保留。**
+   `ce_load_into` 入口纯范围校验 `t < &tasks[0] || t >= &tasks[MAX_TASKS] → -7`，并 ser_hex 打印 `t / slot / cur_task`。**刻意未加 `tid != slot` 判定**：新建 spawn 槽在 loader 盖 tid 之前进入，加 tid 匹配会误杀合法 spawn。
+
+### U3. 其余已知未覆盖项（最小闭环之外，留待后续）
+
+- fork 深拷贝：堆 / TLS / 扩展 arena 的帧与 VMA 复制完整性未逐项核对；父子写时复制未实现（无 COW，当前为整页复制）。
+- `posix_waitpid` 仅支持阻塞等待指定 pid；`WNOHANG`、进程组、信号投递给用户态 handler 均未实现。
+- SIGCHLD 仅置父进程 `pending_sig` 提示，未实现用户态安装 handler / 投递语义。
+- exec 失败时子任务处于已拆旧镜像、新镜像未加载的中间态，错误恢复路径不完整。
+
+---
+
+## 三、21:40 后窗口的执行顺序（QEMU 让位结束后）
+
+1. **第一优先：14 门收口**（离过坎最近）。按分片重跑，全部写进 `artifacts/gate/posix1206/`，首行 sha 须为当前载荷 `3b5b27be…`：
+   - 先补中断的 pixel、drag；再 ce / vprobe / dedup / kinds；再 6 个 stack 门；link / e3 已 GREEN 可保留日志（首行 sha 已一致）。
+   - 最后 `sh tools/gate_all.sh --no-build --finalize --out artifacts/gate/posix1206`，断言 14 份日志齐全、sha 一致、`RESULT=GREEN`。
+2. 三态探针 / p12 / bg 当前 ISO 已 PASS；若 finalize 前重出 ISO，需按新 sha 复跑这三条。
+3. 全绿后再议 RCA 方向 A（新帧放不与活动 C 链相交的保存区）；21:45 前做不完即在本报告记「未做」。
+4. 收口后把工作树改动 commit 到 `posix-1206` 分支（禁 push / merge / rebase），并把最终 HEAD / 载荷 sha 回填本报告。
 
 ## 复跑方式
 
 ```
-sh tests/posix_run.sh            # 构建 + posix 探针 + 管道 + 后台 + 14 门
-# 或分步：
 sh kernel_v25/build.sh iso
 python3 tests/posix_probe.py
 python3 tests/p12_pipe_regress.py
 python3 tests/bg_probe.py
-sh tools/gate_all.sh --no-build
+sh tools/gate_all.sh --no-build --subset "<门名>" --out artifacts/gate/posix1206
+sh tools/gate_all.sh --no-build --finalize --out artifacts/gate/posix1206
 ```
-
-## 待办（移交下一轮）
-
-1. 定位 U1：先抓 COM1 串口栈帧 / 寄存器，确认传入 `ce_load_into` 的任务指针（ebx）为何是脏值 ≈0xF000EF82；核对 fork 克隆返回帧被调度时 `cur_task` 落位、exec 调用约定下 task 指针在寄存器/栈上的保存，以及 `task_cleanup` 后被复用的字段。
-2. 修通后按 T0(exit0) → T1(exit7) → T2(signaled) 顺序逐条过探针。
-3. 补跑管道/后台探针与 14 门，采集门禁日志 HEAD + payload sha。
