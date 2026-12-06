@@ -275,8 +275,11 @@ def write_seed_target(G, img, payload):
 
 def write_deadman_threshold(img, n):
     """Inject-build deadman: write threshold N (u32 LE) to reserved sector
-    LBA 31, offset 0.  The guest loads it once on its first write; 0 = off."""
-    write_at(img, 31 * 512, struct.pack("<I", n))
+    disk LBA 32 (partition offset 31), offset 0.  WAL lives at
+    part_start+30 = disk LBA 31, whose first 4 bytes hold WAL_MAGIC, so the
+    threshold must not share that sector.  The guest loads it once on its
+    first write; 0 = off."""
+    write_at(img, 32 * 512, struct.pack("<I", n))
 
 
 # --------------------------------------------------------------------------
@@ -465,6 +468,9 @@ def main():
     md5_new = hashlib.md5(new_bytes).hexdigest()
     md5_old = hashlib.md5(OLD_PAYLOAD).hexdigest()
     write_seed_target(G, seed_img, OLD_PAYLOAD)
+    # calibration boot runs with the deadman OFF (threshold 0); each round
+    # re-arms its own N on a copy of the seed.
+    write_deadman_threshold(seed_img, 0)
     print("seed: %s" % seed_img)
     print("  old payload %d bytes md5=%s" % (len(OLD_PAYLOAD), md5_old))
     print("  new payload %d bytes (%s) md5=%s" %
@@ -559,6 +565,8 @@ def main():
             with open(rj) as f:
                 old = _json.load(f)
             for r in old.get("rounds", []):
+                r.setdefault("cls", "?")
+                r.setdefault("events", r.get("acc", 0))
                 prior[r["round"]] = r
         except Exception:
             prior = {}
@@ -572,7 +580,7 @@ def main():
             if os.path.exists(p):
                 os.remove(p)
         row = dict(round=i, N=N, M=M, events=0, acc=0, fsck=None, md5=None,
-                   verdict="FAIL", note="", deadman=False,
+                   cls="?", verdict="FAIL", note="", deadman=False,
                    bs_wr_bytes=None, bs_wr_ops=None, flush_ops=None,
                    bs_sectors=None, window="UNKNOWN")
         port = args.port + (i % 200)
