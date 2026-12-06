@@ -55,8 +55,9 @@ TBAR_BTN_W = 56                      # Back/Fwd/Rel 各 56×24（6 字符 + 描�
 TBAR_BTN_GAP = 4
 TITLE_BTN_W = 24                     # - / [] / x
 SB_THICK = 6                         # 滚动条 6px（sb.c 口径）
-SB_RESERVE = 16                      # 内容右侧预留（12 向上取 8 的倍数）
-LINE_W = VP_W - PAD * 2 - SB_RESERVE  # 688
+SB_RESERVE = 8                       # 内容右侧预留：sb.c 的条画在块内右缘（浮层），
+                                     # 不占布局宽；6px 向上取 8 的倍数只留 2px 呼吸
+LINE_W = VP_W - PAD * 2 - SB_RESERVE  # 696（首版 688 已按 sb.c 实值修正）
 LINE_H = 16
 
 # 帧内坐标（帧 = 整窗 736×528；桌面落位 (24,40) 只在 G4 合成时使用）
@@ -703,8 +704,125 @@ def scenario_placement():
                  "fits_800": WIN_X + WIN_W <= 800 and WIN_Y + WIN_H <= 600}
 
 
+
+def scenario_v2():
+    """G5/G6 阶段 2 对齐：三标签上限、按标签独立滚动、关闭中间页、
+    以及"内容动 chrome 不动"的逐行像素核对 + 与 browser.c 常量比对。"""
+    st = new_state()
+    frames, checks = [], []
+
+    def snap(name):
+        buf, meta = render(st)
+        frames.append(save(buf, name))
+        return buf, meta
+
+    def plus():
+        click(st, *unN(*N(ax(len(st["tabs"]) * TAB_W + 12), TAB_ABS_Y + 12)))
+
+    def wheel_content(dz):
+        _b, meta = render(st)
+        return wheel_at(st, meta["tree"], ax(VP_W // 2), VP_ABS[1] + VP_H // 2, dz)
+
+    # ---- 1. 三个标签：home / long(78 行) / docs(34 行) ----
+    st["tabs"][0] = new_tab("Long", "http://catos.local/long", "long")
+    st["tabs"][0]["scroll"] = 0
+    navigate(st, "http://catos.local/long")
+    snap("05a_tabs3_t0_long.png")
+
+    plus()                                        # -> Tab2
+    st["tabs"][1]["doc"] = "docs"
+    st["tabs"][1]["url"] = "http://catos.local/docs"
+    st["tabs"][1]["hist"] = [st["tabs"][1]["url"]]
+    st["tabs"][1]["scroll"] = 0
+    plus()                                        # -> Tab3
+    st["tabs"][2]["doc"] = "about"
+    st["tabs"][2]["url"] = "http://catos.local/about"
+    st["tabs"][2]["hist"] = [st["tabs"][2]["url"]]
+    st["tabs"][2]["scroll"] = 0
+    st["active"] = 2
+    snap("05b_tabs3_three_open.png")
+
+    n_before = len(st["tabs"])
+    plus()                                        # 第 4 个：必须被上限挡住
+    checks.append({"id": "G5.max3", "ok": len(st["tabs"]) == n_before == 3,
+                   "detail": "tabs=%d (BR_TAB_MAX=3)" % len(st["tabs"])})
+    snap("05c_tabs3_plus_blocked.png")
+
+    # ---- 2. 标签滚动互不干扰 ----
+    click(st, *unN(*N(ax(0 * TAB_W + 20), TAB_ABS_Y + 12)))   # 激活 Tab1(long)
+    _b, m0 = render(st)
+    e0 = m0["extent"]                             # 该标签自己的内容高度
+    wheel_content(+1)                             # 一格 = 3 行（sb.c 实值）
+    for _ in range(11):
+        wheel_content(+1)                         # 累计 12 格 ≈ 576px ≈ 1.4 屏
+    s_tab0 = st["tabs"][0]["scroll"]
+    snap("05d_tabs3_t0_scrolled.png")
+
+    click(st, *unN(*N(ax(1 * TAB_W + 20), TAB_ABS_Y + 12)))   # 切 Tab2(docs)
+    s_tab1 = st["tabs"][1]["scroll"]
+    snap("05e_tabs3_t1_fresh.png")
+
+    click(st, *unN(*N(ax(0 * TAB_W + 20), TAB_ABS_Y + 12)))   # 切回 Tab1
+    s_back = st["tabs"][0]["scroll"]
+    snap("05f_tabs3_t0_scroll_kept.png")
+    checks.append({"id": "G5.scroll_isolation",
+                   "ok": s_tab0 > 0 and s_tab1 == 0 and s_back == s_tab0,
+                   "detail": "tab0=%d tab1=%d back=%d extent_tab0=%d"
+                             % (s_tab0, s_tab1, s_back, e0)})
+
+    # ---- 3. 关闭中间标签：Tab2 消失、Tab3 左移、激活落点合法 ----
+    n_before = len(st["tabs"])
+    act_before = st["active"]
+    click(st, *unN(*N(ax(1 * TAB_W + TAB_W - 12), TAB_ABS_Y + 12)))  # 点 Tab2 的 'x'
+    checks.append({"id": "G5.close_middle",
+                   "ok": (len(st["tabs"]) == n_before - 1
+                          and 0 <= st["active"] < len(st["tabs"])
+                          and st["tabs"][1]["doc"] == "about"),
+                   "detail": "tabs=%d->%d active=%d->%d tab[1]=%s"
+                             % (n_before, len(st["tabs"]), act_before, st["active"],
+                                st["tabs"][1]["doc"])})
+    snap("05g_tabs3_after_close.png")
+
+    # ---- 4. chrome 不动：同一状态滚与不滚，视口外的每一行像素必须逐字节相等 ----
+    st2 = new_state()
+    st2["tabs"][0] = new_tab("Long", "http://catos.local/long", "long")
+    navigate(st2, "http://catos.local/long")
+    b_top, meta_top = render(st2)
+    st2["tabs"][0]["scroll"] = 600
+    b_scr, _ = render(st2)
+    vp_y0 = VP_ABS[1]
+    vp_y1 = VP_ABS[1] + VP_H
+    diff_rows = [y for y in range(WIN_H)
+                 if not (vp_y0 <= y < vp_y1)
+                 and b_top.rows[y] != b_scr.rows[y]]
+    moved_rows = [y for y in range(vp_y0, vp_y1)
+                  if b_top.rows[y] != b_scr.rows[y]]
+    checks.append({"id": "G5.chrome_stable_3tabs",
+                   "ok": not diff_rows and len(moved_rows) > 100,
+                   "detail": "chrome_diff_rows=%d content_moved_rows=%d extent=%d"
+                             % (len(diff_rows), len(moved_rows), meta_top["extent"])})
+
+    # ---- 5. 几何与 browser.c 常量逐项比对（8 的倍数） ----
+    geo = {"win": [WIN_W, WIN_H], "vp": [VP_W, VP_H], "tab": [TAB_W, BAND_TABS],
+           "tbar_btn": [TBAR_BTN_W, BAND_TOOL], "bands": [BAND_TITLE, BAND_TABS, BAND_TOOL, BAND_STATUS],
+           "content_w": VP_W - 2 * PAD,
+           "line_w": LINE_W, "card_w": LINE_W - 56}
+    want = {"win": [736, 528], "vp": [720, 416], "tab": [112, 24],
+            "tbar_btn": [56, 24], "bands": [24, 24, 24, 24], "content_w": 704,
+            "line_w": 696, "card_w": 640}
+    norm = lambda v: v if isinstance(v, list) else [v]
+    bad = [k for k in want if norm(geo.get(k)) != norm(want[k])]
+    checks.append({"id": "G6.geometry",
+                   "ok": not bad,
+                   "detail": "geo=%s mismatch=%s" % (geo, bad or "none")})
+
+    log("G5/G6 v2-align: %d/%d ok" % (sum(c["ok"] for c in checks), len(checks)))
+    return frames, {"checks": checks, "geometry": geo}
+
+
 SCENARIOS = {"events": scenario_events, "tabs": scenario_tabs,
-             "scroll": scenario_scroll, "placement": scenario_placement}
+             "scroll": scenario_scroll, "placement": scenario_placement,
+             "v2": scenario_v2}
 
 
 def main(argv=None):
