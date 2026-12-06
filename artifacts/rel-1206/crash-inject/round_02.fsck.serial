@@ -17,63 +17,32 @@ kvheap selftest: PASS total=13 free=0 bytes=0
 [net] FAIL: no PCnet; PCI bus has 5 dev(s): 0x00008086:0x00001237:0x00060000 0x00008086:0x00007000:0x00060100 0x00008086:0x00007010:0x00010180 0x00008086:0x00007113:0x00068000 0x00001234:0x00001111:0x00030000
 [btime] 110ms K7 net_init
 ahci: no AHCI controller (ATA PIO remains the disk path)
-[btime] 120ms K7c ahci_probe
-[btime] 120ms K7b mouse_init
-[btime] 120ms S0 shell_run enter
-[btime] 120ms F0 fs_init enter
-[btime] 120ms F1 before fat_probe
-[btime] 120ms A0 ata_scan 4 slots
-[btime] 120ms A10 1
-[btime] 120ms A11 0
-[btime] 120ms A12 0
-[btime] 120ms A13 0
-[btime] 120ms A2 ata_scan done
-[btime] 120ms V0 probe_volume enter
-[btime] 150ms V1 FAT cache loaded
-[btime] 150ms V2 mirror verify done
-[btime] 150ms F2 fat_probe done
-[btime] 150ms F3 part_scan done
+[btime] 110ms K7c ahci_probe
+[btime] 110ms K7b mouse_init
+[btime] 110ms S0 shell_run enter
+[btime] 110ms F0 fs_init enter
+[btime] 110ms F1 before fat_probe
+[btime] 110ms A0 ata_scan 4 slots
+[btime] 110ms A10 1
+[btime] 110ms A11 0
+[btime] 110ms A12 0
+[btime] 110ms A13 0
+[btime] 110ms A2 ata_scan done
+[btime] 110ms V0 probe_volume enter
+[btime] 120ms V1 FAT cache loaded
+[btime] 120ms V2 mirror verify done
+[btime] 120ms F2 fat_probe done
+[btime] 120ms F3 part_scan done
 [boot] previous boot unclean #00000001  (no fault record)
 
-CRASH:wr lba=1233 n=1
-[btime] 150ms S1 fs_init done
+[btime] 130ms S1 fs_init done
 MOUSE:cfg speed=1 style=default
-[btime] 180ms S2 lang_init
-[btime] 180ms S3 env_init
+[btime] 140ms S2 lang_init
+[btime] 140ms S3 env_init
 GFX:mode=1280x1024x32 src=bochs
-[btime] 210ms S4 ce_init
-CRASH:wr lba=33 n=1
-CRASH:wr lba=161 n=1
-CRASH:wr lba=2 n=1
-CRASH:wr lba=305 n=8
-CRASH:wr lba=2 n=1
-CRASH:wr lba=1273 n=8
-CRASH:wr lba=305 n=8
-CRASH:wr lba=33 n=1
-CRASH:wr lba=161 n=1
-CRASH:wr lba=2 n=1
-CRASH:wr lba=1273 n=8
-CRASH:wr lba=2 n=1
-CRASH:wr lba=31 n=1
-CRASH:wr lba=305 n=8
-CRASH:wr lba=31 n=1
-CRASH:wr lba=33 n=1
-CRASH:wr lba=161 n=1
-CRASH:wr lba=2 n=1
-CRASH:wr lba=305 n=8
-CRASH:wr lba=2 n=1
-CRASH:wr lba=1281 n=8
-CRASH:wr lba=305 n=8
-CRASH:wr lba=33 n=1
-CRASH:wr lba=161 n=1
-CRASH:wr lba=2 n=1
-CRASH:wr lba=1281 n=8
-CRASH:wr lba=2 n=1
-CRASH:wr lba=31 n=1
-CRASH:wr lba=305 n=8
-CRASH:wr lba=31 n=1
-[btime] 300ms S5 user/acl/session
-[btime] 300ms B0 builtins resolve+seed
+[btime] 170ms S4 ce_init
+[btime] 190ms S5 user/acl/session
+[btime] 190ms B0 builtins resolve+seed
 builtin: kept user-modified /bin/hello.ce
 builtin: kept user-modified /bin/calc.ce
 builtin: kept user-modified /bin/sysinfo.ce
@@ -135,15 +104,9 @@ builtin: kept user-modified /bin/TEST.GO
 builtin: kept user-modified /bin/MINI_GO.GO
 builtin: kept user-modified /bin/MINI_IN.GO
 builtin: kept user-modified /bin/SYN.GO
-CRASH:wr lba=1473 n=8
-CRASH:wr lba=1481 n=8
-CRASH:wr lba=2 n=1
-CRASH:wr lba=31 n=1
-CRASH:wr lba=305 n=8
-CRASH:wr lba=31 n=1
-[btime] 1130ms B1 builtins done
-[btime] 1130ms S6 builtins installed
-[btime] 1130ms P0 pkg repo resolve+seed
-[btime] 1140ms S7 pkg repo seeded
-[btime] 1190ms S8 autostart done
-[btime] 1190ms S9 shell prompt ready
+[btime] 470ms B1 builtins done
+[btime] 470ms S6 builtins installed
+[btime] 480ms P0 pkg repo resolve+seed
+[btime] 480ms S7 pkg repo seeded
+[btime] 500ms S8 autostart done
+[btime] 500ms S9 shell prompt ready

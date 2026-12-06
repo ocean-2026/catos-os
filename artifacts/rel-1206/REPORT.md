@@ -111,6 +111,43 @@ python3 tests/crash_inject.py --rounds 5 --start 5  --seed 20261206
 
 > 门禁载荷 sha256 见 `gate/rel-1206-prod/sha.txt`；`gate_all.sh --finalize` 已核对：**logs verified = 14/14**，首行 sha 与镜像载荷 `37f1756b…` 一致，`RESULT = GREEN`。门禁覆盖的是 GUI/异常路径回归，**不等于**掉电一致性过坎。
 
+## 第二轮：打通"写中途"窗口的尝试（2026-12-06 19:33–19:40）
+
+> 目标：把 kill 打进写中途，拿到 OLD/NEW 双命中。**结果：窗口未打通。** 3 轮均判 MID（增量扇区 < M），但读回仍是完整 NEW，无 OLD、无半截。
+
+### 判据脚本改动（只动注入路径，发布代码不变）
+
+- 面包屑通道：COM1 串口 → QEMU 调试端口 `0xE9`（内核 `outb(0xE9, ch)`；QEMU `-debugcon file:<f> -global isa-debugcon.iobase=0xE9`）。仍是"真实 `ata_write` 完成后"打点，非计时器。
+- 介质限速：`-drive …,throttling.bps-write=40000`，只放慢介质、不改写语义，kill -9 仍是真掉电。
+- kill 前取证：先发 HMP `info blockstats`，记 `wr_operations/wr_bytes`；按硬盘 `ide0-hd0` 行解析（cdrom 排在首行且 `wr_bytes=0`，不能取首条匹配），并扣掉 cp 前开机基线，得增量扇区 `bs_sectors`。
+- 窗口判定：`bs_sectors < M` → MID（切在中途）；`≥ M` → LATE（写完后才切）。
+
+### 探针核实（临时 `tests/probe_blockstats.py`，不入库）
+
+- `info blockstats` 字段标签确认为 `wr_bytes` / `wr_operations` / `flush_operations`；硬盘 `ide0-hd0` 基线开机写 `wr_bytes=600064`。
+- 校准轮基线增量 `delta_bytes=48640 = 95 扇区`，与面包屑 M=95 一致，增量口径自洽。
+
+### 本轮 3 轮实测（seed 20261206，start 0，M=95）
+
+| round | N | acc（面包屑扇区） | bs_sec（blockstats 增量扇区） | window | fsck(l/c/b/p) | md5 | 判定 |
+|---|---|---|---|---|---|---|---|
+| 0 | 77 | 83 | 83 | MID | (0,0,0,0) | e17c714… NEW | PASS |
+| 1 | 9 | 27 | 33 | MID | (0,0,0,0) | e17c714… NEW | PASS |
+| 2 | 35 | 35 | 37 | MID | (0,0,0,0) | e17c714… NEW | PASS |
+
+分布：**OLD=0 NEW=3 OTHER=0**；窗口 **MID=3 LATE=0**。离线解剖早杀镜像（r01）：目录项簇 `119`、`size=22524`、链内容完整 NEW，未见 OLD 回退或半截。
+
+### 未打通的待查根因（未下结论，禁止记为已解决）
+
+1. **host 写回/页缓存**：已下发给 QEMU 的写可能已落入宿主镜像文件，`kill -9` 未真正撕裂介质块；需在 guest 内观察介质落盘边界，或用直写/无缓存盘 + 强制同步验证。
+2. **限速是否绑定未证实**：legacy `-drive` 下 `throttling.bps-write` 是否生效未核实；校准 `observed≈4512 B/s` 被安静等待时间摊薄，不能证明限速真正拉开了写窗口。
+3. **计数/提交时机**：校准有 336 个写事件重复写同一批 LBA（写放大），需核对 `ce/file_write` 是否仍按 4 字节切段放大写次数，以及目录项/FAT 在 `fat_update_entry` 之前是否已有提交。
+4. 早杀后目录项簇号与尺寸已变为新值，需核对目录项/FAT 提交相对数据簇写入的先后次序。
+
+### 仍未验证（延续上轮）
+
+WAL pending 回滚、旧完整版幸存、半截目录项检测，均未在真实崩溃启动上观测到；窗口未打通，**不算过坎**。
+
 ## 禁止项遵守情况
 
 - 未改版本串；未动 `catos-v2.83` ISO；未把 ISO 放仓库根目录。

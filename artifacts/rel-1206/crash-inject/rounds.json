@@ -2,12 +2,28 @@
   "md5_old": "98214f7c8bb6b6bc067d3aa639755da3",
   "md5_new": "e17c71481f82d0ebfa5572fd1d97970b",
   "M": 95,
+  "calibration": {
+    "base_wr_bytes": 600064,
+    "wr_bytes": 648704,
+    "wr_ops": 1267,
+    "delta_bytes": 48640,
+    "elapsed": 10.78,
+    "bs_sectors": 95,
+    "observed_bps": 4512
+  },
+  "distribution": {
+    "OLD": 0,
+    "NEW": 3,
+    "OTHER": 0,
+    "MID": 3,
+    "LATE": 0
+  },
   "rounds": [
     {
       "round": 0,
       "N": 77,
       "M": 95,
-      "acc": 95,
+      "acc": 83,
       "fsck": [
         0,
         0,
@@ -17,13 +33,19 @@
       "md5": "e17c71481f82d0ebfa5572fd1d97970b",
       "verdict": "PASS",
       "note": "",
+      "bs_wr_bytes": 642560,
+      "bs_wr_ops": 1255,
+      "bs_sectors": 83,
+      "window": "MID",
+      "bs_base_bytes": 600064,
+      "bs_delta_bytes": 42496,
       "cls": "NEW"
     },
     {
       "round": 1,
       "N": 9,
       "M": 95,
-      "acc": 95,
+      "acc": 27,
       "fsck": [
         0,
         0,
@@ -33,13 +55,19 @@
       "md5": "e17c71481f82d0ebfa5572fd1d97970b",
       "verdict": "PASS",
       "note": "",
+      "bs_wr_bytes": 616960,
+      "bs_wr_ops": 1205,
+      "bs_sectors": 33,
+      "window": "MID",
+      "bs_base_bytes": 600064,
+      "bs_delta_bytes": 16896,
       "cls": "NEW"
     },
     {
       "round": 2,
       "N": 35,
       "M": 95,
-      "acc": 95,
+      "acc": 35,
       "fsck": [
         0,
         0,
@@ -49,118 +77,12 @@
       "md5": "e17c71481f82d0ebfa5572fd1d97970b",
       "verdict": "PASS",
       "note": "",
-      "cls": "NEW"
-    },
-    {
-      "round": 3,
-      "N": 84,
-      "M": 95,
-      "acc": 95,
-      "fsck": [
-        0,
-        0,
-        0,
-        0
-      ],
-      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
-      "verdict": "PASS",
-      "note": "",
-      "cls": "NEW"
-    },
-    {
-      "round": 4,
-      "N": 41,
-      "M": 95,
-      "acc": 95,
-      "fsck": [
-        0,
-        0,
-        0,
-        0
-      ],
-      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
-      "verdict": "PASS",
-      "note": "",
-      "cls": "NEW"
-    },
-    {
-      "round": 5,
-      "N": 70,
-      "M": 95,
-      "acc": 95,
-      "fsck": [
-        0,
-        0,
-        0,
-        0
-      ],
-      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
-      "verdict": "PASS",
-      "note": "",
-      "cls": "NEW"
-    },
-    {
-      "round": 6,
-      "N": 45,
-      "M": 95,
-      "acc": 95,
-      "fsck": [
-        0,
-        0,
-        0,
-        0
-      ],
-      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
-      "verdict": "PASS",
-      "note": "",
-      "cls": "NEW"
-    },
-    {
-      "round": 7,
-      "N": 50,
-      "M": 95,
-      "acc": 95,
-      "fsck": [
-        0,
-        0,
-        0,
-        0
-      ],
-      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
-      "verdict": "PASS",
-      "note": "",
-      "cls": "NEW"
-    },
-    {
-      "round": 8,
-      "N": 95,
-      "M": 95,
-      "acc": 95,
-      "fsck": [
-        0,
-        0,
-        0,
-        0
-      ],
-      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
-      "verdict": "PASS",
-      "note": "",
-      "cls": "NEW"
-    },
-    {
-      "round": 9,
-      "N": 32,
-      "M": 95,
-      "acc": 95,
-      "fsck": [
-        0,
-        0,
-        0,
-        0
-      ],
-      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
-      "verdict": "PASS",
-      "note": "",
+      "bs_wr_bytes": 619008,
+      "bs_wr_ops": 1209,
+      "bs_sectors": 37,
+      "window": "MID",
+      "bs_base_bytes": 600064,
+      "bs_delta_bytes": 18944,
       "cls": "NEW"
     }
   ]

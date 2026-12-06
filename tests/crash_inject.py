@@ -65,6 +65,8 @@ import qemu_driver as q  # noqa: E402
 SUMMARY_RE = re.compile(
     r"volume scan:\s*lost=(\d+)\s+cross=(\d+)\s+bad=(\d+)\s+loop=(\d+)")
 WR_RE = re.compile(r"CRASH:wr lba=(\d+) n=(\d+)")
+BS_WR_BYTES_RE = re.compile(r"wr_bytes=(\d+)")
+BS_WR_OPS_RE = re.compile(r"wr_operations=(\d+)")
 NAME83_RE = re.compile(r"^([A-Z0-9 ]{8})([A-Z0-9 ]{3})$")
 
 FAT32_EOC = 0x0FFFFFFF
@@ -275,21 +277,36 @@ def write_seed_target(G, img, payload):
 # --------------------------------------------------------------------------
 
 class Guest(object):
-    def __init__(self, qemu, iso, disk, serial, port):
+    def __init__(self, qemu, iso, disk, serial, port, debugcon=None,
+                 throttle_bps=0):
         self.qemu = qemu
         self.iso = iso
         self.disk = disk
         self.serial = serial
         self.port = port
+        self.debugcon = debugcon
+        self.throttle_bps = throttle_bps
         self.proc = None
         self.sock = None
 
     def boot(self):
+        drive_opt = "file=%s,format=raw,if=ide" % self.disk
+        # Slow the media only (write bandwidth throttle); write semantics are
+        # unchanged and the kill is still a real abrupt power cut.  This
+        # widens the in-flight window so the host can catch the stream
+        # mid-write instead of always after completion.
+        if self.throttle_bps:
+            drive_opt += ",throttling.bps-write=%d" % self.throttle_bps
         cmdline = [self.qemu, "-m", "256", "-no-reboot", "-net", "none",
                    "-cdrom", self.iso, "-boot", "order=d", "-display", "none",
                    "-monitor", "tcp:127.0.0.1:%d,server,nowait" % self.port,
-                   "-drive", "file=%s,format=raw,if=ide" % self.disk,
-                   "-serial", "file:%s" % self.serial]
+                   "-drive", drive_opt]
+        # Breadcrumbs come out the debug console at iobase 0xE9 (faster to
+        # tail than the 16550 serial).  Serial is kept for fsck/WAL text.
+        if self.debugcon:
+            cmdline += ["-debugcon", "file:%s" % self.debugcon,
+                        "-global", "isa-debugcon.iobase=0xE9"]
+        cmdline += ["-serial", "file:%s" % self.serial]
         err = open(self.disk + ".qemu-err", "wb")
         self.proc = subprocess.Popen(cmdline, stdout=subprocess.DEVNULL,
                                       stderr=err)
@@ -321,6 +338,37 @@ class Guest(object):
         with open(self.serial, "rb") as f:
             data = f.read()
         return data[baseline:].decode("latin-1", "replace"), len(data)
+
+    def debugcon_tail(self, baseline):
+        """Tail the 0xE9 debugcon file holding CRASH:wr breadcrumbs."""
+        if not self.debugcon or not os.path.exists(self.debugcon):
+            return "", baseline
+        with open(self.debugcon, "rb") as f:
+            data = f.read()
+        return data[baseline:].decode("latin-1", "replace"), len(data)
+
+    def blockstats(self):
+        """HMP `info blockstats` snapshot.
+
+        Returns (wr_bytes, wr_operations, raw_text).  The disk is `ide0-hd0`;
+        the cdrom (`ide1-cd0`) is listed first and reports wr_bytes=0, so the
+        hard-disk line must be selected explicitly rather than taking the
+        first match.  wr_bytes//512 is the host-authoritative sector count on
+        the media.  Counters include boot-time writes, so callers must delta
+        against a pre-write baseline.
+        """
+        out = q.cmd(self.sock, "info blockstats", wait=0.8)
+        hd_line = None
+        for line in out.splitlines():
+            head = line.split(":", 1)[0].strip().lower()
+            if head.startswith("ide0-hd") or head.endswith("-hd0"):
+                hd_line = line
+                break
+        src = hd_line if hd_line else out
+        mb = BS_WR_BYTES_RE.search(src)
+        mo = BS_WR_OPS_RE.search(src)
+        return (int(mb.group(1)) if mb else None,
+                int(mo.group(1)) if mo else None, out)
 
     def kill_abrupt(self):
         try:
@@ -380,6 +428,8 @@ def main():
         HERE, "..", "artifacts", "rel-1206", "crash-inject"))
     ap.add_argument("--timeout", type=float, default=25.0,
                     help="per-round write-watchdog seconds")
+    ap.add_argument("--throttle-bps-write", type=int, default=40000,
+                    help="drive write bandwidth throttle (bytes/s); 0 = off")
     args = ap.parse_args()
 
     iso = os.path.abspath(args.iso)
@@ -419,24 +469,30 @@ def main():
     cal_disk = os.path.join(stage_dir, "calib.img")
     shutil.copy2(seed_img, cal_disk)
     cal_serial = os.path.join(args.workdir, "calib.serial")
-    if os.path.exists(cal_serial):
-        os.remove(cal_serial)
-    cal = Guest(qemu, iso, cal_disk, cal_serial, args.port)
+    cal_debug = os.path.join(args.workdir, "calib.debugcon")
+    for p in (cal_serial, cal_debug):
+        if os.path.exists(p):
+            os.remove(p)
+    cal = Guest(qemu, iso, cal_disk, cal_serial, args.port,
+                debugcon=cal_debug, throttle_bps=args.throttle_bps_write)
     M = 0
+    calib_bs = {}
     try:
         cal.boot()
         if not cal.ready():
             print("FATAL: calibration guest never reached prompt")
             return 2
-        _, baseline = cal.serial_tail(0)
+        _, baseline = cal.debugcon_tail(0)
+        base_wrb, base_wro, _ = cal.blockstats()
+        t0 = time.time()
         cal.type("cp %s %s" % (args.new_src, "/" + TARGET))
         # wait for the write stream to go quiet; acc accumulates across tails
         quiet = 0.0
         last = 0
-        deadline = time.time() + 40.0
+        deadline = t0 + 40.0
         while time.time() < deadline:
             time.sleep(0.5)
-            text, baseline = cal.serial_tail(baseline)
+            text, baseline = cal.debugcon_tail(baseline)
             last += count_wr(text)
             if count_wr(text) > 0:
                 quiet = 0.0
@@ -445,7 +501,20 @@ def main():
             if quiet >= 3.0 and last > 0:
                 break
         M = last
-        print("calibration: total write sectors M=%d" % M)
+        elapsed = time.time() - t0
+        wrb, wro, _ = cal.blockstats()
+        d_bytes = (wrb - base_wrb) if (wrb is not None and
+                                       base_wrb is not None) else None
+        calib_bs = dict(
+            base_wr_bytes=base_wrb, wr_bytes=wrb, wr_ops=wro,
+            delta_bytes=d_bytes, elapsed=round(elapsed, 2),
+            bs_sectors=(d_bytes // 512 if d_bytes is not None else None),
+            observed_bps=(round(d_bytes / elapsed) if d_bytes and
+                          elapsed > 0 else None))
+        print("calibration: M=%d  blockstats delta_bytes=%s wr_ops=%s "
+              "sectors=%s elapsed=%.1fs observed=%.0f B/s" %
+              (M, d_bytes, wro, calib_bs["bs_sectors"], elapsed,
+               calib_bs["observed_bps"] or 0))
     finally:
         cal.close()
 
@@ -478,33 +547,58 @@ def main():
         round_disk = os.path.join(stage_dir, "round_%02d.img" % i)
         shutil.copy2(seed_img, round_disk)
         serial = os.path.join(args.workdir, "round_%02d.serial" % i)
-        if os.path.exists(serial):
-            os.remove(serial)
+        debug = os.path.join(args.workdir, "round_%02d.debugcon" % i)
+        for p in (serial, debug):
+            if os.path.exists(p):
+                os.remove(p)
         row = dict(round=i, N=N, M=M, acc=0, fsck=None, md5=None,
-                   verdict="FAIL", note="")
+                   verdict="FAIL", note="", bs_wr_bytes=None, bs_wr_ops=None,
+                   bs_sectors=None, window="UNKNOWN")
         port = args.port + (i % 200)
 
         # boot 1: crash during overwrite
-        g = Guest(qemu, iso, round_disk, serial, port)
+        g = Guest(qemu, iso, round_disk, serial, port,
+                  debugcon=debug, throttle_bps=args.throttle_bps_write)
         try:
             g.boot()
             if not g.ready():
                 row["note"] = "boot1: no shell prompt"
                 rows.append(row)
                 continue
-            _, baseline = g.serial_tail(0)
+            _, baseline = g.debugcon_tail(0)
+            base_wrb, base_wro, _ = g.blockstats()
             g.type("cp %s %s" % (args.new_src, "/" + TARGET))
             deadline = time.time() + args.timeout
             acc = 0
             while time.time() < deadline:
                 time.sleep(0.05)
-                text, baseline = g.serial_tail(baseline)
+                text, baseline = g.debugcon_tail(baseline)
                 acc += count_wr(text)
                 if acc >= N:
                     break
             row["acc"] = acc
             if acc == 0:
                 row["note"] = "no CRASH:wr events before watchdog"
+            # Evidence BEFORE the abrupt kill: HMP blockstats snapshot.  Delta
+            # against the pre-write baseline strips boot-time writes; the
+            # delta sectors are the host-authoritative cp-write count on the
+            # media at kill time.  The cut is mid-stream only if this is < M.
+            wrb, wro, _ = g.blockstats()
+            row["bs_base_bytes"] = base_wrb
+            row["bs_wr_bytes"] = wrb
+            row["bs_wr_ops"] = wro
+            d_bytes = (wrb - base_wrb) if (wrb is not None and
+                                          base_wrb is not None) else None
+            row["bs_delta_bytes"] = d_bytes
+            row["bs_sectors"] = (d_bytes // 512 if d_bytes is not None else None)
+            if row["bs_sectors"] is None:
+                row["window"] = "UNKNOWN"
+            elif row["bs_sectors"] < M:
+                row["window"] = "MID"
+            else:
+                row["window"] = "LATE"
+                if not row["note"]:
+                    row["note"] = "cut after completion (not a mid-write sample)"
         except Exception as e:
             row["note"] = "boot1 exception: %s" % type(e).__name__
         finally:
@@ -571,21 +665,39 @@ def main():
     total_pass = sum(1 for r in all_rows if r["verdict"] == "PASS")
 
     # ---- table ------------------------------------------------------------
+    n_old = sum(1 for r in all_rows if r.get("cls") == "OLD")
+    n_new = sum(1 for r in all_rows if r.get("cls") == "NEW")
+    n_other = sum(1 for r in all_rows if r.get("cls") not in ("OLD", "NEW"))
+    n_mid = sum(1 for r in all_rows if r.get("window") == "MID")
+    n_late = sum(1 for r in all_rows if r.get("window") == "LATE")
     print("\n=== crash_inject summary ===")
     print("seed md5_old=%s" % md5_old)
     print("seed md5_new=%s (%s)" % (md5_new, new_name))
-    print("%-6s %-4s %-4s %-5s %-22s %-8s %s" %
-          ("round", "N", "M", "acc", "fsck(l/c/b/p)", "md5", "verdict"))
+    print("calibration: %s" % calib_bs)
+    print("distribution: OLD=%d NEW=%d OTHER=%d | window MID=%d LATE=%d" %
+          (n_old, n_new, n_other, n_mid, n_late))
+    print("%-6s %-4s %-4s %-5s %-6s %-6s %-22s %-8s %s" %
+          ("round", "N", "M", "acc", "bs_sec", "win", "fsck(l/c/b/p)",
+           "md5", "verdict"))
     for r in all_rows:
-        print("%-6d %-4d %-4d %-5d %-22s %-8s %s" %
-              (r["round"], r["N"], r["M"], r["acc"], str(r["fsck"]),
-               r["cls"], r["verdict"]))
+        print("%-6d %-4d %-4d %-5d %-6s %-6s %-22s %-8s %s" %
+              (r["round"], r["N"], r["M"], r["acc"], r.get("bs_sectors"),
+               r.get("window"), str(r["fsck"]), r["cls"], r["verdict"]))
     print("\nPASS %d/%d" % (total_pass, len(all_rows)))
+    if n_old > 0 and n_new > 0:
+        print("window: both OLD and NEW observed -- mid-write window opened "
+              "(still NOT the consistency bar by itself).")
+    else:
+        print("window: only %s observed -- mid-write window NOT yet opened." %
+              ("OLD" if n_new == 0 else "NEW"))
 
     # persist rows for the report
     import json
     with open(os.path.join(args.workdir, "rounds.json"), "w") as f:
         json.dump(dict(md5_old=md5_old, md5_new=md5_new, M=M,
+                       calibration=calib_bs,
+                       distribution=dict(OLD=n_old, NEW=n_new, OTHER=n_other,
+                                         MID=n_mid, LATE=n_late),
                        rounds=all_rows), f, indent=2)
 
     return 0 if total_pass == len(all_rows) else 1

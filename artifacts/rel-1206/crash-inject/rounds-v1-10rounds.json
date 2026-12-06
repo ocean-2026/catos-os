@@ -1,0 +1,167 @@
+{
+  "md5_old": "98214f7c8bb6b6bc067d3aa639755da3",
+  "md5_new": "e17c71481f82d0ebfa5572fd1d97970b",
+  "M": 95,
+  "rounds": [
+    {
+      "round": 0,
+      "N": 77,
+      "M": 95,
+      "acc": 95,
+      "fsck": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
+      "verdict": "PASS",
+      "note": "",
+      "cls": "NEW"
+    },
+    {
+      "round": 1,
+      "N": 9,
+      "M": 95,
+      "acc": 95,
+      "fsck": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
+      "verdict": "PASS",
+      "note": "",
+      "cls": "NEW"
+    },
+    {
+      "round": 2,
+      "N": 35,
+      "M": 95,
+      "acc": 95,
+      "fsck": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
+      "verdict": "PASS",
+      "note": "",
+      "cls": "NEW"
+    },
+    {
+      "round": 3,
+      "N": 84,
+      "M": 95,
+      "acc": 95,
+      "fsck": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
+      "verdict": "PASS",
+      "note": "",
+      "cls": "NEW"
+    },
+    {
+      "round": 4,
+      "N": 41,
+      "M": 95,
+      "acc": 95,
+      "fsck": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
+      "verdict": "PASS",
+      "note": "",
+      "cls": "NEW"
+    },
+    {
+      "round": 5,
+      "N": 70,
+      "M": 95,
+      "acc": 95,
+      "fsck": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
+      "verdict": "PASS",
+      "note": "",
+      "cls": "NEW"
+    },
+    {
+      "round": 6,
+      "N": 45,
+      "M": 95,
+      "acc": 95,
+      "fsck": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
+      "verdict": "PASS",
+      "note": "",
+      "cls": "NEW"
+    },
+    {
+      "round": 7,
+      "N": 50,
+      "M": 95,
+      "acc": 95,
+      "fsck": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
+      "verdict": "PASS",
+      "note": "",
+      "cls": "NEW"
+    },
+    {
+      "round": 8,
+      "N": 95,
+      "M": 95,
+      "acc": 95,
+      "fsck": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
+      "verdict": "PASS",
+      "note": "",
+      "cls": "NEW"
+    },
+    {
+      "round": 9,
+      "N": 32,
+      "M": 95,
+      "acc": 95,
+      "fsck": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "md5": "e17c71481f82d0ebfa5572fd1d97970b",
+      "verdict": "PASS",
+      "note": "",
+      "cls": "NEW"
+    }
+  ]
+}

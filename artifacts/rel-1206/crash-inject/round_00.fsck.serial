@@ -35,43 +35,12 @@ ahci: no AHCI controller (ATA PIO remains the disk path)
 [btime] 130ms F3 part_scan done
 [boot] previous boot unclean #00000001  (no fault record)
 
-CRASH:wr lba=1233 n=1
 [btime] 130ms S1 fs_init done
 MOUSE:cfg speed=1 style=default
 [btime] 150ms S2 lang_init
 [btime] 150ms S3 env_init
 GFX:mode=1280x1024x32 src=bochs
 [btime] 180ms S4 ce_init
-CRASH:wr lba=33 n=1
-CRASH:wr lba=161 n=1
-CRASH:wr lba=2 n=1
-CRASH:wr lba=305 n=8
-CRASH:wr lba=2 n=1
-CRASH:wr lba=1273 n=8
-CRASH:wr lba=305 n=8
-CRASH:wr lba=33 n=1
-CRASH:wr lba=161 n=1
-CRASH:wr lba=2 n=1
-CRASH:wr lba=1273 n=8
-CRASH:wr lba=2 n=1
-CRASH:wr lba=31 n=1
-CRASH:wr lba=305 n=8
-CRASH:wr lba=31 n=1
-CRASH:wr lba=33 n=1
-CRASH:wr lba=161 n=1
-CRASH:wr lba=2 n=1
-CRASH:wr lba=305 n=8
-CRASH:wr lba=2 n=1
-CRASH:wr lba=1281 n=8
-CRASH:wr lba=305 n=8
-CRASH:wr lba=33 n=1
-CRASH:wr lba=161 n=1
-CRASH:wr lba=2 n=1
-CRASH:wr lba=1281 n=8
-CRASH:wr lba=2 n=1
-CRASH:wr lba=31 n=1
-CRASH:wr lba=305 n=8
-CRASH:wr lba=31 n=1
 [btime] 220ms S5 user/acl/session
 [btime] 220ms B0 builtins resolve+seed
 builtin: kept user-modified /bin/hello.ce
@@ -135,15 +104,9 @@ builtin: kept user-modified /bin/TEST.GO
 builtin: kept user-modified /bin/MINI_GO.GO
 builtin: kept user-modified /bin/MINI_IN.GO
 builtin: kept user-modified /bin/SYN.GO
-CRASH:wr lba=1473 n=8
-CRASH:wr lba=1481 n=8
-CRASH:wr lba=2 n=1
-CRASH:wr lba=31 n=1
-CRASH:wr lba=305 n=8
-CRASH:wr lba=31 n=1
-[btime] 690ms B1 builtins done
-[btime] 690ms S6 builtins installed
-[btime] 700ms P0 pkg repo resolve+seed
-[btime] 700ms S7 pkg repo seeded
-[btime] 730ms S8 autostart done
-[btime] 730ms S9 shell prompt ready
+[btime] 660ms B1 builtins done
+[btime] 660ms S6 builtins installed
+[btime] 670ms P0 pkg repo resolve+seed
+[btime] 670ms S7 pkg repo seeded
+[btime] 700ms S8 autostart done
+[btime] 700ms S9 shell prompt ready

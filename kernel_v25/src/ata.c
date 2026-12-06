@@ -2,9 +2,6 @@
 #include "task.h"
 #include "io.h"
 #include "hw.h"
-#ifdef CATOS_CRASH_INJECT
-#include "serial_log.h"
-#endif
 
 /* PIO ATA driver with channel/device discovery.
  *
@@ -268,22 +265,30 @@ int ata_write(int d, uint32_t lba, uint8_t count, const void *buf) {
     }
 #ifdef CATOS_CRASH_INJECT
     /* Crash-injection breadcrumb: one event per real write command that
-     * completed against the media.  The host side counts completed sectors
-     * from these events; no timer / fake counter is used.  Compiled out of
-     * every release build. */
+     * completed against the media.  Emitted to the QEMU debug console at
+     * iobase 0xE9 (outb 0xE9), NOT the 16550 serial: the host tails a
+     * debugcon file, which is an order of magnitude faster than polling the
+     * serial port, so the host can catch the write stream mid-flight.  This
+     * still fires only after the ata_write command completed -- no timer or
+     * fake counter.  Compiled out of every release build. */
     {
         static char crb[12];
-        ser_write("CRASH:wr lba=");
-        uint32_t v = lba; int o = 0;
+        static const uint16_t DBG = 0xE9;
+        uint32_t v; int o;
+        outb(DBG, 'C'); outb(DBG, 'R'); outb(DBG, 'A'); outb(DBG, 'S');
+        outb(DBG, 'H'); outb(DBG, ':'); outb(DBG, 'w'); outb(DBG, 'r');
+        outb(DBG, ' '); outb(DBG, 'l'); outb(DBG, 'b'); outb(DBG, 'a');
+        outb(DBG, '=');
+        v = lba; o = 0;
         if (v == 0) crb[o++] = '0';
         while (v > 0) { crb[o++] = (char)('0' + v % 10); v /= 10; }
-        while (o > 0) ser_putc(crb[--o]);
-        ser_write(" n=");
+        while (o > 0) outb(DBG, (uint8_t)crb[--o]);
+        outb(DBG, ' '); outb(DBG, 'n'); outb(DBG, '=');
         v = count; o = 0;
         if (v == 0) crb[o++] = '0';
         while (v > 0) { crb[o++] = (char)('0' + v % 10); v /= 10; }
-        while (o > 0) ser_putc(crb[--o]);
-        ser_write("\n");
+        while (o > 0) outb(DBG, (uint8_t)crb[--o]);
+        outb(DBG, '\n');
     }
 #endif
     return 0;
