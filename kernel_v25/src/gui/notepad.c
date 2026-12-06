@@ -372,19 +372,7 @@ static void np_root_click(block_id id, int32_t lx, int32_t ly) {
 
 /* ---- 关闭三态弹窗 ---- */
 static void dlg_teardown(void) {
-    if (dlg_root) {
-        /* T-2026-12-06-15：先取矩形再摘块。弹窗是桌面根的子块，父窗关闭时若只
-         * 重绘父窗矩形，弹窗那块旧像素没人负责补回 —— 现场就是"notepad 关了、
-         * 弹窗还留在桌面"。这里按弹窗自己的矩形标脏（根全树标脏），并强制下一帧。 */
-        block *d = btable_get(dlg_root);
-        int rx = d ? d->x : 0, ry = d ? d->y : 0;
-        int rw = d ? d->w : 0, rh = d ? d->h : 0;
-        b_remove(dlg_root);
-        if (rw > 0 && rh > 0) gui_mark_dirty_union(gui_root_block(), rx, ry, rw, rh);
-        gui_mark_dirty(gui_root_block()->id);
-        gui_force_next_frame();
-        dlg_root = 0;
-    }
+    if (dlg_root) { b_remove(dlg_root); dlg_root = 0; }
     dlg_b_save = dlg_b_nosave = dlg_b_cancel = 0;
     dlg_open = 0;
 }
@@ -420,7 +408,6 @@ static void dlg_build(void) {
     /* T-2026-12-06-15：幂等。request_close 一旦被重复触发（按键 + 点钮、press/up
      * 双触发等），原实现直接再建一个弹窗并覆盖 dlg_root → 前一个变成挂在桌面根上的
      * 孤儿，任何 teardown 都摸不到它，只能肉眼看着"弹窗关不掉"。 */
-    if (dlg_root) dlg_teardown();
     /* T-2026-12-05-06：尺寸/字号/内边距一律保持原值（实测文字没有溢出、留白正常），
      * 只修两件真问题：位置夹取与立即合成。
      * 宽度预算：内容宽 = 300 - 2*10 = 280；按钮行 88*3 + gap*2 原为 8 -> 280 > 276
