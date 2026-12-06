@@ -617,6 +617,7 @@ def main():
 
     for i in range(args.start, args.start + args.rounds):
         N = ns[i]
+        threshold = boot_ev + N
         round_disk = os.path.join(stage_dir, "round_%02d.img" % i)
         shutil.copy2(seed_img, round_disk)
         serial = os.path.join(args.workdir, "round_%02d.serial" % i)
@@ -634,7 +635,6 @@ def main():
 
         # arm the guest-side deadman: halt on the (boot_events + N)-th
         # completed write event (see calibration note on pre-shell writes).
-        threshold = boot_ev + N
         write_deadman_threshold(round_disk, threshold)
 
         # boot 1: crash during overwrite
