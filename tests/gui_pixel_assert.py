@@ -199,6 +199,7 @@ DOTS_HC_CHECKS = [
 ]
 
 CHECK_GROUPS = {
+    "dark": DEFAULT_CHECKS,
     "dots": DOTS_CHECKS,
     "dots-hc": DOTS_HC_CHECKS,
     "free": FREE_CHECKS,
