@@ -20,8 +20,18 @@
 #include "serial_log.h"
 #include <stdint.h>
 
-#define TBAR_BTN_W 18
-#define TBAR_BTN_H 16
+#define TBAR_DOT_SZ   16        /* 圆点块 16x16；corner=128 → paint 满圆哨兵（直径 = 块宽） */
+#define TBAR_DOT_GAP  4         /* 圆点间隙：16 + 4 = 圆心间距 20 px */
+#define TBAR_DOT_PAD  8         /* 最右圆右缘距「窗口右缘」目标（8..10 可接受） */
+#define TBAR_DOT_MIN_H (TBAR_DOT_SZ + 4)   /* 标题条至少要 20 px（上下各 2 px 余量） */
+
+/* macOS 三色（用户指定）：左红=关闭、中黄=最小化、右绿=全屏/还原。 */
+#define DOT_RGB_CLOSE 0x00E5484D
+#define DOT_RGB_MIN   0x00F5B400
+#define DOT_RGB_FULL  0x0030B34C
+#define DOT_KIND_CLOSE 0
+#define DOT_KIND_MIN   1
+#define DOT_KIND_FULL  2
 
 static void tbar_dec(uint32_t v) {
     char b[12]; int n = 0;
@@ -112,21 +122,98 @@ int gui_tbar_key(int code) {
     return 0;
 }
 
-static block_id tbar_btn(block_id bar, const blk_spec *proto, int32_t h,
-                         const char *glyph, uint8_t icon,
+/* ---- v2.83 三色圆点（macOS 语汇） --------------------------------------
+ * 圆是几何图元，不是字形：16x16 块内用「逐行跨度」画满圆（半径 8，
+ * 直径 = 块宽 = 16）。不走 paint 的圆角档：paint 为了留住直边段（T-07 的
+ * 2r < 短边 守卫）会把 16x16 + r8 降到 r7、画成圆角方块；这里按几何直接
+ * 算跨度，paint.c 一行不改。
+ * HC 主题下颜色不可作为唯一编码：改空心描边 + 形状承担语义
+ * （圆 = 关闭 / 方 = 最小化 / 菱形 = 全屏还原）。 */
+
+static const uint32_t tbar_dot_rgb[3] = {
+    DOT_RGB_CLOSE, DOT_RGB_MIN, DOT_RGB_FULL
+};
+
+static int tbar_hc_lights(void) {
+    return gui_active_style() == gui_token_style(TOK_HIGH_CONTRAST);
+}
+
+/* 在块内按形状画满圆 / 空心环。坐标用 4 倍定点的像素中心，避免浮点。
+ * shape: DOT_KIND_CLOSE=圆 / DOT_KIND_MIN=方 / DOT_KIND_FULL=菱形
+ * rin = 0 表示实心；>0 时挖掉内芯成描边环。 */
+static void tbar_dot_spans(block *b, uint32_t color, int rout, int rin, int shape) {
+    int w = b->w, h = b->h;
+    if (w <= 0 || h <= 0) return;
+    const int r2o = 4 * rout * rout, r2i = 4 * rin * rin;
+    for (int y = 0; y < h; y++) {
+        int dy = 2 * y + 1 - h, run = -1;
+        for (int x = 0; x <= w; x++) {
+            int ink = 0;
+            if (x < w) {
+                int dx = 2 * x + 1 - w;
+                int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+                int out, in = 0;
+                if (shape == DOT_KIND_MIN)            /* 方：切比雪夫半径 */
+                    out = (ax > ay ? ax : ay) <= 2 * rout;
+                else if (shape == DOT_KIND_FULL)      /* 菱形：曼哈顿半径 */
+                    out = (ax + ay) <= 2 * rout;
+                else                                  /* 圆：欧氏半径 */
+                    out = (dx * dx + dy * dy) <= r2o;
+                if (out && rin > 0) {
+                    if (shape == DOT_KIND_MIN)
+                        in = (ax > ay ? ax : ay) <= 2 * rin;
+                    else if (shape == DOT_KIND_FULL)
+                        in = (ax + ay) <= 2 * rin;
+                    else
+                        in = (dx * dx + dy * dy) <= r2i;
+                }
+                ink = out && !in;
+            }
+            if (ink && run < 0) run = x;
+            else if (!ink && run >= 0) {
+                gui_fill_rect(b->x + run, b->y + y, x - run, 1, color);
+                run = -1;
+            }
+        }
+    }
+}
+
+static void tbar_dot_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b || b->w <= 0 || b->h <= 0) return;
+    int kind = (int)(uintptr_t)b->usr;
+    if (kind < 0 || kind > 2) kind = DOT_KIND_CLOSE;
+    int rout = (b->w < b->h ? b->w : b->h) / 2;
+    if (rout < 3) rout = 3;
+    if (tbar_hc_lights()) {
+        const struct style *tok = gui_active_style();
+        uint32_t fg = tok->fg ? tok->fg : tok->border;
+        int rin = rout - 2;
+        tbar_dot_spans(b, fg, rout, rin > 0 ? rin : 0, kind);
+    } else {
+        tbar_dot_spans(b, tbar_dot_rgb[kind], rout, 0, DOT_KIND_CLOSE);
+    }
+}
+
+static block_id tbar_dot(block_id bar, const blk_spec *proto, int32_t h,
+                         uint32_t rgb, int kind,
                          void (*cb)(block_id, int32_t, int32_t), void *usr) {
+    (void)usr;
     blk_spec s = *proto;
-    s.req_w = TBAR_BTN_W;
-    s.req_h = h > 0 ? h : TBAR_BTN_H;
+    s.req_w = TBAR_DOT_SZ;
+    s.req_h = (h > 0 && h < TBAR_DOT_SZ) ? h : TBAR_DOT_SZ;
     s.layer = proto->layer;
-    s.bg = NO_FILL_COLOR;        /* 不铺底：标题条颜色透出，只留字形 */
+    s.bg = NO_FILL_COLOR;        /* 本体一律自绘，不让 paint 铺方底 */
     s.role_bg = ROLE_NONE;
     s.border_w = 0;
-    s.icon = icon;
+    s.text = 0;
+    s.icon = 0;
+    s.pad_l = s.pad_r = s.pad_t = s.pad_b = 0;
     s.align_cross = XALN_CENTER;
     s.on_click = cb;
-    s.usr = usr;
-    return b_button(bar, &s, glyph);
+    s.usr = (void *)(uintptr_t)kind;         /* 回调忽略 usr；这里只给 render 读 */
+    s.render = tbar_dot_render;
+    return b_button(bar, &s, 0);
 }
 
 void gui_tbar_build(block_id root, const blk_spec *bar_proto, const char *text,
@@ -137,7 +224,13 @@ void gui_tbar_build(block_id root, const blk_spec *bar_proto, const char *text,
     bar.req_w = 0;                    /* 需求 2：跟窗口内容宽度走 */
     bar.align_cross = XALN_STRETCH;
     bar.align_main = ALN_SPACE_BETWEEN;
-    bar.pad_l = 4; bar.pad_r = 4;
+    /* 最右圆右缘到「窗口右缘」固定 TBAR_DOT_PAD：bar 右边缘已内缩了窗口根
+     * 的 pad_r，这里把差额补回来，不硬编码 8。必须在建 bar 之前算。 */
+    block *wroot0 = btable_get(root);
+    int root_pad_r = wroot0 ? wroot0->pad_r : 0;
+    int pad_r = TBAR_DOT_PAD - root_pad_r;
+    if (pad_r < 0) pad_r = 0;
+    bar.pad_l = 4; bar.pad_r = pad_r;
     bar.role_bg = ROLE_BAR;
     bar.bg = INHERIT_COLOR;
     bar.role_fg = ROLE_FG;
@@ -145,17 +238,22 @@ void gui_tbar_build(block_id root, const blk_spec *bar_proto, const char *text,
     if (!bid) return;
     block *tb = btable_get(bid);
     int32_t bh = tb ? tb->h : 0;
-    if (bh <= 0) bh = TBAR_BTN_H;
-
+    if (bh <= 0) bh = TBAR_DOT_MIN_H;
+    if (bh < TBAR_DOT_MIN_H) {
+        ser_write("TBAR:warn dots_need_h=");
+        tbar_dec((uint32_t)TBAR_DOT_MIN_H);
+        ser_write(" bar_h="); tbar_dec((uint32_t)bh);
+        ser_write(" (不缩圆点，允许少量越界并如实上报)\n");
+    }
     block_id txt = b_text(bid, 0, text);
 
     /* 右侧按钮组独立成行：bar 是 [标签][钮组] 两段，钮组内部紧凑排列，
-     * SPACE_BETWEEN 只把钮组推到右边（否则四个块等分会把钮摊到中间）。 */
+     * SPACE_BETWEEN 只把钮组推到右边（否则所有块等分会把钮摊到中间）。 */
     int nbtn = 1 + (with_min ? 1 : 0) + (on_close ? 1 : 0);
     blk_spec grp = *bar_proto;
-    grp.req_w = nbtn * TBAR_BTN_W + (nbtn - 1) * 2;
+    grp.req_w = nbtn * TBAR_DOT_SZ + (nbtn - 1) * TBAR_DOT_GAP;
     grp.req_h = bh;
-    grp.gap = 2;
+    grp.gap = TBAR_DOT_GAP;
     grp.pad_l = grp.pad_r = 0;
     grp.bg = NO_FILL_COLOR;
     grp.role_bg = ROLE_NONE;
@@ -165,21 +263,27 @@ void gui_tbar_build(block_id root, const blk_spec *bar_proto, const char *text,
     block_id grp_id = b_row(bid, &grp);
     if (!grp_id) return;
 
-    block_id bmin = 0;
-    if (with_min)
-        bmin = tbar_btn(grp_id, bar_proto, bh, "-", 0, tbar_min_click, usr);
-    block_id bfull = tbar_btn(grp_id, bar_proto, bh, "[]", 0, tbar_full_click, usr);
-    block_id bclose = 0;
+    /* macOS 序：左红=关闭、中黄=最小化、右绿=全屏/还原。 */
+    block_id bclose = 0, bmin = 0, bfull = 0;
     if (on_close)
-        bclose = tbar_btn(grp_id, bar_proto, bh, "", 7, on_close, usr);
+        bclose = tbar_dot(grp_id, bar_proto, bh, DOT_RGB_CLOSE, DOT_KIND_CLOSE,
+                          on_close, usr);
+    if (with_min)
+        bmin = tbar_dot(grp_id, bar_proto, bh, DOT_RGB_MIN, DOT_KIND_MIN,
+                        tbar_min_click, usr);
+    bfull = tbar_dot(grp_id, bar_proto, bh, DOT_RGB_FULL, DOT_KIND_FULL,
+                     tbar_full_click, usr);
 
     if (out) {
         out->bar = bid; out->text = txt;
         out->bmin = bmin; out->bfull = bfull; out->bclose = bclose;
     }
-    ser_write("TBAR:build root="); tbar_dec(root);
+    ser_write("TBAR:dots root="); tbar_dec(root);
     ser_write(" bar="); tbar_dec(bid);
+    ser_write(" close="); tbar_dec(bclose);
     ser_write(" min="); tbar_dec(bmin);
     ser_write(" full="); tbar_dec(bfull);
-    ser_write(" close="); tbar_dec(bclose); ser_write("\n");
+    ser_write(" bar_h="); tbar_dec((uint32_t)bh);
+    ser_write(" pad_r="); tbar_dec((uint32_t)(pad_r > 0 ? pad_r : 0));
+    ser_write("\n");
 }

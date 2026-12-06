@@ -176,8 +176,31 @@ STYLE_CALM_CHECKS = [
     {"kind": "color", "pt": (400, 585), "color": DARK_BAR},
 ]
 
+# 标题条三色圆点（v2.83，macOS 语汇）：16x16 实心圆、圆心间距 20、
+# 最右圆右缘距窗口右缘 8..10。记事本窗在 shot 态固定落位 (140,64)、根 pad 4，
+# 故标题条矩形 = (144,68,512,24)、窗口右缘 x=660。
+# 颜色是用户指定的 mac 标准：左红 #E5484D 关 / 中黄 #F5B400 最小化 / 右绿 #30B34C 全屏。
+DOT_RED = (0xE5, 0x48, 0x4D)
+DOT_YEL = (0xF5, 0xB4, 0x00)
+DOT_GRN = (0x30, 0xB3, 0x4C)
+
+DOTS_CHECKS = [
+    {"kind": "dots", "bar": (144, 68, 512, 24), "win_right": 660,
+     "gap": 20, "dia": 16, "right_margin": (8, 10),
+     "colors": [DOT_RED, DOT_YEL, DOT_GRN], "tol": 24},
+]
+
+# HC：颜色不可作为唯一编码 —— 实心圆必须变成空心描边，且三个形状各不相同
+# （圆=关 / 方=最小化 / 菱形=全屏）。判据不看颜色，只看"中心空、边缘有墨、角部形状"。
+DOTS_HC_CHECKS = [
+    {"kind": "dots_hc", "bar": (144, 68, 512, 24), "gap": 20, "dia": 16,
+     "centers": [(604, 80), (624, 80), (644, 80)],
+     "shapes": ["circle", "square", "diamond"], "tol": 40},
+]
+
 CHECK_GROUPS = {
-    "dark": DEFAULT_CHECKS,
+    "dots": DOTS_CHECKS,
+    "dots-hc": DOTS_HC_CHECKS,
     "free": FREE_CHECKS,
     "light": THEME_LIGHT_CHECKS,
     "hc": THEME_HC_CHECKS,
@@ -195,6 +218,8 @@ CHECK_GROUPS = {
 }
 
 GROUP_BG = {
+    "dots": DARK_BG,
+    "dots-hc": HC_BG,
     "dark": DARK_BG,
     "light": LIGHT_BG,
     "hc": HC_BG,
@@ -301,6 +326,93 @@ def _run_checks(ppm, checks, bg, tol):
             msg = "%s rect=%s non-bg=%d want <=%d bg=%s" % (
                 ch.get("label", "region"), ch["rect"], bad,
                 int(ch["max_bad"]), bg)
+        elif kind == "dots":
+            # 三色圆点：按颜色找 blob，量圆心距/直径/右缘留白/是否越出标题条。
+            bx, by, bw, bh = scale_rect(ch["bar"])
+            tol = int(ch.get("tol", 24))
+            dia = int(ch["dia"])
+            gap = int(ch["gap"])
+            boxes = []
+            for col in [tuple(c) for c in ch["colors"]]:
+                x0 = y0 = 1 << 30
+                x1 = y1 = -1
+                n = 0
+                for y in range(by, min(by + bh, ppm.h)):
+                    for x in range(bx, min(bx + bw, ppm.w)):
+                        if _close(ppm.px(x, y), col, tol):
+                            n += 1
+                            if x < x0: x0 = x
+                            if y < y0: y0 = y
+                            if x > x1: x1 = x
+                            if y > y1: y1 = y
+                boxes.append((x0, y0, x1, y1, n))
+            bad = []
+            for i, (x0, y0, x1, y1, n) in enumerate(boxes):
+                if n < 60:
+                    bad.append("dot%d 命中像素仅 %d（实心圆应 >=60）" % (i, n))
+                    continue
+                w, h = x1 - x0 + 1, y1 - y0 + 1
+                if abs(w - dia) > 1 or abs(h - dia) > 1:
+                    bad.append("dot%d 直径 %dx%d 期望 %d±1" % (i, w, h, dia))
+                if y0 < by or y1 >= by + bh:
+                    bad.append("dot%d 越出标题条 y=%d..%d bar=%d..%d"
+                               % (i, y0, y1, by, by + bh - 1))
+            if not bad:
+                cx = [(b[0] + b[2]) / 2.0 for b in boxes]
+                cy = [(b[1] + b[3]) / 2.0 for b in boxes]
+                if max(cy) - min(cy) > 1:
+                    bad.append("三圆心不在同一水平线: y=%s" % cy)
+                for i in range(2):
+                    d = cx[i + 1] - cx[i]
+                    if abs(d - gap) > 1:
+                        bad.append("圆心距 %d->%d = %.1f 期望 %d±1" % (i, i + 1, d, gap))
+                if not (cx[0] < cx[1] < cx[2]):
+                    bad.append("左右顺序不是 红/黄/绿: x=%s" % cx)
+                # 窗口/标题条按绝对像素摆放，只有任务栏那一族随帧高移动
+                # （scale_react 只重映射 y>=560），所以窗口右缘不随帧宽缩放。
+                win_r = ch["win_right"]
+                lo, hi = ch["right_margin"]
+                m = win_r - (boxes[2][2] + 1)
+                if not (lo <= m <= hi):
+                    bad.append("最右圆右缘距窗口右缘 %d，期望 %d..%d" % (m, lo, hi))
+            ok = not bad
+            msg = "dots dia/dx=%s bar=%s %s" % (
+                [(b[2] - b[0] + 1, b[3] - b[1] + 1, b[4]) for b in boxes],
+                ch["bar"], "; ".join(bad))
+        elif kind == "dots_hc":
+            # HC：实心圆必须变空心描边 + 形状区分（判据只看形状与空心，不看颜色）。
+            bx, by, bw, bh = scale_rect(ch["bar"])
+            # 标题条底色取样点：标题条右端留白处（远离三圆、也避开窗口圆角带）。
+            base = ppm.px(min(bx + bw - 2, ppm.w - 1),
+                          min(by + bh // 2, ppm.h - 1))
+            bad = []
+            for i, (ex, ey) in enumerate(ch["centers"]):
+                cx, cy = scale_pt((ex, ey))
+                shape = ch["shapes"][i]
+                half = ch["dia"] // 2
+                if not _close(ppm.px(cx, cy), base, 6):
+                    bad.append("dot%d 中心不空（仍是实心填充）px=%s" % (i, ppm.px(cx, cy)))
+                ink = 0
+                for y in range(max(0, cy - half + 1), min(ppm.h, cy + half)):
+                    for x in range(max(0, cx - half + 1), min(ppm.w, cx + half)):
+                        if not _close(ppm.px(x, y), base, 6):
+                            ink += 1
+                if ink < 16:
+                    bad.append("dot%d 描边像素仅 %d（应为空心描边，不是空白）" % (i, ink))
+                corner_empty = _close(ppm.px(cx - half + 1, cy - half + 1), base, 6)
+                if shape == "square" and corner_empty:
+                    bad.append("dot%d 方形：外角应为墨" % i)
+                if shape in ("circle", "diamond") and not corner_empty:
+                    bad.append("dot%d %s：外角应为底（现为墨）" % (i, shape))
+                # 对角 (c-5,c-5)：圆环半径 7.07 落在 [6,8] 环上→有墨；
+                # 菱形 |dx|+|dy|=10 超出外径 8→空；方形那里在内孔里→空。
+                diag_ink = not _close(ppm.px(cx - 5, cy - 5), base, 6)
+                if shape == "circle" and not diag_ink:
+                    bad.append("dot%d 圆形：(c-5,c-5) 应落在环上" % i)
+                if shape in ("diamond", "square") and diag_ink:
+                    bad.append("dot%d %s：(c-5,c-5) 应在形外/孔内" % (i, shape))
+            ok = not bad
+            msg = "dots_hc bar=%s %s" % (ch["bar"], "; ".join(bad))
         else:
             failures.append("check %d: unknown kind %r" % (idx, kind))
             continue

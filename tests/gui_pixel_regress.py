@@ -117,6 +117,8 @@ def main():
     args = ap.parse_args()
 
     GROUP_CMD = {
+        "dots": "gui shot-notepad",
+        "dots-hc": "gui shot-notepad x hc",
         "dark":  "gui sample",
         "light": "gui shot-light",
         "hc":    "gui shot-hc",

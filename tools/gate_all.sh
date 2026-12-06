@@ -142,7 +142,19 @@ want e3 && run e3      120 python3 tests/e3_regress.py "$ISO"
 # v2.83 R16 P1：1024x768 下引导+format+10 例比 800x600 更慢，240s 会误报超时；
 # 实测手动 10/10 用时 >240s，故放宽到 420s（判据不变，只放宽墙钟）。
 want vprobe && run vprobe  420 python3 tests/vprobe_regress.py "$ISO"
-want pixel && run pixel   240 python3 tests/gui_pixel_regress.py "$ISO"
+# pixel 门 = 桌面 golden 断言（dark 组）+ 标题条三色圆点采样断言（dots / dots-hc）。
+# dots 用像素量几何（直径 16±1、圆心距 20±1、右缘留白 8..10、三色落点），不靠 golden；
+# dots-hc 断言 HC 下"中心空 + 描边在 + 圆/方/菱三形状"。任一红则 pixel 门红。
+if want pixel; then
+    stamp pixel
+    pixel_rc=0
+    for pg in dark dots dots-hc; do
+        echo "--- pixel group=$pg" >> "$OUT/pixel.log"
+        timeout -k 5 120 python3 tests/gui_pixel_regress.py "$ISO" --group "$pg" >> "$OUT/pixel.log" 2>&1 || pixel_rc=1
+    done
+    if [ "$pixel_rc" -eq 0 ]; then echo "GREEN pixel"; else
+        echo "RED   pixel"; FAILS="$FAILS pixel"; fi
+fi
 want drag && run drag    240 python3 tests/gui_drag_probe.py
 want dedup && run dedup   240 python3 tests/gui_taskbar_dedup.py "$ISO"
 want kinds && run kinds   240 python3 tests/gui_kinds_probe.py "$ISO"
