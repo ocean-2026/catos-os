@@ -1,0 +1,40 @@
+diff --git a/kernel_v25/src/serial_log.c b/kernel_v25/src/serial_log.c
+index 6130a8e..fb3977c 100644
+--- a/kernel_v25/src/serial_log.c
++++ b/kernel_v25/src/serial_log.c
+@@ -19,6 +19,19 @@
+ 
+ static int ser_inited;
+ 
++/* T-2026-12-06-02 diagnostic counters (branch serial-1207).
++ * They split the three hypotheses for "GUI 接管后 COM1 静音":
++ *   ser_dbg_calls : ser_putc entered at all            -> (A) calls==0
++ *   ser_dbg_drop  : THRE guard timed out, byte dropped -> (B) drop>0
++ *   ser_dbg_txok  : byte actually outb'd to THR
++ *   ser_dbg_lsr   : last LSR read at a ser_putc entry (bit5=THRE)
++ * Read out of build/kernel.pe via HMP `xp` (VMA == physical 0x1000000+).
++ * Pure bookkeeping: no behavior change on the release path. */
++volatile uint32_t ser_dbg_calls;
++volatile uint32_t ser_dbg_drop;
++volatile uint32_t ser_dbg_txok;
++volatile uint8_t  ser_dbg_lsr;
++
+ static void ser_init(void) {
+     outb(SER_COM1 + 1, 0x00);          /* no interrupts */
+     outb(SER_COM1 + 3, 0x80);          /* DLAB */
+@@ -30,9 +43,13 @@ static void ser_init(void) {
+ 
+ void ser_putc(char c) {
+     if (!ser_inited) ser_init();
++    ser_dbg_calls++;
++    uint8_t lsr = inb(SER_COM1 + 5);
++    ser_dbg_lsr = lsr;
+     int guard = SER_GUARD;
+-    while (!(inb(SER_COM1 + 5) & SER_LSR_THRE) && --guard > 0) { }
+-    if (guard <= 0) return;            /* timeout: drop, do not block */
++    while (!(lsr & SER_LSR_THRE) && --guard > 0) { lsr = inb(SER_COM1 + 5); }
++    if (guard <= 0) { ser_dbg_drop++; return; }   /* timeout: drop, no block */
++    ser_dbg_txok++;
+     outb(SER_COM1, (uint8_t)c);
+ }
+ 
