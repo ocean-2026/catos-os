@@ -573,10 +573,10 @@ heap 4/4、go 7/7、qa_probe_final exit=0
 关闭本条的三条前置证据（原来缺的两项本轮补齐）：
 1. `noperm.ce` 造法：`mkdir /home/user` → `cp /bin/hello.ce /home/user/noperm.ce` → `chmod 700`
    三步各自断言（`cp-noperm` / `chmod-noperm` / `noperm-prep`），屏幕原文帧 `07-cp-noperm.png`..`09-noperm-prep.png`。
-2. `su` 不再是"免密回 root"：`src/sec.c:147` `{ "su", CAP_USERADM }` 让 guest 必被拒（帧 `19-su-denied.png`
-   `su: permission denied (need CAP_USERADM)`），回到 root 的正路是 `login root`（root 无密码，帧 `20-login-root.png`）。
+2. `su` 不再是"免密回 root"：`src/sec.c:147` `{ "su", CAP_USERADM }` 让 guest 必被拒（帧 `18-su-denied.png`
+   `su: permission denied (need CAP_USERADM)`），回到 root 的正路是 `login root`（root 无密码，帧 `19-login-root.png`）。
 3. 口令记录格式：`cat /etc/passwd` 在 text 后端读不出（`be_text.c:112` 把 CJK 提示替换成 `?`），
-   改用 `lsuser` 的 scheme 列断言 `$S$/$C$`（帧 `22-pw-record-v2.png`），盐/摘要长度由 `pw-wrong-denied`/
+   改用 `lsuser` 的 scheme 列断言 `$S$/$C$`（帧 `21-pw-record-v2.png`），盐/摘要长度由 `pw-wrong-denied`/
    `pw-right-ok` 两步的行为反证。
 
 **遗留（转待办，不阻塞本条）**：`format` 只建 `/dev /etc /bin /sbin /lib /usr /home`，不建 `/home/<user>`，

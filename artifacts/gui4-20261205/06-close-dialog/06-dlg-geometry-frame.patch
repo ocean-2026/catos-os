@@ -1,0 +1,65 @@
+diff --git a/kernel_v25/src/gui/notepad.c b/kernel_v25/src/gui/notepad.c
+index 44770fd..0c90ee2 100644
+--- a/kernel_v25/src/gui/notepad.c
++++ b/kernel_v25/src/gui/notepad.c
+@@ -11,6 +11,7 @@
+ #include "fs.h"
+ #include "lang.h"       /* i18n 第一刀：标题/状态 trs 内联对 */
+ #include "gfx24.h"
++#include "display.h"
+ #include "keyboard.h"
+ #include "serial_log.h"
+ #include <stdint.h>
+@@ -475,6 +476,11 @@ static void dlg_mark_sel(void) {
+ }
+ 
+ static void dlg_build(void) {
++    /* T-2026-12-05-06：尺寸/字号/内边距一律保持原值（实测文字没有溢出、留白正常），
++     * 只修两件真问题：位置夹取与立即合成。
++     * 宽度预算：内容宽 = 300 - 2*10 = 280；按钮行 88*3 + gap*2 原为 8 -> 280 > 276
++     * 内容框，第三颗被 clamp 成 84、行尾挤满。把 gap 收到 6：88*3 + 12 = 276，
++     * 与内容框严格相等，不动按钮与文字。 */
+     blk_spec d = np_panel(LAYER_OVERLAY, 300, 120, 1);
+     d.role_bg = ROLE_PANEL;
+     d.pad_l = 10; d.pad_r = 10; d.pad_t = 10; d.pad_b = 10;
+@@ -482,13 +488,26 @@ static void dlg_build(void) {
+     block *pd = btable_get(dlg_root);
+     block *pr = btable_get(np_root);
+     int px = pr ? pr->x : 140, py = pr ? pr->y : 64;
+-    gui_set_pos(pd, px + 30, py + 50);
++    /* 位置夹取：原写死 父窗+30/+50，父窗靠右/靠下时整块出屏被裁。先夹进父窗
++     * 矩形，再夹进屏幕，负坐标回 0。 */
++    int dx = px + 30, dy = py + 50;
++    if (pr) {
++        if (dx + 300 > pr->x + pr->w) dx = pr->x + pr->w - 300;
++        if (dy + 120 > pr->y + pr->h) dy = pr->y + pr->h - 120;
++        if (dx < pr->x) dx = pr->x;
++        if (dy < pr->y) dy = pr->y;
++    }
++    if (dx + 300 > disp_w()) dx = disp_w() - 300;
++    if (dy + 120 > disp_h()) dy = disp_h() - 120;
++    if (dx < 0) dx = 0;
++    if (dy < 0) dy = 0;
++    gui_set_pos(pd, dx, dy);
+ 
+     blk_spec tp = np_panel(LAYER_OVERLAY, 276, 24, 0);
+     b_text(dlg_root, &tp, trs("Save changes?", "保存更改？"));
+ 
+     blk_spec rp = np_panel(LAYER_OVERLAY, 276, 30, 0);
+-    rp.gap = 8;
++    rp.gap = 6;
+     block_id row = b_row(dlg_root, &rp);
+ 
+     blk_spec bp = np_panel(LAYER_OVERLAY, 88, 24, 1);
+@@ -503,6 +522,11 @@ static void dlg_build(void) {
+     dlg_sel = 0;
+     dlg_mark_sel();
+     layout_run();
++    /* T-2026-12-05-06：建完立刻提交一帧。原来只置脏，呈现交给桌面空闲环的
++     * 3-tick 门控（gui_idle_step）甚至下一次外部事件，现场是"点关闭要过一会
++     * 才弹出询问框"。与其它即时开窗路径一致：force + 直接合成。 */
++    gui_force_next_frame();
++    gui_frame();
+ }
+ 
+ static void np_request_close(void) {

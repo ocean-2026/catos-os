@@ -1,0 +1,132 @@
+diff --git a/kernel_v25/src/gui/notepad.c b/kernel_v25/src/gui/notepad.c
+index c78c792..44770fd 100644
+--- a/kernel_v25/src/gui/notepad.c
++++ b/kernel_v25/src/gui/notepad.c
+@@ -99,6 +99,75 @@ static int np_line_len(int row);
+ /* ---- v2.83 T-07/T-08：UTF-8 显示宽度与软换行 --------------------------- */
+ 
+ static char *np_linebuf;               /* 渲染行缓冲（堆 4096B），不用栈上 char[64] */
++/* ---- T-2026-12-05-02 移出乱码诊断插桩（只读；一次运行即可分型）
++ * 判据：
++ *   guard=BAD            -> np_buf 堆块尾部哨兵被踩（堆邻接踩写）
++ *   dg 变 but guard=OK   -> 模型被别的写路径改写（非渲染问题）
++ *   dg 不变、txt 指针 k=X -> 块 text 指针悬垂/越界（重绘读到野字节）
++ *   dg 不变、txt k 正常、画面仍乱 -> 绘制/裁剪路径问题
++ * 哨兵放在数据区之后的 8 字节（分配按 FS_DATA_MAX+8 申请）。 */
++#define NP_GUARD_OFF  FS_DATA_MAX
++#define NP_GUARD_SZ   8
++
++static uint32_t np_fnv(const char *p, int n) {
++    uint32_t h = 2166136261u;
++    for (int i = 0; i < n; i++) { h ^= (uint8_t)p[i]; h *= 16777619u; }
++    return h;
++}
++static int np_guard_ok(void) {
++    if (!np_buf) return 0;
++    for (int i = 0; i < NP_GUARD_SZ; i++)
++        if ((uint8_t)np_buf[NP_GUARD_OFF + i] != (uint8_t)(0xA5 ^ i)) return 0;
++    return 1;
++}
++static void np_guard_put(void) {
++    if (!np_buf) return;
++    for (int i = 0; i < NP_GUARD_SZ; i++) np_buf[NP_GUARD_OFF + i] = (char)(0xA5 ^ i);
++}
++static void np_ser_u32(uint32_t v) {
++    char nb[12]; int nn = 0;
++    if (!v) nb[nn++] = '0';
++    while (v) { nb[nn++] = (char)('0' + v % 16); v /= 16; }
++    while (nn) ser_putc(nb[--nn]);
++}
++/* 子树 text 指针存活捕获：T=静态标题 S=静态状态 B=编辑堆 X=未知来源。 */
++static void np_txt_probe(block *b, int *idx) {
++    if (!b) return;
++    if (b->text) {
++        const char *p = b->text;
++        char k = 'X';
++        if (p >= np_title && p < np_title + (int)sizeof(np_title)) k = 'T';
++        else if (p >= np_status && p < np_status + (int)sizeof(np_status)) k = 'S';
++        else if (np_buf && p >= np_buf + 0 && p < np_buf + NP_GUARD_OFF) k = 'B';
++        ser_write("NP:txt i="); np_ser_u32((uint32_t)(*idx)++);
++        ser_write(" p="); np_ser_u32((uint32_t)(uintptr_t)p);
++        ser_write(" k="); ser_putc(k);
++        ser_write(" dg="); np_ser_u32(np_fnv(p, 32));
++        ser_write("\n");
++    }
++    for (block *c = b->first_child; c; c = c->next_sibling) np_txt_probe(c, idx);
++}
++void gui_notepad_digest(const char *evt) {
++    if (!np_is_open()) return;
++    ser_write("NP:dg evt="); ser_write(evt ? evt : "?");
++    ser_write(" len="); np_ser_dec(np_len);
++    ser_write(" pos="); np_ser_dec(np_pos);
++    ser_write(" row="); np_ser_dec(np_row);
++    ser_write(" col="); np_ser_dec(np_col);
++    ser_write(" scr="); np_ser_dec(np_scroll);
++    ser_write(" lines="); np_ser_dec(np_line_count());
++    ser_write(" buf="); np_ser_u32((uint32_t)(uintptr_t)np_buf);
++    ser_write(" dg="); np_ser_u32(np_fnv(np_buf, np_len < 0 ? 0 : np_len));
++    ser_write(" guard="); ser_write(np_guard_ok() ? "OK" : "BAD");
++    { block *bd = btable_get(np_body);
++      ser_write(" body="); np_ser_dec(bd ? bd->w : -1);
++      ser_putc('x'); np_ser_dec(bd ? bd->h : -1); }
++    ser_write("\n");
++    int idx = 0;
++    block *r = btable_get(np_root);
++    if (r) for (block *c = r->first_child; c; c = c->next_sibling) np_txt_probe(c, &idx);
++}
++
+ #define NP_LINEBUF_SZ 4096
+ 
+ static int np_u8(const char *p, uint32_t *cp) {
+@@ -287,6 +356,8 @@ static void np_render(block_id id) {
+     }
+     if (!found) { row = 0; sub = 0; }
+ 
++    /* 插桩：每 60 帧打一次模型/指针/哨兵快照，覆盖 hover 移出重绘路径。 */
++    { static uint32_t np_render_n; if ((++np_render_n % 60) == 0) gui_notepad_digest("render"); }
+     for (int i = 0; i < rows_visible; i++) {
+         if (row >= nlines) break;
+         int s0 = np_line_start(row), ln = np_line_len(row);
+@@ -484,6 +555,7 @@ static void np_load(const char *path) {
+     }
+     np_buf[np_len] = 0;
+     np_recompute_cursor();
++    gui_notepad_digest("open");          /* T-2026-12-05-02 插桩：载入后基线 */
+ }
+ 
+ /* B12: 语言切换同步——重写标题常驻缓冲，复用 np_update_status() 重刷状态行；
+@@ -516,8 +588,9 @@ void gui_notepad_open(const char *path) {
+         return;
+     }
+     gui_notepad_close();
+-    np_buf = kvmalloc(FS_DATA_MAX, 16);
++    np_buf = kvmalloc(FS_DATA_MAX + NP_GUARD_SZ, 16);   /* 尾部 8B 哨兵（诊断插桩） */
+     if (!np_buf) return;
++    np_guard_put();
+     np_linebuf = kvmalloc(NP_LINEBUF_SZ, 16);   /* T-07：渲染行缓冲走堆 */
+     np_load(path);
+ 
+@@ -608,6 +681,7 @@ static int np_save(void) {
+      * 停在首次内容（"只能保存开机第一次"）。保存前按路径重开，保证句柄就是本文件，
+      * 且重开与写盘之间不插入任何 fs 调用。 */
+     if (!np_path[0]) { np_save_err = 1; return -1; }
++    gui_notepad_digest("save-pre");      /* 插桩：保存前模型快照 */
+     np_file = fs_open_file(np_path);
+     if (!np_file) np_file = fs_create_file(np_path);
+     if (!np_file) { np_save_err = 1; return -1; }
+@@ -617,6 +691,7 @@ static int np_save(void) {
+     int r = fs_save(np_file);
+     if (r == 0) { np_dirty = 0; np_full = 0; np_save_err = 0; }
+     else np_save_err = 1;
++    gui_notepad_digest("save-post");     /* 插桩：保存后模型快照 */
+     return r;
+ }
+ 
+@@ -685,6 +760,7 @@ static int np_key(int code, void *ud) {
+         else return 0;
+     }
+     np_recompute_cursor();
++    if (code == 10) gui_notepad_digest("enter");   /* 插桩：回车前后模型快照 */
+     block *b = btable_get(np_body);
+     if (b) gui_mark_dirty(b->id);
+     np_update_status();

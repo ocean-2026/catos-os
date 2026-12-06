@@ -1,0 +1,173 @@
+diff --git a/kernel_v25/include/gui/block.h b/kernel_v25/include/gui/block.h
+index 3ef9ad0..83d1c94 100644
+--- a/kernel_v25/include/gui/block.h
++++ b/kernel_v25/include/gui/block.h
+@@ -193,6 +193,11 @@ typedef struct {
+     const char   *img;
+     uint8_t  icon_sz;
+     uint8_t  icon_pos;
++
++    /* ---- v3 主轴弹性（append-only；0 = 未声明 ≡ 旧行为） ----
++     * COLUMN/ROW 内 grow>0 的子块按权重吸收本轴剩余空间（窗口拉高/最大化后
++     * body 跟着长高）；未声明 grow 的容器子树布局结果与旧实现逐像素一致。 */
++    uint8_t  grow;
+ } blk_spec;
+ 
+ /* 一帧 build() 产出的描述项；gui_commit_desc 按 id 与上帧 diff。 */
+@@ -216,6 +221,7 @@ typedef struct block {
+     int32_t    pad_t, pad_r, pad_b, pad_l;
+     int32_t    gap;
+     uint8_t    align_main, align_cross, align_self;
++    uint8_t    grow;                    /* v3：主轴剩余空间吸收权重，0 = 不吸收 */
+ 
+     uint16_t   layer;
+     int32_t    z;
+diff --git a/kernel_v25/src/gui/desc.c b/kernel_v25/src/gui/desc.c
+index 44d659a..bf52c3c 100644
+--- a/kernel_v25/src/gui/desc.c
++++ b/kernel_v25/src/gui/desc.c
+@@ -23,6 +23,7 @@ static void apply_spec(block *b, const blk_spec *s) {
+         b->min_w != s->min_w || b->min_h != s->min_h ||
+         b->max_w != s->max_w || b->max_h != s->max_h ||
+         b->anchor != s->anchor || b->overflow != s->overflow)
++    if (b->grow != s->grow) geo_changed = 1;   /* v3 主轴弹性 */
+         geo_changed = 1;
+ 
+     b->req_w = s->req_w; b->req_h = s->req_h;
+@@ -32,6 +33,7 @@ static void apply_spec(block *b, const blk_spec *s) {
+     b->align_main = s->align_main;
+     b->align_cross = s->align_cross;
+     b->align_self = s->align_self;
++    b->grow = s->grow;                 /* v3：0 = 不吸收（旧行为） */
+     b->layer = s->layer;
+     b->z = s->z;
+     b->visible = s->visible;
+diff --git a/kernel_v25/src/gui/filemgr.c b/kernel_v25/src/gui/filemgr.c
+index a50ae94..240d264 100644
+--- a/kernel_v25/src/gui/filemgr.c
++++ b/kernel_v25/src/gui/filemgr.c
+@@ -494,9 +494,11 @@ void gui_filemgr_open(const char *path) {
+     b_text(rfid, 0, trs("Refresh", "刷新"));
+ 
+     blk_spec list = cv_panel_local(LAYER_WORK, FM_BODY_W, FM_BODY_H, 0);
++    list.grow = 1;                     /* v3：列表吸收纵向剩余高度 */
+     f->list = b_column(f->root, &list);
+ 
+     blk_spec st = cv_panel_local(LAYER_WORK, FM_BODY_W, 16, 0);
++    st.anchor = ANC_B;                 /* v3：状态行贴底 */
+     f->status_blk = b_text(f->root, &st, f->status);
+ 
+     fm_refresh(f);
+diff --git a/kernel_v25/src/gui/layout.c b/kernel_v25/src/gui/layout.c
+index fee877e..52daa43 100644
+--- a/kernel_v25/src/gui/layout.c
++++ b/kernel_v25/src/gui/layout.c
+@@ -159,10 +159,45 @@ static void layout_column(block *b,
+     int n = 0;
+     for (block *c = b->first_child; c; c = c->next_sibling) n++;
+     if (n == 0) return;
+-    int total_h = 0, gap = n > 1 ? grid_snap(b->gap) : 0;
+-    for (block *c = b->first_child; c; c = c->next_sibling) total_h += c->h;
++    int gap = n > 1 ? grid_snap(b->gap) : 0;
++
++    /* v3：pct_h 显式百分比高（相对父内容框；0 = 未声明 ≡ 旧行为）。 */
++    for (block *c = b->first_child; c; c = c->next_sibling) {
++        if (c->pct_h > 0) {
++            int h = ch * (int)c->pct_h / 1000;
++            if (c->min_h > 0 && h < c->min_h) h = c->min_h;
++            if (c->max_h > 0 && h > c->max_h) h = c->max_h;
++            c->h = h < 0 ? 0 : h;
++        }
++    }
++
++    int total_h = 0, grow_w = 0;
++    for (block *c = b->first_child; c; c = c->next_sibling) {
++        total_h += c->h;
++        grow_w += c->grow;
++    }
+     total_h += gap * (n - 1);
+ 
++    /* v3 主轴弹性：父框剩余高度按 grow 权重分给子块（单 flex 子块 = 长高填满
++     * 剩余），整数余数补给最后一个 grow 子块。grow 全为 0 时本段不生效，
++     * 后续落位与旧实现逐像素一致（未声明新语义的子树不受影响）。 */
++    if (grow_w > 0) {
++        int slack = ch - total_h;
++        if (slack > 0) {
++            block *lastg = 0;
++            int given = 0;
++            for (block *c = b->first_child; c; c = c->next_sibling) {
++                if (!c->grow) continue;
++                int add = slack * (int)c->grow / grow_w;
++                c->h += add; given += add; lastg = c;
++            }
++            if (lastg && given < slack) lastg->h += slack - given;
++            total_h = 0;
++            for (block *c = b->first_child; c; c = c->next_sibling) total_h += c->h;
++            total_h += gap * (n - 1);
++        }
++    }
++
+     int y0;
+     if (b->align_main == ALN_CENTER)      y0 = cy + (ch - total_h) / 2;
+     else if (b->align_main == ALN_END)    y0 = cy + ch - total_h;
+@@ -177,10 +212,16 @@ static void layout_column(block *b,
+     for (block *c = b->first_child; c; c = c->next_sibling) {
+         int ox, oy, ow, oh;
+         child_box(c, fx, fy, fw, fh, cx, cy, cw, ch, &ox, &oy, &ow, &oh);
+-        place_child(c, ox, oy, ow, oh, 0, ox, y);
++        /* v3：主轴 anchor（ANC_B / ANC_VCENTER）在 COLUMN 内消费——此前只有
++         * FREE 子块认 anchor，窗口拉高后状态行/工具条永远停在打开时的位置。
++         * 未声明 anchor 仍走 ALN_START（y 游标），锚定子块不推进主轴游标。 */
++        int yy = y, anchored = 0;
++        if (c->anchor & ANC_B)            { yy = cy + ch - c->h - c->px_y; anchored = 1; }
++        else if (c->anchor & ANC_VCENTER) { yy = cy + (ch - c->h) / 2 + c->px_y; anchored = 1; }
++        place_child(c, ox, oy, ow, oh, 0, ox, yy);
+         clamp_child(b, c, ox, oy, ow, oh);
+         layout_node(c, c->x, c->y, c->w, c->h);
+-        y += c->h + gap + slot;
++        if (!anchored) y += c->h + gap + slot;
+     }
+ }
+ 
+diff --git a/kernel_v25/src/gui/notepad.c b/kernel_v25/src/gui/notepad.c
+index fd4ea8e..c78c792 100644
+--- a/kernel_v25/src/gui/notepad.c
++++ b/kernel_v25/src/gui/notepad.c
+@@ -543,14 +543,19 @@ void gui_notepad_open(const char *path) {
+     gui_tbar_t tbar;
+     gui_tbar_build(np_root, &title, np_title, np_close_click, 0, 1, &tbar);
+ 
+-    /* 文本区块（自绘）。 */
++    /* 文本区块（自绘）。v3：grow=1 吸收窗口纵向剩余高度（F11/拉高后文本区
++     * 跟着长高），横向 STRETCH 跟随窗口宽度；默认尺寸下剩余为 0，几何不变。 */
+     blk_spec body = np_panel(LAYER_WORK, NP_BODY_W, NP_BODY_H, 0);
+     body.render = np_render;
+     body.focusable = 1;
++    body.grow = 1;
++    body.align_cross = XALN_STRETCH;
+     np_body = b_rect(np_root, &body);
+ 
+-    /* 状态行。 */
++    /* 状态行。v3：锚底（ANC_B）+ 横向跟随，窗口拉高后仍贴底。 */
+     blk_spec st = np_panel(LAYER_WORK, NP_BODY_W, NP_STAT_H, 0);
++    st.anchor = ANC_B;
++    st.align_cross = XALN_STRETCH;
+     np_status_blk = b_text(np_root, &st, np_status);
+     np_update_status();
+     layout_run();
+diff --git a/kernel_v25/src/gui/term.c b/kernel_v25/src/gui/term.c
+index 467937b..a6ca069 100644
+--- a/kernel_v25/src/gui/term.c
++++ b/kernel_v25/src/gui/term.c
+@@ -442,9 +442,11 @@ static void t_build(int idx) {
+     body.render = t_render;
+     body.focusable = 1;
+     body.usr = t;
++    body.grow = 1;                     /* v3：终端区吸收纵向剩余高度 */
+     t->body = b_rect(t->root, &body);
+ 
+     blk_spec st = t_panel(LAYER_WORK, T_BODY_W, T_STAT_H, 0);
++    st.anchor = ANC_B;                 /* v3：状态行贴底 */
+     t->status = b_text(t->root, &st, "");
+     t_update_status(t);
+ }

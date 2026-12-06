@@ -1,0 +1,54 @@
+diff --git a/kernel_v25/src/ata.c b/kernel_v25/src/ata.c
+index ed7b0ae..9522e7b 100644
+--- a/kernel_v25/src/ata.c
++++ b/kernel_v25/src/ata.c
+@@ -255,6 +255,14 @@ int ata_write(int d, uint32_t lba, uint8_t count, const void *buf) {
+     }
+     outb(drv->base + 7, CMD_FLUSH);                       /* flush write cache */
+     ata_wait_ready(drv);
++    /* T-2026-12-05-04：FLUSH 是唯一能把写缓存真正压到介质上的命令，原来发完不问
++     * 结果就 return 0，驱动器拒绝（ERR）/设备故障（DF）会被当成写成功，上层据此
++     * 清脏位、状态行显示"已保存"。这里采样状态位，失败如实返回 -1。 */
++    {
++        uint8_t st = inb(drv->base + 7);
++        if (st & 0x01) return -1;                         /* ERR */
++        if (st & 0x20) return -1;                         /* DF  */
++    }
+     return 0;
+ }
+ 
+diff --git a/kernel_v25/src/fs.c b/kernel_v25/src/fs.c
+index 66f3d44..c1ab85d 100644
+--- a/kernel_v25/src/fs.c
++++ b/kernel_v25/src/fs.c
+@@ -1009,7 +1009,10 @@ int fs_save(fs_entry_t *f) {
+     if (!fs_ready || !f) return -1;
+     fs_rcache_invalidate();   /* size/cluster may change on persist */
+     if (fat_write_file(f->cluster, f->data, f->size) != 0) return -1;
+-    fat_update_entry(f->parent_cluster, f->name83, f->cluster, f->size);
++    /* T-2026-12-05-04：目录项回写（cluster/size）原先丢弃返回值、仍 return 0，
++     * 上层拿到"成功"，重开却还是旧 size/旧内容。元数据没落盘同样是保存失败。 */
++    if (fat_update_entry(f->parent_cluster, f->name83, f->cluster, f->size) != 0)
++        return -1;
+     return 0;
+ }
+ 
+diff --git a/kernel_v25/src/gui/notepad.c b/kernel_v25/src/gui/notepad.c
+index b20fa4e..fd4ea8e 100644
+--- a/kernel_v25/src/gui/notepad.c
++++ b/kernel_v25/src/gui/notepad.c
+@@ -597,6 +597,14 @@ static void np_backspace(void) {
+ }
+ 
+ static int np_save(void) {
++    /* T-2026-12-05-04：fs_open_file() 返回的是全系统唯一的静态句柄 g_ent（fs.c:28），
++     * 桌面布局落盘 / 配置持久化 / 客态 file_write 都会覆写它。记事本从打开起一直
++     * 持有这个别名，任何中途的文件访问都会让第二次保存写到别人的目录项上，原文件
++     * 停在首次内容（"只能保存开机第一次"）。保存前按路径重开，保证句柄就是本文件，
++     * 且重开与写盘之间不插入任何 fs 调用。 */
++    if (!np_path[0]) { np_save_err = 1; return -1; }
++    np_file = fs_open_file(np_path);
++    if (!np_file) np_file = fs_create_file(np_path);
+     if (!np_file) { np_save_err = 1; return -1; }
+     for (int i = 0; i < np_len; i++) np_file->data[i] = np_buf[i];
+     np_file->data[np_len] = 0;   /* 落盘视图同样补 NUL 兜底 */
