@@ -924,6 +924,18 @@ static void br_root_click(block_id id, int32_t lx, int32_t ly) {
     if (ab) gui_mark_dirty(ab->id);
 }
 
+/* 探针只读导出：0=root 1=content 2=status。用于"拉高后内容区高度 =
+ * 窗体高 - pads - 标题 - 工具栏 - 状态 - 间隙"的算术复核，不写任何几何。 */
+void br_probe_rects(block_id root, int i, int *x, int *y, int *w, int *h) {
+    block *bl = btable_get(root);
+    br_inst_t *b = bl ? (br_inst_t *)bl->usr : 0;
+    block_id id = 0;
+    if (b) id = (i == 0) ? b->root : (i == 1) ? b->content : b->status_blk;
+    block *p = id ? btable_get(id) : 0;
+    if (!p) { if (x) *x = 0; if (y) *y = 0; if (w) *w = 0; if (h) *h = 0; return; }
+    if (x) *x = p->x; if (y) *y = p->y; if (w) *w = p->w; if (h) *h = p->h;
+}
+
 static void br_build_ui(br_inst_t *b) {
     block_id root_id = gui_root_block()->id;
     blk_spec root = br_panel(LAYER_WORK, BR_VP_W + 16, BR_VP_H + 86, 1);
@@ -951,9 +963,11 @@ static void br_build_ui(br_inst_t *b) {
         b->blocks++;
     }
 
-    /* 工具栏：Back / Fwd / Refresh / Stop + 地址栏。 */
+    /* 工具栏：Back / Fwd / Refresh / Stop + 地址栏。
+     * v3：横向 STRETCH 跟随窗口宽度（地址栏 req_w=-1 自动吃掉剩余宽度）。 */
     blk_spec bar = br_panel(LAYER_WORK, BR_VP_W, 22, 0);
     bar.gap = 4;
+    bar.align_cross = XALN_STRETCH;
     block_id toolbar = b_row(b->root, &bar);
 
     static const char *btn_en[4] = { "Back", "Fwd", "Refresh", "Stop" };
@@ -978,12 +992,20 @@ static void br_build_ui(br_inst_t *b) {
     addr.render = br_addr_render;
     b->addr_blk = b_text(toolbar, &addr, b->addr);
 
-    /* 内容视口：v0 顶部排布，超出由裁剪栈裁掉。 */
+    /* 内容视口：v3 声明式弹性 —— 在 root column 里 grow=1 吸收纵向剩余高度、
+     * 横向 STRETCH 跟随窗口宽度。页内元素仍是"逐页自上而下"的声明块（高度由
+     * HTML/CSS 的 req_h 决定，未声明即自然高），视口长高只增加可见页数，
+     * 不改任何元素自己的高度；超出视口的部分由裁剪栈裁掉。 */
     blk_spec view = br_panel(LAYER_WORK, BR_VP_W, BR_VP_H, 0);
     view.gap = 3; view.pad_l = 4; view.pad_r = 4; view.pad_t = 4; view.pad_b = 4;
+    view.grow = 1;
+    view.align_cross = XALN_STRETCH;
     b->content = b_column(b->root, &view);
 
+    /* 状态行：锚底 + 横向跟随（窗口拉高后仍贴底，与 notepad/term/images 同口径）。 */
     blk_spec st = br_panel(LAYER_WORK, BR_VP_W, 16, 0);
+    st.anchor = ANC_B;
+    st.align_cross = XALN_STRETCH;
     b->status_blk = b_text(b->root, &st, b->status);
 }
 

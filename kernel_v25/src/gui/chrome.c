@@ -5832,6 +5832,37 @@ void gui_shell_cmd(const char *arg) {
     if (app_open == APP_BROWSER) {
         if (app_path[0]) gui_browser_open(app_path);
         else gui_browser_probe_sample();   /* 无网回归：内嵌样本页 */
+        /* 探针：真拖动右下角把浏览器窗拉高（input resize 手势 -> gui_set_geom），
+         * 复核"内容区高度 = 窗体高 - pads - 标题 - 工具栏 - 状态 - 间隙"。 */
+        {
+            block *w = 0;
+            const inst_rec_t *a = inst_active();
+            if (a && a->root) w = btable_get(a->root);
+            if (probe_grow && w) {
+                int rx = w->x, ry = w->y, rw = w->w, rh = w->h;
+                gui_inject_press(rx + rw - 2, ry + rh - 2);
+                gui_inject_move(rx + rw + 200, ry + rh + 260);
+                gui_inject_release();
+                layout_run();
+                gui_frame();
+            }
+            if (w) {
+                int x0, y0, ww, hh, x1, y1, w1, h1, x2, y2, w2, h2;
+                br_probe_rects(w->id, 0, &x0, &y0, &ww, &hh);
+                br_probe_rects(w->id, 1, &x1, &y1, &w1, &h1);
+                br_probe_rects(w->id, 2, &x2, &y2, &w2, &h2);
+                ser_write("GUI:browser-geo root ");
+                ser_dec(x0); ser_write(","); ser_dec(y0); ser_write(",");
+                ser_dec(ww); ser_write(","); ser_dec(hh);
+                ser_write(" content ");
+                ser_dec(x1); ser_write(","); ser_dec(y1); ser_write(",");
+                ser_dec(w1); ser_write(","); ser_dec(h1);
+                ser_write(" status ");
+                ser_dec(x2); ser_write(","); ser_dec(y2); ser_write(",");
+                ser_dec(w2); ser_write(","); ser_dec(h2);
+                ser_write("\n");
+            }
+        }
     }
     if (app_open == APP_BLKGEN) blkgen_build();
     if (shot_term) gui_term_open();
