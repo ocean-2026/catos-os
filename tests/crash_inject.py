@@ -47,6 +47,7 @@ rows append to <workdir>/rounds.json.
 """
 import argparse
 import hashlib
+import json
 import os
 import random
 import re
@@ -407,7 +408,7 @@ def count_wr(text):
     return n
 
 
-def read_summary(sock):
+def read_summary(sock, dump_path=None):
     """Run fsck, drain the pager, return the matched fsck counts or None."""
     q.clear_screen(sock)
     time.sleep(0.8)
@@ -424,6 +425,12 @@ def read_summary(sock):
                     int(m.group(3)), int(m.group(4)))
         if "-- more" in text.lower():
             q.sendkey(sock, "spc", 0.5)
+    if dump_path:
+        try:
+            with open(dump_path, "w") as f:
+                f.write(text + "\n")
+        except OSError:
+            pass
     return None
 
 
@@ -582,6 +589,20 @@ def main():
                 prior[r["round"]] = r
         except Exception:
             prior = {}
+
+    def persist():
+        # Incremental dump: a gate timeout / SIGKILL between rounds must not
+        # lose rows already judged.  Final run enriches this with status /
+        # distribution.
+        merged = dict(prior)
+        for r in rows:
+            merged[r["round"]] = r
+        allr = [merged[k] for k in sorted(merged)]
+        payload = dict(md5_old=md5_old, md5_new=md5_new, M=M, E=E,
+                       calibration=calib_bs, rounds=allr)
+        with open(os.path.join(args.workdir, "rounds.json"), "w") as f:
+            json.dump(payload, f, indent=2)
+
     for i in range(args.start, args.start + args.rounds):
         N = ns[i]
         round_disk = os.path.join(stage_dir, "round_%02d.img" % i)
@@ -690,7 +711,9 @@ def main():
             if not g2.ready():
                 row["note"] += " | boot2: no shell prompt"
             else:
-                summary = read_summary(g2.sock)
+                summary = read_summary(
+                    g2.sock, os.path.join(
+                        args.workdir, "round_%02d.fsck.screen.txt" % i))
                 row["fsck"] = summary
         except Exception as e:
             row["note"] += " | boot2 exception: %s" % type(e).__name__
@@ -731,6 +754,7 @@ def main():
         print("round %02d N=%2d/%2d ev=%-3d dead=%s fsck=%s md5=%s [%s] %s" %
               (i, N, E, row["events"], row["deadman"], row["fsck"],
                row["md5"], row["cls"], row["verdict"]))
+        persist()
 
     # merge sliced runs
     merged = dict(prior)
