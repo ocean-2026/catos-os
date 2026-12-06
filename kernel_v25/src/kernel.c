@@ -14,6 +14,7 @@
 #include "usb.h"
 #include "mouse.h"
 #include "ahci.h"
+#include "nvme.h"
 
 uint32_t multiboot_info_ptr = 0;
 uint32_t multiboot_flags = 0;
@@ -130,6 +131,10 @@ void kernel_main(uint32_t mb_magic, uint32_t mb_info) {
      * disk path untouched. */
     ahci_probe();
     btime_mark("K7c ahci_probe");
+
+    /* feat/hw-1206: read-only NVMe bring-up.  No controller -> one line. */
+    nvme_probe();
+    btime_mark("K7d nvme_probe");
 
     /* v2.57: PS/2 auxiliary mouse (IRQ12).  Must follow intr_enable() so
      * intr_unmask_irq(12) sticks; an absent mouse is non-fatal, the init
