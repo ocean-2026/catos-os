@@ -66,7 +66,7 @@ python3 tests/crash_inject.py --rounds 5 --start 5  --seed 20261206
 2. **WAL pending 回滚路径未在崩溃样本上验证**：`wal_recover()` 代码在位、编译通过，但本轮没有一轮留下 pending 记录供挂载回滚；"崩溃后旧项被还原"这一核心承诺没有证据。
 3. **旧完整版幸存路径未验证**：10 轮 md5 全部判为 NEW，没有一轮命中 OLD；"掉电后退回旧完整版"未被覆盖。
 4. **GUI 回归门禁已跑完且 GREEN**：14 门 finalize 14/14、sha 一致（见下"门禁"表）；这只证明 GUI/异常路径无回归，**不**构成掉电一致性证据。
-5. **写放大待审计**：校准串口里数据簇重复写、WAL 扇区（LBA 31）与 FSInfo 扇区反复出现的次数高于直觉预期；本轮未量化 `update_entry` 调用次数与每簇写入次数，需后续排查是否存在缓存回写重复。
+5. **写放大已审计（第三轮）**：**数据路径不存在 4 B 切段**（见上"第三轮 写放大审计"表，`shell.c:5370`、`fat.c:1362-1376`、`fat.c:1816-1830`）；重复写来自 FAT 双镜像 / FSInfo / WAL 元数据扇区在两个 append 块结尾被反复刷新（`fat.c:236-237`、`207/243`、`292/300/333`）。旧校准日志 336 事件的 LBA 频次已列第三轮。
 6. **几何/负载覆盖窄**：仅 64 MiB、spc=8、单文件 22524 字节（6 簇）；更大文件、多簇目录、跨目录链、第二分区均未注入。
 7. **二阶段提交的"切换槽位"仍是原地覆盖 + WAL 撤销**：没有实现独立临时项/别名槽位的改名切换；当前方案依赖 WAL 回滚兜底，不是纯槽位原子切换。
 8. **WAL 只覆盖既有目录项的更新路径**（`fat_update_entry` 命中分支）；新建文件/新建目录的全新槽位写入（`fat_mkfile_nt` / `fat_mkdir_nt`）尚未走 pending 记录，崩溃时新槽位可能留下半截目录项，依赖 fsck 收编。
@@ -147,6 +147,60 @@ python3 tests/crash_inject.py --rounds 5 --start 5  --seed 20261206
 ### 仍未验证（延续上轮）
 
 WAL pending 回滚、旧完整版幸存、半截目录项检测，均未在真实崩溃启动上观测到；窗口未打通，**不算过坎**。
+
+## 第三轮：客内 deadman 断点 + cache=none（2026-12-06 20:20–20:35，零 QEMU 阶段）
+
+> 前两轮的根因：主机侧看面包屑再杀，永远慢半拍（PIO 突发快于主机轮询），kill 总落在写流之后。本轮把"断点判定"搬进客内：写完成计数到第 N 次即 `cli; hlt` 死循环，镜像状态 = 断点状态，消除主机轮询模糊窗口。**21:40 前 QEMU 窗口让给 GUI 线，本轮注入轮次尚未跑；下列为代码/编译/审计结论，运行结果待 21:40 后窗口补。**
+
+### 方法改动（只动注入路径，发布代码不变）
+
+1. **客内 deadman（`kernel_v25/src/ata.c`，`#ifdef CATOS_CRASH_INJECT`）**
+   - 每次真实 `ata_write` 完成后仍向调试端口 `0xE9` 打一个 `CRASH:wr lba=.. n=..` 面包屑；计数 `g_inj_wr++`。
+   - 阈值 N 从保留扇区 LBA 31 前 4 字节（u32 LE）一次性加载（`inj_load_deadman()`，0 = 关闭）；计数 `>= N` 后先打 `CRASH:DEADMAN wr=` 标记，再 `cli` + 无限 `hlt` 死循环，不再返回主机 OS。
+   - 死循环/阈值加载/面包屑全部在 `CATOS_CRASH_INJECT` 开关内；发布构建排除，行为不变。
+2. **启动盘无写回缓存（`tests/crash_inject.py` → `Guest.boot`）**
+   - 实际 QEMU `-drive` 命令行原文：
+     ```
+     -drive file=<stage>/round_XX.img,format=raw,if=ide,cache=none
+     ```
+     `cache=none` 绕过宿主写回页缓存，SIGKILL 后镜像只含客内真正推到介质的块，无"已在宿主缓存"的模糊窗口。调试端口仍为 `-debugcon file:… -global isa-debugcon.iobase=0xE9`。
+   - 限速 `throttling.bps-write` 默认关闭（`--throttle-bps-write 0`）；deadman 已把断点锁在客内，不再依赖拉宽介质窗口。
+3. **宿主侧规则**：引导后取 `info blockstats` 基线 → 发 `cp` → 轮询 debugcon；命中 `CRASH:DEADMAN` 或 **20 s 无新面包屑**即 `kill -9`；kill 前再取一次 `info blockstats` 快照，记 `wr_bytes/wr_operations/flush_operations`，扣基线得增量扇区 `bs_sectors`。
+4. **FLUSH 下发取证**：校准轮用 `flush_operations` 前后差值证明 CMD_FLUSH 真下发到块层（`ata_flush_cache` → CMD_FLUSH 0xE7）。**该项数字待 21:40 后校准轮补录。**
+5. **判据与降级分支**：
+   - 保留：fsck `lost/cross/bad/loop` 全 0 且 md5 ∈ {md5_old, md5_new}；**至少 3 次 OLD** 才算断点落在提交前。
+   - 降级（窗口不可达）：若 N 轮全 NEW、无 OLD，不许硬凑；脚本输出 `status=UNREACHABLE`，结论降级为"任何断点下不存在半截文件 + fsck 全 0"，报告标注"部分过坎（缺 OLD 样本）"，并列出每轮 N/事件数/断点区间/窗口。
+
+### 编译记录（零 QEMU，仅编译/出 ISO）
+
+- 插桩构建：`CRASH_INJECT=1 sh build.sh iso`，rc=0（`artifacts/rel-1206/build-inject3.log`）。
+  - `build/kernel.bin` sha256 = `ddcc6aca14a6b1218d83471067e03f37458f03eb2c127e276732f25d2ac3df93`
+  - `catos.iso` 12,564,480 B，sha256 = `0dabfafa35767cf1788c84ca23569b9715706053b564cd15066e7a59720332a0`（插桩镜像，非发布件）。
+- **收尾必须重建生产内核**，恢复发布 `kernel.bin` sha256 = `37f1756baf8974631fdc06655d62950a1861422b8f43e95ef99e2ddfc65d413c`；当前工作树内 kernel.bin 仍是插桩件，未提交。
+
+### 写放大审计（读码结论：**不是 4 字节切段**）
+
+针对"336 次重复写"来源，逐路径核对：
+
+| 候选放大源 | 结论 | 证据（文件:行号） |
+|---|---|---|
+| `ce/file_write` / cp 是否按 4 B 切段 | **不是**。cp 壳缓冲为 16 KiB，按 ≤16 KiB 读一段、追加一段；无 4 字节循环。 | `shell.c:5370` `static char chunk[16384]`；`shell.c:5377-5385` 循环 `fs_read_at` → `fs_write_raw_mode(…,1)` |
+| `fat_write_file` 是否整簇重复写 | **不是**。每簇组一次 4096 B 缓冲、一次 `fat_write_cluster`；簇内不回写多次。 | `fat.c:1362-1366` 按簇 `memz/memcpy`；`fat.c:1376` 单簇单写；`fat.c:430-433` `fat_write_cluster` 一次 `ata_write(…, spc, …)` |
+| `fat_append_file` 是否回写已有簇 | **不是**。只对末尾部分簇做读-改-写，新簇顺序追加，不回写先前簇。 | `fat.c:1800-1808` 尾部 RMW；`fat.c:1816-1830` 新簇追加 |
+
+**重复写的真实来源（元数据扇区在一次 cp 内重复落盘）：**
+
+- FAT 双镜像：每个脏 FAT 扇区先写 FAT#1 再写 FAT#2，成对出现。`fat.c:236-237`（`fat_flush_sector` ×2）。
+- FSInfo：每次 `fat_flush()` 调 `fsinfo_update()` 写 LBA2。`fat.c:207`（`ata_write(part_start+1,…)`）、`fat.c:243`。
+- WAL 撤销记录：pending/clear 写保留扇区 LBA31。`fat.c:292`（`wal_write_raw`）、`fat.c:300`（`wal_clear`）、`fat.c:333`（`wal_pending`）。
+- cp 把 22524 B 拆成 2 个 append 块（16384 + 6140），每块结尾 `fat_flush()` + 目录项提交，元数据扇区因此在单轮 cp 内被重复刷多次。
+- 旧校准日志（`calib.debugcon`，336 事件）LBA 频次：LBA31(WAL)=64、LBA2(FSInfo)=64、LBA313=44、LBA34/LBA162(FAT 镜像)=28、LBA305=12、LBA33/LBA161=9；数据簇 289/1489/1233 各 2–5 次。**数据路径无 4 B 切段；重复集中在元数据双镜像/FSInfo/WAL 的反复刷新。**
+
+### 待 21:40 后窗口补录
+
+- 校准轮 `flush_operations` 差值、总写事件数 E、总写扇区 M；20 轮（或跑多少记多少 x/20）每轮 N/事件数/deadman 标志/`bs_sectors`/窗口/fsck/md5/OLD-NEW 分布。
+- 若全 NEW：按降级分支写"断点窗口不可达"，列提交点扇区与 deadman 落点区间，标"部分过坎（缺 OLD 样本）"。
+- 补跑 14 门门禁收口（先门禁后注入）；收尾重建生产内核并复核 sha。
 
 ## 禁止项遵守情况
 

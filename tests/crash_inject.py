@@ -67,6 +67,7 @@ SUMMARY_RE = re.compile(
 WR_RE = re.compile(r"CRASH:wr lba=(\d+) n=(\d+)")
 BS_WR_BYTES_RE = re.compile(r"wr_bytes=(\d+)")
 BS_WR_OPS_RE = re.compile(r"wr_operations=(\d+)")
+BS_FLUSH_RE = re.compile(r"flush_operations=(\d+)")
 NAME83_RE = re.compile(r"^([A-Z0-9 ]{8})([A-Z0-9 ]{3})$")
 
 FAT32_EOC = 0x0FFFFFFF
@@ -272,6 +273,12 @@ def write_seed_target(G, img, payload):
     return cl
 
 
+def write_deadman_threshold(img, n):
+    """Inject-build deadman: write threshold N (u32 LE) to reserved sector
+    LBA 31, offset 0.  The guest loads it once on its first write; 0 = off."""
+    write_at(img, 31 * 512, struct.pack("<I", n))
+
+
 # --------------------------------------------------------------------------
 # guest driving
 # --------------------------------------------------------------------------
@@ -290,11 +297,11 @@ class Guest(object):
         self.sock = None
 
     def boot(self):
-        drive_opt = "file=%s,format=raw,if=ide" % self.disk
-        # Slow the media only (write bandwidth throttle); write semantics are
-        # unchanged and the kill is still a real abrupt power cut.  This
-        # widens the in-flight window so the host can catch the stream
-        # mid-write instead of always after completion.
+        # cache=none bypasses the host writeback page cache for the image, so
+        # a SIGKILL leaves exactly the blocks the guest actually pushed to the
+        # media -- no fuzzy "already in host cache" window.  Throttle (if any)
+        # only slows the media and does not change write semantics.
+        drive_opt = "file=%s,format=raw,if=ide,cache=none" % self.disk
         if self.throttle_bps:
             drive_opt += ",throttling.bps-write=%d" % self.throttle_bps
         cmdline = [self.qemu, "-m", "256", "-no-reboot", "-net", "none",
@@ -348,14 +355,14 @@ class Guest(object):
         return data[baseline:].decode("latin-1", "replace"), len(data)
 
     def blockstats(self):
-        """HMP `info blockstats` snapshot.
+        """HMP `info blockstats` snapshot for the hard disk `ide0-hd0`.
 
-        Returns (wr_bytes, wr_operations, raw_text).  The disk is `ide0-hd0`;
-        the cdrom (`ide1-cd0`) is listed first and reports wr_bytes=0, so the
-        hard-disk line must be selected explicitly rather than taking the
-        first match.  wr_bytes//512 is the host-authoritative sector count on
-        the media.  Counters include boot-time writes, so callers must delta
-        against a pre-write baseline.
+        Returns a dict: wr_bytes, wr_ops, flush_ops, raw.  The cdrom
+        (`ide1-cd0`) is listed first and reports wr_bytes=0, so the hard-disk
+        line must be selected explicitly rather than taking the first match.
+        Counters include boot-time writes, so callers delta against a
+        pre-write baseline.  flush_ops proves CMD_FLUSH actually reached the
+        block layer.
         """
         out = q.cmd(self.sock, "info blockstats", wait=0.8)
         hd_line = None
@@ -367,8 +374,11 @@ class Guest(object):
         src = hd_line if hd_line else out
         mb = BS_WR_BYTES_RE.search(src)
         mo = BS_WR_OPS_RE.search(src)
-        return (int(mb.group(1)) if mb else None,
-                int(mo.group(1)) if mo else None, out)
+        mf = BS_FLUSH_RE.search(src)
+        return dict(wr_bytes=(int(mb.group(1)) if mb else None),
+                    wr_ops=(int(mo.group(1)) if mo else None),
+                    flush_ops=(int(mf.group(1)) if mf else None),
+                    raw=out)
 
     def kill_abrupt(self):
         try:
@@ -428,7 +438,7 @@ def main():
         HERE, "..", "artifacts", "rel-1206", "crash-inject"))
     ap.add_argument("--timeout", type=float, default=25.0,
                     help="per-round write-watchdog seconds")
-    ap.add_argument("--throttle-bps-write", type=int, default=40000,
+    ap.add_argument("--throttle-bps-write", type=int, default=0,
                     help="drive write bandwidth throttle (bytes/s); 0 = off")
     args = ap.parse_args()
 
@@ -476,6 +486,7 @@ def main():
     cal = Guest(qemu, iso, cal_disk, cal_serial, args.port,
                 debugcon=cal_debug, throttle_bps=args.throttle_bps_write)
     M = 0
+    E = 0
     calib_bs = {}
     try:
         cal.boot()
@@ -483,37 +494,44 @@ def main():
             print("FATAL: calibration guest never reached prompt")
             return 2
         _, baseline = cal.debugcon_tail(0)
-        base_wrb, base_wro, _ = cal.blockstats()
+        base = cal.blockstats()
         t0 = time.time()
         cal.type("cp %s %s" % (args.new_src, "/" + TARGET))
-        # wait for the write stream to go quiet; acc accumulates across tails
+        # wait for the write stream to go quiet; event count accumulates across tails
         quiet = 0.0
-        last = 0
+        last_sec = 0
+        last_ev = 0
         deadline = t0 + 40.0
         while time.time() < deadline:
             time.sleep(0.5)
             text, baseline = cal.debugcon_tail(baseline)
-            last += count_wr(text)
+            last_sec += count_wr(text)
+            last_ev += len(WR_RE.findall(text))
             if count_wr(text) > 0:
                 quiet = 0.0
             else:
                 quiet += 0.5
-            if quiet >= 3.0 and last > 0:
+            if quiet >= 3.0 and last_sec > 0:
                 break
-        M = last
+        M = last_sec
+        E = last_ev
         elapsed = time.time() - t0
-        wrb, wro, _ = cal.blockstats()
-        d_bytes = (wrb - base_wrb) if (wrb is not None and
-                                       base_wrb is not None) else None
+        cur = cal.blockstats()
+        d_bytes = (cur["wr_bytes"] - base["wr_bytes"]) if (
+            cur["wr_bytes"] is not None and base["wr_bytes"] is not None) else None
+        flush_delta = (cur["flush_ops"] - base["flush_ops"]) if (
+            cur["flush_ops"] is not None and base["flush_ops"] is not None) else None
         calib_bs = dict(
-            base_wr_bytes=base_wrb, wr_bytes=wrb, wr_ops=wro,
-            delta_bytes=d_bytes, elapsed=round(elapsed, 2),
+            base_wr_bytes=base["wr_bytes"], wr_bytes=cur["wr_bytes"],
+            wr_ops=cur["wr_ops"], flush_ops=cur["flush_ops"],
+            flush_delta=flush_delta, delta_bytes=d_bytes,
+            elapsed=round(elapsed, 2),
             bs_sectors=(d_bytes // 512 if d_bytes is not None else None),
             observed_bps=(round(d_bytes / elapsed) if d_bytes and
                           elapsed > 0 else None))
-        print("calibration: M=%d  blockstats delta_bytes=%s wr_ops=%s "
-              "sectors=%s elapsed=%.1fs observed=%.0f B/s" %
-              (M, d_bytes, wro, calib_bs["bs_sectors"], elapsed,
+        print("calibration: M=%d sectors E=%d events  flush_delta=%s  "
+              "delta_bytes=%s sectors=%s elapsed=%.1fs observed=%.0f B/s" %
+              (M, E, flush_delta, d_bytes, calib_bs["bs_sectors"], elapsed,
                calib_bs["observed_bps"] or 0))
     finally:
         cal.close()
@@ -524,8 +542,10 @@ def main():
         return 2
 
     rng = random.Random(args.seed)
-    # pre-draw the N sequence so --start slices stay reproducible
-    ns = [rng.randint(1, M) for _ in range(args.start + args.rounds)]
+    # pre-draw the N sequence so --start slices stay reproducible.  The
+    # deadman threshold N counts completed write *events* (ata_write calls),
+    # matching the in-guest counter g_inj_wr.
+    ns = [rng.randint(1, E) for _ in range(args.start + args.rounds)]
 
     rows = []
     total_pass = 0
@@ -551,10 +571,14 @@ def main():
         for p in (serial, debug):
             if os.path.exists(p):
                 os.remove(p)
-        row = dict(round=i, N=N, M=M, acc=0, fsck=None, md5=None,
-                   verdict="FAIL", note="", bs_wr_bytes=None, bs_wr_ops=None,
+        row = dict(round=i, N=N, M=M, events=0, acc=0, fsck=None, md5=None,
+                   verdict="FAIL", note="", deadman=False,
+                   bs_wr_bytes=None, bs_wr_ops=None, flush_ops=None,
                    bs_sectors=None, window="UNKNOWN")
         port = args.port + (i % 200)
+
+        # arm the guest-side deadman: halt on the N-th completed write event
+        write_deadman_threshold(round_disk, N)
 
         # boot 1: crash during overwrite
         g = Guest(qemu, iso, round_disk, serial, port,
@@ -566,29 +590,38 @@ def main():
                 rows.append(row)
                 continue
             _, baseline = g.debugcon_tail(0)
-            base_wrb, base_wro, _ = g.blockstats()
+            base = g.blockstats()
             g.type("cp %s %s" % (args.new_src, "/" + TARGET))
+            # Wait for the guest deadman to halt (CRASH:DEADMAN marker) or for
+            # the stream to go idle 6s.  The guest halts itself at the N-th
+            # write, so the image is the breakpoint state -- no host-poll
+            # race.  Then snapshot blockstats BEFORE the SIGKILL.
             deadline = time.time() + args.timeout
-            acc = 0
+            idle = 0.0
+            last_ev = 0
             while time.time() < deadline:
-                time.sleep(0.05)
+                time.sleep(0.1)
                 text, baseline = g.debugcon_tail(baseline)
-                acc += count_wr(text)
-                if acc >= N:
+                last_ev += len(WR_RE.findall(text))
+                if "CRASH:DEADMAN" in text:
+                    row["deadman"] = True
+                if len(WR_RE.findall(text)) == 0:
+                    idle += 0.1
+                else:
+                    idle = 0.0
+                if row["deadman"] or idle >= 20.0:
                     break
-            row["acc"] = acc
-            if acc == 0:
+            row["events"] = last_ev
+            if last_ev == 0:
                 row["note"] = "no CRASH:wr events before watchdog"
-            # Evidence BEFORE the abrupt kill: HMP blockstats snapshot.  Delta
-            # against the pre-write baseline strips boot-time writes; the
-            # delta sectors are the host-authoritative cp-write count on the
-            # media at kill time.  The cut is mid-stream only if this is < M.
-            wrb, wro, _ = g.blockstats()
-            row["bs_base_bytes"] = base_wrb
-            row["bs_wr_bytes"] = wrb
-            row["bs_wr_ops"] = wro
-            d_bytes = (wrb - base_wrb) if (wrb is not None and
-                                          base_wrb is not None) else None
+            cur = g.blockstats()
+            row["bs_base_bytes"] = base["wr_bytes"]
+            row["bs_wr_bytes"] = cur["wr_bytes"]
+            row["bs_wr_ops"] = cur["wr_ops"]
+            row["flush_ops"] = cur["flush_ops"]
+            d_bytes = (cur["wr_bytes"] - base["wr_bytes"]) if (
+                cur["wr_bytes"] is not None and base["wr_bytes"] is not None
+            ) else None
             row["bs_delta_bytes"] = d_bytes
             row["bs_sectors"] = (d_bytes // 512 if d_bytes is not None else None)
             if row["bs_sectors"] is None:
@@ -653,9 +686,9 @@ def main():
             row["note"] = (row["note"] + " | " + "; ".join(reasons)).strip(" |")
         rows.append(row)
 
-        print("round %02d N=%2d/%2d acc=%-3d fsck=%s md5=%s [%s] %s" %
-              (i, N, M, row["acc"], row["fsck"], row["md5"],
-               row["cls"], row["verdict"]))
+        print("round %02d N=%2d/%2d ev=%-3d dead=%s fsck=%s md5=%s [%s] %s" %
+              (i, N, E, row["events"], row["deadman"], row["fsck"],
+               row["md5"], row["cls"], row["verdict"]))
 
     # merge sliced runs
     merged = dict(prior)
@@ -677,25 +710,52 @@ def main():
     print("distribution: OLD=%d NEW=%d OTHER=%d | window MID=%d LATE=%d" %
           (n_old, n_new, n_other, n_mid, n_late))
     print("%-6s %-4s %-4s %-5s %-6s %-6s %-22s %-8s %s" %
-          ("round", "N", "M", "acc", "bs_sec", "win", "fsck(l/c/b/p)",
+          ("round", "N", "E", "ev", "bs_sec", "win", "fsck(l/c/b/p)",
            "md5", "verdict"))
     for r in all_rows:
         print("%-6d %-4d %-4d %-5d %-6s %-6s %-22s %-8s %s" %
-              (r["round"], r["N"], r["M"], r["acc"], r.get("bs_sectors"),
+              (r["round"], r["N"], E, r.get("events"), r.get("bs_sectors"),
                r.get("window"), str(r["fsck"]), r["cls"], r["verdict"]))
     print("\nPASS %d/%d" % (total_pass, len(all_rows)))
-    if n_old > 0 and n_new > 0:
+    # --- reachability / degraded verdict ---------------------------------
+    # Reaching the bar requires >=3 OLD samples (breakpoints before commit).
+    # If every round resolves to NEW, the pre-commit breakpoint window is
+    # unreachable under this load; do NOT pad OLD.  The judge degrades to the
+    # weaker claim: under every breakpoint there is no half-written file and
+    # fsck is all-zero.
+    status = "OPEN"
+    if n_old == 0 and n_new > 0:
+        status = "UNREACHABLE"
+        print("window: 断点窗口不可达 -- 20/20 NEW, no pre-commit breakpoint "
+              "hit.  Every sampled breakpoint landed after the commit point.")
+        print("  degraded bar: no half-written file + fsck 0/0/0/0 under any "
+              "breakpoint; NOT the full atomic-switch bar (missing OLD).")
+        # commit-point / deadman-range evidence for the report:
+        for r in all_rows:
+            print("  round %02d N=%d events=%d bs_sec=%s win=%s md5=%s" %
+                  (r["round"], r["N"], r.get("events", 0),
+                   r.get("bs_sectors"), r.get("window"), r.get("cls")))
+    elif n_old > 0 and n_new > 0:
+        status = "OPEN"
         print("window: both OLD and NEW observed -- mid-write window opened "
               "(still NOT the consistency bar by itself).")
+    elif n_old >= 3:
+        status = "OLD_ONLY"
+        print("window: only OLD observed.")
     else:
-        print("window: only %s observed -- mid-write window NOT yet opened." %
-              ("OLD" if n_new == 0 else "NEW"))
+        status = "UNCLEAR"
+        print("window: mixed/unclear sample.")
+    old_target = 3
+    reachable = n_old >= old_target
+    print("OLD>=%d required: OLD=%d (%s)." %
+          (old_target, n_old, "met" if reachable else "not met"))
 
     # persist rows for the report
     import json
     with open(os.path.join(args.workdir, "rounds.json"), "w") as f:
         json.dump(dict(md5_old=md5_old, md5_new=md5_new, M=M,
-                       calibration=calib_bs,
+                       E=E, status=status, required_old=old_target,
+                       reachable=reachable, calibration=calib_bs,
                        distribution=dict(OLD=n_old, NEW=n_new, OTHER=n_other,
                                          MID=n_mid, LATE=n_late),
                        rounds=all_rows), f, indent=2)

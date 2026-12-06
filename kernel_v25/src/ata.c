@@ -18,6 +18,28 @@
 #define CMD_FLUSH      0xE7
 #define CMD_IDENTIFY   0xEC
 
+#ifdef CATOS_CRASH_INJECT
+/* Guest-side deadman (crash injection only, compiled out of release builds):
+ * after the N-th completed write command the guest halts instead of returning,
+ * so the on-disk image is the exact breakpoint state -- no fuzzy host-poll
+ * window.  N is loaded once from reserved sector LBA 31, first 4 bytes
+ * little-endian; 0 (or unreadable) leaves the deadman off. */
+static volatile uint32_t g_inj_wr = 0;
+static volatile uint32_t g_inj_deadman = 0;
+static int g_inj_loaded = 0;
+static uint8_t inj_sec[512];
+
+static void inj_load_deadman(void) {
+    if (g_inj_loaded) return;
+    g_inj_loaded = 1;
+    if (ata_read(0, 31, 1, inj_sec) == 0) {
+        g_inj_deadman = (uint32_t)inj_sec[0] | ((uint32_t)inj_sec[1] << 8)
+                      | ((uint32_t)inj_sec[2] << 16)
+                      | ((uint32_t)inj_sec[3] << 24);
+    }
+}
+#endif
+
 /* Probe-path wait budget.  A present drive raises BSY then DRQ (or ERR)
  * within microseconds; the old 10M-iteration bound let an empty slot --
  * whose status port returns a constant 0x00/0xFF with no BSY/ERR/DRQ --
@@ -264,17 +286,12 @@ int ata_write(int d, uint32_t lba, uint8_t count, const void *buf) {
         if (st & 0x20) return -1;                         /* DF  */
     }
 #ifdef CATOS_CRASH_INJECT
-    /* Crash-injection breadcrumb: one event per real write command that
-     * completed against the media.  Emitted to the QEMU debug console at
-     * iobase 0xE9 (outb 0xE9), NOT the 16550 serial: the host tails a
-     * debugcon file, which is an order of magnitude faster than polling the
-     * serial port, so the host can catch the write stream mid-flight.  This
-     * still fires only after the ata_write command completed -- no timer or
-     * fake counter.  Compiled out of every release build. */
     {
         static char crb[12];
         static const uint16_t DBG = 0xE9;
         uint32_t v; int o;
+        /* Per-completion breadcrumb to debugcon 0xE9 (real write event, not a
+         * timer).  One CRASH:wr line per completed ata_write command. */
         outb(DBG, 'C'); outb(DBG, 'R'); outb(DBG, 'A'); outb(DBG, 'S');
         outb(DBG, 'H'); outb(DBG, ':'); outb(DBG, 'w'); outb(DBG, 'r');
         outb(DBG, ' '); outb(DBG, 'l'); outb(DBG, 'b'); outb(DBG, 'a');
@@ -289,6 +306,26 @@ int ata_write(int d, uint32_t lba, uint8_t count, const void *buf) {
         while (v > 0) { crb[o++] = (char)('0' + v % 10); v /= 10; }
         while (o > 0) outb(DBG, (uint8_t)crb[--o]);
         outb(DBG, '\n');
+
+        /* Guest-side deadman: halt on the N-th completed write so the image
+         * is the breakpoint state.  Threshold loaded from reserved sector
+         * LBA 31 (0 = off).  cli; hlt loop -- never returns to the host OS. */
+        g_inj_wr++;
+        inj_load_deadman();
+        if (g_inj_deadman != 0 && g_inj_wr >= g_inj_deadman) {
+            outb(DBG, 'C'); outb(DBG, 'R'); outb(DBG, 'A'); outb(DBG, 'S');
+            outb(DBG, 'H'); outb(DBG, ':'); outb(DBG, 'D'); outb(DBG, 'E');
+            outb(DBG, 'A'); outb(DBG, 'D'); outb(DBG, 'M'); outb(DBG, 'A');
+            outb(DBG, 'N'); outb(DBG, ' '); outb(DBG, 'w'); outb(DBG, 'r');
+            outb(DBG, '=');
+            v = g_inj_wr; o = 0;
+            if (v == 0) crb[o++] = '0';
+            while (v > 0) { crb[o++] = (char)('0' + v % 10); v /= 10; }
+            while (o > 0) outb(DBG, (uint8_t)crb[--o]);
+            outb(DBG, '\n');
+            __asm__ volatile("cli");
+            for (;;) __asm__ volatile("hlt");
+        }
     }
 #endif
     return 0;
