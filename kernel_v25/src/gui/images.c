@@ -371,13 +371,12 @@ void gui_images_open(const char *path) {
     title.align_cross = XALN_STRETCH;
     title.align_main = ALN_SPACE_BETWEEN;
     title.pad_l = 4;
+    /* 最右圆右缘恒距窗口右缘 8：标题条右缘已内缩根 pad_r(8)，差额在这里补。 */
+    title.pad_r = 0;
     block_id ibar = b_row(im_root, &title);
     b_text(ibar, 0, trs("Images", "图片"));
-    blk_spec iclose = im_panel(LAYER_WORK, 20, 16, 1);
-    iclose.border_w = 1;
-    iclose.align_cross = XALN_CENTER;
-    iclose.on_click = im_root_click;   /* 与整窗关闭回调一致 */
-    b_button(ibar, &iclose, "x");
+    /* v2.83：右上三键统一三色圆点（红关/黄最小/绿全屏），与记事本同一套几何。 */
+    gui_tbar_dots(ibar, &title, 20, im_root_click, 0, 1, 0);
 
     /* 视口容器：v3 声明式弹性 —— 在 root column 里 grow=1 吸收纵向剩余高度、
      * 横向 STRETCH 跟随窗口宽度；越界不画由裁剪栈按本块内容框收口。

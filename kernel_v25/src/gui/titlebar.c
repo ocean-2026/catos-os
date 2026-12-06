@@ -216,6 +216,50 @@ static block_id tbar_dot(block_id bar, const blk_spec *proto, int32_t h,
     return b_button(bar, &s, 0);
 }
 
+/* 右侧三色圆点组：唯一几何/配色/命中入口。gui_tbar_build 与自绘标题条
+ * 的组件（终端 / 图片查看器）共用，避免各自手搓 16x16 方块钮导致尺寸、
+ * 间距、右缘留白再次跑偏（这正是本轮 1/2/4 统一要治的病）。
+ * bar_h = 标题条实测高度；proto = 标题条原型（取 layer 等声明）。
+ * 返回组块 id；out 可为 0。关闭钮必须给（窗口不能没有关闭路径）。 */
+block_id gui_tbar_dots(block_id bar, const blk_spec *bar_proto, int32_t bar_h,
+                       void (*on_close)(block_id, int32_t, int32_t), void *usr,
+                       int with_min, gui_tbar_t *out) {
+    if (!bar || !bar_proto || !on_close) return 0;
+    /* 关必给；最小化/Option 由调用方声明（设置面板不挂任务栏，故不给最小化）。 */
+    int nbtn = 1 + (with_min ? 1 : 0) + 1;
+    blk_spec grp = *bar_proto;
+    grp.req_w = nbtn * TBAR_DOT_SZ + (nbtn - 1) * TBAR_DOT_GAP;
+    grp.req_h = bar_h > 0 ? bar_h : TBAR_DOT_MIN_H;
+    grp.gap = TBAR_DOT_GAP;
+    grp.pad_l = grp.pad_r = grp.pad_t = grp.pad_b = 0;
+    grp.bg = NO_FILL_COLOR;
+    grp.role_bg = ROLE_NONE;
+    grp.border_w = 0;
+    grp.align_cross = XALN_CENTER;
+    grp.align_main = ALN_END;
+    block_id grp_id = b_row(bar, &grp);
+    if (!grp_id) return 0;
+    block_id bclose = tbar_dot(grp_id, bar_proto, bar_h, DOT_RGB_CLOSE,
+                               DOT_KIND_CLOSE, on_close, usr);
+    block_id bmin = with_min
+        ? tbar_dot(grp_id, bar_proto, bar_h, DOT_RGB_MIN,
+                   DOT_KIND_MIN, tbar_min_click, usr)
+        : 0;
+    block_id bfull = tbar_dot(grp_id, bar_proto, bar_h, DOT_RGB_FULL,
+                              DOT_KIND_FULL, tbar_full_click, usr);
+    if (out) {
+        out->bar = bar; out->text = 0;
+        out->bmin = bmin; out->bfull = bfull; out->bclose = bclose;
+    }
+    ser_write("TBAR:dots bar="); tbar_dec(bar);
+    ser_write(" close="); tbar_dec(bclose);
+    ser_write(" min="); tbar_dec(bmin);
+    ser_write(" full="); tbar_dec(bfull);
+    ser_write(" bar_h="); tbar_dec((uint32_t)bar_h);
+    ser_write("\n");
+    return grp_id;
+}
+
 void gui_tbar_build(block_id root, const blk_spec *bar_proto, const char *text,
                     void (*on_close)(block_id, int32_t, int32_t), void *usr,
                     int with_min, gui_tbar_t *out) {

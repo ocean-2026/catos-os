@@ -124,9 +124,38 @@ FILES_CHECKS = [
 ]
 
 # 图片查看器：视口 (152,72,560,400) 内存在非桌面底色的真实图像内容。
+# v2.83：右上三键统一三色圆点后，本组追加几何断言 —— 旧判据只查"非桌面底"，
+# 面板底色同样满足，所以图片窗曾经"整个视口一像素不画"也照样 GREEN。
+# 窗口 (112,64,576,...)：根 pad 8 → 标题条内容 120..680，窗口右缘 688；
+# 圆点 16、圆心距 20、最右圆右缘距窗口右缘 8。
+# 标题条三色圆点（v2.83，macOS 语汇）：16x16 实心圆、圆心间距 20、
+# 最右圆右缘距窗口右缘 8..10。记事本窗在 shot 态固定落位 (140,64)、根 pad 4，
+# 故标题条矩形 = (144,68,512,24)、窗口右缘 x=660。
+# 颜色是用户指定的 mac 标准：左红 #E5484D 关 / 中黄 #F5B400 最小化 / 右绿 #30B34C 全屏。
+DOT_RED = (0xE5, 0x48, 0x4D)
+DOT_YEL = (0xF5, 0xB4, 0x00)
+DOT_GRN = (0x30, 0xB3, 0x4C)
+
+# 旧判据（ne_bg @ (300,200)/(500,350)）错在哪：这两点只要求"不是桌面底"，
+# 面板底色(42,42,52)照样满足 —— 于是"整个视口一像素不画"也能 GREEN；
+# 且 (500,350) 落在真实图片内容里恰好是深色桌面(30,30,38)，修好后反而假红。
+# 换成"视口内必须出现解码图自己的颜色"（样本 desktop.bmp 中间裁切区的 accent 蓝），
+# 这是对"画没画"的直接判据，比原判据严格（空白视口 0 命中）。
 IMAGES_CHECKS = [
-    {"kind": "ne_bg", "pt": (300, 200)},
-    {"kind": "ne_bg", "pt": (500, 350)},
+    # 视口里必须出现"图像内容"自己的颜色：样本 desktop.bmp 中间裁切区含它内部
+    # 示例窗的 accent 蓝标题条（76,141,255）。canvas 若一像素不画，视口只剩
+    # 面板底(42,42,52)，这里会 0 命中 —— 这正是旧判据漏掉的整窗空白缺陷。
+    {"kind": "region_count", "rect": (124, 76, 552, 392), "color": (76, 141, 255),
+     "min": 500, "label": "images viewport shows decoded pixels"},
+]
+
+# 终端窗口右上三键（`gui shot-term`，cascade 槽 0 → 窗口 (8,8,384,448)，
+# 根 pad 4 → 标题条内容 12..388，窗口右缘 392）。同一套圆点几何/配色，
+# 用来防止 term 再退回手搓方块关闭钮。
+DOTS_TERM_CHECKS = [
+    {"kind": "dots", "bar": (12, 12, 376, 24), "win_right": 392,
+     "gap": 20, "dia": 16, "right_margin": (8, 10),
+     "colors": [DOT_RED, DOT_YEL, DOT_GRN], "tol": 24},
 ]
 
 # 浏览器 v0：内容区 (120,96,560,300) 为面板底色，且存在真实文本前景像素。
@@ -176,19 +205,19 @@ STYLE_CALM_CHECKS = [
     {"kind": "color", "pt": (400, 585), "color": DARK_BAR},
 ]
 
-# 标题条三色圆点（v2.83，macOS 语汇）：16x16 实心圆、圆心间距 20、
-# 最右圆右缘距窗口右缘 8..10。记事本窗在 shot 态固定落位 (140,64)、根 pad 4，
-# 故标题条矩形 = (144,68,512,24)、窗口右缘 x=660。
-# 颜色是用户指定的 mac 标准：左红 #E5484D 关 / 中黄 #F5B400 最小化 / 右绿 #30B34C 全屏。
-DOT_RED = (0xE5, 0x48, 0x4D)
-DOT_YEL = (0xF5, 0xB4, 0x00)
-DOT_GRN = (0x30, 0xB3, 0x4C)
 
 DOTS_CHECKS = [
     {"kind": "dots", "bar": (144, 68, 512, 24), "win_right": 660,
      "gap": 20, "dia": 16, "right_margin": (8, 10),
      "colors": [DOT_RED, DOT_YEL, DOT_GRN], "tol": 24},
 ]
+
+# 图片查看器标题条的圆点（常量定义后追加；旧判据只查"非桌面底"，
+# 面板底同样满足，导致整窗空白也 GREEN）。
+IMAGES_CHECKS.append(
+    {"kind": "dots", "bar": (120, 72, 560, 20), "win_right": 688,
+     "gap": 20, "dia": 16, "right_margin": (8, 10),
+     "colors": [DOT_RED, DOT_YEL, DOT_GRN], "tol": 24})
 
 # HC：颜色不可作为唯一编码 —— 实心圆必须变成空心描边，且三个形状各不相同
 # （圆=关 / 方=最小化 / 菱形=全屏）。判据不看颜色，只看"中心空、边缘有墨、角部形状"。
@@ -202,6 +231,7 @@ CHECK_GROUPS = {
     "dark": DEFAULT_CHECKS,
     "dots": DOTS_CHECKS,
     "dots-hc": DOTS_HC_CHECKS,
+    "dots-term": DOTS_TERM_CHECKS,
     "free": FREE_CHECKS,
     "light": THEME_LIGHT_CHECKS,
     "hc": THEME_HC_CHECKS,
@@ -221,6 +251,7 @@ CHECK_GROUPS = {
 GROUP_BG = {
     "dots": DARK_BG,
     "dots-hc": HC_BG,
+    "dots-term": DARK_BG,
     "dark": DARK_BG,
     "light": LIGHT_BG,
     "hc": HC_BG,

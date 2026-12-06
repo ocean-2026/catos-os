@@ -124,7 +124,8 @@ void gui_work_area(int *w, int *h) {
     if (h) *h = disp_h() - taskbar_h;
 }
 static int      probe_tb_high = 0;
-static int      probe_grow = 0;   /* 探针：打开后按拖动右下角手势拉高窗口 */
+static int      probe_grow = 0;
+static int      shot_term = 0;    /* 探针：打开一个终端（cascade 槽 0 → (8,8)） */   /* 探针：打开后按拖动右下角手势拉高窗口 */
 static int      probe_menu_tall = 0;
 
 /* C1：任务栏运行实例按钮注册表。每个在跑实例一个按钮（标题沿用实例池
@@ -5757,6 +5758,7 @@ void gui_shell_cmd(const char *arg) {
     else if (!strcmp_probe(word, "shot-images"))  { app_open = APP_IMAGES; app_path[0] = 0; }
     else if (!strcmp_probe(word, "shot-browser")) { app_open = APP_BROWSER; app_path[0] = 0; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-settings")) { app_open = APP_SETTINGS; probe_no_sample = 1; }
+    else if (!strcmp_probe(word, "shot-term"))     { shot_term = 1; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "notepad")) { app_open = APP_NOTEPAD; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
     else if (!strcmp_probe(word, "canvas"))   { app_open = APP_CANVAS; }
     else if (!strcmp_probe(word, "files"))    { app_open = APP_FILEMGR; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
@@ -5832,6 +5834,7 @@ void gui_shell_cmd(const char *arg) {
         else gui_browser_probe_sample();   /* 无网回归：内嵌样本页 */
     }
     if (app_open == APP_BLKGEN) blkgen_build();
+    if (shot_term) gui_term_open();
     if (app_open == APP_SETTINGS) {
         gui_settings_open();
         int rx, ry, rw, rh; st_layout_rects(-1, &rx, &ry, &rw, &rh);

@@ -235,6 +235,10 @@ void      gui_tbar_build(block_id root, const blk_spec *bar_proto,
                          const char *text,
                          void (*on_close)(block_id, int32_t, int32_t),
                          void *usr, int with_min, gui_tbar_t *out);
+/* 只建右侧三色圆点组（自绘标题条的组件共用同一几何/配色） */
+block_id  gui_tbar_dots(block_id bar, const blk_spec *bar_proto, int32_t bar_h,
+                        void (*on_close)(block_id, int32_t, int32_t), void *usr,
+                        int with_min, gui_tbar_t *out);
 int       gui_tbar_key(int code);        /* F10 最小化 / F11 全屏（聚焦实例） */
 void      gui_work_area(int *w, int *h); /* 桌面可用区（扣任务栏） */
 

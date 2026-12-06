@@ -119,6 +119,7 @@ def main():
     GROUP_CMD = {
         "dots": "gui shot-notepad",
         "dots-hc": "gui shot-notepad x hc",
+        "dots-term": "gui shot-term",
         "dark":  "gui sample",
         "light": "gui shot-light",
         "hc":    "gui shot-hc",
