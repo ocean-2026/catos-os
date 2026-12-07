@@ -1,0 +1,55 @@
+PASS format           FAT32 volume ready
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/01-format.ppm
+PASS captest-root     root passes the gate; NIC genuinely absent
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/02-captest-root.ppm
+PASS whoami-root      session user = root
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/03-whoami-root.ppm
+PASS lsuser           root + user seeded from /etc/passwd
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/04-lsuser.ppm
+PASS useradd          persisted to /etc/passwd
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/05-useradd.ppm
+PASS id-guest         uid=101 gid=101 caps=0
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/06-id-guest.ppm
+PASS cp-noperm        cp printed no error (screen kept for the FAIL case)
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/07-cp-noperm.ppm
+PASS chmod-noperm     chmod 700 accepted
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/08-chmod-noperm.ppm
+PASS noperm-prep      cp+chmod produced /home/user/noperm.ce
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/09-noperm-prep.ppm
+PASS login-guest      session switched
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/10-login-guest.ppm
+PASS session-guest    prompt + whoami show guest
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/11-session-guest.ppm
+PASS sudo-denied      CAP_USERADM required
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/12-sudo-denied.ppm
+PASS format-denied    CAP_FSADMIN required
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/13-format-denied.ppm
+PASS perms-guest      owner/group/other ACL enforced
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/14-perms-guest.ppm
+PASS guest-run-hello  hello.ce runs as guest
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/15-guest-run-hello.ppm
+PASS guest-noperm-13  root-only executable refused (EACCES/-13)
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/16-guest-noperm-13.ppm
+PASS cap-denied       CAP_NET/CAP_AUDIO denial: -13
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/17-cap-denied.ppm
+PASS su-denied        sec.c:147 -- su needs CAP_USERADM, guest has 0x0
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/18-su-denied.ppm
+PASS login-root       root has no password: login root back to uid 0
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/19-login-root.ppm
+PASS passwd-set       root admin sets user password
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/20-passwd-set.ppm
+PASS pw-record-v2     record holds a salted scheme tag ($S$/$C$), not legacy hex
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/21-pw-record-v2.ppm
+PASS pw-wrong-denied  wrong password rejected
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/22-pw-wrong-denied.ppm
+PASS pw-right-ok      correct password logs in
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/23-pw-right-ok.ppm
+PASS session-user-pw  session = user
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/24-session-user-pw.ppm
+PASS caps             bit legend + session caps
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/25-caps.ppm
+PASS no-crash         kernel survived the whole session
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/26-no-crash.ppm
+frames -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2 (result.json + 26 ppm)
+
+steps=26 ok=26 fail=0
