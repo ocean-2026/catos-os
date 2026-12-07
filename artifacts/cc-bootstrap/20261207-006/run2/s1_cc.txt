@@ -1,0 +1,1 @@
+ CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 131072 src 139264 tok 28500 data 131072 sym 1024 st 16 source: /SRC/CC.C L i=0 e=2 L i=3 e=60 L i=61 e=107 134300 bytes, 28050 tokens code 119356 B, data 88165 B image 207545 bytes OK -> /BIN/CC2.CE [task 1 'cc' exit(0)] root@catos:/# 
