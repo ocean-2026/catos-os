@@ -1,0 +1,88 @@
+diff --git a/kernel_v25/include/render_be.h b/kernel_v25/include/render_be.h
+index a55587c..ade6d42 100644
+--- a/kernel_v25/include/render_be.h
++++ b/kernel_v25/include/render_be.h
+@@ -76,6 +76,14 @@ typedef struct render_be {
+     void (*set_cursor)(int x, int y);
+     void (*set_palette)(uint8_t idx, uint32_t rgb);
+ 
++    /* T-2026-12-07-03: a back-end that wants to print a one-shot hint must
++     * NOT call con_write() from draw_cell(): that reenters the console writer
++     * from inside its own flush (draw_cell <- render_flush <- con_write_n),
++     * sharing the UTF-8 decoder state and the cursor.  Park the message here
++     * instead; the front-end emits it after the outermost con_write_n() has
++     * returned.  NULL (or a NULL return) means "nothing to say". */
++    const char *(*take_note)(void);
++
+     /* v2.9 optional hooks.  NULL is always safe: the front-end falls
+      * back to a full redraw.  draw_cursor() overlays a software cursor
+      * on an already-painted cell.  scroll(n, bg) scrolls n cell rows and
+diff --git a/kernel_v25/src/be_text.c b/kernel_v25/src/be_text.c
+index 52029ab..0b10c28 100644
+--- a/kernel_v25/src/be_text.c
++++ b/kernel_v25/src/be_text.c
+@@ -106,20 +106,30 @@ static uint32_t loaded_cp[CON_TEXT_HZ_SLOTS];
+  * wholesale).  The first non-ASCII cell on a text session emits one hint line;
+  * gfx/VBE back-ends are untouched. */
+ static int text_cjk_hint_shown;
++static int text_cjk_hint_pending;
+ 
++static const char *text_cjk_hint_msg =
++    "\nnote: 切 gfx 模式可显示中文 (switch to gfx mode to display CJK)\n";
++
++/* Called from text_draw_cell(), i.e. from inside render_flush() <- con_write_n.
++ * Only PARK the request here -- writing the console from this point would
++ * reenter con_write_n while its decoder/cursor state is live.  The front-end
++ * picks it up in con_write_n() after the outermost write returns. */
+ static void text_note_cjk(void) {
+-    if (text_cjk_hint_shown) return;
++    if (text_cjk_hint_shown || text_cjk_hint_pending) return;
++    text_cjk_hint_pending = 1;
++}
++
++static const char *text_take_note(void) {
++    if (!text_cjk_hint_pending) return 0;
++    text_cjk_hint_pending = 0;
+     text_cjk_hint_shown = 1;
+-    /* T-2026-12-07-03: if this fires while con_write_n is still on the stack,
+-     * the hint is being written from inside a draw_cell() callback -- the
+-     * reentrancy this task is about.  One breadcrumb per text session. */
+-    if (con_dbg_write_depth > 0) con_dbg_note_in_write = 1;
+     ser_write("TXT:cjk d=");
+     ser_putc((char)('0' + (con_dbg_write_depth > 9 ? 9 : con_dbg_write_depth)));
+     ser_write(" m=");
+     ser_putc((char)('0' + (con_dbg_write_depth_max > 9 ? 9 : con_dbg_write_depth_max)));
+     ser_write("\n");
+-    con_write("\nnote: 切 gfx 模式可显示中文 (switch to gfx mode to display CJK)\n");
++    return text_cjk_hint_msg;
+ }
+ 
+ static void text_load_hz(uint32_t cp, uint8_t slot) {
+@@ -487,5 +497,6 @@ render_be_t be_text = {
+     .scroll     = text_scroll,          /* fast VRAM row-shift; no font rebuilds */
+     .draw_cursor= 0,               /* hardware cursor */
+     .diag       = text_diag,
++    .take_note  = text_take_note,  /* T-2026-12-07-03: hint deferred outward */
+     .cell_w     = 8, .cell_h = 16
+ };
+diff --git a/kernel_v25/src/render.c b/kernel_v25/src/render.c
+index f09ce30..6daed2c 100644
+--- a/kernel_v25/src/render.c
++++ b/kernel_v25/src/render.c
+@@ -894,6 +894,16 @@ void con_write_n(const char *s, int n, int final) {
+         con_dbg_write_depth_max = con_dbg_write_depth;
+     con_write_n_body(s, n, final);
+     con_dbg_write_depth--;
++    /* T-2026-12-07-03: back-end hints are emitted here, outside any draw
++     * callback, so a hint can never reenter the console writer mid-flush. */
++    if (con_dbg_write_depth == 0 && be && be->take_note) {
++        const char *note = be->take_note();
++        if (note) {
++            int len = 0;
++            while (note[len]) len++;
++            con_write_n(note, len, 1);
++        }
++    }
+ }
+ 
+ void con_set_style(uint8_t fi, uint8_t bi, uint8_t at) {
