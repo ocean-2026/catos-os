@@ -627,6 +627,18 @@ heap 4/4、go 7/7、qa_probe_final exit=0
 
 补证的办法（下一窗口，同一 ISO、单实例）：`tests/user_regress.py` 加 `--dump-screen`（把每步 `screen_text` 写进日志），或把 `_diag_noperm.py` 的读屏修好；另跑 qemu_regress / ot_regress 各一次。**在此之前本条保持"待验证"，不得标已核验。**
 
+**2026-12-07 12:2x 收口（`--dump-screen` 落地后首次全量跑）**
+
+- 命令与 ISO：`python3 tests/user_regress.py catos-v2.83.iso --port 4481 --dump-screen artifacts/nightshift/todo-clear/user-regress-20261207/frames2`；ISO = 交付件 `catos-v2.83.iso` 12,560,384 B / sha256 `16a3a106…f80df32`（校验值留档 `iso.sha`）。**本条证据只覆盖交付 ISO（payload `a42ba264…`），不覆盖 P1-a 分支镜像（`446bc0df…`）**。
+- 结果：**`steps=26 ok=26 fail=0`**（两次独立跑一致；首跑 280 s 被 timeout 截断在步骤 17，已作废）。
+- 三条此前卡住的步现在全 PASS，屏幕原文帧在手：
+  - `07-cp-noperm.ppm`：`cp` 无 `cannot create target` → `/home/user` 可写，`format` 不建家目录不影响该路径
+  - `08-chmod-noperm.ppm`：`chmod 700` 无 `not the owner`/`acl table full` → ACL 通路正常
+  - `09-noperm-prep.ppm`：`ls /home/user` 出现 `noperm.ce` → **文件确实造出来了**，12-06 那个 `err -2`（`fs_resolve_file` 失败）的根因已消失
+  - `16-guest-noperm-13.ppm`：`permission denied` / `err -13` → EACCES 判定正确（不再是 `-2` 伪装成权限失败）
+- 判档：**① 通过**。原「缺什么证据才能关闭」三条中，第 1 条（文件是否造出）与第 2 条（`su` 判定源）由 26 步全过 + 帧覆盖；第 3 条部分满足：同 ISO `qemu_regress` **12/12 PASS**，同 ISO `ot_regress` **6/17 PASS**——后者归因未定（脚本不落 screen_text，且与 P1-a 分支的脚本 blob 不同），已单列 `T-2026-12-07-02`，**不因此否定本条通过**，但也不把 ot_regress 写成"不受影响"。
+- 依据：`artifacts/nightshift/todo-clear/user-regress-20261207/{stdout-full.txt,result.json,iso.sha,frames2/(26 帧),qemu-regress.txt,ot-regress.txt}`。
+
 ## 十九、截图审计轮：构建链、ACL 绕过、显示与字体（#97~#102，2026-11-12）
 
 用户送来 12 张 QEMU 实机截图要求"检查是否有 bug"。逐张诊断出 6 个独立问题，
