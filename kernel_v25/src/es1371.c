@@ -99,6 +99,7 @@
 
 #include "es1371.h"
 #include "io.h"
+#include "snd.h"      /* snd_convert() in es1371_play_ex */
 
 /* ---- PCI configuration space (copied verbatim from net.c) ------------ */
 static uint32_t pci_cfg_read(uint8_t bus, uint8_t dev, uint8_t fn, uint8_t off) {
@@ -189,7 +190,35 @@ static uint32_t es_irq_count;    /* acknowledged IRQs (diagnostic)       */
 static int      es_last_err;     /* last error code, 0 = none            */
 static uint32_t es_rate;         /* actual (quantized) sample rate       */
 static uint32_t es_start_tick;   /* timer_ticks when play() armed DMA    */
-static uint32_t es_play_ticks;   /* bounded software timeout, in ticks    */
+static uint32_t es_play_ticks;   /* fallback deadline, in ticks          */
+
+/* ---- T-2026-12-08-02: precise completion via DAC1 FRAMECNT ------------
+ * QEMU never stops a looped DAC1 DMA voice by itself, so the old code
+ * halted it on a fixed software deadline computed at arm time:
+ *   deadline = frames*100/rate + 1 tick
+ * That budget leaves out the voice-activation latency and the phase
+ * offset of the 100 Hz tick, which measured +31 ms (+12%) at 44.1k/48k.
+ *
+ * The precise scheme instead reads the hardware's own frame progress:
+ *   - the FRAMECNT register's half that *changes* after arming is the
+ *     running count (the other half is the size field we wrote);
+ *   - progress = (cnt - cnt0) mod 64K, and the block is over when
+ *     progress >= frames;
+ *   - one tick of grace after that lets the voice tail flush;
+ *   - a hard cap (frames*100/rate + 6 ticks) and a "counter never moved
+ *     by deadline+2" escape hatch keep a wedged engine from hanging.
+ * Stop reason is exported through ES1371_INFO_STOPMODE for the harness. */
+static uint32_t es_frames;       /* frames armed in the current block    */
+static uint32_t es_fc_h0, es_fc_l0; /* FRAMECNT halves right after arming */
+static uint32_t es_cnt0;         /* baseline of the half that runs       */
+static uint32_t es_moved_tick;   /* tick when the counter first moved    */
+static uint32_t es_end_tick;     /* tick when progress reached frames    */
+static uint32_t es_dur_ticks;    /* frames*100/rate (exact block budget) */
+static uint32_t es_hard_ticks;   /* wedge guard: dur + 6 ticks           */
+static int      es_moved;        /* 1 = counter observed advancing        */
+static int      es_cnt_half;     /* 0 = low half runs, 1 = high half runs */
+static int      es_cnt_broken;   /* 1 = counter useless, tick fallback    */
+static int      es_stop_mode;    /* 0 tick, 1 framecnt, 2 hard cap        */
 
 /* DAC1 WTSRSEL table (QEMU dac1_samplerate[], line 80) */
 static const uint32_t dac1_rates[4] = { 5512u, 11025u, 22050u, 44100u };
@@ -214,6 +243,35 @@ static inline void wr(uint8_t off, uint32_t v) {
  * FRAMEADR/FRAMECNT ports are inside the 0x30..0x3f window, so this must
  * be issued before touching them (es1370_fixup). */
 static void set_dac1_page(void) { wr(R_MEMPAGE, MEMPAGE_DAC1); }
+
+/* Read DAC1_FRAMECNT through the paged window without disturbing the
+ * page a caller may have selected: save/restore MEMPAGE. */
+static uint32_t read_framecnt(void) {
+    uint32_t saved = rr(R_MEMPAGE);
+    set_dac1_page();
+    uint32_t v = rr(R_DAC1_FRAMECNT);
+    wr(R_MEMPAGE, saved & 0xFu);
+    return v;
+}
+
+/* Snapshot the progress baseline immediately after arming DMA.  The half
+ * holding the size field stays put; the running half is discovered on the
+ * first poll that sees either half change. */
+static void progress_arm(uint32_t frames, uint32_t actual) {
+    uint32_t fc = read_framecnt();
+    es_frames     = frames;
+    es_fc_h0      = fc >> 16;
+    es_fc_l0      = fc & 0xFFFFu;
+    es_cnt0       = 0;
+    es_moved      = 0;
+    es_cnt_half   = -1;
+    es_cnt_broken = 0;
+    es_stop_mode  = -1;
+    es_moved_tick = 0;
+    es_end_tick   = 0;
+    es_dur_ticks  = (frames * 100u) / actual;
+    es_hard_ticks = es_dur_ticks + 6u;
+}
 
 /* Nearest WTSRSEL index (0..3) for a requested rate.  Integer-only, no
  * libm / abs().  Returns the selector, not the rate. */
@@ -357,12 +415,12 @@ int es1371_play(const uint8_t *pcm, uint32_t len, uint32_t rate) {
 
     es_rate = actual;
     es_start_tick = timer_ticks;
-    /* Bounded software timeout.  frames == len (4-byte frames at the
-     * actual DAC1 rate).  +2 ticks of slack so a slightly slow backend
-     * still finishes; es1371_playing() halts the looped DMA at expiry. */
+    /* Fallback deadline only: es1371_playing() prefers the hardware frame
+     * counter and drops to this budget if the counter never moves. */
     es_play_ticks = (len * 100u) / actual + 1u;
 
     arm_dma(len, sel);
+    progress_arm(len, actual);
 
     es_busy = 1;
     es_last_err = 0;
@@ -394,6 +452,7 @@ int es1371_play_s16(const int16_t *stereo, uint32_t nframes, uint32_t rate) {
     es_play_ticks = (nframes * 100u) / actual + 1u;
 
     arm_dma(nframes, sel);
+    progress_arm(nframes, actual);
 
     es_busy = 1;
     es_last_err = 0;
@@ -424,11 +483,60 @@ int es1371_playing(void) {
     if (!es_ready || !es_busy) return 0;
 
     /* READ ONLY: never spin waiting for timer_ticks (int 0x80 has IF=0).
-     * Each poll from a live-interrupt context advances the timeout. */
-    uint32_t elapsed = timer_ticks - es_start_tick;   /* unsigned wrap ok */
-    if (elapsed >= es_play_ticks) {
-        halt_dma();          /* QEMU loops forever otherwise (note (6))   */
+     * Each poll from a live-interrupt context advances the state machine. */
+    uint32_t now     = timer_ticks;
+    uint32_t elapsed = now - es_start_tick;           /* unsigned wrap ok */
+
+    if (!es_cnt_broken) {
+        uint32_t fc = read_framecnt();
+        uint32_t h  = fc >> 16;
+        uint32_t l  = fc & 0xFFFFu;
+
+        if (!es_moved) {
+            if (h != es_fc_h0 || l != es_fc_l0) {
+                /* The half that changed is the running counter; the other
+                 * half is the static size field.  Remember its baseline. */
+                es_cnt_half   = (h != es_fc_h0) ? 1 : 0;
+                es_cnt0       = (h != es_fc_h0) ? es_fc_h0 : es_fc_l0;
+                es_moved      = 1;
+                es_moved_tick = now;
+            }
+        } else {
+            uint32_t cnt  = es_cnt_half ? h : l;
+            uint32_t prog = (cnt - es_cnt0) & 0xFFFFu;   /* mod 64K wrap  */
+            if (prog >= es_frames) {
+                /* Block fully consumed.  One tick of grace lets the voice
+                 * tail drain, then stop: never a fixed budget from arm. */
+                if (!es_end_tick) es_end_tick = now;
+                if (now - es_end_tick >= 1u) {
+                    halt_dma();
+                    es_busy = 0;
+                    es_stop_mode = 1;
+                    return 0;
+                }
+                return 1;
+            }
+        }
+
+        /* Counter looks dead: if the exact block budget plus two ticks has
+         * passed and it never moved, fall back to the tick deadline. */
+        if (!es_moved && elapsed >= es_dur_ticks + 2u)
+            es_cnt_broken = 1;
+        /* Late but moving: the engine is slower than the counter suggests,
+         * so cap the extra wait at two ticks past the moved estimate. */
+        if (es_moved && (now - es_moved_tick) >= (es_dur_ticks + 2u)) {
+            halt_dma();
+            es_busy = 0;
+            es_stop_mode = 1;
+            return 0;
+        }
+    }
+
+    /* Wedge guard, and the fallback used when the counter is useless. */
+    if (elapsed >= (es_cnt_broken ? es_play_ticks : es_hard_ticks)) {
+        halt_dma();
         es_busy = 0;
+        es_stop_mode = es_cnt_broken ? 0 : 2;
         return 0;
     }
     return 1;
@@ -438,6 +546,7 @@ int es1371_stop(void) {
     if (!es_ready) return -8;
     halt_dma();
     es_busy = 0;
+    es_stop_mode = 3;      /* explicit stop */
     return 0;
 }
 
@@ -538,6 +647,15 @@ int es1371_info(int what) {
     case ES1371_INFO_UNDERRUN:
         /* No xrun tracking in this driver yet: report n/a (-1), not 0. */
         return -1;
+    case ES1371_INFO_PROGRESS: {
+        /* Frames the hardware counter says it consumed in this block. */
+        if (!es_probed || !es_moved) return 0;
+        uint32_t fc = read_framecnt();
+        uint32_t cnt = es_cnt_half ? (fc >> 16) : (fc & 0xFFFFu);
+        return (int)((cnt - es_cnt0) & 0xFFFFu);
+    }
+    case ES1371_INFO_STOPMODE:
+        return es_stop_mode;   /* -1 none, 0 tick fallback, 1 framecnt, 2 hard cap, 3 stop() */
     default:                   return -8;   /* ENOSYS */
     }
 }

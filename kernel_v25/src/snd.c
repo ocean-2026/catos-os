@@ -33,6 +33,8 @@
 #include "intr.h"      /* intr_unmask_irq(), uptime_ms(), timer_ticks */
 #include "es1371.h"    /* Ensoniq PCI backend                        */
 #include "ac97.h"      /* Intel 82801AA AC97 backend                 */
+#include "cs4231a.h"    /* Crystal CS4231A (ISA WSS) backend          */
+#include "opl2.h"       /* Yamaha OPL2 / adlib tone backend           */
 #ifdef SND_HAVE_HDA
 #include "hda.h"
 #endif
@@ -90,9 +92,10 @@ static volatile int      snd_busy;
 static volatile uint32_t snd_irq_count;
 static volatile int      snd_last_err;
 static int               snd_backend;
-static const char *const snd_backend_names[6] = {
+static const char *const snd_backend_names[8] = {
     "none", "SB16 (ISA)", "ES1370/1371 (PCI)", "AC97 (PCI)",
-    "Intel HDA (PCI)", "PC speaker (PIT)"
+    "Intel HDA (PCI)", "PC speaker (PIT)", "CS4231A (ISA WSS)",
+    "OPL2 (adlib synth)"
 };
 
 static uint16_t snd_version;
@@ -119,7 +122,7 @@ static const int8_t sine32[32] = {
 };
 
 const char *snd_backend_name(void) {
-    return snd_backend_names[(snd_backend >= 0 && snd_backend <= 5)
+    return snd_backend_names[(snd_backend >= 0 && snd_backend <= 7)
                              ? snd_backend : 0];
 }
 
@@ -561,6 +564,23 @@ int snd_init(void) {
         snd_backend = SND_BACKEND_SB16;
         return 0;
     }
+    /* ISA WSS codec (CS4231A / AD1848 class).  Polled completion, so the
+     * codec's IRQ line is left masked; see cs4231a.c. */
+    if (cs4231a_probe() && cs4231a_init() == 0) {
+        snd_backend = SND_BACKEND_CS4231A;
+        snd_up = 1;
+        snd_rate = 44100u;
+        snd_native_rate = 44100u;
+        return 0;
+    }
+    /* OPL2 is a synthesiser, not a PCM engine: tone-only backend. */
+    if (opl2_probe()) {
+        snd_backend = SND_BACKEND_OPL2;
+        snd_up = 1;
+        snd_rate = 22050u;
+        snd_native_rate = 0;      /* no PCM engine at all */
+        return 0;
+    }
     /* The PIT exists on every PC; last-resort tone backend. */
     snd_backend = SND_BACKEND_PCSPK;
     snd_up = 1;
@@ -599,6 +619,11 @@ uint32_t snd_caps(void) {
         return SND_CAP_S16 | SND_CAP_MONO | SND_CAP_STEREO | SND_CAP_FIXED48K |
                SND_CAP_HWVOLUME;
 #endif
+    case SND_BACKEND_CS4231A:
+        return SND_CAP_U8 | SND_CAP_S16 | SND_CAP_MONO | SND_CAP_STEREO |
+               SND_CAP_FIXEDRATE;
+    case SND_BACKEND_OPL2:
+        return SND_CAP_TONEONLY | SND_CAP_MONO;
     case SND_BACKEND_PCSPK:
         return SND_CAP_TONEONLY | SND_CAP_MONO;
     default:
@@ -666,6 +691,21 @@ int snd_play_fmt(const void *pcm, uint32_t frames, uint32_t rate,
     case SND_BACKEND_HDA:
         return hda_play_adapter(pcm, frames, rate, fmt, ch);
 #endif
+    case SND_BACKEND_CS4231A:
+        return cs4231a_play_ex(pcm, frames, rate, fmt, ch);
+    case SND_BACKEND_OPL2: {
+        /* Synthesise the block's fundamental; the synthesizer cannot play
+         * arbitrary PCM, and snd_caps() advertises TONEONLY. */
+        uint32_t f  = snd_estimate_freq(pcm, frames, rate, fmt, ch);
+        uint32_t ms = snd_udiv64((uint64_t)frames * 1000u, rate);
+        if (!ms) ms = 1;
+        snd_last_frames = frames;
+        snd_native_rate = 0;
+        snd_rate = rate;
+        int rc = opl2_tone(f, ms);
+        snd_busy = (rc == 0);
+        return rc;
+    }
     case SND_BACKEND_PCSPK:
         return pcspk_play(pcm, frames, rate);
     default:
@@ -700,6 +740,8 @@ int snd_stop(void) {
 #ifdef SND_HAVE_HDA
     case SND_BACKEND_HDA:    return hda_stop();
 #endif
+    case SND_BACKEND_CS4231A: return cs4231a_stop();
+    case SND_BACKEND_OPL2:    { int rc = opl2_stop(); snd_busy = 0; return rc; }
     case SND_BACKEND_PCSPK:
         pcspk_off();
         snd_busy = 0;
@@ -712,6 +754,13 @@ int snd_tone(uint32_t freq_hz, uint32_t ms) {
     if (!snd_up) return -8;
     if (freq_hz == 0 || freq_hz > 20000u || ms == 0) return -22;
     if (snd_backend == SND_BACKEND_ES1371) return es1371_tone(freq_hz, ms);
+    if (snd_backend == SND_BACKEND_OPL2) {
+        snd_last_frames = snd_udiv64((uint64_t)22050u * ms, 1000u);
+        snd_native_rate = 0;
+        int rc = opl2_tone(freq_hz, ms);
+        snd_busy = (rc == 0);
+        return rc;
+    }
 
     uint32_t rate = SND_RATE_DEFAULT;
     uint32_t n = snd_udiv64((uint64_t)rate * ms, 1000u);
@@ -782,6 +831,36 @@ int snd_info(int what) {
         default: return -8;
         }
 #endif
+    case SND_BACKEND_CS4231A:
+        switch (what) {
+        case SND_INFO_READY:   return cs4231a_info(CS4231A_INFO_READY);
+        case SND_INFO_VERSION: return cs4231a_info(CS4231A_INFO_VERSION);
+        case SND_INFO_PLAYING: return cs4231a_info(CS4231A_INFO_PLAYING);
+        case SND_INFO_IRQS:    return cs4231a_info(CS4231A_INFO_IRQS);
+        case SND_INFO_ERROR:   return cs4231a_info(CS4231A_INFO_ERROR);
+        case SND_INFO_BUFSZ:   return cs4231a_info(CS4231A_INFO_BUFSZ);
+        case SND_INFO_RATE:    return cs4231a_info(CS4231A_INFO_RATE);
+        case SND_INFO_DEVICE:  return cs4231a_info(CS4231A_INFO_BASE);
+        case SND_INFO_IRQSET:  return cs4231a_irq_line();
+        case SND_INFO_DMASET:  return cs4231a_info(CS4231A_INFO_MODE_ID);
+        case SND_INFO_UNDERRUNS: return 0;
+        default: return -8;
+        }
+    case SND_BACKEND_OPL2:
+        switch (what) {
+        case SND_INFO_READY:   return opl2_info(OPL2_INFO_READY);
+        case SND_INFO_VERSION: return opl2_info(OPL2_INFO_STATUS);
+        case SND_INFO_PLAYING: return opl2_info(OPL2_INFO_PLAYING);
+        case SND_INFO_IRQS:    return 0;
+        case SND_INFO_ERROR:   return opl2_info(OPL2_INFO_ERROR);
+        case SND_INFO_BUFSZ:   return 0;
+        case SND_INFO_RATE:    return opl2_info(OPL2_INFO_FREQ);
+        case SND_INFO_DEVICE:  return opl2_info(OPL2_INFO_PORT);
+        case SND_INFO_IRQSET:  return opl2_info(OPL2_INFO_FNUM);
+        case SND_INFO_DMASET:  return opl2_info(OPL2_INFO_BLOCK);
+        case SND_INFO_UNDERRUNS: return 0;
+        default: return -8;
+        }
     case SND_BACKEND_PCSPK:
         switch (what) {
         case SND_INFO_READY:    return 1;

@@ -16,7 +16,9 @@
 #include "task.h"
 #include "fpu.h"
 #include "hw.h"
-#include "snd.h"        /* v2.11 SB16 info / self-test commands */
+#include "snd.h"
+#include "cs4231a.h"
+#include "opl2.h"        /* v2.11 SB16 info / self-test commands */
 #include "hda.h"        /* v2.84 HDA bring-up diagnostics */
 #include "gfx24.h"      /* v2.12 24bpp truecolour drawing surface */
 #include "gui/gui.h"    /* 块化声明式 GUI 子系统（内核态） */
@@ -112,6 +114,10 @@ static void cmd_sndinfo(char *arg);
 static void cmd_sndcaps(void);
 static void cmd_hdadbg(void);
 static void cmd_pcspkchk(const char *arg);
+static void cmd_cs4231dbg(const char *arg);
+static void cmd_cs4231code(const char *arg);
+static void cmd_opl2dbg(const char *arg);
+static void cmd_opl2chk(const char *arg);
 /* v2.65: exit status of the most recently completed command, readable as
  * $? in typed lines and /etc/autostart scripts. */
 static int g_last_rc;
@@ -790,6 +796,160 @@ static void cmd_pcspkchk(const char *arg) {
     ser_hex("[pcspk] gate=", gate);
     ser_hex("[pcspk] implied=", implied);
     ser_hex("[pcspk] rc=", (uint32_t)rc);
+}
+
+/* ---------- ISA WSS codec (CS4231A) raw taps --------------------------
+ * These exist so the 05:00 hardware window can calibrate the paper
+ * register table without a rebuild: ports, indirect registers, and a
+ * rate-code sweep whose real rate is back-computed from the WAV duration. */
+static void cmd_cs4231dbg(const char *arg) {
+    int n = 0;
+    const char *p = arg;
+    /* optional "reg N": dump one indirect register */
+    if (p[0]=='r' && p[1]=='e' && p[2]=='g') {
+        p += 3;
+        while (*p==' ') p++;
+        n = (int)snd_parse_u32(&p);
+        vga_write("cs4231 reg["); print_int(n);
+        vga_write("]=0x"); print_hex((uint32_t)cs4231a_rd_reg(n));
+        vga_write("\n");
+        ser_hex("[cs4231dbg] reg_idx=", (uint32_t)n);
+        ser_hex("[cs4231dbg] reg_val=",
+                (uint32_t)(cs4231a_rd_reg(n) < 0 ? 0xFFu : (uint32_t)cs4231a_rd_reg(n)));
+        return;
+    }
+    int rc = cs4231a_probe() ? cs4231a_init() : -6;
+    vga_write("cs4231: ready="); print_int(rc);
+    vga_write(" base=0x"); print_hex((uint32_t)cs4231a_info(CS4231A_INFO_BASE));
+    vga_write(" mode_id=0x"); print_hex((uint32_t)cs4231a_info(CS4231A_INFO_MODE_ID));
+    vga_write(" ver=0x"); print_hex((uint32_t)cs4231a_info(CS4231A_INFO_VERSION));
+    vga_write(" fmt=0x"); print_hex((uint32_t)cs4231a_info(CS4231A_INFO_FMTWORD));
+    vga_write(" st=0x"); print_hex((uint32_t)cs4231a_info(CS4231A_INFO_STATUS));
+    vga_write("\n       ports:");
+    for (int i = 0; i < 4; i++) {
+        vga_write(" "); print_hex((uint32_t)(cs4231a_rd_port(i) < 0 ? 0xFFu
+                                                       : (uint32_t)cs4231a_rd_port(i)));
+    }
+    vga_write("  regs[6,7,8,9,10,12,14,15] =");
+    static const int idxs[8] = {6,7,8,9,10,12,14,15};
+    for (int i = 0; i < 8; i++) {
+        vga_write(" "); print_hex((uint32_t)(cs4231a_rd_reg(idxs[i]) < 0 ? 0xFFu
+                                                         : (uint32_t)cs4231a_rd_reg(idxs[i])));
+    }
+    vga_write("\n");
+    ser_hex("[cs4231dbg] rc=", (uint32_t)rc);
+    ser_hex("[cs4231dbg] base=", (uint32_t)cs4231a_info(CS4231A_INFO_BASE));
+    ser_hex("[cs4231dbg] mode_id=", (uint32_t)cs4231a_info(CS4231A_INFO_MODE_ID));
+    ser_hex("[cs4231dbg] version=", (uint32_t)cs4231a_info(CS4231A_INFO_VERSION));
+    ser_hex("[cs4231dbg] p0=", (uint32_t)cs4231a_rd_port(0));
+    ser_hex("[cs4231dbg] p1=", (uint32_t)cs4231a_rd_port(1));
+    ser_hex("[cs4231dbg] p2=", (uint32_t)cs4231a_rd_port(2));
+    ser_hex("[cs4231dbg] p3=", (uint32_t)cs4231a_rd_port(3));
+}
+
+/* cs4231code <fmtword> <ms> [hz]: play an S16 stereo sine at an explicit
+ * format word so the host can sweep rate codes and measure the real rate
+ * from the captured WAV duration. */
+static void cmd_cs4231code(const char *arg) {
+    const char *p = arg;
+    uint32_t fmtword = snd_parse_u32(&p);
+    while (*p == ' ') p++;
+    uint32_t ms = snd_parse_u32(&p);
+    while (*p == ' ') p++;
+    uint32_t hz = snd_parse_u32(&p);
+    if (!hz) hz = 1000u;
+    if (!ms) ms = 250u;
+    uint32_t rate = cs4231a_fmt_rate((int)fmtword);
+    if (!rate) {
+        vga_write("cs4231code: bad format word\n");
+        ser_hex("[cs4231code] bad_fmt=", fmtword);
+        return;
+    }
+    uint32_t n = snd_udiv64((uint64_t)rate * ms, 1000u);
+    if (n > CS4231A_MAX_FRAMES) n = CS4231A_MAX_FRAMES;
+    int16_t *o = (int16_t *)snd_dma_buffer();
+    uint32_t step = snd_udiv64((uint64_t)hz * 32u * 65536u, rate);
+    uint32_t phase = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        int v = (int)sine32_[(phase >> 16) & 31u] * 200;   /* ~78% FS */
+        o[2u * i] = (int16_t)v;
+        o[2u * i + 1u] = (int16_t)v;
+        phase += step;
+    }
+    int rc = cs4231a_play_raw(o, n * 4u, (int)fmtword);
+    vga_write("cs4231code: fmt=0x"); print_hex(fmtword);
+    vga_write(" rate="); print_int((int)rate);
+    vga_write(" frames="); print_int((int)n);
+    vga_write(" rc="); print_int(rc);
+    vga_write("\n");
+    if (rc == 0) {
+        uint32_t deadline = task_uptime_ms() + 4000u;
+        while (cs4231a_info(CS4231A_INFO_PLAYING) && task_uptime_ms() < deadline)
+            __asm__ volatile ("hlt");
+    }
+    ser_hex("[cs4231code] fmt=", fmtword);
+    ser_hex("[cs4231code] rate=", rate);
+    ser_hex("[cs4231code] frames=", n);
+    ser_hex("[cs4231code] rc=", (uint32_t)rc);
+    ser_hex("[cs4231code] count=", (uint32_t)cs4231a_info(CS4231A_INFO_COUNT));
+    ser_hex("[cs4231code] status=", (uint32_t)cs4231a_info(CS4231A_INFO_STATUS));
+    ser_hex("[cs4231code] irqs=", (uint32_t)cs4231a_info(CS4231A_INFO_IRQS));
+}
+
+/* ---------- OPL2 (adlib) taps ---------------------------------------- */
+static void cmd_opl2dbg(const char *arg) {
+    const char *p = arg;
+    if (p[0]=='w' && p[1]=='r') {           /* "wr <reg> <val>" */
+        p += 2; while (*p==' ') p++;
+        int reg = (int)snd_parse_u32(&p);
+        while (*p==' ') p++;
+        int val = (int)snd_parse_u32(&p);
+        int rc = opl2_wr(reg, val);
+        vga_write("opl2: wr reg=0x"); print_hex((uint32_t)reg);
+        vga_write(" val=0x"); print_hex((uint32_t)val);
+        vga_write(" rc="); print_int(rc); vga_write("\n");
+        ser_hex("[opl2] wr_reg=", (uint32_t)reg);
+        ser_hex("[opl2] wr_val=", (uint32_t)val);
+        return;
+    }
+    int present = opl2_probe();
+    vga_write("opl2: present="); print_int(present);
+    vga_write(" port=0x"); print_hex((uint32_t)opl2_info(OPL2_INFO_PORT));
+    vga_write(" status=0x"); print_hex((uint32_t)opl2_info(OPL2_INFO_STATUS));
+    vga_write("\n");
+    ser_hex("[opl2] present=", (uint32_t)present);
+    ser_hex("[opl2] port=", (uint32_t)opl2_info(OPL2_INFO_PORT));
+    ser_hex("[opl2] status=", (uint32_t)opl2_info(OPL2_INFO_STATUS));
+}
+
+/* opl2chk <hz> <ms>: program one tone and report the F-Number maths so the
+ * host can compare the captured fundamental against the computed f_out. */
+static void cmd_opl2chk(const char *arg) {
+    const char *p = arg;
+    uint32_t hz = snd_parse_u32(&p);
+    while (*p==' ') p++;
+    uint32_t ms = snd_parse_u32(&p);
+    if (!hz) hz = 1000u;
+    if (!ms) ms = 250u;
+    int rc = opl2_tone(hz, ms);
+    vga_write("opl2chk: hz="); print_int((int)hz);
+    vga_write(" ms="); print_int((int)ms);
+    vga_write(" fnum="); print_int(opl2_info(OPL2_INFO_FNUM));
+    vga_write(" block="); print_int(opl2_info(OPL2_INFO_BLOCK));
+    vga_write(" fcalc="); print_int(opl2_info(OPL2_INFO_FREQ));
+    vga_write(" rc="); print_int(rc);
+    vga_write("\n");
+    if (rc == 0) {
+        uint32_t deadline = task_uptime_ms() + 4000u;
+        while (opl2_info(OPL2_INFO_PLAYING) && task_uptime_ms() < deadline)
+            __asm__ volatile ("hlt");
+    }
+    ser_hex("[opl2chk] hz=", hz);
+    ser_hex("[opl2chk] ms=", ms);
+    ser_hex("[opl2chk] fnum=", (uint32_t)opl2_info(OPL2_INFO_FNUM));
+    ser_hex("[opl2chk] block=", (uint32_t)opl2_info(OPL2_INFO_BLOCK));
+    ser_hex("[opl2chk] fcalc=", (uint32_t)opl2_info(OPL2_INFO_FREQ));
+    ser_hex("[opl2chk] rc=", (uint32_t)rc);
 }
 
 static void cmd_sndcaps(void) {
@@ -2259,7 +2419,7 @@ static const char *BUILTIN_NAMES[] = {
     "rm", "cp", "mv", "format", "edit", "run", "sudo",
     "whoami", "id", "lsuser", "users", "caps", "login", "su", "useradd",
     "userdel", "passwd", "chcaps", "grants", "chmod", "chown", "history", "ps",
-    "top", "jobs", "log", "hwinfo", "acpi", "smp", "sndinfo", "sndtest", "sndcaps", "hdadbg", "pcspkchk", "netcfg",
+    "top", "jobs", "log", "hwinfo", "acpi", "smp", "sndinfo", "sndtest", "sndcaps", "hdadbg", "pcspkchk", "cs4231dbg", "cs4231code", "cs4231set", "opl2dbg", "opl2chk", "netcfg",
     "uptime", "kill", "curl", "ping", "dns", "udp", "netdiag", "sshd",
     "faultinfo", "crashlog", "fsck", "color",
     "bsod", "blue", "panicmode",
@@ -7795,7 +7955,7 @@ static const char *sh_cmds[] = {
     "groupadd","groups","daemon","history","id","jobs","kill","lang","log","login","ls","lsuser","mem","mkdir","mount","mv","umount",
     "netcfg","netdiag","pkg","passwd","ping","ps","reboot","rm","rmdir","run","sshd",
     "fpu",
-    "setenv","rain","sl","sndinfo","sndtest","stop","style","su","sudo","text","top",
+    "setenv","rain","sl","sndinfo","sndtest","sndcaps","hdadbg","pcspkchk","cs4231dbg","cs4231code","cs4231set","opl2dbg","opl2chk","stop","style","su","sudo","text","top",
     "head","tail","wc","tree","touch","udp","uname","unalias","unset","uptime","usb","useradd","userdel","useredit",
     "users","vdiag","whoami","yes","shutdown","poweroff","theme","accent","round","lnk","open","hive","reg","colors",  /* v2.72 */
 };
@@ -8539,6 +8699,11 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "sndcaps"))     cmd_sndcaps();
         else if (!strcmp_(cmd, "hdadbg"))      cmd_hdadbg();
         else if (!strcmp_(cmd, "pcspkchk"))    cmd_pcspkchk(arg);
+        else if (!strcmp_(cmd, "cs4231dbg"))   cmd_cs4231dbg(arg);
+        else if (!strcmp_(cmd, "cs4231code"))  cmd_cs4231code(arg);
+        else if (!strcmp_(cmd, "cs4231set"))   cmd_cs4231code(arg);
+        else if (!strcmp_(cmd, "opl2dbg"))     cmd_opl2dbg(arg);
+        else if (!strcmp_(cmd, "opl2chk"))     cmd_opl2chk(arg);
         else if (!strcmp_(cmd, "netcfg"))       cmd_netcfg(arg);
         else if (!strcmp_(cmd, "uptime")) {
             print_int((int)(task_uptime_ms() / 1000));

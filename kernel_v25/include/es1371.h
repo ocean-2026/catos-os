@@ -17,10 +17,13 @@
  *           registers (through the MEMPAGE=0xc paged window) and raise
  *           CTRL_DAC1_EN.  Returns immediately (asynchronous).
  *   done  : QEMU implements *only* looped DMA (there is no "stop at end
- *           of buffer" mode), so completion is detected in software by a
- *           bounded timer-based timeout; es1371_playing() latches the
- *           completion and halts the channel.  No blocking inside a
- *           syscall: int 0x80 enters through an interrupt gate (IF=0).
+ *           of buffer" mode).  Completion is therefore judged from the
+ *           hardware's own DAC1 frame counter (FRAMECNT, paged window):
+ *           the block is over when progress >= armed frames, plus one
+ *           tick of grace for the voice tail.  A tick deadline is kept
+ *           only as a fallback (counter never moved) and as a wedge guard.
+ *           No blocking inside a syscall: int 0x80 enters through a
+ *           gate with IF=0, so every state advance happens on poll.
  *   irq   : optional top half.  Return 1 when this card's STATUS has a
  *           pending DAC bit.  The PIC EOI is sent centrally by intr.c.
  *
@@ -64,6 +67,12 @@
 #define ES1371_INFO_PERIOD    16  /* frames in one DMA block, -1 if absent  */
 #define ES1371_INFO_AVAIL     17  /* frames left in current block, -1 n/a   */
 #define ES1371_INFO_UNDERRUN  18  /* xrun counter, -1 = not exported        */
+/* T-2026-12-08-02: precise completion diagnostics.  PROGRESS is the frame
+ * count read back from the hardware's own DAC1 counter; STOPMODE says which
+ * rule actually ended the block: -1 none, 0 tick fallback (counter dead),
+ * 1 hardware counter, 2 hard cap (wedge guard), 3 explicit stop. */
+#define ES1371_INFO_PROGRESS  19  /* frames consumed per hardware counter   */
+#define ES1371_INFO_STOPMODE  20  /* how the last block ended               */
 
 /* ---- hardware geometry ---- */
 #define ES1371_DMA_PHYS      0x550000u  /* 64 KiB aligned, identity-mapped  */

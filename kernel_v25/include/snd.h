@@ -13,6 +13,10 @@
  *   3 AC97 (Intel 82801AA, bus-master, 16-bit stereo, fixed 48k)
  *   4 Intel HDA (ich6/ich9, CORB/RIRB + stream + BDL, fixed 48k)
  *   5 PC speaker (PIT channel 2 square wave, tone-only fallback)
+ *   6 CS4231A (ISA WSS, 8-bit DMA, S16 stereo up to 48 kHz, polled)
+ *   7 OPL2 / adlib (synthesiser: tone-only, one 10-bit F-Number channel)
+ *
+ * Order: HDA -> AC97 -> ES1371 -> SB16 -> CS4231A -> OPL2 -> PC speaker.
  *
  * Order: HDA -> AC97 -> ES1371 -> SB16 -> PC speaker.  PC speaker only
  * fakes TONES (no PCM engine), so snd_play_ex() on it measures the
@@ -54,6 +58,8 @@
 #define SND_BACKEND_AC97   3
 #define SND_BACKEND_HDA    4
 #define SND_BACKEND_PCSPK  5
+#define SND_BACKEND_CS4231A 6   /* Crystal CS4231A (ISA WSS compatible)    */
+#define SND_BACKEND_OPL2   7   /* Yamaha OPL2 / adlib: tone-only synth    */
 
 /* ---- snd_caps() bitmask ---------------------------------------------- */
 #define SND_CAP_U8        0x01u
