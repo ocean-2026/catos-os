@@ -26,7 +26,6 @@
 5. **规则落盘**：用户口头定的长期规则，必须当轮写进本文件（AGENTS.md）并 commit，不能只靠会话记忆；本文件与仓库事实冲突时按 §0 处理。
 6. **上游学习**：可学技术先写进 `docs/developer/90-待办/全局待办总表.md` 线 J，再决定是否进入 E/D/F 线；学习结论必须带上游 sha、文件:行号、我们现状、代价与验收，禁止只写“上游有 X”。
 7. **双仓库关注**：始终关注两个 GitHub 仓库——我们自己的 `ocean-2026/catos-os`（原仓库，main + 活跃 feature）和官方上游 `Nothing-Left2024/CatOS-Next`（master）。每轮开工/收尾至少 `git ls-remote` 或 `fetch` 一次；发现新提交记 sha/日期/主题，判断是否影响当前批次。官方新能力进线 J，**不直接 merge/cherry-pick**；没有变化就记“无变化”，不打扰用户。
-8. **每日收束必须合并各版本分支（2026-12-07 用户新规，强制）**：每天收尾前把当日全部活跃版本分支（含 `gui4-*`、`qa-*`、`rel-*`、`posix-*`、`serial-*`、`docs-*`、`feat/*` 当日有提交者）依次合进 `main`，不允许"分支各自绿、main 落后一堆"。纪律：①顺序按依赖/风险从低到高，最后一个合高风险分支；②文档冲突（STATUS、全局待办总表、任务时长台账）**一律取并集**，两边段落都保留、按时间排序、历史行不删不篡改，重号用"按登记先后改号 + 编号说明"处理，禁止 `--theirs` 一把梭；③代码冲突取语义正确的并集；④合并后**全量 14 门只跑一轮**，必须 `--finalize` 且 `RESULT = GREEN` 才允许 push，红就是红，逐条归因并回退/修复导致红的那条合并；⑤收尾把 main 合并 sha 与门禁 payload 回填 STATUS 与全局待办总表，并重打 bundle。
 
 ## 1. 项目是什么，我们和官方版是什么关系
 
@@ -235,11 +234,11 @@ pkill -9 -x qemu-system-i386     # 只按名精确杀；禁止 pkill -f qemu（�
 ## 8. 交付规范
 
 - **每轮测试完必须发运行截图 + 说明**（用户硬要求）。截图要与当轮 payload 对应，陈帧不许充数。
-- 成品 ISO 命名 `catos-vX.XX.iso`，构建完成后：
+- 成品 ISO 命名 `catos-vX.YY.Z.iso`（三段式，**末段 Z 是修订号，从 1 递增到 99，满 99 进次段**；如 `catos-v2.83.1.iso`、`catos-v2.83.99.iso` → `catos-v2.84.1.iso`）。**禁止日期/时间后缀**（`catos-v2.83-prev-20261025-1212.iso` 这类一律不再使用，2026-12-07 用户新规）。构建完成后：
   - 推送 `origin/main`（口径 `git push origin refs/heads/main:refs/heads/main`）；
   - Windows 端 `D:\CatOs` 快进：`git -C 'D:\CatOs' fetch origin main; git -C 'D:\CatOs' merge --ff-only origin/main`（PowerShell 语法，别用 Bash）；
-  - 新 ISO 放 `D:\CatOs\` 根目录，同名旧件改名保留（如 `catos-v2.82-20261129.iso`），**不要直接删用户的旧文件**。
-- **每次工作完成后同步本地 `D:\CatOs`（含内核）**：代码、文档、内核改动一并推送；有内核改动的批次必须 `build.sh iso` 产出 `catos-vX.XX.iso`，并复制到本地 `D:\CatOs\` 根目录（ISO 不入库）；Windows 端 fetch + `merge --ff-only`，不许只留云主机或只留本地。
+  - 新 ISO 放 `D:\CatOs\` 根目录，上一版按修订号递补保留（如本次 `catos-v2.83.1.iso`，上一版改叫 `catos-v2.83.0.iso`），**不要直接删用户的旧文件**。
+- **每次工作完成后同步本地 `D:\CatOs`（含内核）**：代码、文档、内核改动一并推送；有内核改动的批次必须 `build.sh iso` 产出 `catos-vX.YY.Z.iso`，并复制到本地 `D:\CatOs\` 根目录（ISO 不入库）；Windows 端 fetch + `merge --ff-only`，不许只留云主机或只留本地。
 - **GitHub 凭证只允许 push/clone/pull**，禁止拿 PAT 调 API、建 release、改权限或做其它操作；任何输出含 PAT 必须 `sed 's/ghp_[A-Za-z0-9]*/<redacted>/g'` 脱敏。
 - 大项目交 bundle zip：清单用 `git ls-files` + 点名补充证据目录，**逐项跳过** `.iso/.img/.pe/.exe/.o/.ppm` 与大文件；禁止 `os.walk(repo)` 把 `artifacts/` 整卷进去（曾膨胀到 6.7 GB）。
 - 交付索引 `artifacts/delivery/INDEX.md` 必须写：ISO 名/字节数/sha256、内嵌 payload sha/offset/size、门禁目录与份数、双审结论、帧清单、版本号、未做项。
