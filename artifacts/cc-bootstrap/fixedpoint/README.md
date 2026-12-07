@@ -50,3 +50,19 @@ G5 已收窄到：CC2 自带的预处理器 `pp_process` 输出 0 字节（`pp_l
 - Python：`3.12.11`
 - QEMU：`6.2.0 (Debian 1:6.2+dfsg-2ubuntu6)`
 - 三者任一变化，G3 的"两次一致"必须重测（生成器不同不构成同一固定点）。
+
+## 6. G5 红的归因（谁报的 0 tokens）——2026-12-07 午间
+
+**不是驱动丢 token，是客人前端自己吐 0。**
+
+| 环节 | 位置 | 证据 |
+|---|---|---|
+| 打印 `0 tokens` 的 | 客人内 `kernel_v25/extapp/cc.c:3065`（`api->print_int(g_ntok); api->write(" tokens\n")`） | 屏幕原文由 guest 自己打印 |
+| 驱动是否解析 token | **否**。`tests/cc_bootstrap_driver.py` 只用 `screen_text()` 抓屏，全文无 `token` 解析 | grep 结果为 0 命中 |
+| 谁把它置 0 | `cc.c:283` `g_ntok = 0;`，只有 `cc.c:329-358` 的 lexer 循环会自增；循环没进 → 保持 0 | `pp_len=0`、`out[0]=out[1]=0` |
+| 上游根因 | `pp_process` 末尾 `cc.c:828` `*olen=o;` 返回 o=0；循环 `cc.c:697 while (i<n)` 一次都没执行，`cc.c:823 pp_expand_line` 从未被调用 | 67 B 源也复现 |
+| 崩溃 | `eip=0x02018f7f cr2=0x0` 发生在 0 token 之后的 `parse_program()`（空 token 表 → 空指针），是**次生症状** | 串口无异常帧早于 0 tokens |
+
+**当前第一嫌疑（待窗口验证）**：`cc.c:696` 的**多声明符初始化** `int n=slen(in), i=0;` 被 cc 自己编译后，`i` 可能也拿到 `slen(in)`（n 打印正确 134462、i 若同为 134462 则循环一次不进，正好解释 o=0）。补丁已备：`006-decl-split.patch`（拆成两句，clean-to-apply，未落地）。
+
+**已排除（本轮实测，不留半句猜测）**：栈帧分配不足的说法**不成立**——反汇编 CC2 全部 134 个函数：`sub $0x0,%esp` 且使用负偏移局部的函数 **0 个**，`frame < 所需最大局部偏移` 的函数 **0 个**。
