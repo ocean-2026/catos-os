@@ -375,3 +375,13 @@
 - **改法（规范）**：`paint.c` 取消 `corner_ri()` 的 flush→直角 与 `corner_ris()` 的父角继承；`block.h` 新增 `GUI_PAD_IN=8`/`GUI_MARGIN_OUT=8`；`notepad.c:dlg_build()` 单层面板 r8/pad8 + 纯文本标题（`bg=INHERIT`/corner 0/border 0）+ 三按钮 88×24 r8、行内间距 16；`chrome.c` 新夹具 `gui np-dlg`；规范入 `AGENTS.md` **§7.5**。
 - **门禁**：首轮 `dlg` 组 **2/4 RED**（`btn-corners-4` b1 四角=底色、`dlg-single-panel` 面板色 2 段）→ 改对比色 + 间距 16 + 取众数色后 **4/4 PASS**；全量 **14/14 GREEN**（`artifacts/gate/T060706-202458`，payload `4203ce6e…`，`logs verified = 14/14`）。
 - **留待**：`D:\CatOs` 本地同步未做（Windows 环境当前离线）；模态遮罩/压暗仍缺（paint v1 无面板级 alpha），未纳入本 bug 判据。
+
+## 2026-12-08 00:40–00:5x 每日待办清零（0:00 轮，禁推窗口）
+
+- **本轮走"核对+对齐"分支**（QEMU 单实例归跨夜声卡线，主线不抢窗口、不重跑门禁）。
+- **发现并登记流程缺陷 `T-2026-12-08-01`**：主树 `/home/user/work/catos-os` 检出仍停在 `gui4-fix5-wip@6351410`，落后 `origin/main@b2294ec` 6 个提交（`03e3be4` 之后的 94a70f9/e6a1151/a18298a/b2294ec 等），main 实际由 `/home/user/work/catos-merge` 持有。后果：在主树里 grep 待办/证据会读到陈旧副本（本轮已实测踩到）。修法=主树切到 main 或改由 catos-merge 承担日常读码。
+- **待办对齐**：§17 的 `T-2026-12-07-02` 仍标 🟡，而 §24 已 🟢 关闭 → 就地更正为已关闭并指向 §24（依据 `artifacts/ot-1207/REPORT.md`、`main/screens/` 17 帧）。`T-2026-12-07-04`（圆角沿边扫描）/`-05`（换版未归档 prev）确认已登记。
+- **问题清单核验（1 条）**：`T-2026-12-07-01`（`be_text` 绘制回调重入 `con_write`）——代码面确认守卫存在：`render.c:262`、`:367` 两处 `if (con_gui_owned) return;`；`be_text.c:474` 注册 `.draw_cell = text_draw_cell`，其内部 `:163`/`:180` 调 `text_note_cjk()`。**结论：仍为"待验证未复现"**，缺的证据=在 GUI 持屏状态下跑「CJK 长行滚动」探针并逐字节比对（本轮无窗口，未跑）。
+- **跨夜声卡线（不代表本轮门禁）**：85%，`feat/audio-v3@a544abc` 未 push；SB16 8/16bit 单双声道、AC97、ES1370、Intel HDA 经 QEMU wav 真声 + FFT：主频 440 Hz 偏差 ≤0.1%、立体声串扰 ≥59 dB；未完成 PC speaker 抓声、CSMAR 类未实现、最终矩阵与 14 门未跑。
+- **未关（如实）**：`T-06-17` 差真机人眼；`T-2026-12-07-04`/`-05` 未做；§18 B1/B2 未动；声卡 14 门未跑；主树漂移待收口。
+- **下次 push 清单**：`feat/audio-v3@a544abc`（待 14 门绿）、本次文档更正、bundle 重打（06:00 后）。
