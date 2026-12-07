@@ -1,3 +1,11 @@
+# 交付索引
+
+## catos-v2.83.4.iso（2026-12-08 07:07，feat/audio-v3 @ a555dee）
+- 文件 `artifacts/delivery/catos-v2.83.4.iso`，12,623,872 B
+- payload sha256 `aafb8c59fe328404dba7424cd574b2ac368777b8f2a381947421415234b10cd1`
+- 门禁 `artifacts/gate/20261208-064606/`：14/14 GREEN，logs verified 14/14，RESULT=MATCH
+- verify_iso_payload = MATCH（offset 10725376 / size 1855612）
+
 # 交付索引（CatOS v2.83 · 2026-12-06 14:43 重建：SYS_FILE_WRITE 分块修复）
 
 ## v2.83 · 2026-12-06 重建件
