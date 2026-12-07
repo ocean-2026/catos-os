@@ -1,0 +1,115 @@
+--- 12-07 01:33 serial ACQUIRED (budget 8min)
+== addresses == {'ser_dbg_lsr': '0x02095c38', 'ser_dbg_txok': '0x02095c3c', 'ser_dbg_drop': '0x02095c40', 'ser_dbg_calls': '0x02095c44'}
+== wait prompt ==
+baseline host=1501 counters={'lsr': 96, 'txok': 1274, 'drop': 0, 'calls': 1274}
+--- baseline xp ---
+x[K[Dxp[K[D[Dxp [K[D[D[Dxp /[K[D[D[D[Dxp /4[K[D[D[D[D[Dxp /4x[K[D[D[D[D[D[Dxp /4xw[K[D[D[D[D[D[D[Dxp /4xw [K[D[D[D[D[D[D[D[Dxp /4xw 0[K[D[D[D[D[D[D[D[D[Dxp /4xw 0x[K[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2[K[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x20[K[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x209[K[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2095[K[D[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2095c[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2095c3[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2095c38[K
+0000000002095c38: 0x00000060 0x000004fa 0x00000000 0x000004fa
+(qemu)
+--- chardev ---
+i[K[Din[K[D[Dinf[K[D[D[Dinfo[K[D[D[D[Dinfo [K[D[D[D[D[Dinfo c[K[D[D[D[D[D[Dinfo ch[K[D[D[D[D[D[D[Dinfo cha[K[D[D[D[D[D[D[D[Dinfo char[K[D[D[D[D[D[D[D[D[Dinfo chard[K[D[D[D[D[D[D[D[D[D[Dinfo charde[K[D[D[D[D[D[D[D[D[D[D[Dinfo chardev[K
+parallel0: filename=vc
+compat_monitor0: filename=tcp:127.0.0.1:4618,server=on <-> 127.0.0.1:45514
+serial0: filename=file
+(qemu)
+== type: gui canvas ==
+t=  2s host=1840 calls=1613 drop=0 txok=1613 lsr=96
+t=  4s host=1888 calls=1661 drop=0 txok=1661 lsr=96
+t=  6s host=1961 calls=1734 drop=0 txok=1734 lsr=96
+t=  8s host=2009 calls=1782 drop=0 txok=1782 lsr=96
+t= 10s host=2057 calls=1830 drop=0 txok=1830 lsr=96
+t= 12s host=2129 calls=1902 drop=0 txok=1902 lsr=96
+t= 14s host=2177 calls=1950 drop=0 txok=1950 lsr=96
+t= 16s host=2225 calls=1998 drop=0 txok=1998 lsr=96
+t= 18s host=2305 calls=2078 drop=0 txok=2078 lsr=96
+t= 20s host=2353 calls=2126 drop=0 txok=2126 lsr=96
+t= 22s host=2401 calls=2174 drop=0 txok=2174 lsr=96
+t= 24s host=2449 calls=2222 drop=0 txok=2222 lsr=96
+t= 26s host=2521 calls=2294 drop=0 txok=2294 lsr=96
+t= 28s host=2571 calls=2344 drop=0 txok=2344 lsr=96
+t= 30s host=2621 calls=2394 drop=0 txok=2394 lsr=96
+t= 32s host=2696 calls=2469 drop=0 txok=2469 lsr=96
+t= 34s host=2746 calls=2519 drop=0 txok=2519 lsr=96
+t= 36s host=2796 calls=2569 drop=0 txok=2569 lsr=96
+t= 38s host=2846 calls=2619 drop=0 txok=2619 lsr=96
+t= 40s host=2921 calls=2694 drop=0 txok=2694 lsr=96
+t= 42s host=2971 calls=2744 drop=0 txok=2744 lsr=96
+t= 44s host=3021 calls=2794 drop=0 txok=2794 lsr=96
+t= 46s host=3096 calls=2869 drop=0 txok=2869 lsr=96
+t= 48s host=3146 calls=2919 drop=0 txok=2919 lsr=96
+t= 50s host=3196 calls=2969 drop=0 txok=2969 lsr=96
+t= 52s host=3271 calls=3044 drop=0 txok=3044 lsr=96
+t= 54s host=3321 calls=3094 drop=0 txok=3094 lsr=96
+t= 56s host=3371 calls=3144 drop=0 txok=3144 lsr=96
+t= 58s host=3421 calls=3194 drop=0 txok=3194 lsr=96
+t= 60s host=3496 calls=3269 drop=0 txok=3269 lsr=96
+t= 62s host=3546 calls=3319 drop=0 txok=3319 lsr=96
+t= 64s host=3596 calls=3369 drop=0 txok=3369 lsr=96
+t= 66s host=3671 calls=3444 drop=0 txok=3444 lsr=96
+t= 68s host=3721 calls=3494 drop=0 txok=3494 lsr=96
+t= 70s host=3771 calls=3544 drop=0 txok=3544 lsr=96
+t= 72s host=3846 calls=3619 drop=0 txok=3619 lsr=96
+t= 74s host=3896 calls=3669 drop=0 txok=3669 lsr=96
+t= 76s host=3946 calls=3719 drop=0 txok=3719 lsr=96
+t= 78s host=3996 calls=3769 drop=0 txok=3769 lsr=96
+t= 80s host=4071 calls=3844 drop=0 txok=3844 lsr=96
+t= 82s host=4121 calls=3894 drop=0 txok=3894 lsr=96
+t= 84s host=4171 calls=3944 drop=0 txok=3944 lsr=96
+t= 86s host=4246 calls=4019 drop=0 txok=4019 lsr=96
+t= 88s host=4296 calls=4069 drop=0 txok=4069 lsr=96
+t= 90s host=4346 calls=4119 drop=0 txok=4119 lsr=96
+t= 92s host=4421 calls=4194 drop=0 txok=4194 lsr=96
+t= 94s host=4471 calls=4244 drop=0 txok=4244 lsr=96
+t= 96s host=4521 calls=4294 drop=0 txok=4294 lsr=96
+t= 98s host=4571 calls=4344 drop=0 txok=4344 lsr=96
+t=100s host=4646 calls=4419 drop=0 txok=4419 lsr=96
+t=102s host=4696 calls=4469 drop=0 txok=4469 lsr=96
+t=104s host=4746 calls=4519 drop=0 txok=4519 lsr=96
+t=106s host=4796 calls=4569 drop=0 txok=4569 lsr=96
+t=108s host=4871 calls=4644 drop=0 txok=4644 lsr=96
+t=110s host=4921 calls=4694 drop=0 txok=4694 lsr=96
+pre-kill host=4946 counters={'lsr': 96, 'txok': 4719, 'drop': 0, 'calls': 4719}
+--- post xp ---
+x[K[Dxp[K[D[Dxp [K[D[D[Dxp /[K[D[D[D[Dxp /4[K[D[D[D[D[Dxp /4x[K[D[D[D[D[D[Dxp /4xw[K[D[D[D[D[D[D[Dxp /4xw [K[D[D[D[D[D[D[D[Dxp /4xw 0[K[D[D[D[D[D[D[D[D[Dxp /4xw 0x[K[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2[K[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x20[K[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x209[K[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2095[K[D[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2095c[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2095c3[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2095c38[K
+0000000002095c38: 0x00000060 0x0000126f 0x00000000 0x0000126f
+(qemu)
+--- chardev post ---
+i[K[Din[K[D[Dinf[K[D[D[Dinfo[K[D[D[D[Dinfo [K[D[D[D[D[Dinfo c[K[D[D[D[D[D[Dinfo ch[K[D[D[D[D[D[D[Dinfo cha[K[D[D[D[D[D[D[D[Dinfo char[K[D[D[D[D[D[D[D[D[Dinfo chard[K[D[D[D[D[D[D[D[D[D[Dinfo charde[K[D[D[D[D[D[D[D[D[D[D[Dinfo chardev[K
+parallel0: filename=vc
+compat_monitor0: filename=tcp:127.0.0.1:4618,server=on <-> 127.0.0.1:45514
+serial0: filename=file
+(qemu)
+post-kill host=4971 (pre-kill=4946 flush_delta=25)
+== serial bytes=4971 lines=178 ==
+--- tail 30 ---
+GUI:frame n=3061 us=2666
+GUI:frame n=3091 us=2370
+GUI:frame n=3121 us=2406
+GUI:frame n=3151 us=2429
+GUI:frame n=3181 us=2692
+GUI:frame n=3211 us=2369
+GUI:frame n=3241 us=2383
+GUI:frame n=3271 us=2364
+GUI:frame n=3301 us=2393
+GUI:frame n=3331 us=3266
+GUI:frame n=3361 us=2414
+GUI:frame n=3391 us=2350
+GUI:frame n=3421 us=2404
+GUI:frame n=3451 us=2353
+GUI:frame n=3481 us=2467
+GUI:frame n=3511 us=2737
+GUI:frame n=3541 us=2863
+GUI:frame n=3571 us=2588
+GUI:frame n=3601 us=2601
+GUI:frame n=3631 us=2356
+GUI:frame n=3661 us=2511
+GUI:frame n=3691 us=2481
+GUI:frame n=3721 us=2476
+GUI:frame n=3751 us=2354
+GUI:frame n=3781 us=2378
+GUI:frame n=3811 us=2383
+GUI:frame n=3841 us=2664
+GUI:frame n=3871 us=2639
+GUI:frame n=3901 us=2422
+GUI:frame n=3931 us=2485
+--- 12-07 01:38 serial RELEASED rc=0

@@ -1,0 +1,9 @@
+--- 12-07 01:10 serial ACQUIRED (budget 6min)
+== symbol addresses ==
+  ser_dbg_lsr    0x02095c38
+  ser_dbg_txok   0x02095c3c
+  ser_dbg_drop   0x02095c40
+  ser_dbg_calls  0x02095c44
+== boot wait prompt ==
+FATAL: no shell prompt
+--- 12-07 01:12 serial RELEASED rc=3

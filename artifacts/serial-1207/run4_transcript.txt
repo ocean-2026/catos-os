@@ -1,0 +1,34 @@
+== wait prompt ==
+baseline socket_bytes=0 counters={'lsr': 96, 'txok': 1274, 'drop': 0, 'calls': 1274}
+--- baseline xp ---
+x[K[Dxp[K[D[Dxp [K[D[D[Dxp /[K[D[D[D[Dxp /4[K[D[D[D[D[Dxp /4x[K[D[D[D[D[D[Dxp /4xw[K[D[D[D[D[D[D[Dxp /4xw [K[D[D[D[D[D[D[D[Dxp /4xw 0[K[D[D[D[D[D[D[D[D[Dxp /4xw 0x[K[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2[K[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x20[K[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x209[K[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2095[K[D[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2095c[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2095c3[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2095c38[K
+0000000002095c38: 0x00000060 0x000004fa 0x00000000 0x000004fa
+(qemu)
+== type: gui notepad ==
+key#01 socket_bytes=0
+key#02 socket_bytes=0
+key#03 socket_bytes=0
+key#04 socket_bytes=0
+key#05 socket_bytes=0
+key#06 socket_bytes=0
+key#07 socket_bytes=0
+key#08 socket_bytes=0
+key#09 socket_bytes=0
+key#10 socket_bytes=0
+key#11 socket_bytes=0
+key#12 socket_bytes=0
+key#13 socket_bytes=0
+key#14 socket_bytes=0
+key#15 socket_bytes=0
+key#16 socket_bytes=0
+key#17 socket_bytes=0
+key#18 socket_bytes=0
+key#19 socket_bytes=0
+key#20 socket_bytes=0
+post socket_bytes=0 counters={'lsr': 96, 'txok': 2460, 'drop': 0, 'calls': 2460}
+--- post xp ---
+x[K[Dxp[K[D[Dxp [K[D[D[Dxp /[K[D[D[D[Dxp /4[K[D[D[D[D[Dxp /4x[K[D[D[D[D[D[Dxp /4xw[K[D[D[D[D[D[D[Dxp /4xw [K[D[D[D[D[D[D[D[Dxp /4xw 0[K[D[D[D[D[D[D[D[D[Dxp /4xw 0x[K[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2[K[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x20[K[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x209[K[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2095[K[D[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2095c[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2095c3[K[D[D[D[D[D[D[D[D[D[D[D[D[D[D[D[Dxp /4xw 0x2095c38[K
+0000000002095c38: 0x00000060 0x0000099c 0x00000000 0x0000099c
+(qemu)
+post-kill socket_bytes=0 (pre-kill=0 delta=0)
+--- socket tail ---
