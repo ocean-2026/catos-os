@@ -1,0 +1,24 @@
+  !!! PANIC !!!  CatOS v2.59-crashscreen
+      ###    #
+      ###    #
+      ###
+      ###    #
+      ###    #
+    :(
+
+  CatOS has encountered a problem and needs to restart.
+
+  CPU EXCEPTION 0x0000000E #PF          PAGE_FAULT_IN_NONPAGED_AREA
+  FATAL             RECOVER: NO         CPU 0         ring 0
+  task  posixtest             tid 2
+  EIP=0x01005968                  ERR= 0x00000000
+  CR2=0xF000EFDE                  RSP= 0x012C67BC
+  EFLAGS=0x00000086               tick 0x00001475
+  EIP-> ce_load_into+0x00000308
+
+  page fault
+  stack:
+
+
+
+  R reboot  D regs  S stack  M map  P dump  A cpus  C continue

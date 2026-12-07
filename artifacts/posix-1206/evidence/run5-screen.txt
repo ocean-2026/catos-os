@@ -1,0 +1,24 @@
+root@catos:/# posixtest.ce
+  pecho0: child exiting 0
+  [task 2 'pecho0' exit(0)]
+  T0-exit0 PASS ret=2 status=0
+  pecho7: child exiting 7
+  [task 2 'pecho7' exit(7)]
+  T1-exit7 PASS ret=2 status=7
+  [kill: tid 2 (posixtest)]
+  T2-signaled PASS ret=2 status=-2147483638
+  POSIXTEST SUMMARY 3/3
+  [task 1 'posixtest' exit(0)]
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+

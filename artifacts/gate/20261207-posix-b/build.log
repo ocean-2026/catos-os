@@ -1,0 +1,91 @@
+== building CE apps (extapp) ==
+== building hello.ce ==
+/home/user/work/catos-fork/kernel_v25/extapp/bin/hello.ce: image=292 bss=0x0 api_off=0x120
+OK -> bin/hello.ce
+== building calc.ce ==
+  [build_ce] calc self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/calc.ce: image=1172 bss=0x0 api_off=0x490
+OK -> bin/calc.ce
+== building sysinfo.ce ==
+/home/user/work/catos-fork/kernel_v25/extapp/bin/sysinfo.ce: image=892 bss=0x0 api_off=0x378
+OK -> bin/sysinfo.ce
+== building demo.ce ==
+/home/user/work/catos-fork/kernel_v25/extapp/bin/demo.ce: image=1132 bss=0x0 api_off=0x468
+OK -> bin/demo.ce
+== building curl.ce ==
+  [build_ce] curl self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/curl.ce: image=636 bss=0x0 api_off=0x278
+OK -> bin/curl.ce
+== building netinfo.ce ==
+  [build_ce] netinfo self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/netinfo.ce: image=976 bss=0x0 api_off=0x3cc
+OK -> bin/netinfo.ce
+== building spinner.ce ==
+/home/user/work/catos-fork/kernel_v25/extapp/bin/spinner.ce: image=324 bss=0x0 api_off=0x140
+OK -> bin/spinner.ce
+== building crash.ce ==
+  [build_ce] crash self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/crash.ce: image=468 bss=0x0 api_off=0x1d0
+OK -> bin/crash.ce
+== building stackovf.ce ==
+  [build_ce] stackovf self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/stackovf.ce: image=264 bss=0x0 api_off=0x104
+OK -> bin/stackovf.ce
+== building perms.ce ==
+  [build_ce] perms self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/perms.ce: image=696 bss=0x0 api_off=0x2b4
+OK -> bin/perms.ce
+== building hw.ce ==
+  [build_ce] hw self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/hw.ce: image=752 bss=0x800 api_off=0x2ec
+OK -> bin/hw.ce
+== building gfxdemo.ce ==
+  [build_ce] gfxdemo self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/gfxdemo.ce: image=980 bss=0x0 api_off=0x3d0
+OK -> bin/gfxdemo.ce
+== building zhdemo.ce ==
+  [build_ce] zhdemo self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/zhdemo.ce: image=1160 bss=0x0 api_off=0x484
+OK -> bin/zhdemo.ce
+== building mmaptest.ce ==
+  [build_ce] mmaptest self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/mmaptest.ce: image=948 bss=0x0 api_off=0x3b0
+OK -> bin/mmaptest.ce
+== building mmap.ce ==
+  [build_ce] mmap self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/mmap.ce: image=2136 bss=0x0 api_off=0x854
+OK -> bin/mmap.ce
+== building allocprobe.ce ==
+  [build_ce] allocprobe self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/allocprobe.ce: image=1552 bss=0x0 api_off=0x60c
+OK -> bin/allocprobe.ce
+== building heaptest.ce ==
+  [build_ce] heaptest self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/heaptest.ce: image=944 bss=0x0 api_off=0x3ac
+OK -> bin/heaptest.ce
+== building go.ce ==
+  [build_ce] go self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/go.ce: image=22500 bss=0x292c0 api_off=0x57e0
+OK -> bin/go.ce
+== building cc.ce ==
+  [build_ce] cc self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/cc.ce: image=44180 bss=0xe098 api_off=0xac90
+OK -> bin/cc.ce
+== building sndtest.ce ==
+  [build_ce] sndtest self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/sndtest.ce: image=836 bss=0x19d7 api_off=0x340
+OK -> bin/sndtest.ce
+== building vprobe.ce ==
+  [build_ce] vprobe self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/vprobe.ce: image=1892 bss=0x0 api_off=0x760
+OK -> bin/vprobe.ce
+== building e3probe.ce ==
+  [build_ce] e3probe self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/e3probe.ce: image=2096 bss=0x0 api_off=0x82c
+OK -> bin/e3probe.ce
+== building sink_ce.ce ==
+  [build_ce] sink_ce self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-fork/kernel_v25/extapp/bin/sink_ce.ce: image=124 bss=0x0 api_off=0x78
+OK -> bin/sink_ce.ce
+== building captest.ce ==
+  [build_ce] captest self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)

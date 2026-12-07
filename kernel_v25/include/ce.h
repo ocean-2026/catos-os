@@ -231,6 +231,10 @@ typedef struct catos_api {
     int      (*setlocale)(int category, const char *name);   /* 97 */
     int      (*locale_query)(int category, int what, char *buf, int len); /* 98 */
     int      (*locale_ctype)(int cp);                                  /* 99 */
+    /* posix-1206: minimal fork/exec/waitpid process-compat (append-only). */
+    int      (*posix_fork)(void);                                      /*100 */
+    int      (*posix_exec)(const char *path, int argc, char **argv);   /*101 */
+    int      (*posix_waitpid)(int pid, int *status, int options);      /*102 */
 } catos_api_t;
 
 /* install the API (called once at boot) */
