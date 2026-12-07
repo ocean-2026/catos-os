@@ -410,3 +410,13 @@
 - **门禁重跑（已完成）**：新目录 `artifacts/gate/T040108-0121`（未沿用 `T060706-202458`）。pixel 门 7 组全 PASS（dark/dots/dots-hc/dots-term/tbar-keys/dlg/**corner**）→ `GREEN pixel`；其余 7 门分片续跑（VM 约 10 min 周期重启会连坐后台进程）全部 GREEN，`--finalize` = **`logs verified = 14/14`、`RESULT = GREEN`**，payload `4203ce6e…`、source HEAD `d636e1f`。
 - **QEMU 已收掉（01:58 前无 qemu 进程）**，02:30–04:00 窗口交自举线。
 - **音频线冲突面**：`feat/audio-v3` merge dry-run 0 冲突（0 U 文件，相对 merge-base `94a70f9` 未动 `paint.c`/`block.h`/`notepad.c`/`chrome.c`/`gui.h`）；该线已由声卡线 merge 进 main，冲突面不复存在。
+
+## 2026-12-08 06:18–07:00 跨夜解禁：推送与同步
+
+- **已推**：`main b2294ec → 1c92437`（4 个提交：`c8ed4d8` 待办对齐 / `ab12999` 开工记录 / `d636e1f` corner 组+归档流程 / `1c92437` 门禁与 T-04/-05 关闭）。门禁 `artifacts/gate/T040108-0121`：`logs verified = 14/14`、`RESULT = GREEN`、payload `4203ce6e`、source HEAD `d636e1f`。`1c92437` 本身是证据/文档提交（`git show --stat` 仅 artifacts + STATUS + 台账 + 待办），未改内核或断言逻辑，故沿用同一门禁结论。
+- **已推**：`feat/audio-v3 → 539c369`（新建远端分支）。**门禁口径如实写**：`artifacts/gate/20261208-062138` = `logs verified 14/14` / `RESULT GREEN` / payload `7f8b0f92` / source HEAD `539c369`，但该次构建的树 **DIRTY**（未提交 `kernel_v25/src/shell.c` + `tests/audio_matrix.py` + 未跟踪 `tests/audio_new.py`）。即：**声卡驱动码与 `539c369` 一致（`cs4231a.c`/`es1371.c` 均在 06:45/06:46 才改，晚于 06:23 构建）**，而 payload 里含一处未提交的 `shell.c` 增量。故 539c369 的驱动面已过门禁，`shell.c` 增量**未单独门禁**——这条不能算"整树已验"。
+- **未推**：`catos-cc-boot@e011849`（B1 核账 / B2 dry-run）、`catos-conwrap@641ac2c`（与本轮无关的既有分支）、以及声卡线 06:45 后的未提交改动（`es1371.c` 收尾再改、`cs4231a.c`、`shell.c`）——等一次干净树门禁再推。
+- **ISO**：`catos-v2.83.3.iso` 12,609,536 B，payload `ff768243`（00:13 门禁 14/14），已上传 https://aka.doubaocdn.com/s/tbpHD2HX7M 。`catos-v2.83.4.iso` **未出**（新绿 payload `7f8b0f92` 还没进交付目录，声卡线仍在迭代）。
+- **bundle**：`catos-1208.bundle` 29 MB / sha256 `d9a5d59cfde885f3…`，10 ref（main + audio-v3 + audio-hda + cc-bootstrap + cc-bootstrap2 + docs-1207 + t04-03-p1a + posix-1206 + con-wrap + blk-cap2），`git bundle verify` = complete history，上传 https://aka.doubaocdn.com/s/yOWULGlT7n 。
+- **`D:\CatOs` 同步未做**：本任务环境列表只有 `vm` 一台在线，Windows 侧不可达，`git fetch/merge --ff-only` 与 ISO 落盘都做不了。待 Windows 环境上线后补：`main` 到 `1c92437`、`2.83.2`/`2.83.3` 两个 ISO（2.83.2 一直欠着）。
+- **顺带发现**：`artifacts/gate/20261208-0622` 是一条 **RED 0/14（missing 全部）** 的残目录（06:21 起跑即废），不要被它误导；有效结论只看 `20261208-062138`。
