@@ -216,6 +216,8 @@ static uint32_t es_end_tick;     /* tick when progress reached frames    */
 static uint32_t es_dur_ticks;    /* frames*100/rate (exact block budget) */
 static uint32_t es_hard_ticks;   /* wedge guard: dur + 6 ticks           */
 static int      es_moved;        /* 1 = counter observed advancing        */
+static uint32_t es_last_cnt;     /* previous counter value (wrap detect)  */
+static uint32_t es_max_prog;     /* highest progress seen in this block   */
 static int      es_cnt_half;     /* 0 = low half runs, 1 = high half runs */
 static int      es_cnt_broken;   /* 1 = counter useless, tick fallback    */
 static int      es_stop_mode;    /* 0 tick, 1 framecnt, 2 hard cap        */
@@ -264,6 +266,8 @@ static void progress_arm(uint32_t frames, uint32_t actual) {
     es_fc_l0      = fc & 0xFFFFu;
     es_cnt0       = 0;
     es_moved      = 0;
+    es_last_cnt   = 0;
+    es_max_prog   = 0;
     es_cnt_half   = -1;
     es_cnt_broken = 0;
     es_stop_mode  = -1;
@@ -500,13 +504,27 @@ int es1371_playing(void) {
                 es_cnt0       = (h != es_fc_h0) ? es_fc_h0 : es_fc_l0;
                 es_moved      = 1;
                 es_moved_tick = now;
+                es_last_cnt   = es_cnt_half ? h : l;
+                es_max_prog   = 0;
+                return 1;
             }
         } else {
             uint32_t cnt  = es_cnt_half ? h : l;
             uint32_t prog = (cnt - es_cnt0) & 0xFFFFu;   /* mod 64K wrap  */
-            if (prog >= es_frames) {
-                /* Block fully consumed.  One tick of grace lets the voice
-                 * tail drain, then stop: never a fixed budget from arm. */
+
+            /* Completion, two shapes (both read off QEMU es1370.c):
+             *  (a) cnt reaches the block length -> prog >= frames;
+             *  (b) es1370_transfer_audio() sets frame_cnt = size and only
+             *      re-inserts cnt while cnt <= size, so the moment the
+             *      block is consumed the high half is DROPPED and the
+             *      counter jumps BACKWARDS (wraps to 0).  A backwards jump
+             *      after real progress is therefore "block finished". */
+            if (prog > es_max_prog) es_max_prog = prog;
+            int backwards = (es_max_prog > 0u) &&
+                            (((cnt - es_last_cnt) & 0xFFFFu) > 0x8000u);
+            if (prog >= es_frames || backwards) {
+                /* One tick of grace lets the voice tail drain, then stop:
+                 * never a fixed budget counted from arm time. */
                 if (!es_end_tick) es_end_tick = now;
                 if (now - es_end_tick >= 1u) {
                     halt_dma();
@@ -514,8 +532,10 @@ int es1371_playing(void) {
                     es_stop_mode = 1;
                     return 0;
                 }
+                es_last_cnt = cnt;
                 return 1;
             }
+            es_last_cnt = cnt;
         }
 
         /* Counter looks dead: if the exact block budget plus two ticks has

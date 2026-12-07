@@ -54,6 +54,12 @@ DEVICES = {
     "hda":    (["-device", "ich9-intel-hda",
                 "-device", "hda-duplex,audiodev=snd0"], WAV_RATE, []),
     "pcspk":  ([], WAV_RATE, ["-machine", "pcspk-audiodev=snd0"]),
+    # v2.84 new backends (T-2026-12-08-03): ISA CS4231A (8-bit DMA ch3) and
+    # the OPL2 synthesizer.  adlib's voice runs at its own `freq` property
+    # (44100) and the wav backend resamples it, so only the pitch is judged.
+    "cs4231": (["-device", "cs4231a,iobase=0x534,irq=9,dma=3,audiodev=snd0"],
+               WAV_RATE, []),
+    "opl2":   (["-device", "adlib,audiodev=snd0"], WAV_RATE, []),
 }
 
 # 250 ms blocks fit every PCM backend's staging window.  HDA's two 16 KiB
@@ -64,6 +70,8 @@ RATES = [8000, 11025, 22050, 44100, 48000]
 TONES = [("440", 440), ("1k", 1000), ("3k", 3000)]
 DEV_PARAMS = {
     "hda":   dict(ms=170),
+    "cs4231": dict(dur_tol=0.015),
+    "opl2":  dict(dur_tol=0.08, amp=0, rate_expect=None),
     "pcspk": dict(ms=400, amp=0, dur_tol=0.08, rate_expect=None),
     # Lowest sample rate each engine can actually run at.  A tone needs at
     # least ~5 samples per cycle to survive linear interpolation, so cases

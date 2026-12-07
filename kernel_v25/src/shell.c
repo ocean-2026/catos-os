@@ -712,6 +712,23 @@ static void cmd_sndtest(const char *arg) {
     ser_hex("[sndtest] native=", (uint32_t)snd_info(SND_INFO_NATIVE_RATE));
     ser_hex("[sndtest] irqs=", (uint32_t)(after - before));
     ser_hex("[sndtest] busy=", (uint32_t)snd_info(SND_INFO_PLAYING));
+    /* T-2026-12-08-02: which rule ended the ES1370 block — 1 means the
+     * hardware DAC1 frame counter, 0 the tick fallback, 2 the wedge cap. */
+    if (snd_info(SND_INFO_BACKEND) == SND_BACKEND_ES1371) {
+        ser_hex("[sndtest] progress=", (uint32_t)es1371_info(ES1371_INFO_PROGRESS));
+        ser_hex("[sndtest] stopmode=", (uint32_t)(es1371_info(ES1371_INFO_STOPMODE) & 0xFF));
+        ser_hex("[sndtest] playticks=", (uint32_t)es1371_info(ES1371_INFO_RATE));
+    }
+    if (snd_info(SND_INFO_BACKEND) == SND_BACKEND_CS4231A) {
+        ser_hex("[cs4231] mode_id=", (uint32_t)cs4231a_info(CS4231A_INFO_MODE_ID));
+        ser_hex("[cs4231] version=", (uint32_t)cs4231a_info(CS4231A_INFO_VERSION));
+        ser_hex("[cs4231] fmt=", (uint32_t)cs4231a_info(CS4231A_INFO_FMTWORD));
+    }
+    if (snd_info(SND_INFO_BACKEND) == SND_BACKEND_OPL2) {
+        ser_hex("[opl2] fnum=", (uint32_t)opl2_info(OPL2_INFO_FNUM));
+        ser_hex("[opl2] block=", (uint32_t)opl2_info(OPL2_INFO_BLOCK));
+        ser_hex("[opl2] fcalc=", (uint32_t)opl2_info(OPL2_INFO_FREQ));
+    }
 
     /* PCM backends must complete; software-timed ones (ES1371 looped DMA,
      * AC97, PC speaker) are judged by their own poll state machine. */

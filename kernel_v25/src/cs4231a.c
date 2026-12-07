@@ -148,13 +148,20 @@ int cs4231a_probe(void) {
         uint8_t ia = inp((uint16_t)(base + P_INDEX));
         if (ia == 0xFF) continue;
         cs_mode_id = reg_read(R_MODE_ID);
-        cs_version = reg_read(R_VERSION);
-        /* CS4231A family: MODE/ID = 0x8A (MODE2 | ID 0x0A) and the version
-         * register reads 0xA0.  Accept 0x8A/0x0A and 0xA0/0xAB variants,
-         * reject everything else (including 0xFF from empty ports). */
+        /* In mode 1 only indirect registers 0..15 exist (cs_read masks the
+         * index with 0x0f), so the version register (25) is reachable only
+         * after setting MODE2 in register 12.  Probe on the ID nibble, then
+         * read the version purely as a diagnostic: requiring it would make
+         * a mode-1-only part look absent. */
+        cs_version = 0;
         int id_ok = ((cs_mode_id & 0x0F) == 0x0A) || ((cs_mode_id & 0x8F) == 0x8A);
-        int ver_ok = (cs_version & 0xF0) == 0xA0;
-        if (id_ok && ver_ok) { cs_ready = 1; return 1; }
+        if (id_ok) {
+            reg_write(R_MODE_ID, 0xC0, 0);         /* MODE2 | MCE-ish */
+            cs_version = reg_read(R_VERSION);
+            reg_write(R_MODE_ID, (uint8_t)(cs_mode_id & 0x3F), 0);
+            cs_ready = 1;
+            return 1;
+        }
     }
     cs_base = 0;
     cs_last_err = -6;   /* ENXIO: no WSS codec found */
