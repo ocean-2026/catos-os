@@ -189,3 +189,10 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
 | 上一版（保留） | `catos-v2.83.1.iso`（12,589,056 B / sha `052b0815…` / payload `61785292…`） |
 | 内容差异 | `paint.c` 删除「贴边改直角 / 顶部拼角」合并判定；`block.h` 新增 `GUI_PAD_IN/GUI_MARGIN_OUT=8`；`notepad.c` 保存对话框改为单层圆角面板 + 纯文本标题 + 三按钮各自 r8 圆角（间距 16） |
 | 本地同步 | `D:\CatOs` 未同步（Windows 环境 2026-12-07 20:5x 离线），恢复在线后 `fetch/merge --ff-only` + 落 ISO |
+
+## 归档（prev）
+
+| 归档件 | 字节数 | sha256 | 归档时间 | 说明 |
+|---|---|---|---|---|
+| `catos-v2.83.1.iso` | 12589056 | `052b08158b71673a6358b85eb7d8ab320a0a74415a4ce98888680cb5d4fafda6` | 2026-12-08 00:13 | 换版前归档（iso_archive.sh） |
+| `catos-v2.83.2.iso` | 12589056 | `b5c3588536e650f90be93e1e5ab2f46f296bf3f835aa3c9cbe9e6d80fa53e56f` | 2026-12-08 00:13 | 换版前归档（iso_archive.sh） |

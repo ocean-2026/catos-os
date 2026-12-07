@@ -250,6 +250,7 @@ pkill -9 -x qemu-system-i386     # 只按名精确杀；禁止 pkill -f qemu（�
 - **GitHub 凭证只允许 push/clone/pull**，禁止拿 PAT 调 API、建 release、改权限或做其它操作；任何输出含 PAT 必须 `sed 's/ghp_[A-Za-z0-9]*/<redacted>/g'` 脱敏。
 - 大项目交 bundle zip：清单用 `git ls-files` + 点名补充证据目录，**逐项跳过** `.iso/.img/.pe/.exe/.o/.ppm` 与大文件；禁止 `os.walk(repo)` 把 `artifacts/` 整卷进去（曾膨胀到 6.7 GB）。
 - 交付索引 `artifacts/delivery/INDEX.md` 必须写：ISO 名/字节数/sha256、内嵌 payload sha/offset/size、门禁目录与份数、双审结论、帧清单、版本号、未做项。
+- **换版必须先归档 prev（硬规则，2026-12-08 起，`T-2026-12-07-05`）**：任何一次出件，**在把新 ISO 写到仓库根之前**，必须先跑 `tools/iso_archive.sh --target catos-vX.YY.Z.iso`，确认上一版已按**修订号命名**复制进 `artifacts/delivery/prev/` 并在 `INDEX.md` 的「归档（prev）」段留下 `字节数 + sha256 + 归档时间`。禁止以下三种做法：①同名件被新件直接覆盖（旧件当场不可回溯）；②用日期后缀冒充归档；③只改根目录文件名而不进 `prev/`、不记 sha。脚本 `--dry-run` 必须 RC=0 才算流程通；归档失败（RC≠0）不许继续出件。历史教训：`catos-v2.83.0.iso` 曾被 2.83.1 直接覆盖且无 prev，导致 `T-07-02` 的旧件对照复跑做不了。
 - 推 GitHub 失败就停下报错，不反复重试、不改用别的通道。
 
 ## 9. 文档纪律

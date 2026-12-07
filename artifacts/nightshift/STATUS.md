@@ -395,3 +395,10 @@
   - 自举线 `o_0009jeiS7vf`：B1 已核账"不需动"（堆已 0x150000，slack 12,832 B，`_bss_end` 6.09 MiB 余量），B2 脚本 dry-run RC=0 → 本轮重点转 **G5 下一层（008 out 指针探针）**。QEMU 窗口 **02:30–04:00**（单 build + strict + 14 门）。
   - 串口 `o_000kQsTx2wc`：`T-2026-12-07-03`（`be_text` 回调重入）写 `tests/conwrap_cjk_probe.py` + 长期门断言。QEMU 窗口 **04:00–05:00**。
 - **纪律**：22:00–06:00 只 commit 不 push；06:00 后统一 push + 重打 bundle + 同步 `D:\CatOs`（含 `catos-v2.83.2.iso` 补同步）。
+
+## 2026-12-08 00:09–00:14 宿主侧尾项（T-07-04 / T-07-05 / 音频线冲突面）
+
+- **T-07-04 圆角凹矩形**：pixel 新组 `corner` 落地（`gui_pixel_assert.py`：`CORNER_CHECKS`、`_rect_ink/_is_ink/_edge_profile/_corner_check`；`gui_pixel_regress.py` GROUP_CMD `corner→gui np-dlg`；`tools/gate_all.sh:151` 组循环含 `corner`）。判据三条：`cut`（外切四角 + 内一格必须非墨）、`edges`（四边内缩 2px、两端让出 r+1，墨色占比 ≥0.98、连续段数 ==1、最长缺墨 0px）、`corners`（内切圆外一点非墨）。**仍在 14 门内**（pixel 门加组，不新开门）。
+- **dry-run（无 QEMU）**：good 帧 `RESULT=PASS 1/1`；负例①把 b1 左下角补成直角 → `FAIL cut 角未切(=2)`；负例②面板顶边挖 2px → `FAIL top 段数=2; top 缺墨 2px`。证明断言有牙，不是永真。
+- **T-07-05 换版归档**：`AGENTS.md §8` 加硬规则 + 新脚本 `tools/iso_archive.sh`；`--dry-run` RC=0，负例（日期后缀 / Z=100）RC=1；真实执行把 `2.83.1`/`2.83.2` 归档进 `artifacts/delivery/prev/` 并写入 INDEX「归档（prev）」段。`catos-v2.83.0.iso` 历史丢失件不可追回。
+- **音频线冲突面（`feat/audio-v3` @ `a544abc`，merge-base `94a70f9`）**：临时 worktree 上 `git merge --no-commit --no-ff` → **RC=0、0 个 U 文件**；相对 merge-base 音频线**没动** `paint.c`/`notepad.c`/`chrome.c`/`block.h`/`gui.h`，`AGENTS.md` 仅因分叉早于 §7.5 而"看起来缺 8 行"，合并后 §7.5 仍在。**不会因 GUI 改动假红。**

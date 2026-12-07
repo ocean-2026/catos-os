@@ -243,12 +243,25 @@ DLG_CHECKS = [
     {"kind": "dlg", "what": "pad-min",       "tag": "pad-min", "min_pad": 8},
 ]
 
+# 2026-12-08 T-2026-12-07-04：圆角矩形**沿边 1px 步进扫描**，替换旧的 6 点采样。
+# 判据（每个圆角矩形：dlg 面板 + 三个按钮）：
+#   cut     —— 外切方形四角（角像素 + 内一格）必须是"非墨"（=底色/父容器色），即角被切掉；
+#   edges   —— 四条边（内缩 inset，两端各让出 r+1）逐像素统计"角色色占比"，要求
+#              ratio >= min_ratio **且** 墨色连续段数 == 1（段数 >1 即"缺墨 0px 破洞/断裂"）；
+#   corners —— 四角内切圆外一点必须非墨（防子控件穿模画进圆角切除区）。
+# 任一条不满足即红，不吃肉眼。
+CORNER_CHECKS = [
+    {"kind": "corner", "what": "all", "tag": "corner-edge-scan",
+     "min_ratio": 0.98, "inset": 2},
+]
+
 CHECK_GROUPS = {
     "dark": DEFAULT_CHECKS,
     "dots": DOTS_CHECKS,
     "dots-hc": DOTS_HC_CHECKS,
     "tbar-keys": TBAR_KEYS_CHECKS,
     "dlg": DLG_CHECKS,
+    "corner": CORNER_CHECKS,
     "dots-term": DOTS_TERM_CHECKS,
     "free": FREE_CHECKS,
     "light": THEME_LIGHT_CHECKS,
@@ -272,6 +285,7 @@ GROUP_BG = {
     "dots-term": DARK_BG,
     "tbar-keys": DARK_BG,
     "dlg": DARK_BG,
+    "corner": DARK_BG,
     "dark": DARK_BG,
     "light": LIGHT_BG,
     "hc": HC_BG,
@@ -419,6 +433,123 @@ def _dlg_check(ppm, ch, bg, tol):
     return False, "unknown what=%r" % what
 
 
+def _rect_ink(ppm, rect, tol):
+    """角色色（填充）与 1px 边框色 —— 两者都算"该控件画出来的墨"。"""
+    fill = _mode_color(ppm, rect)
+    x, y, w, h = rect
+    border = ppm.px(x, y + h // 2)
+    return fill, border
+
+
+def _is_ink(px, fill, border, tol):
+    return _close(px, fill, tol) or _close(px, border, tol)
+
+
+def _edge_profile(px_of, pts):
+    """沿一条边逐像素取墨：返回 (ratio, runs, holes) —— holes=最长连续非墨段。"""
+    ink = [1 if px_of(p) else 0 for p in pts]
+    n = len(ink)
+    ratio = (float(sum(ink)) / n) if n else 0.0
+    runs = 0
+    hole = worst = 0
+    prev = 0
+    for ok in ink:
+        if ok:
+            if not prev:
+                runs += 1
+            if hole > worst:
+                worst = hole
+            hole = 0
+        else:
+            hole += 1
+        prev = ok
+    if hole > worst:
+        worst = hole
+    return ratio, runs, worst
+
+
+def _corner_check(ppm, ch, bg, tol):
+    """T-2026-12-07-04：圆角矩形沿四边 1px 扫描（cut / edges / corners 三条）。"""
+    g = _dlggeom()
+    if g is None:
+        return False, "串口里没有 GUI:dlggeom（探针没跑 / GUI_SERIAL_FILE 未指对）"
+    pan = g.get("panel")
+    btns = [g.get("b%d" % i) for i in range(3)]
+    if not pan or any(b is None for b in btns):
+        return False, "dlggeom 缺 panel/b0..b2: %s" % (g,)
+    r = g.get("r", 8)
+    inset = int(ch.get("inset", 2))
+    min_ratio = float(ch.get("min_ratio", 0.98))
+    # 角外点要"明显不是墨"：用 tol/2，避免与边框色贴边擦过
+    ctol = max(2, tol // 2)
+
+    wanted = ch.get("what", "all")
+    if wanted == "panel":
+        rects = [("panel", pan)]
+    elif wanted == "btns":
+        rects = [("b%d" % i, b) for i, b in enumerate(btns)]
+    else:
+        rects = [("panel", pan)] + [("b%d" % i, b) for i, b in enumerate(btns)]
+
+    msgs = []
+    for name, rect in rects:
+        x0, y0, w, h = rect
+        x1, y1 = x0 + w - 1, y0 + h - 1
+        fill, border = _rect_ink(ppm, rect, tol)
+        if fill is None:
+            return False, "%s 取不到填充色" % name
+
+        # --- cut：外切方形四角（角像素 + 内一格）必须非墨 ---
+        cut_pts = [(x0, y0), (x0 + 1, y0 + 1),
+                   (x1, y0), (x1 - 1, y0 + 1),
+                   (x0, y1), (x0 + 1, y1 - 1),
+                   (x1, y1), (x1 - 1, y1 - 1)]
+        cut_bad = [p for p in cut_pts
+                   if _is_ink(ppm.px(*p), fill, border, ctol)]
+        # --- corners：内切圆外一点必须非墨（防穿模）---
+        arc_pts = [(x0 + 2, y0 + 2), (x1 - 2, y0 + 2),
+                   (x0 + 2, y1 - 2), (x1 - 2, y1 - 2)]
+        arc_bad = [p for p in arc_pts
+                   if _is_ink(ppm.px(*p), fill, border, ctol)]
+
+        # --- edges：四边逐像素，两端各让出 r+1（圆角弧段不参与直线段判据）---
+        xa, xb = x0 + r + 1, x1 - r
+        ya, yb = y0 + r + 1, y1 - r
+        edges = {
+            "top": [(x, y0 + inset) for x in range(xa, xb)],
+            "bot": [(x, y1 - inset) for x in range(xa, xb)],
+            "lft": [(x0 + inset, y) for y in range(ya, yb)],
+            "rgt": [(x1 - inset, y) for y in range(ya, yb)],
+        }
+        prof = {}
+        for k, pts in edges.items():
+            prof[k] = _edge_profile(
+                lambda p: _is_ink(ppm.px(*p), fill, border, tol), pts)
+
+        bad = []
+        if cut_bad:
+            bad.append("cut 角未切(=%d)" % len(cut_bad))
+        if arc_bad:
+            bad.append("穿模(=%d)" % len(arc_bad))
+        for k in ("top", "bot", "lft", "rgt"):
+            ratio, runs, holes = prof[k]
+            if runs != 1:
+                bad.append("%s 段数=%d" % (k, runs))
+            if holes != 0:
+                bad.append("%s 缺墨 %dpx" % (k, holes))
+            if ratio < min_ratio:
+                bad.append("%s 占比=%.3f" % (k, ratio))
+        msgs.append("%s[%d,%d,%d,%d]r%d fill=%s %s %s" % (
+            name, x0, y0, w, h, r, fill,
+            "/".join("%s:%.3f,%d,%d" % (k, prof[k][0], prof[k][1], prof[k][2])
+                     for k in ("top", "bot", "lft", "rgt")),
+            ("BAD " + "; ".join(bad)) if bad else "OK"))
+        if bad:
+            return False, " | ".join(msgs)
+
+    return True, " | ".join(msgs)
+
+
 def _run_checks(ppm, checks, bg, tol):
     failures = []
     passed = 0
@@ -482,6 +613,8 @@ def _run_checks(ppm, checks, bg, tol):
                 int(ch["max_bad"]), bg)
         elif kind == "dlg":
             ok, msg = _dlg_check(ppm, ch, bg, tol)
+        elif kind == "corner":
+            ok, msg = _corner_check(ppm, ch, bg, tol)
         elif kind == "dots":
             # 三色圆点：按颜色找 blob，量圆心距/直径/右缘留白/是否越出标题条。
             bx, by, bw, bh = scale_rect(ch["bar"])
