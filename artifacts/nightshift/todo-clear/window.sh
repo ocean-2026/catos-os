@@ -32,21 +32,27 @@ build)
     ls -l catos-v2.83.iso
     ;;
 qregress)
-    python3 tests/qemu_regress.py "$K/catos.iso" --port 4481 2>&1 | tee "$OUT/qemu-regress.log"
-    exit $?
+    # `| tee` hands back tee's status, not the suite's: a red run was booked
+    # green that way.  Run, keep the rc, then show the log.
+    python3 tests/qemu_regress.py "$K/catos.iso" --port 4481 > "$OUT/qemu-regress.log" 2>&1
+    RC=$?; cat "$OUT/qemu-regress.log"; exit $RC
     ;;
 otregress)
     # ot_regress 不吃位置参数，端口/ISO 都在脚本内固定（kernel_v25/catos.iso）
-    python3 tests/ot_regress.py 2>&1 | tee "$OUT/ot-regress.log"
-    exit $?
+    python3 tests/ot_regress.py --dump-screen "$OUT/ot-frames" > "$OUT/ot-regress.log" 2>&1
+    RC=$?; cat "$OUT/ot-regress.log"; exit $RC
     ;;
 uregress)
     python3 tests/user_regress.py "$K/catos.iso" --port 4483 \
-        --dump-screen "$OUT/user-regress-frames" 2>&1 | tee "$OUT/user-regress.log"
-    RC=$?
+        --dump-screen "$OUT/user-regress-frames" > "$OUT/user-regress.log" 2>&1
+    RC=$?; cat "$OUT/user-regress.log"
     python3 tests/ppm2png.py "$OUT/user-regress-frames" 2>&1 | tee "$OUT/frames-index.txt"
     exit $RC
     ;;
+serprobe)
+    python3 tests/serial_probe.py "$K/catos.iso" --port 4487 > "$OUT/serial-probe.log" 2>&1
+    RC=$?; cat "$OUT/serial-probe.log"; exit $RC
+    ;;
 *)
-    echo "usage: $0 {build|qregress|otregress|uregress}"; exit 2;;
+    echo "usage: $0 {build|qregress|otregress|uregress|serprobe}"; exit 2;;
 esac
