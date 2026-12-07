@@ -1,0 +1,27 @@
+diff --git a/kernel_v25/extapp/cc.c b/kernel_v25/extapp/cc.c
+index 25cac9c..8498ff4 100644
+--- a/kernel_v25/extapp/cc.c
++++ b/kernel_v25/extapp/cc.c
+@@ -237,6 +237,7 @@ static uint32_t g_slen;
+ static char   g_pp_static[8192];
+ static char  *g_pp;
+ static uint32_t g_pp_cap = 8192;
++static int g_dbg_n;  /* 008 probe */
+ 
+ enum { TK_EOF = 0, TK_ID, TK_NUM, TK_STR, TK_CHR, TK_PUNCT };
+ 
+@@ -821,6 +822,14 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
+         }
+         if (pp_cond_skip()) { i=e+1; continue; }
+         pp_expand_line(in+i, e-i, out, &o, ocap);
++        if (g_dbg_n < 1) {
++            g_dbg_n = 1;
++            api->write("E out="); api->print_int((int)out);
++            api->write(" o="); api->print_int((int)o);
++            api->write(" out0="); api->print_int((int)(out[0] & 0xFF));
++            api->write(" len="); api->print_int(e-i);
++            api->write("\n");
++        }
+         pp_putc('\n', out, &o, ocap);
+         i=e+1;
+     }
