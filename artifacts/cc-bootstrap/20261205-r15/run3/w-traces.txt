@@ -1,0 +1,8 @@
+[W] fw_arr=4096 ptr_sz=4
+[W] tid=1 leaf=CC2.CE req=20 landed=20 mode=0 rc=0
+[W] tid=1 leaf=CC2.CE req=16384 landed=16384 mode=1 rc=0
+[W] tid=1 leaf=CC2.CE req=16384 landed=16384 mode=1 rc=0
+[W] tid=1 leaf=CC2.CE req=16384 landed=16384 mode=1 rc=0
+[W] tid=1 leaf=CC2.CE req=16384 landed=16384 mode=1 rc=0
+[W] tid=1 leaf=CC2.CE req=16384 landed=16384 mode=1 rc=0
+[W] tid=1 leaf=CC2.CE req=16384 landed=16384 mode=1 rc=0
