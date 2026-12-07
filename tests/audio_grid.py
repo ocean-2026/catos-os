@@ -10,8 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import audio_matrix as M
 import audio_fft
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
-                   "artifacts", "audio-20261207")
+OUT = "/tmp/audio_grid"
 RATES = [22050, 44100, 48000]
 FMTS = [(0, "u8"), (1, "s16")]
 CHS = [1, 2]
