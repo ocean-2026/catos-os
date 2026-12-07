@@ -129,6 +129,7 @@ static int      shot_term = 0;    /* 探针：打开一个终端（cascade 槽 0
 static int      np_loop = 0;
 static int      np_double = 0;   /* 探针：关闭请求连发两次（复现孤儿弹窗） */      /* 探针 T-06-15：notepad「改→关→save」循环次数 */
 static int      np_min_probe = 0;
+static int      np_dlg_shot = 0;   /* 探针 T-06-07-06：小窗 + 保存询问框几何 */
 static int      np_min_hold = 0;  /* 探针：最小化后保持，供像素取证 */ /* 探针 T-06-17：点黄点最小化 + 逐帧看 vis/mined */
 static int      probe_menu_tall = 0;
 
@@ -5869,6 +5870,10 @@ void gui_shell_cmd(const char *arg) {
     else if (!strcmp_probe(word, "np-save-loop")) { np_loop = 30; app_open = APP_NOTEPAD; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "np-save-loop2")) { np_loop = 30; np_double = 1; app_open = APP_NOTEPAD; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "np-min")) { np_min_probe = 1; app_open = APP_NOTEPAD; probe_no_sample = 1; if (rest && style_contains(rest, "hold")) np_min_hold = 1; }
+    else if (!strcmp_probe(word, "np-dlg")) {
+        /* `gui np-dlg`：开记事本 → 写脏数据 → 自动弹 Save changes?（几何取证） */
+        np_dlg_shot = 1; app_open = APP_NOTEPAD; probe_no_sample = 1;
+    }
     else if (!strcmp_probe(word, "notepad")) { app_open = APP_NOTEPAD; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
     else if (!strcmp_probe(word, "canvas"))   { app_open = APP_CANVAS; }
     else if (!strcmp_probe(word, "files"))    { app_open = APP_FILEMGR; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
@@ -5936,6 +5941,7 @@ void gui_shell_cmd(const char *arg) {
     if (free_overflow) shot_free_overflow_build();
     if (free_interact) shot_free_interact_build();
     if (app_open == APP_NOTEPAD) gui_notepad_open(app_path[0] ? app_path : 0);
+    if (np_dlg_shot) gui_notepad_probe_dlg();
     if (np_min_probe) np_min_probe_run();
     if (np_loop > 0) np_save_loop_run();
     if (app_open == APP_CANVAS)  gui_canvas_demo();

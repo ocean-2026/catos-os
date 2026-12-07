@@ -73,6 +73,8 @@ void      gui_probe_leak(void);
 /* ---- 组件层（内核内块子树，无进程 / IPC / 显示服务） ---- */
 /* 记事本 */
 void      gui_notepad_open(const char *path);
+/* 2026-12-07 探针：造脏数据弹保存询问框（pixel 门 dlg 组用）。 */
+void      gui_notepad_probe_dlg(void);
 void      gui_notepad_close(void);
 void      gui_notepad_request_close(void);
 /* notepad 只读探针（T-06-15 保存弹窗残留 / T-06-17 最小化） */

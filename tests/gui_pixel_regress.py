@@ -61,6 +61,7 @@ def capture(iso, shell_cmd, settle, ppm, png, port=PORT):
         print("FAIL: qemu-system-i386 not found")
         return 2
     serial = os.path.join(ART, "pixel-serial.log")
+    os.environ["GUI_SERIAL_FILE"] = serial   # dlg 组几何断言读串口
     if os.path.exists(serial):
         os.remove(serial)
     scratch = os.environ.get(
@@ -120,6 +121,7 @@ def main():
         "dots": "gui shot-notepad",
         "dots-hc": "gui shot-notepad x hc",
         "dots-term": "gui shot-term",
+        "dlg":       "gui np-dlg",
     "tbar-keys": "gui shot-notepad",
         "dark":  "gui sample",
         "light": "gui shot-light",

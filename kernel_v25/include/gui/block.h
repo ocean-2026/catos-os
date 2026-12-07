@@ -108,6 +108,11 @@ enum {
 };
 
 /* v2.83 A7.3 位图/画布缩放档位（block.fit）。 */
+/* 2026-12-07 用户规范：容器默认内边距 / 子控件默认外边距（按角色可覆写）。
+ * 硬约束：子控件到父边框距离 >= 父圆角半径，防画进圆角切除区。 */
+#define GUI_PAD_IN      8
+#define GUI_MARGIN_OUT  8
+
 #define FIT_NONE     0    /* 1:1 贴左上（旧行为，默认） */
 #define FIT_CONTAIN  1    /* 等比缩放到完整可见，居中留边（留档） */
 #define FIT_FILL     2    /* 拉伸铺满块框（最近邻） */

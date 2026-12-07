@@ -1,6 +1,6 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-07 19:23
+- heartbeat: 2026-12-07 20:50
 - phase: V2.83_DEV（v2.82 冻结；GRUB 仅引导层 GPL 例外已落；版本 2.83）
 - owner: MainAgent（v2.83 批次）
 - deadline: v2.83 滚动，不设跨夜 deadline
@@ -367,3 +367,31 @@
 - **T-06-16 两键窗 → 已覆盖**：`gui_pixel_assert.py:231-236`（按颜色各 1 个，退回两键必红）；settings 按设计 2 点（`titlebar.c:232`）不在范围。
 - **T-06-13 圆角凹矩形 → 未覆盖**：14 门 pixel 只有 `DEFAULT_CHECKS`（`:51-61`）6 点采样；"缺墨 0px"仅在人工流程 `artifacts/nightshift/20261206-screens/README.md:42-44`，`gui_batch_1204.py:114` corner 模式不在 `gate_all.sh`。→ `T-2026-12-07-04`（截止 12-09）。
 - **工程口径（如实）**：本轮只改了两个**宿主侧**测试文件（新增探针 + 一处提示文案），**未重建内核**；14 门仍以 `MERGE2-20261207-184016`（HEAD `9794b8f`，payload `61785292…`）为唯一门禁结论，改后仅单跑 `pixel --group dots` 复验。
+
+## 2026-12-07 20:15–20:50 T-06-07-06：取消圆角合并（用户拍板，长期规则）
+
+- **口径更正**：用户 387×239 那张图是**单个窗口**，不是全屏 → 上一轮"整窗比屏宽/出屏/软换行失效/状态行路径"的定位**作废**，`git reset --hard origin/main` 整体回退（未推、未进 main，只留 `artifacts/gui4-20261207/evidence/T-06-07-06/README.md` 当笔记）。
+- **真因**：圆角合成语义 —— ①贴边判定把三按钮下两角削成直角；②标题块自成带圆角小框（两层面板）；③子控件按"父是直角"算位置，画进父圆角切除区；根因是没有 pad/margin 默认值。
+- **改法（规范）**：`paint.c` 取消 `corner_ri()` 的 flush→直角 与 `corner_ris()` 的父角继承；`block.h` 新增 `GUI_PAD_IN=8`/`GUI_MARGIN_OUT=8`；`notepad.c:dlg_build()` 单层面板 r8/pad8 + 纯文本标题（`bg=INHERIT`/corner 0/border 0）+ 三按钮 88×24 r8、行内间距 16；`chrome.c` 新夹具 `gui np-dlg`；规范入 `AGENTS.md` **§7.5**。
+- **门禁**：首轮 `dlg` 组 **2/4 RED**（`btn-corners-4` b1 四角=底色、`dlg-single-panel` 面板色 2 段）→ 改对比色 + 间距 16 + 取众数色后 **4/4 PASS**；全量 **14/14 GREEN**（`artifacts/gate/T060706-202458`，payload `4203ce6e…`，`logs verified = 14/14`）。
+- **留待**：`D:\CatOs` 本地同步未做（Windows 环境当前离线）；模态遮罩/压暗仍缺（paint v1 无面板级 alpha），未纳入本 bug 判据。
+
+## 2026-12-08 00:40–00:5x 每日待办清零（0:00 轮，禁推窗口）
+
+- **本轮走"核对+对齐"分支**（QEMU 单实例归跨夜声卡线，主线不抢窗口、不重跑门禁）。
+- **发现并登记流程缺陷 `T-2026-12-08-01`**：主树 `/home/user/work/catos-os` 检出仍停在 `gui4-fix5-wip@6351410`，落后 `origin/main@b2294ec` 6 个提交（`03e3be4` 之后的 94a70f9/e6a1151/a18298a/b2294ec 等），main 实际由 `/home/user/work/catos-merge` 持有。后果：在主树里 grep 待办/证据会读到陈旧副本（本轮已实测踩到）。修法=主树切到 main 或改由 catos-merge 承担日常读码。
+- **待办对齐**：§17 的 `T-2026-12-07-02` 仍标 🟡，而 §24 已 🟢 关闭 → 就地更正为已关闭并指向 §24（依据 `artifacts/ot-1207/REPORT.md`、`main/screens/` 17 帧）。`T-2026-12-07-04`（圆角沿边扫描）/`-05`（换版未归档 prev）确认已登记。
+- **问题清单核验（1 条）**：`T-2026-12-07-01`（`be_text` 绘制回调重入 `con_write`）——代码面确认守卫存在：`render.c:262`、`:367` 两处 `if (con_gui_owned) return;`；`be_text.c:474` 注册 `.draw_cell = text_draw_cell`，其内部 `:163`/`:180` 调 `text_note_cjk()`。**结论：仍为"待验证未复现"**，缺的证据=在 GUI 持屏状态下跑「CJK 长行滚动」探针并逐字节比对（本轮无窗口，未跑）。
+- **跨夜声卡线（不代表本轮门禁）**：85%，`feat/audio-v3@a544abc` 未 push；SB16 8/16bit 单双声道、AC97、ES1370、Intel HDA 经 QEMU wav 真声 + FFT：主频 440 Hz 偏差 ≤0.1%、立体声串扰 ≥59 dB；未完成 PC speaker 抓声、CSMAR 类未实现、最终矩阵与 14 门未跑。
+- **未关（如实）**：`T-06-17` 差真机人眼；`T-2026-12-07-04`/`-05` 未做；§18 B1/B2 未动；声卡 14 门未跑；主树漂移待收口。
+- **下次 push 清单**：`feat/audio-v3@a544abc`（待 14 门绿）、本次文档更正、bundle 重打（06:00 后）。
+
+## 2026-12-08 00:09 跨夜待办推进（轮次开工，目标 07:00 收口）
+
+- **开工核对（00:09）**：QEMU 空闲；`catos-os` 主树已 detach 到 `b2294ec`（与 main 内容同步，消除 `T-2026-12-08-01` 的读陈旧副本风险；main 仍由 `catos-merge` 持有分支）。`catos-audio@a544abc` 工作树干净，`catos-cc-boot@e011849`（B1 核账 + B2 dry-run 已落）。
+- **三线并行（主代理只监工）**：
+  - 声卡 `o_000MI1CQdi7`（今晚第一优先）：QEMU 窗口 **00:09–01:00**。收尾 15% = PC speaker 改"PIT 频率寄存器精度"替代判据（QEMU 无 pcspk 音频通路，**不得写成真声已验证**）、CS4231A/OPL2 最小实现、四类后端 × 位深 × 声道 × 三采样率最终矩阵、merge main 后一轮 build + `check_link_layout --strict` + 14 门 `--finalize`、出 `catos-v2.83.3.iso`。
+  - GUI `o_000MGcRh7nK`：`T-2026-12-07-04`（圆角凹矩形由 6 点采样升级为**沿边 1px 步进扫描**断言，进 pixel 门现有 14 门内加组）；`T-2026-12-07-05`（`AGENTS.md §8` 归档规则 + `tools/iso_archive.sh`）；顺带 dry-run `merge feat/audio-v3` 看冲突面。QEMU 窗口 **01:00–02:30**。
+  - 自举线 `o_0009jeiS7vf`：B1 已核账"不需动"（堆已 0x150000，slack 12,832 B，`_bss_end` 6.09 MiB 余量），B2 脚本 dry-run RC=0 → 本轮重点转 **G5 下一层（008 out 指针探针）**。QEMU 窗口 **02:30–04:00**（单 build + strict + 14 门）。
+  - 串口 `o_000kQsTx2wc`：`T-2026-12-07-03`（`be_text` 回调重入）写 `tests/conwrap_cjk_probe.py` + 长期门断言。QEMU 窗口 **04:00–05:00**。
+- **纪律**：22:00–06:00 只 commit 不 push；06:00 后统一 push + 重打 bundle + 同步 `D:\CatOs`（含 `catos-v2.83.2.iso` 补同步）。

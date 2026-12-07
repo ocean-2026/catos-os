@@ -235,11 +235,20 @@ TBAR_KEYS_CHECKS = [
      "colors": [DOT_YEL, DOT_GRN, DOT_RED], "tol": 24},
 ]
 
+# 2026-12-07 用户规范：圆角合并已取消 → 四条判据（不许靠肉眼）
+DLG_CHECKS = [
+    {"kind": "dlg", "what": "btn-corners-4", "tag": "btn-corners-4"},
+    {"kind": "dlg", "what": "single-panel",  "tag": "dlg-single-panel"},
+    {"kind": "dlg", "what": "no-corner-clip", "tag": "no-corner-clip"},
+    {"kind": "dlg", "what": "pad-min",       "tag": "pad-min", "min_pad": 8},
+]
+
 CHECK_GROUPS = {
     "dark": DEFAULT_CHECKS,
     "dots": DOTS_CHECKS,
     "dots-hc": DOTS_HC_CHECKS,
     "tbar-keys": TBAR_KEYS_CHECKS,
+    "dlg": DLG_CHECKS,
     "dots-term": DOTS_TERM_CHECKS,
     "free": FREE_CHECKS,
     "light": THEME_LIGHT_CHECKS,
@@ -262,6 +271,7 @@ GROUP_BG = {
     "dots-hc": HC_BG,
     "dots-term": DARK_BG,
     "tbar-keys": DARK_BG,
+    "dlg": DARK_BG,
     "dark": DARK_BG,
     "light": LIGHT_BG,
     "hc": HC_BG,
@@ -305,6 +315,108 @@ class Ppm(object):
 
 def _close(a, b, tol):
     return all(abs(a[k] - b[k]) <= tol for k in range(3))
+
+
+
+def _dlggeom():
+    """读串口 `GUI:dlggeom panel=x,y,w,h r=8 pad=8 mo=8 b0=.. b1=.. b2=..`。"""
+    import os
+    path = os.environ.get("GUI_SERIAL_FILE", "")
+    if not path or not os.path.exists(path):
+        path = os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), "artifacts", "gui-blocks", "pixel-serial.log")
+    if not os.path.exists(path):
+        return None
+    last = None
+    for line in open(path, "rb").read().decode("utf-8", "replace").splitlines():
+        if line.startswith("GUI:dlggeom "):
+            last = line
+    if not last:
+        return None
+    out = {}
+    for tok in last.split()[1:]:
+        k, _, v = tok.partition("=")
+        out[k] = [int(x) for x in v.split(",")] if "," in v else int(v)
+    return out
+
+
+def _mode_color(ppm, rect, step=1):
+    """矩形内出现次数最多的颜色（跳过 1px 边框）。"""
+    from collections import Counter
+    x, y, w, h = rect
+    c = Counter()
+    for yy in range(y + 1, y + h - 1, step):
+        for xx in range(x + 1, x + w - 1, step):
+            if 0 <= xx < ppm.w and 0 <= yy < ppm.h:
+                c[ppm.px(xx, yy)] += 1
+    return c.most_common(1)[0][0] if c else None
+
+
+def _dlg_check(ppm, ch, bg, tol):
+    """2026-12-07 用户规范的四条判据（不吃肉眼，全部数值/像素可复核）。"""
+    what = ch["what"]
+    g = _dlggeom()
+    if g is None:
+        return False, "串口里没有 GUI:dlggeom（探针没跑 / GUI_SERIAL_FILE 未指对）"
+    pan = g.get("panel")
+    btns = [g.get("b%d" % i) for i in range(3)]
+    if not pan or any(b is None for b in btns):
+        return False, "dlggeom 缺 panel/b0..b2: %s" % (g,)
+    r = g.get("r", 8)
+
+    if what == "btn-corners-4":
+        msgs = []
+        for i, b in enumerate(btns):
+            fill = _mode_color(ppm, b)
+            if fill is None:
+                return False, "b%d 取不到底色" % i
+            pts = [(b[0], b[1]), (b[0] + b[2] - 1, b[1]),
+                   (b[0], b[1] + b[3] - 1), (b[0] + b[2] - 1, b[1] + b[3] - 1)]
+            bad = [pt for pt in pts if _close(ppm.px(*pt), fill, tol)]
+            msgs.append("b%d fill=%s 直角像素=%d" % (i, fill, len(bad)))
+            if bad:
+                return False, "; ".join(msgs)
+        return True, "; ".join(msgs)
+
+    if what == "single-panel":
+        # 沿面板左内侧一列（避开标题/按钮文字）扫：面板色只允许 1 段
+        xs = pan[0] + 3
+        y0, y1 = pan[1] + 2, pan[1] + pan[3] - 2
+        ref = _mode_color(ppm, (pan[0] + 1, pan[1] + 1, pan[2] - 2, pan[3] - 2))
+        segs = 0
+        inside = False
+        for y in range(y0, y1):
+            same = _close(ppm.px(xs, y), ref, tol)
+            if same and not inside:
+                segs += 1
+                inside = True
+            elif not same:
+                inside = False
+        return segs == 1, "x=%d 面板色段数=%d（期望 1：只有一层背景）" % (xs, segs)
+
+    if what == "no-corner-clip":
+        # 四角各取半径内切圆外的一点：必须是面板外色（桌面底），不能是面板/子控件色
+        probe_pts = [(pan[0] + 2, pan[1] + 2),
+                     (pan[0] + pan[2] - 3, pan[1] + 2),
+                     (pan[0] + 2, pan[1] + pan[3] - 3),
+                     (pan[0] + pan[2] - 3, pan[1] + pan[3] - 3)]
+        ref = ppm.px(pan[0] + 3, pan[1] + pan[3] // 2)   # 面板自身色
+        bad = [pt for pt in probe_pts if _close(ppm.px(*pt), ref, tol)]
+        return not bad, "r=%d 四角外切点=%s 落在面板内=%d" % (r, probe_pts, len(bad))
+
+    if what == "pad-min":
+        need = ch.get("min_pad", 8)
+        bad = []
+        for i, b in enumerate(btns):
+            gaps = [b[0] - pan[0],
+                    (pan[0] + pan[2]) - (b[0] + b[2]),
+                    b[1] - pan[1],
+                    (pan[1] + pan[3]) - (b[1] + b[3])]
+            if min(gaps) < need:
+                bad.append("b%d gaps=%s" % (i, gaps))
+        return not bad, "panel=%s btns=%s need>=%d %s" % (pan, btns, need, "; ".join(bad))
+
+    return False, "unknown what=%r" % what
 
 
 def _run_checks(ppm, checks, bg, tol):
@@ -368,6 +480,8 @@ def _run_checks(ppm, checks, bg, tol):
             msg = "%s rect=%s non-bg=%d want <=%d bg=%s" % (
                 ch.get("label", "region"), ch["rect"], bad,
                 int(ch["max_bad"]), bg)
+        elif kind == "dlg":
+            ok, msg = _dlg_check(ppm, ch, bg, tol)
         elif kind == "dots":
             # 三色圆点：按颜色找 blob，量圆心距/直径/右缘留白/是否越出标题条。
             bx, by, bw, bh = scale_rect(ch["bar"])

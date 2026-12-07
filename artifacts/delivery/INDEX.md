@@ -176,3 +176,16 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
 | 上一版（保留） | `catos-v2.83.0.iso`（12-06 件，sha `16a3a106…` / payload `a42ba264…`；**该旧件已不在云主机盘上**，见 `T-2026-12-07-05`） |
 | bundle | `catos-1207-merged.bundle`（main + t04-03-p1a / qa-1206 / rel-1206 / posix-1206 / serial-1207 / docs-1207 / gui4-fix5-wip / feat/browser-v2 / feat/cc-bootstrap，共 10 ref） |
 | 已知偏差 | 下一版若因 `T-2026-12-07-02` 返工重出，按 `catos-v2.83.2.iso` 递补，并在本节追加一行 payload + 门禁目录 |
+
+## 2026-12-07 交付：`catos-v2.83.2.iso`（T-06-07-06 取消圆角合并）
+
+| 项 | 值 |
+|---|---|
+| 镜像 | `/home/user/work/catos-merge/catos-v2.83.2.iso` 与 `/home/user/work/catos-os/catos-v2.83.2.iso`（同名，逐字节一致） |
+| 大小 / sha256 | 12,589,056 B / `b5c3588536e650f90be93e1e5ab2f46f296bf3f835aa3c9cbe9e6d80fa53e56f` |
+| 内核载荷 payload | `4203ce6e95f5618494cb35a7efc80b7791a6899a30c3874dd5bf151029726508`（`ISO_BLOB_OFFSET=10725376`、`SIZE=1821060`、`verify_iso_payload → RESULT=MATCH`） |
+| 门禁目录 | `artifacts/gate/T060706-202458/`：14/14 GREEN、`--finalize` `logs verified = 14/14`、`work tree = CLEAN`、`RESULT = GREEN`；pixel 组 `dlg` 四条新断言全过 |
+| 代码基线 | `e6a1151`（`fix(gui): 取消圆角合并`）+ `a18298a`（文档回填） |
+| 上一版（保留） | `catos-v2.83.1.iso`（12,589,056 B / sha `052b0815…` / payload `61785292…`） |
+| 内容差异 | `paint.c` 删除「贴边改直角 / 顶部拼角」合并判定；`block.h` 新增 `GUI_PAD_IN/GUI_MARGIN_OUT=8`；`notepad.c` 保存对话框改为单层圆角面板 + 纯文本标题 + 三按钮各自 r8 圆角（间距 16） |
+| 本地同步 | `D:\CatOs` 未同步（Windows 环境 2026-12-07 20:5x 离线），恢复在线后 `fetch/merge --ff-only` + 落 ISO |

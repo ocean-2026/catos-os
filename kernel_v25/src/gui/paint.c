@@ -597,8 +597,13 @@ static void flush_edges(block *b, int *fl, int *fr, int *ft, int *fb) {
     }
 }
 
-/* 四角半径档：贴边角强制 0；返回 -1 表示该角方角。 */
-static int corner_ri(int base_ri, int flush) { return flush ? -1 : base_ri; }
+/* 2026-12-07 用户拍板（长期规则）：取消圆角合并。
+ * 原实现「贴边角强制 0（直角）」就是相邻/贴边组件互削圆角的判定，现场后果：
+ * 三个按钮被当成贴着容器底边 → 下两角被削成直角；标题块与按钮行各自成框 →
+ * 视觉两层面板；子块按「父是直角」算位置 → 画进父圆角切掉的区域（穿模）。
+ * 现在：每个控件四角一律按自己的半径画完整圆角；相邻不合并、不互削。
+ * flush 参数保留只为签名兼容（flush_edges 仍供排版/探针使用，不再参与着色）。 */
+static int corner_ri(int base_ri, int flush) { (void)flush; return base_ri; }
 
 static int calm_on(void) {
     if (!gui_style_calm()) return 0;
@@ -809,8 +814,10 @@ static void corner_ris(block *b, int base,
      * 贴边判成方角——否则矩形标题栏会在父窗圆角处露出尖锐直角（T-07）。
      * 半径档取父块 gui_corner_resolve 同口径结果；父角方角（-1）时回落
      * 本块贴边方角。不在此处硬编码半径。 */
-    int ptl = ft ? gui_corner_resolve(b->parent, 0) : -1;
-    int ptr = ft ? gui_corner_resolve(b->parent, 1) : -1;
+    /* 拼角一并取消：不再「顶部贴边就继承父窗角半径去拼成一个圆」。
+     * 子块用自己的档位，父窗的圆角由父自己画满。 */
+    int ptl = -1;
+    int ptr = -1;
     /* T-2026-12-05-07：继承/自适应的档位一律按本块短边降档，保证 2r < 短边、
      * 仍留出直边段；否则上下弧在边中部对撞出"凹矩形"缺口。 */
     *tl = corner_fit_ri(ptl >= 0 ? ptl : corner_ri(base, fl || ft), b->w, b->h);

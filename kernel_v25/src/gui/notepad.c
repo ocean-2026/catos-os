@@ -426,37 +426,58 @@ static void dlg_build(void) {
      * 宽度预算：内容宽 = 300 - 2*10 = 280；按钮行 88*3 + gap*2 原为 8 -> 280 > 276
      * 内容框，第三颗被 clamp 成 84、行尾挤满。把 gap 收到 6：88*3 + 12 = 276，
      * 与内容框严格相等，不动按钮与文字。 */
-    blk_spec d = np_panel(LAYER_OVERLAY, 300, 120, 1);
-    d.role_bg = ROLE_PANEL;
-    d.pad_l = 10; d.pad_r = 10; d.pad_t = 10; d.pad_b = 10;
-    dlg_root = b_column(gui_root_block()->id, &d);
-    block *pd = btable_get(dlg_root);
+    /* 2026-12-07 用户规范（结构只有一层背景）：
+     *  - 整个对话框只画一层圆角面板（r=8，border 1）；
+     *  - 标题是纯文本（无自身面板底色/圆角/边框），不再是"第二个面板"；
+     *  - 三颗按钮是这一层里的一行子控件，各自完整圆角 r=8，彼此及对父各留 8 外边距；
+     *  - pad=8 >= r=8：子控件永远不落进父圆角切除区（防穿模的硬约束）。 */
+    const int R = 8, PAD = GUI_PAD_IN, MO = GUI_MARGIN_OUT;
+    const int BW = 88, BH = 24, TW = 16, GAP = 8;
+    int pw = PAD * 2 + BW * 3 + MO * 6;          /* 3 颗按钮各左右 8 外边距 */
+    int ph = PAD + TW + GAP + BH + PAD;
     block *pr = btable_get(np_root);
     int px = pr ? pr->x : 140, py = pr ? pr->y : 64;
-    /* 位置夹取：原写死 父窗+30/+50，父窗靠右/靠下时整块出屏被裁。先夹进父窗
-     * 矩形，再夹进屏幕，负坐标回 0。 */
     int dx = px + 30, dy = py + 50;
     if (pr) {
-        if (dx + 300 > pr->x + pr->w) dx = pr->x + pr->w - 300;
-        if (dy + 120 > pr->y + pr->h) dy = pr->y + pr->h - 120;
+        if (dx + pw > pr->x + pr->w) dx = pr->x + pr->w - pw;
+        if (dy + ph > pr->y + pr->h) dy = pr->y + pr->h - ph;
         if (dx < pr->x) dx = pr->x;
         if (dy < pr->y) dy = pr->y;
     }
-    if (dx + 300 > disp_w()) dx = disp_w() - 300;
-    if (dy + 120 > disp_h()) dy = disp_h() - 120;
+    if (dx + pw > disp_w()) dx = disp_w() - pw;
+    if (dy + ph > disp_h()) dy = disp_h() - ph;
     if (dx < 0) dx = 0;
     if (dy < 0) dy = 0;
+
+    blk_spec d = np_panel(LAYER_OVERLAY, pw, ph, 1);
+    d.role_bg = ROLE_BAR;            /* 面板深色，按钮用 panel 色 → 圆角可见、层次单层 */
+    d.pad_l = d.pad_r = d.pad_t = d.pad_b = PAD;
+    d.gap = GAP;
+    d.corner_tl = d.corner_tr = d.corner_bl = d.corner_br = R;
+    dlg_root = b_column(gui_root_block()->id, &d);
+    block *pd = btable_get(dlg_root);
     gui_set_pos(pd, dx, dy);
 
-    blk_spec tp = np_panel(LAYER_OVERLAY, 276, 24, 0);
+    /* 标题：纯文本（同底色、无边框、无圆角、无内外边距装饰）。 */
+    blk_spec tp = np_panel(LAYER_OVERLAY, pw - PAD * 2, TW, 0);
+    tp.bg = INHERIT_COLOR;                       /* 与面板同色 → 只有一层背景 */
+    tp.corner_tl = tp.corner_tr = tp.corner_bl = tp.corner_br = 0;
+    tp.pad_l = tp.pad_r = tp.pad_t = tp.pad_b = 0;
     b_text(dlg_root, &tp, trs("Save changes?", "保存更改？"));
 
-    blk_spec rp = np_panel(LAYER_OVERLAY, 276, 30, 0);
-    rp.gap = 6;
+    /* 按钮行：这一层里的子行，行内左右各留 8，行本身不再铺底色/圆角。 */
+    blk_spec rp = np_panel(LAYER_OVERLAY, pw - PAD * 2, BH, 0);
+    rp.bg = INHERIT_COLOR;
+    rp.corner_tl = rp.corner_tr = rp.corner_bl = rp.corner_br = 0;
+    rp.pad_l = rp.pad_r = rp.pad_t = rp.pad_b = 0;
+    rp.gap = MO * 2;                  /* 行内按钮间距 = 左右外边距之和（16） */
     block_id row = b_row(dlg_root, &rp);
 
-    blk_spec bp = np_panel(LAYER_OVERLAY, 88, 24, 1);
-    bp.role_bg = ROLE_PANEL; bp.border_w = 1;
+    blk_spec bp = np_panel(LAYER_OVERLAY, BW, BH, 1);
+    bp.role_bg = ROLE_PANEL;                      /* 与面板底色分层，才看得见自己的圆角 */
+    bp.corner_tl = bp.corner_tr = bp.corner_bl = bp.corner_br = R;
+    bp.m_l = bp.m_r = MO;                         /* 声明外边距（row 以 gap=2*MO 落实） */
+    bp.m_t = bp.m_b = 0;
     bp.on_click = dlg_do_save;
     dlg_b_save = b_button(row, &bp, trs("Save", "保存"));
     bp.on_click = dlg_do_nosave;
@@ -467,6 +488,27 @@ static void dlg_build(void) {
     dlg_sel = 0;
     dlg_mark_sel();
     layout_run();
+    /* 2026-12-07 判据：面板/按钮的几何与半径一次打串口，门禁断言不吃肉眼。 */
+    {
+        block *pb = btable_get(dlg_root);
+        block *b0 = btable_get(dlg_b_save), *b1 = btable_get(dlg_b_nosave),
+              *b2 = btable_get(dlg_b_cancel);
+        ser_write("GUI:dlggeom panel=");
+        np_ser_dec(pb ? pb->x : 0); ser_putc(','); np_ser_dec(pb ? pb->y : 0);
+        ser_putc(','); np_ser_dec(pb ? pb->w : 0); ser_putc(','); np_ser_dec(pb ? pb->h : 0);
+        ser_write(" r="); np_ser_dec(R);
+        ser_write(" pad="); np_ser_dec(PAD);
+        ser_write(" mo="); np_ser_dec(MO);
+        block *bs[3]; bs[0] = b0; bs[1] = b1; bs[2] = b2;
+        for (int i = 0; i < 3; i++) {
+            ser_write(" b"); np_ser_dec(i); ser_putc('=');
+            np_ser_dec(bs[i] ? bs[i]->x : 0); ser_putc(',');
+            np_ser_dec(bs[i] ? bs[i]->y : 0); ser_putc(',');
+            np_ser_dec(bs[i] ? bs[i]->w : 0); ser_putc(',');
+            np_ser_dec(bs[i] ? bs[i]->h : 0);
+        }
+        ser_write("\n");
+    }
     /* T-2026-12-05-06：建完立刻提交一帧。原来只置脏，呈现交给桌面空闲环的
      * 3-tick 门控（gui_idle_step）甚至下一次外部事件，现场是"点关闭要过一会
      * 才弹出询问框"。与其它即时开窗路径一致：force + 直接合成。 */
@@ -531,6 +573,20 @@ void np_dlg_save_rect(int r[4]) {
     block *b = dlg_b_save ? btable_get(dlg_b_save) : 0;
     r[0] = r[1] = r[2] = r[3] = 0;
     if (b) { r[0] = b->x; r[1] = b->y; r[2] = b->w; r[3] = b->h; }
+}
+
+/* 2026-12-07 探针：造脏数据并弹保存询问框（几何门禁用）。 */
+void gui_notepad_probe_dlg(void) {
+    if (!np_is_open() || !np_buf) return;
+    static const char *t = "asdfasdfasdfasdf line2\nthird line\n";
+    int n = xlen(t);
+    if (n > FS_DATA_MAX - 1) n = FS_DATA_MAX - 1;
+    for (int i = 0; i < n; i++) np_buf[i] = t[i];
+    np_len = n; np_buf[n] = 0; np_pos = n; np_dirty = 1;
+    np_recompute_cursor();
+    np_update_status();
+    gui_mark_dirty(np_body);
+    np_request_close();
 }
 
 void gui_notepad_close(void) {
