@@ -184,8 +184,11 @@ static void collect(block *b) {
     if (!b) return;
     /* T-2026-12-06-17：隐藏的块连同其子树都不参与绘制。原实现只跳过自身、
      * 仍然递归收子块 —— 最小化把窗根 visible 置 0 后，子块照常进绘制表，
-     * 于是窗口"看起来还在"（用户现场：点最小化只掉焦点、窗口不收起）。 */
-    if (!b->visible) return;
+     * 于是窗口"看起来还在"（用户现场：点最小化只掉焦点、窗口不收起）。
+     * 2026-12-07 合并归因修正：根节点是容器不是图层（tree.c:71-74 memset 后
+     * 只设 id/kind/layer，visible 恒 0），若连根一起早退则整棵树一个块都收不进
+     * 绘制表 —— 实测整屏只剩桌面底色（pixel/drag/stack-* 六门全红）。 */
+    if (!b->visible && b != gui_root_block()) return;
     if (paint_count < GUI_PAINT_MAX)
         paint_list[paint_count++] = b;
     for (block *c = b->first_child; c; c = c->next_sibling)
