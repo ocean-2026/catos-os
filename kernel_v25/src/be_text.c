@@ -14,6 +14,7 @@
 #include "render.h"
 #include "render_be.h"
 #include "io.h"
+#include "serial_log.h"      /* T-2026-12-07-03: one-shot reentrancy breadcrumb */
 
 static volatile uint16_t *vram = (volatile uint16_t *)0xB8000u;
 
@@ -109,6 +110,15 @@ static int text_cjk_hint_shown;
 static void text_note_cjk(void) {
     if (text_cjk_hint_shown) return;
     text_cjk_hint_shown = 1;
+    /* T-2026-12-07-03: if this fires while con_write_n is still on the stack,
+     * the hint is being written from inside a draw_cell() callback -- the
+     * reentrancy this task is about.  One breadcrumb per text session. */
+    if (con_dbg_write_depth > 0) con_dbg_note_in_write = 1;
+    ser_write("TXT:cjk d=");
+    ser_putc((char)('0' + (con_dbg_write_depth > 9 ? 9 : con_dbg_write_depth)));
+    ser_write(" m=");
+    ser_putc((char)('0' + (con_dbg_write_depth_max > 9 ? 9 : con_dbg_write_depth_max)));
+    ser_write("\n");
     con_write("\nnote: 切 gfx 模式可显示中文 (switch to gfx mode to display CJK)\n");
 }
 

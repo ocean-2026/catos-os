@@ -859,7 +859,11 @@ void con_set_out_indent(int on) {
     s_out_line_start = 1;
 }
 
-void con_write_n(const char *s, int n, int final) {
+int con_dbg_write_depth;        /* T-2026-12-07-03: current nesting      */
+int con_dbg_write_depth_max;    /* high-water mark since boot            */
+int con_dbg_note_in_write;      /* cjk hint fired inside a writer        */
+
+static void con_write_n_body(const char *s, int n, int final) {
     if (con_gui_owned) return;
     if (!s || n <= 0) {
         if (final) con_flush_utf8();
@@ -882,6 +886,14 @@ void con_write_n(const char *s, int n, int final) {
     }
     if (final) con_flush_utf8();
     render_flush();
+}
+
+void con_write_n(const char *s, int n, int final) {
+    con_dbg_write_depth++;
+    if (con_dbg_write_depth > con_dbg_write_depth_max)
+        con_dbg_write_depth_max = con_dbg_write_depth;
+    con_write_n_body(s, n, final);
+    con_dbg_write_depth--;
 }
 
 void con_set_style(uint8_t fi, uint8_t bi, uint8_t at) {

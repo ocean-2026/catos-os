@@ -105,6 +105,12 @@ void        con_write_utf8(const char *s);   /* decode UTF-8, then flush */
 /* Streaming write: `final` = 0 keeps an incomplete UTF-8 sequence alive
  * across chunks, so a long string can be split at ANY byte boundary. */
 void        con_write_n(const char *s, int n, int final);
+/* T-2026-12-07-03 instrumentation: how deep the console writer is nested.
+ * A back-end draw_cell() callback that calls con_write() shows up as depth 2.
+ * debug only -- no behaviour change. */
+extern int  con_dbg_write_depth;      /* current nesting, 0 at rest      */
+extern int  con_dbg_write_depth_max;  /* high-water mark since boot      */
+extern int  con_dbg_note_in_write;    /* cjk hint fired inside a writer  */
 int         con_out_indent_probe(void);
 void        con_set_out_indent(int on);   /* v2.73: CLI output 2-space indent */
 int         con_out_indent_probe(void);
