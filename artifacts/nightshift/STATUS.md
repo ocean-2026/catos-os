@@ -402,3 +402,11 @@
 - **dry-run（无 QEMU）**：good 帧 `RESULT=PASS 1/1`；负例①把 b1 左下角补成直角 → `FAIL cut 角未切(=2)`；负例②面板顶边挖 2px → `FAIL top 段数=2; top 缺墨 2px`。证明断言有牙，不是永真。
 - **T-07-05 换版归档**：`AGENTS.md §8` 加硬规则 + 新脚本 `tools/iso_archive.sh`；`--dry-run` RC=0，负例（日期后缀 / Z=100）RC=1；真实执行把 `2.83.1`/`2.83.2` 归档进 `artifacts/delivery/prev/` 并写入 INDEX「归档（prev）」段。`catos-v2.83.0.iso` 历史丢失件不可追回。
 - **音频线冲突面（`feat/audio-v3` @ `a544abc`，merge-base `94a70f9`）**：临时 worktree 上 `git merge --no-commit --no-ff` → **RC=0、0 个 U 文件**；相对 merge-base 音频线**没动** `paint.c`/`notepad.c`/`chrome.c`/`block.h`/`gui.h`，`AGENTS.md` 仅因分叉早于 §7.5 而"看起来缺 8 行"，合并后 §7.5 仍在。**不会因 GUI 改动假红。**
+
+## 2026-12-08 01:07–01:5x QEMU 窗口（corner 组真跑 + 反向自测 + 门禁重跑）
+
+- **corner 组单跑**：`gui_pixel_regress.py kernel_v25/catos.iso --group corner` → `RESULT=PASS`（panel[170,114,328,64]r8 + b0..b2 全 `1.000,1,0`）。
+- **反向自测（必需）**：临时把 `notepad.c:dlg_build()` 的 `PAD=GUI_PAD_IN, MO=GUI_MARGIN_OUT` 改成 `PAD=0, MO=0`（r=8 与 pad 冲突）→ 重建 → 启动抓帧 → `RESULT=FAIL`：`cut 角未切(=8); 穿模(=1); top 段数=3/缺墨 5px; bot 段数=5/缺墨 78px/占比 0.041; lft 段数=2; rgt 段数=2`。复原后 `cmp` 与备份一致、转绿 → **断言红得有意义**。
+- **门禁重跑（已完成）**：新目录 `artifacts/gate/T040108-0121`（未沿用 `T060706-202458`）。pixel 门 7 组全 PASS（dark/dots/dots-hc/dots-term/tbar-keys/dlg/**corner**）→ `GREEN pixel`；其余 7 门分片续跑（VM 约 10 min 周期重启会连坐后台进程）全部 GREEN，`--finalize` = **`logs verified = 14/14`、`RESULT = GREEN`**，payload `4203ce6e…`、source HEAD `d636e1f`。
+- **QEMU 已收掉（01:58 前无 qemu 进程）**，02:30–04:00 窗口交自举线。
+- **音频线冲突面**：`feat/audio-v3` merge dry-run 0 冲突（0 U 文件，相对 merge-base `94a70f9` 未动 `paint.c`/`block.h`/`notepad.c`/`chrome.c`/`gui.h`）；该线已由声卡线 merge 进 main，冲突面不复存在。
