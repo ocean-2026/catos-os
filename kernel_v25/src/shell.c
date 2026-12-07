@@ -17,6 +17,7 @@
 #include "fpu.h"
 #include "hw.h"
 #include "snd.h"        /* v2.11 SB16 info / self-test commands */
+#include "hda.h"        /* v2.84 HDA bring-up diagnostics */
 #include "gfx24.h"      /* v2.12 24bpp truecolour drawing surface */
 #include "gui/gui.h"    /* 块化声明式 GUI 子系统（内核态） */
 #include "svga.h"       /* v2.20 VMware SVGA II framebuffer driver */
@@ -108,6 +109,8 @@ static void cmd_display(void);
 static void cmd_display_mode(const char *arg);
 /* v2.65: POSIX-style sndinfo (forward decl; full body after strcat_b) */
 static void cmd_sndinfo(char *arg);
+static void cmd_sndcaps(void);
+static void cmd_hdadbg(void);
 /* v2.65: exit status of the most recently completed command, readable as
  * $? in typed lines and /etc/autostart scripts. */
 static int g_last_rc;
@@ -470,7 +473,7 @@ static void cmd_help(void) {
 
     help_head("audio (SB16 ISA / ES1370-1371 PCI, POSIX options)");
     help_row("sndinfo [OPT]", "audio info: -h -v -l -p -c -d N -w -j -s -q -t (long forms too)");
-    help_row("sndtest [HZ MS]", "play a tone (default 440 Hz / 800 ms)");
+    help_row("sndtest [HZ MS RATE FMT CH AMP PAN]", "play tone; FMT 0=u8 1=s16 CH 1/2 AMP 0-100 PAN 0=both 1=L 2=R");
 
     help_head("network (PCnet)");
     help_row("curl URL",    "HTTP GET (http://IP[:port]/path)");
@@ -597,49 +600,178 @@ static uint32_t snd_parse_u32(const char **pp) {
     return any ? v : 0;
 }
 
+/* One period of a sine, +/-127 (integer-only: no libm in the kernel). */
+static const signed char sine32_[32] = {
+      0,   25,   49,   71,   90,  106,  117,  125,
+    127,  125,  117,  106,   90,   71,   49,   25,
+      0,  -25,  -49,  -71,  -90, -106, -117, -125,
+   -127, -125, -117, -106,  -90,  -71,  -49,  -25
+};
+
 static void cmd_sndtest(const char *arg) {
-    uint32_t freq = 440u, ms = 800u;
+    /* v2.84:  sndtest [HZ] [MS] [RATE] [FMT] [CH] [AMP] [PAN]
+     *   FMT 0 = U8, 1 = S16.  CH 1/2.  AMP = percent of full scale
+     *   (default 70).  PAN 0 = both, 1 = left only, 2 = right only.
+     * The tone is generated HERE in the caller's format and handed to
+     * snd_play_fmt(), so the kernel conversion path is exercised exactly
+     * like a CE app would.  A silent/mono/stereo capture in QEMU's wav
+     * backend is the acceptance evidence. */
+    uint32_t freq = 440u, ms = 800u, rate = 22050u, fmt = 0u, ch = 1u;
+    uint32_t amp = 70u, pan = 0u;
     if (*arg) {
         uint32_t f = snd_parse_u32(&arg);
         uint32_t m = snd_parse_u32(&arg);
+        uint32_t r = snd_parse_u32(&arg);
+        uint32_t fm = snd_parse_u32(&arg);
+        uint32_t c = snd_parse_u32(&arg);
+        uint32_t a = snd_parse_u32(&arg);
+        uint32_t p = snd_parse_u32(&arg);
         if (f) freq = f;
         if (m) ms = m;
+        if (r) rate = r;
+        fmt = fm; if (c) ch = c; if (a) amp = a; pan = p;
     }
     if (!snd_info(SND_INFO_READY)) {
-        vga_write(trs("snd: no SB16 - SNDTEST SKIP\n", "snd: 没有 SB16 —— SNDTEST 跳过\n"));
+        vga_write(trs("snd: no audio backend - SNDTEST SKIP\n",
+                      "snd: 没有声卡 —— SNDTEST 跳过\n"));
         return;
     }
-    int before = snd_info(SND_INFO_IRQS);
-    vga_write("snd: playing "); print_int((int)freq);
-    vga_write(" Hz for ");     print_int((int)ms);
-    vga_write(" ms\n");
+    if (ch != 1 && ch != 2) ch = 1;
+    if (fmt > 1) fmt = 0;
+    if (amp == 0 || amp > 100) amp = 70;
+    if (pan > 2) pan = 0;
+    if (rate < 4000u || rate > 96000u) rate = 22050u;
 
-    int rc = snd_tone(freq, ms);
+    uint8_t *buf = snd_dma_buffer();
+    uint32_t bpf = (fmt ? 2u : 1u) * ch;
+    uint32_t n = snd_udiv64((uint64_t)rate * ms, 1000u);
+    if (n == 0) n = 1;
+    if (n * bpf > 65536u) n = 65536u / bpf;
+    if (n == 0) { vga_write("snd: block too large\n"); return; }
+
+    /* One table step per 1/32 of a cycle: step = freq * 32 * 65536 / rate. */
+    uint32_t step = snd_udiv64((uint64_t)freq * 32u * 65536u, rate);
+    uint32_t phase = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        int s = (int)sine32_[(phase >> 16) & 31u];
+        int l = (pan == 2) ? 0 : (s * (int)amp) / 127;
+        int r = (pan == 1) ? 0 : (s * (int)amp) / 127;
+        if (fmt == 0) {
+            uint8_t *o = buf;
+            if (ch == 2) {
+                o[2u * i]      = (uint8_t)(128 + l);
+                o[2u * i + 1u] = (uint8_t)(128 + r);
+            } else {
+                o[i] = (uint8_t)(128 + (l + r) / 2);
+            }
+        } else {
+            int16_t *o = (int16_t *)buf;
+            if (ch == 2) {
+                o[2u * i]      = (int16_t)(l * 258);
+                o[2u * i + 1u] = (int16_t)(r * 258);
+            } else {
+                o[i] = (int16_t)(((l + r) / 2) * 258);
+            }
+        }
+        phase += step;
+    }
+
+    int before = snd_info(SND_INFO_IRQS);
+    int rc = snd_play_fmt(buf, n, rate, (int)fmt, (int)ch);
     if (rc < 0) {
         vga_write(trs("snd: play failed rc=", "snd: play 失败 rc=")); print_int(rc);
         vga_write("\nSNDTEST FAIL\n");
+        ser_hex("[sndtest] rc=", (uint32_t)rc);
         return;
     }
-    /* Wait for the DMA-completion IRQ to clear SND_INFO_PLAYING.  `hlt`
-     * parks the CPU until the next interrupt; the shell is ring0 with
-     * IF=1, so PIT/SB16 interrupts still arrive.  Upper bound 4 s. */
     uint32_t deadline = task_uptime_ms() + 4000u;
     while (snd_info(SND_INFO_PLAYING) && task_uptime_ms() < deadline)
         __asm__ volatile ("hlt");
 
     int after = snd_info(SND_INFO_IRQS);
-    vga_write("snd: irqs="); print_int(after - before);
-    vga_write(" busy=");     print_int(snd_info(SND_INFO_PLAYING));
+    vga_write("snd: hz="); print_int((int)freq);
+    vga_write(" ms=");     print_int((int)ms);
+    vga_write(" rate=");   print_int((int)rate);
+    vga_write(" fmt=");    print_int((int)fmt);
+    vga_write(" ch=");     print_int((int)ch);
+    vga_write(" frames="); print_int((int)snd_info(SND_INFO_LASTFRAMES));
+    vga_write(" native="); print_int(snd_info(SND_INFO_NATIVE_RATE));
+    vga_write(" irqs=");   print_int(after - before);
     vga_write("\n");
-    /* v2.21 #56: QEMU's ES1370 has no working DAC interrupt (STATUS is
-     * read-only there), so completion is a software timeout driven by
-     * timer_ticks.  Requiring an IRQ delta would fail an otherwise
-     * perfectly played tone.  SB16 keeps the strict IRQ check. */
-    int completed = (snd_info(SND_INFO_BACKEND) == 2) ? 1 : (after > before);
+
+    /* Machine-readable evidence line for the host harness. */
+    ser_hex("[sndtest] back=", (uint32_t)snd_info(SND_INFO_BACKEND));
+    ser_hex("[sndtest] frames=", (uint32_t)snd_info(SND_INFO_LASTFRAMES));
+    ser_hex("[sndtest] native=", (uint32_t)snd_info(SND_INFO_NATIVE_RATE));
+    ser_hex("[sndtest] irqs=", (uint32_t)(after - before));
+    ser_hex("[sndtest] busy=", (uint32_t)snd_info(SND_INFO_PLAYING));
+
+    /* PCM backends must complete; software-timed ones (ES1371 looped DMA,
+     * AC97, PC speaker) are judged by their own poll state machine. */
+    int backend = snd_info(SND_INFO_BACKEND);
+    int needs_irq = (backend == 1);
+    int completed = needs_irq ? (after > before) : 1;
     if (completed && !snd_info(SND_INFO_PLAYING))
         vga_write(trs("SNDTEST PASS\n", "SNDTEST 通过\n"));
     else
-        vga_write(trs("SNDTEST FAIL (no DMA completion IRQ)\n", "SNDTEST 失败（没有 DMA 完成中断）\n"));
+        vga_write(trs("SNDTEST FAIL (incomplete block)\n",
+                      "SNDTEST 失败（块未播完）\n"));
+}
+
+/* v2.84: one-line capability dump (screen + serial). */
+/* v2.84: raw HDA bring-up taps -- tells us exactly which init stage fails. */
+static void cmd_hdadbg(void) {
+    int rc = hda_init();
+    vga_write("hdadbg: init="); print_int(rc);
+    vga_write(" err=");    print_int(hda_info(HDA_INFO_ERROR));
+    vga_write(" bar=0x");  print_hex((uint32_t)hda_info(HDA_INFO_BAR_PHYS));
+    vga_write(" gctl=0x"); print_hex((uint32_t)hda_info(HDA_INFO_GCTL));
+    vga_write(" sts=0x");  print_hex((uint32_t)hda_info(HDA_INFO_STATESTS));
+    vga_write("\n       codec=0x"); print_hex((uint32_t)hda_info(HDA_INFO_CODEC_ID));
+    vga_write(" gcap=0x"); print_hex((uint32_t)hda_info(HDA_INFO_GCAP));
+    vga_write(" sdsts=0x"); print_hex((uint32_t)hda_info(HDA_INFO_SDSTS));
+    vga_write(" lpib=");   print_int(hda_info(HDA_INFO_LPIB));
+    vga_write("\n       corbctl=0x"); print_hex((uint32_t)hda_info(HDA_INFO_CORBCTL));
+    vga_write(" corbrp=0x");  print_hex((uint32_t)hda_info(HDA_INFO_CORBRP));
+    vga_write(" corbwp=0x");  print_hex((uint32_t)hda_info(HDA_INFO_CORBWP));
+    vga_write(" rirbctl=0x"); print_hex((uint32_t)hda_info(HDA_INFO_RIRBCTL));
+    vga_write(" rirbwp=0x");  print_hex((uint32_t)hda_info(HDA_INFO_RIRBWP));
+    vga_write(" rc=0x");      print_hex((uint32_t)hda_info(HDA_INFO_RINTCNT));
+    vga_write("\n       ics=0x");  print_hex((uint32_t)hda_info(HDA_INFO_ICS));
+    vga_write(" intsts=0x"); print_hex((uint32_t)hda_info(HDA_INFO_INTSTS));
+    vga_write(" verbrc=");   print_int(hda_info(HDA_INFO_VERB_RC));
+    vga_write(" done=");     print_int(hda_info(HDA_INFO_DONE));
+    vga_write(" pticks=");   print_int(hda_info(HDA_INFO_PTICKS));
+    vga_write(" elapsed=");  print_int(hda_info(HDA_INFO_ELAPSED));
+    vga_write(" sctl=0x");   print_hex((uint32_t)hda_info(HDA_INFO_CTL));
+    vga_write("\n");
+    ser_hex("[hdadbg] init=", (uint32_t)rc);
+    ser_hex("[hdadbg] err=", (uint32_t)hda_info(HDA_INFO_ERROR));
+    ser_hex("[hdadbg] bar=", (uint32_t)hda_info(HDA_INFO_BAR_PHYS));
+    ser_hex("[hdadbg] gctl=", (uint32_t)hda_info(HDA_INFO_GCTL));
+    ser_hex("[hdadbg] statests=", (uint32_t)hda_info(HDA_INFO_STATESTS));
+    ser_hex("[hdadbg] codec=", (uint32_t)hda_info(HDA_INFO_CODEC_ID));
+    ser_hex("[hdadbg] gcap=", (uint32_t)hda_info(HDA_INFO_GCAP));
+    ser_hex("[hdadbg] sdsts=", (uint32_t)hda_info(HDA_INFO_SDSTS));
+    ser_hex("[hdadbg] corbctl=", (uint32_t)hda_info(HDA_INFO_CORBCTL));
+    ser_hex("[hdadbg] corbwp=", (uint32_t)hda_info(HDA_INFO_CORBWP));
+    ser_hex("[hdadbg] rirbctl=", (uint32_t)hda_info(HDA_INFO_RIRBCTL));
+    ser_hex("[hdadbg] rirbwp=", (uint32_t)hda_info(HDA_INFO_RIRBWP));
+    ser_hex("[hdadbg] rintcnt=", (uint32_t)hda_info(HDA_INFO_RINTCNT));
+    ser_hex("[hdadbg] ics=", (uint32_t)hda_info(HDA_INFO_ICS));
+    ser_hex("[hdadbg] verbresp=", (uint32_t)hda_info(HDA_INFO_VERB_RESP));
+}
+
+static void cmd_sndcaps(void) {
+    vga_write("snd: backend=");
+    vga_write(snd_backend_name());
+    vga_write(" caps=0x"); print_hex((uint32_t)snd_caps());
+    vga_write(" vol=");    print_int(snd_info(SND_INFO_VOLUME));
+    vga_write(" rate=");   print_int(snd_info(SND_INFO_NATIVE_RATE));
+    vga_write(" bufsz=");  print_int(snd_info(SND_INFO_BUFSZ));
+    vga_write("\n");
+    ser_hex("[sndcaps] backend=", (uint32_t)snd_info(SND_INFO_BACKEND));
+    ser_hex("[sndcaps] caps=", snd_caps());
 }
 
 /* ---------- display front-end commands ---------------------------------
@@ -2097,7 +2229,7 @@ static const char *BUILTIN_NAMES[] = {
     "rm", "cp", "mv", "format", "edit", "run", "sudo",
     "whoami", "id", "lsuser", "users", "caps", "login", "su", "useradd",
     "userdel", "passwd", "chcaps", "grants", "chmod", "chown", "history", "ps",
-    "top", "jobs", "log", "hwinfo", "acpi", "smp", "sndinfo", "sndtest", "netcfg",
+    "top", "jobs", "log", "hwinfo", "acpi", "smp", "sndinfo", "sndtest", "sndcaps", "hdadbg", "netcfg",
     "uptime", "kill", "curl", "ping", "dns", "udp", "netdiag", "sshd",
     "faultinfo", "crashlog", "fsck", "color",
     "bsod", "blue", "panicmode",
@@ -8374,6 +8506,8 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "fprobe"))      cmd_fprobe();    /* v2.72 */
         else if (!strcmp_(cmd, "sndmap"))      cmd_sndmap();    /* v2.72 */
         else if (!strcmp_(cmd, "sndtest"))     cmd_sndtest(arg);
+        else if (!strcmp_(cmd, "sndcaps"))     cmd_sndcaps();
+        else if (!strcmp_(cmd, "hdadbg"))      cmd_hdadbg();
         else if (!strcmp_(cmd, "netcfg"))       cmd_netcfg(arg);
         else if (!strcmp_(cmd, "uptime")) {
             print_int((int)(task_uptime_ms() / 1000));

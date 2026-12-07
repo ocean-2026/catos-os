@@ -80,6 +80,11 @@ int      es1371_ready(void);
  * returns 0 at once.  'rate' is quantized to the DAC1 WTSRSEL table
  * {5512, 11025, 22050, 44100}; the nearest rate is used. */
 int      es1371_play(const uint8_t *pcm, uint32_t len, uint32_t rate);
+/* v2.84: native S16-stereo block (already converted by snd.c). */
+int      es1371_play_s16(const int16_t *stereo, uint32_t nframes, uint32_t rate);
+/* v2.84: format-aware wrapper for snd_play_ex(). */
+int      es1371_play_ex(const void *pcm, uint32_t frames, uint32_t rate,
+                        int fmt, int ch);
 int      es1371_playing(void);
 int      es1371_stop(void);
 

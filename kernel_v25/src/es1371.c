@@ -360,13 +360,64 @@ int es1371_play(const uint8_t *pcm, uint32_t len, uint32_t rate) {
     /* Bounded software timeout.  frames == len (4-byte frames at the
      * actual DAC1 rate).  +2 ticks of slack so a slightly slow backend
      * still finishes; es1371_playing() halts the looped DMA at expiry. */
-    es_play_ticks = (len * 100u) / actual + 2u;
+    es_play_ticks = (len * 100u) / actual + 1u;
 
     arm_dma(len, sel);
 
     es_busy = 1;
     es_last_err = 0;
     return 0;                                  /* 0 = DMA armed (async)   */
+}
+
+/* v2.84: native 16-bit stereo entry point.  snd.c converts any caller
+ * format/rate to S16 stereo at `rate` and calls this; the rate is then
+ * quantized to the DAC1 table exactly as before. */
+int es1371_play_s16(const int16_t *stereo, uint32_t nframes, uint32_t rate) {
+    if (!es_ready) return -8;
+    if (!stereo || !nframes) return -22;
+    if (nframes > MAX_SAMPLES) return -22;
+    if (es_busy) {
+        (void)es1371_playing();
+        if (es_busy) return -16;
+    }
+
+    uint32_t sel    = quantize_rate(rate);
+    uint32_t actual = dac1_rates[sel];
+
+    for (uint32_t i = 0; i < nframes; i++) {
+        dma_buf[2u * i]      = stereo[2u * i];      /* left  */
+        dma_buf[2u * i + 1u] = stereo[2u * i + 1u]; /* right */
+    }
+
+    es_rate = actual;
+    es_start_tick = timer_ticks;
+    es_play_ticks = (nframes * 100u) / actual + 1u;
+
+    arm_dma(nframes, sel);
+
+    es_busy = 1;
+    es_last_err = 0;
+    return 0;
+}
+
+/* v2.84: format-aware wrapper used by snd_play_ex().  Converts into the
+ * driver's own tone_scratch buffer?  No: snd_convert must not alias the
+ * DMA destination, so the converted block is staged in .bss first. */
+static int16_t es_stage[MAX_SAMPLES * 2];
+
+int es1371_play_ex(const void *pcm, uint32_t frames, uint32_t rate,
+                   int fmt, int ch) {
+    if (!es_ready) return -8;
+    if (!pcm || !frames) return -22;
+    /* Convert straight to the DAC1 rate the hardware will actually run.
+     * Resampling to the *requested* rate first and then quantizing would
+     * shift the pitch by the quantization ratio (8 kHz -> 5.5 kHz = -31%). */
+    uint32_t sel = quantize_rate(rate);
+    uint32_t actual = dac1_rates[sel];
+    uint32_t n = snd_convert(es_stage, sizeof(es_stage), 1 /*S16*/, 2,
+                             actual, pcm, frames, fmt, ch, rate);
+    if (!n) return -22;
+    return es1371_play_s16(es_stage, n, actual);
 }
 
 int es1371_playing(void) {

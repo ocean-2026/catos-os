@@ -1,0 +1,1994 @@
+[
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_440_8000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13327,
+  "duration_s": 0.30219954648526076,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.14 Hz vs 440 Hz (+0.033%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3652 (-8.7 dBFS) vs 0.3897 (-6.3%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.14409032906656,
+  "freq_err_pct": 0.03274780206058122,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.748233955463935,
+  "amp_err_pct": -6.285027732835161,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_440_8000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13322,
+  "duration_s": 0.3020861678004535,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.12 Hz vs 440 Hz (+0.028%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3653 (-8.7 dBFS) vs 0.3897 (-6.3%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.12182308126097,
+  "freq_err_pct": 0.02768706392294782,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.746196831349923,
+  "amp_err_pct": -6.263045940900275,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_440_11025r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12890,
+  "duration_s": 0.29229024943310655,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.15 Hz vs 440 Hz (+0.035%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3739 (-8.5 dBFS) vs 0.3897 (-4.1%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.154989185094,
+  "freq_err_pct": 0.03522481479408994,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.544988041792559,
+  "amp_err_pct": -4.066281910877327,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_440_11025r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12876,
+  "duration_s": 0.2919727891156463,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.14 Hz vs 440 Hz (+0.032%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3742 (-8.5 dBFS) vs 0.3897 (-4.0%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.1400306265969,
+  "freq_err_pct": 0.031825142408388796,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.539033418346763,
+  "amp_err_pct": -4.000491871415315,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_440_22050r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12863,
+  "duration_s": 0.2916780045351474,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "439.96 Hz vs 440 Hz (-0.008%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3757 (-8.5 dBFS) vs 0.3897 (-3.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 439.9626446416526,
+  "freq_err_pct": -0.008489854169859902,
+  "active_s": 0.2499546485260771,
+  "dur_err_ms": -0.045351473922899954,
+  "rms_dbfs": -8.5028743266353,
+  "amp_err_pct": -3.600015862118849,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_440_22050r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12872,
+  "duration_s": 0.2918820861678005,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.12 Hz vs 440 Hz (+0.027%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3756 (-8.5 dBFS) vs 0.3897 (-3.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.1177899250169,
+  "freq_err_pct": 0.02677043750383942,
+  "active_s": 0.2499546485260771,
+  "dur_err_ms": -0.045351473922899954,
+  "rms_dbfs": -8.506584399130286,
+  "amp_err_pct": -3.6411831543953,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_440_44100r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13325,
+  "duration_s": 0.3021541950113379,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.14 Hz vs 440 Hz (+0.033%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2499 s vs 0.2500 s (-0.1 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3687 (-8.7 dBFS) vs 0.3897 (-5.4%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.143522292974,
+  "freq_err_pct": 0.03261870294863911,
+  "active_s": 0.24993197278911564,
+  "dur_err_ms": -0.06802721088436381,
+  "rms_dbfs": -8.666053659976692,
+  "amp_err_pct": -5.394149188231881,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_440_44100r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13329,
+  "duration_s": 0.3022448979591837,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.15 Hz vs 440 Hz (+0.035%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2499 s vs 0.2500 s (-0.1 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3687 (-8.7 dBFS) vs 0.3897 (-5.4%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.15266318842043,
+  "freq_err_pct": 0.03469617918646215,
+  "active_s": 0.24993197278911564,
+  "dur_err_ms": -0.06802721088436381,
+  "rms_dbfs": -8.667682977129186,
+  "amp_err_pct": -5.411893885154682,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_440_48000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13317,
+  "duration_s": 0.30197278911564623,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.11 Hz vs 440 Hz (+0.024%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2499 s vs 0.2500 s (-0.1 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3691 (-8.7 dBFS) vs 0.3897 (-5.3%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.10506795590334,
+  "freq_err_pct": 0.023879080887122033,
+  "active_s": 0.24993197278911564,
+  "dur_err_ms": -0.06802721088436381,
+  "rms_dbfs": -8.657676777886053,
+  "amp_err_pct": -5.302865005801047,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_440_48000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13341,
+  "duration_s": 0.3025170068027211,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.13 Hz vs 440 Hz (+0.030%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2499 s vs 0.2500 s (-0.1 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3687 (-8.7 dBFS) vs 0.3897 (-5.4%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.1333335006688,
+  "freq_err_pct": 0.03030306833382083,
+  "active_s": 0.24993197278911564,
+  "dur_err_ms": -0.06802721088436381,
+  "rms_dbfs": -8.66759678922995,
+  "amp_err_pct": -5.410955306500656,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_1k_8000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13330,
+  "duration_s": 0.3022675736961451,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.92 Hz vs 1000 Hz (-0.008%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3506 (-9.1 dBFS) vs 0.3897 (-10.0%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 999.918152933655,
+  "freq_err_pct": -0.008184706634494887,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -9.103354627554278,
+  "amp_err_pct": -10.039274874143198,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_1k_8000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13325,
+  "duration_s": 0.3021541950113379,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.01 Hz vs 1000 Hz (+0.001%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3507 (-9.1 dBFS) vs 0.3897 (-10.0%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 1000.0114680485474,
+  "freq_err_pct": 0.0011468048547385477,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -9.10093662656963,
+  "amp_err_pct": -10.01422788282519,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_1k_11025r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12904,
+  "duration_s": 0.2926077097505669,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.75 Hz vs 1000 Hz (-0.025%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3655 (-8.7 dBFS) vs 0.3897 (-6.2%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 999.7526236119805,
+  "freq_err_pct": -0.024737638801946106,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.74267439082925,
+  "amp_err_pct": -6.225024527023063,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_1k_11025r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12875,
+  "duration_s": 0.2919501133786848,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.12 Hz vs 1000 Hz (+0.012%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3660 (-8.7 dBFS) vs 0.3897 (-6.1%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 1000.1222085214888,
+  "freq_err_pct": 0.012220852148880112,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.730736732490486,
+  "amp_err_pct": -6.096054059868286,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_1k_22050r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12924,
+  "duration_s": 0.29306122448979594,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.15 Hz vs 1000 Hz (+0.015%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3724 (-8.6 dBFS) vs 0.3897 (-4.5%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 1000.1541842893761,
+  "freq_err_pct": 0.015418428937607587,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.579952517584026,
+  "amp_err_pct": -4.451680546165318,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_1k_22050r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12893,
+  "duration_s": 0.29235827664399094,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.87 Hz vs 1000 Hz (-0.013%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3730 (-8.6 dBFS) vs 0.3897 (-4.3%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 999.8655344272929,
+  "freq_err_pct": -0.013446557270708582,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.566792798443545,
+  "amp_err_pct": -4.306808564435892,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_1k_44100r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13365,
+  "duration_s": 0.30306122448979594,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.16 Hz vs 1000 Hz (+0.016%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3672 (-8.7 dBFS) vs 0.3897 (-5.8%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 1000.155297085705,
+  "freq_err_pct": 0.015529708570500133,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.70187067770509,
+  "amp_err_pct": -5.783461369756232,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_1k_44100r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13328,
+  "duration_s": 0.3022222222222222,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.99 Hz vs 1000 Hz (-0.001%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3678 (-8.7 dBFS) vs 0.3897 (-5.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 999.9934807092853,
+  "freq_err_pct": -0.0006519290714663839,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.686691860537522,
+  "amp_err_pct": -5.618671582360753,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_1k_48000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13318,
+  "duration_s": 0.3019954648526077,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.14 Hz vs 1000 Hz (+0.014%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3687 (-8.7 dBFS) vs 0.3897 (-5.4%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 1000.1388685167193,
+  "freq_err_pct": 0.013886851671929889,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.666732933867857,
+  "amp_err_pct": -5.4015474829741335,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_1k_48000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13348,
+  "duration_s": 0.3026757369614512,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.86 Hz vs 1000 Hz (-0.014%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3682 (-8.7 dBFS) vs 0.3897 (-5.5%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 999.8607171317973,
+  "freq_err_pct": -0.013928286820271297,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.6787103847717,
+  "amp_err_pct": -5.531904592657012,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_3k_8000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13324,
+  "duration_s": 0.3021315192743764,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "2999.99 Hz vs 3000 Hz (-0.000%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": false,
+    "detail": "rms 0.2378 (-12.5 dBFS) vs 0.3897 (-39.0%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 2999.9882025431884,
+  "freq_err_pct": -0.00039324856038547296,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -12.475556521315488,
+  "amp_err_pct": -38.98412372957921,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_3k_8000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13340,
+  "duration_s": 0.3024943310657596,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "2999.99 Hz vs 3000 Hz (-0.000%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": false,
+    "detail": "rms 0.2376 (-12.5 dBFS) vs 0.3897 (-39.0%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 2999.99047475192,
+  "freq_err_pct": -0.00031750826933603095,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -12.482069144880594,
+  "amp_err_pct": -39.02985588983158,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_3k_11025r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12878,
+  "duration_s": 0.29201814058956915,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "2999.76 Hz vs 3000 Hz (-0.008%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": false,
+    "detail": "rms 0.2921 (-10.7 dBFS) vs 0.3897 (-25.0%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 2999.7594288664845,
+  "freq_err_pct": -0.008019037783848642,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -10.688180924015258,
+  "amp_err_pct": -25.0430973278775,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_3k_11025r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12908,
+  "duration_s": 0.2926984126984127,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "2999.67 Hz vs 3000 Hz (-0.011%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": false,
+    "detail": "rms 0.2918 (-10.7 dBFS) vs 0.3897 (-25.1%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 2999.6664157577175,
+  "freq_err_pct": -0.011119474742751361,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -10.699279783256983,
+  "amp_err_pct": -25.138816344296938,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_3k_22050r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12892,
+  "duration_s": 0.2923356009070295,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "2999.74 Hz vs 3000 Hz (-0.009%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3494 (-9.1 dBFS) vs 0.3897 (-10.4%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 2999.742005695011,
+  "freq_err_pct": -0.008599810166303238,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -9.133434018836159,
+  "amp_err_pct": -10.3502716708861,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_3k_22050r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12875,
+  "duration_s": 0.2919501133786848,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "2999.74 Hz vs 3000 Hz (-0.009%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3496 (-9.1 dBFS) vs 0.3897 (-10.3%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 2999.7434203327884,
+  "freq_err_pct": -0.008552655573718463,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -9.12761885472886,
+  "amp_err_pct": -10.290231484281264,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_3k_44100r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13328,
+  "duration_s": 0.3022222222222222,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "3000.00 Hz vs 3000 Hz (-0.000%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3591 (-8.9 dBFS) vs 0.3897 (-7.9%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 2999.9967862264953,
+  "freq_err_pct": -0.00010712578349133157,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.894790577770834,
+  "amp_err_pct": -7.85301076062173,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_3k_44100r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13328,
+  "duration_s": 0.3022222222222222,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "3000.00 Hz vs 3000 Hz (-0.000%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3591 (-8.9 dBFS) vs 0.3897 (-7.9%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 2999.9967862264953,
+  "freq_err_pct": -0.00010712578349133157,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.894790577770834,
+  "amp_err_pct": -7.85301076062173,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_3k_48000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13325,
+  "duration_s": 0.3021541950113379,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "3000.15 Hz vs 3000 Hz (+0.005%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3646 (-8.8 dBFS) vs 0.3897 (-6.5%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 3000.154873610693,
+  "freq_err_pct": 0.005162453689763424,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.76427758787544,
+  "amp_err_pct": -6.45796808854734,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_3k_48000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13337,
+  "duration_s": 0.3024263038548753,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "3000.14 Hz vs 3000 Hz (+0.005%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3644 (-8.8 dBFS) vs 0.3897 (-6.5%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 3000.140502711631,
+  "freq_err_pct": 0.004683423721038101,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.768726231059677,
+  "amp_err_pct": -6.50586514831666,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_1kL_44100r_2ch_L.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13318,
+  "duration_s": 0.3019954648526077,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.13 Hz vs 1000 Hz (+0.013%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3680 (-8.7 dBFS) vs 0.3897 (-5.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   },
+   {
+    "name": "crosstalk",
+    "ok": true,
+    "detail": "999.0 dB (quiet ch -999.0 dBFS)"
+   }
+  ],
+  "freq": 1000.1277820113959,
+  "freq_err_pct": 0.012778201139587964,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.682780151982216,
+  "amp_err_pct": -5.576157181308972,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "crosstalk_db": 999.0,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1kL",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 1
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_1kR_44100r_2ch_R.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13320,
+  "duration_s": 0.3020408163265306,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.11 Hz vs 1000 Hz (+0.011%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3680 (-8.7 dBFS) vs 0.3897 (-5.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   },
+   {
+    "name": "crosstalk",
+    "ok": true,
+    "detail": "999.0 dB (quiet ch -999.0 dBFS)"
+   }
+  ],
+  "freq": 1000.1145572155672,
+  "freq_err_pct": 0.011455721556717435,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.683839886727704,
+  "amp_err_pct": -5.587676798436695,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "crosstalk_db": 999.0,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1kR",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 2
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_440u8_22050r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12908,
+  "duration_s": 0.2926984126984127,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.07 Hz vs 440 Hz (+0.015%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3720 (-8.6 dBFS) vs 0.3897 (-4.5%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.06678131005,
+  "freq_err_pct": 0.015177570465903562,
+  "active_s": 0.2499546485260771,
+  "dur_err_ms": -0.045351473922899954,
+  "rms_dbfs": -8.588760284140998,
+  "amp_err_pct": -4.548520453645696,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440u8",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 0,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_440u8_44100r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13333,
+  "duration_s": 0.3023356009070295,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.15 Hz vs 440 Hz (+0.034%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2499 s vs 0.2500 s (-0.1 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3657 (-8.7 dBFS) vs 0.3897 (-6.2%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.1508798567894,
+  "freq_err_pct": 0.03429087654304588,
+  "active_s": 0.24993197278911564,
+  "dur_err_ms": -0.06802721088436381,
+  "rms_dbfs": -8.736962757749074,
+  "amp_err_pct": -6.163340069297003,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440u8",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 0,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_440u8_44100r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13351,
+  "duration_s": 0.3027437641723356,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.07 Hz vs 440 Hz (+0.016%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2499 s vs 0.2500 s (-0.1 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3654 (-8.7 dBFS) vs 0.3897 (-6.2%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.07225321735024,
+  "freq_err_pct": 0.01642118576141756,
+  "active_s": 0.24993197278911564,
+  "dur_err_ms": -0.06802721088436381,
+  "rms_dbfs": -8.744375892651929,
+  "amp_err_pct": -6.2433925550789136,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440u8",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 0,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/ac97_440u8_48000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13320,
+  "duration_s": 0.3020408163265306,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.12 Hz vs 440 Hz (+0.028%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2499 s vs 0.2500 s (-0.1 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3661 (-8.7 dBFS) vs 0.3897 (-6.1%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.12235675783586,
+  "freq_err_pct": 0.02780835405360449,
+  "active_s": 0.24993197278911564,
+  "dur_err_ms": -0.06802721088436381,
+  "rms_dbfs": -8.726962981546594,
+  "amp_err_pct": -6.055246829753414,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440u8",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 0,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "ac97"
+ }
+]

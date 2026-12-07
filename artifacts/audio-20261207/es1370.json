@@ -1,0 +1,1994 @@
+[
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_440_8000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12874,
+  "duration_s": 0.29192743764172335,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.17 Hz vs 440 Hz (+0.038%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2919 s vs 0.2500 s (+41.9 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3748 (-8.5 dBFS) vs 0.3897 (-3.8%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.1669577438646,
+  "freq_err_pct": 0.03794494178740913,
+  "active_s": 0.2919047619047619,
+  "dur_err_ms": 41.90476190476189,
+  "rms_dbfs": -8.524590413708017,
+  "amp_err_pct": -3.8407299125761742,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_440_8000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12859,
+  "duration_s": 0.29158730158730156,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "439.95 Hz vs 440 Hz (-0.012%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2916 s vs 0.2500 s (+41.6 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3750 (-8.5 dBFS) vs 0.3897 (-3.8%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 439.9453866720278,
+  "freq_err_pct": -0.01241211999368633,
+  "active_s": 0.29156462585034015,
+  "dur_err_ms": 41.56462585034015,
+  "rms_dbfs": -8.519101087216299,
+  "amp_err_pct": -3.7799397711387517,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_440_11025r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12455,
+  "duration_s": 0.28242630385487527,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.14 Hz vs 440 Hz (+0.031%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2824 s vs 0.2500 s (+32.4 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3851 (-8.3 dBFS) vs 0.3897 (-1.2%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.13716867073845,
+  "freq_err_pct": 0.03117469789510158,
+  "active_s": 0.2824036281179138,
+  "dur_err_ms": 32.403628117913804,
+  "rms_dbfs": -8.287569147630684,
+  "amp_err_pct": -1.1805980138336378,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_440_11025r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12411,
+  "duration_s": 0.2814285714285714,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "439.88 Hz vs 440 Hz (-0.026%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2814 s vs 0.2500 s (+31.4 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3851 (-8.3 dBFS) vs 0.3897 (-1.2%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 439.8838220424055,
+  "freq_err_pct": -0.02640408127148093,
+  "active_s": 0.28140589569160995,
+  "dur_err_ms": 31.405895691609953,
+  "rms_dbfs": -8.287844887981992,
+  "amp_err_pct": -1.1837350631454924,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_440_22050r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12443,
+  "duration_s": 0.28215419501133787,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.20 Hz vs 440 Hz (+0.044%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2821 s vs 0.2500 s (+32.1 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3864 (-8.3 dBFS) vs 0.3897 (-0.9%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.19518098943917,
+  "freq_err_pct": 0.044359315781628605,
+  "active_s": 0.28208616780045354,
+  "dur_err_ms": 32.08616780045354,
+  "rms_dbfs": -8.259559190889538,
+  "amp_err_pct": -0.8614142514911114,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_440_22050r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12456,
+  "duration_s": 0.28244897959183674,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.13 Hz vs 440 Hz (+0.028%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2824 s vs 0.2500 s (+32.4 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3866 (-8.3 dBFS) vs 0.3897 (-0.8%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.12505074346274,
+  "freq_err_pct": 0.028420623514258316,
+  "active_s": 0.2823809523809524,
+  "dur_err_ms": 32.3809523809524,
+  "rms_dbfs": -8.254888492208018,
+  "amp_err_pct": -0.8080897215594197,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_440_44100r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12893,
+  "duration_s": 0.29235827664399094,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.16 Hz vs 440 Hz (+0.037%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2923 s vs 0.2500 s (+42.3 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3871 (-8.2 dBFS) vs 0.3897 (-0.7%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.16170443927007,
+  "freq_err_pct": 0.03675100892501539,
+  "active_s": 0.29226757369614514,
+  "dur_err_ms": 42.26757369614514,
+  "rms_dbfs": -8.242680062299248,
+  "amp_err_pct": -0.6685727605268025,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_440_44100r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12889,
+  "duration_s": 0.29226757369614514,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.18 Hz vs 440 Hz (+0.040%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2922 s vs 0.2500 s (+42.2 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3871 (-8.2 dBFS) vs 0.3897 (-0.7%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.17631074722385,
+  "freq_err_pct": 0.040070624369057194,
+  "active_s": 0.29217687074829934,
+  "dur_err_ms": 42.17687074829934,
+  "rms_dbfs": -8.24371645330515,
+  "amp_err_pct": -0.6804241724849859,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_440_48000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12864,
+  "duration_s": 0.2917006802721088,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "439.98 Hz vs 440 Hz (-0.004%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2916 s vs 0.2500 s (+41.6 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3868 (-8.2 dBFS) vs 0.3897 (-0.7%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 439.9807127006418,
+  "freq_err_pct": -0.0043834771268662235,
+  "active_s": 0.2916326530612245,
+  "dur_err_ms": 41.63265306122449,
+  "rms_dbfs": -8.249541966946053,
+  "amp_err_pct": -0.7470141921235042,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_440_48000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12860,
+  "duration_s": 0.291609977324263,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "439.91 Hz vs 440 Hz (-0.020%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2915 s vs 0.2500 s (+41.5 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3869 (-8.2 dBFS) vs 0.3897 (-0.7%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 439.9130192549897,
+  "freq_err_pct": -0.01976835113870317,
+  "active_s": 0.2915419501133787,
+  "dur_err_ms": 41.54195011337869,
+  "rms_dbfs": -8.24836438137572,
+  "amp_err_pct": -0.7335571011369255,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_1k_8000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12873,
+  "duration_s": 0.2919047619047619,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.19 Hz vs 1000 Hz (+0.019%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2919 s vs 0.2500 s (+41.9 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": false,
+    "detail": "rms 0.3306 (-9.6 dBFS) vs 0.3897 (-15.2%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 1000.1928620487372,
+  "freq_err_pct": 0.019286204873719723,
+  "active_s": 0.2918820861678005,
+  "dur_err_ms": 41.88208616780048,
+  "rms_dbfs": -9.61288216125556,
+  "amp_err_pct": -15.1647057135238,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_1k_8000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12893,
+  "duration_s": 0.29235827664399094,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.88 Hz vs 1000 Hz (-0.012%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2923 s vs 0.2500 s (+42.3 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": false,
+    "detail": "rms 0.3306 (-9.6 dBFS) vs 0.3897 (-15.2%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 999.8788872567823,
+  "freq_err_pct": -0.012111274321773636,
+  "active_s": 0.2923356009070295,
+  "dur_err_ms": 42.33560090702948,
+  "rms_dbfs": -9.613840078451757,
+  "amp_err_pct": -15.174061198068895,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_1k_11025r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12417,
+  "duration_s": 0.28156462585034014,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.85 Hz vs 1000 Hz (-0.015%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2815 s vs 0.2500 s (+31.5 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3777 (-8.5 dBFS) vs 0.3897 (-3.1%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 999.8532427799784,
+  "freq_err_pct": -0.014675722002164092,
+  "active_s": 0.2815419501133787,
+  "dur_err_ms": 31.541950113378682,
+  "rms_dbfs": -8.458125118584553,
+  "amp_err_pct": -3.1020870926684165,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_1k_11025r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12422,
+  "duration_s": 0.2816780045351474,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.98 Hz vs 1000 Hz (-0.002%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2817 s vs 0.2500 s (+31.7 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3776 (-8.5 dBFS) vs 0.3897 (-3.1%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 999.9759081113651,
+  "freq_err_pct": -0.0024091888634870887,
+  "active_s": 0.28165532879818594,
+  "dur_err_ms": 31.655328798185945,
+  "rms_dbfs": -8.459393391970503,
+  "amp_err_pct": -3.116234644331519,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_1k_22050r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12438,
+  "duration_s": 0.2820408163265306,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.13 Hz vs 1000 Hz (+0.013%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2820 s vs 0.2500 s (+32.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3853 (-8.3 dBFS) vs 0.3897 (-1.1%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 1000.1266003157466,
+  "freq_err_pct": 0.012660031574660023,
+  "active_s": 0.28201814058956914,
+  "dur_err_ms": 32.01814058956914,
+  "rms_dbfs": -8.284434668063207,
+  "amp_err_pct": -1.144930591687372,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_1k_22050r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12450,
+  "duration_s": 0.282312925170068,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.91 Hz vs 1000 Hz (-0.009%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2823 s vs 0.2500 s (+32.3 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3851 (-8.3 dBFS) vs 0.3897 (-1.2%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 999.9144696055914,
+  "freq_err_pct": -0.0085530394408579,
+  "active_s": 0.2822902494331066,
+  "dur_err_ms": 32.2902494331066,
+  "rms_dbfs": -8.287476762699045,
+  "amp_err_pct": -1.1795469444983275,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_1k_44100r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12873,
+  "duration_s": 0.2919047619047619,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.19 Hz vs 1000 Hz (+0.019%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2919 s vs 0.2500 s (+41.9 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3873 (-8.2 dBFS) vs 0.3897 (-0.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 1000.1893950238912,
+  "freq_err_pct": 0.01893950238911657,
+  "active_s": 0.291859410430839,
+  "dur_err_ms": 41.85941043083902,
+  "rms_dbfs": -8.23973702940583,
+  "amp_err_pct": -0.6349106716194497,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_1k_44100r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12869,
+  "duration_s": 0.2918140589569161,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.17 Hz vs 1000 Hz (+0.017%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2918 s vs 0.2500 s (+41.8 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3873 (-8.2 dBFS) vs 0.3897 (-0.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 1000.1742970160662,
+  "freq_err_pct": 0.017429701606624805,
+  "active_s": 0.2917687074829932,
+  "dur_err_ms": 41.768707482993214,
+  "rms_dbfs": -8.239730653866618,
+  "amp_err_pct": -0.6348377365163836,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_1k_48000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12909,
+  "duration_s": 0.29272108843537414,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.88 Hz vs 1000 Hz (-0.012%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2927 s vs 0.2500 s (+42.7 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3865 (-8.3 dBFS) vs 0.3897 (-0.8%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 999.8804651632197,
+  "freq_err_pct": -0.011953483678030351,
+  "active_s": 0.2926984126984127,
+  "dur_err_ms": 42.69841269841268,
+  "rms_dbfs": -8.256446461078458,
+  "amp_err_pct": -0.8258799602245268,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_1k_48000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12881,
+  "duration_s": 0.2920861678004535,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.12 Hz vs 1000 Hz (+0.012%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2921 s vs 0.2500 s (+42.1 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3866 (-8.3 dBFS) vs 0.3897 (-0.8%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 1000.1197956248843,
+  "freq_err_pct": 0.01197956248843184,
+  "active_s": 0.2920634920634921,
+  "dur_err_ms": 42.06349206349208,
+  "rms_dbfs": -8.255868253770224,
+  "amp_err_pct": -0.8192778604910393,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_3k_8000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12885,
+  "duration_s": 0.29217687074829934,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": false,
+    "detail": "2512.08 Hz vs 3000 Hz (-16.264%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2922 s vs 0.2500 s (+42.2 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": false,
+    "detail": "rms 0.1647 (-15.7 dBFS) vs 0.3897 (-57.7%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 2512.0800875163786,
+  "freq_err_pct": -16.26399708278738,
+  "active_s": 0.2921541950113379,
+  "dur_err_ms": 42.15419501133788,
+  "rms_dbfs": -15.667803930554797,
+  "amp_err_pct": -57.7496333380512,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_3k_8000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12872,
+  "duration_s": 0.2918820861678005,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": false,
+    "detail": "2512.11 Hz vs 3000 Hz (-16.263%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2919 s vs 0.2500 s (+41.9 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": false,
+    "detail": "rms 0.1646 (-15.7 dBFS) vs 0.3897 (-57.8%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 2512.10610158789,
+  "freq_err_pct": -16.263129947070336,
+  "active_s": 0.291859410430839,
+  "dur_err_ms": 41.85941043083902,
+  "rms_dbfs": -15.670587137274161,
+  "amp_err_pct": -57.76316939152007,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_3k_11025r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12419,
+  "duration_s": 0.281609977324263,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "2999.84 Hz vs 3000 Hz (-0.005%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2816 s vs 0.2500 s (+31.6 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": false,
+    "detail": "rms 0.3108 (-10.1 dBFS) vs 0.3897 (-20.2%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 2999.8434371410526,
+  "freq_err_pct": -0.005218761964912725,
+  "active_s": 0.2815873015873016,
+  "dur_err_ms": 31.58730158730161,
+  "rms_dbfs": -10.149709279178381,
+  "amp_err_pct": -20.249169416222703,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_3k_11025r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12429,
+  "duration_s": 0.28183673469387754,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "3000.05 Hz vs 3000 Hz (+0.002%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2818 s vs 0.2500 s (+31.8 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": false,
+    "detail": "rms 0.3108 (-10.2 dBFS) vs 0.3897 (-20.3%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 3000.046563097424,
+  "freq_err_pct": 0.0015521032474680398,
+  "active_s": 0.28179138321995467,
+  "dur_err_ms": 31.79138321995467,
+  "rms_dbfs": -10.150104891532017,
+  "amp_err_pct": -20.252801709126583,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_3k_22050r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12427,
+  "duration_s": 0.28179138321995467,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "3000.16 Hz vs 3000 Hz (+0.005%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2818 s vs 0.2500 s (+31.8 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3701 (-8.6 dBFS) vs 0.3897 (-5.0%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 3000.157063466286,
+  "freq_err_pct": 0.005235448876207253,
+  "active_s": 0.2817687074829932,
+  "dur_err_ms": 31.768707482993207,
+  "rms_dbfs": -8.633240022558034,
+  "amp_err_pct": -5.0360703441021455,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_3k_22050r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12433,
+  "duration_s": 0.28192743764172334,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "2999.81 Hz vs 3000 Hz (-0.006%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2819 s vs 0.2500 s (+31.9 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3701 (-8.6 dBFS) vs 0.3897 (-5.0%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 2999.8098816241063,
+  "freq_err_pct": -0.006337279196456318,
+  "active_s": 0.2819047619047619,
+  "dur_err_ms": 31.90476190476188,
+  "rms_dbfs": -8.633596115210644,
+  "amp_err_pct": -5.039963470294259,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_3k_44100r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12882,
+  "duration_s": 0.29210884353741495,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "3000.18 Hz vs 3000 Hz (+0.006%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2921 s vs 0.2500 s (+42.1 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3873 (-8.2 dBFS) vs 0.3897 (-0.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 3000.1803195164375,
+  "freq_err_pct": 0.00601065054791737,
+  "active_s": 0.2920861678004535,
+  "dur_err_ms": 42.08616780045349,
+  "rms_dbfs": -8.239361989025335,
+  "amp_err_pct": -0.6306201812942827,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_3k_44100r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12896,
+  "duration_s": 0.2924263038548753,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "3000.15 Hz vs 3000 Hz (+0.005%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2924 s vs 0.2500 s (+42.4 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3873 (-8.2 dBFS) vs 0.3897 (-0.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 3000.1453130213977,
+  "freq_err_pct": 0.004843767379922307,
+  "active_s": 0.2924036281179138,
+  "dur_err_ms": 42.40362811791382,
+  "rms_dbfs": -8.238699496684713,
+  "amp_err_pct": -0.6230407661295041,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_3k_48000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12867,
+  "duration_s": 0.2917687074829932,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "3000.16 Hz vs 3000 Hz (+0.005%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2917 s vs 0.2500 s (+41.7 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3823 (-8.4 dBFS) vs 0.3897 (-1.9%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 3000.162975927728,
+  "freq_err_pct": 0.00543253092426615,
+  "active_s": 0.29174603174603175,
+  "dur_err_ms": 41.746031746031754,
+  "rms_dbfs": -8.352378297658163,
+  "amp_err_pct": -1.9151880254089186,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_3k_48000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12882,
+  "duration_s": 0.29210884353741495,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "3000.16 Hz vs 3000 Hz (+0.005%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2921 s vs 0.2500 s (+42.1 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3823 (-8.4 dBFS) vs 0.3897 (-1.9%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 3000.157837325677,
+  "freq_err_pct": 0.005261244189235488,
+  "active_s": 0.2920861678004535,
+  "dur_err_ms": 42.08616780045349,
+  "rms_dbfs": -8.351925145591533,
+  "amp_err_pct": -1.9100707033433517,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_1kL_44100r_2ch_L.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12868,
+  "duration_s": 0.2917913832199546,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.16 Hz vs 1000 Hz (+0.016%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2917 s vs 0.2500 s (+41.7 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3873 (-8.2 dBFS) vs 0.3897 (-0.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   },
+   {
+    "name": "crosstalk",
+    "ok": true,
+    "detail": "999.0 dB (quiet ch -999.0 dBFS)"
+   }
+  ],
+  "freq": 1000.1585884443699,
+  "freq_err_pct": 0.01585884443699115,
+  "active_s": 0.29174603174603175,
+  "dur_err_ms": 41.746031746031754,
+  "rms_dbfs": -8.239574022818875,
+  "amp_err_pct": -0.6330458866941767,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "crosstalk_db": 999.0,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1kL",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 1
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_1kR_44100r_2ch_R.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12881,
+  "duration_s": 0.2920861678004535,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.12 Hz vs 1000 Hz (+0.012%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2920 s vs 0.2500 s (+42.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3874 (-8.2 dBFS) vs 0.3897 (-0.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   },
+   {
+    "name": "crosstalk",
+    "ok": true,
+    "detail": "999.0 dB (quiet ch -999.0 dBFS)"
+   }
+  ],
+  "freq": 1000.1198668641563,
+  "freq_err_pct": 0.011986686415627902,
+  "active_s": 0.2920408163265306,
+  "dur_err_ms": 42.04081632653062,
+  "rms_dbfs": -8.23734946057985,
+  "amp_err_pct": -0.6075935390249468,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "crosstalk_db": 999.0,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1kR",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 2
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_440u8_22050r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12417,
+  "duration_s": 0.28156462585034014,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.00 Hz vs 440 Hz (+0.001%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2815 s vs 0.2500 s (+31.5 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3835 (-8.3 dBFS) vs 0.3897 (-1.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.0023470947524,
+  "freq_err_pct": 0.0005334306255442491,
+  "active_s": 0.2814965986394558,
+  "dur_err_ms": 31.496598639455808,
+  "rms_dbfs": -8.324931245945713,
+  "amp_err_pct": -1.6047538584503283,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440u8",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 0,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_440u8_44100r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12878,
+  "duration_s": 0.29201814058956915,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.17 Hz vs 440 Hz (+0.039%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2919 s vs 0.2500 s (+41.9 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3840 (-8.3 dBFS) vs 0.3897 (-1.5%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.1713241315287,
+  "freq_err_pct": 0.03893730262016054,
+  "active_s": 0.29192743764172335,
+  "dur_err_ms": 41.92743764172335,
+  "rms_dbfs": -8.312936991786188,
+  "amp_err_pct": -1.468787036147893,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440u8",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 0,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_440u8_44100r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12907,
+  "duration_s": 0.29267573696145127,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.08 Hz vs 440 Hz (+0.018%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2926 s vs 0.2500 s (+42.6 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3843 (-8.3 dBFS) vs 0.3897 (-1.4%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.07977083105953,
+  "freq_err_pct": 0.018129734331712267,
+  "active_s": 0.2925850340136054,
+  "dur_err_ms": 42.585034013605416,
+  "rms_dbfs": -8.307061508854234,
+  "amp_err_pct": -1.4021140377430008,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440u8",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 0,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/es1370_440u8_48000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 12895,
+  "duration_s": 0.2924036281179138,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.15 Hz vs 440 Hz (+0.034%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.2923 s vs 0.2500 s (+42.3 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3838 (-8.3 dBFS) vs 0.3897 (-1.5%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.1477813632731,
+  "freq_err_pct": 0.03358667347116166,
+  "active_s": 0.2923356009070295,
+  "dur_err_ms": 42.33560090702948,
+  "rms_dbfs": -8.317804647560251,
+  "amp_err_pct": -1.52398940252382,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440u8",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 0,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ }
+]
