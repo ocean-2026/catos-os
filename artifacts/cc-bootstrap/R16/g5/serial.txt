@@ -1,0 +1,145 @@
+[btime] 0ms K0 kernel_main enter
+[btime] 0ms K1 vga+kbd init
+[btime] 0ms K2 paging
+[intr] serial breadcrumb channel up
+[fpu] caps=0000000f  cr4=00000610  cr0=80000019 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=0217d000  pid=00000000 
+[guard] static-slot guard rejected=1 intact=1 result=1
+kvheap selftest: PASS total=13 free=0 bytes=0
+[btime] 10ms K3 intr+tasks+sti
+[acpi] rsdp=000f59e0 fadt=0ffe17b2 madt=0ffe1826 cpus=1
+[smp] fw_cpus=1 bsp_apic=0 lapic=fee00000 
+[btime] 110ms K4 mem+cpu calibrate
+[btime] 110ms K5 snd_init
+[btime] 110ms K6 usb_start
+
+[net] init begin
+[net] FAIL: no PCnet; PCI bus has 5 dev(s): 0x00008086:0x00001237:0x00060000 0x00008086:0x00007000:0x00060100 0x00008086:0x00007010:0x00010180 0x00008086:0x00007113:0x00068000 0x00001234:0x00001111:0x00030000
+[btime] 110ms K7 net_init
+ahci: no AHCI controller (ATA PIO remains the disk path)
+[btime] 110ms K7c ahci_probe
+[btime] 110ms K7b mouse_init
+[btime] 110ms S0 shell_run enter
+[btime] 110ms F0 fs_init enter
+[btime] 110ms F1 before fat_probe
+[btime] 110ms A0 ata_scan 4 slots
+[btime] 110ms A10 1
+[btime] 110ms A11 0
+[btime] 110ms A12 0
+[btime] 110ms A13 0
+[btime] 110ms A2 ata_scan done
+[btime] 110ms V0 probe_volume enter
+[btime] 120ms V1 FAT cache loaded
+[btime] 120ms V2 mirror verify done
+[btime] 120ms F2 fat_probe done
+[btime] 120ms F3 part_scan done
+[btime] 130ms S1 fs_init done
+MOUSE:cfg speed=1 style=default
+[btime] 150ms S2 lang_init
+[btime] 150ms S3 env_init
+GFX:mode=1280x1024x32 src=bochs
+[btime] 160ms S4 ce_init
+[btime] 190ms S5 user/acl/session
+[btime] 190ms B0 builtins resolve+seed
+builtin: kept user-modified /bin/hello.ce
+builtin: kept user-modified /bin/calc.ce
+builtin: kept user-modified /bin/sysinfo.ce
+builtin: kept user-modified /bin/demo.ce
+builtin: kept user-modified /bin/curl.ce
+builtin: kept user-modified /bin/netinfo.ce
+builtin: kept user-modified /bin/spinner.ce
+builtin: kept user-modified /bin/crash.ce
+builtin: kept user-modified /bin/stackovf.ce
+builtin: kept user-modified /bin/perms.ce
+builtin: kept user-modified /bin/hw.ce
+builtin: kept user-modified /bin/gfxdemo.ce
+builtin: kept user-modified /bin/zhdemo.ce
+builtin: kept user-modified /bin/mmaptest.ce
+builtin: kept user-modified /bin/mmap.ce
+builtin: kept user-modified /bin/allocprobe.ce
+builtin: kept user-modified /bin/heaptest.ce
+builtin: kept user-modified /bin/go.ce
+builtin: kept user-modified /bin/cc.ce
+builtin: kept user-modified /bin/sndtest.ce
+builtin: kept user-modified /bin/vprobe.ce
+builtin: kept user-modified /bin/e3probe.ce
+builtin: kept user-modified /bin/sink_ce.ce
+builtin: kept user-modified /bin/captest.ce
+builtin: kept user-modified /bin/dektest.ce
+builtin: kept user-modified /bin/cap2test.ce
+builtin: kept user-modified /bin/ocntools.ce
+builtin: kept user-modified /bin/adofai.ce
+builtin: kept user-modified /bin/punctest.ce
+builtin: kept user-modified /bin/memlog.ce
+builtin: kept user-modified /bin/benchrt.ce
+builtin: kept user-modified /bin/blkgen.ce
+builtin: kept user-modified /bin/fpu.ce
+builtin: kept user-modified /bin/dltest.ce
+builtin: kept user-modified /bin/share_a.ce
+builtin: kept user-modified /bin/share_b.ce
+builtin: kept user-modified /bin/share_parent.ce
+builtin: kept user-modified /bin/rel8test.ce
+builtin: kept user-modified /bin/t1.ce
+builtin: kept user-modified /bin/threads.ce
+builtin: kept user-modified /bin/preempt.ce
+builtin: kept user-modified /bin/locale.ce
+builtin: kept user-modified /bin/heap.ce
+builtin: kept user-modified /bin/hello.elf
+builtin: kept user-modified /bin/libmath.so
+builtin: kept user-modified /bin/rel8.so
+builtin: kept user-modified /appdevelop/API.TXT
+builtin: kept user-modified /appdevelop/CEFORMAT.TXT
+builtin: kept user-modified /bin/node.ce
+builtin: kept user-modified /bin/TEST.JS
+builtin: kept user-modified /appdevelop/HELLO.C
+builtin: kept user-modified /bin/OCNTOOLS.CFG
+builtin: kept user-modified /bin/DEMO.csc
+builtin: kept user-modified /bin/DEMO1.TAD
+builtin: kept user-modified /bin/DEMO2.TAD
+builtin: kept user-modified /bin/DEMO.GO
+builtin: kept user-modified /bin/TEST.GO
+builtin: kept user-modified /bin/MINI_GO.GO
+builtin: kept user-modified /bin/MINI_IN.GO
+builtin: kept user-modified /bin/SYN.GO
+[btime] 440ms B1 builtins done
+[btime] 440ms S6 builtins installed
+[btime] 440ms P0 pkg repo resolve+seed
+[btime] 450ms P1 pkg repo done
+[btime] 450ms S7 pkg repo seeded
+[btime] 470ms S8 autostart done
+[btime] 470ms S9 shell prompt ready
+[CE] spawn pid=1 //bin/cc.ce
+R a2=02120010  sz=00004000  off=00000000 
+R a2=02124010  sz=00004000  off=00004000 
+R a2=02128010  sz=00004000  off=00008000 
+R a2=0212c010  sz=00004000  off=0000c000 
+R a2=02130010  sz=00004000  off=00010000 
+R a2=02134010  sz=00004000  off=00014000 
+R a2=02138010  sz=00004000  off=00018000 
+R a2=0213c010  sz=00004000  off=0001c000 
+R a2=02140010  sz=00001fff  off=00020000 
+GUI:decl leaked=0
+[CE] exited pid=1 code=0 name=cc
+[CE] spawn pid=1 //BIN/CC2.CE
+R a2=02120010  sz=00004000  off=00000000 
+R a2=02124010  sz=00004000  off=00004000 
+R a2=02128010  sz=00004000  off=00008000 
+R a2=0212c010  sz=00004000  off=0000c000 
+R a2=02130010  sz=00004000  off=00010000 
+R a2=02134010  sz=00004000  off=00014000 
+R a2=02138010  sz=00004000  off=00018000 
+R a2=0213c010  sz=00004000  off=0001c000 
+R a2=02140010  sz=00001fff  off=00020000 
+
+[intr] exc page fault
+int=0000000e err=00000005 eip=02018eaf cr2=00000000 cs=0000001b efl=00000206 eax=00000000 ecx=02142018 edx=00000000 ebx=00000000 ebp=0234fef4 esi=00000000 edi=00000000 esp=012c5634 
+GUI:decl leaked=0
+SHUTDOWN: stage=fs acpi=none ports=no ahci=none result=none
+FAT:clean-mark=ok vol=0
+SHUTDOWN: stage=clean acpi=none ports=no ahci=none result=none
+ahci: no AHCI controller (ATA PIO remains the disk path)
+ahci=none
+SHUTDOWN: stage=ahci acpi=none ports=no ahci=none result=none
+SHUTDOWN: stage=done acpi=pm1a ports=ok ahci=none result=poweroff
+SHUTDOWN: stage=acpi acpi=pm1a ports=no ahci=none result=none
+[acpi] poweroff SLP_TYP=00000000  PM1a=00000604  PM1b=00000000 

@@ -1,0 +1,11 @@
+== building host cc ==
+== self-parse probe: /home/user/work/catos-cc-boot/kernel_v25/extapp/cc.c ==
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 131072 src 131072 tok 28000 data 131072 sym 1024 st 16
+source: /home/user/work/catos-cc-boot/kernel_v25/extapp/cc.c
+  131071 bytes, 27517 tokens
+cc: line 1912: expression expected [token: punct /]
+  data 85973/131072 B
+probe_rc=1
+VERDICT: host cc stopped during parse (see cc: line / diagnostic above).

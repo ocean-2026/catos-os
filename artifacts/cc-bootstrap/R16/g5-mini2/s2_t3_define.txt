@@ -1,0 +1,1 @@
+root@catos:/# /BIN/CC2.CE /SRC/T3.C /BIN/T3.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 131072 src 139264 tok 28500 data 131072 sym 1024 st 16 source: /SRC/T3.C pp_enter ocap=139264 n=38 pcdepth=0 skip0=0 pp_len=0 out0=0 out1=0 38 bytes, 0 tokens [task 1 'CC2' killed: page fault at eip=0x02018f7f cr2=0x00000000] root@catos:/# 

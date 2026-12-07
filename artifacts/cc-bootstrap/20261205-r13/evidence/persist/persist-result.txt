@@ -1,0 +1,4 @@
+graceful: exists=True size=7 md5=1a77a8341bddc4b45418f9c30e7102b4 head=b'hello \n'
+kill: exists=True size=7 md5=1a77a8341bddc4b45418f9c30e7102b4 head=b'hello \n'
+wt: exists=True size=7 md5=1a77a8341bddc4b45418f9c30e7102b4 head=b'hello \n'
+VERDICT: write persisted in both; R11 read-back path to recheck

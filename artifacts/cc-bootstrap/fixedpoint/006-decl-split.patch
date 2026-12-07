@@ -1,0 +1,14 @@
+diff --git a/kernel_v25/extapp/cc.c b/kernel_v25/extapp/cc.c
+index 25cac9c..15b621c 100644
+--- a/kernel_v25/extapp/cc.c
++++ b/kernel_v25/extapp/cc.c
+@@ -693,7 +693,8 @@ static void pp_expand_line(const char *line, int len, char *out, uint32_t *o, ui
+ static int pp_process(catos_api_t *api, const char *in, char *out,
+                       uint32_t *olen, int depth, uint32_t ocap) {
+     uint32_t o=0;
+-    int n=slen(in), i=0;
++    int n = slen(in);
++    int i = 0;
+     if (depth > PP_INC_DEPTH) { err_set("include depth exceeded"); return 0; }
+     while (i<n) {
+         int e=i;

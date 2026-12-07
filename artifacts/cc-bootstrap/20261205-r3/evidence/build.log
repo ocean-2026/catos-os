@@ -1,0 +1,1283 @@
+== building CE apps (extapp) ==
+== building hello.ce ==
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/hello.ce: image=292 bss=0x0 api_off=0x120
+OK -> bin/hello.ce
+== building calc.ce ==
+  [build_ce] calc self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/calc.ce: image=1172 bss=0x0 api_off=0x490
+OK -> bin/calc.ce
+== building sysinfo.ce ==
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/sysinfo.ce: image=892 bss=0x0 api_off=0x378
+OK -> bin/sysinfo.ce
+== building demo.ce ==
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/demo.ce: image=1132 bss=0x0 api_off=0x468
+OK -> bin/demo.ce
+== building curl.ce ==
+  [build_ce] curl self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/curl.ce: image=636 bss=0x0 api_off=0x278
+OK -> bin/curl.ce
+== building netinfo.ce ==
+  [build_ce] netinfo self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/netinfo.ce: image=976 bss=0x0 api_off=0x3cc
+OK -> bin/netinfo.ce
+== building spinner.ce ==
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/spinner.ce: image=324 bss=0x0 api_off=0x140
+OK -> bin/spinner.ce
+== building crash.ce ==
+  [build_ce] crash self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/crash.ce: image=468 bss=0x0 api_off=0x1d0
+OK -> bin/crash.ce
+== building stackovf.ce ==
+  [build_ce] stackovf self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/stackovf.ce: image=264 bss=0x0 api_off=0x104
+OK -> bin/stackovf.ce
+== building perms.ce ==
+  [build_ce] perms self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/perms.ce: image=696 bss=0x0 api_off=0x2b4
+OK -> bin/perms.ce
+== building hw.ce ==
+  [build_ce] hw self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/hw.ce: image=752 bss=0x800 api_off=0x2ec
+OK -> bin/hw.ce
+== building gfxdemo.ce ==
+  [build_ce] gfxdemo self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/gfxdemo.ce: image=980 bss=0x0 api_off=0x3d0
+OK -> bin/gfxdemo.ce
+== building zhdemo.ce ==
+  [build_ce] zhdemo self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/zhdemo.ce: image=1160 bss=0x0 api_off=0x484
+OK -> bin/zhdemo.ce
+== building mmaptest.ce ==
+  [build_ce] mmaptest self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/mmaptest.ce: image=948 bss=0x0 api_off=0x3b0
+OK -> bin/mmaptest.ce
+== building mmap.ce ==
+  [build_ce] mmap self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/mmap.ce: image=2136 bss=0x0 api_off=0x854
+OK -> bin/mmap.ce
+== building allocprobe.ce ==
+  [build_ce] allocprobe self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/allocprobe.ce: image=1552 bss=0x0 api_off=0x60c
+OK -> bin/allocprobe.ce
+== building heaptest.ce ==
+  [build_ce] heaptest self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/heaptest.ce: image=944 bss=0x0 api_off=0x3ac
+OK -> bin/heaptest.ce
+== building go.ce ==
+  [build_ce] go self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/go.ce: image=22500 bss=0x292c0 api_off=0x57e0
+OK -> bin/go.ce
+== building cc.ce ==
+  [build_ce] cc self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/cc.ce: image=47772 bss=0xe8b8 api_off=0xba98
+OK -> bin/cc.ce
+== building sndtest.ce ==
+  [build_ce] sndtest self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/sndtest.ce: image=836 bss=0x19d7 api_off=0x340
+OK -> bin/sndtest.ce
+== building vprobe.ce ==
+  [build_ce] vprobe self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/vprobe.ce: image=1892 bss=0x0 api_off=0x760
+OK -> bin/vprobe.ce
+== building e3probe.ce ==
+  [build_ce] e3probe self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/e3probe.ce: image=2096 bss=0x0 api_off=0x82c
+OK -> bin/e3probe.ce
+== building sink_ce.ce ==
+  [build_ce] sink_ce self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/sink_ce.ce: image=124 bss=0x0 api_off=0x78
+OK -> bin/sink_ce.ce
+== building captest.ce ==
+  [build_ce] captest self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/captest.ce: image=220 bss=0x40 api_off=0xd8
+OK -> bin/captest.ce
+== building dektest.ce ==
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/dektest.ce: image=844 bss=0x0 api_off=0x348
+OK -> bin/dektest.ce
+== building cap2test.ce ==
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/cap2test.ce: image=3216 bss=0x120 api_off=0xc8c
+OK -> bin/cap2test.ce
+== building ocntools.ce ==
+ocntools.c: In function ‘run_script_args’:
+ocntools.c:928:19: warning: assignment discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+  928 |                 f = my_strstr(csc_get(S), pex);
+      |                   ^
+  [build_ce] ocntools self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/ocntools.ce: image=86404 bss=0x25d20 api_off=0x15180
+OK -> bin/ocntools.ce
+== building adofai.ce ==
+  [build_ce] adofai self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/adofai.ce: image=11704 bss=0x4920 api_off=0x2db4
+OK -> bin/adofai.ce
+== building punctest.ce ==
+  [build_ce] punctest self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/punctest.ce: image=264 bss=0x0 api_off=0x104
+OK -> bin/punctest.ce
+== building memlog.ce ==
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/memlog.ce: image=444 bss=0x0 api_off=0x1b8
+OK -> bin/memlog.ce
+== building benchrt.ce ==
+  [build_ce] benchrt self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/benchrt.ce: image=1388 bss=0x0 api_off=0x568
+OK -> bin/benchrt.ce
+== building blkgen.ce ==
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/blkgen.ce: image=1244 bss=0x0 api_off=0x4d8
+OK -> bin/blkgen.ce
+== building fpu.ce ==
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/fpu.ce: image=236 bss=0x10 api_off=0xe8
+OK -> bin/fpu.ce
+== building dltest.ce ==
+  [build_ce] dltest self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/dltest.ce: image=1604 bss=0x0 api_off=0x640
+OK -> bin/dltest.ce
+== building share_a.ce ==
+  [build_ce] share_a self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/share_a.ce: image=620 bss=0x0 api_off=0x268
+OK -> bin/share_a.ce
+== building share_b.ce ==
+  [build_ce] share_b self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/share_b.ce: image=880 bss=0x0 api_off=0x36c
+OK -> bin/share_b.ce
+== building share_parent.ce ==
+  [build_ce] share_parent self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/share_parent.ce: image=1256 bss=0x0 api_off=0x4e4
+OK -> bin/share_parent.ce
+== building rel8test.ce ==
+  [build_ce] rel8test self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/rel8test.ce: image=420 bss=0x0 api_off=0x1a0
+OK -> bin/rel8test.ce
+== building t1.ce ==
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/t1.ce: image=320 bss=0x0 api_off=0x13c
+OK -> bin/t1.ce
+== building threads.ce ==
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/threads.ce: image=884 bss=0x0 api_off=0x370
+OK -> bin/threads.ce
+== building preempt.ce ==
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/preempt.ce: image=608 bss=0xc api_off=0x25c
+OK -> bin/preempt.ce
+== building locale.ce ==
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/locale.ce: image=1808 bss=0x0 api_off=0x70c
+OK -> bin/locale.ce
+== building heap.ce ==
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/heap.ce: image=856 bss=0x14 api_off=0x354
+OK -> bin/heap.ce
+== building CE apps (node) ==
+== building node.ce ==
+  [build_ce] node self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/../node/node.ce: image=29680 bss=0x32180 api_off=0x73ec
+OK -> ../node/node.ce
+== building P4 packages (extapp/pkg/*.catpkg) ==
+== building bc.ce ==
+  [build_ce] bc self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/bc.ce: image=940 bss=0x0 api_off=0x3a8
+OK -> bin/bc.ce
+OK -> extapp/pkg/bc.catpkg (960 bytes payload, 1164 bytes total)
+== building stats.ce ==
+  [build_ce] stats self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/stats.ce: image=648 bss=0x0 api_off=0x284
+OK -> bin/stats.ce
+OK -> extapp/pkg/stats.catpkg (668 bytes payload, 872 bytes total)
+== building rps.ce ==
+  [build_ce] rps self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/rps.ce: image=628 bss=0x0 api_off=0x270
+OK -> bin/rps.ce
+OK -> extapp/pkg/rps.catpkg (648 bytes payload, 852 bytes total)
+== building CSO2 shared objects (extapp) ==
+== building libmath.so (PIC -shared) ==
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/libmath.so: base=0x2700000 image=5468 bss=0x0 api=0x1558 exports=10 blob=51 rela=5 file=5723
+OK -> bin/libmath.so
+== building rel8.so (PIC -shared) ==
+/home/user/work/catos-cc-boot/kernel_v25/extapp/bin/rel8.so: base=0x2710000 image=384 bss=0x0 api=0x17c exports=2 blob=5 rela=0 file=469
+OK -> bin/rel8.so
+mkrel8: extapp/bin/rel8.so -> extapp/bin/rel8.so slot=0x118 rela=0->1 file=481
+== generating built-in app blobs ==
+OK -> src/builtin_apps.inc (60 builtin, 3 packages, 295297 bytes)
+== compiling boot.s ==
+== compiling cpu.s ==
+== compiling src/usb_uhci.c ==
+== compiling src/kernel.c ==
+== compiling src/paging.c ==
+== compiling src/vga.c ==
+== compiling src/_layout_dummy.c ==
+== compiling src/render.c ==
+== compiling src/render_font.c ==
+== compiling src/be_text.c ==
+src/be_text.c: In function ‘text_set_cursor’:
+src/be_text.c:188:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  188 |     if (x < 0) x = 0; if (x > 79) x = 79;
+      |     ^~
+src/be_text.c:188:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  188 |     if (x < 0) x = 0; if (x > 79) x = 79;
+      |                       ^~
+src/be_text.c:189:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  189 |     if (y < 0) y = 0; if (y > 24) y = 24;
+      |     ^~
+src/be_text.c:189:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  189 |     if (y < 0) y = 0; if (y > 24) y = 24;
+      |                       ^~
+At top level:
+src/be_text.c:115:13: warning: ‘text_load_hz’ defined but not used [-Wunused-function]
+  115 | static void text_load_hz(uint32_t cp, uint8_t slot) {
+      |             ^~~~~~~~~~~~
+== compiling src/be_gfx.c ==
+== compiling src/be_vbe.c ==
+== compiling src/be_vbe24.c ==
+src/be_vbe24.c: In function ‘v24_diag’:
+src/be_vbe24.c:1012:7: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+ 1012 |       if (!w) w = 1; while (w) { t[m++] = (char)('0' + w % 10); w /= 10; }
+      |       ^~
+src/be_vbe24.c:1012:22: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+ 1012 |       if (!w) w = 1; while (w) { t[m++] = (char)('0' + w % 10); w /= 10; }
+      |                      ^~~~~
+src/be_vbe24.c:1015:7: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+ 1015 |       if (!h) h = 1; m = 0; while (h) { t[m++] = (char)('0' + h % 10); h /= 10; }
+      |       ^~
+src/be_vbe24.c:1015:22: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+ 1015 |       if (!h) h = 1; m = 0; while (h) { t[m++] = (char)('0' + h % 10); h /= 10; }
+      |                      ^
+src/be_vbe24.c:1018:9: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+ 1018 |         if (!b) b = 24; while (b) { t[m++] = (char)('0' + b % 10); b /= 10; }
+      |         ^~
+src/be_vbe24.c:1018:25: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+ 1018 |         if (!b) b = 24; while (b) { t[m++] = (char)('0' + b % 10); b /= 10; }
+      |                         ^~~~~
+== compiling src/svga.c ==
+== compiling src/stubs.c ==
+== compiling src/ime.c ==
+== compiling src/keyboard.c ==
+== compiling src/keys_table.c ==
+== compiling src/mouse.c ==
+In file included from src/mouse.c:19:
+include/intr.h:16:26: warning: ‘struct int_frame’ declared inside parameter list will not be visible outside of this definition or declaration
+   16 | void     exc_dump(struct int_frame *f);
+      |                          ^~~~~~~~~
+== compiling src/clip.c ==
+== compiling src/pager.c ==
+== compiling src/rtc.c ==
+== compiling src/shell.c ==
+src/shell.c: In function ‘cmd_round’:
+src/shell.c:1004:13: warning: implicit declaration of function ‘gui_mark_dirty’; did you mean ‘gui_surface_dirty’? [-Wimplicit-function-declaration]
+ 1004 |             gui_mark_dirty(gui_root_block());
+      |             ^~~~~~~~~~~~~~
+      |             gui_surface_dirty
+src/shell.c:1004:28: warning: implicit declaration of function ‘gui_root_block’; did you mean ‘acpi_reset_block’? [-Wimplicit-function-declaration]
+ 1004 |             gui_mark_dirty(gui_root_block());
+      |                            ^~~~~~~~~~~~~~
+      |                            acpi_reset_block
+src/shell.c: At top level:
+src/shell.c:1683:56: warning: unknown escape sequence: '\_'
+ 1683 | "  _D _|  |_______/        \__I_I_____===__|_________|",
+      |                                                        ^
+src/shell.c:1684:77: warning: unknown escape sequence: '\_'
+ 1684 | "   |(_)---  |   H\________/ |   |        =|___ ___|      _________________",
+      |                                                                             ^
+src/shell.c:1685:84: warning: unknown escape sequence: '\_'
+ 1685 | "   /     |  |   H  |  |     |   |         ||_| |_||     _|                \_____A",
+      |                                                                                    ^
+src/shell.c:1687:84: warning: unknown escape sequence: '\_'
+ 1687 | "  | ________|___H__/__|_____/[][]~\_______|       |   -|                        |",
+      |                                                                                    ^
+src/shell.c:1689:85: warning: unknown escape sequence: '\040'
+ 1689 | "__/ =| o |=-~~\  /~~\  /~~\  /~~\ ____Y___________|__|__________________________|_",
+      |                                                                                     ^
+src/shell.c:1689:85: warning: unknown escape sequence: '\040'
+src/shell.c:1689:85: warning: unknown escape sequence: '\040'
+src/shell.c:1689:85: warning: unknown escape sequence: '\040'
+src/shell.c:1690:80: warning: unknown escape sequence: '\_'
+ 1690 | " |/-=|___|=    ||    ||    ||    ||_____/~\___/          |___ |  ___ |  ___ |",
+      |                                                                                ^
+src/shell.c:1691:79: warning: unknown escape sequence: '\_'
+ 1691 | "  \_/      \__/  \__/  \__/  \__/      \_/               \___|  \___|  \___|",
+      |                                                                               ^
+src/shell.c:1691:79: warning: unknown escape sequence: '\_'
+src/shell.c:1691:79: warning: unknown escape sequence: '\_'
+src/shell.c:1691:79: warning: unknown escape sequence: '\_'
+src/shell.c:1691:79: warning: unknown escape sequence: '\_'
+src/shell.c:1691:79: warning: unknown escape sequence: '\_'
+src/shell.c:1691:79: warning: unknown escape sequence: '\_'
+src/shell.c:1691:79: warning: unknown escape sequence: '\_'
+src/shell.c:1691:79: warning: unknown escape sequence: '\_'
+src/shell.c:5443:9: warning: "/*" within comment [-Wcomment]
+ 5443 |  *   pkg/*.catpkg  packaged CE apps (container format, see tools/mkpkg.py)
+      |          
+src/shell.c: In function ‘pkg_install_file’:
+src/shell.c:5846:39: warning: pointer targets in passing argument 3 of ‘pk_pad_copy’ differ in signedness [-Wpointer-sign]
+ 5846 |     pk_pad_copy(cmd, sizeof(cmd), hdr + 40, 15);
+      |                                   ~~~~^~~~
+      |                                       |
+      |                                       uint8_t * {aka unsigned char *}
+src/shell.c:5475:57: note: expected ‘const char *’ but argument is of type ‘uint8_t *’ {aka ‘unsigned char *’}
+ 5475 | static void pk_pad_copy(char *dst, int cap, const char *src, int width) {
+      |                                             ~~~~~~~~~~~~^~~
+src/shell.c: In function ‘ls_heat’:
+src/shell.c:6342:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+ 6342 |     if (t < 0) t = 0; if (t > 100) t = 100;
+      |     ^~
+src/shell.c:6342:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+ 6342 |     if (t < 0) t = 0; if (t > 100) t = 100;
+      |                       ^~
+At top level:
+src/shell.c:5322:13: warning: ‘cmd_rmdir’ defined but not used [-Wunused-function]
+ 5322 | static void cmd_rmdir(const char *arg) {
+      |             ^~~~~~~~~
+src/shell.c:2337:13: warning: ‘cmd_touch’ defined but not used [-Wunused-function]
+ 2337 | static void cmd_touch(const char *arg) {
+      |             ^~~~~~~~~
+In function ‘strcat_b’,
+    inlined from ‘strcat_b’ at src/shell.c:2372:12,
+    inlined from ‘cmd_tree’ at src/shell.c:6258:28:
+src/shell.c:2374:12: warning: ‘dir’ may be used uninitialized [-Wmaybe-uninitialized]
+ 2374 |     while (*d && size > 0) { d++; size--; }
+      |            ^~
+src/shell.c: In function ‘cmd_tree’:
+src/shell.c:6255:10: note: ‘dir’ declared here
+ 6255 |     char dir[FS_PATH_MAX];
+      |          ^~~
+== compiling src/fs.c ==
+In function ‘ls_fmt_size’,
+    inlined from ‘ls_print_one’ at src/fs.c:727:14:
+src/fs.c:707:31: warning: ‘b’ may be used uninitialized [-Wmaybe-uninitialized]
+  707 |     while (n > 0) out[i++] = b[--n];
+      |                              ~^~~~~
+src/fs.c: In function ‘ls_print_one’:
+src/fs.c:703:10: note: ‘b’ declared here
+  703 |     char b[12]; int n = 0;
+      |          ^
+== compiling src/ata.c ==
+== compiling src/ahci.c ==
+== compiling src/fat.c ==
+src/fat.c: In function ‘dent_init’:
+src/fat.c:551:15: warning: taking address of packed member of ‘struct dent’ may result in an unaligned pointer value [-Waddress-of-packed-member]
+  551 |     fat_stamp(&d->crt_date, &d->crt_time);
+      |               ^~~~~~~~~~~~
+src/fat.c:551:29: warning: taking address of packed member of ‘struct dent’ may result in an unaligned pointer value [-Waddress-of-packed-member]
+  551 |     fat_stamp(&d->crt_date, &d->crt_time);
+      |                             ^~~~~~~~~~~~
+src/fat.c: In function ‘fat_update_entry’:
+src/fat.c:1179:27: warning: taking address of packed member of ‘struct dent’ may result in an unaligned pointer value [-Waddress-of-packed-member]
+ 1179 |                 fat_stamp(&e->wrt_date, &e->wrt_time);
+      |                           ^~~~~~~~~~~~
+src/fat.c:1179:41: warning: taking address of packed member of ‘struct dent’ may result in an unaligned pointer value [-Waddress-of-packed-member]
+ 1179 |                 fat_stamp(&e->wrt_date, &e->wrt_time);
+      |                                         ^~~~~~~~~~~~
+== compiling src/part.c ==
+== compiling src/ce.c ==
+== compiling src/net.c ==
+src/net.c: In function ‘find_pcnet_on_bus’:
+src/net.c:106:26: warning: unused variable ‘cls’ [-Wunused-variable]
+  106 |                 uint32_t cls  = pci_cfg_read((uint8_t)bus, dev, fn, 0x0C);
+      |                          ^~~
+src/net.c: In function ‘pnet_bd’:
+src/net.c:313:55: warning: taking address of packed member of ‘struct <anonymous>’ may result in an unaligned pointer value [-Waddress-of-packed-member]
+  313 |     if (pnet_layout) return tx ? (volatile uint32_t *)&net_tx_ring[i].word0
+      |                                                       ^~~~~~~~~~~~~~~~~~~~~
+src/net.c:314:55: warning: taking address of packed member of ‘struct <anonymous>’ may result in an unaligned pointer value [-Waddress-of-packed-member]
+  314 |                                : (volatile uint32_t *)&net_rx_ring[i].word0;
+      |                                                       ^~~~~~~~~~~~~~~~~~~~~
+== compiling src/netstack.c ==
+== compiling src/builtin_apps.c ==
+== compiling src/intr.c ==
+== compiling src/vma.c ==
+== compiling src/task.c ==
+src/task.c: In function ‘pipe_wait_writer’:
+src/task.c:1451:19: warning: implicit declaration of function ‘perf_now’ [-Wimplicit-function-declaration]
+ 1451 |     uint64_t t0 = perf_now();
+      |                   ^~~~~~~~
+== compiling src/hw.c ==
+== compiling src/snd.c ==
+In file included from src/snd.c:28:
+include/intr.h:16:26: warning: ‘struct int_frame’ declared inside parameter list will not be visible outside of this definition or declaration
+   16 | void     exc_dump(struct int_frame *f);
+      |                          ^~~~~~~~~
+== compiling src/diag.c ==
+In file included from src/diag.c:11:
+include/intr.h:16:26: warning: ‘struct int_frame’ declared inside parameter list will not be visible outside of this definition or declaration
+   16 | void     exc_dump(struct int_frame *f);
+      |                          ^~~~~~~~~
+== compiling src/serial_log.c ==
+== compiling src/user.c ==
+src/user.c:169:13: warning: ‘pw_emit32’ defined but not used [-Wunused-function]
+  169 | static void pw_emit32(uint32_t v, char out[8]) {
+      |             ^~~~~~~~~
+== compiling src/lang.c ==
+== compiling src/cdeconf.c ==
+== compiling src/cfg.c ==
+== compiling src/hive.c ==
+== compiling src/hivecmd.c ==
+== compiling src/palette.c ==
+== compiling src/power.c ==
+== compiling src/acpi.c ==
+== compiling src/smp.c ==
+== compiling src/posix.c ==
+== compiling src/sec.c ==
+== compiling src/tui.c ==
+== compiling src/dash.c ==
+== compiling src/e1000.c ==
+== compiling src/es1371.c ==
+== compiling src/crypto.c ==
+src/crypto.c:506:13: warning: ‘pow2523’ defined but not used [-Wunused-function]
+  506 | static void pow2523(gf o, const gf i) {
+      |             ^~~~~~~
+src/crypto.c:398:3: warning: ‘I’ defined but not used [-Wunused-const-variable=]
+  398 |   I = {0xa0b0, 0x4a0e, 0x1b27, 0xc4ee, 0xe478, 0xad2f, 0x1806, 0x2f43,
+      |   ^
+src/crypto.c:390:3: warning: ‘D’ defined but not used [-Wunused-const-variable=]
+  390 |   D = {0x78a3, 0x1359, 0x4dca, 0x75eb, 0xd8ab, 0x4141, 0x0a4d, 0x0070,
+      |   ^
+== compiling src/ssh.c ==
+== compiling src/tls.c ==
+== compiling src/tls_aes.c ==
+== compiling src/perf.c ==
+== compiling src/bench_light.c ==
+== compiling src/bench_heavy.c ==
+== compiling src/gui/btable.c ==
+== compiling src/gui/tree.c ==
+== compiling src/gui/desc.c ==
+== compiling src/gui/layout.c ==
+== compiling src/gui/paint.c ==
+src/gui/paint.c: In function ‘gui_fit_inv_map’:
+src/gui/paint.c:208:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  208 |     if (mx < 0) mx = 0; if (mx >= b->pix_w) mx = b->pix_w - 1;
+      |     ^~
+src/gui/paint.c:208:25: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  208 |     if (mx < 0) mx = 0; if (mx >= b->pix_w) mx = b->pix_w - 1;
+      |                         ^~
+src/gui/paint.c:209:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  209 |     if (my < 0) my = 0; if (my >= b->pix_h) my = b->pix_h - 1;
+      |     ^~
+src/gui/paint.c:209:25: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  209 |     if (my < 0) my = 0; if (my >= b->pix_h) my = b->pix_h - 1;
+      |                         ^~
+== compiling src/gui/compose.c ==
+== compiling src/gui/input.c ==
+In file included from src/gui/input.c:14:
+include/intr.h:16:26: warning: ‘struct int_frame’ declared inside parameter list will not be visible outside of this definition or declaration
+   16 | void     exc_dump(struct int_frame *f);
+      |                          ^~~~~~~~~
+== compiling src/gui/tokens.c ==
+== compiling src/gui/chrome.c ==
+src/gui/chrome.c: In function ‘probe_read_px’:
+src/gui/chrome.c:3943:24: warning: initialization discards ‘volatile’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+ 3943 |     const uint8_t *p = fb + (uint32_t)y * pitch + (uint32_t)x * stride;
+      |                        ^~
+src/gui/chrome.c: In function ‘gui_probe_offscreen’:
+src/gui/chrome.c:4202:48: warning: unused variable ‘h’ [-Wunused-variable]
+ 4202 |         int x0 = pr->x, y0 = pr->y, w = pr->w, h = pr->h;
+      |                                                ^
+At top level:
+src/gui/chrome.c:1569:13: warning: ‘id_label’ defined but not used [-Wunused-function]
+ 1569 | static void id_label(block_id id, char *out) {
+      |             ^~~~~~~~
+src/gui/chrome.c:1249:13: warning: ‘tb_make_label’ defined but not used [-Wunused-function]
+ 1249 | static void tb_make_label(char *out, int cap, const char *prefix, int idx) {
+      |             ^~~~~~~~~~~~~
+== compiling src/gui/notepad.c ==
+== compiling src/gui/canvas.c ==
+== compiling src/gui/filemgr.c ==
+src/gui/filemgr.c: In function ‘gui_fm_wheel_fn’:
+src/gui/filemgr.c:195:36: warning: returning ‘int (*)(int,  void *)’ from a function with return type ‘int’ makes integer from pointer without a cast [-Wint-conversion]
+  195 | int gui_fm_wheel_fn(void) { return fm_wheel; }
+      |                                    ^~~~~~~~
+== compiling src/gui/images.c ==
+== compiling src/gui/browser.c ==
+== compiling src/gui/inputbox.c ==
+src/gui/inputbox.c:30:12: warning: ‘xlen’ defined but not used [-Wunused-function]
+   30 | static int xlen(const char *s) { int n = 0; if (s) while (s[n]) n++; return n; }
+      |            ^~~~
+== compiling src/gui/settings.c ==
+src/gui/settings.c: In function ‘st_layout_rects’:
+src/gui/settings.c:585:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  585 |     if (x) *x = b->x; if (y) *y = b->y; if (w) *w = b->w; if (h) *h = b->h;
+      |     ^~
+src/gui/settings.c:585:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  585 |     if (x) *x = b->x; if (y) *y = b->y; if (w) *w = b->w; if (h) *h = b->h;
+      |                       ^~
+== compiling src/gui/term.c ==
+src/gui/term.c: In function ‘t_render’:
+src/gui/term.c:287:9: warning: unused variable ‘pn’ [-Wunused-variable]
+  287 |     int pn = t_len(prompt);
+      |         ^~
+== compiling src/gui/cvchan.c ==
+== compiling src/gui/sak.c ==
+== compiling src/gui/decl.c ==
+== compiling src/gui/blkgen.c ==
+src/gui/blkgen.c:19:17: warning: ‘spec_0’ defined but not used [-Wunused-variable]
+   19 | static blk_spec spec_0 = {
+      |                 ^~~~~~
+== compiling src/gui/textlayout.c ==
+== compiling src/gui/font8.c ==
+== compiling src/gui/icons.c ==
+src/gui/icons.c: In function ‘icon_draw’:
+src/gui/icons.c:107:13: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  107 |             if (sr < 0) sr = 0; if (sr > 15) sr = 15;
+      |             ^~
+src/gui/icons.c:107:33: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  107 |             if (sr < 0) sr = 0; if (sr > 15) sr = 15;
+      |                                 ^~
+src/gui/icons.c:111:17: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  111 |                 if (sc < 0) sc = 0; if (sc > 15) sc = 15;
+      |                 ^~
+src/gui/icons.c:111:37: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  111 |                 if (sc < 0) sc = 0; if (sc > 15) sc = 15;
+      |                                     ^~
+== compiling src/gui/svg.c ==
+== compiling src/gui/sb.c ==
+== compiling src/gui/registry.c ==
+src/gui/registry.c:162:68: warning: initialization of ‘int (* (*)(void))(int,  void *)’ from incompatible pointer type ‘int (*)(void)’ [-Wincompatible-pointer-types]
+  162 |     [INST_KIND_FM]   = { "files",   TB_KIND_FM,   gui_fm_key_fn,   gui_fm_wheel_fn   },
+      |                                                                    ^~~~~~~~~~~~~~~
+src/gui/registry.c:162:68: note: (near initialization for ‘k_inst_kinds[2].wheel’)
+== compiling src/gui/lnk.c ==
+== compiling src/gui/titlebar.c ==
+== compiling src/gui/shadows.c ==
+== compiling src/gui/anim.c ==
+== compiling src/gui/popover.c ==
+== compiling src/gui/cap2probe.c ==
+== compiling src/gui/cap2p_render.c ==
+src/gui/cap2p_render.c: In function ‘probe_sb_paint’:
+src/gui/cap2p_render.c:351:12: warning: unused variable ‘bc’ [-Wunused-variable]
+  351 |     block *bc = btable_get(cid);
+      |            ^~
+src/gui/cap2p_render.c: In function ‘build_perf_tree’:
+src/gui/cap2p_render.c:385:12: warning: unused variable ‘bo’ [-Wunused-variable]
+  385 |     block *bo = btable_get(oid);
+      |            ^~
+== compiling src/gui/cap2p_text.c ==
+== compiling src/gui/cap2p_interact.c ==
+== compiling src/gui/cap2p_ce.c ==
+== compiling src/third_party/tiny-aes/aes.c ==
+== compiling src/third_party/uecc/uECC.c ==
+== compiling src/fpu.c ==
+== compiling src/dl.c ==
+== compiling src/fcache.c ==
+== compiling src/kvheap.c ==
+== compiling src/locale.c ==
+src/locale.c:9:12: warning: ‘lstrlen’ defined but not used [-Wunused-function]
+    9 | static int lstrlen(const char *s) { int n = 0; while (s && s[n]) n++; return n; }
+      |            ^~~~~~~
+== compiling src/inflate.c ==
+== compiling src/png.c ==
+== compiling src/_layout_dummy2.c ==
+== compiling src/bsod.c ==
+== provisional link for symbol table ==
+== linking (PE/COFF) ==
+ld: build/kernel.pe:.comment: section below image base
+== extracting flat binary ==
+OK -> build/kernel.bin
+[link] _bss_end = 0x0216d9d8  arena window = [0x02000000, 0x02800000)
+[link][warn] _bss_end 0x0216d9d8 reaches into the user arena window (>= 0x02000000); covered by supervisor mirror + task_page_is_user remap -- audit syscall-path tables only
+[link][warn] static `pci_bus` 0x0203dcb5..0x0203dcb6 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pci_dev` 0x0203dcb4..0x0203dcb5 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `snd_dma_map` 0x020878a4..0x020878a5 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `snd_irq_map` 0x020878a5..0x020878a6 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `acpi_enable_v` 0x020cd5b0..0x020cd5b2 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `es_device` 0x020ceeb4..0x020ceeb6 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `es_io` 0x020ceeba..0x020ceebc sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `es_irq_line` 0x020ceeb8..0x020ceeba sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `es_vendor` 0x020ceeb6..0x020ceeb8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `io_base` 0x0203dcb6..0x0203dcb8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `netdbg_init_rcvrl` 0x0206f062..0x0206f064 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `netdbg_init_xmtrl` 0x0206f060..0x0206f062 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ping_want_id` 0x0206f1e6..0x0206f1e8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ping_want_seq` 0x0206f1e4..0x0206f1e6 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `reset_port` 0x020cd5f2..0x020cd5f4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `reset_value` 0x020cd5f0..0x020cd5f2 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `smi_cmd` 0x020cd5b2..0x020cd5b4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `snd_version` 0x020878a6..0x020878a8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `accent_override` 0x02151fc0..0x02151fc4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `active` 0x0203dc50..0x0203dc54 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `active` 0x0203dca8..0x0203dcac sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ahci_nctrl` 0x0206eec4..0x0206eec8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ahci_stopped` 0x0206eec0..0x0206eec4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `alt` 0x0203ee30..0x0203ee34 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `apic_feature` 0x020cd7b4..0x020cd7b8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `armed_block` 0x02151f74..0x02151f78 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `armed_x0` 0x02151f70..0x02151f74 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `armed_y0` 0x02151f6c..0x02151f70 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `arp_cache_ip` 0x020842d0..0x020842d4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `arp_cache_tick` 0x020842c8..0x020842cc sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `arp_cache_valid` 0x020842cc..0x020842d0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `audit_over_n` 0x02156268..0x0215626c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `audit_zero_n` 0x0215626c..0x02156270 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `aux_bytes` 0x0203ef90..0x0203ef94 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `bar0_phys` 0x020cee90..0x020cee94 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `bpp_val` 0x0203dc70..0x0203dc74 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `bridge_until` 0x02166028..0x0216602c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `bsp_apic_id` 0x020cd7c0..0x020cd7c4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cap3_warn_n_range` 0x0214f348..0x0214f34c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `caps` 0x0203ee38..0x0203ee3c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `caps_val` 0x0203dc7c..0x0203dc80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `chacha_on` 0x02109e24..0x02109e28 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `clock_row` 0x0215ca44..0x0215ca48 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `clock_text_blk` 0x0215ca40..0x0215ca44 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `commit_frame_cnt` 0x02161680..0x02161684 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cp_src_prefix` 0x0205dfa0..0x0205dfa4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cpu_feats_edx` 0x02087848..0x0208784c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cpu_has_tsc` 0x02087844..0x02087848 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cpu_mhz` 0x02087840..0x02087844 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `c_salt` 0x02109d64..0x02109d68 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ctrl` 0x0203ee34..0x0203ee38 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cur_press_block` 0x02151f5c..0x02151f60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cv_active` 0x0215cc60..0x0215cc64 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dbg_icr` 0x020cee64..0x020cee68 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dbg_irq_cause` 0x020cee60..0x020cee64 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dbg_rx` 0x020cee6c..0x020cee70 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dbg_tx` 0x020cee68..0x020cee6c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `desk_save_n` 0x02156280..0x02156284 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dev_id` 0x0203ef9c..0x0203efa0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dhcp_ok` 0x0206f244..0x0206f248 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dhcp_user_cfg` 0x0206f240..0x0206f244 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dlg_b_cancel` 0x0215ca6c..0x0215ca70 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dlg_b_nosave` 0x0215ca70..0x0215ca74 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dlg_b_save` 0x0215ca74..0x0215ca78 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dlg_open` 0x0215ca68..0x0215ca6c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dlg_root` 0x0215ca78..0x0215ca7c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dlg_sel` 0x0215ca64..0x0215ca68 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dmg_full` 0x021515e4..0x021515e8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dns_cache_valid` 0x0206f1ec..0x0206f1f0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `drag_block` 0x02151f90..0x02151f94 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `drag_mode` 0x02151f8c..0x02151f90 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `drag_off_x` 0x02151f84..0x02151f88 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `drag_off_y` 0x02151f80..0x02151f84 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `drag_resize_dir` 0x02151f88..0x02151f8c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `e1_btn_id` 0x02156564..0x02156568 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `e1_res_body` 0x02156528..0x0215652c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `e1_res_nav` 0x0215652c..0x02156530 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `e1_res_title` 0x02156530..0x02156534 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `e1_row_a` 0x02156538..0x0215653c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `e1_row_b` 0x02156534..0x02156538 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `e2z_hi` 0x02156520..0x02156524 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `e2z_lo` 0x02156524..0x02156528 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ecdsa_mode` 0x02109e20..0x02109e24 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ed_cx` 0x0205dff4..0x0205dff8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ed_cy` 0x0205dff0..0x0205dff4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ed_modified` 0x0205dffc..0x0205e000 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ed_top` 0x0205dff8..0x0205dffc sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `e_ready` 0x020cee84..0x020cee88 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `es_busy` 0x020ceebc..0x020ceec0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `es_irq_count` 0x020ceeb0..0x020ceeb4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `es_last_err` 0x020ceeac..0x020ceeb0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `es_play_ticks` 0x020ceea0..0x020ceea4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `es_rate` 0x020ceea8..0x020ceeac sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `es_ready` 0x020ceec0..0x020ceec4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `es_start_tick` 0x020ceea4..0x020ceea8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `evq_tail` 0x0203efa8..0x0203efac sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fadt_phys` 0x020cd5bc..0x020cd5c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fadt_phys` 0x020cd7a8..0x020cd7ac sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fb_bytes` 0x0203dc88..0x0203dc8c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fb_phys` 0x0203dc8c..0x0203dc90 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fb_pitch` 0x0203dc84..0x0203dc88 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fg_armed` 0x020cd9fc..0x020cda00 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fg_budget_s` 0x020cd9f8..0x020cd9fc sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fg_start` 0x020cda00..0x020cda04 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fifo` 0x0203dca4..0x0203dca8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fifo_bytes` 0x0203dc9c..0x0203dca0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fifo_max` 0x0203dc94..0x0203dc98 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fifo_min` 0x0203dc98..0x0203dc9c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fifo_next` 0x0203dc90..0x0203dc94 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fifo_phys` 0x0203dca0..0x0203dca4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `flush_count` 0x0203dc64..0x0203dc68 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `focused` 0x02151fa8..0x02151fac sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `focus_n` 0x02151f94..0x02151f98 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g1204_btn_clicks` 0x02156260..0x02156264 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_audit_count` 0x020cda04..0x020cda08 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_b` 0x0203dc48..0x0203dc4c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_boot_no` 0x02087b00..0x02087b04 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_corrupt` 0x020bc5e8..0x020bc5ec sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_count` 0x0206ee6c..0x0206ee70 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_cpu_stop_flag` 0x02087c30..0x02087c34 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_cwd` 0x0206ede0..0x0206ede4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_dbg_dragfull` 0x02151720..0x02151724 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_dirty` 0x020bc5f4..0x020bc5f8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `gesture_clicked` 0x02156264..0x02156268 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_force_h` 0x0203dc5c..0x0203dc60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_force_w` 0x0203dc60..0x0203dc64 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_fortune_seq` 0x02061a10..0x02061a14 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_fpu_owner` 0x02166250..0x02166254 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_gen` 0x020bc5f8..0x020bc5fc sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_gid` 0x02063ae0..0x02063ae4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_lang` 0x02087c3c..0x02087c40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_last_rc` 0x02063aec..0x02063af0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_lba48` 0x0206ee00..0x0206ee04 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_loaded` 0x020bc5f0..0x020bc5f4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_migrated` 0x020bc5ec..0x020bc5f0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_next_id` 0x021654ec..0x021654f0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `got_e0` 0x0203ee2c..0x0203ee30 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_panic_depth` 0x02087c34..0x02087c38 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_payload_crc` 0x020bc5e0..0x020bc5e4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_redir_active` 0x02061ac0..0x02061ac4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_scanned` 0x0206ef00..0x0206ef04 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_script_mode` 0x02063ae8..0x02063aec sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_shadow` 0x0203dc44..0x0203dc48 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_shadow_h` 0x0203dc3c..0x0203dc40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_shadow_mode` 0x0203dc34..0x0203dc38 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_shadow_pitch` 0x0203dc38..0x0203dc3c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_shadow_w` 0x0203dc40..0x0203dc44 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_sink_shadow` 0x0203dc30..0x0203dc34 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_slots` 0x020bc5fc..0x020bc600 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_uid` 0x02063ae4..0x02063ae8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_user_uid` 0x020bc5e4..0x020bc5e8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_wheel_pending` 0x0203ef88..0x0203ef8c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_wr_total` 0x021354e4..0x021354e8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_wr_written` 0x021354e0..0x021354e4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `have_acpi` 0x020cd5ac..0x020cd5b0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `have_acpi` 0x020cd7b0..0x020cd7b4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `have_pm1` 0x020cd5e0..0x020cd5e4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `have_reset` 0x020cd5ec..0x020cd5f0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `height_val` 0x0203dc74..0x0203dc78 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `hover_block` 0x02151f7c..0x02151f80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `hs_rec_off` 0x02116100..0x02116104 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ib_active` 0x021607a8..0x021607ac sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ib_owner` 0x021607a4..0x021607a8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ib_pos` 0x021607b0..0x021607b4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ib_root` 0x021607ac..0x021607b0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ib_submit` 0x021607a0..0x021607a4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `icon_hover_on` 0x02156548..0x0215654c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `id_val` 0x0203dc80..0x0203dc84 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `im_buf` 0x0215ec60..0x0215ec64 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `im_dec_us` 0x0215ec74..0x0215ec78 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `im_h` 0x0215ec84..0x0215ec88 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `im_img_blk` 0x0215ec68..0x0215ec6c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `im_inst_id` 0x0215ec70..0x0215ec74 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `im_off_x` 0x0215ec7c..0x0215ec80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `im_off_y` 0x0215ec78..0x0215ec7c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `im_ok` 0x0215ec80..0x0215ec84 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `im_root` 0x0215ec6c..0x0215ec70 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `im_status_blk` 0x0215ec64..0x0215ec68 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `init_in_head` 0x0203ef68..0x0203ef6c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `init_in_tail` 0x0203ef64..0x0203ef68 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `init_mode` 0x0203ef60..0x0203ef64 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `io_val` 0x0203dc6c..0x0203dc70 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ip_id_counter` 0x020842c4..0x020842c8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `irq_count` 0x0203ef94..0x0203ef98 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `kbd_bytes_irq12` 0x0203ef8c..0x0203ef90 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `key_hook` 0x02151f4c..0x02151f50 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `key_ud` 0x02151f48..0x02151f4c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `kv_cursor` 0x0216d98c..0x0216d990 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `kv_inuse_bytes` 0x0216d980..0x0216d984 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `kv_inuse_objs` 0x0216d984..0x0216d988 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `kv_pages_managed` 0x0216d988..0x0216d98c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `lapic_base` 0x020cd7bc..0x020cd7c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `lapic_enabled` 0x020cd7b8..0x020cd7bc sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `last_buttons` 0x0203efa4..0x0203efa8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `last_byte_ms` 0x0203ef84..0x0203ef88 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `last_press_block` 0x02151f68..0x02151f6c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `last_press_ms` 0x02151f64..0x02151f68 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `last_press_was_drag` 0x02151f60..0x02151f64 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `lfb` 0x0203d9bc..0x0203d9c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `lfb` 0x0203dc58..0x0203dc5c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `lfb_mapped` 0x0203d9b0..0x0203d9b4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `lfb_phys` 0x0203d9b8..0x0203d9bc sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `lfb_phys` 0x0203dc54..0x0203dc58 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `line_cur` 0x0203ee40..0x0203ee44 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `madt_lapic_addr` 0x020cd7a0..0x020cd7a4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `madt_phys` 0x020cd7a4..0x020cd7a8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `mbi` 0x02061a14..0x02061a18 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `mc_valid` 0x0203dc2c..0x0203dc30 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `mc_visible` 0x0203dc20..0x0203dc24 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `mc_x` 0x0203dc28..0x0203dc2c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `mc_y` 0x0203dc24..0x0203dc28 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `menu_flip` 0x02156274..0x02156278 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `menu_natural_h` 0x02156270..0x02156274 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `menu_open` 0x02156278..0x0215627c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `menu_root` 0x0215627c..0x02156280 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `net_backend` 0x0206f0e4..0x0206f0e8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `netdbg_csr0` 0x0206f06c..0x0206f070 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `netdbg_io_base` 0x0206f074..0x0206f078 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `netdbg_io_width` 0x0206f070..0x0206f074 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `netdbg_pci_count` 0x0206f0e0..0x0206f0e4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `netdbg_rx_frames` 0x0206f078..0x0206f07c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `netdbg_rx_word0` 0x0206f064..0x0206f068 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `netdbg_tx_calls` 0x0206f080..0x0206f084 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `netdbg_tx_last` 0x0206f07c..0x0206f080 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `netdbg_tx_word0` 0x0206f068..0x0206f06c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `net_fail_code` 0x0206f084..0x0206f088 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `net_ready` 0x0206f088..0x0206f08c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `net_rx_head` 0x0206f0e8..0x0206f0ec sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `net_tx_head` 0x0206f0ec..0x0206f0f0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `n_live` 0x02135500..0x02135504 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_body` 0x0215ca80..0x0215ca84 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_col` 0x0215cc34..0x0215cc38 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_dirty` 0x0215cc2c..0x0215cc30 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_full` 0x0215cc28..0x0215cc2c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_inst_id` 0x0215cc20..0x0215cc24 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_len` 0x0215cc40..0x0215cc44 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_linebuf` 0x0215ca60..0x0215ca64 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_pos` 0x0215cc3c..0x0215cc40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_root` 0x0215ca84..0x0215ca88 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_row` 0x0215cc38..0x0215cc3c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_save_err` 0x0215cc24..0x0215cc28 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_scroll` 0x0215cc30..0x0215cc34 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_status_blk` 0x0215ca7c..0x0215ca80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `online_cpus` 0x020cd7c4..0x020cd7c8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `p_aborted` 0x02040304..0x02040308 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `page` 0x0203dcbc..0x0203dcc0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `paint_cur` 0x02150f04..0x02150f08 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pan_off` 0x0203d9a8..0x0203d9ac sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pan_rows` 0x0203d9ac..0x0203d9b0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `p_armed` 0x02040308..0x0204030c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `perf_head` 0x02151000..0x02151004 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `phase` 0x0203ef7c..0x0203ef80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ping_reply_ok` 0x0206f1e8..0x0206f1ec sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pkt` 0x0203ef80..0x0203ef84 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pkt_count` 0x0203ef98..0x0203ef9c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pm1a_cnt` 0x020cd5b8..0x020cd5bc sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pm1a_cnt` 0x020cd5e8..0x020cd5ec sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pm1b_cnt` 0x020cd5b4..0x020cd5b8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pm1b_cnt` 0x020cd5e4..0x020cd5e8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pnet_bus` 0x0206f0fc..0x0206f100 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pnet_dev` 0x0206f0f8..0x0206f0fc sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pnet_fn` 0x0206f0f4..0x0206f0f8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pnet_width` 0x0206f0f0..0x0206f0f4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `p_noabort` 0x02040300..0x02040304 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pool_scratch` 0x021616d4..0x021616d8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pop_dismiss_count` 0x02166030..0x02166034 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pop_dismiss_id` 0x0216602c..0x02166030 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pop_sel_pop` 0x02166020..0x02166024 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `press_dragged` 0x02151f50..0x02151f54 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pressed_block` 0x02151f78..0x02151f7c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `press_x0` 0x02151f58..0x02151f5c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `press_y0` 0x02151f54..0x02151f58 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `prev_in_pop` 0x02166024..0x02166028 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `probe_card_only` 0x02156578..0x0215657c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `probe_done` 0x0203dcb0..0x0203dcb4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `probe_done` 0x020cee8c..0x020cee90 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `probe_flush_bleed` 0x02156568..0x0215656c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `probe_flush_hpair` 0x02156570..0x02156574 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `probe_flush_inset` 0x02156574..0x02156578 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `probe_flush_vgroup` 0x0215656c..0x02156570 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `probe_menu_tall` 0x0215ca20..0x0215ca24 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `probe_result` 0x0203dcac..0x0203dcb0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `probe_result` 0x020cee88..0x020cee8c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `probe_tb_high` 0x0215ca24..0x0215ca28 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `probe_with_sample` 0x0215657c..0x02156580 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `py_len` 0x0203dcc0..0x0203dcc4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rc_clus` 0x0206dc3c..0x0206dc40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rc_size` 0x0206dc38..0x0206dc3c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rc_valid` 0x0206dc34..0x0206dc38 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ring.0` 0x02163b40..0x02163b44 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rl_completer` 0x0203dcec..0x0203dcf0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rl_hist_count` 0x0203dcf0..0x0203dcf4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rl_paste_base` 0x0203dce0..0x0203dce4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rl_paste_x0` 0x0203dce8..0x0203dcec sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rl_paste_y0` 0x0203dce4..0x0203dce8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rpos` 0x02120140..0x02120144 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rsdp_phys` 0x020cd7ac..0x020cd7b0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rx_next` 0x020cee78..0x020cee7c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sak_dim` 0x021611f8..0x021611fc sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sak_flag` 0x0203ee28..0x0203ee2c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sak_mode` 0x021611fc..0x02161200 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sak_panel` 0x021611f4..0x021611f8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sak_title` 0x021611f0..0x021611f4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sb_drag_axis` 0x021654e4..0x021654e8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sb_drag_block` 0x021654e8..0x021654ec sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sb_drag_grab` 0x021654e0..0x021654e4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_clip_rec_total` 0x02150e60..0x02150e64 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `scq_tail` 0x0203ed00..0x0203ed04 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_damage_area` 0x021515d0..0x021515d4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_damage_rects` 0x021515d4..0x021515d8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_double_commit` 0x021515d8..0x021515dc sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sel` 0x0203dcb8..0x0203dcbc sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ser_inited` 0x02087c38..0x02087c3c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_framelog` 0x021511a0..0x021511a4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_frames` 0x021515e0..0x021515e4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `shift` 0x0203ee3c..0x0203ee40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_http_status` 0x0206f1e0..0x0206f1e4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `shutdown_in_progress` 0x020cd5a8..0x020cd5ac sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_last_tick` 0x021515c0..0x021515c4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_last_us` 0x021515c4..0x021515c8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_layout_nodes` 0x021515dc..0x021515e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `snd_backend` 0x020878a8..0x020878ac sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `snd_busy` 0x020878b4..0x020878b8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `snd_irq_count` 0x020878b0..0x020878b4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `snd_last_err` 0x020878ac..0x020878b0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_paint_px` 0x02150f00..0x02150f04 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_probe_dmg_dump` 0x021511a4..0x021511a8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_probe_order_dump` 0x021511a8..0x021511ac sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_salt` 0x02109d60..0x02109d64 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ssh_cap_on` 0x0205f920..0x0205f924 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_shift_combo` 0x0203ee20..0x0203ee24 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_shift_down_tick` 0x0203ee24..0x0203ee28 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `st_active` 0x0216095c..0x02160960 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `start_id` 0x0215ca28..0x0215ca2c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `st_cat_blk` 0x02160914..0x02160918 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `st_root` 0x02160958..0x0216095c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `svga_backend` 0x0203d9b4..0x0203d9b8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `svga_backend` 0x0203dc4c..0x0203dc50 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `svg_fallback` 0x021653e0..0x021653e4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `svg_miss` 0x021653e4..0x021653e8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `taskbar_id` 0x0215ca2c..0x0215ca30 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tb_sig` 0x0215c7c0..0x0215c7c4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tb_slot` 0x0215c7c4..0x0215c7c8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `text_cjk_hint_shown` 0x0203d9a0..0x0203d9a4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tick_div` 0x0203dc68..0x0203dc6c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `timer_ticks` 0x020876e0..0x020876e4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tx_head` 0x020cee74..0x020cee78 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tx_tail` 0x020cee70..0x020cee74 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `warn_last_b` 0x0214f344..0x0214f348 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `warn_last_n` 0x0214f340..0x0214f344 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `wc_enabled` 0x0203d9a4..0x0203d9a8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `wheel_hook` 0x02151f44..0x02151f48 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `wheel_mode` 0x0203efa0..0x0203efa4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `wheel_ud` 0x02151f40..0x02151f44 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `width_val` 0x0203dc78..0x0203dc7c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `br_inst_id` 0x02160790..0x02160798 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cseq` 0x02111e48..0x02111e50 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `desk_n` 0x021563f8..0x02156400 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `e_mac` 0x020cee7c..0x020cee84 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_redir_append` 0x02061a18..0x02061a20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pool` 0x02160798..0x021607a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rec_scratch` 0x021616d8..0x021616e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_frame_cycles` 0x021515c8..0x021515d0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `snd_up` 0x020878b8..0x020878c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sseq` 0x02111e40..0x02111e48 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `st_opt` 0x02160950..0x02160958 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `st_speed` 0x02160890..0x02160898 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `st_title_blk` 0x02160918..0x02160920 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `active` 0x0203dcd4..0x0203dce0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `arp_cache_mac` 0x020842d4..0x020842e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `c_civ` 0x02109d74..0x02109d80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `decl_img_btn_ids` 0x0215653c..0x02156548 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_accent` 0x02087c40..0x02087c4c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_boot_last_valid` 0x020878f4..0x02087900 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_caps` 0x02166254..0x02166260 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_fw` 0x0206ee04..0x0206ee10 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_rng_function` 0x02166034..0x02166040 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ib_len` 0x021607b4..0x021607c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `mmio` 0x020cee94..0x020ceea0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `n_iso` 0x020cd5f4..0x020cd600 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rl_hist_head` 0x0203dcf4..0x0203dd00 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_civ` 0x02109d68..0x02109d74 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `st_shape` 0x02160908..0x02160914 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ahci_ctrl_pi` 0x0206eec8..0x0206eed8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `c_iv` 0x02111e60..0x02111e70 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `clock_last` 0x0215ca30..0x0215ca40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cpu_vendor` 0x02087894..0x020878a4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `diag_out2` 0x02166040..0x02166050 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dns_cache_ip` 0x0206f1f0..0x0206f200 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `focus_stack` 0x02151f98..0x02151fa8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_last_bg_tid` 0x02063af0..0x02063b00 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_recs` 0x021654f0..0x02165500 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_scanned` 0x0206ee70..0x0206ee80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `init_inbox` 0x0203ef6c..0x0203ef7c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `kv_ext_free` 0x0216d990..0x0216d9a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `n_cpu` 0x020cd710..0x020cd720 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `netdbg_pci_dev` 0x0206f0c0..0x0206f0d0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `netdbg_pci_vend` 0x0206f0d0..0x0206f0e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `py` 0x0203dcc4..0x0203dcd4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `reduced_motion` 0x02165d10..0x02165d20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sak_rows` 0x021611e0..0x021611f0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_iv` 0x02111e50..0x02111e60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_key` 0x02111e70..0x02111e80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `st_acc` 0x02160898..0x021608a8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `st_mstyle` 0x02160850..0x02160860 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cap3_built` 0x0214f34c..0x0214f360 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cpu_sig` 0x0208784c..0x02087860 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `evq_head` 0x0203efac..0x0203efc0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `exit_requested` 0x02151fac..0x02151fc0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_scheme` 0x02087c4c..0x02087c60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `net_mac` 0x0206f08c..0x0206f0a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `paint_count` 0x021511ac..0x021511c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `p_lines` 0x0204030c..0x02040320 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cur` 0x0216d9c0..0x0216d9d8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `desk_item_blk` 0x021563e0..0x021563f8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `desk_save_y` 0x02156284..0x0215629c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dhcp_tried` 0x0206f248..0x0206f260 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dmg_n` 0x021515e8..0x02151600 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fg_cmd` 0x020cd9e0..0x020cd9f8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fw_cpus` 0x020cd7c8..0x020cd7e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_audit_head` 0x020cda08..0x020cda20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `gcm_on` 0x02109e28..0x02109e40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_wr_pipe` 0x021354e8..0x02135500 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `hs_port` 0x02112088..0x021120a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `icon_btn_ids` 0x0215654c..0x02156564 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `im_w` 0x0215ec88..0x0215eca0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_file` 0x0215ca88..0x0215caa0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_idle_frame_tick` 0x0215ca48..0x0215ca60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `st_inst_id` 0x021608a8..0x021608c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `svg_clk` 0x021653e8..0x02165400 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tb_n` 0x0215c7c8..0x0215c7e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tlen` 0x0211e128..0x0211e140 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tr_depth` 0x02150f08..0x02150f20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `accent_override_rgb` 0x02151fc4..0x02151fe0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cache_hits` 0x02163b44..0x02163b60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cv_root` 0x0215cc64..0x0215cc80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `es_probed` 0x020ceec4..0x020ceee0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `free_head` 0x02135504..0x02135520 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fs_ready` 0x0206ede4..0x0206ee00 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_boot_lba` 0x02087b04..0x02087b20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_npart` 0x0206ef04..0x0206ef20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_redir_len` 0x02061ac4..0x02061ae0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_sudo_fail` 0x0205dfa4..0x0205dfc0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `hit_n` 0x02151724..0x02151740 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `hs_rec_len` 0x02116104..0x02116120 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `im_pages` 0x0215e604..0x0215e620 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `line_len` 0x0203ee44..0x0203ee60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_buf` 0x0215cc44..0x0215cc60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `once0.0` 0x020876e4..0x02087700 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `perf_n` 0x02151004..0x02151020 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rlen` 0x02120144..0x02120160 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_clip_rec_n` 0x02150e64..0x02150e80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `scq_head` 0x0203ed04..0x0203ed20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `scratch_ready` 0x02161684..0x021616a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ssh_cap_len` 0x0205f924..0x0205f940 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `aes_ready` 0x020d2ee0..0x020d2f00 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `al_count` 0x0204dc60..0x0204dc80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `argv.0` 0x021312a0..0x021312c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cap2_built` 0x0214f2c0..0x0214f2e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `c_ckey` 0x02109da0..0x02109dc0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `c_key` 0x02111e80..0x02111ea0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `clip_len_v` 0x0203f2e0..0x0203f300 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `c_mac` 0x02111ec0..0x02111ee0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `crop_bmp_ready` 0x02156580..0x021565a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cv_present_cnt` 0x02160980..0x021609a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `demo_icon_ready` 0x0215c360..0x0215c380 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `done.4` 0x02087700..0x02087720 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `d_trim.1` 0x02152020..0x02152040 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ed_nlines` 0x0205e000..0x0205e020 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `f8_ready` 0x021650c0..0x021650e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_clip` 0x02150f60..0x02150f80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_hits` 0x02167c60..0x02167c80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_in_panic` 0x02087b20..0x02087b40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_tree_ln` 0x0204e4c0..0x0204e4e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `have_ecdsa_pub` 0x02109dc0..0x02109de0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `hdr.7` 0x0209a040..0x0209a060 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `kv_free` 0x0216d9a0..0x0216d9c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ls_n` 0x0206bb00..0x0206bb20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `mc_dirty_cb` 0x0203d9c0..0x0203d9e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `menu_row_kind` 0x0215c720..0x0215c740 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `menu_row_n` 0x0215c680..0x0215c6a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `m_style` 0x0203f2c0..0x0203f2e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `netdbg_pci_cls` 0x0206f0a0..0x0206f0c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `n_ioapic` 0x020cd6c0..0x020cd6e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `n_tree` 0x0214cd20..0x0214cd40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `path.1` 0x021312c0..0x021312e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pci_io_base` 0x0206f100..0x0206f120 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pend_valid` 0x02061940..0x02061960 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pn` 0x021291a0..0x021291c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pool` 0x0215ccc0..0x0215cce0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `prev_idle.22` 0x02047220..0x02047240 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rsdp_phys` 0x020cd5c0..0x020cd5e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_ckey` 0x02109d80..0x02109da0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sh_ready` 0x02165900..0x02165920 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_mac` 0x02111ea0..0x02111ec0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_shadow_ready` 0x02151700..0x02151720 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `style_calm` 0x02160800..0x02160820 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tab_built` 0x02165bc0..0x02165be0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `terms` 0x02160960..0x02160980 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ua_name.25` 0x02047280..0x020472a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `desk_save_x` 0x0215629c..0x021562c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ahci_ctrl_bar` 0x0206eed8..0x0206ef00 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_model` 0x0206ee40..0x0206ee6c sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `br_title` 0x02160760..0x02160790 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ed_fname` 0x0205dfc0..0x0205dff0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_serial` 0x0206ee10..0x0206ee40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ioapics` 0x020cd6e0..0x020cd710 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pend_cmd` 0x020619e0..0x02061a10 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `st_mstyle_txt` 0x02160820..0x02160850 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `st_opt_txt` 0x02160920..0x02160950 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `st_speed_txt` 0x02160860..0x02160890 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cpu_brand` 0x02087860..0x02087894 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_fault_last` 0x020878c0..0x020878f4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `scratch_phys` 0x021616a0..0x021616d4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cv_pool` 0x0215cc80..0x0215ccc0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `d_full.2` 0x02152040..0x02152080 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dns_cache_name` 0x0206f200..0x0206f240 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ecdsa_pub` 0x02109de0..0x02109e20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_drv` 0x0206ee80..0x0206eec0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_env_used` 0x0204df80..0x0204dfc0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ib_buf` 0x021607c0..0x02160800 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `im_name` 0x0215ed40..0x0215ed80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pkg_sig_be` 0x0205a560..0x0205a5a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `prev_ticks.23` 0x02047240..0x02047280 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sh_edge` 0x02165920..0x02165960 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sp.0` 0x020ce620..0x020ce660 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tok_override` 0x02151fe0..0x02152020 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tr_stack` 0x02150f20..0x02150f60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `st_shape_txt` 0x021608c0..0x02160908 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `buf.0` 0x02087b40..0x02087ba0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cap2_mask` 0x0214f2e0..0x0214f340 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_tree_line` 0x0204e4e0..0x0204e540 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `hs_host` 0x021120a0..0x02112100 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_title` 0x0215cb20..0x0215cb80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `al_name` 0x0204de80..0x0204df00 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cpus` 0x020cd720..0x020cd7a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_fallback_note` 0x0204df00..0x0204df80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `menu_row_arg` 0x0215c6a0..0x0215c720 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `menu_row_ids` 0x0215c740..0x0215c7c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_status` 0x0215caa0..0x0215cb20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pend_arg` 0x02061960..0x020619e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `perf_area` 0x021510a0..0x02151120 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `perf_rects` 0x02151020..0x021510a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `perf_sorted_us` 0x02150f80..0x02151000 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `perf_us` 0x02151120..0x021511a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_clip_rec` 0x02150e80..0x02150f00 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `scratch_rec` 0x02163c40..0x02163cc0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `vga_reg_dump` 0x0203d920..0x0203d9a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_panic_record` 0x02087ba0..0x02087c30 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cwd_path` 0x0206ed40..0x0206ede0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_redir_path` 0x02061a20..0x02061ac0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `imgs` 0x021616e0..0x02161780 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `im_path` 0x0215ed80..0x0215ee20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `im_status` 0x0215eca0..0x0215ed40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `np_path` 0x0215cb80..0x0215cc20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rc_path` 0x0206dc40..0x0206dce0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_hex` 0x020cd500..0x020cd5a8 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `isos` 0x020cd600..0x020cd6c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `line.27` 0x020472a0..0x02047360 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `row.2` 0x021615c0..0x02161680 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `s_http_location` 0x0206f120..0x0206f1e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `en_cbc` 0x02111fc0..0x02112088 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cache` 0x02163b60..0x02163c40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `de_cbc` 0x02111ee0..0x02111fc0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dev_scratch` 0x0206d920..0x0206da00 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `path.0` 0x0208cc60..0x0208cd40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `path.1` 0x0208cd40..0x0208ce20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pb` 0x021291c0..0x021292a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `slots` 0x02165400..0x021654e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sp_child.3` 0x02152080..0x02152160 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sp_root.4` 0x02152160..0x02152240 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `acc.36` 0x0204c660..0x0204c760 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `aes_sbox` 0x020d2f00..0x020d3000 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `au.31` 0x0204b560..0x0204b660 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `buf.43` 0x0204da60..0x0204db60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dmg` 0x02151600..0x02151700 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_wr_buf` 0x021353e0..0x021354e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `head.39` 0x0204c960..0x0204ca60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `input` 0x0204db60..0x0204dc60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `line` 0x0203ee60..0x0203ef60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `line.4` 0x0208e820..0x0208e920 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ptrs.0` 0x02040320..0x02040420 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rbuf.2` 0x021312e0..0x021313e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `row.1` 0x021614c0..0x021615c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `scq` 0x0203ed20..0x0203ee20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `speed.37` 0x0204c760..0x0204c860 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tall_labels.7` 0x02155c40..0x02155d40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `trail.38` 0x0204c860..0x0204c960 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `desk_labels.9` 0x02156140..0x02156260 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `desk_names` 0x02156400..0x02156520 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `desk_save_name` 0x021562c0..0x021563e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pci_ents` 0x02087720..0x02087840 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ease_tab` 0x02165be0..0x02165d10 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_part` 0x0206ef20..0x0206f060 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `root_node` 0x0214cd40..0x0214cec0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dl_mods` 0x02166f20..0x021670e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `al_value` 0x0204dc80..0x0204de80 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `buf.0` 0x020cd7e0..0x020cd9e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `buf.17` 0x02045420..0x02045620 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `buf.2` 0x0208ce20..0x0208d020 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `buf.28` 0x02047360..0x02047560 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `diag_save` 0x02166050..0x02166250 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_boot_last` 0x02087900..0x02087b00 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_mnt` 0x0206da00..0x0206dc34 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `mc_save` 0x0203d9e0..0x0203dc20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tb_ent` 0x0215c7e0..0x0215ca20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `sh_corner` 0x02165960..0x02165bc0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `deep.0` 0x02161200..0x021614c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `demo_icon` 0x0215c380..0x0215c680 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `evq` 0x0203efc0..0x0203f2c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `f8_table` 0x021650e0..0x021653e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `slots` 0x02165d20..0x02166020 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cap2.0` 0x02165500..0x02165900 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dbl_cap.8` 0x02155d40..0x02156140 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `hit_depth` 0x02151740..0x02151b40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `hit_list` 0x02151b40..0x02151f40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `paint_list` 0x021511c0..0x021515c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cache` 0x02167c80..0x02168180 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_env` 0x0204dfc0..0x0204e4c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `im_phys` 0x0215e620..0x0215ec60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `buf.3` 0x02041c20..0x02042420 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `buf.32` 0x0204b660..0x0204be60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `buf.4` 0x02042420..0x02042c20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `descs.5` 0x02152240..0x02152a40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `idx.0` 0x020842e0..0x02084ae0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `oldb.33` 0x0204be60..0x0204c660 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `poll_frame` 0x020ce660..0x020cee60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rbuf.14` 0x02042c20..0x02043420 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cv_pool` 0x021609a0..0x021611e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `maps` 0x021670e0..0x02167c60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `buf.20` 0x02046620..0x02047220 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `flat.1` 0x02040420..0x02041020 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_audit` 0x020cda20..0x020ce620 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `names.2` 0x02041020..0x02041c20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `row.1` 0x0215d980..0x0215e604 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `row.0` 0x0215cce0..0x0215d980 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `row.2` 0x0215ee20..0x0215fac0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `row.3` 0x0215fac0..0x02160760 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `dl_sh` 0x02166260..0x02166f20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `buf.3` 0x0208ac60..0x0208bc60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `buf.4` 0x0208bc60..0x0208cc60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `chunk.2` 0x02084ae0..0x02085ae0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `clip_buf` 0x0203f300..0x02040300 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `coh_e` 0x0212f2a0..0x021302a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `coh_w` 0x021302a0..0x021312a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `nb.42` 0x0204ca60..0x0204da60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `newbuf.1` 0x02088c60..0x02089c60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `oldbuf.2` 0x02089c60..0x0208ac60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `out.18` 0x02045620..0x02046620 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pkg_idx_buf` 0x0205a5a0..0x0205b5a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rl_hist` 0x0203dd00..0x0203ed00 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `row.2` 0x0214cec0..0x0214dec0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `vbuf.0` 0x02087c60..0x02088c60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_ent` 0x0206dce0..0x0206ed40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `col.3` 0x0214dec0..0x0214f2c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `scratch_at` 0x02163cc0..0x021650c0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tbuf.2` 0x020c7d00..0x020c9500 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tbuf.3` 0x0208d020..0x0208e820 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ed_lines` 0x0205e020..0x0205f920 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cap3_tab` 0x0214f360..0x02150e60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rec_buf` 0x02085ae0..0x020876e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ls_buf` 0x0206bb20..0x0206d920 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `buf.15` 0x02043420..0x02045420 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_redir_buf` 0x02061ae0..0x02063ae0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ssh_cap_buf` 0x0205f940..0x02061940 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `transcript` 0x0211e140..0x02120140 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `ps` 0x02161780..0x02163b40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rm_snap` 0x0205b5a0..0x0205dfa0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `specs.6` 0x02152a40..0x02155c40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `buf.3` 0x020c9500..0x020cd500 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `buf.3` 0x021313e0..0x021353e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cbc_dec.0` 0x020f0d60..0x020f4d60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `chunk.29` 0x02047560..0x0204b560 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `frag.4` 0x02101d60..0x02105d60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `gcm_ct.2` 0x020f8d60..0x020fcd60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_enc_in` 0x0210de40..0x02111e40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_enc_out` 0x02109e40..0x0210de40 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `hs_rec_buf` 0x02116120..0x0211a120 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `hs_scratch` 0x02112100..0x02116100 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `inner.5` 0x02105d60..0x02109d60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `pbuf.1` 0x020f4d60..0x020f8d60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tone_scratch` 0x020ceee0..0x020d2ee0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_recbuf` 0x0211a120..0x0211e128 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_aead_msg` 0x02125160..0x021291a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tcps` 0x0206f260..0x020732a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rbuf` 0x02120160..0x02125160 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `resp.3` 0x020fcd60..0x02101d60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fdtab` 0x02168180..0x0216d980 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `crop_bmp` 0x021565a0..0x0215c360 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `fbuf.0` 0x021292a0..0x0212f2a0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `rbuf.0` 0x02063b00..0x0206bb00 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_nodes` 0x020bc600..0x020c7d00 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_tmp` 0x0209a060..0x020a5760 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `whole.6` 0x0208e920..0x0209a040 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_raw` 0x020a5760..0x020b0ea0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `g_ser` 0x020b0ea0..0x020bc5e0 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tool_buf` 0x0204e540..0x0205a560 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tcp` 0x020732a0..0x020842c4 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `slots` 0x02135520..0x0214cd20 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `S` 0x020d3000..0x020f0d60 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `cells` 0x02016820..0x0203d920 sits in the arena window; verify it is never dereferenced on a caller CR3
+[link][warn] static `tmp_cells` 0x01fef720..0x02016820 sits in the arena window; verify it is never dereferenced on a caller CR3
+== building catos.iso ==
+using patch_work_iso.py (proven GRUB template)
+kernel.bin;1 1733852 bytes, 847 sectors, will be at LBA 5237
+GRUB-GPLv3-NOTICE.TXT;1 1291 bytes, 1 sectors, will be at LBA 6084
+GRUB-SOURCE-OFFER.TXT;1 1657 bytes, 1 sectors, will be at LBA 6085
+GPL-3.0.TXT;1 35147 bytes, 18 sectors, will be at LBA 6086
+root dir records: 4
+  len=132 lba=19 size=2048 flags=2 name=b'\x00'
+  len=96 lba=19 size=2048 flags=2 name=b'\x01'
+  len=110 lba=21 size=2048 flags=2 name=b'boot'
+  len=124 lba=55 size=2048 flags=0 name=b'boot.cat;1'
+OK -> /home/user/work/catos-cc-boot/kernel_v25/catos.iso (12500992 bytes)
+OK -> catos.iso

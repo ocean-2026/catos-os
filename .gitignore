@@ -137,3 +137,5 @@ tests/png_decode/corpus/
 
 # 归档构建备份（体积大，不入库）
 artifacts/**/build-backup/
+# cc_conformance host runner cache (rebuilt by run.py; not a source deliverable)
+tests/cc_conformance/build/

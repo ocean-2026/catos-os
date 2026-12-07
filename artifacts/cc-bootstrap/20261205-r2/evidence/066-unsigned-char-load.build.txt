@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 131072 src 98304 tok 4800 data 65536 sym 1024 st 16
+source: tests/cc_conformance/cases/066-unsigned-char-load.c
+  263 bytes, 27 tokens
+  code 69 B, data 0 B
+  image 93 bytes
+OK -> /tmp/ccboot/066-unsigned-char-load.ce

@@ -1,0 +1,9 @@
+== CE01 image comparison ==
+A: artifacts/cc-bootstrap/20261205-r16/dryrun/A.ce
+   size=207349 md5=25b5164d54ca8798a0a21ae91a53f93e sha256=a105597432f2f48f3b37571aa94d049a4d45acedf05bb8d39f63c9e91c67a32c
+   entry=0x00000000 bss=0x0 api_off=0x329dd image_size=0x329e1 (file-size-20=207329)
+B: artifacts/cc-bootstrap/20261205-r16/dryrun/B.ce
+   size=207349 md5=25b5164d54ca8798a0a21ae91a53f93e sha256=a105597432f2f48f3b37571aa94d049a4d45acedf05bb8d39f63c9e91c67a32c
+   entry=0x00000000 bss=0x0 api_off=0x329dd image_size=0x329e1 (file-size-20=207329)
+header: identical
+RESULT: IDENTICAL (fixed point holds)

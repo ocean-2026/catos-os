@@ -1,0 +1,13 @@
+== CE01 image comparison ==
+A: artifacts/cc-bootstrap/20261205-r16/dryrun/A.ce
+   size=207349 md5=25b5164d54ca8798a0a21ae91a53f93e sha256=a105597432f2f48f3b37571aa94d049a4d45acedf05bb8d39f63c9e91c67a32c
+   entry=0x00000000 bss=0x0 api_off=0x329dd image_size=0x329e1 (file-size-20=207329)
+B: artifacts/cc-bootstrap/20261205-r16/dryrun/B.ce
+   size=207349 md5=f6980db3d80f6da8dfe7aa65a4dd9601 sha256=4bc21e0c4adf44e50cee60e967d1798ac642e140e56d38d0dd36d0e40a4ae2ba
+   entry=0x00000000 bss=0x0 api_off=0x329dd image_size=0x329e1 (file-size-20=207329)
+header: identical
+first divergence: file offset 100020 (0x186b4) -> body+100000
+differing bytes in common range: 2; size delta: 0
+  run @100020   len=1      body+100000
+  run @205020   len=1      body+205000
+RESULT: DIFFERENT (fixed point does NOT hold)

@@ -1,0 +1,486 @@
+#!/usr/bin/env python3
+"""gen_cases.py -- materialize the cc_conformance baseline cases (B5/M1a).
+
+Writes one .c per case into tests/cc_conformance/cases/.  Each case carries a
+header comment with category / baseline / feature so run.py and README can
+classify it without parsing C.
+
+baseline tags:
+  PASS  -- expected to be accepted by the current cc subset (compile-level)
+  FAIL  -- exercises a feature cc does not implement yet (B3 batch gap)
+  SEMI  -- compiles, but the semantic property is NOT enforced/verified yet
+
+This generator is host-only: it never invokes QEMU and never builds a .ce.
+"""
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CASES = os.path.join(HERE, "cases")
+
+# (file, category, baseline, feature, body)
+CASES_DEF = [
+    # ---- A. 整型提升与常规算术转换 (B3 第一批/现状核心) ---------------------
+    ("001-arith-add.c", "arith-promotion", "PASS", "整数加法 int+int",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 3; int b = 4;\n"
+     "    int c = a + b;\n"
+     "    return c;\n"
+     "}\n"),
+    ("002-arith-sub.c", "arith-promotion", "PASS", "整数减法",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 10; int b = 4;\n"
+     "    return a - b;\n"
+     "}\n"),
+    ("003-arith-mul.c", "arith-promotion", "PASS", "整数乘法",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 6; int b = 7;\n"
+     "    return a * b;\n"
+     "}\n"),
+    ("004-arith-div.c", "arith-promotion", "PASS", "有符号整数除法 idiv",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 17; int b = 5;\n"
+     "    return a / b;\n"
+     "}\n"),
+    ("005-arith-mod.c", "arith-promotion", "PASS", "取模 %",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 17; int b = 5;\n"
+     "    return a % b;\n"
+     "}\n"),
+    ("006-arith-char-promote.c", "arith-promotion", "PASS", "char 提升到 int 再参与运算",
+     "int ce_main(int argc, char **argv) {\n"
+     "    char c = 'a';\n"
+     "    int r = c + 1;\n"
+     "    return r;\n"
+     "}\n"),
+    ("007-arith-unsigned.c", "arith-promotion", "PASS", "unsigned int 算术转换",
+     "int ce_main(int argc, char **argv) {\n"
+     "    unsigned u = 10u;\n"
+     "    int r = u - 3;\n"
+     "    return r;\n"
+     "}\n"),
+    ("008-bit-and.c", "arith-promotion", "PASS", "按位与 &",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 12; int b = 10;\n"
+     "    return a & b;\n"
+     "}\n"),
+    ("009-bit-or.c", "arith-promotion", "PASS", "按位或 |",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 12; int b = 10;\n"
+     "    return a | b;\n"
+     "}\n"),
+    ("010-bit-xor.c", "arith-promotion", "PASS", "按位异或 ^",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 12; int b = 10;\n"
+     "    return a ^ b;\n"
+     "}\n"),
+    ("011-shl.c", "arith-promotion", "PASS", "左移 <<",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 3;\n"
+     "    return a << 2;\n"
+     "}\n"),
+    ("012-cmp-eq.c", "arith-promotion", "PASS", "相等比较 ==",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 3; int b = 3;\n"
+     "    return a == b;\n"
+     "}\n"),
+    ("013-ternary.c", "arith-promotion", "PASS", "条件表达式 ?:",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 2; int b = 5;\n"
+     "    return a > b ? a : b;\n"
+     "}\n"),
+    ("014-logical-and.c", "arith-promotion", "PASS", "逻辑与 &&",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 1; int b = 0;\n"
+     "    return a && b;\n"
+     "}\n"),
+
+    # ---- B. 64 位整型 (B3 第一批缺口) --------------------------------------
+    ("015-long-type.c", "int64", "PASS", "long 类型声明（i386 ILP32，long 为 32 位）",
+     "int ce_main(int argc, char **argv) {\n"
+     "    long x = 1;\n"
+     "    return (int)x;\n"
+     "}\n"),
+    ("016-long-long.c", "int64", "FAIL", "long long 64 位整型",
+     "int ce_main(int argc, char **argv) {\n"
+     "    long long x = 1;\n"
+     "    return (int)x;\n"
+     "}\n"),
+    ("017-unsigned-long-long.c", "int64", "FAIL", "unsigned long long",
+     "int ce_main(int argc, char **argv) {\n"
+     "    unsigned long long x = 1;\n"
+     "    return (int)x;\n"
+     "}\n"),
+    ("018-long-arith.c", "int64", "PASS", "long 算术表达式（32 位）",
+     "int ce_main(int argc, char **argv) {\n"
+     "    long a = 1; long b = 2;\n"
+     "    return (int)(a + b);\n"
+     "}\n"),
+    ("019-int64-typedef.c", "int64", "PASS",
+     "<stdint.h> 定宽 typedef（int32_t/uint16_t/int8_t；int64_t 仍属 B3-1）",
+     "#include <stdint.h>\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int32_t x = 0; uint16_t y = 1; int8_t z = 2;\n"
+     "    return (int)(x + y + z);\n"
+     "}\n"),
+
+    # ---- C. union (B3 第三批缺口) ------------------------------------------
+    ("020-union-decl.c", "union", "FAIL", "union 类型声明",
+     "union u { int a; char b; };\n"
+     "int ce_main(int argc, char **argv) { return 0; }\n"),
+    ("021-union-var.c", "union", "FAIL", "union 变量与成员访问",
+     "int ce_main(int argc, char **argv) {\n"
+     "    union u { int a; char b; } v;\n"
+     "    v.a = 1;\n"
+     "    return v.a;\n"
+     "}\n"),
+    ("022-union-typedef.c", "union", "FAIL", "typedef union",
+     "typedef union { int a; } u_t;\n"
+     "int ce_main(int argc, char **argv) { return 0; }\n"),
+    ("023-union-global.c", "union", "FAIL", "全局 union 变量",
+     "union u { int a; } g;\n"
+     "int ce_main(int argc, char **argv) { g.a = 1; return g.a; }\n"),
+
+    # ---- D. 位域 (B3 第三批缺口) ------------------------------------------
+    ("024-bitfield-int.c", "bitfield", "FAIL", "struct 内 int 位域声明",
+     "struct s { int a:3; int b:4; };\n"
+     "int ce_main(int argc, char **argv) { return 0; }\n"),
+    ("025-bitfield-var.c", "bitfield", "FAIL", "位域变量定义",
+     "int ce_main(int argc, char **argv) {\n"
+     "    struct s { int a:3; int b:4; } v;\n"
+     "    return v.a;\n"
+     "}\n"),
+    ("026-bitfield-assign.c", "bitfield", "FAIL", "位域赋值",
+     "int ce_main(int argc, char **argv) {\n"
+     "    struct s { int a:3; } v;\n"
+     "    v.a = 1;\n"
+     "    return v.a;\n"
+     "}\n"),
+    ("027-bitfield-mixed.c", "bitfield", "FAIL", "位域与普通成员混合",
+     "struct s { int a:3; char c; };\n"
+     "int ce_main(int argc, char **argv) { return 0; }\n"),
+
+    # ---- E. 函数指针 (B3 第一批缺口) --------------------------------------
+    ("028-fptr-decl.c", "func-pointer", "PASS", "函数指针声明",
+     "int add(int a, int b) { return a + b; }\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int (*fp)(int, int);\n"
+     "    return 0;\n"
+     "}\n"),
+    ("029-fptr-call.c", "func-pointer", "FAIL", "通过函数指针调用（(*fp) 前缀解引用写法未支持）",
+     "int add(int a, int b) { return a + b; }\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int (*fp)(int, int);\n"
+     "    return (*fp)(1, 2);\n"
+     "}\n"),
+    ("030-fptr-assign.c", "func-pointer", "PASS", "函数指针赋值取函数地址",
+     "int add(int a, int b) { return a + b; }\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int (*fp)(int, int);\n"
+     "    fp = add;\n"
+     "    return 0;\n"
+     "}\n"),
+    ("031-fptr-typedef.c", "func-pointer", "FAIL", "typedef 函数指针",
+     "typedef int (*fp_t)(int, int);\n"
+     "int ce_main(int argc, char **argv) { return 0; }\n"),
+    ("032-fptr-array.c", "func-pointer", "FAIL", "函数指针数组",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int (*fps[2])(int, int);\n"
+     "    return 0;\n"
+     "}\n"),
+
+    # ---- F. 可变参数 (B3 第三批缺口) ---------------------------------------
+    ("033-va-list.c", "variadic", "PASS",
+     "<stdarg.h> 的 va_list 类型（不透明指针；va_arg 仍属 B3-3）",
+     "#include <stdarg.h>\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    va_list ap; ap = 0;\n"
+     "    return ap == 0 ? 0 : 1;\n"
+     "}\n"),
+    ("034-ellipsis-param.c", "variadic", "FAIL", "省略号形参 ...",
+     "int f(int x, ...) { return x; }\n"
+     "int ce_main(int argc, char **argv) { return f(1); }\n"),
+    ("035-va-start.c", "variadic", "FAIL", "va_start 宏",
+     "int f(int x, ...) {\n"
+     "    va_list ap; va_start(ap, x);\n"
+     "    return x;\n"
+     "}\n"
+     "int ce_main(int argc, char **argv) { return f(1); }\n"),
+    ("036-va-arg.c", "variadic", "FAIL", "va_arg 取参",
+     "int f(int x, ...) {\n"
+     "    va_list ap; va_start(ap, x);\n"
+     "    int y = va_arg(ap, int);\n"
+     "    return y;\n"
+     "}\n"
+     "int ce_main(int argc, char **argv) { return f(1, 2); }\n"),
+
+    # ---- G. 初始化列表 -------------------------------------------------------
+    ("037-brace-global-array.c", "init-list", "PASS", "全局一维数组花括号初始化",
+     "int g_a[4] = { 1, 2, 3, 4 };\n"
+     "int ce_main(int argc, char **argv) { return g_a[0]; }\n"),
+    ("038-brace-local-array.c", "init-list", "PASS", "局部一维数组花括号初始化",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int l_a[3] = { 5, 6, 7 };\n"
+     "    return l_a[1];\n"
+     "}\n"),
+    ("039-brace-array-four.c", "init-list", "PASS", "四元素数组常量初始化",
+     "int g_a[4] = { 10, 20, 30, 40 };\n"
+     "int ce_main(int argc, char **argv) { return g_a[3]; }\n"),
+    ("040-brace-scalar.c", "init-list", "FAIL", "标量花括号初始化（cc 拒绝）",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int x = { 5 };\n"
+     "    return x;\n"
+     "}\n"),
+    ("041-brace-nested-2d.c", "init-list", "FAIL", "嵌套花括号（二维数组初始化）",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[2][2] = { { 1, 2 }, { 3, 4 } };\n"
+     "    return a[1][1];\n"
+     "}\n"),
+    ("042-brace-string.c", "init-list", "PASS", "字符数组字符串字面量初始化",
+     "char g_s[] = \"abc\";\n"
+     "int ce_main(int argc, char **argv) { return g_s[0]; }\n"),
+    ("043-global-scalar-init.c", "init-list", "PASS", "全局标量常量初始化",
+     "int g = 9;\n"
+     "int ce_main(int argc, char **argv) { return g; }\n"),
+    ("044-brace-zero.c", "init-list", "PASS", "全零数组初始化列表",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int z[3] = { 0, 0, 0 };\n"
+     "    return z[2];\n"
+     "}\n"),
+
+    # ---- H. 多维数组 (B3 第一批缺口) --------------------------------------
+    ("045-array-2d-decl.c", "multi-array", "PASS", "二维数组声明",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[2][3];\n"
+     "    return 0;\n"
+     "}\n"),
+    ("046-array-2d-index.c", "multi-array", "PASS", "二维数组下标访问（行跨度按内维缩放）",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[2][3];\n"
+     "    return a[1][2];\n"
+     "}\n"),
+    ("047-array-2d-param.c", "multi-array", "FAIL", "二维数组形参",
+     "int f(int m[2][3]) { return m[0][0]; }\n"
+     "int ce_main(int argc, char **argv) { return f(0); }\n"),
+    ("048-array-3d.c", "multi-array", "FAIL", "三维数组声明",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[2][2][2];\n"
+     "    return a[0][0][0];\n"
+     "}\n"),
+
+    # ---- I. 数组到指针退化 ---------------------------------------------------
+    ("049-array-pass.c", "array-decay", "PASS", "一维数组传入函数（退化为指针）",
+     "int sum2(int *p) { return p[0] + p[1]; }\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[2]; a[0] = 3; a[1] = 4;\n"
+     "    return sum2(a);\n"
+     "}\n"),
+    ("050-array-index.c", "array-decay", "PASS", "数组下标访问",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[3]; a[0] = 1; a[1] = 2; a[2] = 3;\n"
+     "    return a[2];\n"
+     "}\n"),
+    ("051-array-to-pointer.c", "array-decay", "PASS", "数组名赋值给指针（退化）",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[3]; a[0] = 1;\n"
+     "    int *p = a;\n"
+     "    return p[0];\n"
+     "}\n"),
+    ("052-array-sizeof.c", "array-decay", "PASS", "sizeof 数组（现状按符号记录宽度）",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[4];\n"
+     "    return (int)sizeof(a);\n"
+     "}\n"),
+
+    # ---- J. const 语义 -------------------------------------------------------
+    ("053-const-local.c", "const-semantics", "PASS", "局部 const 声明（接受，忽略只读检查）",
+     "int ce_main(int argc, char **argv) {\n"
+     "    const int z = 7;\n"
+     "    return z;\n"
+     "}\n"),
+    ("054-const-global.c", "const-semantics", "PASS", "全局 const 声明",
+     "const int g = 5;\n"
+     "int ce_main(int argc, char **argv) { return g; }\n"),
+    ("055-const-pointer.c", "const-semantics", "PASS", "指向 const 的指针声明",
+     "int ce_main(int argc, char **argv) {\n"
+     "    const int *p;\n"
+     "    return 0;\n"
+     "}\n"),
+    ("056-const-mutation.c", "const-semantics", "PASS", "对 const 量赋值：必须被拒绝（R2 起报错）",
+     "int ce_main(int argc, char **argv) {\n"
+     "    const int z = 3;\n"
+     "    z = 4;\n"
+     "    return z;\n"
+     "}\n", "reject"),   # 负例：编过 = 语义回退
+
+    # ---- K. 9 个必需头（#include 与头内类型均未接入，基线 FAIL） -------------
+    ("057-include-float.c", "headers", "FAIL", "#include <float.h> + float 类型",
+     "#include <float.h>\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    float f = 1.0f;\n"
+     "    return (int)f;\n"
+     "}\n"),
+    ("058-include-iso646.c", "headers", "FAIL", "#include <iso646.h> + alternative token",
+     "#include <iso646.h>\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 1; int b = 0;\n"
+     "    return a and b;\n"
+     "}\n"),
+    ("059-include-limits.c", "headers", "FAIL", "#include <limits.h> + 极限宏常量",
+     "#include <limits.h>\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int v = INT_MAX;\n"
+     "    return v;\n"
+     "}\n"),
+    ("060-include-stdalign.c", "headers", "FAIL", "#include <stdalign.h> + alignas",
+     "#include <stdalign.h>\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    alignas(8) int x = 1;\n"
+     "    return x;\n"
+     "}\n"),
+    ("061-include-stdarg.c", "headers", "FAIL", "#include <stdarg.h> + va_list",
+     "#include <stdarg.h>\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    va_list ap;\n"
+     "    return 0;\n"
+     "}\n"),
+    ("062-include-stdbool.c", "headers", "FAIL", "#include <stdbool.h> + bool",
+     "#include <stdbool.h>\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    bool b = true;\n"
+     "    return (int)b;\n"
+     "}\n"),
+    ("063-include-stddef.c", "headers", "FAIL", "#include <stddef.h> + size_t",
+     "#include <stddef.h>\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    size_t n = 0;\n"
+     "    return (int)n;\n"
+     "}\n"),
+    ("064-include-stdint.c", "headers", "FAIL", "#include <stdint.h> + int32_t",
+     "#include <stdint.h>\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int32_t x = 0;\n"
+     "    return (int)x;\n"
+     "}\n"),
+    ("065-include-stdnoreturn.c", "headers", "FAIL", "noreturn：R2 起明确报不支持（不再静默忽略）",
+     "#include <stdnoreturn.h>\n"
+     "noreturn void f(void) { }\n"
+     "int ce_main(int argc, char **argv) { return 0; }\n"),
+
+    # ---- L. R2 新增：字符符号性 / 整型宽度 / 2-D 写入 / 指针调用 ----------------
+    ("066-unsigned-char-load.c", "char-signedness", "PASS", "unsigned char 加载按零扩展 movzx（200 不被符号化成 -56）",
+     "int ce_main(int argc, char **argv) {\n"
+     "    unsigned char c = 200;\n"
+     "    int x = c;\n"
+     "    return x;\n"
+     "}\n"),
+    ("067-signed-char-load.c", "char-signedness", "PASS", "signed char 加载按符号扩展 movsx",
+     "int ce_main(int argc, char **argv) {\n"
+     "    signed char a = -1;\n"
+     "    int x = a;\n"
+     "    return x;\n"
+     "}\n"),
+    ("068-int-widths.c", "int-width", "PASS", "short/long/signed/unsigned long 声明与转换（ILP32）",
+     "int ce_main(int argc, char **argv) {\n"
+     "    short a = -1;\n"
+     "    long b = 40000;\n"
+     "    signed int c = 5;\n"
+     "    unsigned long d = 6u;\n"
+     "    return a + (int)b + c + (int)d;\n"
+     "}\n"),
+    ("069-array-2d-write.c", "multi-array", "PASS", "二维数组写入与回读",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int g[2][3];\n"
+     "    g[1][2] = 9;\n"
+     "    int h = g[1][2];\n"
+     "    return h;\n"
+     "}\n"),
+    ("070-fptr-indirect-call.c", "func-pointer", "PASS", "函数指针赋值后经寄存器 call eax 间接调用",
+     "int add(int a, int b) { return a + b; }\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int (*fp)(int, int);\n"
+     "    fp = add;\n"
+     "    return fp(2, 3);\n"
+     "}\n"),
+    ("071-unsigned-char-const.c", "char-signedness", "PASS", "unsigned char 参与算术（零扩展后运算）",
+     "int ce_main(int argc, char **argv) {\n"
+     "    unsigned char e = 7;\n"
+     "    unsigned char f = 8;\n"
+     "    return e + f;\n"
+     "}\n"),
+    ("072-ptr-array-strinit.c", "init-list", "PASS", "局部指针数组用字符串字面量花括号初始化并下标读取",
+     "int ce_main(int argc, char **argv) {\n"
+     "    static const char *dirs[] = { \"aa/\", \"bb/\", \"\", 0 };\n"
+     "    const char *p = dirs[1];\n"
+     "    int n = 0;\n"
+     "    if (p) n = 1;\n"
+     "    return n;\n"
+     "}\n"),
+    ("073-string-array-index.c", "init-list", "PASS", "指针数组元素（字符串）二次下标取字符",
+     "int ce_main(int argc, char **argv) {\n"
+     "    static const char *t[] = { \"abc\", \"def\" };\n"
+     "    char c = t[1][0];\n"
+     "    return c;\n"
+     "}\n"),
+    # ---- 括号包裹的解引用左值（R7：左值穿透括号） -------------------------
+    ("074-paren-deref-inc.c", "paren-deref-lvalue", "PASS", "(*p)++ 括号解引用自增",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int v = 3; int *p = &v;\n"
+     "    (*p)++;\n"
+     "    return v;\n"
+     "}\n"),
+    ("075-paren-deref-assign.c", "paren-deref-lvalue", "PASS", "(*p) = v 括号解引用赋值",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int v = 3; int *p = &v;\n"
+     "    (*p) = 7;\n"
+     "    return v;\n"
+     "}\n"),
+    ("076-paren-deref-compound.c", "paren-deref-lvalue", "PASS", "(*p) += v 括号解引用复合赋值",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int v = 3; int *p = &v;\n"
+     "    (*p) += 2;\n"
+     "    return v;\n"
+     "}\n"),
+    ("077-macro-trail-comment.c", "pp-macro-comment", "PASS", "宏替换体尾部块注释不随展开带入",
+     "#define N 10 /* array size note */\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[N];\n"
+     "    a[0] = 1;\n"
+     "    return a[0];\n"
+     "}\n"),
+    ("078-arith-avg-div.c", "arith-promotion", "PASS", "复合表达式 (a+b)/2 除法",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 15; int b = 8;\n"
+     "    return (a + b) / 2;\n"
+     "}\n"),
+    ("079-arith-div-neg.c", "arith-promotion", "PASS", "负数除法截断向零 -17/5",
+     "int ce_main(int argc, char **argv) {\n"
+     "    return -17 / 5;\n"
+     "}\n"),
+    ("080-arith-mod-neg.c", "arith-promotion", "PASS", "负数取模 -17 % 5",
+     "int ce_main(int argc, char **argv) {\n"
+     "    return -17 % 5;\n"
+     "}\n"),
+]
+
+
+def main():
+    os.makedirs(CASES, exist_ok=True)
+    for item in CASES_DEF:
+        fname, category, baseline, feature, body = item[:5]
+        expect = item[5] if len(item) > 5 else None
+        header = (
+            "/* case: %s\n"
+            " * category: %s\n"
+            " * baseline: %s\n"
+            " * feature: %s\n" % (fname, category, baseline, feature)
+        )
+        if expect:
+            header += " * expect: %s\n" % expect
+        header += " */\n"
+        with open(os.path.join(CASES, fname), "w", encoding="utf-8") as f:
+            f.write(header + body)
+    print("wrote %d cases -> %s" % (len(CASES_DEF), CASES))
+
+
+if __name__ == "__main__":
+    main()

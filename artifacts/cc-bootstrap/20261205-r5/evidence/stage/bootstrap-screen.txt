@@ -1,0 +1,5 @@
+== stage 1 ==
+root@catos:/# /bin/cc.ce /SRC/CC.C /BIN/CC2.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 131072 src 114688 tok 25000 data 65536 sym 1024 st 16 source: /SRC/CC.C [task 1 'cc' killed: page fault at eip=0x020038f6 cr2=0x02024000] root@catos:/# 
+
+== stage 2 ==
+root@catos:/# /BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE catos: unknown command: /BIN/CC2.CE root@catos:/# 

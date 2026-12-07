@@ -1,0 +1,13 @@
+== verify_bootstrap dry-run（不执行任何编译/QEMU/写产物操作）==
+host gcc : gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+src      : kernel_v25/extapp/cc.c
+out dir  : /tmp/vb_dry2
+
+[stage 1] 阶段-1 编译器编译源码 -> cc2.ce（系统内 /bin/cc.ce）:
+    /bin/cc.ce /SRC/CC.C /tmp/vb_dry2/cc2.ce
+[stage 2] cc2.ce 再编译同一份源码 -> cc3.ce:
+    /tmp/vb_dry2/cc2.ce /SRC/CC.C /tmp/vb_dry2/cc3.ce
+
+[compare] 宿主侧比对 cc2.ce 与 cc3.ce 的大小 + md5:
+    wc -c /tmp/vb_dry2/cc2.ce /tmp/vb_dry2/cc3.ce ; md5sum /tmp/vb_dry2/cc2.ce /tmp/vb_dry2/cc3.ce
+== dry-run 结束，退出 0 ==

@@ -1,0 +1,12 @@
+gate_all raw
+booted payload sha256 = 8d96c17a52881c17c13a6bed373be617dd034a877bc9c07fe4ffee513088faa6
+logs verified   = 14/14
+source HEAD     = 9e647be2b16d183b3f4a28525806edcfb36e8134
+work tree       = DIRTY (6 uncommitted entry/entries)
+  |  M artifacts/gui-p3a/dmg-evidence.txt
+  |  M tests/cc_bootstrap_driver.py
+  |  M tests/cc_conformance/results.md
+  |  M tests/fs_persist_probe.py
+  |  M tests/qemu_driver.py
+  | ?? artifacts/cc-bootstrap/20261205-r13/
+RESULT = GREEN

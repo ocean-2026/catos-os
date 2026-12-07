@@ -117,7 +117,8 @@ static int case_file_write(void) {
     char chk[256];
     int i;
     for (i = 0; i < 8192; i++) buf[i] = (char)('a' + (i % 26));
-    if (__ce_api->file_write("/VPROBE.DAT", buf, 8192, 0) != 0) return 0;
+    /* P2: success returns bytes written (>0); only a negative value is failure */
+    if (__ce_api->file_write("/VPROBE.DAT", buf, 8192, 0) < 0) return 0;
     if (__ce_api->file_read("/VPROBE.DAT", chk, 256, 0) != 256) return 0;
     for (i = 0; i < 256; i++) if (chk[i] != buf[i]) return 0;
     if (__ce_api->file_read("/VPROBE.DAT", chk, 256, 7936) != 256) return 0;

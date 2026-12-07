@@ -1,0 +1,15 @@
+shipped cc.ce (system compiler, stage1)
+file size          : 58912 B
+magic              : CE01
+entry              : 0x0
+bss_size (h+8)     : 0x14bb8 (84920 B)
+api_offset (h+12)  : 0xe608
+image_size (h+16)  : 0xe60c (58892 B)
+mapped span        : 0x24000 (144 KiB)
+image segment [0x2000000, 0x200e60c)
+bss   segment [0x200e60c, 0x20231c4)
+mapped range [0x2000000, 0x2024000)
+bss tail offset    : 0x231c4
+fault cr2          : 0x02024000 = USER_IMAGE_BASE + span
+cr2 inside mapped span? False
+cr2 - bss tail     : 0xe3c

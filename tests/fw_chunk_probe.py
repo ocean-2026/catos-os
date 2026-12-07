@@ -264,8 +264,12 @@ def main():
         return blocked("guest reported no ms= (timing cannot be judged; the "
                        "host-side wall clock is too coarse at ~2 s)")
     fails = []
-    if c.get("rc") != 0:
-        fails.append("rc=%r (expect 0)" % c.get("rc"))
+    # P2 口径：成功时内核返回实际落盘字节数，旧内核返回 0 —— 两种都算成功，
+    # 只有 rc==size 才证明"一次调用整段落盘"（P2 生效的直接证据）。
+    _rc = c.get("rc")
+    if _rc not in (0, args.size):
+        fails.append("rc=%r (expect 0 legacy or %d landed-bytes)" % (_rc, args.size))
+    print("rc=%r  rc==size? %s" % (_rc, "YES (P2 landed-bytes)" if _rc == args.size else "no (legacy 0)"))
     if c.get("guest_size") != args.size:
         fails.append("guest size=%r (expect %d)"
                      % (c.get("guest_size"), args.size))

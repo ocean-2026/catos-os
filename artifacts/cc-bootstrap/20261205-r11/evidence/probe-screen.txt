@@ -1,0 +1,19 @@
+### CMD: echo hello-from-shell > /BIN/T.TXT
+root@catos:/# echo hello-from-shell > /BIN/T.TXT hello-from-shell root@catos:/# 
+
+### CMD: echo abc > /BIN/HELLO.CE
+root@catos:/# echo abc > /BIN/HELLO.CE abc root@catos:/# 
+
+### CMD: ls /BIN
+ netinfo.ce ocntools.ce perms.ce punctest.ce sink_ce.ce sndtest.ce spinner.ce stackovf.ce sysinfo.ce vprobe.ce zhdemo.ce --- 32 entries root@catos:/# 
+
+### CMD: /bin/cc.ce /SRC/CC.C /BIN/CC2.CE
+root@catos:/# /bin/cc.ce /SRC/CC.C /BIN/CC2.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 131072 src 131072 tok 28000 data 131072 sym 1024 st 16 source: /SRC/CC.C 131071 bytes, 27457 tokens code 117253 B, data 87954 B image 205231 bytes 
+
+readback: T.TXT missing
+
+readback: HELLO.CE size=312 md5=2c713fc7a03eabd564681b3fef13ebfd
+
+readback: CC2.CE missing
+
+readback: CC3.CE missing

@@ -1,0 +1,24 @@
+== R5 门禁摘要（--no-build 复用 10:02 构建；分片跑）==
+payload sha256 (kernel.bin in catos.iso):
+  fac1aa20e5a71e4c18631b3fc3dd9503d08da92e0878f3d8715d733f4fde92ef
+  b4e064bbf818266fc0d2b8c80f705bf07d8dc31198497991aa813ab9a61028c8  kernel_v25/build/kernel.pe
+  ad61452edaa415509c35c2520abb708f2cc38fe38e1d78e92b104e20a697e15c  kernel_v25/catos.iso
+ISO 载荷核对: RESULT=MATCH (SIZE=1799920)
+
+逐门裁决:
+  e3 GREEN
+  vprobe GREEN
+  pixel GREEN
+  drag GREEN
+  dedup GREEN
+  kinds GREEN
+  stack-stack GREEN
+  stack-region GREEN
+  stack-flip GREEN
+  link GREEN
+  ce            NOT RUN（本轮未排到）
+  stack-ztwo    NOT RUN
+  stack-window  NOT RUN
+  stack-menu    NOT RUN
+
+已跑 10/14 GREEN；未跑 4/14（ce, ztwo, window, menu）—— 不报假绿，下轮分片补。

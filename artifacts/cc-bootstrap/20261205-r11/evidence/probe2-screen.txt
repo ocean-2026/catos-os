@@ -1,0 +1,18 @@
+### CMD: echo hello-from-shell > /TMP/P.TXT
+root@catos:/# echo hello-from-shell > /TMP/P.TXT hello-from-shell root@catos:/# 
+
+### CMD: ls /TMP
+root@catos:/# ls /TMP p.txt --- 1 entries root@catos:/# 
+
+### CMD: cat /TMP/P.TXT
+root@catos:/# cat /TMP/P.TXT catos: ? ? ? ? ? ? ? ? ? ? ? ? ? : note: ? gfx ? ? ? ? ? ? ? (switch to gfx mode to display CJK) edit -c root@catos:/# 
+
+### CMD: echo abc > /BIN/HELLO.CE
+root@catos:/# echo abc > /BIN/HELLO.CE abc root@catos:/# 
+
+### CMD: ls /BIN
+ netinfo.ce ocntools.ce perms.ce punctest.ce sink_ce.ce sndtest.ce spinner.ce stackovf.ce sysinfo.ce vprobe.ce zhdemo.ce --- 32 entries root@catos:/# 
+
+host readback: P.TXT missing
+
+host readback: HELLO.CE size=312 md5=2c713fc7a03eabd564681b3fef13ebfd head=b'CE01\x00\x00\x00\x00\x00\x00\x00\x00 \x01\x00\x00$\x01\x00\x00U\x89\xe5V'

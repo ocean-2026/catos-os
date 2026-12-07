@@ -1,0 +1,11 @@
+gate_all gate
+booted payload sha256 = be78b3cdd4a84c44ecd46d01dfa5bdfd0a7c412c56de066478074dab887b1281
+logs verified   = 14/14
+source HEAD     = 69bc6aa992445ad7fc3ae114ee1e74024847fa25
+work tree       = DIRTY (5 uncommitted entry/entries)
+  |  M artifacts/gui-p3a/dmg-evidence.txt
+  |  M kernel_v25/extapp/cc.c
+  |  M kernel_v25/include/paging.h
+  |  M tests/cc_conformance/results.md
+  | ?? artifacts/cc-bootstrap/20261205-r8/
+RESULT = GREEN

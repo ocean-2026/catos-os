@@ -1,0 +1,5 @@
+src_size=133283
+serial_class=REJECT
+cc2=size=64980 md5=81656ca8c57c345f94c8e5de9b1df7d7
+cc3=missing
+fixed_point=NOT HOLD

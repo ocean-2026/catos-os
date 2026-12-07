@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 131072 src 98304 tok 4800 data 65536 sym 1024 st 16
+source: tests/cc_conformance/cases/067-signed-char-load.c
+  227 bytes, 28 tokens
+  code 71 B, data 0 B
+  image 95 bytes
+OK -> /tmp/ccboot/067-signed-char-load.ce

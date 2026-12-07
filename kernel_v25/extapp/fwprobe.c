@@ -37,5 +37,6 @@ int ce_main(int argc, char **argv) {
     api->write(" size=");        api->print_int((int)n);
     api->write(" ms=");          api->print_int(b - a);
     api->write(" done\n");
-    return r == 0 ? 0 : 1;
+    /* P2: success returns bytes written (>0); only negative is a failure */
+    return r >= 0 ? 0 : 1;
 }

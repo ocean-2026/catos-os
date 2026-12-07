@@ -1,0 +1,42 @@
+diff --git a/kernel_v25/src/task.c b/kernel_v25/src/task.c
+index 2a764bc..c83f500 100644
+--- a/kernel_v25/src/task.c
++++ b/kernel_v25/src/task.c
+@@ -31,6 +31,8 @@
+ #include "vma.h"     /* for vma_t */
+ #include "dl.h"      /* Stage 2A: CSO1 fixed-base shared object */
+ #include "fcache.h"  /* Stage 2B: fd table + read-only file page cache */
++#include "serial_log.h"  /* R16-DIAG: [E]/[X] file_write tracing */
++#include "intr.h"        /* R16-DIAG: uptime_ms() for per-call timing */
+ #include "kvheap.h"  /* Stage 3A-1: page-backed kernel heap (per-thread stacks) */
+ #include "snd.h"     /* v2.11 SB16 PCM audio syscalls */
+ #include "gfx24.h"   /* v2.12 24bpp truecolour drawing */
+@@ -2113,6 +2115,9 @@ void isr_syscall(int_frame_t *f) {
+     case SYS_FILE_WRITE: {
+         char p[FS_PATH_MAX];
+         int size = (int)a3, mode = (int)a4;
++        /* R16-DIAG: entry marker -- "did the 7th chunk even leave the guest?" */
++        ser_putc('E'); ser_hex(" a2=", (uint32_t)a2); ser_hex(" sz=", (uint32_t)a3);
++        ser_hex(" m=", (uint32_t)a4); ser_putc('\n');
+         if (u2k_str(p, (const char *)a1, sizeof(p)) != 0) { ret = (uint32_t)-3; break; }
+         if (size < 0 || size > 16384) { ret = (uint32_t)-3; break; }
+         if (mode != 0 && mode != 1) { ret = (uint32_t)-3; break; }
+@@ -2131,7 +2136,7 @@ void isr_syscall(int_frame_t *f) {
+                 r = 0;
+                 while (off < (uint32_t)size) {
+                     uint32_t n = (uint32_t)size - off;
+-                    if (n > sizeof(wbuf)) n = (uint32_t)sizeof(wbuf);
++                    if (n > sizeof(e3_fw_buf[0])) n = (uint32_t)sizeof(e3_fw_buf[0]);
+                     if (copy_from_user(t, wbuf,
+                             (const void *)((uint32_t)a2 + off), n) != 0) {
+                         r = -3; break;
+@@ -2142,6 +2147,9 @@ void isr_syscall(int_frame_t *f) {
+                 }
+             }
+             ret = r == 0 ? 0 : (uint32_t)r;
++            /* R16-DIAG: exit marker -- rc / bytes actually handed to the fs / ms */
++            ser_putc('X'); ser_hex(" rc=", ret); ser_hex(" landed=", off);
++            ser_hex(" t=", uptime_ms()); ser_putc('\n');
+         }
+         break;
+     }

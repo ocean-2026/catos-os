@@ -1,0 +1,9 @@
+=== qemu ps before gates 09:12:03 ===
+(no qemu-system instance)
+=== stage dirs ===
+(none)
+
+=== qemu ps after R3 cleanup 09:35:39 ===
+(no qemu-system instance)
+=== stage dirs ===
+(none)
