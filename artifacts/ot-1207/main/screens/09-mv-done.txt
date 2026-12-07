@@ -1,0 +1,1 @@
+root@catos:/# ls /tmp c2.tad --- 1 entries root@catos:/# 

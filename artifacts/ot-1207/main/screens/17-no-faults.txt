@@ -1,0 +1,1 @@
+root@catos:/# faultinfo no fault recorded since boot root@catos:/# 

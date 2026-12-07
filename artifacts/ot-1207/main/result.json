@@ -1,0 +1,157 @@
+{
+ "frames": [
+  {
+   "n": 1,
+   "check": "help-lists-cat",
+   "ok": true,
+   "detail": "",
+   "screen": "root@catos:/# cat catos: ? ? ? ? ? ? ? ? ? ? ? ? ? : note: ? gfx ? ? ? ? ? ? ? (switch to gfx mode to display CJK) edit -c root@catos:/# ",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/01-help-lists-cat.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 2,
+   "check": "help-lists-rm",
+   "ok": true,
+   "detail": "",
+   "screen": "root@catos:/# rm rm: missing operand Try 'rm --help' for more information. root@catos:/# ",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/02-help-lists-rm.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 3,
+   "check": "help-lists-cp",
+   "ok": true,
+   "detail": "",
+   "screen": "root@catos:/# cp cp: missing operand Try 'cp --help' for more information. root@catos:/# ",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/03-help-lists-cp.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 4,
+   "check": "help-lists-mv",
+   "ok": true,
+   "detail": "",
+   "screen": "root@catos:/# mv mv: missing operand Try 'mv --help' for more information. root@catos:/# ",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/04-help-lists-mv.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 5,
+   "check": "help-scrollback",
+   "ok": true,
+   "detail": "",
+   "screen": " Bare NAME is looked up in cwd then /bin (PATH); 'run FILE' uses the path verbatim with NO lookup (a bare NAME there is cwd-only). - filesystem (FAT32 on IDE, persistent) - ls [PATH] list: -l long, -t/-lt tree, --color-scale, --blocks=COLS dir [PATH] alias of ls (all options supported) cd [PATH] change directory (use .. or /) mkdir PATH create a directory edit FILE create/edit a file (new file is created on open) edit -c FILE print a file (was cat) edit -c N FILE | edit -c first N / last N lines (was head/tail) rm FILE delete a file rm -d DIR remove an empty directory (was rmdir) rm -r DIR recursive delete (-f suppresses errors) cp SRC DST copy a file mv SRC DST move a file (copy + delete) pkg list|info|install|re package manager (/pkg + remote HTTP) pkg repo [URL] set/show remote package repository base URL pkg update download <repo>/PKGS.TXT into local index pkg fetch NAME|URL download + verify + install a signed .catpkg head [-n N] FILE print first N lines (default 10) tail [-n N] FILE print last N lines (default 10) wc [-l] [-w] [-c] FILE line/word/byte count tree [DIR] directory tree (alias: ls -t; -lt adds sizes) format erase the FAT32 volume (y/n confirm)",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/05-help-scrollback.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 6,
+   "check": "format-ok",
+   "ok": true,
+   "detail": "",
+   "screen": ") edit FILE nano-style full-screen editor; -c/-c N/-c -N prints (arrows move, ^O save, ^X exit, ^K del line, ^U clear) root@catos:/# root@catos:/# format Format FAT32 volume? This erases ALL files. Disk: 64 MiB IDE, FAT32, 512B/sector 8 sectors/cluster. Proceed? (y/n) y FAT32 volume formatted. Top-level dirs: /dev /etc /bin /sbin /lib /usr /home /root /tmp /var /proc /sys /mnt /boot Installed missing built-in app(s)/doc(s) from kernel image. root@catos:/# ",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/06-format-ok.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 7,
+   "check": "cat-shows-chart",
+   "ok": true,
+   "detail": "",
+   "screen": " tile 0 tile 90 speed 200 tile 180 tile 270 tile 0 tile 90 tile 180 twirl tile 270 tile 0 tile 90 tile 180 tile 270 root@catos:/# ",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/07-cat-shows-chart.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 8,
+   "check": "cat-no-deny",
+   "ok": true,
+   "detail": "",
+   "screen": " tile 0 tile 90 speed 200 tile 180 tile 270 tile 0 tile 90 tile 180 twirl tile 270 tile 0 tile 90 tile 180 tile 270 root@catos:/# ",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/08-cat-no-deny.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 9,
+   "check": "mv-done",
+   "ok": true,
+   "detail": "",
+   "screen": "root@catos:/# ls /tmp c2.tad --- 1 entries root@catos:/# ",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/09-mv-done.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 10,
+   "check": "rm-done",
+   "ok": true,
+   "detail": "",
+   "screen": "root@catos:/# ls /tmp --- 0 entries root@catos:/# ",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/10-rm-done.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 11,
+   "check": "ot-banner",
+   "ok": true,
+   "detail": "",
+   "screen": " # # # #### ##### # # # # ### # # # # # # ## # # # # # # # # # ## # # # # # # # # ### ### ##### # # # # ### # ### ### ##### ## # ============================================================================= = a better command line for CatOS - userland CE app (v1.6) Welcome to Ocean's Tools. A better CatOS command line. Boot time : 2026-12-07 11:11:18 Filesystem : FAT32 on IDE (mounted) Network : NIC down (add -device pcnet) Type 'help', or just a file name to open it. not found: echo type 'help' for the command list not found: echo type 'help' for the command list not found: echo type 'help' for the command list ocean:/$ ocean:/$",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/11-ot-banner.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 12,
+   "check": "ot-help-suite",
+   "ok": true,
+   "detail": "",
+   "screen": " type 'help' for the command list not found: echo type 'help' for the command list not found: echo type 'help' for the command list ocean:/$ ocean:/$ help Ocean's Tools commands (tool suite only): csc PATH run a .csc script banner pixel-art banner fm PATH full-screen file manager edt PATH hex editor sft PAT F [-i] [-c] [-r] sift search vcs init|add|commit|log|... cedbg FILE [hdr|hex|dis|str|mem|sym|self] inspect .ce images cecheck PATH inspect a .ce image (CE01 header health) alias NAME=CMD define a REPL alias exit / quit / bye return to the CatOS shell bare file name: .csc runs it, other files are shown Note: ls/cd/mkdir/cat/edit/run/ping/curl/... are kernel-shell commands now -- type 'exit' and use them there. ocean:/$ ocean:/$",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/12-ot-help-suite.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 13,
+   "check": "ot-help-no-dupes",
+   "ok": true,
+   "detail": "",
+   "screen": " type 'help' for the command list not found: echo type 'help' for the command list not found: echo type 'help' for the command list ocean:/$ ocean:/$ help Ocean's Tools commands (tool suite only): csc PATH run a .csc script banner pixel-art banner fm PATH full-screen file manager edt PATH hex editor sft PAT F [-i] [-c] [-r] sift search vcs init|add|commit|log|... cedbg FILE [hdr|hex|dis|str|mem|sym|self] inspect .ce images cecheck PATH inspect a .ce image (CE01 header health) alias NAME=CMD define a REPL alias exit / quit / bye return to the CatOS shell bare file name: .csc runs it, other files are shown Note: ls/cd/mkdir/cat/edit/run/ping/curl/... are kernel-shell commands now -- type 'exit' and use them there. ocean:/$ ocean:/$",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/13-ot-help-no-dupes.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 14,
+   "check": "ot-exit",
+   "ok": true,
+   "detail": "",
+   "screen": " cecheck PATH inspect a .ce image (CE01 header health) alias NAME=CMD define a REPL alias exit / quit / bye return to the CatOS shell bare file name: .csc runs it, other files are shown Note: ls/cd/mkdir/cat/edit/run/ping/curl/... are kernel-shell commands now -- type 'exit' and use them there. ocean:/$ ocean:/$ exit bye - returning to the CatOS shell. [task 1 'ocntools' exit(0)] root@catos:/# ",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/14-ot-exit.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 15,
+   "check": "adofai-menu",
+   "ok": true,
+   "detail": "",
+   "screen": " ===== ADOFAI (TEXT) ===== [1] DEMO 1 TUTORIAL [2] DEMO 2 TWIRL & SPEED [3] LOAD LEVEL ESC = EXIT ",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/15-adofai-menu.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 16,
+   "check": "adofai-exit",
+   "ok": true,
+   "detail": "",
+   "screen": " ===== ADOFAI (TEXT) ===== [1] DEMO 1 TUTORIAL [2] DEMO 2 TWIRL & SPEED [3] LOAD LEVEL ESC = EXIT [task 1 'adofai' exit(0)] root@catos:/# ",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/16-adofai-exit.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 17,
+   "check": "no-faults",
+   "ok": true,
+   "detail": "",
+   "screen": "root@catos:/# faultinfo no fault recorded since boot root@catos:/# ",
+   "ppm": "/home/user/work/catos-merge/artifacts/ot-1207/main/17-no-faults.ppm",
+   "ppm_bytes": 768015
+  }
+ ]
+}

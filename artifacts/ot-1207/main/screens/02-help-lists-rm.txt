@@ -1,0 +1,1 @@
+root@catos:/# rm rm: missing operand Try 'rm --help' for more information. root@catos:/# 

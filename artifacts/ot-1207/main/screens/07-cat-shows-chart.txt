@@ -1,0 +1,1 @@
+ tile 0 tile 90 speed 200 tile 180 tile 270 tile 0 tile 90 tile 180 twirl tile 270 tile 0 tile 90 tile 180 tile 270 root@catos:/# 

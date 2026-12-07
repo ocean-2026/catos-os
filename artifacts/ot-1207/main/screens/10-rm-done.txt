@@ -1,0 +1,1 @@
+root@catos:/# ls /tmp --- 0 entries root@catos:/# 

@@ -1,0 +1,1 @@
+root@catos:/# mv mv: missing operand Try 'mv --help' for more information. root@catos:/# 

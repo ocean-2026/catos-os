@@ -1,6 +1,6 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-07 19:03
+- heartbeat: 2026-12-07 19:23
 - phase: V2.83_DEV（v2.82 冻结；GRUB 仅引导层 GPL 例外已落；版本 2.83）
 - owner: MainAgent（v2.83 批次）
 - deadline: v2.83 滚动，不设跨夜 deadline
@@ -357,3 +357,13 @@
 - **交付 ISO**：`catos-v2.83.iso` 12,589,056 B，sha256 `052b08158b71673a6358b85eb7d8ab320a0a74415a4ce98888680cb5d4fafda6`，`verify_iso_payload = MATCH`（blob `61785292…`）；已落仓库根并同步 `catos-os` 工作树根。
 - **bundle**：`catos-1207-merged.bundle`（main + 九个分支共 10 ref）落聊天目录并上传。
 - **未闭合（如实）**：`feat/cc-bootstrap` 的 G5 仍红（其分支内结论未变，本轮只保证"合入后构建 + 14 门绿"）；`T-2026-12-07-02`（ot_regress 随 ISO 漂移）仍待 `--dump-screen` 归因；`T-06-17` 的像素判据已随本轮 14 门转绿，但"最小化→还原"交互仍未做用户现场复测。
+
+## 2026-12-07 19:07–19:23 收口三项（T-07-02 / T-06-17 / T-06-13·14·16）
+
+- **QEMU 两窗**：`ot-1207`（19:08–19:12，11 min 预算）+ `closeout-1207`（19:16–19:20，11 min 预算，串三件）；单实例、无抢占。
+- **T-2026-12-07-02（ot_regress 随 ISO 漂移）→ 关闭**：`main@3cb54cf` + 交付 ISO（`052b0815…` / payload `61785292…`）**17/17 ALL PASS**，17 帧逐项屏幕原文入 `artifacts/ot-1207/main/{screens/, result.json}`。对照：老脚本 `23c311a` 对**同一 ISO** = 11/16，红 5 条（help-lists-cat/rm/cp/mv + cat-shows-chart）是陈旧期望（`:71-74` 找 `cat FILE`/`rm FILE`/`cp SRC DST`/`mv SRC DST`，`:99` 找 `angle|bpm`）；历史另 6 条（ot-banner/ot-help-suite/ot-exit/adofai-*/no-faults）同脚本换新 ISO 即转绿 ⇒ **旧交付 ISO 早于 P1-a**（payload `a42ba264`，`.bss 0x0217ba38 > 0x02000000`；新 `_bss_end 0x019e9858`，`MERGE2 build.log:602`）。**缺什么**：旧 ISO `16a3a106…` 已不在盘（换版未归档 prev），旧 ISO 的逐条屏幕原文拿不到 → 新登记 `T-2026-12-07-05`。
+- **T-06-17（最小化→还原）→ 自动部分通过，真机待确认**：新探针 `tests/np_min_restore_probe.py`（复用 `np_save_loop.py` 落帧写法 + `gui np-min [hold]` 夹具）两趟 boot：`before vis=1`、`f1/f2 vis=0`、`restore vis=1 same=1`；MINIMIZED 帧窗口区非底色 **28/170560 = 0.02%**（28 px 残留未定位，量级=光标/投影），RESTORED **100%**。帧 `artifacts/gui4-20261207/evidence/T-06-17/{MINIMIZED,RESTORED}.png`。**BEFORE 帧由 RESTORED 代表**（内容静态 + rect 相同 + `same=1`）；严格最小化前帧需内核侧停一帧，未做。**仍需用户在真机点一次黄点**才算关闭。
+- **T-06-14 黄绿红顺序 → 已覆盖**：`gui_pixel_assert.py:208-212`（`colors=[黄,绿,红]`）+ `:409-412`（`cx0<cx1<cx2`），4 个窗共用；`MERGE2 pixel.log:13-18`（dots）、`:31-36`（tbar-keys）PASS。顺带把失败文案"红/黄/绿"改成"黄/绿/红"（仅文案），改后 `--group dots` 复跑 PASS。
+- **T-06-16 两键窗 → 已覆盖**：`gui_pixel_assert.py:231-236`（按颜色各 1 个，退回两键必红）；settings 按设计 2 点（`titlebar.c:232`）不在范围。
+- **T-06-13 圆角凹矩形 → 未覆盖**：14 门 pixel 只有 `DEFAULT_CHECKS`（`:51-61`）6 点采样；"缺墨 0px"仅在人工流程 `artifacts/nightshift/20261206-screens/README.md:42-44`，`gui_batch_1204.py:114` corner 模式不在 `gate_all.sh`。→ `T-2026-12-07-04`（截止 12-09）。
+- **工程口径（如实）**：本轮只改了两个**宿主侧**测试文件（新增探针 + 一处提示文案），**未重建内核**；14 门仍以 `MERGE2-20261207-184016`（HEAD `9794b8f`，payload `61785292…`）为唯一门禁结论，改后仅单跑 `pixel --group dots` 复验。

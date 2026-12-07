@@ -1,0 +1,1 @@
+ ===== ADOFAI (TEXT) ===== [1] DEMO 1 TUTORIAL [2] DEMO 2 TWIRL & SPEED [3] LOAD LEVEL ESC = EXIT [task 1 'adofai' exit(0)] root@catos:/# 

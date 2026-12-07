@@ -409,7 +409,7 @@ def _run_checks(ppm, checks, bg, tol):
                     if abs(d - gap) > 1:
                         bad.append("圆心距 %d->%d = %.1f 期望 %d±1" % (i, i + 1, d, gap))
                 if not (cx[0] < cx[1] < cx[2]):
-                    bad.append("左右顺序不是 红/黄/绿: x=%s" % cx)
+                    bad.append("左右顺序不是 黄/绿/红（左起最小化/全屏/关闭）: x=%s" % cx)
                 # 窗口/标题条按绝对像素摆放，只有任务栏那一族随帧高移动
                 # （scale_react 只重映射 y>=560），所以窗口右缘不随帧宽缩放。
                 win_r = ch["win_right"]
