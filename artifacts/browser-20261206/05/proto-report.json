@@ -185,6 +185,118 @@
         "fits_1024": true,
         "fits_800": true
       }
+    },
+    "v2": {
+      "frames": [
+        "05a_tabs3_t0_long.png",
+        "05b_tabs3_three_open.png",
+        "05c_tabs3_plus_blocked.png",
+        "05d_tabs3_t0_scrolled.png",
+        "05e_tabs3_t1_fresh.png",
+        "05f_tabs3_t0_scroll_kept.png",
+        "05g_tabs3_after_close.png"
+      ],
+      "extra": {
+        "checks": [
+          {
+            "id": "G5.max3",
+            "ok": true,
+            "detail": "tabs=3 (BR_TAB_MAX=3)"
+          },
+          {
+            "id": "G5.scroll_isolation",
+            "ok": true,
+            "detail": "tab0=576 tab1=0 back=576 extent_tab0=1312"
+          },
+          {
+            "id": "G5.close_middle",
+            "ok": true,
+            "detail": "tabs=3->2 active=0->0 tab[1]=about"
+          },
+          {
+            "id": "G5.chrome_stable_3tabs",
+            "ok": true,
+            "detail": "chrome_diff_rows=0 content_moved_rows=416 extent=1312"
+          },
+          {
+            "id": "G6.geometry",
+            "ok": true,
+            "detail": "geo={'win': [736, 528], 'vp': [720, 416], 'tab': [112, 24], 'tbar_btn': [56, 24], 'bands': [24, 24, 24, 24], 'content_w': 704, 'line_w': 696, 'card_w': 640} mismatch=none"
+          }
+        ],
+        "geometry": {
+          "win": [
+            736,
+            528
+          ],
+          "vp": [
+            720,
+            416
+          ],
+          "tab": [
+            112,
+            24
+          ],
+          "tbar_btn": [
+            56,
+            24
+          ],
+          "bands": [
+            24,
+            24,
+            24,
+            24
+          ],
+          "content_w": 704,
+          "line_w": 696,
+          "card_w": 640
+        }
+      }
+    },
+    "v2b": {
+      "frames": [
+        "06a_div_stack.png",
+        "06c_png_block.png",
+        "06d_link_target.png",
+        "06e_error_page.png",
+        "06f_status_0.png",
+        "06f_status_1.png",
+        "06f_status_2.png"
+      ],
+      "extra": {
+        "checks": [
+          {
+            "id": "G7.div_stack",
+            "ok": true,
+            "detail": "card 640x72 d=3, inner 600x32 d=4, x-inset=8"
+          },
+          {
+            "id": "G7.radius8",
+            "ok": true,
+            "detail": "card radius={'tl': 8, 'tr': 8, 'br': 8, 'bl': 8} flush=None inner radius={'tl': 0, 'tr': 0, 'br': 0, 'bl': 0} | paint: corner=(85, 90, 102) center=(30, 30, 38)（preview app 档描边为直角，圆角需真机验）"
+          },
+          {
+            "id": "G7.png_aspect",
+            "ok": true,
+            "detail": "img nodes=1 rect={'x': 68, 'y': 104, 'w': 600, 'h': 344} ar=1.744 (16:9=1.778, 8pt 量化 338->344) extent=400"
+          },
+          {
+            "id": "G7.link_nav",
+            "ok": true,
+            "detail": "hit@link=('content', None) url=sample://local/docs hist=1->2 scroll=0"
+          },
+          {
+            "id": "G7.err_page",
+            "ok": true,
+            "detail": "vp_diff_rows=103 status_l=https not supported"
+          },
+          {
+            "id": "G7.status_3states",
+            "ok": true,
+            "detail": "status-band diff rows vs ready: [0, 13, 13]"
+          }
+        ]
+      }
     }
   },
   "determinism": true,
@@ -199,6 +311,8 @@
     "G3 chrome_diff top=0 bottom=0 | viewport_diff=360 | sb_diff=264 | wheel_on_toolbar_ignored=True",
     "G4 placement 1024x768: right=760 bottom=568 fits=True",
     "G4 placement 800x600: right=760 bottom=568 fits=True",
+    "G5/G6 v2-align: 5/5 ok",
+    "G7 v2-pages: 6/6 ok",
     "determinism: True sha=7c09ec8ae596fb7d"
   ]
 }
