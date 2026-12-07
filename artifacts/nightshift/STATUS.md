@@ -1,6 +1,6 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-07 19:23
+- heartbeat: 2026-12-07 20:50
 - phase: V2.83_DEV（v2.82 冻结；GRUB 仅引导层 GPL 例外已落；版本 2.83）
 - owner: MainAgent（v2.83 批次）
 - deadline: v2.83 滚动，不设跨夜 deadline
@@ -367,3 +367,11 @@
 - **T-06-16 两键窗 → 已覆盖**：`gui_pixel_assert.py:231-236`（按颜色各 1 个，退回两键必红）；settings 按设计 2 点（`titlebar.c:232`）不在范围。
 - **T-06-13 圆角凹矩形 → 未覆盖**：14 门 pixel 只有 `DEFAULT_CHECKS`（`:51-61`）6 点采样；"缺墨 0px"仅在人工流程 `artifacts/nightshift/20261206-screens/README.md:42-44`，`gui_batch_1204.py:114` corner 模式不在 `gate_all.sh`。→ `T-2026-12-07-04`（截止 12-09）。
 - **工程口径（如实）**：本轮只改了两个**宿主侧**测试文件（新增探针 + 一处提示文案），**未重建内核**；14 门仍以 `MERGE2-20261207-184016`（HEAD `9794b8f`，payload `61785292…`）为唯一门禁结论，改后仅单跑 `pixel --group dots` 复验。
+
+## 2026-12-07 20:15–20:50 T-06-07-06：取消圆角合并（用户拍板，长期规则）
+
+- **口径更正**：用户 387×239 那张图是**单个窗口**，不是全屏 → 上一轮"整窗比屏宽/出屏/软换行失效/状态行路径"的定位**作废**，`git reset --hard origin/main` 整体回退（未推、未进 main，只留 `artifacts/gui4-20261207/evidence/T-06-07-06/README.md` 当笔记）。
+- **真因**：圆角合成语义 —— ①贴边判定把三按钮下两角削成直角；②标题块自成带圆角小框（两层面板）；③子控件按"父是直角"算位置，画进父圆角切除区；根因是没有 pad/margin 默认值。
+- **改法（规范）**：`paint.c` 取消 `corner_ri()` 的 flush→直角 与 `corner_ris()` 的父角继承；`block.h` 新增 `GUI_PAD_IN=8`/`GUI_MARGIN_OUT=8`；`notepad.c:dlg_build()` 单层面板 r8/pad8 + 纯文本标题（`bg=INHERIT`/corner 0/border 0）+ 三按钮 88×24 r8、行内间距 16；`chrome.c` 新夹具 `gui np-dlg`；规范入 `AGENTS.md` **§7.5**。
+- **门禁**：首轮 `dlg` 组 **2/4 RED**（`btn-corners-4` b1 四角=底色、`dlg-single-panel` 面板色 2 段）→ 改对比色 + 间距 16 + 取众数色后 **4/4 PASS**；全量 **14/14 GREEN**（`artifacts/gate/T060706-202458`，payload `4203ce6e…`，`logs verified = 14/14`）。
+- **留待**：`D:\CatOs` 本地同步未做（Windows 环境当前离线）；模态遮罩/压暗仍缺（paint v1 无面板级 alpha），未纳入本 bug 判据。
