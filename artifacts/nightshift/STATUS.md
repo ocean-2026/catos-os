@@ -1,11 +1,11 @@
 # CatOS 跨夜执行状态
 
-- heartbeat: 2026-12-03 21:30
+- heartbeat: 2026-12-07 19:03
 - phase: V2.83_DEV（v2.82 冻结；GRUB 仅引导层 GPL 例外已落；版本 2.83）
 - owner: MainAgent（v2.83 批次）
 - deadline: v2.83 滚动，不设跨夜 deadline
-- last_commit: 16839d0（v2.83 GUI 八需求：批1 完成 + 批2/批3 初版）
-- gate_payload: **`20261203-131652` `f0a0bd15…` 14/14 GREEN（全量）**；ISO `5b47d13e…` 12,455,936 B
+- last_commit: 9794b8f（每日收束：九分支合并 main + collect() 根节点修复）
+- gate_payload: **`MERGE2-20261207-184016` `61785292…` 14/14 GREEN（全量 + `--finalize`，HEAD 9794b8f，work tree CLEAN）**；交付 ISO `052b0815…` 12,589,056 B
 - closed: v2.83 版本号与 GPL 交付；K1、K2（ls 判 n/a）、J3、B12；A7.5 子项 ✅（4/4）
 - open: GUI 批2 探针校准（deskicons 重建 + wheel/rclick 注入）、GUI 批3 探针未跑、v2.83 全量 14 门待收口；E12a、J7、K6、D4、K3、D2b、I1
 - next: **J8 N5 坏 FAT 链接入 → 全量 14 门；A7.4；I2；I1-B 可替换接口**
@@ -338,3 +338,22 @@
 - **截图清单**：`artifacts/gui4-20261207/evidence/T-06-15/` 8 张 PNG（最小化修前/修后、hold 不还原、保存弹窗修前/修后）+ 1 张 `np-save-loop.png`；`artifacts/nightshift/todo-clear/user-regress-20261207/frames2/` 26 帧 PPM（权限/ACL/登录/口令全链）。
 - **自举线**：G5 红归因客人前端 `cc.c:697 while (i<n)` 零次执行 → `pp_len=0`；栈帧假设自证伪（134 函数无一 `frame=0`）→ 新嫌疑 `cc.c:696` 多声明符初始化，补丁 `006-decl-split.patch` 待窗口验证。
 - **未闭合（如实）**：T-06-17 的 14 门、T-06-13/-14/-16 的 HEAD 与门禁不同源、圆角临界窗像素对未拍、T-07-02 归因、`T-2026-12-06-07`（`format` 是否预置家目录）待用户拍板、`cc.c:696` 补丁待验证。、B1 G1 未跑。
+
+## 2026-12-07 18:11–19:0x 每日收束：九个版本分支合并进 main（用户新规首轮）
+
+- **合并顺序与结果**（`/home/user/work/catos-merge`，main `1f86add` 起）：
+  1. `t04-03-p1a@001146e`（P1-a，14/14）→ 零冲突
+  2. `qa-1206@2b5737a` → `render.c` 冲突：两侧只是 `ser_write` 与 `con_write` 的先后，取并集（`serial_log.h` + 两条日志都留）
+  3. `rel-1206@d649dc1` → 台账/待办文档冲突：取并集；rel 线 `T-2026-12-06-13~16` 与 §22 的 `-13` 重号，按登记先后改 `-17~-20`（内容未改，已加编号说明）
+  4. `posix-1206@48d2572` → 零冲突
+  5. `serial-1207@a40ccda` → `T-2026-12-06-02` 两侧都是"非 bug 关闭"但证据不同：合成一行（QA 轮 1501 B / 串口线轮 2362 B 均标自然体积）+ 保留串口线的"0 写点不成立"修正 + 新增 `T-2026-12-07-01`
+  6. `docs-1207@84c29b7` → 零冲突
+  7. `gui4-fix5-wip@6a217f4` → 台账/待办文档冲突：取并集；gui4 线内台账 `D-043~045` 与 main 重号 → 改 `D-049~051`（内容未改）；`be_text` 重入行与串口线 `T-07-01` 重号 → 改 `T-07-03`
+  8. `feat/browser-v2@cd26158` → 三处 add/add（原型脚本、`proto-report.json`、`browser-v2.md`）：取分支的阶段 2 版本，并把 main 上已落地的"三色圆点"事实回填进规格 §2.1/§2.4（分支写的是审计当日的 `-`/`[]`/icon7 旧态）
+  9. `feat/cc-bootstrap@b287804` → `.gitignore` 取并集；`task.c` 保留 main 的分块注释；`fwprobe.c`/`fw_chunk_probe.py`/`cc_bootstrap_driver.py` 取分支的新判据（`rc ∈ {0, size}`、serial 落盘）
+- **门禁第 1 跑（`MERGE-20261207-181548`）= RED，如实记账**：`logs verified 14/14` 但 `RESULT = RED: pixel drag stack-region stack-flip stack-window stack-menu`，payload `ea9ee529…`。归因：`gui4-fix5-wip` 的 `compose.c:collect()` 早退（T-06-17）把**根节点**一起判为不可见 —— `tree.c:71-74` 的 `root_node` memset 后只设 id/kind/layer，`visible` 恒 0，于是 `paint_count=0`，整屏只剩桌面底色（pixel 6 项全 `bg`、drag `damage_rects=0`、`WINDOW_INK` ink=0）。
+- **修复**：`9794b8f fix(gui): collect() 早退不吞根节点`（`b != gui_root_block()` 豁免；窗口隐藏逻辑不变）。**门禁第 2 跑（`MERGE2-20261207-184016`）= GREEN**：14/14、`--finalize` `logs verified = 14/14`、payload `61785292…`、`source HEAD = 9794b8f`、`work tree = CLEAN`。第 1 跑的红日志原样留档，未改写。
+- **推送**：`1f86add..9794b8f main -> main`（一次性 `GIT_ASKPASS`，日志脱敏、文件即删）。
+- **交付 ISO**：`catos-v2.83.iso` 12,589,056 B，sha256 `052b08158b71673a6358b85eb7d8ab320a0a74415a4ce98888680cb5d4fafda6`，`verify_iso_payload = MATCH`（blob `61785292…`）；已落仓库根并同步 `catos-os` 工作树根。
+- **bundle**：`catos-1207-merged.bundle`（main + 九个分支共 10 ref）落聊天目录并上传。
+- **未闭合（如实）**：`feat/cc-bootstrap` 的 G5 仍红（其分支内结论未变，本轮只保证"合入后构建 + 14 门绿"）；`T-2026-12-07-02`（ot_regress 随 ISO 漂移）仍待 `--dump-screen` 归因；`T-06-17` 的像素判据已随本轮 14 门转绿，但"最小化→还原"交互仍未做用户现场复测。
