@@ -159,3 +159,20 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
 
 - 证据包：`artifacts/v283/mouse-clamp/`（前后截图、探针日志、串口、门禁摘要、本审计报告）
 - 探针：`tests/mouse_clamp_v283_probe.py`（固定端口 4723，登记于 `docs/developer/93-设计规格/test-build/regression-ports.md`）
+
+---
+
+## 2026-12-07 交付：`catos-v2.83.1.iso`（三段式命名首件）
+
+> 命名规则（用户 2026-12-07，`AGENTS.md` §8）：`catos-vX.YY.Z.iso`，Z = 修订号 1..99（满 99 进次段），**禁用** `-prev-YYYYMMDD-HHMM` 之类日期后缀；上一版按修订号递补保留，不删用户旧文件。
+
+| 项 | 值 |
+|---|---|
+| 镜像 | `/home/user/work/catos-os/catos-v2.83.1.iso`（云主机仓库根，同名件亦在 `catos-merge` 工作树根） |
+| 大小 / sha256 | 12,589,056 B / `052b08158b71673a6358b85eb7d8ab320a0a74415a4ce98888680cb5d4fafda6` |
+| 内核载荷 payload | `617852927bdc707426973f6d9a761640e52f02b02d467e8cab7d81670150b77c`（`verify_iso_payload = MATCH`） |
+| 门禁目录 | `artifacts/gate/MERGE2-20261207-184016/`：14/14 GREEN、`--finalize` `logs verified = 14/14`、`source HEAD = 9794b8f`、`work tree = CLEAN` |
+| 代码基线 | main `dcbb0a0`（内核代码 `9794b8f` = 九分支合并 + `compose.c:collect()` 根节点修复）；其上 `03e3be4` 为命名规则文档提交 |
+| 上一版（保留） | `catos-v2.83.0.iso`（12-06 件，sha `16a3a106…` / payload `a42ba264…`；**该旧件已不在云主机盘上**，见 `T-2026-12-07-05`） |
+| bundle | `catos-1207-merged.bundle`（main + t04-03-p1a / qa-1206 / rel-1206 / posix-1206 / serial-1207 / docs-1207 / gui4-fix5-wip / feat/browser-v2 / feat/cc-bootstrap，共 10 ref） |
+| 已知偏差 | 下一版若因 `T-2026-12-07-02` 返工重出，按 `catos-v2.83.2.iso` 递补，并在本节追加一行 payload + 门禁目录 |
