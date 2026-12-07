@@ -62,6 +62,10 @@ static void tbar_minimize(block *w, const char *why) {
     w->visible = 0;
     gui_focus_set(0);                       /* 让出实例焦点与键盘钩子 */
     gui_mark_dirty_union(0, w->x, w->y, w->w, w->h);   /* 旧框由桌面重合成补齐 */
+    /* T-2026-12-06-17：窗根自己已 invisible，paint 直接跳过它；union 只覆盖同层
+     * 兄弟，桌面底没人重画 → 像素留在屏幕上，现场就是"点了只掉焦点、窗口不收起"。
+     * 根全树标脏，保证洞被补齐。 */
+    gui_mark_dirty(gui_root_block()->id);
     gui_force_next_frame();
     ser_write("TBAR:min "); ser_write(why);
     ser_write(" id="); tbar_dec(w->id); ser_write("\n");
@@ -216,6 +220,52 @@ static block_id tbar_dot(block_id bar, const blk_spec *proto, int32_t h,
     return b_button(bar, &s, 0);
 }
 
+/* 右侧三色圆点组：唯一几何/配色/命中入口。gui_tbar_build 与自绘标题条
+ * 的组件（终端 / 图片查看器）共用，避免各自手搓 16x16 方块钮导致尺寸、
+ * 间距、右缘留白再次跑偏（这正是本轮 1/2/4 统一要治的病）。
+ * bar_h = 标题条实测高度；proto = 标题条原型（取 layer 等声明）。
+ * 返回组块 id；out 可为 0。关闭钮必须给（窗口不能没有关闭路径）。 */
+block_id gui_tbar_dots(block_id bar, const blk_spec *bar_proto, int32_t bar_h,
+                       void (*on_close)(block_id, int32_t, int32_t), void *usr,
+                       int with_min, gui_tbar_t *out) {
+    if (!bar || !bar_proto || !on_close) return 0;
+    /* 关必给；最小化/Option 由调用方声明（设置面板不挂任务栏，故不给最小化）。 */
+    int nbtn = 1 + (with_min ? 1 : 0) + 1;
+    blk_spec grp = *bar_proto;
+    grp.req_w = nbtn * TBAR_DOT_SZ + (nbtn - 1) * TBAR_DOT_GAP;
+    grp.req_h = bar_h > 0 ? bar_h : TBAR_DOT_MIN_H;
+    grp.gap = TBAR_DOT_GAP;
+    grp.pad_l = grp.pad_r = grp.pad_t = grp.pad_b = 0;
+    grp.bg = NO_FILL_COLOR;
+    grp.role_bg = ROLE_NONE;
+    grp.border_w = 0;
+    grp.align_cross = XALN_CENTER;
+    grp.align_main = ALN_END;
+    block_id grp_id = b_row(bar, &grp);
+    if (!grp_id) return 0;
+    /* v2.83 T-2026-12-06-09：用户口径左起 黄(最小化) / 绿(全屏) / 红(关闭)。
+     * b_row 按建块先后排列，所以必须按显示顺序建：先 min、再 full、最后 close。 */
+    block_id bmin = with_min
+        ? tbar_dot(grp_id, bar_proto, bar_h, DOT_RGB_MIN,
+                   DOT_KIND_MIN, tbar_min_click, usr)
+        : 0;
+    block_id bfull = tbar_dot(grp_id, bar_proto, bar_h, DOT_RGB_FULL,
+                              DOT_KIND_FULL, tbar_full_click, usr);
+    block_id bclose = tbar_dot(grp_id, bar_proto, bar_h, DOT_RGB_CLOSE,
+                               DOT_KIND_CLOSE, on_close, usr);
+    if (out) {
+        out->bar = bar; out->text = 0;
+        out->bmin = bmin; out->bfull = bfull; out->bclose = bclose;
+    }
+    ser_write("TBAR:dots bar="); tbar_dec(bar);
+    ser_write(" close="); tbar_dec(bclose);
+    ser_write(" min="); tbar_dec(bmin);
+    ser_write(" full="); tbar_dec(bfull);
+    ser_write(" bar_h="); tbar_dec((uint32_t)bar_h);
+    ser_write("\n");
+    return grp_id;
+}
+
 void gui_tbar_build(block_id root, const blk_spec *bar_proto, const char *text,
                     void (*on_close)(block_id, int32_t, int32_t), void *usr,
                     int with_min, gui_tbar_t *out) {
@@ -263,16 +313,16 @@ void gui_tbar_build(block_id root, const blk_spec *bar_proto, const char *text,
     block_id grp_id = b_row(bid, &grp);
     if (!grp_id) return;
 
-    /* macOS 序：左红=关闭、中黄=最小化、右绿=全屏/还原。 */
+    /* v2.83 T-2026-12-06-09：左起 黄(最小化) / 绿(全屏) / 红(关闭)。 */
     block_id bclose = 0, bmin = 0, bfull = 0;
-    if (on_close)
-        bclose = tbar_dot(grp_id, bar_proto, bh, DOT_RGB_CLOSE, DOT_KIND_CLOSE,
-                          on_close, usr);
     if (with_min)
         bmin = tbar_dot(grp_id, bar_proto, bh, DOT_RGB_MIN, DOT_KIND_MIN,
                         tbar_min_click, usr);
     bfull = tbar_dot(grp_id, bar_proto, bh, DOT_RGB_FULL, DOT_KIND_FULL,
                      tbar_full_click, usr);
+    if (on_close)
+        bclose = tbar_dot(grp_id, bar_proto, bh, DOT_RGB_CLOSE, DOT_KIND_CLOSE,
+                          on_close, usr);
 
     if (out) {
         out->bar = bid; out->text = txt;

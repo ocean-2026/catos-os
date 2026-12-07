@@ -1,0 +1,17 @@
+gate_all DOTS-20261206
+booted payload sha256 = 249c2b4c3144139877ea5218a98fab0e6186a0a607f744ca10a52423a1cb2826
+logs verified   = 14/14
+source HEAD     = ae6eab271e148f646696ee978358acb147801b6e
+work tree       = DIRTY (11 uncommitted entry/entries)
+  |  M kernel_v25/src/gui/chrome.c
+  |  M kernel_v25/src/gui/gui_int.h
+  |  M kernel_v25/src/gui/images.c
+  |  M kernel_v25/src/gui/term.c
+  |  M kernel_v25/src/gui/titlebar.c
+  |  M tests/gui_pixel_assert.py
+  |  M tests/gui_pixel_regress.py
+  |  M tools/gate_all.sh
+  | ?? artifacts/gui4-20261206/evidence/D-dots/
+  | ?? artifacts/gui4-20261206/evidence/dots_term_images.py
+  | ?? "artifacts/nightshift/\345\233\236\345\244\215\350\246\201\347\202\271/20261206-1710-\346\224\266\346\235\237\350\275\256\346\210\252\345\233\276-\350\246\201\347\202\271.md"
+RESULT = GREEN

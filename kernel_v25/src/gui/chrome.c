@@ -124,6 +124,12 @@ void gui_work_area(int *w, int *h) {
     if (h) *h = disp_h() - taskbar_h;
 }
 static int      probe_tb_high = 0;
+static int      probe_grow = 0;
+static int      shot_term = 0;    /* 探针：打开一个终端（cascade 槽 0 → (8,8)） */   /* 探针：打开后按拖动右下角手势拉高窗口 */
+static int      np_loop = 0;
+static int      np_double = 0;   /* 探针：关闭请求连发两次（复现孤儿弹窗） */      /* 探针 T-06-15：notepad「改→关→save」循环次数 */
+static int      np_min_probe = 0;
+static int      np_min_hold = 0;  /* 探针：最小化后保持，供像素取证 */ /* 探针 T-06-17：点黄点最小化 + 逐帧看 vis/mined */
 static int      probe_menu_tall = 0;
 
 /* C1：任务栏运行实例按钮注册表。每个在跑实例一个按钮（标题沿用实例池
@@ -5509,6 +5515,109 @@ static void gui_probe_settings(void) {
     gui_end();
 }
 
+/* T-2026-12-06-17 判据：点一次黄点（左起第一颗）后
+ *   - 串口只允许 1 行 "TBAR:min click"、0 行 "TBAR:min off"；
+ *   - 同一帧与下一帧都要 vis=0 mined=1（H2：被 apply_spec 从 spec 复活则下一帧 vis=1）；
+ *   - 再点一次 → 回到原 rect，窗口内容完好。 */
+static void np_min_probe_run(void) {
+    int r0[4]; np_probe_root(r0);
+    /* 三键：最右圆右缘距窗边 8，圆 16、隙 4 → 最左圆心 = 右缘 - 8 - 8 - 40 */
+    int cx = r0[0] + r0[2] - 8 - 8 - 40;
+    int cy = r0[1] + 4 + 12;
+    int v = 0, m = 0;
+    np_probe_vis(&v, &m);
+    ser_write("GUI:min before rect "); ser_dec(r0[0]); ser_write(","); ser_dec(r0[1]);
+    ser_write(","); ser_dec(r0[2]); ser_write(","); ser_dec(r0[3]);
+    ser_write(" vis="); ser_dec(v); ser_write(" mined="); ser_dec(m);
+    ser_write(" dot="); ser_dec(cx); ser_write(","); ser_dec(cy); ser_write("\n");
+
+    gui_inject_press(cx, cy); gui_inject_release();
+    gui_presence_sweep();
+    gui_frame();
+    np_probe_vis(&v, &m);
+    int a[4]; np_probe_root(a);
+    ser_write("GUI:min f1 vis="); ser_dec(v); ser_write(" mined="); ser_dec(m);
+    ser_write(" rect "); ser_dec(a[0]); ser_write(","); ser_dec(a[1]);
+    ser_write(","); ser_dec(a[2]); ser_write(","); ser_dec(a[3]); ser_write("\n");
+
+    gui_force_next_frame();
+    gui_presence_sweep();
+    gui_frame();
+    gui_force_next_frame();
+    gui_frame();
+    np_probe_vis(&v, &m);
+    int b[4]; np_probe_root(b);
+    ser_write("GUI:min f2 vis="); ser_dec(v); ser_write(" mined="); ser_dec(m);
+    ser_write(" rect "); ser_dec(b[0]); ser_write(","); ser_dec(b[1]);
+    ser_write(","); ser_dec(b[2]); ser_write(","); ser_dec(b[3]); ser_write("\n");
+
+    if (np_min_hold) { ser_write("GUI:min held vis=0\n"); gui_frame(); return; }
+    gui_inject_press(cx, cy); gui_inject_release();
+    gui_presence_sweep(); gui_frame();
+    np_probe_vis(&v, &m);
+    int c[4]; np_probe_root(c);
+    ser_write("GUI:min restore vis="); ser_dec(v); ser_write(" mined="); ser_dec(m);
+    ser_write(" rect "); ser_dec(c[0]); ser_write(","); ser_dec(c[1]);
+    ser_write(","); ser_dec(c[2]); ser_write(","); ser_dec(c[3]);
+    ser_write(" same=");
+    ser_dec((c[0] == r0[0] && c[1] == r0[1] && c[2] == r0[2] && c[3] == r0[3]) ? 1 : 0);
+    ser_write("\n");
+    gui_force_next_frame();
+    gui_frame();
+}
+
+/* T-2026-12-06-15 判据：连续 N 次「改内容 → 请求关闭 → 点 Save」。
+ * 每轮断言：弹窗块不在块表（attached=0）、记事本已关（np_open=0）。
+ * 旧实现会叠出孤儿弹窗（重复 request_close 各自建一个，后一个覆盖 dlg_root），
+ * 这里会把残留弹窗矩形打出来。 */
+static void np_save_loop_run(void) {
+    int pass = 0, fail = 0, last_open = 0, last_att = 0;
+    int dr[4] = {0, 0, 0, 0};
+    for (int i = 0; i < np_loop; i++) {
+        if (!np_probe_open()) { gui_notepad_open(0); layout_run(); gui_frame(); }
+        int r[4]; np_probe_root(r);
+        if (r[2] > 0) {
+            gui_inject_press(r[0] + r[2] / 2, r[1] + r[3] / 2);
+            gui_inject_key('x');
+            gui_inject_release();
+        }
+        gui_frame();
+        gui_notepad_request_close();
+        if (np_double) gui_notepad_request_close();   /* 连发：旧实现会叠出孤儿弹窗 */
+        gui_presence_sweep(); gui_presence_sweep();
+        gui_frame();
+        int sr[4]; np_dlg_save_rect(sr);
+        if (sr[2] > 0) {
+            gui_inject_press(sr[0] + sr[2] / 2, sr[1] + sr[3] / 2);
+            gui_inject_release();
+        }
+        gui_presence_sweep(); gui_presence_sweep();
+        gui_frame();
+        np_dlg_probe(&last_open, &last_att, dr);
+        int np_orphan = 0;   /* 桌面根直属 300x120 弹窗块（dlg_root 之外的孤儿） */
+        for (block *c = gui_root_block()->first_child; c; c = c->next_sibling)
+            if (c->kind == BLK_COLUMN && c->w == 300 && c->h == 120 && c->visible) np_orphan++;
+        int still = np_probe_open();
+        ser_write("GUI:np-save i="); ser_dec(i);
+        ser_write(" save_rect="); ser_dec(sr[0]); ser_write(","); ser_dec(sr[1]);
+        ser_write(","); ser_dec(sr[2]); ser_write(","); ser_dec(sr[3]);
+        ser_write(" dlg_open="); ser_dec(last_open);
+        ser_write(" attached="); ser_dec(last_att);
+        ser_write(" np_open="); ser_dec(still);
+        ser_write(" np_orphan="); ser_dec(np_orphan);
+        ser_write("\n");
+        if (!last_att && !still) pass++; else fail++;
+        if (still) { gui_notepad_close(); gui_presence_sweep(); gui_presence_sweep(); }
+    }
+    ser_write("GUI:np-save result "); ser_dec(pass); ser_write("/"); ser_dec(np_loop);
+    ser_write(" fail="); ser_dec(fail);
+    ser_write(" dlg_last="); ser_dec(dr[0]); ser_write(","); ser_dec(dr[1]);
+    ser_write(","); ser_dec(dr[2]); ser_write(","); ser_dec(dr[3]);
+    ser_write("\n");
+    if (np_probe_open()) gui_notepad_close();
+    gui_frame();
+}
+
 void gui_shell_cmd(const char *arg) {
     if (arg && *arg) {
         if (!strcmp_probe(arg, "idem"))  { gui_probe_idempotent(); return; }
@@ -5756,6 +5865,10 @@ void gui_shell_cmd(const char *arg) {
     else if (!strcmp_probe(word, "shot-images"))  { app_open = APP_IMAGES; app_path[0] = 0; }
     else if (!strcmp_probe(word, "shot-browser")) { app_open = APP_BROWSER; app_path[0] = 0; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-settings")) { app_open = APP_SETTINGS; probe_no_sample = 1; }
+    else if (!strcmp_probe(word, "shot-term"))     { shot_term = 1; probe_no_sample = 1; }
+    else if (!strcmp_probe(word, "np-save-loop")) { np_loop = 30; app_open = APP_NOTEPAD; probe_no_sample = 1; }
+    else if (!strcmp_probe(word, "np-save-loop2")) { np_loop = 30; np_double = 1; app_open = APP_NOTEPAD; probe_no_sample = 1; }
+    else if (!strcmp_probe(word, "np-min")) { np_min_probe = 1; app_open = APP_NOTEPAD; probe_no_sample = 1; if (rest && style_contains(rest, "hold")) np_min_hold = 1; }
     else if (!strcmp_probe(word, "notepad")) { app_open = APP_NOTEPAD; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
     else if (!strcmp_probe(word, "canvas"))   { app_open = APP_CANVAS; }
     else if (!strcmp_probe(word, "files"))    { app_open = APP_FILEMGR; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
@@ -5774,6 +5887,7 @@ void gui_shell_cmd(const char *arg) {
         if (style_contains(rest, "light")) shot_tok = TOK_LIGHT;
         else if (style_contains(rest, "hc")) shot_tok = TOK_HIGH_CONTRAST;
         if (style_contains(rest, "high")) probe_tb_high = 1;
+        if (style_contains(rest, "grow")) probe_grow = 1;
         if (style_contains(rest, "tall")) probe_menu_tall = 1;
     }
 
@@ -5822,6 +5936,8 @@ void gui_shell_cmd(const char *arg) {
     if (free_overflow) shot_free_overflow_build();
     if (free_interact) shot_free_interact_build();
     if (app_open == APP_NOTEPAD) gui_notepad_open(app_path[0] ? app_path : 0);
+    if (np_min_probe) np_min_probe_run();
+    if (np_loop > 0) np_save_loop_run();
     if (app_open == APP_CANVAS)  gui_canvas_demo();
     if (app_open == APP_FILEMGR) gui_filemgr_open(app_path[0] ? app_path : 0);
     if (app_open == APP_IMAGES)  gui_images_open(app_path[0] ? app_path : 0);
@@ -5830,6 +5946,7 @@ void gui_shell_cmd(const char *arg) {
         else gui_browser_probe_sample();   /* 无网回归：内嵌样本页 */
     }
     if (app_open == APP_BLKGEN) blkgen_build();
+    if (shot_term) gui_term_open();
     if (app_open == APP_SETTINGS) {
         gui_settings_open();
         int rx, ry, rw, rh; st_layout_rects(-1, &rx, &ry, &rw, &rh);
@@ -5843,6 +5960,26 @@ void gui_shell_cmd(const char *arg) {
             ser_dec(ow); ser_write(","); ser_dec(oh);
         }
         ser_write("\n");
+        /* 探针：真拖动右下角把窗口拉高（走 input 的 resize 手势 -> gui_set_geom），
+         * 用来验证"窗口变高后主体/选项区是否跟着贴底"，不手写几何。 */
+        if (probe_grow) {
+            gui_inject_press(rx + rw - 2, ry + rh - 2);
+            gui_inject_move(rx + rw + 180, ry + rh + 300);
+            gui_inject_release();
+            layout_run();
+            gui_frame();
+            st_layout_rects(-1, &rx, &ry, &rw, &rh);
+            ser_write("GUI:settings-grow root ");
+            ser_dec(rx); ser_write(","); ser_dec(ry); ser_write(",");
+            ser_dec(rw); ser_write(","); ser_dec(rh);
+            for (int i = 0; i < 2; i++) {
+                int ox, oy, ow, oh; st_probe_rects(i, &ox, &oy, &ow, &oh);
+                ser_write(i == 0 ? " last " : " optrow ");
+                ser_dec(ox); ser_write(","); ser_dec(oy);
+                ser_write(","); ser_dec(ow); ser_write(","); ser_dec(oh);
+            }
+            ser_write("\n");
+        }
     }
     if (shot_icons)      shot_icons_build(0, 0);
     if (shot_icons_bad)  shot_icons_build(1, 0);

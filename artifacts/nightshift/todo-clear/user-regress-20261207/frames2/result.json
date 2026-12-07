@@ -1,0 +1,244 @@
+{
+ "iso": "/home/user/work/catos-os/catos-v2.83.iso",
+ "iso_sha_hint": 12560384,
+ "steps": 26,
+ "ok": 26,
+ "fail": 0,
+ "failed": [],
+ "frames": [
+  {
+   "n": 1,
+   "step": "format",
+   "ok": true,
+   "note": "FAT32 volume ready",
+   "screen": " text: back to 80x25 text mode (CJK via dynamic font slots) root@catos:/# root@catos:/# format Format FAT32 volume? This erases ALL files. Disk: 64 MiB IDE, FAT32, 512B/sector 8 sectors/cluster. Proceed? (y/n) y FAT32 volume formatted. Top-level dirs: /dev /etc /bin /sbin /lib /usr /home /root /tmp /var /proc /sys /mnt /boot Installed missing built-in app(s)/doc(s) from kernel image. root@catos:/# ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/01-format.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 2,
+   "step": "captest-root",
+   "ok": true,
+   "note": "root passes the gate; NIC genuinely absent",
+   "screen": "root@catos:/# run /bin/captest.ce [captest] uid=0 net_init=-1 http=-1 snd=0 [task 1 'captest' exit(0)] root@catos:/# ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/02-captest-root.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 3,
+   "step": "whoami-root",
+   "ok": true,
+   "note": "session user = root",
+   "screen": "root@catos:/# whoami root root@catos:/# ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/03-whoami-root.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 4,
+   "step": "lsuser",
+   "ok": true,
+   "note": "root + user seeded from /etc/passwd",
+   "screen": "root@catos:/# lsuser UID GID PW CAPS NAME 0000 0000 no FFFFFFFF root 0100 0100 no 0000002B user root@catos:/# ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/04-lsuser.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 5,
+   "step": "useradd",
+   "ok": true,
+   "note": "persisted to /etc/passwd",
+   "screen": "root@catos:/# useradd guest 101 101 0 user added (persisted to /etc/passwd) root@catos:/# ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/05-useradd.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 6,
+   "step": "id-guest",
+   "ok": true,
+   "note": "uid=101 gid=101 caps=0",
+   "screen": "root@catos:/# id guest uid=101 gid=101 name=guest home=/home/guest caps=0x0 (none) pw=none shell=/bin/shell.ce root@catos:/# ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/06-id-guest.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 7,
+   "step": "cp-noperm",
+   "ok": true,
+   "note": "cp printed no error (screen kept for the FAIL case)",
+   "screen": "root@catos:/# mkdir /home/user root@catos:/# cp /bin/hello.ce /home/user/noperm.ce root@catos:/# ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/07-cp-noperm.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 8,
+   "step": "chmod-noperm",
+   "ok": true,
+   "note": "chmod 700 accepted",
+   "screen": "root@catos:/# mkdir /home/user root@catos:/# cp /bin/hello.ce /home/user/noperm.ce root@catos:/# chmod 700 /home/user/noperm.ce mode updated root@catos:/# ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/08-chmod-noperm.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 9,
+   "step": "noperm-prep",
+   "ok": true,
+   "note": "cp+chmod produced /home/user/noperm.ce",
+   "screen": "root@catos:/# ls /home/user noperm.ce --- 1 entries root@catos:/# ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/09-noperm-prep.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 10,
+   "step": "login-guest",
+   "ok": true,
+   "note": "session switched",
+   "screen": "root@catos:/# login guest logged in as guest (uid 101) guest@catos:/$ ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/10-login-guest.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 11,
+   "step": "session-guest",
+   "ok": true,
+   "note": "prompt + whoami show guest",
+   "screen": "guest@catos:/$ whoami guest guest@catos:/$ ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/11-session-guest.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 12,
+   "step": "sudo-denied",
+   "ok": true,
+   "note": "CAP_USERADM required",
+   "screen": "guest@catos:/$ sudo run /bin/hello.ce sudo: permission denied (root password not set) guest@catos:/$ ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/12-sudo-denied.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 13,
+   "step": "format-denied",
+   "ok": true,
+   "note": "CAP_FSADMIN required",
+   "screen": "guest@catos:/$ format format: permission denied (need CAP_FSADMIN) guest@catos:/$ n catos: unknown command: n catos: did you mean: env? guest@catos:/$ ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/13-format-denied.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 14,
+   "step": "perms-guest",
+   "ok": true,
+   "note": "owner/group/other ACL enforced",
+   "screen": "guest@catos:/$ perms [perms] uid=101 tid=1 save /bin/hello.ce (system file): -13 EACCES (protected!) save /etc/passwd (system file): -13 EACCES (protected!) save /home/user.txt (user area): 0 OK mkdir /home/mine (user area): 0 OK mkdir /bin/mine (system dir): -13 EACCES (protected!) [task 1 'perms' exit(0)] guest@catos:/$ ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/14-perms-guest.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 15,
+   "step": "guest-run-hello",
+   "ok": true,
+   "note": "hello.ce runs as guest",
+   "screen": "guest@catos:/$ run /bin/hello.ce Hello from CE! This is a native CatOS application. Time: 2026-12-07 04:17:06 alloc test: abcdefghij [task 1 'hello' exit(0)] guest@catos:/$ ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/15-guest-run-hello.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 16,
+   "step": "guest-noperm-13",
+   "ok": true,
+   "note": "root-only executable refused (EACCES/-13)",
+   "screen": "guest@catos:/$ run /home/user/noperm.ce run: cannot load '/home/user/noperm.ce' (err -13) guest@catos:/$ ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/16-guest-noperm-13.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 17,
+   "step": "cap-denied",
+   "ok": true,
+   "note": "CAP_NET/CAP_AUDIO denial: -13",
+   "screen": "guest@catos:/$ run /bin/captest.ce [captest] uid=101 net_init=-13 http=-13 snd=-13 [task 1 'captest' exit(0)] guest@catos:/$ ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/17-cap-denied.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 18,
+   "step": "su-denied",
+   "ok": true,
+   "note": "sec.c:147 -- su needs CAP_USERADM, guest has 0x0",
+   "screen": "guest@catos:/$ su su: permission denied (need CAP_USERADM) guest@catos:/$ ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/18-su-denied.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 19,
+   "step": "login-root",
+   "ok": true,
+   "note": "root has no password: login root back to uid 0",
+   "screen": "guest@catos:/$ login root logged in as root (uid 0) root@catos:/# ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/19-login-root.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 20,
+   "step": "passwd-set",
+   "ok": true,
+   "note": "root admin sets user password",
+   "screen": "root@catos:/# passwd user hunter2 password set root@catos:/# ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/20-passwd-set.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 21,
+   "step": "pw-record-v2",
+   "ok": true,
+   "note": "record holds a salted scheme tag ($S$/$C$), not legacy hex",
+   "screen": "root@catos:/# lsuser UID GID PW CAPS NAME 0000 0000 no FFFFFFFF root 0100 0100 $C$ 0000002B user 0101 0101 no 00000000 guest root@catos:/# ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/21-pw-record-v2.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 22,
+   "step": "pw-wrong-denied",
+   "ok": true,
+   "note": "wrong password rejected",
+   "screen": "root@catos:/# login user wrongpass login: incorrect password root@catos:/# ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/22-pw-wrong-denied.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 23,
+   "step": "pw-right-ok",
+   "ok": true,
+   "note": "correct password logs in",
+   "screen": "root@catos:/# login user hunter2 logged in as user (uid 100) user@catos:/$ ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/23-pw-right-ok.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 24,
+   "step": "session-user-pw",
+   "ok": true,
+   "note": "session = user",
+   "screen": "user@catos:/$ whoami user user@catos:/$ ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/24-session-user-pw.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 25,
+   "step": "caps",
+   "ok": true,
+   "note": "bit legend + session caps",
+   "screen": " capability bits (per-user, /etc/passwd): 0x0001 net network: http/dns/udp/ping/ip 0x0002 kill kill tasks not owned by self 0x0004 fsadmin format / fsck 0x0008 audio SB16 PCM playback 0x0010 useradm useradd/userdel/passwd/chcaps/su 0x0020 device raw device + low-level hw info 0x0040 sys reserved fine-grained (v2.25c splits of fsadmin/device): 0x0080 format 0x0100 fsck 0x0200 rawio 0x0400 hwinfo 0x0800 reboot 0x1000 diag session: uid=0 caps=0xFFFFFFFF (all) root@catos:/# ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/25-caps.ppm",
+   "ppm_bytes": 768015
+  },
+  {
+   "n": 26,
+   "step": "no-crash",
+   "ok": true,
+   "note": "kernel survived the whole session",
+   "screen": " capability bits (per-user, /etc/passwd): 0x0001 net network: http/dns/udp/ping/ip 0x0002 kill kill tasks not owned by self 0x0004 fsadmin format / fsck 0x0008 audio SB16 PCM playback 0x0010 useradm useradd/userdel/passwd/chcaps/su 0x0020 device raw device + low-level hw info 0x0040 sys reserved fine-grained (v2.25c splits of fsadmin/device): 0x0080 format 0x0100 fsck 0x0200 rawio 0x0400 hwinfo 0x0800 reboot 0x1000 diag session: uid=0 caps=0xFFFFFFFF (all) root@catos:/# ",
+   "ppm": "/home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames2/26-no-crash.ppm",
+   "ppm_bytes": 768015
+  }
+ ]
+}

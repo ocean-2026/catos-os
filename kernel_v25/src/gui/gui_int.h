@@ -235,6 +235,16 @@ void      gui_tbar_build(block_id root, const blk_spec *bar_proto,
                          const char *text,
                          void (*on_close)(block_id, int32_t, int32_t),
                          void *usr, int with_min, gui_tbar_t *out);
+/* 圆角几何复用入口（paint.c）：短边连续裁剪 + 解析式抗锯齿填充。
+ * 资源管理器改造（T-06-20/-21/-22）的 radius:pill 12x12、20px 高搜索框
+ * 等 2r==短边 的临界几何一律走这里，不许各写一份圆角画法。 */
+int       gui_radius_fit(int r_req, int w, int h);
+void      gui_fill_round_rect(int x, int y, int w, int h, int r, uint32_t color);
+
+/* 只建右侧三色圆点组（自绘标题条的组件共用同一几何/配色） */
+block_id  gui_tbar_dots(block_id bar, const blk_spec *bar_proto, int32_t bar_h,
+                        void (*on_close)(block_id, int32_t, int32_t), void *usr,
+                        int with_min, gui_tbar_t *out);
 int       gui_tbar_key(int code);        /* F10 最小化 / F11 全屏（聚焦实例） */
 void      gui_work_area(int *w, int *h); /* 桌面可用区（扣任务栏） */
 
@@ -243,6 +253,7 @@ void      gui_settings_open(void);
 void      gui_settings_close(void);
 int       gui_settings_active(void);
 void      st_layout_rects(int i, int *x, int *y, int *w, int *h);
+void      st_probe_rects(int i, int *x, int *y, int *w, int *h);
 int       gui_style_calm(void);
 void      gui_style_set(int calm);
 void      gui_style_load(void);

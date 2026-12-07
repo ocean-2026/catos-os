@@ -1,0 +1,34 @@
+PASS format           FAT32 volume ready
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/01-format.ppm
+PASS captest-root     root passes the gate; NIC genuinely absent
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/02-captest-root.ppm
+PASS whoami-root      session user = root
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/03-whoami-root.ppm
+PASS lsuser           root + user seeded from /etc/passwd
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/04-lsuser.ppm
+PASS useradd          persisted to /etc/passwd
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/05-useradd.ppm
+PASS id-guest         uid=101 gid=101 caps=0
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/06-id-guest.ppm
+PASS cp-noperm        cp printed no error (screen kept for the FAIL case)
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/07-cp-noperm.ppm
+PASS chmod-noperm     chmod 700 accepted
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/08-chmod-noperm.ppm
+PASS noperm-prep      cp+chmod produced /home/user/noperm.ce
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/09-noperm-prep.ppm
+PASS login-guest      session switched
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/10-login-guest.ppm
+PASS session-guest    prompt + whoami show guest
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/11-session-guest.ppm
+PASS sudo-denied      CAP_USERADM required
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/12-sudo-denied.ppm
+PASS format-denied    CAP_FSADMIN required
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/13-format-denied.ppm
+PASS perms-guest      owner/group/other ACL enforced
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/14-perms-guest.ppm
+PASS guest-run-hello  hello.ce runs as guest
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/15-guest-run-hello.ppm
+PASS guest-noperm-13  root-only executable refused (EACCES/-13)
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/16-guest-noperm-13.ppm
+PASS cap-denied       CAP_NET/CAP_AUDIO denial: -13
+     frame -> /home/user/work/catos-os/artifacts/nightshift/todo-clear/user-regress-20261207/frames/17-cap-denied.ppm

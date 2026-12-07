@@ -1,0 +1,16 @@
+boot: /home/user/.local/bin/qemu-system-i386 -m 256 -no-reboot -net none -cdrom /tmp/catos_qemu_stage_1605/catos-v2.83.iso -boot order=d -display none -monitor tcp:127.0.0.1:4444,server,nowait -drive file=/tmp/catos_qemu_stage_1605/qemu_disk.img,format=raw,if=ide
+monitor connected
+PASS boot-shell         1280x1024 bright=1.00
+PASS format             size=12577
+PASS help               size=41031
+PASS display            size=40346
+PASS gfx                size=5543
+PASS text-reject-N      size=5597
+PASS text-accept-Y      size=2670
+PASS ls-bin             size=3505
+PASS mmaptest           size=4468
+PASS hello-elf          size=4861
+PASS vdiag              size=5244
+PASS final-frame        640x400 bright=1.00
+
+steps=12 ok=12 warn=0  shots in /home/user/work/catos-os/tests/qemu_shots

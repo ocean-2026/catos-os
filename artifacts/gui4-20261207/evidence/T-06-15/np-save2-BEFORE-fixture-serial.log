@@ -1,0 +1,152 @@
+[btime] 0ms K0 kernel_main enter
+[btime] 0ms K1 vga+kbd init
+[btime] 0ms K2 paging
+[intr] serial breadcrumb channel up
+[fpu] caps=0000000f  cr4=00000610  cr0=80000019 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=0217c000  pid=00000000 
+[guard] static-slot guard rejected=1 intact=1 result=1
+kvheap selftest: PASS total=13 free=0 bytes=0
+[btime] 10ms K3 intr+tasks+sti
+[acpi] rsdp=000f59e0 fadt=0ffe17b2 madt=0ffe1826 cpus=1
+[smp] fw_cpus=1 bsp_apic=0 lapic=fee00000 
+[btime] 110ms K4 mem+cpu calibrate
+[btime] 110ms K5 snd_init
+[btime] 110ms K6 usb_start
+
+[net] init begin
+[net] FAIL: no PCnet; PCI bus has 5 dev(s): 0x00008086:0x00001237:0x00060000 0x00008086:0x00007000:0x00060100 0x00008086:0x00007010:0x00010180 0x00008086:0x00007113:0x00068000 0x000015AD:0x00000405:0x00030000
+[btime] 110ms K7 net_init
+ahci: no AHCI controller (ATA PIO remains the disk path)
+[btime] 110ms K7c ahci_probe
+[btime] 110ms K7b mouse_init
+[btime] 110ms S0 shell_run enter
+[btime] 110ms F0 fs_init enter
+[btime] 110ms F1 before fat_probe
+[btime] 120ms A0 ata_scan 4 slots
+[btime] 120ms A10 0
+[btime] 120ms A11 0
+[btime] 120ms A12 0
+[btime] 120ms A13 0
+[btime] 120ms A2 ata_scan done
+[btime] 120ms F2 fat_probe done
+[btime] 120ms F3 part_scan done
+[btime] 120ms S1 fs_init done
+MOUSE:cfg speed=1 style=default
+[btime] 120ms S2 lang_init
+[btime] 120ms S3 env_init
+GFX:mode=1280x1024x32 src=svga
+[btime] 160ms S4 ce_init
+[btime] 160ms S5 user/acl/session
+[btime] 160ms S9 shell prompt ready
+GFX:mode=1280x1024x32 src=svga
+GUI:shadow init free_frames=55247 need_full=961
+GUI:shadow mode=1 w=1280 h=1024 bytes=3932160 heap_before=0 heap_after=3936256
+DESK:empty n=0
+GUI:desk items=0
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+FOCUS:kind=notepad idx=0
+SCROLL:note top=0 total=1
+GUI:frame first=1 us=60880 rects=1 area=1310720 frame_us=60880
+GUI:np-save i=0 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=1
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=1 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=2
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=2 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=3
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=3 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=4
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=4 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=5
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=5 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=6
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=6 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=7
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=7 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=8
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=8 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=9
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=9 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=10
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:frame n=31 us=56010
+GUI:np-save i=10 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=11
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=11 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=12
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=12 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=13
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=13 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=14
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=14 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=15
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=15 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=16
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=16 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=17
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=17 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=18
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:frame n=61 us=100
+GUI:np-save i=18 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=19
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=19 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=20
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=20 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=21
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=21 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=22
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=22 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=23
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=23 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=24
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=24 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=25
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=25 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=26
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=26 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=27
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:frame n=91 us=114
+GUI:np-save i=27 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=28
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=28 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=29
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=4
+SCROLL:note top=0 total=1
+GUI:np-save i=29 save_rect=180,148,88,24 dlg_open=0 attached=0 np_open=0 np_orphan=30
+GUI:np-save result 30/30 fail=0 dlg_last=0,0,0,0
+GUI:frame n=121 us=472
+GUI:frame n=151 us=67
+GUI:frame n=181 us=68
+GUI:frame n=211 us=68
+GUI:frame n=241 us=71
+GUI:frame n=271 us=488
+GUI:frame n=301 us=107
+GUI:frame n=331 us=68
+GUI:frame n=361 us=69
+GUI:frame n=391 us=70
+GUI:frame n=421 us=68

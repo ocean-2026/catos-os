@@ -40,6 +40,7 @@ extern int shell_ssh_exec_line(const char *line, char *out, int outmax,
 #define T_TITLE_H  24
 #define T_STAT_H   16
 #define T_PAD      4
+#define TBAR_DOT_PAD_GAP 8   /* 最右圆右缘距窗口右缘（与 titlebar.c TBAR_DOT_PAD 同值） */
 
 typedef struct {
     int       in_use;
@@ -419,7 +420,10 @@ static void t_build(int idx) {
     blk_spec title = t_panel(LAYER_WORK, T_BODY_W, T_TITLE_H, 0);
     title.role_bg = ROLE_BAR;
     title.align_cross = XALN_CENTER;
-    title.align_main = ALN_SPACE_BETWEEN;   /* 左标签 + 右 Close 分列，Close 右缘贴窗口右边距 */
+    title.align_main = ALN_SPACE_BETWEEN;   /* 左标签 + 右侧圆点组，组右缘距窗口右缘 8 */
+    /* v2.83：右侧关闭钮统一成三色圆点（红关/黄最小/绿全屏），与记事本同一套
+     * 几何与配色；标题条右缘已内缩根 pad_r，这里把差额补回，使最右圆右缘恒为 8。 */
+    title.pad_r = TBAR_DOT_PAD_GAP - T_PAD;
     title.render = t_title_render;
     title.usr = t;
     block_id bar = b_row(t->root, &title);
@@ -430,13 +434,8 @@ static void t_build(int idx) {
     blk_spec ttxt = t_panel(LAYER_WORK, 0, T_TITLE_H - 4, 0);
     ttxt.role_bg = ROLE_NONE;
     b_text(bar, &ttxt, tt);
-    /* P1-3：关闭改方形按钮 + × 字形（原 56px 纯文字块读起来像第二段标签） */
-    blk_spec close = t_panel(LAYER_WORK, 20, T_TITLE_H - 4, 1);
-    close.border_w = 1;
-    close.align_cross = XALN_CENTER;
-    close.on_click = t_close_click;
-    close.usr = t;
-    b_button(bar, &close, "x");
+    /* 右侧三色圆点：关 / 最小化 / 全屏（几何与配色统一走 gui_tbar_dots）。 */
+    gui_tbar_dots(bar, &title, T_TITLE_H, t_close_click, t, 1, 0);
 
     blk_spec body = t_panel(LAYER_WORK, T_BODY_W, T_BODY_H, 0);
     body.render = t_render;

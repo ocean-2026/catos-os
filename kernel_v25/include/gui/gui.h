@@ -75,6 +75,12 @@ void      gui_probe_leak(void);
 void      gui_notepad_open(const char *path);
 void      gui_notepad_close(void);
 void      gui_notepad_request_close(void);
+/* notepad 只读探针（T-06-15 保存弹窗残留 / T-06-17 最小化） */
+int       np_probe_open(void);
+void      np_probe_vis(int *vis, int *mined);
+void      np_probe_root(int r[4]);
+void      np_dlg_probe(int *open_, int *attached, int r[4]);
+void      np_dlg_save_rect(int r[4]);
 int       gui_notepad_active(void);
 int       gui_notepad_lines(void);
 int       gui_notepad_scroll_top(void);

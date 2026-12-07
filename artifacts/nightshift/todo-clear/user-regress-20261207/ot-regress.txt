@@ -1,0 +1,18 @@
+FAIL help-lists-cat 
+FAIL help-lists-rm 
+FAIL help-lists-cp 
+FAIL help-lists-mv 
+PASS format-ok 
+FAIL cat-shows-chart 
+PASS cat-no-deny 
+PASS mv-done 
+PASS rm-done 
+FAIL ot-banner 
+FAIL ot-help-suite 
+PASS ot-help-no-dupes 
+FAIL ot-exit 
+FAIL adofai-menu 
+FAIL adofai-exit 
+FAIL no-faults 
+
+FAILURES PRESENT

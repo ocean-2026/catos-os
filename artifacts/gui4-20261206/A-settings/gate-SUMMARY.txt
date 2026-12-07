@@ -1,0 +1,12 @@
+gate_all SET-20261206
+booted payload sha256 = d461af355db8b3d0acb0c18760832e862fe4f178f46344f7d10adc366ec9f494
+logs verified   = 14/14
+source HEAD     = 03e563b393a97e7caea6df1e9019ef21f948a6c5
+work tree       = DIRTY (6 uncommitted entry/entries)
+  |  M kernel_v25/src/gui/chrome.c
+  |  M kernel_v25/src/gui/gui_int.h
+  |  M kernel_v25/src/gui/settings.c
+  | ?? artifacts/gui4-20261206/evidence/A-settings/
+  | ?? artifacts/gui4-20261206/evidence/settings_grow.py
+  | ?? "artifacts/nightshift/\345\233\236\345\244\215\350\246\201\347\202\271/20261206-1710-\346\224\266\346\235\237\350\275\256\346\210\252\345\233\276-\350\246\201\347\202\271.md"
+RESULT = GREEN
