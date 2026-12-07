@@ -385,3 +385,13 @@
 - **跨夜声卡线（不代表本轮门禁）**：85%，`feat/audio-v3@a544abc` 未 push；SB16 8/16bit 单双声道、AC97、ES1370、Intel HDA 经 QEMU wav 真声 + FFT：主频 440 Hz 偏差 ≤0.1%、立体声串扰 ≥59 dB；未完成 PC speaker 抓声、CSMAR 类未实现、最终矩阵与 14 门未跑。
 - **未关（如实）**：`T-06-17` 差真机人眼；`T-2026-12-07-04`/`-05` 未做；§18 B1/B2 未动；声卡 14 门未跑；主树漂移待收口。
 - **下次 push 清单**：`feat/audio-v3@a544abc`（待 14 门绿）、本次文档更正、bundle 重打（06:00 后）。
+
+## 2026-12-08 00:09 跨夜待办推进（轮次开工，目标 07:00 收口）
+
+- **开工核对（00:09）**：QEMU 空闲；`catos-os` 主树已 detach 到 `b2294ec`（与 main 内容同步，消除 `T-2026-12-08-01` 的读陈旧副本风险；main 仍由 `catos-merge` 持有分支）。`catos-audio@a544abc` 工作树干净，`catos-cc-boot@e011849`（B1 核账 + B2 dry-run 已落）。
+- **三线并行（主代理只监工）**：
+  - 声卡 `o_000MI1CQdi7`（今晚第一优先）：QEMU 窗口 **00:09–01:00**。收尾 15% = PC speaker 改"PIT 频率寄存器精度"替代判据（QEMU 无 pcspk 音频通路，**不得写成真声已验证**）、CS4231A/OPL2 最小实现、四类后端 × 位深 × 声道 × 三采样率最终矩阵、merge main 后一轮 build + `check_link_layout --strict` + 14 门 `--finalize`、出 `catos-v2.83.3.iso`。
+  - GUI `o_000MGcRh7nK`：`T-2026-12-07-04`（圆角凹矩形由 6 点采样升级为**沿边 1px 步进扫描**断言，进 pixel 门现有 14 门内加组）；`T-2026-12-07-05`（`AGENTS.md §8` 归档规则 + `tools/iso_archive.sh`）；顺带 dry-run `merge feat/audio-v3` 看冲突面。QEMU 窗口 **01:00–02:30**。
+  - 自举线 `o_0009jeiS7vf`：B1 已核账"不需动"（堆已 0x150000，slack 12,832 B，`_bss_end` 6.09 MiB 余量），B2 脚本 dry-run RC=0 → 本轮重点转 **G5 下一层（008 out 指针探针）**。QEMU 窗口 **02:30–04:00**（单 build + strict + 14 门）。
+  - 串口 `o_000kQsTx2wc`：`T-2026-12-07-03`（`be_text` 回调重入）写 `tests/conwrap_cjk_probe.py` + 长期门断言。QEMU 窗口 **04:00–05:00**。
+- **纪律**：22:00–06:00 只 commit 不 push；06:00 后统一 push + 重打 bundle + 同步 `D:\CatOs`（含 `catos-v2.83.2.iso` 补同步）。
