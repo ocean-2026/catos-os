@@ -97,6 +97,7 @@ enum con_info_sel {
 
 /* ---- front-end console API ---------------------------------------------- */
 void        render_init(void);
+void        render_sb_heap_init(void);  /* P1-a: scrollback archive from kvheap (no-op when static) */
 void        con_clear(void);
 void        con_putc(char c);
 void        con_write(const char *s);

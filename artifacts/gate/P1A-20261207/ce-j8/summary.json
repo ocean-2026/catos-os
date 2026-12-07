@@ -1,0 +1,29 @@
+{
+  "elapsed_s": 165.8,
+  "results": [
+    {
+      "id": "A11",
+      "name": "pipe-abuse",
+      "vector": "pipe handle/length abuse, double close, write-after-close",
+      "ce": "ATKPIPE.CE",
+      "expect": "OK",
+      "result": "OK",
+      "detail": "attack completed (ATK-DONE)",
+      "stuck": false,
+      "eip": "01000310",
+      "if": true
+    },
+    {
+      "id": "A16",
+      "name": "ce-loader",
+      "vector": "10 crafted malformed CE01 headers (entry/img/bss/api/magic)",
+      "ce": "",
+      "expect": "OK: loader answers -5/-3 for every one",
+      "result": "OK",
+      "detail": "all 10 crafted headers rejected",
+      "stuck": false,
+      "eip": "01000310",
+      "if": true
+    }
+  ]
+}
