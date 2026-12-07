@@ -111,6 +111,7 @@ static void cmd_display_mode(const char *arg);
 static void cmd_sndinfo(char *arg);
 static void cmd_sndcaps(void);
 static void cmd_hdadbg(void);
+static void cmd_pcspkchk(const char *arg);
 /* v2.65: exit status of the most recently completed command, readable as
  * $? in typed lines and /etc/autostart scripts. */
 static int g_last_rc;
@@ -760,6 +761,35 @@ static void cmd_hdadbg(void) {
     ser_hex("[hdadbg] rintcnt=", (uint32_t)hda_info(HDA_INFO_RINTCNT));
     ser_hex("[hdadbg] ics=", (uint32_t)hda_info(HDA_INFO_ICS));
     ser_hex("[hdadbg] verbresp=", (uint32_t)hda_info(HDA_INFO_VERB_RESP));
+}
+
+/* v2.84: PC speaker has NO audio capture path (QEMU only exposes card
+ * voices to -audiodev), so the acceptance criterion is the PIT programming
+ * itself: 0x61 gate bits must be 0b11 and the latched counter must imply
+ * 1193182/count == requested Hz within 0.5%. */
+static void cmd_pcspkchk(const char *arg) {
+    uint32_t hz = 440u;
+    if (*arg) { uint32_t v = snd_parse_u32(&arg); if (v) hz = v; }
+    uint32_t div = 0, cnt = 0, gate = 0, implied = 0;
+    int rc = snd_pcspk_verify(hz, &div, &cnt, &gate, &implied);
+    int err_pm = 0;
+    if (implied && hz) {
+        int32_t d = (int32_t)implied - (int32_t)hz;
+        err_pm = (int)((d * 1000) / (int32_t)hz);      /* per-mille */
+    }
+    vga_write("pcspk: hz="); print_int((int)hz);
+    vga_write(" div=");      print_int((int)div);
+    vga_write(" cnt=");      print_int((int)cnt);
+    vga_write(" gate=0x");   print_hex(gate);
+    vga_write(" implied=");  print_int((int)implied);
+    vga_write(" err_permil="); print_int(err_pm);
+    vga_write(rc == 0 ? " PIT-OK\n" : " PIT-FAIL\n");
+    ser_hex("[pcspk] hz=", hz);
+    ser_hex("[pcspk] div=", div);
+    ser_hex("[pcspk] cnt=", cnt);
+    ser_hex("[pcspk] gate=", gate);
+    ser_hex("[pcspk] implied=", implied);
+    ser_hex("[pcspk] rc=", (uint32_t)rc);
 }
 
 static void cmd_sndcaps(void) {
@@ -2229,7 +2259,7 @@ static const char *BUILTIN_NAMES[] = {
     "rm", "cp", "mv", "format", "edit", "run", "sudo",
     "whoami", "id", "lsuser", "users", "caps", "login", "su", "useradd",
     "userdel", "passwd", "chcaps", "grants", "chmod", "chown", "history", "ps",
-    "top", "jobs", "log", "hwinfo", "acpi", "smp", "sndinfo", "sndtest", "sndcaps", "hdadbg", "netcfg",
+    "top", "jobs", "log", "hwinfo", "acpi", "smp", "sndinfo", "sndtest", "sndcaps", "hdadbg", "pcspkchk", "netcfg",
     "uptime", "kill", "curl", "ping", "dns", "udp", "netdiag", "sshd",
     "faultinfo", "crashlog", "fsck", "color",
     "bsod", "blue", "panicmode",
@@ -8508,6 +8538,7 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "sndtest"))     cmd_sndtest(arg);
         else if (!strcmp_(cmd, "sndcaps"))     cmd_sndcaps();
         else if (!strcmp_(cmd, "hdadbg"))      cmd_hdadbg();
+        else if (!strcmp_(cmd, "pcspkchk"))    cmd_pcspkchk(arg);
         else if (!strcmp_(cmd, "netcfg"))       cmd_netcfg(arg);
         else if (!strcmp_(cmd, "uptime")) {
             print_int((int)(task_uptime_ms() / 1000));

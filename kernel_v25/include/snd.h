@@ -124,5 +124,9 @@ uint32_t snd_estimate_freq(const void *pcm, uint32_t frames, uint32_t rate,
 
 /* 64/32 unsigned division without libgcc (__udivdi3 is not linked). */
 uint32_t snd_udiv64(uint64_t n, uint32_t d);
+/* PC speaker has no audio capture path; verify the PIT programming instead. */
+uint32_t snd_pcspk_div(uint32_t freq);
+int      snd_pcspk_verify(uint32_t freq, uint32_t *div_out, uint32_t *cnt_out,
+                          uint32_t *gate_out, uint32_t *implied_out);
 
 #endif /* SND_H */

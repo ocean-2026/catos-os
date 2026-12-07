@@ -94,6 +94,7 @@ static const spec_t SPECS[] = {
  {"netcfg",  "netcfg [dhcp|static IP]",                "",             "",         0,  2, HELP},
  {"netdiag", "netdiag",                                "",             "",         0,  0, HELP},
  {"sndtest", "sndtest [HZ MS RATE FMT CH AMP PAN]",     "",             "",         0,  7, HELP},
+ {"pcspkchk", "pcspkchk [HZ]",                          "",             "",         0,  1, 0},
  {"sndinfo", "sndinfo [-h] [-v] [-l] [-p] [-c] [-d N] [-w] [-j] [-s] [-q] [-t]",
                              "hvlpcd:wjsqt", "--help --version --list --pcm --ctrl --dev= --watch --json --short --quiet --tone", 0,  0, HELP},
  {"history", "history [N]",                            "",             "",         0,  1, HELP},

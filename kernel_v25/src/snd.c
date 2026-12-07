@@ -436,6 +436,61 @@ static void pcspk_on(uint32_t freq) {
     outb(PORT_61, (uint8_t)(v | 0x03u));
 }
 
+/* ---- PIT channel 2 readback probe -----------------------------------
+ * QEMU has no capture path for the PC speaker (it drives -audiodev only
+ * through a card voice), so a WAV capture can never prove this backend.
+ * The objective substitute: program ch2 for a tone, then READ BACK (a)
+ * the 0x61 gate bits and (b) the PIT counter through the latch command.
+ * The implied frequency 1193182/count must match the request within
+ * PCSPK_DIV_TOL ticks, i.e. <=0.5% at 440 Hz. */
+/* Latch+read latency is a fixed few microseconds (~6 PIT ticks at 1.19
+ * MHz), so the readback tolerance is an ABSOLUTE tick budget; the real
+ * accuracy of the programmed tone comes from divisor quantisation, which
+ * is checked separately (<= 0.5%). */
+#define PCSPK_DIV_TOL 8u
+
+uint32_t snd_pcspk_div(uint32_t freq) {
+    if (!freq) return 0;
+    uint32_t div = PIT_HZ / freq;
+    if (div < 1u) div = 1u;
+    if (div > 0xFFFFu) div = 0xFFFFu;
+    return div;
+}
+
+int snd_pcspk_verify(uint32_t freq, uint32_t *div_out, uint32_t *cnt_out,
+                     uint32_t *gate_out, uint32_t *implied_out) {
+    if (!freq || freq > 20000u) return -22;
+    uint32_t div = snd_pcspk_div(freq);
+
+    outb(PIT_CMD, 0xB6u);                 /* ch2, lobyte/hibyte, mode 3 */
+    outb(PIT_CH2, (uint8_t)(div & 0xFFu));
+    outb(PIT_CH2, (uint8_t)((div >> 8) & 0xFFu));
+    uint8_t gate = inb(PORT_61);
+    outb(PORT_61, (uint8_t)(gate | 0x03u));   /* speaker data + ch2 gate */
+    gate = inb(PORT_61);
+
+    /* Latch the counter, then read the two halves back-to-back. */
+    outb(PIT_CMD, 0x80u);                 /* latch ch2 */
+    uint8_t lo = inb(PIT_CH2);
+    uint8_t hi = inb(PIT_CH2);
+    uint32_t cnt = ((uint32_t)hi << 8) | lo;
+
+    if (div_out)     *div_out = div;
+    if (cnt_out)     *cnt_out = cnt;
+    if (gate_out)    *gate_out = gate;
+    if (implied_out) *implied_out = cnt ? (PIT_HZ / cnt) : 0u;
+
+    uint32_t q = div ? (PIT_HZ / div) : 0u;              /* exact tone Hz  */
+    int qok = (q + q / 200u >= freq) && (q - q / 200u <= freq);  /* 0.5% */
+    int ok = (cnt + PCSPK_DIV_TOL >= div) && (cnt <= div) &&
+             ((gate & 0x03u) == 0x03u) && qok;
+    if (!ok) { pcspk_off(); snd_last_err = 3; return -1; }
+    /* Stop the tone again: the probe is not a playback request. */
+    uint8_t v = inb(PORT_61);
+    outb(PORT_61, (uint8_t)(v & ~0x03u));
+    return 0;
+}
+
 static int pcspk_play(const void *pcm, uint32_t frames, uint32_t rate) {
     uint32_t f = snd_estimate_freq(pcm, frames, rate, SND_FMT_S16, 2);
     if (!f) f = snd_estimate_freq(pcm, frames, rate, SND_FMT_U8, 1);
