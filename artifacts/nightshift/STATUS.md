@@ -420,3 +420,15 @@
 - **bundle**：`catos-1208.bundle` 29 MB / sha256 `d9a5d59cfde885f3…`，10 ref（main + audio-v3 + audio-hda + cc-bootstrap + cc-bootstrap2 + docs-1207 + t04-03-p1a + posix-1206 + con-wrap + blk-cap2），`git bundle verify` = complete history，上传 https://aka.doubaocdn.com/s/yOWULGlT7n 。
 - **`D:\CatOs` 同步未做**：本任务环境列表只有 `vm` 一台在线，Windows 侧不可达，`git fetch/merge --ff-only` 与 ISO 落盘都做不了。待 Windows 环境上线后补：`main` 到 `1c92437`、`2.83.2`/`2.83.3` 两个 ISO（2.83.2 一直欠着）。
 - **顺带发现**：`artifacts/gate/20261208-0622` 是一条 **RED 0/14（missing 全部）** 的残目录（06:21 起跑即废），不要被它误导；有效结论只看 `20261208-062138`。
+
+## 2026-12-08 12:0x–12:5x 午间待办补位（备选时段，走"核对+推送"）
+
+- **分支判定**：0:00 轮**已执行**（STATUS 有 `00:40` 与 `00:09` 两段，且 `T-2026-12-07-02` 已就地更正关闭、`T-2026-12-08-01` 已登记并消解），门禁证据齐全（`artifacts/gate/T040108-0121`、`20261208-064606`）。故本轮**不重复施工、不重跑全量门禁**，只做一致性核对 + 解禁推送。
+- **推送**：`feat/audio-v3 539c369 → 99ff958`（`a555dee` 代码 + `99ff958` 交付）。门禁口径如实写——`artifacts/gate/20261208-064606/SUMMARY.txt` 记 `HEAD 539c369` / `work tree = DIRTY (5)` / `payload aafb8c59…` / `logs verified 14/14` / `RESULT GREEN`；那 5 个脏文件**正好等于** `a555dee` 提交的 5 个文件（`cs4231a.c` / `es1371.c` / `shell.c` / `tests/audio_matrix.py` / `tests/audio_new.py`，+210/−9），提交后树 clean ⇒ **payload 覆盖的就是 `a555dee` 的内容**（提交晚于门禁起跑，不是脏树冒充绿）。`99ff958` 只动 `INDEX.md` + 窗口记录 + `tests/audio_spot.py`，不碰内核。
+- **ISO**：`catos-v2.83.4.iso` 12,623,872 B，`verify_iso_payload.py <iso> build/kernel.bin` = **MATCH**（`ISO_BLOB_SHA256=aafb8c59…`、`OFFSET=10725376`、`SIZE=1855612`），与门禁 booted payload 同一个 sha。`2.83.3` 已归档进 `artifacts/delivery/archive/`（INDEX 已写）。
+- **main 不含声卡提交**：`git merge-base --is-ancestor 99ff958 HEAD` = **NO**。即 `main@3a0e200` 里没有 `snd`/`es1371`/`cs4231a`/`opl2` 这些文件，`2.83.4` 是建在 `feat/audio-v3` 上的。**17:05 收束必须先把 `feat/audio-v3` 合进 main 再出件**，本轮不擅自合并（合并后要重新一轮 14 门，才算 main 态已验证）。
+- **问题清单核验（固定职责）**：清单里"未核实"口径只剩 **#52**（2026-12-05 已核验·不成立）；0:00 轮核的 `T-2026-12-07-01/-03` 回填**已落库**，无新增未核验项。本轮新增代码级复核 1 条：`T-07-03` 重入机制收窄（见 §17 该行内 2026-12-08 段），结论"机制在现有调用链上走不通"但按纪律仍挂待验证。
+- **待办 ❓ 三条本轮无法关闭（写明缺什么）**：`A3.2` 高频 syscall 时序——缺一次"忙轮询版 vs delay 版"同 ISO A/B 抓帧对比（需 QEMU + 两套构建）；`B11` UTF-8 输出一致化——**范围未定义**（P3），需先出一份"哪些命令输出需一致化"清单才能开工；`D8` VMware 网卡——缺 VMware 真机复测。
+- **F7（QEMU 键盘注入失效）**：本机 `qemu-system-i386 -version` 直接起不来（缺 `libpmem.so.1`，需带 `LD_LIBRARY_PATH`），但 14 门里 `drag`/`tbar-keys`/`kinds` 这些**依赖 sendkey** 的门全绿 ⇒ 至少 6.2 下注入可用；本条是宿主 QEMU 版本坑（非内核 bug），维持环境噪音 ❓。
+- **`D:\CatOs` 未同步**：`manage_environment list` 仍只有 `vm` 一台在线，Windows 侧不可达。欠 `main` 到 `3a0e200`、`2.83.3`/`2.83.4` 两个 ISO（`2.83.2` 也仍欠）。
+- **自举线**：`send_message` 已唤醒 `o_0009jeiS7vf`（restarted，标题「自举线 C89 合规」）；按纪律 QEMU 归门禁窗口，它只做读码/宿主层测试/写用例。
