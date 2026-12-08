@@ -717,7 +717,8 @@ static void cmd_sndtest(const char *arg) {
     if (snd_info(SND_INFO_BACKEND) == SND_BACKEND_ES1371) {
         ser_hex("[sndtest] progress=", (uint32_t)es1371_info(ES1371_INFO_PROGRESS));
         ser_hex("[sndtest] stopmode=", (uint32_t)(es1371_info(ES1371_INFO_STOPMODE) & 0xFF));
-        ser_hex("[sndtest] playticks=", (uint32_t)es1371_info(ES1371_INFO_RATE));
+        ser_hex("[sndtest] stoptick=", (uint32_t)es1371_info(ES1371_INFO_ELAPSED));
+        ser_hex("[sndtest] scleft=", (uint32_t)es1371_info(ES1371_INFO_SCLEFT));
     }
     if (snd_info(SND_INFO_BACKEND) == SND_BACKEND_CS4231A) {
         ser_hex("[cs4231] mode_id=", (uint32_t)cs4231a_info(CS4231A_INFO_MODE_ID));

@@ -220,7 +220,11 @@ static uint32_t es_last_cnt;     /* previous counter value (wrap detect)  */
 static uint32_t es_max_prog;     /* highest progress seen in this block   */
 static int      es_cnt_half;     /* 0 = low half runs, 1 = high half runs */
 static int      es_cnt_broken;   /* 1 = counter useless, tick fallback    */
-static int      es_stop_mode;    /* 0 tick, 1 framecnt, 2 hard cap        */
+static int      es_stop_mode;    /* 0 tick, 1 framecnt, 2 hard cap, 4 scount */
+static uint32_t es_sc_last;      /* last SCOUNT high half (remaining)     */
+static uint32_t es_sc_size;      /* period in frames (SCOUNT low half)    */
+static uint32_t es_stop_ticks;   /* ticks elapsed when the block ended    */
+static int      es_engine_done;  /* 1 = SCOUNT period reloaded            */
 
 /* DAC1 WTSRSEL table (QEMU dac1_samplerate[], line 80) */
 static const uint32_t dac1_rates[4] = { 5512u, 11025u, 22050u, 44100u };
@@ -275,6 +279,10 @@ static void progress_arm(uint32_t frames, uint32_t actual) {
     es_end_tick   = 0;
     es_dur_ticks  = (frames * 100u) / actual;
     es_hard_ticks = es_dur_ticks + 6u;
+    es_sc_size    = frames ? (frames - 1u) : 0u;
+    es_sc_last    = (rr(R_DAC1_SCOUNT) >> 16) & 0xFFFFu;
+    es_stop_ticks  = 0xFFFFFFFFu;
+    es_engine_done = 0;
 }
 
 /* Nearest WTSRSEL index (0..3) for a requested rate.  Integer-only, no
@@ -317,7 +325,12 @@ static void arm_dma(uint32_t frames, uint32_t sel) {
     set_dac1_page();
     wr(R_DAC1_FRAMEADR, (uint32_t)DMA_PHYS);
     wr(R_DAC1_FRAMECNT, frames - 1u);
-    wr(R_DAC1_SCOUNT,   frames - 1u);
+    /* SCOUNT = size (low) | current (high).  Writing only the low half
+     * leaves the current count at 0, and es1370_transfer_audio() then
+     * computes csc_bytes = (0+1)<<shift = 4 bytes: the engine dribbles one
+     * frame per audio callback and "completes a period" every 4 bytes.
+     * Programming both halves makes one period = the whole block. */
+    wr(R_DAC1_SCOUNT,   (frames - 1u) | ((frames - 1u) << 16));
 
     /* 4) Raise EN LAST -> activates the 16S voice and starts DMA. */
     wr(R_CONTROL, ctl_on);
@@ -491,6 +504,31 @@ int es1371_playing(void) {
     uint32_t now     = timer_ticks;
     uint32_t elapsed = now - es_start_tick;           /* unsigned wrap ok */
 
+    /* ---- primary: SCOUNT period reload (T-2026-12-08-02 second pass) ----
+     * With both halves armed, SCOUNT's current half counts DOWN from
+     * frames-1 to 0 and es1370_transfer_audio() then rewrites it to the
+     * full period (sc | sc<<16) and flags the period IRQ.  A jump UP in
+     * that half is therefore "the block is consumed", independent of the
+     * frame_cnt high-half reset that made the previous probe lie. */
+    {
+        uint32_t rem = (rr(R_DAC1_SCOUNT) >> 16) & 0xFFFFu;
+        if (rem > es_sc_last + 4u) es_engine_done = 1;   /* period reloaded */
+        es_sc_last = rem;
+        if (es_engine_done && elapsed >= es_dur_ticks) {
+            /* The engine has consumed the whole block AND the block's own
+             * play time has elapsed.  Waiting for both matters: QEMU's DAC1
+             * pulls the block into the audio voice as fast as AUD_write()
+             * accepts it, so "transfer done" can be many milliseconds before
+             * the last sample is audible -- halting on transfer alone
+             * truncated the tone (measured: 1 sample reached the WAV). */
+            halt_dma();
+            es_busy = 0;
+            es_stop_mode  = 4;
+            es_stop_ticks = elapsed;
+            return 0;
+        }
+    }
+
     if (!es_cnt_broken) {
         uint32_t fc = read_framecnt();
         uint32_t h  = fc >> 16;
@@ -529,7 +567,8 @@ int es1371_playing(void) {
                 if (now - es_end_tick >= 1u) {
                     halt_dma();
                     es_busy = 0;
-                    es_stop_mode = 1;
+                    es_stop_mode  = 1;
+                    es_stop_ticks = elapsed;
                     return 0;
                 }
                 es_last_cnt = cnt;
@@ -547,7 +586,8 @@ int es1371_playing(void) {
         if (es_moved && (now - es_moved_tick) >= (es_dur_ticks + 2u)) {
             halt_dma();
             es_busy = 0;
-            es_stop_mode = 1;
+            es_stop_mode  = 1;
+            es_stop_ticks = elapsed;
             return 0;
         }
     }
@@ -556,7 +596,8 @@ int es1371_playing(void) {
     if (elapsed >= (es_cnt_broken ? es_play_ticks : es_hard_ticks)) {
         halt_dma();
         es_busy = 0;
-        es_stop_mode = es_cnt_broken ? 0 : 2;
+        es_stop_mode  = es_cnt_broken ? 0 : 2;
+        es_stop_ticks = elapsed;
         return 0;
     }
     return 1;
@@ -675,7 +716,12 @@ int es1371_info(int what) {
         return (int)((cnt - es_cnt0) & 0xFFFFu);
     }
     case ES1371_INFO_STOPMODE:
-        return es_stop_mode;   /* -1 none, 0 tick fallback, 1 framecnt, 2 hard cap, 3 stop() */
+        return es_stop_mode;   /* -1 none, 0 tick, 1 framecnt, 2 hard cap,
+                                * 3 explicit stop, 4 SCOUNT period reload */
+    case ES1371_INFO_ELAPSED:
+        return (int)es_stop_ticks;   /* ticks from arm to halt, 100 Hz     */
+    case ES1371_INFO_SCLEFT:
+        return (int)((rr(R_DAC1_SCOUNT) >> 16) & 0xFFFFu);
     default:                   return -8;   /* ENOSYS */
     }
 }

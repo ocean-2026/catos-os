@@ -9,13 +9,13 @@
  *   0x23 = 0x21   same for the carrier
  *   0x40 = 0x3F   modulator total level = max attenuation (silent)
  *   0x43 = 0x00   carrier total level = 0 dB
- *   0x60 = 0x00   modulator attack/decay: fastest attack, slow decay
- *   0x63 = 0x00   carrier attack/decay
+ *   0x60 = 0xF0   modulator AR=15 (must be >0, else no sound), DR=0
+ *   0x63 = 0xF0   carrier   AR=15, DR=0
  *   0x80 = 0x0F   modulator sustain/release
  *   0x83 = 0x0F   carrier sustain/release
  *   0xA0 = FNUM & 0xFF
- *   0xA4 = 0x20 | (BLOCK << 2) | ((FNUM >> 8) & 0x03)   (bit5 = KEY-ON)
- *   stop: rewrite 0xA4 with bit5 cleared.
+ *   0xB0 = 0x20 | (BLOCK << 2) | ((FNUM >> 8) & 0x03)   (bit5 = KEY-ON)
+ *   stop: rewrite 0xB0 with bit5 cleared.
  *
  * A write needs >= 3.3 us between accesses on real hardware (12 us for
  * the status read); port 0x80 is used as the classic I/O delay.
@@ -107,13 +107,22 @@ int opl2_tone(uint32_t freq_hz, uint32_t ms) {
     opl_write(0x23, 0x21);
     opl_write(0x40, 0x3F);          /* modulator silent */
     opl_write(0x43, 0x00);          /* carrier 0 dB     */
-    opl_write(0x60, 0x00);
-    opl_write(0x63, 0x00);
+    /* Attack rate must be non-zero: AR=0 means the envelope never rises
+     * off zero, so the channel stays silent no matter how the carrier
+     * level (0x43) is set.  This was the reason `opl2chk` returned rc=0
+     * with correct F-Number yet QEMU captured pure digital silence.
+     * AR=15 / DR=0 with EG-type sustained (0x20 bit5) gives a flat tone. */
+    opl_write(0x60, 0xF0);
+    opl_write(0x63, 0xF0);
     opl_write(0x80, 0x0F);
     opl_write(0x83, 0x0F);
     opl_write(0xBD, 0x00);          /* rhythm off, no tremolo/vibrato depth */
     opl_write(0xA0, (uint8_t)(opl_fnum & 0xFFu));
-    opl_write(0xA4, (uint8_t)(0x20u | (opl_block << 2) | ((opl_fnum >> 8) & 3u)));
+    /* KEY-ON lives in 0xB0 (bit5), not 0xA4.  Writing 0xA4 only touches
+     * channel 3's F-Number low byte, so channel 0 never left key-off and
+     * QEMU's OPL produced a perfectly silent WAV even with a correct
+     * F-Number and a non-zero attack rate. */
+    opl_write(0xB0, (uint8_t)(0x20u | (opl_block << 2) | ((opl_fnum >> 8) & 3u)));
 
     opl_end_tick = timer_ticks + (ms * 100u) / 1000u + 1u;
     opl_busy = 1;
@@ -125,7 +134,7 @@ int opl2_playing(void) {
     if (!opl_present || !opl_busy) return 0;
     if (timer_ticks >= opl_end_tick) {
         /* KEY-OFF: keep F-Number and block, clear bit5. */
-        opl_write(0xA4, (uint8_t)((opl_block << 2) | ((opl_fnum >> 8) & 3u)));
+        opl_write(0xB0, (uint8_t)((opl_block << 2) | ((opl_fnum >> 8) & 3u)));
         opl_busy = 0;
         return 0;
     }
@@ -134,7 +143,7 @@ int opl2_playing(void) {
 
 int opl2_stop(void) {
     if (!opl_present) return -6;
-    opl_write(0xA4, (uint8_t)((opl_block << 2) | ((opl_fnum >> 8) & 3u)));
+    opl_write(0xB0, (uint8_t)((opl_block << 2) | ((opl_fnum >> 8) & 3u)));
     opl_busy = 0;
     return 0;
 }
