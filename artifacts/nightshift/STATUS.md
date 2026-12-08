@@ -444,3 +444,10 @@
 - **⑥ 截图**：今日可见改动=圆角体系（T-07-06 已闭 + 新 `corner` 断言），证据 `artifacts/gui4-20261207/evidence/T-06-07-04/corner-live.png`（绿帧）与 `corner-selftest-red.png`（反向自测红帧，证明断言有牙）；门禁侧 `SHUT-20261208/pixel.log` 七组全 PASS。今日无新增可见 UI 改动，未补拍新帧。
 - **⑦ 自举线（`o_0009jeiS7vf`，纯宿主层，QEMU 一次未起）**：B1 复核三项与 `B1-impact` 文档一致（`paging.h:104 USER_HEAP_MAX 0x150000u`、slack 12,832 B、`--strict` RC=0）⇒ 无代码可动、不占门禁；008 探针可执行性全绿（`git apply --check` clean、`sh -n` OK、`judge008.py --run /tmp/nonexistent` RC=2），排窗一行=单跑 `run-008.sh` 约 3–5 min、不需 14 门；**B5 数字更正为 80 例 PASS 56 / FAIL 24**（旧 76/49/27 是 R8 旧数）。commit `52143de` 未 push。
 - **`D:\CatOs` 未同步**：`manage_environment list` 仍只有 `vm` 在线，Windows 侧不可达；欠 `main@b2a1fe6` 与 `2.83.4`（`2.83.2`/`2.83.3` 也仍欠）。
+
+## 2026-12-09 00:07 跨夜开工（目标 07:00 收口）
+
+- **基线**：`main@35976d0`；`feat/audio-v3@9b848ad`（ES1370 八格转绿 `stopmode=4`/0.262 s，CS4231A 三格式字真抓 WAV，OPL2 1000.0 Hz；门禁 `20261208-200754` 14/14 GREEN / CLEAN）；`feat/cc-bootstrap2@5780d73`（008 真跑 K1 证伪、B2 RC=1 cc3 缺）。
+- **今晚主线**：①HDA 250 ms（`T-08-05`，SLA 今天） ②`be_text` 重入 baseline（`T-07-03`，SLA 今天） ③CS4231A 48k 判 unsupported ④ES1370 残留 +12 ms 定容差 ⑤自举线 009 v2 拿 `cap` 实值 ⑥GUI 三条声明式几何。
+- **QEMU 排班**：00:20 声卡 / 01:30 自举 / 02:40 串口 / 03:40 后门禁与 GUI。
+- 清单全文 `artifacts/nightshift/20261209-跨夜开工.md`。
