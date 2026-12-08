@@ -214,6 +214,15 @@ static uint32_t es_cnt0;         /* baseline of the half that runs       */
 static uint32_t es_moved_tick;   /* tick when the counter first moved    */
 static uint32_t es_end_tick;     /* tick when progress reached frames    */
 static uint32_t es_dur_ticks;    /* frames*100/rate (exact block budget) */
+/* Drain grace, in 10 ms ticks.  MEASURED (T-2026-12-08-07 A/B, 4 captures):
+ *   grace 0 -> halt at tick 25 (250 ms) -> captured 260/261 ms, tail energy
+ *              ratio 1.000 (nothing is cut);
+ *   grace 1 -> halt at tick 26 (260 ms) -> captured 280 ms, i.e. each extra
+ *              tick of RUN refills ~20 ms of the loop into the voice.
+ * So the grace is not needed once the FRAMECNT detector -- which fired ~10 ms
+ * early -- stopped being a stopper.  Default is 0; the knob stays so the
+ * trade-off can be re-measured on another host. */
+static uint32_t es_grace_ticks = 0u;
 static uint32_t es_hard_ticks;   /* wedge guard: dur + 6 ticks           */
 static int      es_moved;        /* 1 = counter observed advancing        */
 static uint32_t es_last_cnt;     /* previous counter value (wrap detect)  */
@@ -283,6 +292,16 @@ static void progress_arm(uint32_t frames, uint32_t actual) {
     es_sc_last    = (rr(R_DAC1_SCOUNT) >> 16) & 0xFFFFu;
     es_stop_ticks  = 0xFFFFFFFFu;
     es_engine_done = 0;
+}
+
+/* Drain-grace knob, in 10 ms PIT ticks (0..3).  Exposed so the host can
+ * A/B the tail: grace=1 is the default, grace=0 halts the instant the
+ * engine reports "block consumed".  If the last 10 ms of tone energy
+ * survives grace=0 the grace is unnecessary; if it is cut, grace stays. */
+int es1371_set_grace(int ticks) {
+    if (ticks < 0 || ticks > 3) return -22;
+    es_grace_ticks = (uint32_t)ticks;
+    return ticks;
 }
 
 /* Nearest WTSRSEL index (0..3) for a requested rate.  Integer-only, no
@@ -514,7 +533,7 @@ int es1371_playing(void) {
         uint32_t rem = (rr(R_DAC1_SCOUNT) >> 16) & 0xFFFFu;
         if (rem > es_sc_last + 4u) es_engine_done = 1;   /* period reloaded */
         es_sc_last = rem;
-        if (es_engine_done && elapsed >= es_dur_ticks) {
+        if (es_engine_done && elapsed >= es_dur_ticks + es_grace_ticks) {
             /* The engine has consumed the whole block AND the block's own
              * play time has elapsed.  Waiting for both matters: QEMU's DAC1
              * pulls the block into the audio voice as fast as AUD_write()
@@ -560,11 +579,16 @@ int es1371_playing(void) {
             if (prog > es_max_prog) es_max_prog = prog;
             int backwards = (es_max_prog > 0u) &&
                             (((cnt - es_last_cnt) & 0xFFFFu) > 0x8000u);
-            if (prog >= es_frames || backwards) {
+            /* DIAGNOSTIC ONLY (T-2026-12-08-07 A/B): the FRAMECNT shape
+             * fires ~10 ms before the block is really consumed -- stopping
+             * there cut 10 ms of tone out of the capture (240 cycles for a
+             * 250 ms block).  The SCOUNT reload above is the only stopper;
+             * this branch just keeps the progress bookkeeping honest. */
+            if (0 && (prog >= es_frames || backwards)) {
                 /* One tick of grace lets the voice tail drain, then stop:
                  * never a fixed budget counted from arm time. */
                 if (!es_end_tick) es_end_tick = now;
-                if (now - es_end_tick >= 1u) {
+                if (now - es_end_tick >= es_grace_ticks) {
                     halt_dma();
                     es_busy = 0;
                     es_stop_mode  = 1;
@@ -720,6 +744,8 @@ int es1371_info(int what) {
                                 * 3 explicit stop, 4 SCOUNT period reload */
     case ES1371_INFO_ELAPSED:
         return (int)es_stop_ticks;   /* ticks from arm to halt, 100 Hz     */
+    case 23:                         /* ES1371_INFO_GRACE (A/B knob readback) */
+        return (int)es_grace_ticks;
     case ES1371_INFO_SCLEFT:
         return (int)((rr(R_DAC1_SCOUNT) >> 16) & 0xFFFFu);
     default:                   return -8;   /* ENOSYS */

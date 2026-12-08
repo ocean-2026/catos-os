@@ -116,6 +116,7 @@ static void cmd_hdadbg(void);
 static void cmd_pcspkchk(const char *arg);
 static void cmd_cs4231dbg(const char *arg);
 static void cmd_cs4231code(const char *arg);
+static void cmd_es1370gr(const char *arg);
 static void cmd_opl2dbg(const char *arg);
 static void cmd_opl2chk(const char *arg);
 /* v2.65: exit status of the most recently completed command, readable as
@@ -912,6 +913,20 @@ static void cmd_cs4231code(const char *arg) {
     ser_hex("[cs4231code] count=", (uint32_t)cs4231a_info(CS4231A_INFO_COUNT));
     ser_hex("[cs4231code] status=", (uint32_t)cs4231a_info(CS4231A_INFO_STATUS));
     ser_hex("[cs4231code] irqs=", (uint32_t)cs4231a_info(CS4231A_INFO_IRQS));
+}
+
+/* es1370gr <0|1|2|3>: set the ES1370 drain-grace in 10 ms ticks.  The A/B
+ * behind T-2026-12-08-07: grace=1 leaves 10 ms of voice tail in the WAV,
+ * grace=0 halts the moment the engine reports the block consumed. */
+static void cmd_es1370gr(const char *arg) {
+    const char *p = arg;
+    uint32_t g = snd_parse_u32(&p);
+    int rc = es1371_set_grace((int)g);
+    vga_write("es1370gr: grace="); print_int(es1371_info(ES1371_INFO_GRACE));
+    vga_write(" rc="); print_int(rc);
+    vga_write("\n");
+    ser_hex("[es1370gr] grace=", (uint32_t)es1371_info(ES1371_INFO_GRACE));
+    ser_hex("[es1370gr] rc=", (uint32_t)rc);
 }
 
 /* ---------- OPL2 (adlib) taps ---------------------------------------- */
@@ -2437,7 +2452,7 @@ static const char *BUILTIN_NAMES[] = {
     "rm", "cp", "mv", "format", "edit", "run", "sudo",
     "whoami", "id", "lsuser", "users", "caps", "login", "su", "useradd",
     "userdel", "passwd", "chcaps", "grants", "chmod", "chown", "history", "ps",
-    "top", "jobs", "log", "hwinfo", "acpi", "smp", "sndinfo", "sndtest", "sndcaps", "hdadbg", "pcspkchk", "cs4231dbg", "cs4231code", "cs4231set", "opl2dbg", "opl2chk", "netcfg",
+    "top", "jobs", "log", "hwinfo", "acpi", "smp", "sndinfo", "sndtest", "sndcaps", "hdadbg", "pcspkchk", "es1370gr", "cs4231dbg", "cs4231code", "cs4231set", "opl2dbg", "opl2chk", "netcfg",
     "uptime", "kill", "curl", "ping", "dns", "udp", "netdiag", "sshd",
     "faultinfo", "crashlog", "fsck", "color",
     "bsod", "blue", "panicmode",
@@ -7973,7 +7988,7 @@ static const char *sh_cmds[] = {
     "groupadd","groups","daemon","history","id","jobs","kill","lang","log","login","ls","lsuser","mem","mkdir","mount","mv","umount",
     "netcfg","netdiag","pkg","passwd","ping","ps","reboot","rm","rmdir","run","sshd",
     "fpu",
-    "setenv","rain","sl","sndinfo","sndtest","sndcaps","hdadbg","pcspkchk","cs4231dbg","cs4231code","cs4231set","opl2dbg","opl2chk","stop","style","su","sudo","text","top",
+    "setenv","rain","sl","sndinfo","sndtest","sndcaps","hdadbg","pcspkchk","es1370gr","cs4231dbg","cs4231code","cs4231set","opl2dbg","opl2chk","stop","style","su","sudo","text","top",
     "head","tail","wc","tree","touch","udp","uname","unalias","unset","uptime","usb","useradd","userdel","useredit",
     "users","vdiag","whoami","yes","shutdown","poweroff","theme","accent","round","lnk","open","hive","reg","colors",  /* v2.72 */
 };
@@ -8718,6 +8733,7 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "hdadbg"))      cmd_hdadbg();
         else if (!strcmp_(cmd, "pcspkchk"))    cmd_pcspkchk(arg);
         else if (!strcmp_(cmd, "cs4231dbg"))   cmd_cs4231dbg(arg);
+        else if (!strcmp_(cmd, "es1370gr"))  cmd_es1370gr(arg);
         else if (!strcmp_(cmd, "cs4231code"))  cmd_cs4231code(arg);
         else if (!strcmp_(cmd, "cs4231set"))   cmd_cs4231code(arg);
         else if (!strcmp_(cmd, "opl2dbg"))     cmd_opl2dbg(arg);
