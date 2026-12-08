@@ -15,6 +15,8 @@
 #include "keyboard.h"
 #include "snd.h"        /* IRQ5 top half for the SB16 audio driver */
 #include "es1371.h"     /* v2.21 #56: ES1370/1371 PCI audio IRQ top half */
+#include "ac97.h"
+#include "hda.h"       /* v2.84: Intel 82801AA AC97 bus-master IRQ */
 #include "e1000.h"      /* v2.21 #55: Intel e1000 PCI NIC IRQ top half */
 #include "svga.h"       /* IRQ0 FIFO refresh for VMware SVGA II */
 #include "mouse.h"      /* v2.57 PS/2 aux mouse, IRQ12 top half */
@@ -259,8 +261,10 @@ void isr_irq(int_frame_t *f) {
         kb_irq();                            /* PS/2 scancodes -> ring buffer */
         break;
     case 5:
-        snd_irq();                           /* SB16 8-bit DMA block done */
+        snd_irq();                           /* SB16 8/16-bit DMA done */
         es1371_irq();                        /* may share IRQ5 (VMware) */
+        ac97_irq();                          /* self-guards on its SR    */
+        hda_irq();                           /* self-guards on INTSTS    */
         e1000_irq();
         break;
     /* v2.21: PCI IRQ lines.  Both handlers inspect their own status
@@ -271,10 +275,14 @@ void isr_irq(int_frame_t *f) {
          * this line, so their self-guarding handlers run afterwards. */
         mouse_irq();
         es1371_irq();
+        ac97_irq();
+        hda_irq();
         e1000_irq();
         break;
     case 9: case 10: case 11: case 13: case 14: case 15:
         es1371_irq();
+        ac97_irq();
+        hda_irq();
         e1000_irq();
         break;
     default:

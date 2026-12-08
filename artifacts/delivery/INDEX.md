@@ -1,3 +1,11 @@
+# 交付索引
+
+## catos-v2.83.4.iso（2026-12-08 07:07，feat/audio-v3 @ a555dee）
+- 文件 `artifacts/delivery/catos-v2.83.4.iso`，12,623,872 B
+- payload sha256 `aafb8c59fe328404dba7424cd574b2ac368777b8f2a381947421415234b10cd1`
+- 门禁 `artifacts/gate/20261208-064606/`：14/14 GREEN，logs verified 14/14，RESULT=MATCH
+- verify_iso_payload = MATCH（offset 10725376 / size 1855612）
+
 # 交付索引（CatOS v2.83 · 2026-12-06 14:43 重建：SYS_FILE_WRITE 分块修复）
 
 ## v2.83 · 2026-12-06 重建件
@@ -189,6 +197,14 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
 | 上一版（保留） | `catos-v2.83.1.iso`（12,589,056 B / sha `052b0815…` / payload `61785292…`） |
 | 内容差异 | `paint.c` 删除「贴边改直角 / 顶部拼角」合并判定；`block.h` 新增 `GUI_PAD_IN/GUI_MARGIN_OUT=8`；`notepad.c` 保存对话框改为单层圆角面板 + 纯文本标题 + 三按钮各自 r8 圆角（间距 16） |
 | 本地同步 | `D:\CatOs` 未同步（Windows 环境 2026-12-07 20:5x 离线），恢复在线后 `fetch/merge --ff-only` + 落 ISO |
+
+## catos-v2.83.3.iso（2026-12-08 00:38，音频线 feat/audio-v3）
+- 文件：`artifacts/delivery/catos-v2.83.3.iso`（12,609,536 bytes）
+- payload sha256：`ff7682439f81a910313b2f69513713b789f50e29fbf9cc8f207beb3f163233ca`（已与 gate 日志一致）
+- 门禁：`artifacts/gate/20261208-001320/` 14/14 GREEN，logs verified 14/14，source HEAD `5623a80`
+- `verify_iso_payload.py` = MATCH（offset 10725376 / size 1842536）
+- 声卡：SB16 8/16bit 单双声道、AC97、ES1370/1371、Intel HDA 全部实测出声（矩阵 40/48，剩 8 格为 ES1370 块尾过冲，见 T-2026-12-08-02）
+- 上一版 `catos-v2.83.2.iso` 保留在 main 分支的 delivery 目录
 
 ## 归档（prev）
 

@@ -16,7 +16,10 @@
 #include "task.h"
 #include "fpu.h"
 #include "hw.h"
-#include "snd.h"        /* v2.11 SB16 info / self-test commands */
+#include "snd.h"
+#include "cs4231a.h"
+#include "opl2.h"        /* v2.11 SB16 info / self-test commands */
+#include "hda.h"        /* v2.84 HDA bring-up diagnostics */
 #include "gfx24.h"      /* v2.12 24bpp truecolour drawing surface */
 #include "gui/gui.h"    /* 块化声明式 GUI 子系统（内核态） */
 #include "svga.h"       /* v2.20 VMware SVGA II framebuffer driver */
@@ -108,6 +111,13 @@ static void cmd_display(void);
 static void cmd_display_mode(const char *arg);
 /* v2.65: POSIX-style sndinfo (forward decl; full body after strcat_b) */
 static void cmd_sndinfo(char *arg);
+static void cmd_sndcaps(void);
+static void cmd_hdadbg(void);
+static void cmd_pcspkchk(const char *arg);
+static void cmd_cs4231dbg(const char *arg);
+static void cmd_cs4231code(const char *arg);
+static void cmd_opl2dbg(const char *arg);
+static void cmd_opl2chk(const char *arg);
 /* v2.65: exit status of the most recently completed command, readable as
  * $? in typed lines and /etc/autostart scripts. */
 static int g_last_rc;
@@ -470,7 +480,7 @@ static void cmd_help(void) {
 
     help_head("audio (SB16 ISA / ES1370-1371 PCI, POSIX options)");
     help_row("sndinfo [OPT]", "audio info: -h -v -l -p -c -d N -w -j -s -q -t (long forms too)");
-    help_row("sndtest [HZ MS]", "play a tone (default 440 Hz / 800 ms)");
+    help_row("sndtest [HZ MS RATE FMT CH AMP PAN]", "play tone; FMT 0=u8 1=s16 CH 1/2 AMP 0-100 PAN 0=both 1=L 2=R");
 
     help_head("network (PCnet)");
     help_row("curl URL",    "HTTP GET (http://IP[:port]/path)");
@@ -597,49 +607,378 @@ static uint32_t snd_parse_u32(const char **pp) {
     return any ? v : 0;
 }
 
+/* One period of a sine, +/-127 (integer-only: no libm in the kernel). */
+static const signed char sine32_[32] = {
+      0,   25,   49,   71,   90,  106,  117,  125,
+    127,  125,  117,  106,   90,   71,   49,   25,
+      0,  -25,  -49,  -71,  -90, -106, -117, -125,
+   -127, -125, -117, -106,  -90,  -71,  -49,  -25
+};
+
 static void cmd_sndtest(const char *arg) {
-    uint32_t freq = 440u, ms = 800u;
+    /* v2.84:  sndtest [HZ] [MS] [RATE] [FMT] [CH] [AMP] [PAN]
+     *   FMT 0 = U8, 1 = S16.  CH 1/2.  AMP = percent of full scale
+     *   (default 70).  PAN 0 = both, 1 = left only, 2 = right only.
+     * The tone is generated HERE in the caller's format and handed to
+     * snd_play_fmt(), so the kernel conversion path is exercised exactly
+     * like a CE app would.  A silent/mono/stereo capture in QEMU's wav
+     * backend is the acceptance evidence. */
+    uint32_t freq = 440u, ms = 800u, rate = 22050u, fmt = 0u, ch = 1u;
+    uint32_t amp = 70u, pan = 0u;
     if (*arg) {
         uint32_t f = snd_parse_u32(&arg);
         uint32_t m = snd_parse_u32(&arg);
+        uint32_t r = snd_parse_u32(&arg);
+        uint32_t fm = snd_parse_u32(&arg);
+        uint32_t c = snd_parse_u32(&arg);
+        uint32_t a = snd_parse_u32(&arg);
+        uint32_t p = snd_parse_u32(&arg);
         if (f) freq = f;
         if (m) ms = m;
+        if (r) rate = r;
+        fmt = fm; if (c) ch = c; if (a) amp = a; pan = p;
     }
     if (!snd_info(SND_INFO_READY)) {
-        vga_write(trs("snd: no SB16 - SNDTEST SKIP\n", "snd: 没有 SB16 —— SNDTEST 跳过\n"));
+        vga_write(trs("snd: no audio backend - SNDTEST SKIP\n",
+                      "snd: 没有声卡 —— SNDTEST 跳过\n"));
         return;
     }
-    int before = snd_info(SND_INFO_IRQS);
-    vga_write("snd: playing "); print_int((int)freq);
-    vga_write(" Hz for ");     print_int((int)ms);
-    vga_write(" ms\n");
+    if (ch != 1 && ch != 2) ch = 1;
+    if (fmt > 1) fmt = 0;
+    if (amp == 0 || amp > 100) amp = 70;
+    if (pan > 2) pan = 0;
+    if (rate < 4000u || rate > 96000u) rate = 22050u;
 
-    int rc = snd_tone(freq, ms);
+    uint8_t *buf = snd_dma_buffer();
+    uint32_t bpf = (fmt ? 2u : 1u) * ch;
+    uint32_t n = snd_udiv64((uint64_t)rate * ms, 1000u);
+    if (n == 0) n = 1;
+    if (n * bpf > 65536u) n = 65536u / bpf;
+    if (n == 0) { vga_write("snd: block too large\n"); return; }
+
+    /* One table step per 1/32 of a cycle: step = freq * 32 * 65536 / rate. */
+    uint32_t step = snd_udiv64((uint64_t)freq * 32u * 65536u, rate);
+    uint32_t phase = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        int s = (int)sine32_[(phase >> 16) & 31u];
+        int l = (pan == 2) ? 0 : (s * (int)amp) / 127;
+        int r = (pan == 1) ? 0 : (s * (int)amp) / 127;
+        if (fmt == 0) {
+            uint8_t *o = buf;
+            if (ch == 2) {
+                o[2u * i]      = (uint8_t)(128 + l);
+                o[2u * i + 1u] = (uint8_t)(128 + r);
+            } else {
+                o[i] = (uint8_t)(128 + (l + r) / 2);
+            }
+        } else {
+            int16_t *o = (int16_t *)buf;
+            if (ch == 2) {
+                o[2u * i]      = (int16_t)(l * 258);
+                o[2u * i + 1u] = (int16_t)(r * 258);
+            } else {
+                o[i] = (int16_t)(((l + r) / 2) * 258);
+            }
+        }
+        phase += step;
+    }
+
+    int before = snd_info(SND_INFO_IRQS);
+    int rc = snd_play_fmt(buf, n, rate, (int)fmt, (int)ch);
     if (rc < 0) {
         vga_write(trs("snd: play failed rc=", "snd: play 失败 rc=")); print_int(rc);
         vga_write("\nSNDTEST FAIL\n");
+        ser_hex("[sndtest] rc=", (uint32_t)rc);
         return;
     }
-    /* Wait for the DMA-completion IRQ to clear SND_INFO_PLAYING.  `hlt`
-     * parks the CPU until the next interrupt; the shell is ring0 with
-     * IF=1, so PIT/SB16 interrupts still arrive.  Upper bound 4 s. */
     uint32_t deadline = task_uptime_ms() + 4000u;
     while (snd_info(SND_INFO_PLAYING) && task_uptime_ms() < deadline)
         __asm__ volatile ("hlt");
 
     int after = snd_info(SND_INFO_IRQS);
-    vga_write("snd: irqs="); print_int(after - before);
-    vga_write(" busy=");     print_int(snd_info(SND_INFO_PLAYING));
+    vga_write("snd: hz="); print_int((int)freq);
+    vga_write(" ms=");     print_int((int)ms);
+    vga_write(" rate=");   print_int((int)rate);
+    vga_write(" fmt=");    print_int((int)fmt);
+    vga_write(" ch=");     print_int((int)ch);
+    vga_write(" frames="); print_int((int)snd_info(SND_INFO_LASTFRAMES));
+    vga_write(" native="); print_int(snd_info(SND_INFO_NATIVE_RATE));
+    vga_write(" irqs=");   print_int(after - before);
     vga_write("\n");
-    /* v2.21 #56: QEMU's ES1370 has no working DAC interrupt (STATUS is
-     * read-only there), so completion is a software timeout driven by
-     * timer_ticks.  Requiring an IRQ delta would fail an otherwise
-     * perfectly played tone.  SB16 keeps the strict IRQ check. */
-    int completed = (snd_info(SND_INFO_BACKEND) == 2) ? 1 : (after > before);
+
+    /* Machine-readable evidence line for the host harness. */
+    ser_hex("[sndtest] back=", (uint32_t)snd_info(SND_INFO_BACKEND));
+    ser_hex("[sndtest] frames=", (uint32_t)snd_info(SND_INFO_LASTFRAMES));
+    ser_hex("[sndtest] native=", (uint32_t)snd_info(SND_INFO_NATIVE_RATE));
+    ser_hex("[sndtest] irqs=", (uint32_t)(after - before));
+    ser_hex("[sndtest] busy=", (uint32_t)snd_info(SND_INFO_PLAYING));
+    /* T-2026-12-08-02: which rule ended the ES1370 block — 1 means the
+     * hardware DAC1 frame counter, 0 the tick fallback, 2 the wedge cap. */
+    if (snd_info(SND_INFO_BACKEND) == SND_BACKEND_ES1371) {
+        ser_hex("[sndtest] progress=", (uint32_t)es1371_info(ES1371_INFO_PROGRESS));
+        ser_hex("[sndtest] stopmode=", (uint32_t)(es1371_info(ES1371_INFO_STOPMODE) & 0xFF));
+        ser_hex("[sndtest] playticks=", (uint32_t)es1371_info(ES1371_INFO_RATE));
+    }
+    if (snd_info(SND_INFO_BACKEND) == SND_BACKEND_CS4231A) {
+        ser_hex("[cs4231] mode_id=", (uint32_t)cs4231a_info(CS4231A_INFO_MODE_ID));
+        ser_hex("[cs4231] version=", (uint32_t)cs4231a_info(CS4231A_INFO_VERSION));
+        ser_hex("[cs4231] fmt=", (uint32_t)cs4231a_info(CS4231A_INFO_FMTWORD));
+    }
+    if (snd_info(SND_INFO_BACKEND) == SND_BACKEND_OPL2) {
+        ser_hex("[opl2] fnum=", (uint32_t)opl2_info(OPL2_INFO_FNUM));
+        ser_hex("[opl2] block=", (uint32_t)opl2_info(OPL2_INFO_BLOCK));
+        ser_hex("[opl2] fcalc=", (uint32_t)opl2_info(OPL2_INFO_FREQ));
+    }
+
+    /* PCM backends must complete; software-timed ones (ES1371 looped DMA,
+     * AC97, PC speaker) are judged by their own poll state machine. */
+    int backend = snd_info(SND_INFO_BACKEND);
+    int needs_irq = (backend == 1);
+    int completed = needs_irq ? (after > before) : 1;
     if (completed && !snd_info(SND_INFO_PLAYING))
         vga_write(trs("SNDTEST PASS\n", "SNDTEST 通过\n"));
     else
-        vga_write(trs("SNDTEST FAIL (no DMA completion IRQ)\n", "SNDTEST 失败（没有 DMA 完成中断）\n"));
+        vga_write(trs("SNDTEST FAIL (incomplete block)\n",
+                      "SNDTEST 失败（块未播完）\n"));
+}
+
+/* v2.84: one-line capability dump (screen + serial). */
+/* v2.84: raw HDA bring-up taps -- tells us exactly which init stage fails. */
+static void cmd_hdadbg(void) {
+    int rc = hda_init();
+    vga_write("hdadbg: init="); print_int(rc);
+    vga_write(" err=");    print_int(hda_info(HDA_INFO_ERROR));
+    vga_write(" bar=0x");  print_hex((uint32_t)hda_info(HDA_INFO_BAR_PHYS));
+    vga_write(" gctl=0x"); print_hex((uint32_t)hda_info(HDA_INFO_GCTL));
+    vga_write(" sts=0x");  print_hex((uint32_t)hda_info(HDA_INFO_STATESTS));
+    vga_write("\n       codec=0x"); print_hex((uint32_t)hda_info(HDA_INFO_CODEC_ID));
+    vga_write(" gcap=0x"); print_hex((uint32_t)hda_info(HDA_INFO_GCAP));
+    vga_write(" sdsts=0x"); print_hex((uint32_t)hda_info(HDA_INFO_SDSTS));
+    vga_write(" lpib=");   print_int(hda_info(HDA_INFO_LPIB));
+    vga_write("\n       corbctl=0x"); print_hex((uint32_t)hda_info(HDA_INFO_CORBCTL));
+    vga_write(" corbrp=0x");  print_hex((uint32_t)hda_info(HDA_INFO_CORBRP));
+    vga_write(" corbwp=0x");  print_hex((uint32_t)hda_info(HDA_INFO_CORBWP));
+    vga_write(" rirbctl=0x"); print_hex((uint32_t)hda_info(HDA_INFO_RIRBCTL));
+    vga_write(" rirbwp=0x");  print_hex((uint32_t)hda_info(HDA_INFO_RIRBWP));
+    vga_write(" rc=0x");      print_hex((uint32_t)hda_info(HDA_INFO_RINTCNT));
+    vga_write("\n       ics=0x");  print_hex((uint32_t)hda_info(HDA_INFO_ICS));
+    vga_write(" intsts=0x"); print_hex((uint32_t)hda_info(HDA_INFO_INTSTS));
+    vga_write(" verbrc=");   print_int(hda_info(HDA_INFO_VERB_RC));
+    vga_write(" done=");     print_int(hda_info(HDA_INFO_DONE));
+    vga_write(" pticks=");   print_int(hda_info(HDA_INFO_PTICKS));
+    vga_write(" elapsed=");  print_int(hda_info(HDA_INFO_ELAPSED));
+    vga_write(" sctl=0x");   print_hex((uint32_t)hda_info(HDA_INFO_CTL));
+    vga_write("\n");
+    ser_hex("[hdadbg] init=", (uint32_t)rc);
+    ser_hex("[hdadbg] err=", (uint32_t)hda_info(HDA_INFO_ERROR));
+    ser_hex("[hdadbg] bar=", (uint32_t)hda_info(HDA_INFO_BAR_PHYS));
+    ser_hex("[hdadbg] gctl=", (uint32_t)hda_info(HDA_INFO_GCTL));
+    ser_hex("[hdadbg] statests=", (uint32_t)hda_info(HDA_INFO_STATESTS));
+    ser_hex("[hdadbg] codec=", (uint32_t)hda_info(HDA_INFO_CODEC_ID));
+    ser_hex("[hdadbg] gcap=", (uint32_t)hda_info(HDA_INFO_GCAP));
+    ser_hex("[hdadbg] sdsts=", (uint32_t)hda_info(HDA_INFO_SDSTS));
+    ser_hex("[hdadbg] corbctl=", (uint32_t)hda_info(HDA_INFO_CORBCTL));
+    ser_hex("[hdadbg] corbwp=", (uint32_t)hda_info(HDA_INFO_CORBWP));
+    ser_hex("[hdadbg] rirbctl=", (uint32_t)hda_info(HDA_INFO_RIRBCTL));
+    ser_hex("[hdadbg] rirbwp=", (uint32_t)hda_info(HDA_INFO_RIRBWP));
+    ser_hex("[hdadbg] rintcnt=", (uint32_t)hda_info(HDA_INFO_RINTCNT));
+    ser_hex("[hdadbg] ics=", (uint32_t)hda_info(HDA_INFO_ICS));
+    ser_hex("[hdadbg] verbresp=", (uint32_t)hda_info(HDA_INFO_VERB_RESP));
+}
+
+/* v2.84: PC speaker has NO audio capture path (QEMU only exposes card
+ * voices to -audiodev), so the acceptance criterion is the PIT programming
+ * itself: 0x61 gate bits must be 0b11 and the latched counter must imply
+ * 1193182/count == requested Hz within 0.5%. */
+static void cmd_pcspkchk(const char *arg) {
+    uint32_t hz = 440u;
+    if (*arg) { uint32_t v = snd_parse_u32(&arg); if (v) hz = v; }
+    uint32_t div = 0, cnt = 0, gate = 0, implied = 0;
+    int rc = snd_pcspk_verify(hz, &div, &cnt, &gate, &implied);
+    int err_pm = 0;
+    if (implied && hz) {
+        int32_t d = (int32_t)implied - (int32_t)hz;
+        err_pm = (int)((d * 1000) / (int32_t)hz);      /* per-mille */
+    }
+    vga_write("pcspk: hz="); print_int((int)hz);
+    vga_write(" div=");      print_int((int)div);
+    vga_write(" cnt=");      print_int((int)cnt);
+    vga_write(" gate=0x");   print_hex(gate);
+    vga_write(" implied=");  print_int((int)implied);
+    vga_write(" err_permil="); print_int(err_pm);
+    vga_write(rc == 0 ? " PIT-OK\n" : " PIT-FAIL\n");
+    ser_hex("[pcspk] hz=", hz);
+    ser_hex("[pcspk] div=", div);
+    ser_hex("[pcspk] cnt=", cnt);
+    ser_hex("[pcspk] gate=", gate);
+    ser_hex("[pcspk] implied=", implied);
+    ser_hex("[pcspk] rc=", (uint32_t)rc);
+}
+
+/* ---------- ISA WSS codec (CS4231A) raw taps --------------------------
+ * These exist so the 05:00 hardware window can calibrate the paper
+ * register table without a rebuild: ports, indirect registers, and a
+ * rate-code sweep whose real rate is back-computed from the WAV duration. */
+static void cmd_cs4231dbg(const char *arg) {
+    int n = 0;
+    const char *p = arg;
+    /* optional "reg N": dump one indirect register */
+    if (p[0]=='r' && p[1]=='e' && p[2]=='g') {
+        p += 3;
+        while (*p==' ') p++;
+        n = (int)snd_parse_u32(&p);
+        vga_write("cs4231 reg["); print_int(n);
+        vga_write("]=0x"); print_hex((uint32_t)cs4231a_rd_reg(n));
+        vga_write("\n");
+        ser_hex("[cs4231dbg] reg_idx=", (uint32_t)n);
+        ser_hex("[cs4231dbg] reg_val=",
+                (uint32_t)(cs4231a_rd_reg(n) < 0 ? 0xFFu : (uint32_t)cs4231a_rd_reg(n)));
+        return;
+    }
+    int rc = cs4231a_probe() ? cs4231a_init() : -6;
+    vga_write("cs4231: ready="); print_int(rc);
+    vga_write(" base=0x"); print_hex((uint32_t)cs4231a_info(CS4231A_INFO_BASE));
+    vga_write(" mode_id=0x"); print_hex((uint32_t)cs4231a_info(CS4231A_INFO_MODE_ID));
+    vga_write(" ver=0x"); print_hex((uint32_t)cs4231a_info(CS4231A_INFO_VERSION));
+    vga_write(" fmt=0x"); print_hex((uint32_t)cs4231a_info(CS4231A_INFO_FMTWORD));
+    vga_write(" st=0x"); print_hex((uint32_t)cs4231a_info(CS4231A_INFO_STATUS));
+    vga_write("\n       ports:");
+    for (int i = 0; i < 4; i++) {
+        vga_write(" "); print_hex((uint32_t)(cs4231a_rd_port(i) < 0 ? 0xFFu
+                                                       : (uint32_t)cs4231a_rd_port(i)));
+    }
+    vga_write("  regs[6,7,8,9,10,12,14,15] =");
+    static const int idxs[8] = {6,7,8,9,10,12,14,15};
+    for (int i = 0; i < 8; i++) {
+        vga_write(" "); print_hex((uint32_t)(cs4231a_rd_reg(idxs[i]) < 0 ? 0xFFu
+                                                         : (uint32_t)cs4231a_rd_reg(idxs[i])));
+    }
+    vga_write("\n");
+    ser_hex("[cs4231dbg] rc=", (uint32_t)rc);
+    ser_hex("[cs4231dbg] base=", (uint32_t)cs4231a_info(CS4231A_INFO_BASE));
+    ser_hex("[cs4231dbg] mode_id=", (uint32_t)cs4231a_info(CS4231A_INFO_MODE_ID));
+    ser_hex("[cs4231dbg] version=", (uint32_t)cs4231a_info(CS4231A_INFO_VERSION));
+    ser_hex("[cs4231dbg] p0=", (uint32_t)cs4231a_rd_port(0));
+    ser_hex("[cs4231dbg] p1=", (uint32_t)cs4231a_rd_port(1));
+    ser_hex("[cs4231dbg] p2=", (uint32_t)cs4231a_rd_port(2));
+    ser_hex("[cs4231dbg] p3=", (uint32_t)cs4231a_rd_port(3));
+}
+
+/* cs4231code <fmtword> <ms> [hz]: play an S16 stereo sine at an explicit
+ * format word so the host can sweep rate codes and measure the real rate
+ * from the captured WAV duration. */
+static void cmd_cs4231code(const char *arg) {
+    const char *p = arg;
+    uint32_t fmtword = snd_parse_u32(&p);
+    while (*p == ' ') p++;
+    uint32_t ms = snd_parse_u32(&p);
+    while (*p == ' ') p++;
+    uint32_t hz = snd_parse_u32(&p);
+    if (!hz) hz = 1000u;
+    if (!ms) ms = 250u;
+    uint32_t rate = cs4231a_fmt_rate((int)fmtword);
+    if (!rate) {
+        vga_write("cs4231code: bad format word\n");
+        ser_hex("[cs4231code] bad_fmt=", fmtword);
+        return;
+    }
+    uint32_t n = snd_udiv64((uint64_t)rate * ms, 1000u);
+    if (n > CS4231A_MAX_FRAMES) n = CS4231A_MAX_FRAMES;
+    int16_t *o = (int16_t *)snd_dma_buffer();
+    uint32_t step = snd_udiv64((uint64_t)hz * 32u * 65536u, rate);
+    uint32_t phase = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        int v = (int)sine32_[(phase >> 16) & 31u] * 200;   /* ~78% FS */
+        o[2u * i] = (int16_t)v;
+        o[2u * i + 1u] = (int16_t)v;
+        phase += step;
+    }
+    int rc = cs4231a_play_raw(o, n * 4u, (int)fmtword);
+    vga_write("cs4231code: fmt=0x"); print_hex(fmtword);
+    vga_write(" rate="); print_int((int)rate);
+    vga_write(" frames="); print_int((int)n);
+    vga_write(" rc="); print_int(rc);
+    vga_write("\n");
+    if (rc == 0) {
+        uint32_t deadline = task_uptime_ms() + 4000u;
+        while (cs4231a_info(CS4231A_INFO_PLAYING) && task_uptime_ms() < deadline)
+            __asm__ volatile ("hlt");
+    }
+    ser_hex("[cs4231code] fmt=", fmtword);
+    ser_hex("[cs4231code] rate=", rate);
+    ser_hex("[cs4231code] frames=", n);
+    ser_hex("[cs4231code] rc=", (uint32_t)rc);
+    ser_hex("[cs4231code] count=", (uint32_t)cs4231a_info(CS4231A_INFO_COUNT));
+    ser_hex("[cs4231code] status=", (uint32_t)cs4231a_info(CS4231A_INFO_STATUS));
+    ser_hex("[cs4231code] irqs=", (uint32_t)cs4231a_info(CS4231A_INFO_IRQS));
+}
+
+/* ---------- OPL2 (adlib) taps ---------------------------------------- */
+static void cmd_opl2dbg(const char *arg) {
+    const char *p = arg;
+    if (p[0]=='w' && p[1]=='r') {           /* "wr <reg> <val>" */
+        p += 2; while (*p==' ') p++;
+        int reg = (int)snd_parse_u32(&p);
+        while (*p==' ') p++;
+        int val = (int)snd_parse_u32(&p);
+        int rc = opl2_wr(reg, val);
+        vga_write("opl2: wr reg=0x"); print_hex((uint32_t)reg);
+        vga_write(" val=0x"); print_hex((uint32_t)val);
+        vga_write(" rc="); print_int(rc); vga_write("\n");
+        ser_hex("[opl2] wr_reg=", (uint32_t)reg);
+        ser_hex("[opl2] wr_val=", (uint32_t)val);
+        return;
+    }
+    int present = opl2_probe();
+    vga_write("opl2: present="); print_int(present);
+    vga_write(" port=0x"); print_hex((uint32_t)opl2_info(OPL2_INFO_PORT));
+    vga_write(" status=0x"); print_hex((uint32_t)opl2_info(OPL2_INFO_STATUS));
+    vga_write("\n");
+    ser_hex("[opl2] present=", (uint32_t)present);
+    ser_hex("[opl2] port=", (uint32_t)opl2_info(OPL2_INFO_PORT));
+    ser_hex("[opl2] status=", (uint32_t)opl2_info(OPL2_INFO_STATUS));
+}
+
+/* opl2chk <hz> <ms>: program one tone and report the F-Number maths so the
+ * host can compare the captured fundamental against the computed f_out. */
+static void cmd_opl2chk(const char *arg) {
+    const char *p = arg;
+    uint32_t hz = snd_parse_u32(&p);
+    while (*p==' ') p++;
+    uint32_t ms = snd_parse_u32(&p);
+    if (!hz) hz = 1000u;
+    if (!ms) ms = 250u;
+    int rc = opl2_tone(hz, ms);
+    vga_write("opl2chk: hz="); print_int((int)hz);
+    vga_write(" ms="); print_int((int)ms);
+    vga_write(" fnum="); print_int(opl2_info(OPL2_INFO_FNUM));
+    vga_write(" block="); print_int(opl2_info(OPL2_INFO_BLOCK));
+    vga_write(" fcalc="); print_int(opl2_info(OPL2_INFO_FREQ));
+    vga_write(" rc="); print_int(rc);
+    vga_write("\n");
+    if (rc == 0) {
+        uint32_t deadline = task_uptime_ms() + 4000u;
+        while (opl2_info(OPL2_INFO_PLAYING) && task_uptime_ms() < deadline)
+            __asm__ volatile ("hlt");
+    }
+    ser_hex("[opl2chk] hz=", hz);
+    ser_hex("[opl2chk] ms=", ms);
+    ser_hex("[opl2chk] fnum=", (uint32_t)opl2_info(OPL2_INFO_FNUM));
+    ser_hex("[opl2chk] block=", (uint32_t)opl2_info(OPL2_INFO_BLOCK));
+    ser_hex("[opl2chk] fcalc=", (uint32_t)opl2_info(OPL2_INFO_FREQ));
+    ser_hex("[opl2chk] rc=", (uint32_t)rc);
+}
+
+static void cmd_sndcaps(void) {
+    vga_write("snd: backend=");
+    vga_write(snd_backend_name());
+    vga_write(" caps=0x"); print_hex((uint32_t)snd_caps());
+    vga_write(" vol=");    print_int(snd_info(SND_INFO_VOLUME));
+    vga_write(" rate=");   print_int(snd_info(SND_INFO_NATIVE_RATE));
+    vga_write(" bufsz=");  print_int(snd_info(SND_INFO_BUFSZ));
+    vga_write("\n");
+    ser_hex("[sndcaps] backend=", (uint32_t)snd_info(SND_INFO_BACKEND));
+    ser_hex("[sndcaps] caps=", snd_caps());
 }
 
 /* ---------- display front-end commands ---------------------------------
@@ -2097,7 +2436,7 @@ static const char *BUILTIN_NAMES[] = {
     "rm", "cp", "mv", "format", "edit", "run", "sudo",
     "whoami", "id", "lsuser", "users", "caps", "login", "su", "useradd",
     "userdel", "passwd", "chcaps", "grants", "chmod", "chown", "history", "ps",
-    "top", "jobs", "log", "hwinfo", "acpi", "smp", "sndinfo", "sndtest", "netcfg",
+    "top", "jobs", "log", "hwinfo", "acpi", "smp", "sndinfo", "sndtest", "sndcaps", "hdadbg", "pcspkchk", "cs4231dbg", "cs4231code", "cs4231set", "opl2dbg", "opl2chk", "netcfg",
     "uptime", "kill", "curl", "ping", "dns", "udp", "netdiag", "sshd",
     "faultinfo", "crashlog", "fsck", "color",
     "bsod", "blue", "panicmode",
@@ -7633,7 +7972,7 @@ static const char *sh_cmds[] = {
     "groupadd","groups","daemon","history","id","jobs","kill","lang","log","login","ls","lsuser","mem","mkdir","mount","mv","umount",
     "netcfg","netdiag","pkg","passwd","ping","ps","reboot","rm","rmdir","run","sshd",
     "fpu",
-    "setenv","rain","sl","sndinfo","sndtest","stop","style","su","sudo","text","top",
+    "setenv","rain","sl","sndinfo","sndtest","sndcaps","hdadbg","pcspkchk","cs4231dbg","cs4231code","cs4231set","opl2dbg","opl2chk","stop","style","su","sudo","text","top",
     "head","tail","wc","tree","touch","udp","uname","unalias","unset","uptime","usb","useradd","userdel","useredit",
     "users","vdiag","whoami","yes","shutdown","poweroff","theme","accent","round","lnk","open","hive","reg","colors",  /* v2.72 */
 };
@@ -8374,6 +8713,14 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "fprobe"))      cmd_fprobe();    /* v2.72 */
         else if (!strcmp_(cmd, "sndmap"))      cmd_sndmap();    /* v2.72 */
         else if (!strcmp_(cmd, "sndtest"))     cmd_sndtest(arg);
+        else if (!strcmp_(cmd, "sndcaps"))     cmd_sndcaps();
+        else if (!strcmp_(cmd, "hdadbg"))      cmd_hdadbg();
+        else if (!strcmp_(cmd, "pcspkchk"))    cmd_pcspkchk(arg);
+        else if (!strcmp_(cmd, "cs4231dbg"))   cmd_cs4231dbg(arg);
+        else if (!strcmp_(cmd, "cs4231code"))  cmd_cs4231code(arg);
+        else if (!strcmp_(cmd, "cs4231set"))   cmd_cs4231code(arg);
+        else if (!strcmp_(cmd, "opl2dbg"))     cmd_opl2dbg(arg);
+        else if (!strcmp_(cmd, "opl2chk"))     cmd_opl2chk(arg);
         else if (!strcmp_(cmd, "netcfg"))       cmd_netcfg(arg);
         else if (!strcmp_(cmd, "uptime")) {
             print_int((int)(task_uptime_ms() / 1000));

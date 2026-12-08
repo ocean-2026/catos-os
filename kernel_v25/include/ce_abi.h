@@ -347,6 +347,12 @@ typedef struct catos_api {
     int      (*posix_fork)(void);                                                    /*100*/
     int      (*posix_exec)(const char *path, int argc, char **argv);                 /*101*/
     int      (*posix_waitpid)(int pid, int *status, int options);                    /*102*/
+    /* v2.84 audio-v3: unified PCM playback (append-only, slots 103..105).
+     * fmt_ch = SND_FMTCH(fmt, ch); snd_caps() returns the SND_CAP_* mask;
+     * snd_volume(pct) sets the software/hardware gain. */
+    int      (*snd_play_ex)(const void *pcm, int frames, int rate, int fmt_ch);      /*103*/
+    uint32_t (*snd_caps)(void);                                                      /*104*/
+    int      (*snd_volume)(int pct);                                                 /*105*/
 } catos_api_t;
 
 /* snd_info() selectors.  Kept in the user-visible header so CE apps do
@@ -364,6 +370,16 @@ typedef struct catos_api {
  * 1=SB16(ISA), 2=ES1370/1371(PCI).  Old kernels return -8 (ENOSYS) and
  * callers must fall back to the IRQ-count completion check. */
 #define SND_INFO_BACKEND  9
+/* v2.84 audio-v3: append-only selectors (mirror kernel snd.h). */
+#define SND_INFO_DEVICE      10
+#define SND_INFO_LASTFRAMES  11
+#define SND_INFO_NATIVE_RATE 12
+#define SND_INFO_UNDERRUNS   13
+#define SND_INFO_CAPS        14
+#define SND_INFO_VOLUME      15
+
+/* v2.84: fmt_ch packing for snd_play_ex(). */
+#define SND_FMTCH(fmt, ch) ((int)((fmt) | ((ch) << 8)))
 
 extern catos_api_t *__ce_api;
 

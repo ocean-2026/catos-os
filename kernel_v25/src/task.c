@@ -936,6 +936,8 @@ enum {
     SYS_POSIX_FORK,
     SYS_POSIX_EXEC,
     SYS_POSIX_WAITPID,
+    /* v2.84 audio-v3: unified PCM playback (append-only; slots 103..105). */
+    SYS_SND_PLAY_EX, SYS_SND_CAPS, SYS_SND_VOLUME,
     SYS_COUNT
 };
 #define SYS_LS_NEXT 1000
@@ -1026,7 +1028,8 @@ static void build_vsyscall_page(uint8_t *page) {
         /*95*/2,                                    /* fcache_stat(what,arg) */
         /*96*/0,                                    /* thread_switches() */
         /*97*/2, /*98*/4, /*99*/1,                /* setlocale / locale_query / locale_ctype */
-        /*100*/0, /*101*/3, /*102*/3,            /* posix fork / exec / waitpid */    };
+        /*100*/0, /*101*/3, /*102*/3,            /* posix fork / exec / waitpid */
+        /*103*/4, /*104*/0, /*105*/1,            /* snd_play_ex / caps / volume */    };
     uint32_t taddr[SYS_COUNT];
     /* Overflow segment: thunks that do not fit segment A go into the gap
      * right after the API table (16-byte aligned), before the ls thunk. */
@@ -2444,6 +2447,38 @@ void isr_syscall(int_frame_t *f) {
     case SYS_SND_TONE:
         if (!aud_ok) { ret = (uint32_t)-13; break; }
         ret = (uint32_t)snd_tone(a1, a2);
+        break;
+    /* ---- v2.84: unified PCM (format + channels packed in a4) --------
+     * fmt_ch = fmt | (ch << 8).  The kernel copies the caller's block into
+     * the staging buffer (VMA-validated like every other user pointer) and
+     * converts it to whatever the detected card needs. */
+    case SYS_SND_PLAY_EX: {
+        if (!aud_ok) { ret = (uint32_t)-13; break; }
+        int fmt = (int)(a4 & 0xFFu);
+        int ch  = (int)((a4 >> 8) & 0xFFu);
+        int frames = (int)a2;
+        if (fmt != 0 && fmt != 1) { ret = (uint32_t)-22; break; }
+        if (ch != 1 && ch != 2)   { ret = (uint32_t)-22; break; }
+        uint32_t bytes = (uint32_t)frames *
+                         (uint32_t)(fmt ? 2 : 1) * (uint32_t)ch;
+        if (a1 == 0 || frames <= 0 || bytes > SND_DMA_BUF_SZ) {
+            ret = (uint32_t)-22; break;
+        }
+        if (copy_from_user(t, snd_dma_buffer(), (const void *)a1,
+                           bytes) != 0) {
+            ret = (uint32_t)-14; break;
+        }
+        ret = (uint32_t)snd_play_ex(snd_dma_buffer(), (uint32_t)frames,
+                                    a3, (int)a4);
+        break;
+    }
+    case SYS_SND_CAPS:
+        if (!aud_ok) { ret = (uint32_t)-13; break; }
+        ret = snd_caps();
+        break;
+    case SYS_SND_VOLUME:
+        if (!aud_ok) { ret = (uint32_t)-13; break; }
+        ret = (uint32_t)snd_volume((int)a1);
         break;
     /* ---- v2.12: 24bpp truecolour drawing ----------------------------
      * The framebuffer is never mapped into a ring3 page directory.  Both

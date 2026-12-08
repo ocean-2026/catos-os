@@ -1,0 +1,1994 @@
+[
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_440_8000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10666,
+  "duration_s": 0.241859410430839,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.22 Hz vs 440 Hz (+0.050%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2418 s vs 0.2500 s (-8.2 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3834 (-8.3 dBFS) vs 0.3897 (-1.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 14, total 2151"
+   }
+  ],
+  "freq": 440.218557482371,
+  "freq_err_pct": 0.04967215508432074,
+  "active_s": 0.24183673469387756,
+  "dur_err_ms": -8.163265306122437,
+  "rms_dbfs": -8.326254962925358,
+  "amp_err_pct": -1.6197480086414047,
+  "clip_run": 14,
+  "clip_samples": 2151,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_440_8000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10640,
+  "duration_s": 0.24126984126984127,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.11 Hz vs 440 Hz (+0.025%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2412 s vs 0.2500 s (-8.8 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3834 (-8.3 dBFS) vs 0.3897 (-1.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 14, total 2144"
+   }
+  ],
+  "freq": 440.1091467992505,
+  "freq_err_pct": 0.024806090738745856,
+  "active_s": 0.2412471655328798,
+  "dur_err_ms": -8.752834467120191,
+  "rms_dbfs": -8.327490710490848,
+  "amp_err_pct": -1.633743639971934,
+  "clip_run": 14,
+  "clip_samples": 2144,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_440_11025r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10658,
+  "duration_s": 0.2416780045351474,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.24 Hz vs 440 Hz (+0.054%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2417 s vs 0.2500 s (-8.3 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3852 (-8.3 dBFS) vs 0.3897 (-1.2%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 14, total 2221"
+   }
+  ],
+  "freq": 440.2367074811959,
+  "freq_err_pct": 0.05379715481724516,
+  "active_s": 0.24165532879818594,
+  "dur_err_ms": -8.344671201814064,
+  "rms_dbfs": -8.286680844891976,
+  "amp_err_pct": -1.1704912731396901,
+  "clip_run": 14,
+  "clip_samples": 2221,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_440_11025r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10694,
+  "duration_s": 0.24249433106575963,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "439.96 Hz vs 440 Hz (-0.009%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2425 s vs 0.2500 s (-7.5 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3853 (-8.3 dBFS) vs 0.3897 (-1.1%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 14, total 2234"
+   }
+  ],
+  "freq": 439.96036910414483,
+  "freq_err_pct": -0.009007021785265579,
+  "active_s": 0.2424716553287982,
+  "dur_err_ms": -7.5283446712018085,
+  "rms_dbfs": -8.283625010332997,
+  "amp_err_pct": -1.1357153581319233,
+  "clip_run": 14,
+  "clip_samples": 2234,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_440_22050r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10635,
+  "duration_s": 0.241156462585034,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "439.99 Hz vs 440 Hz (-0.002%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2411 s vs 0.2500 s (-8.9 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3868 (-8.3 dBFS) vs 0.3897 (-0.8%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 15, total 2490"
+   }
+  ],
+  "freq": 439.9925953596954,
+  "freq_err_pct": -0.0016828727965064031,
+  "active_s": 0.24108843537414967,
+  "dur_err_ms": -8.911564625850326,
+  "rms_dbfs": -8.250184960990177,
+  "amp_err_pct": -0.7543613631413942,
+  "clip_run": 15,
+  "clip_samples": 2490,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_440_22050r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10653,
+  "duration_s": 0.24156462585034014,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.23 Hz vs 440 Hz (+0.052%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2415 s vs 0.2500 s (-8.5 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3866 (-8.3 dBFS) vs 0.3897 (-0.8%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 15, total 2490"
+   }
+  ],
+  "freq": 440.22786170712044,
+  "freq_err_pct": 0.05178675161828168,
+  "active_s": 0.24149659863945577,
+  "dur_err_ms": -8.503401360544228,
+  "rms_dbfs": -8.255492649542225,
+  "amp_err_pct": -0.814988892337471,
+  "clip_run": 15,
+  "clip_samples": 2490,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_440_44100r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10656,
+  "duration_s": 0.2416326530612245,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.22 Hz vs 440 Hz (+0.051%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2415 s vs 0.2500 s (-8.5 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3873 (-8.2 dBFS) vs 0.3897 (-0.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 16, total 2664"
+   }
+  ],
+  "freq": 440.2223174403587,
+  "freq_err_pct": 0.0505266909906187,
+  "active_s": 0.24154195011337867,
+  "dur_err_ms": -8.458049886621327,
+  "rms_dbfs": -8.239484651589677,
+  "amp_err_pct": -0.6320234706967346,
+  "clip_run": 16,
+  "clip_samples": 2664,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_440_44100r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10659,
+  "duration_s": 0.24170068027210884,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.22 Hz vs 440 Hz (+0.050%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2416 s vs 0.2500 s (-8.4 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3873 (-8.2 dBFS) vs 0.3897 (-0.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 16, total 2666"
+   }
+  ],
+  "freq": 440.21975746709217,
+  "freq_err_pct": 0.04994487888458304,
+  "active_s": 0.24160997732426304,
+  "dur_err_ms": -8.390022675736963,
+  "rms_dbfs": -8.23858013026194,
+  "amp_err_pct": -0.6216750621966153,
+  "clip_run": 16,
+  "clip_samples": 2666,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_440_48000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10656,
+  "duration_s": 0.2416326530612245,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.22 Hz vs 440 Hz (+0.049%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2416 s vs 0.2500 s (-8.4 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3869 (-8.2 dBFS) vs 0.3897 (-0.7%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 16, total 2534"
+   }
+  ],
+  "freq": 440.2177899655391,
+  "freq_err_pct": 0.049497719440707175,
+  "active_s": 0.24156462585034014,
+  "dur_err_ms": -8.435374149659863,
+  "rms_dbfs": -8.247550577016323,
+  "amp_err_pct": -0.7242561254317953,
+  "clip_run": 16,
+  "clip_samples": 2534,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_440_48000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10657,
+  "duration_s": 0.24165532879818594,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.22 Hz vs 440 Hz (+0.050%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2416 s vs 0.2500 s (-8.4 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3869 (-8.2 dBFS) vs 0.3897 (-0.7%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 16, total 2534"
+   }
+  ],
+  "freq": 440.21786110813537,
+  "freq_err_pct": 0.0495138882125833,
+  "active_s": 0.2415873015873016,
+  "dur_err_ms": -8.412698412698399,
+  "rms_dbfs": -8.247350397494639,
+  "amp_err_pct": -0.7219681387366989,
+  "clip_run": 16,
+  "clip_samples": 2534,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_1k_8000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10649,
+  "duration_s": 0.24147392290249434,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.76 Hz vs 1000 Hz (-0.024%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2415 s vs 0.2500 s (-8.5 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3685 (-8.7 dBFS) vs 0.3897 (-5.5%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 4, total 1319"
+   }
+  ],
+  "freq": 999.7585262967175,
+  "freq_err_pct": -0.024147370328250872,
+  "active_s": 0.24145124716553287,
+  "dur_err_ms": -8.548752834467127,
+  "rms_dbfs": -8.67171832540607,
+  "amp_err_pct": -5.455828049095916,
+  "clip_run": 4,
+  "clip_samples": 1319,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_1k_8000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10661,
+  "duration_s": 0.24174603174603174,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.13 Hz vs 1000 Hz (+0.013%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2417 s vs 0.2500 s (-8.3 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3684 (-8.7 dBFS) vs 0.3897 (-5.5%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 4, total 1319"
+   }
+  ],
+  "freq": 1000.1251207603638,
+  "freq_err_pct": 0.012512076036375674,
+  "active_s": 0.2417233560090703,
+  "dur_err_ms": -8.2766439909297,
+  "rms_dbfs": -8.674087987042501,
+  "amp_err_pct": -5.481617824080953,
+  "clip_run": 4,
+  "clip_samples": 1319,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_1k_11025r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10666,
+  "duration_s": 0.241859410430839,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.23 Hz vs 1000 Hz (+0.023%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2418 s vs 0.2500 s (-8.2 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3775 (-8.5 dBFS) vs 0.3897 (-3.2%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 7, total 2015"
+   }
+  ],
+  "freq": 1000.2334574583911,
+  "freq_err_pct": 0.023345745839105803,
+  "active_s": 0.24183673469387756,
+  "dur_err_ms": -8.163265306122437,
+  "rms_dbfs": -8.462619523668597,
+  "amp_err_pct": -3.1522127376345876,
+  "clip_run": 7,
+  "clip_samples": 2015,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_1k_11025r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10654,
+  "duration_s": 0.2415873015873016,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.85 Hz vs 1000 Hz (-0.015%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2416 s vs 0.2500 s (-8.4 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3776 (-8.5 dBFS) vs 0.3897 (-3.1%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 7, total 2015"
+   }
+  ],
+  "freq": 999.8478609003516,
+  "freq_err_pct": -0.015213909964836602,
+  "active_s": 0.24156462585034014,
+  "dur_err_ms": -8.435374149659863,
+  "rms_dbfs": -8.459118928499652,
+  "amp_err_pct": -3.113173187676698,
+  "clip_run": 7,
+  "clip_samples": 2015,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_1k_22050r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10653,
+  "duration_s": 0.24156462585034014,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.81 Hz vs 1000 Hz (-0.019%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2415 s vs 0.2500 s (-8.5 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3852 (-8.3 dBFS) vs 0.3897 (-1.2%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 7, total 2287"
+   }
+  ],
+  "freq": 999.808412512002,
+  "freq_err_pct": -0.019158748799804927,
+  "active_s": 0.24154195011337867,
+  "dur_err_ms": -8.458049886621327,
+  "rms_dbfs": -8.285962846775044,
+  "amp_err_pct": -1.1623214325079672,
+  "clip_run": 7,
+  "clip_samples": 2287,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_1k_22050r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10642,
+  "duration_s": 0.24131519274376417,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.82 Hz vs 1000 Hz (-0.018%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2413 s vs 0.2500 s (-8.7 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3851 (-8.3 dBFS) vs 0.3897 (-1.2%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 7, total 2282"
+   }
+  ],
+  "freq": 999.8178249299917,
+  "freq_err_pct": -0.018217507000827027,
+  "active_s": 0.2412925170068027,
+  "dur_err_ms": -8.70748299319729,
+  "rms_dbfs": -8.28941723433118,
+  "amp_err_pct": -1.2016214671469614,
+  "clip_run": 7,
+  "clip_samples": 2282,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_1k_44100r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10673,
+  "duration_s": 0.24201814058956916,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.18 Hz vs 1000 Hz (+0.018%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2420 s vs 0.2500 s (-8.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3874 (-8.2 dBFS) vs 0.3897 (-0.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 7, total 2669"
+   }
+  ],
+  "freq": 1000.1752577272075,
+  "freq_err_pct": 0.017525772720750864,
+  "active_s": 0.24197278911564626,
+  "dur_err_ms": -8.027210884353735,
+  "rms_dbfs": -8.237808836041316,
+  "amp_err_pct": -0.6128500213343572,
+  "clip_run": 7,
+  "clip_samples": 2669,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_1k_44100r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10660,
+  "duration_s": 0.2417233560090703,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.11 Hz vs 1000 Hz (+0.011%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2417 s vs 0.2500 s (-8.3 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3873 (-8.2 dBFS) vs 0.3897 (-0.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 7, total 2665"
+   }
+  ],
+  "freq": 1000.1112770441777,
+  "freq_err_pct": 0.01112770441776547,
+  "active_s": 0.2416780045351474,
+  "dur_err_ms": -8.3219954648526,
+  "rms_dbfs": -8.238655048648964,
+  "amp_err_pct": -0.6225322261730177,
+  "clip_run": 7,
+  "clip_samples": 2665,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_1k_48000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10672,
+  "duration_s": 0.2419954648526077,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.19 Hz vs 1000 Hz (+0.019%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2420 s vs 0.2500 s (-8.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3865 (-8.3 dBFS) vs 0.3897 (-0.8%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 6, total 2207"
+   }
+  ],
+  "freq": 1000.1922000944477,
+  "freq_err_pct": 0.019220009444768493,
+  "active_s": 0.24197278911564626,
+  "dur_err_ms": -8.027210884353735,
+  "rms_dbfs": -8.256890284332085,
+  "amp_err_pct": -0.8309473347764473,
+  "clip_run": 6,
+  "clip_samples": 2207,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_1k_48000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10652,
+  "duration_s": 0.24154195011337867,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.78 Hz vs 1000 Hz (-0.022%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2415 s vs 0.2500 s (-8.5 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3866 (-8.3 dBFS) vs 0.3897 (-0.8%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 6, total 2204"
+   }
+  ],
+  "freq": 999.7832434366607,
+  "freq_err_pct": -0.02167565633393451,
+  "active_s": 0.24151927437641724,
+  "dur_err_ms": -8.480725623582764,
+  "rms_dbfs": -8.254966243415291,
+  "amp_err_pct": -0.808977627874053,
+  "clip_run": 6,
+  "clip_samples": 2204,
+  "ok": false,
+  "case": {
+   "freq": 1000,
+   "tag": "1k",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_3k_8000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10654,
+  "duration_s": 0.2415873015873016,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "2999.76 Hz vs 3000 Hz (-0.008%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2416 s vs 0.2500 s (-8.4 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": false,
+    "detail": "rms 0.2546 (-11.9 dBFS) vs 0.3897 (-34.7%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 1, total 229"
+   }
+  ],
+  "freq": 2999.7574327834773,
+  "freq_err_pct": -0.00808557388409099,
+  "active_s": 0.24156462585034014,
+  "dur_err_ms": -8.435374149659863,
+  "rms_dbfs": -11.88257032737944,
+  "amp_err_pct": -34.67308306483462,
+  "clip_run": 1,
+  "clip_samples": 229,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_3k_8000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10676,
+  "duration_s": 0.24208616780045353,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "3000.24 Hz vs 3000 Hz (+0.008%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2421 s vs 0.2500 s (-7.9 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": false,
+    "detail": "rms 0.2546 (-11.9 dBFS) vs 0.3897 (-34.7%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 1, total 230"
+   }
+  ],
+  "freq": 3000.2404554797376,
+  "freq_err_pct": 0.00801518265792159,
+  "active_s": 0.24206349206349206,
+  "dur_err_ms": -7.936507936507936,
+  "rms_dbfs": -11.882708522279565,
+  "amp_err_pct": -34.674122425835044,
+  "clip_run": 1,
+  "clip_samples": 230,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_3k_11025r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10649,
+  "duration_s": 0.24147392290249434,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "3000.03 Hz vs 3000 Hz (+0.001%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2415 s vs 0.2500 s (-8.5 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": false,
+    "detail": "rms 0.3108 (-10.1 dBFS) vs 0.3897 (-20.2%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 1, total 666"
+   }
+  ],
+  "freq": 3000.0305256144175,
+  "freq_err_pct": 0.0010175204805818795,
+  "active_s": 0.24145124716553287,
+  "dur_err_ms": -8.548752834467127,
+  "rms_dbfs": -10.149349207616092,
+  "amp_err_pct": -20.24586329530997,
+  "clip_run": 1,
+  "clip_samples": 666,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_3k_11025r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10635,
+  "duration_s": 0.241156462585034,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "2999.83 Hz vs 3000 Hz (-0.006%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2411 s vs 0.2500 s (-8.9 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": false,
+    "detail": "rms 0.3108 (-10.1 dBFS) vs 0.3897 (-20.2%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 1, total 665"
+   }
+  ],
+  "freq": 2999.8325646737208,
+  "freq_err_pct": -0.00558117754264155,
+  "active_s": 0.24113378684807257,
+  "dur_err_ms": -8.866213151927427,
+  "rms_dbfs": -10.14939492593606,
+  "amp_err_pct": -20.24628308138791,
+  "clip_run": 1,
+  "clip_samples": 665,
+  "ok": false,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 11025,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_3k_22050r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10637,
+  "duration_s": 0.2412018140589569,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "2999.75 Hz vs 3000 Hz (-0.008%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2412 s vs 0.2500 s (-8.8 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3700 (-8.6 dBFS) vs 0.3897 (-5.1%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 3, total 1503"
+   }
+  ],
+  "freq": 2999.7499101852186,
+  "freq_err_pct": -0.008336327159380137,
+  "active_s": 0.24117913832199547,
+  "dur_err_ms": -8.820861678004526,
+  "rms_dbfs": -8.635251173686779,
+  "amp_err_pct": -5.058055968282884,
+  "clip_run": 3,
+  "clip_samples": 1503,
+  "ok": true,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_3k_22050r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10654,
+  "duration_s": 0.2415873015873016,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "2999.75 Hz vs 3000 Hz (-0.008%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2416 s vs 0.2500 s (-8.4 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3700 (-8.6 dBFS) vs 0.3897 (-5.1%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 3, total 1507"
+   }
+  ],
+  "freq": 2999.7492519684424,
+  "freq_err_pct": -0.00835826771858592,
+  "active_s": 0.24156462585034014,
+  "dur_err_ms": -8.435374149659863,
+  "rms_dbfs": -8.635431504522288,
+  "amp_err_pct": -5.060027071195705,
+  "clip_run": 3,
+  "clip_samples": 1507,
+  "ok": true,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_3k_44100r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10642,
+  "duration_s": 0.24131519274376417,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "2999.98 Hz vs 3000 Hz (-0.001%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2413 s vs 0.2500 s (-8.7 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3872 (-8.2 dBFS) vs 0.3897 (-0.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 3, total 2663"
+   }
+  ],
+  "freq": 2999.975728974443,
+  "freq_err_pct": -0.0008090341852342438,
+  "active_s": 0.2412925170068027,
+  "dur_err_ms": -8.70748299319729,
+  "rms_dbfs": -8.240657160584407,
+  "amp_err_pct": -0.6454362571400409,
+  "clip_run": 3,
+  "clip_samples": 2663,
+  "ok": true,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_3k_44100r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10648,
+  "duration_s": 0.24145124716553287,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "3000.10 Hz vs 3000 Hz (+0.003%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2414 s vs 0.2500 s (-8.6 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3872 (-8.2 dBFS) vs 0.3897 (-0.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 3, total 2666"
+   }
+  ],
+  "freq": 3000.100120391596,
+  "freq_err_pct": 0.003337346386539745,
+  "active_s": 0.24142857142857144,
+  "dur_err_ms": -8.571428571428562,
+  "rms_dbfs": -8.240261280813364,
+  "amp_err_pct": -0.6409078369166938,
+  "clip_run": 3,
+  "clip_samples": 2666,
+  "ok": true,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_3k_48000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10655,
+  "duration_s": 0.24160997732426304,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "2999.75 Hz vs 3000 Hz (-0.008%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2416 s vs 0.2500 s (-8.4 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3823 (-8.4 dBFS) vs 0.3897 (-1.9%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 2, total 2212"
+   }
+  ],
+  "freq": 2999.7507749004526,
+  "freq_err_pct": -0.008307503318246744,
+  "active_s": 0.2415873015873016,
+  "dur_err_ms": -8.412698412698399,
+  "rms_dbfs": -8.352326160409806,
+  "amp_err_pct": -1.9145992673469063,
+  "clip_run": 2,
+  "clip_samples": 2212,
+  "ok": true,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_3k_48000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10665,
+  "duration_s": 0.24183673469387756,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "3000.06 Hz vs 3000 Hz (+0.002%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2418 s vs 0.2500 s (-8.2 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3823 (-8.4 dBFS) vs 0.3897 (-1.9%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 2, total 2215"
+   }
+  ],
+  "freq": 3000.061974708905,
+  "freq_err_pct": 0.0020658236301642316,
+  "active_s": 0.2418140589569161,
+  "dur_err_ms": -8.1859410430839,
+  "rms_dbfs": -8.351510330417511,
+  "amp_err_pct": -1.905386075238906,
+  "clip_run": 2,
+  "clip_samples": 2215,
+  "ok": true,
+  "case": {
+   "freq": 3000,
+   "tag": "3k",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_1kL_44100r_2ch_L.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10657,
+  "duration_s": 0.24165532879818594,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "1000.00 Hz vs 1000 Hz (+0.000%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2416 s vs 0.2500 s (-8.4 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3874 (-8.2 dBFS) vs 0.3897 (-0.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   },
+   {
+    "name": "crosstalk",
+    "ok": true,
+    "detail": "999.0 dB (quiet ch -999.0 dBFS)"
+   }
+  ],
+  "freq": 1000.0009326017728,
+  "freq_err_pct": 9.326017727744329e-05,
+  "active_s": 0.24160997732426304,
+  "dur_err_ms": -8.390022675736963,
+  "rms_dbfs": -8.237166723250054,
+  "amp_err_pct": -0.6055024585744392,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "crosstalk_db": 999.0,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1kL",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 1
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_1kR_44100r_2ch_R.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10653,
+  "duration_s": 0.24156462585034014,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.81 Hz vs 1000 Hz (-0.019%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2415 s vs 0.2500 s (-8.5 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3874 (-8.2 dBFS) vs 0.3897 (-0.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   },
+   {
+    "name": "crosstalk",
+    "ok": true,
+    "detail": "999.0 dB (quiet ch -999.0 dBFS)"
+   }
+  ],
+  "freq": 999.8081837928243,
+  "freq_err_pct": -0.019181620717574788,
+  "active_s": 0.24151927437641724,
+  "dur_err_ms": -8.480725623582764,
+  "rms_dbfs": -8.236427669717285,
+  "amp_err_pct": -0.5970449507268896,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "crosstalk_db": 999.0,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1kR",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 2
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_440u8_22050r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10649,
+  "duration_s": 0.24147392290249434,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.21 Hz vs 440 Hz (+0.047%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2415 s vs 0.2500 s (-8.5 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3837 (-8.3 dBFS) vs 0.3897 (-1.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 15, total 2126"
+   }
+  ],
+  "freq": 440.2063036113586,
+  "freq_err_pct": 0.04688718439967684,
+  "active_s": 0.24147392290249434,
+  "dur_err_ms": -8.526077097505663,
+  "rms_dbfs": -8.321192895626083,
+  "amp_err_pct": -1.5623960708616074,
+  "clip_run": 15,
+  "clip_samples": 2126,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440u8",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 0,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_440u8_44100r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10645,
+  "duration_s": 0.24138321995464854,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.15 Hz vs 440 Hz (+0.034%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2414 s vs 0.2500 s (-8.6 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3844 (-8.3 dBFS) vs 0.3897 (-1.4%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 16, total 2133"
+   }
+  ],
+  "freq": 440.1502107277978,
+  "freq_err_pct": 0.03413880177222692,
+  "active_s": 0.24138321995464854,
+  "dur_err_ms": -8.616780045351463,
+  "rms_dbfs": -8.304535248397627,
+  "amp_err_pct": -1.3734330186536166,
+  "clip_run": 16,
+  "clip_samples": 2133,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440u8",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 0,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_440u8_44100r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 21765,
+  "duration_s": 0.4935374149659864,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": false,
+    "detail": "220.11 Hz vs 440 Hz (-49.975%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.4935 s vs 0.2500 s (+243.5 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3838 (-8.3 dBFS) vs 0.3897 (-1.5%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 31, total 4343"
+   }
+  ],
+  "freq": 220.10786552817822,
+  "freq_err_pct": -49.97548510723222,
+  "active_s": 0.4935374149659864,
+  "dur_err_ms": 243.53741496598641,
+  "rms_dbfs": -8.318443073002346,
+  "amp_err_pct": -1.5312272656299504,
+  "clip_run": 31,
+  "clip_samples": 4343,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440u8",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 0,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ },
+ {
+  "file": "/home/user/work/catos-audio/artifacts/audio-20261207/sb16_440u8_48000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 21761,
+  "duration_s": 0.4934467120181406,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": false,
+    "detail": "220.11 Hz vs 440 Hz (-49.976%)"
+   },
+   {
+    "name": "duration",
+    "ok": false,
+    "detail": "active 0.4934 s vs 0.2500 s (+243.4 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3835 (-8.3 dBFS) vs 0.3897 (-1.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": false,
+    "detail": "longest full-scale run 31, total 4376"
+   }
+  ],
+  "freq": 220.10645742838923,
+  "freq_err_pct": -49.975805129911535,
+  "active_s": 0.4934467120181406,
+  "dur_err_ms": 243.4467120181406,
+  "rms_dbfs": -8.325554299542306,
+  "amp_err_pct": -1.6118116632151938,
+  "clip_run": 31,
+  "clip_samples": 4376,
+  "ok": false,
+  "case": {
+   "freq": 440,
+   "tag": "440u8",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 0,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "sb16"
+ }
+]
