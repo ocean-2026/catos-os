@@ -267,6 +267,13 @@ ST_GROW_CHECKS = [
     {"kind": "stgeom", "what": "anchor-bottom", "tag": "st-anchor-bottom", "tol_px": 2},
 ]
 
+# 2026-12-09 T-2026-12-06-03（images 视口）：窗口压到自然高以下时，视口必须按
+# column 负余量语义收缩到 min_h，且状态行不能被视口内容盖住（读 GUI:imgeom + 像素哨兵）。
+IM_GROW_CHECKS = [
+    {"kind": "imgeom", "what": "vp-shrink", "tag": "im-vp-shrink",
+     "min_h": 120, "gap": 4, "natural_h": 480, "tol_px": 2, "sentinel_max": 4},
+]
+
 CHECK_GROUPS = {
     "dark": DEFAULT_CHECKS,
     "dots": DOTS_CHECKS,
@@ -275,6 +282,7 @@ CHECK_GROUPS = {
     "dlg": DLG_CHECKS,
     "corner": CORNER_CHECKS,
     "st-grow": ST_GROW_CHECKS,
+    "im-grow": IM_GROW_CHECKS,
     "dots-term": DOTS_TERM_CHECKS,
     "free": FREE_CHECKS,
     "light": THEME_LIGHT_CHECKS,
@@ -300,6 +308,7 @@ GROUP_BG = {
     "dlg": DARK_BG,
     "corner": DARK_BG,
     "st-grow": DARK_BG,
+    "im-grow": DARK_BG,
     "dark": DARK_BG,
     "light": LIGHT_BG,
     "hc": HC_BG,
@@ -580,13 +589,11 @@ def _serial_last(prefix):
     return last
 
 
-def _stgeom():
-    """读 `GUI:stgeom body x,y,w,h cat .. opts .. last ..`（拉高后的几何）。
-    串口格式是"名字 空格 数值"，不是 key=value（与 GUI:dlggeom 不同）。"""
-    line = _serial_last("GUI:stgeom ")
+def _named_rects(prefix, keys):
+    """解析"名字 空格 x,y,w,h"格式的串口行（GUI:stgeom / GUI:imgeom 共用）。"""
+    line = _serial_last(prefix)
     if not line:
         return None
-    keys = ("body", "cat", "opts", "last")
     toks = line.split()[1:]
     out = {}
     i = 0
@@ -599,6 +606,16 @@ def _stgeom():
         else:
             i += 1
     return out
+
+
+def _stgeom():
+    """`GUI:stgeom body .. cat .. opts .. last ..`（拉高后的几何）。"""
+    return _named_rects("GUI:stgeom ", ("body", "cat", "opts", "last"))
+
+
+def _imgeom():
+    """`GUI:imgeom root .. vp .. st ..`（images 收矮后的几何）。"""
+    return _named_rects("GUI:imgeom ", ("root", "vp", "st"))
 
 
 def _st_check(ppm, ch, bg, tol):
@@ -643,6 +660,53 @@ def _st_check(ppm, ch, bg, tol):
             bottom_last, bottom_body, bottom_last - bottom_body, tl)
 
     return False, "unknown stgeom what=%r" % what
+
+
+def _im_check(ppm, ch, bg, tol):
+    """T-2026-12-06-03：收矮后 vp 让位 + min_h 下限 + 状态行不被视口内容覆盖。"""
+    g = _imgeom()
+    if g is None:
+        return False, "串口没有 GUI:imgeom（探针 im-shrink 没跑 / GUI_SERIAL_FILE 未指对）"
+    if any(k not in g for k in ("root", "vp", "st")):
+        return False, "imgeom 缺字段：%s" % (g,)
+    rx, ry, rw, rh = g["root"]
+    vx, vy, vw, vh = g["vp"]
+    sx, sy, sw, sh = g["st"]
+    tl = int(ch.get("tol_px", 2))
+    min_h = int(ch.get("min_h", 120))
+    gap = int(ch.get("gap", 4))
+    natural = int(ch.get("natural_h", 480))
+
+    msgs = []
+    bad = []
+    if rh >= natural:
+        bad.append("root.h=%d 未低于自然高 %d（探针没真收矮）" % (rh, natural))
+    if vh < min_h:
+        bad.append("vp.h=%d < min_h=%d（被压穿下限）" % (vh, min_h))
+    if vy + vh > sy - gap + tl:
+        bad.append("vp 底=%d 越过 status 顶=%d（应留 >=%d）" % (vy + vh, sy, gap))
+    msgs.append("root.h=%d vp.h=%d vp底=%d status顶=%d" % (rh, vh, vy + vh, sy))
+    if bad:
+        return False, "; ".join(msgs + bad)
+
+    # 像素哨兵：状态行带内不得出现"视口主色"（= 图像被压进状态行）
+    vp_mode = _mode_color(ppm, (vx, vy, vw, vh)) if vw > 2 and vh > 2 else None
+    st_mode = _mode_color(ppm, (sx, sy, sw, sh)) if sw > 2 and sh > 2 else None
+    if vp_mode is None or st_mode is None:
+        msgs.append("像素哨兵跳过（区域太小）")
+    elif _close(vp_mode, st_mode, tol):
+        msgs.append("像素哨兵跳过（vp 与 status 同色 %s）" % (vp_mode,))
+    else:
+        n = 0
+        for y in range(max(sy, 0), min(sy + sh, ppm.h)):
+            for x in range(max(sx, 0), min(sx + sw, ppm.w)):
+                if _close(ppm.px(x, y), vp_mode, tol):
+                    n += 1
+        limit = int(ch.get("sentinel_max", 4))
+        msgs.append("状态行内 vp 主色像素=%d(上限 %d)" % (n, limit))
+        if n > limit:
+            return False, "; ".join(msgs) + " —— 视口内容压进状态行"
+    return True, "; ".join(msgs)
 
 
 def _run_checks(ppm, checks, bg, tol):
@@ -712,6 +776,8 @@ def _run_checks(ppm, checks, bg, tol):
             ok, msg = _corner_check(ppm, ch, bg, tol)
         elif kind == "stgeom":
             ok, msg = _st_check(ppm, ch, bg, tol)
+        elif kind == "imgeom":
+            ok, msg = _im_check(ppm, ch, bg, tol)
         elif kind == "dots":
             # 三色圆点：按颜色找 blob，量圆心距/直径/右缘留白/是否越出标题条。
             bx, by, bw, bh = scale_rect(ch["bar"])

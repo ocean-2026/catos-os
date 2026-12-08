@@ -124,6 +124,7 @@ def main():
         "dlg":       "gui np-dlg",
         "corner":    "gui np-dlg",
         "st-grow":   "gui settings grow",
+        "im-grow":   "gui im-shrink",
     "tbar-keys": "gui shot-notepad",
         "dark":  "gui sample",
         "light": "gui shot-light",

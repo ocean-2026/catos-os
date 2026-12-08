@@ -195,6 +195,41 @@ static void layout_column(block *b,
             total_h = 0;
             for (block *c = b->first_child; c; c = c->next_sibling) total_h += c->h;
             total_h += gap * (n - 1);
+        } else if (slack < 0) {
+            /* T-2026-12-06-03：负余量（父框比子树自然高还矮）。旧行为是整段跳过，
+             * grow 子块保持自然高、再由 clamp_child 静默裁掉 —— 结果是"长得跟
+             * 兄弟重叠"。这里让 grow 子块按权重**收缩**，但只收缩声明了 min_h>0
+             * 的块，且收缩量不超过 (h - min_h)：没声明 min_h 的块保持旧行为（被裁）。
+             * 收缩不足的部分仍留给 clamp_child，行为不反转。 */
+            int need = -slack;
+            int given = 0;
+            block *lastg = 0;
+            for (block *c = b->first_child; c; c = c->next_sibling) {
+                if (!c->grow || c->min_h <= 0) continue;
+                int want = need * (int)c->grow / grow_w;
+                int can = c->h - (int)c->min_h;
+                if (can < 0) can = 0;
+                if (want > can) want = can;
+                if (want <= 0) continue;
+                c->h -= want; given += want; lastg = c;
+            }
+            /* 权重取整后仍有残余：补给最后一个还有收缩空间的 grow 块 */
+            if (lastg && given < need) {
+                int rest = need - given;
+                for (block *c = b->first_child; c; c = c->next_sibling) {
+                    if (!c->grow || c->min_h <= 0) continue;
+                    int can = c->h - (int)c->min_h;
+                    if (can < 0) can = 0;
+                    int take = rest < can ? rest : can;
+                    c->h -= take; rest -= take; given += take;
+                    if (rest <= 0) break;
+                }
+            }
+            if (given > 0) {
+                total_h = 0;
+                for (block *c = b->first_child; c; c = c->next_sibling) total_h += c->h;
+                total_h += gap * (n - 1);
+            }
         }
     }
 

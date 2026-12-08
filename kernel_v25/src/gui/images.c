@@ -27,6 +27,7 @@
 extern uint32_t uptime_ms(void);
 
 #define VP_W        560
+#define IM_VP_MIN_H  120
 #define VP_H        400
 #define IM_MAX_PAGES 400
 #define IM_ROWBUF   3204
@@ -384,6 +385,9 @@ void gui_images_open(const char *path) {
     blk_spec vp = im_panel(LAYER_WORK, VP_W, VP_H, 0);
     vp.grow = 1;
     vp.align_cross = XALN_STRETCH;
+    /* T-2026-12-06-03：视口是"让位方"——窗口被压到低于自然高时，视口必须按
+     * column 的负余量语义收缩到 min_h（状态行锚底，不能和视口叠在一起）。 */
+    vp.min_h = IM_VP_MIN_H;
     im_vp = b_free(im_root, &vp);
 
     /* 图像块：尺寸=解码图原始像素（1:1 不缩放），在视口内按双轴居中锚定；
@@ -427,6 +431,14 @@ void gui_images_open(const char *path) {
     }
     /* build → layout → register → focus_set；置前/标脏由 focus 唯一入口完成，open 不二次 raise。 */
     gui_focus_set(im_inst_id);
+}
+
+/* T-2026-12-06-03 探针导出：0=root 1=视口 2=状态行（只读，不改几何） */
+void im_probe_rects(int i, int *x, int *y, int *w, int *h) {
+    block_id id = (i == 0) ? im_root : (i == 1) ? im_vp : im_status_blk;
+    block *b = btable_get(id);
+    if (!b) { if (x) *x = 0; if (y) *y = 0; if (w) *w = 0; if (h) *h = 0; return; }
+    if (x) *x = b->x; if (y) *y = b->y; if (w) *w = b->w; if (h) *h = b->h;
 }
 
 int       gui_images_active(void) { return im_is_open(); }

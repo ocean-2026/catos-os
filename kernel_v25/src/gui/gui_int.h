@@ -254,6 +254,8 @@ void      gui_settings_close(void);
 int       gui_settings_active(void);
 void      st_layout_rects(int i, int *x, int *y, int *w, int *h);
 void      st_probe_rects(int i, int *x, int *y, int *w, int *h);
+/* T-2026-12-06-03：images 根/视口/状态行几何导出（0=root 1=vp 2=status） */
+void      im_probe_rects(int i, int *x, int *y, int *w, int *h);
 int       gui_style_calm(void);
 void      gui_style_set(int calm);
 void      gui_style_load(void);
