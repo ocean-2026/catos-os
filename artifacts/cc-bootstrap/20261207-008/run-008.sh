@@ -1,16 +1,14 @@
-#!/bin/sh
-# run-007.sh -- 007 探针：pp_putc 到底看到了什么（&o / *o / cap）
+# run-008.sh -- 008 探针：pp_expand_line 收到的 out / o / out[0] / 行长
 #
-# 判据（写死，只认这三条之一）：
-#   H1 cap 丢失      : CC2 侧实测 cap == 0                -> 5+ 参数调用传参错
-#   H2 指针被改写    : CC2 侧实测 &o 与 stage1 不在同一区间/明显异常
-#                     （判据：stage1 与 CC2 的 &o 都应在各自镜像数据区，
-#                      即 0x2000000~0x2400000；越界即 H2）
-#   H3 *o 读到垃圾   : CC2 侧 *o != 0（调用前 o 必为 0）   -> 解引用错位
-#   三条都不成立      -> 假设不成立，如实写"未复现"，不许凑结论
+# 判据（写死，只认这三条之一；见 judge008.py）：
+#   K1 out 越界      : CC2 侧 out 不在 [0x2000000,0x2800000]   -> 3 号实参传错
+#   K2 首字节仍为 0  : len > 0 但 out[0] == 0                   -> 调用了但没落到缓冲区
+#   K3 指针写回丢失  : len > 0 但 *o == 0                       -> 与 wb.c 相反，需单独解释
+#   三条都不成立      -> 判"假设推翻"（rc=1），不许写成通过
 #
-# 用法: sh artifacts/cc-bootstrap/20261207-008/run-007.sh        # 需要 QEMU 窗口
-#       sh artifacts/cc-bootstrap/20261207-008/run-007.sh --dry-run
+# 前置：无（脚本自带 apply patch -> build -> 探针 -> 还原 cc.c）
+# 用法: sh artifacts/cc-bootstrap/20261207-008/run-008.sh        # 需 QEMU 窗口（≈3-5 min）
+#       sh artifacts/cc-bootstrap/20261207-008/run-008.sh --dry-run
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)
