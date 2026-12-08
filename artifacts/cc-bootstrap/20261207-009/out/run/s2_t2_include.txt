@@ -1,1 +1,1 @@
-root@catos:/# /BIN/CC2.CE /SRC/T2.C /BIN/T2.CE catos: unknown command: /BIN/CC2.CE root@catos:/# 
+root@catos:/# /BIN/CC2.CE /SRC/T2.C /BIN/T2.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 131072 src 139264 tok 28500 data 131072 sym 1024 st 16 source: /SRC/T2.C cc: preprocess: include not found [task 1 'CC2' exit(1)] root@catos:/# 

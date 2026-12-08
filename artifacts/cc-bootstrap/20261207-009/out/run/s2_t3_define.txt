@@ -1,1 +1,1 @@
-root@catos:/# /BIN/CC2.CE /SRC/T3.C /BIN/T3.CE catos: unknown command: /BIN/CC2.CE root@catos:/# 
+root@catos:/# /BIN/CC2.CE /SRC/T3.C /BIN/T3.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 131072 src 139264 tok 28500 data 131072 sym 1024 st 16 source: /SRC/T3.C P a=35822120 b=25 c=0 d=139264 38 bytes, 0 tokens [task 1 'CC2' killed: page fault at eip=0x02018f23 cr2=0x00000000] root@catos:/# 
