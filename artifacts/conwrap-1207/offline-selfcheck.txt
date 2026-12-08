@@ -1,0 +1,14 @@
+ANCHORS:
+  con_write_n exists           OK
+  body helper split            OK
+  flush at tail only           OK
+  utf8 ASI->? rule             OK
+  indent rule                  OK
+  wide pending                 OK
+  be_text has take_note field  OK
+  draw_cell registered         OK
+  text_note_cjk present        OK
+MODEL rows=25 cols=80: True
+MODEL lead-'?' rows: []  (must be empty)
+MODEL ocean count=96 wide=99 scrolls=2
+SELFCHECK: PASS
