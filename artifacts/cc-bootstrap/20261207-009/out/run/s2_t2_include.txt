@@ -1,0 +1,1 @@
+root@catos:/# /BIN/CC2.CE /SRC/T2.C /BIN/T2.CE catos: unknown command: /BIN/CC2.CE root@catos:/# 
