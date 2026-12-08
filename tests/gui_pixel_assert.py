@@ -255,6 +255,18 @@ CORNER_CHECKS = [
      "min_ratio": 0.98, "inset": 2},
 ]
 
+# 2026-12-09 T-2026-12-06-05（settings 双层嵌套）：拉高窗口后三条几何判据。
+# 全部读串口 `GUI:stgeom body .. cat .. opts .. last ..`（拉高后状态），数值断言，不吃肉眼。
+#   st-row-grow     —— row 主轴 grow 生效：opts.w == body.w - 96 - 8（左栏 96 + gap 8）
+#   st-cross-stretch—— 交叉轴 STRETCH 生效：cat.h == opts.h == body.h
+#   st-anchor-bottom—— opts 内 ANC_B 末行贴 body 底：last.y+last.h == body.y+body.h
+ST_GROW_CHECKS = [
+    {"kind": "stgeom", "what": "row-grow",      "tag": "st-row-grow",
+     "cat_w": 96, "gap": 8, "tol_px": 2, "min_grow_h": 480},
+    {"kind": "stgeom", "what": "cross-stretch", "tag": "st-cross-stretch", "tol_px": 2},
+    {"kind": "stgeom", "what": "anchor-bottom", "tag": "st-anchor-bottom", "tol_px": 2},
+]
+
 CHECK_GROUPS = {
     "dark": DEFAULT_CHECKS,
     "dots": DOTS_CHECKS,
@@ -262,6 +274,7 @@ CHECK_GROUPS = {
     "tbar-keys": TBAR_KEYS_CHECKS,
     "dlg": DLG_CHECKS,
     "corner": CORNER_CHECKS,
+    "st-grow": ST_GROW_CHECKS,
     "dots-term": DOTS_TERM_CHECKS,
     "free": FREE_CHECKS,
     "light": THEME_LIGHT_CHECKS,
@@ -286,6 +299,7 @@ GROUP_BG = {
     "tbar-keys": DARK_BG,
     "dlg": DARK_BG,
     "corner": DARK_BG,
+    "st-grow": DARK_BG,
     "dark": DARK_BG,
     "light": LIGHT_BG,
     "hc": HC_BG,
@@ -550,6 +564,87 @@ def _corner_check(ppm, ch, bg, tol):
     return True, " | ".join(msgs)
 
 
+def _serial_last(prefix):
+    """串口日志里最后一行的某前缀记录（gui_pixel_regress 会导出 GUI_SERIAL_FILE）。"""
+    import os
+    path = os.environ.get("GUI_SERIAL_FILE", "")
+    if not path or not os.path.exists(path):
+        path = os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), "artifacts", "gui-blocks", "pixel-serial.log")
+    if not os.path.exists(path):
+        return None
+    last = None
+    for line in open(path, "rb").read().decode("utf-8", "replace").splitlines():
+        if line.startswith(prefix):
+            last = line
+    return last
+
+
+def _stgeom():
+    """读 `GUI:stgeom body x,y,w,h cat .. opts .. last ..`（拉高后的几何）。
+    串口格式是"名字 空格 数值"，不是 key=value（与 GUI:dlggeom 不同）。"""
+    line = _serial_last("GUI:stgeom ")
+    if not line:
+        return None
+    keys = ("body", "cat", "opts", "last")
+    toks = line.split()[1:]
+    out = {}
+    i = 0
+    while i < len(toks) - 1:
+        if toks[i] in keys:
+            vals = [int(x) for x in toks[i + 1].split(",") if x.strip()]
+            if len(vals) == 4:
+                out[toks[i]] = vals
+            i += 2
+        else:
+            i += 1
+    return out
+
+
+def _st_check(ppm, ch, bg, tol):
+    """T-2026-12-06-05：settings 三几何判据（row 主轴 grow / 交叉轴 stretch / 末行贴底）。"""
+    what = ch.get("what")
+    g = _stgeom()
+    if g is None:
+        return False, "串口没有 GUI:stgeom（探针没跑 grow 档 / GUI_SERIAL_FILE 未指对）"
+    need = ("body", "cat", "opts", "last")
+    if any(k not in g for k in need):
+        return False, "stgeom 缺字段：%s" % (g,)
+    bx, by, bw, bh = g["body"]
+    cx, cy, cw, chh = g["cat"]
+    ox, oy, ow, oh = g["opts"]
+    lx, ly, lw, lh = g["last"]
+    tl = int(ch.get("tol_px", 2))
+
+    if what == "row-grow":
+        # 只有窗口确实被拉高才谈得上"吃剩余宽"，否则本判据没有意义（不许空判绿）
+        min_h = int(ch.get("min_grow_h", 480))
+        if bh < min_h:
+            return False, ("body.h=%d < %d：窗口没被拉高，grow 判据不成立（探针没生效）"
+                           % (bh, min_h))
+        cat_w = int(ch.get("cat_w", 96))
+        gap = int(ch.get("gap", 8))
+        want = bw - cat_w - gap
+        ok = abs(ow - want) <= tl
+        # 右缘不能越过 body 内容框
+        ok = ok and (ox + ow <= bx + bw + tl)
+        return ok, ("body.w=%d 期望 opts.w=%d(=%d-%d-%d) 实测=%d x=%d 右缘=%d/body右缘=%d"
+                    % (bw, want, bw, cat_w, gap, ow, ox, ox + ow, bx + bw))
+
+    if what == "cross-stretch":
+        ok = abs(chh - bh) <= tl and abs(oh - bh) <= tl
+        return ok, "body.h=%d cat.h=%d opts.h=%d（期望三者相等 ±%d）" % (bh, chh, oh, tl)
+
+    if what == "anchor-bottom":
+        bottom_last = ly + lh
+        bottom_body = by + bh
+        ok = abs(bottom_last - bottom_body) <= tl
+        return ok, "last.y+h=%d body 底=%d（差 %d，期望 <=%d）" % (
+            bottom_last, bottom_body, bottom_last - bottom_body, tl)
+
+    return False, "unknown stgeom what=%r" % what
+
+
 def _run_checks(ppm, checks, bg, tol):
     failures = []
     passed = 0
@@ -615,6 +710,8 @@ def _run_checks(ppm, checks, bg, tol):
             ok, msg = _dlg_check(ppm, ch, bg, tol)
         elif kind == "corner":
             ok, msg = _corner_check(ppm, ch, bg, tol)
+        elif kind == "stgeom":
+            ok, msg = _st_check(ppm, ch, bg, tol)
         elif kind == "dots":
             # 三色圆点：按颜色找 blob，量圆心距/直径/右缘留白/是否越出标题条。
             bx, by, bw, bh = scale_rect(ch["bar"])

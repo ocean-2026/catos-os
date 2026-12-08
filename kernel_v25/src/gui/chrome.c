@@ -5975,6 +5975,26 @@ void gui_shell_cmd(const char *arg) {
             layout_run();
             gui_frame();
             st_layout_rects(-1, &rx, &ry, &rw, &rh);
+            /* T-2026-12-06-05 判据：拉高后 row 主轴 grow 是否生效（右栏吃剩余宽）、
+             * 交叉轴 stretch 是否同高、末行是否贴 body 底。一行机读，不吃肉眼。 */
+            {
+                int bx, by, bw, bh, cx2, cy2, cw2, ch2, ox, oy, ow, oh;
+                int lx, ly, lw, lh;
+                st_probe_rects(2, &bx, &by, &bw, &bh);
+                st_probe_rects(3, &cx2, &cy2, &cw2, &ch2);
+                st_probe_rects(4, &ox, &oy, &ow, &oh);
+                st_probe_rects(0, &lx, &ly, &lw, &lh);
+                ser_write("GUI:stgeom body ");
+                ser_dec(bx); ser_write(","); ser_dec(by); ser_write(",");
+                ser_dec(bw); ser_write(","); ser_dec(bh);
+                ser_write(" cat ");   ser_dec(cx2); ser_write(","); ser_dec(cy2);
+                ser_write(","); ser_dec(cw2); ser_write(","); ser_dec(ch2);
+                ser_write(" opts ");  ser_dec(ox); ser_write(","); ser_dec(oy);
+                ser_write(","); ser_dec(ow); ser_write(","); ser_dec(oh);
+                ser_write(" last ");  ser_dec(lx); ser_write(","); ser_dec(ly);
+                ser_write(","); ser_dec(lw); ser_write(","); ser_dec(lh);
+                ser_write("\n");
+            }
             ser_write("GUI:settings-grow root ");
             ser_dec(rx); ser_write(","); ser_dec(ry); ser_write(",");
             ser_dec(rw); ser_write(","); ser_dec(rh);

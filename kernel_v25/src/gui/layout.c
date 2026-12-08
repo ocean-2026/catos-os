@@ -232,8 +232,32 @@ static void layout_row(block *b,
     for (block *c = b->first_child; c; c = c->next_sibling) n++;
     if (n == 0) return;
     int total_w = 0, gap = n > 1 ? grid_snap(b->gap) : 0;
-    for (block *c = b->first_child; c; c = c->next_sibling) total_w += c->w;
+    int grow_w = 0;
+    for (block *c = b->first_child; c; c = c->next_sibling) {
+        total_w += c->w;
+        grow_w += c->grow;
+    }
     total_w += gap * (n - 1);
+
+    /* v3 主轴弹性（ROW，T-2026-12-06-05）：与 layout_column 同口径 —— 只在
+     * slack>0 时按 grow 权重分配横向剩余，整数余数补给最后一个 grow 子块。
+     * grow 全为 0 的 ROW 不进入本段，落位与旧实现逐像素一致。 */
+    if (grow_w > 0) {
+        int slack = cw - total_w;
+        if (slack > 0) {
+            block *lastg = 0;
+            int given = 0;
+            for (block *c = b->first_child; c; c = c->next_sibling) {
+                if (!c->grow) continue;
+                int add = slack * (int)c->grow / grow_w;
+                c->w += add; given += add; lastg = c;
+            }
+            if (lastg && given < slack) lastg->w += slack - given;
+            total_w = 0;
+            for (block *c = b->first_child; c; c = c->next_sibling) total_w += c->w;
+            total_w += gap * (n - 1);
+        }
+    }
 
     int x0;
     if (b->align_main == ALN_CENTER)      x0 = cx + (cw - total_w) / 2;

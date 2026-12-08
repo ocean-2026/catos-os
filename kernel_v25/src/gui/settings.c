@@ -35,6 +35,8 @@ static void st_mstyle_label(int i);
 
 static int       st_active;
 static block_id  st_root;
+/* T-2026-12-06-05 探针：body(Row)/cat(左栏)/opts(右栏) 的几何导出用 */
+static block_id  st_body, st_cat_pane, st_opts_pane;
 static block_id  st_opt[2];
 static char      st_opt_txt[2][24];
 static block_id  st_title_blk;      /* B12: 标题文本块 */
@@ -434,6 +436,7 @@ void gui_settings_close(void) {
     for (int i = 0; i < ST_SPEED_N; i++) st_speed[i] = 0;
     for (int i = 0; i < ST_MSTYLE_N; i++) st_mstyle[i] = 0;
     st_title_blk = st_cat_blk = 0;
+    st_body = st_cat_pane = st_opts_pane = 0;
     st_active = 0;
     gui_mark_dirty_union(0, rx, ry, rw, rh);
 }
@@ -471,12 +474,14 @@ void gui_settings_open(void) {
     body.grow = 1;
     body.align_cross = XALN_STRETCH;
     block_id body_id = b_row(st_root, &body);
+    st_body = body_id;
 
     blk_spec cat = st_panel(LAYER_WORK, 96, 0, 0);
     cat.role_bg = ROLE_BAR; cat.bg = INHERIT_COLOR;
     cat.pad_l = ST_PAD;    /* 08b：左内边距，首字母不被切 */
     cat.align_cross = XALN_STRETCH;   /* 第二层：body 交叉轴（高）跟随，左栏底色铺到底 */
     block_id cat_id = b_column(body_id, &cat);
+    st_cat_pane = cat_id;
     blk_spec cat_row = st_panel(LAYER_WORK, 96, 24, 0);
     cat_row.role_fg = ROLE_ACCENT;
     st_cat_blk = b_text(cat_id, &cat_row, trs("Appearance", "外观"));
@@ -486,6 +491,7 @@ void gui_settings_open(void) {
     opts.grow = 1;                     /* 右栏吃掉 body 横向剩余宽度 */
     opts.align_cross = XALN_STRETCH;   /* 与 cat 同高，交叉轴跟随 body */
     block_id opts_id = b_column(body_id, &opts);
+    st_opts_pane = opts_id;
     for (int i = 0; i < 2; i++) {
         st_option_label(i);
         blk_spec row = st_panel(LAYER_WORK, 160, 24, 1);
@@ -602,6 +608,9 @@ void st_probe_rects(int i, int *x, int *y, int *w, int *h) {
     block *b = 0;
     if (i == 0) b = btable_get(st_mstyle[ST_MSTYLE_N - 1]);
     else if (i == 1) b = btable_get(st_opt[0]);
+    else if (i == 2) b = btable_get(st_body);       /* T-06-05：body（ROW） */
+    else if (i == 3) b = btable_get(st_cat_pane);   /* 左栏 column */
+    else if (i == 4) b = btable_get(st_opts_pane);  /* 右栏 column */
     if (!b) { if (x) *x = 0; if (y) *y = 0; if (w) *w = 0; if (h) *h = 0; return; }
     if (x) *x = b->x; if (y) *y = b->y; if (w) *w = b->w; if (h) *h = b->h;
 }

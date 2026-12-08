@@ -123,6 +123,7 @@ def main():
         "dots-term": "gui shot-term",
         "dlg":       "gui np-dlg",
         "corner":    "gui np-dlg",
+        "st-grow":   "gui settings grow",
     "tbar-keys": "gui shot-notepad",
         "dark":  "gui sample",
         "light": "gui shot-light",
