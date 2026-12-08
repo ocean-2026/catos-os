@@ -1,8 +1,8 @@
 diff --git a/kernel_v25/extapp/cc.c b/kernel_v25/extapp/cc.c
-index 25cac9c..0f12095 100644
+index 25cac9c..123645f 100644
 --- a/kernel_v25/extapp/cc.c
 +++ b/kernel_v25/extapp/cc.c
-@@ -657,8 +657,16 @@ static void pp_putc(char c, char *out, uint32_t *o, uint32_t cap) {
+@@ -657,8 +657,18 @@ static void pp_putc(char c, char *out, uint32_t *o, uint32_t cap) {
      (*o)++;
  }
  
@@ -12,14 +12,16 @@ index 25cac9c..0f12095 100644
 +static int g_p_cap;
  static void pp_expand_line(const char *line, int len, char *out, uint32_t *o, uint32_t cap) {
      int i=0;
++    if (g_p_out == 0) {
 +    g_p_out = (int)out;
 +    g_p_len = len;
 +    g_p_o = (int)*o;
 +    g_p_cap = (int)cap;
++    }
      while (i<len) {
          int c=line[i];
          if (c=='"') { pp_putc(line[i++],out,o,cap);
-@@ -3051,6 +3059,11 @@ int ce_main(int argc, char **argv) {
+@@ -3051,6 +3061,11 @@ int ce_main(int argc, char **argv) {
              api->write("cc: preprocess: "); api->write(g_msg); api->write("\n");
              return 1;
          }
