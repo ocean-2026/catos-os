@@ -76,6 +76,14 @@ typedef struct render_be {
     void (*set_cursor)(int x, int y);
     void (*set_palette)(uint8_t idx, uint32_t rgb);
 
+    /* T-2026-12-07-03: a back-end that wants to print a one-shot hint must
+     * NOT call con_write() from draw_cell(): that reenters the console writer
+     * from inside its own flush (draw_cell <- render_flush <- con_write_n),
+     * sharing the UTF-8 decoder state and the cursor.  Park the message here
+     * instead; the front-end emits it after the outermost con_write_n() has
+     * returned.  NULL (or a NULL return) means "nothing to say". */
+    const char *(*take_note)(void);
+
     /* v2.9 optional hooks.  NULL is always safe: the front-end falls
      * back to a full redraw.  draw_cursor() overlays a software cursor
      * on an already-painted cell.  scroll(n, bg) scrolls n cell rows and

@@ -1,5 +1,3 @@
-  R04|ocean? ocean? ocean? ocean?
-  R05|ocean? ocean? ocean? ocean?
   R06|ocean? ocean? ocean? ocean?
   R07|ocean? ocean? ocean? ocean?
   R08|ocean? ocean? ocean? ocean?
@@ -21,5 +19,7 @@ ocean? ocean?
   ANCHOR-ocean-0123456789-abcdefghij
   L02|tail-ocean? ocean? ocean? -end
   MARKER-ocean-END
+
+  note: ?  gfx ? ? ? ? ? ? ?  (switch to gfx mode to display CJK)
   --- 953 bytes ---
 

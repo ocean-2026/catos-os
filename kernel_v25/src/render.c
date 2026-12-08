@@ -894,6 +894,16 @@ void con_write_n(const char *s, int n, int final) {
         con_dbg_write_depth_max = con_dbg_write_depth;
     con_write_n_body(s, n, final);
     con_dbg_write_depth--;
+    /* T-2026-12-07-03: back-end hints are emitted here, outside any draw
+     * callback, so a hint can never reenter the console writer mid-flush. */
+    if (con_dbg_write_depth == 0 && be && be->take_note) {
+        const char *note = be->take_note();
+        if (note) {
+            int len = 0;
+            while (note[len]) len++;
+            con_write_n(note, len, 1);
+        }
+    }
 }
 
 void con_set_style(uint8_t fi, uint8_t bi, uint8_t at) {

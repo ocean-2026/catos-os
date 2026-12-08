@@ -106,27 +106,32 @@ static uint32_t loaded_cp[CON_TEXT_HZ_SLOTS];
  * wholesale).  The first non-ASCII cell on a text session emits one hint line;
  * gfx/VBE back-ends are untouched. */
 static int text_cjk_hint_shown;
+static int text_cjk_hint_pending;
 
+static const char *text_cjk_hint_msg =
+    "\nnote: 切 gfx 模式可显示中文 (switch to gfx mode to display CJK)\n";
+
+/* Called from text_draw_cell(), i.e. from inside render_flush() <- con_write_n.
+ * Only PARK the request here -- writing the console from this point reenters
+ * con_write_n while its decoder/cursor/pending_wide state is live (measured:
+ * nesting depth 2).  The front-end picks it up in con_write_n() once the
+ * outermost write has returned. */
 static void text_note_cjk(void) {
-    if (text_cjk_hint_shown) return;
+    if (text_cjk_hint_shown || text_cjk_hint_pending) return;
+    text_cjk_hint_pending = 1;
+}
+
+static const char *text_take_note(void) {
+    if (!text_cjk_hint_pending) return 0;
+    text_cjk_hint_pending = 0;
     text_cjk_hint_shown = 1;
-    /* T-2026-12-07-03: if this fires while con_write_n is still on the stack,
-     * the hint is being written from inside a draw_cell() callback -- the
-     * reentrancy this task is about.  One breadcrumb per text session. */
-    if (con_dbg_write_depth > 0) con_dbg_note_in_write = 1;
+    /* breadcrumb: emitted by the outermost writer, i.e. not reentrant */
     ser_write("TXT:cjk d=");
     ser_putc((char)('0' + (con_dbg_write_depth > 9 ? 9 : con_dbg_write_depth)));
     ser_write(" m=");
     ser_putc((char)('0' + (con_dbg_write_depth_max > 9 ? 9 : con_dbg_write_depth_max)));
     ser_write("\n");
-    con_write("\nnote: 切 gfx 模式可显示中文 (switch to gfx mode to display CJK)\n");
-    /* sampled AFTER the hint's own write: this is the nesting level the
-     * reentrant write actually ran at (outer writer + 1). */
-    ser_write("TXT:cjk2 d=");
-    ser_putc((char)('0' + (con_dbg_write_depth > 9 ? 9 : con_dbg_write_depth)));
-    ser_write(" m=");
-    ser_putc((char)('0' + (con_dbg_write_depth_max > 9 ? 9 : con_dbg_write_depth_max)));
-    ser_write("\n");
+    return text_cjk_hint_msg;
 }
 
 static void text_load_hz(uint32_t cp, uint8_t slot) {
@@ -494,5 +499,6 @@ render_be_t be_text = {
     .scroll     = text_scroll,          /* fast VRAM row-shift; no font rebuilds */
     .draw_cursor= 0,               /* hardware cursor */
     .diag       = text_diag,
+    .take_note  = text_take_note,  /* T-2026-12-07-03: hint deferred outward */
     .cell_w     = 8, .cell_h = 16
 };
