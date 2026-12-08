@@ -1,0 +1,39 @@
+diff --git a/kernel_v25/extapp/cc.c b/kernel_v25/extapp/cc.c
+index 25cac9c..8a99037 100644
+--- a/kernel_v25/extapp/cc.c
++++ b/kernel_v25/extapp/cc.c
+@@ -657,10 +657,22 @@ static void pp_putc(char c, char *out, uint32_t *o, uint32_t cap) {
+     (*o)++;
+ }
+ 
++static int g_r_i;
++static int g_r_len;
++static int g_r_c;
++static int g_r_id;
++static int g_r_n;
+ static void pp_expand_line(const char *line, int len, char *out, uint32_t *o, uint32_t cap) {
+     int i=0;
+     while (i<len) {
+         int c=line[i];
++        if (g_r_n == 0) {
++        g_r_n = 1;
++        g_r_i = i;
++        g_r_len = len;
++        g_r_c = c;
++        g_r_id = pp_ident(c) ? 1 : 0;
++        }
+         if (c=='"') { pp_putc(line[i++],out,o,cap);
+             while (i<len && line[i]!='"') { if(line[i]=='\\'&&i+1<len) pp_putc(line[i++],out,o,cap); pp_putc(line[i++],out,o,cap); }
+             if(i<len) pp_putc(line[i++],out,o,cap);
+@@ -3051,6 +3063,11 @@ int ce_main(int argc, char **argv) {
+             api->write("cc: preprocess: "); api->write(g_msg); api->write("\n");
+             return 1;
+         }
++        api->write("Q i="); api->print_int(g_r_i);
++        api->write(" len="); api->print_int(g_r_len);
++        api->write(" c="); api->print_int(g_r_c);
++        api->write(" id="); api->print_int(g_r_id);
++        api->write("\n");
+         g_slen = pp_len;
+         uint32_t c = 0;
+         for (c = 0; c < pp_len; c++) g_src[c] = g_pp[c];
