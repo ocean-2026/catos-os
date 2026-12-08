@@ -61,7 +61,11 @@ HTTP_PORT = 8123
 MONITOR_PORT = 4619
 COLS, ROWS = 80, 25
 BODY_PATH = "/cjkwrap.txt"
-HANZI = "海"          # one 16x16 glyph, two text cells, one '?' in text mode
+HANZI = "海"
+
+# The one-shot hint text_note_cjk() emits (be_text.c); the model has to
+# account for it: it is written while the body's flush is still running.
+HINT = "\nnote: 切 gfx 模式可显示中文 (switch to gfx mode to display CJK)\n"          # one 16x16 glyph, two text cells, one '?' in text mode
 
 
 # --------------------------------------------------------------------------
@@ -89,7 +93,7 @@ def make_body():
 # --------------------------------------------------------------------------
 # model: reproduce render.c's cell placement, byte for byte
 # --------------------------------------------------------------------------
-def model_screen(body, header, footer, indent=2):
+def model_screen(body, header, footer, hint="", indent=2):
     """Return (rows, meta) for the whole command output.
 
     header/footer are the two ASCII lines the shell prints around a curl
@@ -169,6 +173,8 @@ def model_screen(body, header, footer, indent=2):
 
     feed(header + "\n")
     feed(body.decode("utf-8"))
+    if hint:
+        feed(hint)
     feed(footer + "\n")
     return grid, stats
 
@@ -234,6 +240,83 @@ def read_serial_breadcrumb(path):
     return d, m
 
 
+
+def judge(got, want, stats, serial_path):
+    """Score one screen against the model.  Shared by the live run and
+    --replay so a saved capture can be re-judged byte for byte."""
+    d, m = read_serial_breadcrumb(serial_path)
+    footer_row = next((y for y in range(ROWS - 1, -1, -1)
+                       if "bytes ---" in "".join(got[y])), None)
+    if footer_row is None:
+        print("BLOCKED: footer line not on screen (curl output missing)")
+        print("SCREEN:")
+        for ln in got:
+            print("  " + "".join(ln).rstrip())
+        return 2
+    # Suffix alignment: the guest also echoes the typed command line, so the
+    # real screen scrolls a couple of rows more than the model.  Both end at
+    # the footer, so compare backwards from it -- the whole visible output
+    # region stays byte exact, including rows that scrolled away.
+    mfoot = max(y for y in range(ROWS) if "bytes ---" in "".join(want[y]))
+    diffs = []
+    for k in range(0, mfoot + 1):
+        gy = footer_row - k
+        wy = mfoot - k
+        if gy < 0:
+            break
+        g = "".join(got[gy]).rstrip()
+        w = "".join(want[wy]).rstrip()
+        if g != w:
+            diffs.append((gy, wy, w, g))
+
+    nrows = min(mfoot + 1, footer_row + 1)   # only rows present on screen
+    cmp_got = [got[footer_row - k] for k in range(0, nrows)]
+    cmp_want = [want[mfoot - k] for k in range(0, nrows)]
+    cmp_got.reverse(); cmp_want.reverse()
+    got_text = "\n".join("".join(r) for r in cmp_got)
+    want_text = "\n".join("".join(r) for r in cmp_want)
+    model_match = (not diffs)
+    ocean_got = got_text.count("ocean")
+    ocean_want = want_text.count("ocean")
+    ocean_intact = (ocean_got == ocean_want) and ("?cea" not in got_text)
+
+    lead_q_got = [y for y in range(ROWS) if "".join(got[y])[:1] == "?"]
+    lead_q_want = [y for y in range(ROWS) if "".join(want[y])[:1] == "?"]
+    spurious_lead_q = [y for y in lead_q_got if y not in lead_q_want]
+
+    print("JUDGE: MODEL_MATCH=%d" % (1 if model_match else 0))
+    print("JUDGE: OCEAN_INTACT=%d ocean_got=%d ocean_want=%d"
+          % (1 if ocean_intact else 0, ocean_got, ocean_want))
+    print("JUDGE: LEAD_Q spurious=%r model=%r" % (spurious_lead_q, lead_q_want))
+    print("JUDGE: TXT_CJK_D=%r TXT_CJK_M=%r" % (d, m))
+    print("JUDGE: MODEL wide_cells=%d scrolls=%d" % (stats["wide"], stats["scrolls"]))
+    if diffs:
+        print("DIFF rows=%d" % len(diffs))
+        for gy, wy, w, g in diffs[:8]:
+            print("  got%2d/model%2d want=%r" % (gy, wy, w))
+            print("                got =%r" % (g,))
+    ok = model_match and ocean_intact and not spurious_lead_q
+    print("RESULT: %s" % ("PASS" if ok else "FAIL"))
+    return 0 if ok else 1
+
+
+def judge_replay(out):
+    """Re-judge a saved screen.txt/serial.log without booting a guest."""
+    body = make_body()
+    url_arg = "http://10.0.2.2:%d%s" % (HTTP_PORT, BODY_PATH)
+    header = "--- %s ---" % url_arg
+    footer = "--- %d bytes ---" % len(body)
+    path = os.path.join(out, "screen.txt")
+    with open(path, encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    got = [list(ln.ljust(COLS)[:COLS]) for ln in lines]
+    got += [[' '] * COLS for _ in range(ROWS - len(got))]
+    got = got[:ROWS]
+    want, stats = model_screen(body, header, footer, HINT)
+    print("REPLAY: %s" % path)
+    return judge(got, want, stats, os.path.join(out, "serial.log"))
+
+
 def main(argv):
     iso = os.path.join(REPO, "kernel_v25", "catos.iso")
     out = os.path.join(REPO, "artifacts", "conwrap-1207")
@@ -246,10 +329,14 @@ def main(argv):
             globals()["MONITOR_PORT"] = int(args.pop(0))
         elif a == "--out":
             out = args.pop(0)
+        elif a == "--replay":
+            globals()["REPLAY"] = True
         elif not a.startswith("-"):
             iso = os.path.abspath(a)
 
-    qemu = find_qemu("/home/user/bin/qemu-system-i386")
+    if globals().get("REPLAY"):
+        return judge_replay(out)
+    qemu = find_qemu(None)
     if not qemu or not os.path.isfile(iso):
         print("BLOCKED: need QEMU and a built ISO (got %r / %r)" % (qemu, iso))
         return 2
@@ -261,10 +348,12 @@ def main(argv):
     footer = "--- %d bytes ---" % len(body)
 
     srv = serve(body, HTTP_PORT)
-    disk = os.path.join(out, "conwrap_disk.img")
-    if not os.path.exists(disk):
-        with open(disk, "wb") as fh:
-            fh.truncate(64 * 1024 * 1024)
+    # Stage the disk under /tmp: qemu takes a write-lock on the image and
+    # fails with "Failed to get write lock" when the file lives on this
+    # workspace's filesystem (same trap qemu_driver._stage_image avoids).
+    disk = "/tmp/cjkwrap_disk_%d.img" % MONITOR_PORT
+    with open(disk, "wb") as fh:
+        fh.truncate(64 * 1024 * 1024)
     serial_path = os.path.join(out, "serial.log")
     if os.path.exists(serial_path):
         os.remove(serial_path)
@@ -278,16 +367,22 @@ def main(argv):
         import subprocess
         cmdline = [qemu, "-m", "256", "-no-reboot", "-display", "none",
                    "-vga", "std",
-                   "-netdev", "user,id=n0", "-device", "pcnet,netdev=n0",
+                   "-netdev", "user,id=n0", "-device", "e1000,netdev=n0",
                    "-serial", "file:" + serial_path,
                    "-monitor", "tcp:127.0.0.1:%d,server,nowait" % MONITOR_PORT,
                    "-cdrom", iso, "-boot", "order=d",
                    "-drive", "file=%s,format=raw,if=ide" % disk]
+        qerr = open(os.path.join(out, "qemu.stderr.log"), "wb")
         proc = subprocess.Popen(cmdline, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL)
+                                stderr=qerr)
         for _ in range(40):
             if proc.poll() is not None:
                 print("BLOCKED: qemu exited rc=%r" % proc.returncode)
+                try:
+                    with open(os.path.join(out, "qemu.stderr.log"), "rb") as fh:
+                        print(fh.read().decode("latin1")[-600:])
+                except Exception:
+                    pass
                 return 2
             try:
                 s = socket.create_connection(("127.0.0.1", MONITOR_PORT),
@@ -325,57 +420,12 @@ def main(argv):
             for ln in got:
                 fh.write("".join(ln).rstrip() + "\n")
 
-        want, stats = model_screen(body, header, footer)
+        want, stats = model_screen(body, header, footer, HINT)
         with open(os.path.join(out, "model.txt"), "w", encoding="utf-8") as fh:
             for ln in want:
                 fh.write("".join(ln).rstrip() + "\n")
 
-        d, m = read_serial_breadcrumb(serial_path)
-
-        # Compare every row from the top down to the footer line (the prompt
-        # below it is not modelled).  Rows above the footer are exactly the
-        # curl output region, including rows that scrolled away.
-        footer_row = next((y for y in range(ROWS - 1, -1, -1)
-                           if "bytes ---" in "".join(got[y])), None)
-        if footer_row is None:
-            print("BLOCKED: footer line not on screen (curl output missing)")
-            print("SCREEN:")
-            for ln in got:
-                print("  " + "".join(ln).rstrip())
-            return 2
-        diffs = []
-        for y in range(0, footer_row + 1):
-            g = "".join(got[y]).rstrip()
-            w = "".join(want[y]).rstrip()
-            if g != w:
-                diffs.append((y, w, g))
-
-        got_text = "\n".join("".join(r) for r in got)
-        want_text = "\n".join("".join(r) for r in want)
-        model_match = (not diffs)
-        ocean_got = got_text.count("ocean")
-        ocean_want = want_text.count("ocean")
-        ocean_intact = (ocean_got == ocean_want) and ("?cea" not in got_text)
-
-        lead_q_got = [y for y in range(ROWS) if "".join(got[y])[:1] == "?"]
-        lead_q_want = [y for y in range(ROWS) if "".join(want[y])[:1] == "?"]
-        spurious_lead_q = [y for y in lead_q_got if y not in lead_q_want]
-
-        print("JUDGE: MODEL_MATCH=%d" % (1 if model_match else 0))
-        print("JUDGE: OCEAN_INTACT=%d ocean_got=%d ocean_want=%d"
-              % (1 if ocean_intact else 0, ocean_got, ocean_want))
-        print("JUDGE: LEAD_Q spurious=%r model=%r" % (spurious_lead_q, lead_q_want))
-        print("JUDGE: TXT_CJK_D=%r TXT_CJK_M=%r" % (d, m))
-        print("JUDGE: MODEL wide_cells=%d scrolls=%d" % (stats["wide"], stats["scrolls"]))
-        if diffs:
-            print("DIFF rows=%d" % len(diffs))
-            for y, w, g in diffs[:8]:
-                print("  row%2d want=%r" % (y, w))
-                print("         got =%r" % (g,))
-
-        ok = model_match and ocean_intact and not spurious_lead_q
-        print("RESULT: %s" % ("PASS" if ok else "FAIL"))
-        return 0 if ok else 1
+        return judge(got, want, stats, serial_path)
     finally:
         try:
             if proc:

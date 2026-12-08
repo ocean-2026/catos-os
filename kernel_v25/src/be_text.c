@@ -120,6 +120,13 @@ static void text_note_cjk(void) {
     ser_putc((char)('0' + (con_dbg_write_depth_max > 9 ? 9 : con_dbg_write_depth_max)));
     ser_write("\n");
     con_write("\nnote: 切 gfx 模式可显示中文 (switch to gfx mode to display CJK)\n");
+    /* sampled AFTER the hint's own write: this is the nesting level the
+     * reentrant write actually ran at (outer writer + 1). */
+    ser_write("TXT:cjk2 d=");
+    ser_putc((char)('0' + (con_dbg_write_depth > 9 ? 9 : con_dbg_write_depth)));
+    ser_write(" m=");
+    ser_putc((char)('0' + (con_dbg_write_depth_max > 9 ? 9 : con_dbg_write_depth_max)));
+    ser_write("\n");
 }
 
 static void text_load_hz(uint32_t cp, uint8_t slot) {

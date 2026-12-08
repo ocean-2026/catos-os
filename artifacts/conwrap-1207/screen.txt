@@ -1,0 +1,25 @@
+  R18|ocean? ocean? ocean? ocean?
+  R19|ocean? ocean? ocean? ocean?
+  R20|ocean? ocean? ocean? ocean?
+  L01|ocean? ocean? ocean? ocean? ocean? ocean? ocean? ocean? ocean? ocean? ocea
+n? ocean? ocean? ocean? ocean? ocean? ocean? ocean? ocean? ocean? ocean? ocean?
+ocean? ocean?
+  ANCHOR-ocean-0123456789-abcdefghij
+  L02|tail-ocean? ocean? ocean? -end
+  MARKER-ocean-END
+
+  note: ?  gfx ? ? ? ? ? ? ?  (switch to gfx mode to display CJK)
+  --- 953 bytes ---
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
