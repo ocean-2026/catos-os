@@ -451,3 +451,11 @@
 - **今晚主线**：①HDA 250 ms（`T-08-05`，SLA 今天） ②`be_text` 重入 baseline（`T-07-03`，SLA 今天） ③CS4231A 48k 判 unsupported ④ES1370 残留 +12 ms 定容差 ⑤自举线 009 v2 拿 `cap` 实值 ⑥GUI 三条声明式几何。
 - **QEMU 排班**：00:20 声卡 / 01:30 自举 / 02:40 串口 / 03:40 后门禁与 GUI。
 - 清单全文 `artifacts/nightshift/20261209-跨夜开工.md`。
+
+## 2026-12-09 01:42–02:0x 每日待办清零轮（禁推窗口，只 commit）
+
+- **门禁收绿（本轮核心）**：跨夜的 `artifacts/gate/20261209-002938` 从 `ABORTED` 补成 **`RESULT = GREEN`**——`booted payload sha256 = b3cbd380…`、`logs verified = 14/14`、`source HEAD = 32f4169`、`work tree = CLEAN`。两窗补跑 10 片（`stack-stack/region/flip/ztwo` 01:42–01:46；`kinds/dedup/drag/stack-window/stack-menu/link` 01:46–01:50），再补一片带构建的 `ce`（01:50–01:56）产出 `build.log`，`--finalize` 由假红 `missing:build` 转绿。
+- **到期条目**：`T-07-03` 做了**静态核验**（`con_write` 只出现在 `text_diag()`，`text_scroll/draw_cell/set_palette` 三回调零 `con_write`），运行态 `vdiag` baseline 仍欠；`T-08-02/03/05` 在夜内已闭环（状态回填补进总表）。
+- **问题清单**：只剩 **#52** 待验证；009 探针把"cap 传错"推翻，故障收窄到 `pp_expand_line` 函数体，缺的证据写在 `问题清单 §三十二`。
+- 明细 `artifacts/nightshift/20261209-清零轮-门禁收绿与问题清单核验.md`。
+- **未 push、未同步 `D:\CatOs`**（22:00–06:00 时间锁）。
