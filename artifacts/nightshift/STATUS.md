@@ -432,3 +432,15 @@
 - **F7（QEMU 键盘注入失效）**：本机 `qemu-system-i386 -version` 直接起不来（缺 `libpmem.so.1`，需带 `LD_LIBRARY_PATH`），但 14 门里 `drag`/`tbar-keys`/`kinds` 这些**依赖 sendkey** 的门全绿 ⇒ 至少 6.2 下注入可用；本条是宿主 QEMU 版本坑（非内核 bug），维持环境噪音 ❓。
 - **`D:\CatOs` 未同步**：`manage_environment list` 仍只有 `vm` 一台在线，Windows 侧不可达。欠 `main` 到 `3a0e200`、`2.83.3`/`2.83.4` 两个 ISO（`2.83.2` 也仍欠）。
 - **自举线**：`send_message` 已唤醒 `o_0009jeiS7vf`（restarted，标题「自举线 C89 合规」）；按纪律 QEMU 归门禁窗口，它只做读码/宿主层测试/写用例。
+
+## 2026-12-08 17:05–18:0x 每日收束（七项）
+
+- **① 上游学习**：`git ls-remote` 上游 HEAD = `c55c84b8`，与 `上游增量-c55c84b-2026-12-05.md` 同一个提交，12-06/12-07 也是同一 sha ⇒ **新增 0 条**，无「可直接用/需改造/不适用」条目可写（不编造）。复核记录 `docs/developer/91-上游学习/上游复核-2026-12-08-无新增.md`。
+- **② 项目梳理 + 分支合并**：`feat/audio-v3`（`99ff958`）合入 `main` → **`b2a1fe6`**。冲突 2 处，均为文档，已手工双端合并：`artifacts/delivery/INDEX.md`（保留音频 2.83.3 段 + main 的「归档（prev）」段）、`docs/developer/90-待办/全局待办总表.md`（保留 HEAD 已关闭的 T-07-04/-05 + 音频 §25/§26）。内核文件零冲突。
+- **③ 合并态门禁（14/14 GREEN，CLEAN）**：`artifacts/gate/SHUT-20261208`，分 6 片跑（`e3+link`（带构建）/ `ce` / `vprobe` / `pixel` / `drag+dedup+kinds` / `stack-{stack,region,flip}` / `stack-{ztwo,window,menu}`），`--finalize` = `logs verified 14/14`、`RESULT = GREEN`、`source HEAD = b2a1fe6`、`work tree = CLEAN`、payload `aafb8c59…`。分片是因为本 VM 约 10 分钟整机重启一次，整轮 11 分钟以上必被连坐。
+- **关键事实（决定不出新版本号）**：合并态构建出的 payload sha256 = `aafb8c59fe3284…`，**与 `catos-v2.83.4.iso` 的 payload 逐字节相同** ⇒ 合并没有改动内核一个字节（`T-2026-12-04-02` 的构建可复现固定点仍在），所以**不新开 2.83.5**，`2.83.4` 就是合并态的内核件。合并态新增的只是测试与文档（corner 组、iso_archive、INDEX/待办），这些已被本轮 pixel/其余 13 门覆盖。
+- **④ 目录整理**：根目录 4 个 `merge-gate*.log` + `merge-t06.log` 移入 `artifacts/gate/_stray/`；根目录 `catos-v2.83.1.iso`/`catos-v2.83.2.iso` **保留不动**（已在 `artifacts/delivery/prev/` 归档，二进制不擅自删/移）；`.gitignore` 已覆盖 `*.iso/*.pe/*.log/kernel_v25/build/*.bin`，无需新增规则。
+- **⑤ 临时清理与萃取**：新写 `docs/developer/92-经验与判例/音频驱动-判据与命令口径-2026-12-08.md`，把"能抓声/不能抓声"的分设备判据、ES1370 FRAMECNT 回卷语义、CS4231A MODE2 版本寄存器坑、OPL2 Block 取舍、wav 头 size=0 坑收进正式文档；临时证据仍留 `artifacts/audio-20261207/` 只作索引。§26 追加"17:0x 实测回填"段（T-08-02 仍红 / -03 探测通过未抓声 / -04 未证明出声 / -05 未做）。
+- **⑥ 截图**：今日可见改动=圆角体系（T-07-06 已闭 + 新 `corner` 断言），证据 `artifacts/gui4-20261207/evidence/T-06-07-04/corner-live.png`（绿帧）与 `corner-selftest-red.png`（反向自测红帧，证明断言有牙）；门禁侧 `SHUT-20261208/pixel.log` 七组全 PASS。今日无新增可见 UI 改动，未补拍新帧。
+- **⑦ 自举线（`o_0009jeiS7vf`，纯宿主层，QEMU 一次未起）**：B1 复核三项与 `B1-impact` 文档一致（`paging.h:104 USER_HEAP_MAX 0x150000u`、slack 12,832 B、`--strict` RC=0）⇒ 无代码可动、不占门禁；008 探针可执行性全绿（`git apply --check` clean、`sh -n` OK、`judge008.py --run /tmp/nonexistent` RC=2），排窗一行=单跑 `run-008.sh` 约 3–5 min、不需 14 门；**B5 数字更正为 80 例 PASS 56 / FAIL 24**（旧 76/49/27 是 R8 旧数）。commit `52143de` 未 push。
+- **`D:\CatOs` 未同步**：`manage_environment list` 仍只有 `vm` 在线，Windows 侧不可达；欠 `main@b2a1fe6` 与 `2.83.4`（`2.83.2`/`2.83.3` 也仍欠）。

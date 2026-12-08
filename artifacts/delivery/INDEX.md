@@ -212,3 +212,9 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
 |---|---|---|---|---|
 | `catos-v2.83.1.iso` | 12589056 | `052b08158b71673a6358b85eb7d8ab320a0a74415a4ce98888680cb5d4fafda6` | 2026-12-08 00:13 | 换版前归档（iso_archive.sh） |
 | `catos-v2.83.2.iso` | 12589056 | `b5c3588536e650f90be93e1e5ab2f46f296bf3f835aa3c9cbe9e6d80fa53e56f` | 2026-12-08 00:13 | 换版前归档（iso_archive.sh） |
+
+## 合并态复验（2026-12-08 17:5x）
+
+- `feat/audio-v3` 合入 `main` = `b2a1fe6`；合并态一轮 14 门分片跑 `artifacts/gate/SHUT-20261208/` = `logs verified 14/14`、`RESULT = GREEN`、`work tree = CLEAN`。
+- 合并态构建 payload sha256 = `aafb8c59fe328404dba7424cd574b2ac368777b8f2a381947421415234b10cd1`，**与 `catos-v2.83.4.iso` 内嵌 payload 逐字节相同** ⇒ 内核无变化，本版件即合并状态交付件，不新开版本号。
+- 未同步：`D:\CatOs`（Windows 环境不在线）。
