@@ -274,6 +274,14 @@ IM_GROW_CHECKS = [
      "min_h": 120, "gap": 4, "natural_h": 480, "tol_px": 2, "sentinel_max": 4},
 ]
 
+# 2026-12-09 T-2026-12-06-04（browser content 低风险半）：拉高后视口吃掉纵向余量、状态行贴底。
+# 页内"按 BR_VP_W/BR_VP_H 常量算尺寸"那半（分页/滚动耦合）本轮不做，断言也不冒充已覆盖。
+BR_GROW_CHECKS = [
+    {"kind": "brgeom", "what": "content-fill",  "tag": "br-content-fill",
+     "pad_y": 16, "title": 20, "bar": 22, "status": 16, "gap": 4, "natural_h": 386, "tol_px": 2},
+    {"kind": "brgeom", "what": "status-bottom", "tag": "br-status-bottom", "tol_px": 2},
+]
+
 CHECK_GROUPS = {
     "dark": DEFAULT_CHECKS,
     "dots": DOTS_CHECKS,
@@ -283,6 +291,7 @@ CHECK_GROUPS = {
     "corner": CORNER_CHECKS,
     "st-grow": ST_GROW_CHECKS,
     "im-grow": IM_GROW_CHECKS,
+    "br-grow": BR_GROW_CHECKS,
     "dots-term": DOTS_TERM_CHECKS,
     "free": FREE_CHECKS,
     "light": THEME_LIGHT_CHECKS,
@@ -309,6 +318,7 @@ GROUP_BG = {
     "corner": DARK_BG,
     "st-grow": DARK_BG,
     "im-grow": DARK_BG,
+    "br-grow": DARK_BG,
     "dark": DARK_BG,
     "light": LIGHT_BG,
     "hc": HC_BG,
@@ -709,6 +719,37 @@ def _im_check(ppm, ch, bg, tol):
     return True, "; ".join(msgs)
 
 
+def _br_check(ppm, ch, bg, tol):
+    """T-2026-12-06-04：content 吃掉纵向余量 + 状态行贴底（读 GUI:brgeom）。"""
+    g = _named_rects("GUI:brgeom ", ("root", "vp", "st"))
+    if g is None:
+        return False, "串口没有 GUI:brgeom（探针 br-grow 没跑 / GUI_SERIAL_FILE 未指对）"
+    if any(k not in g for k in ("root", "vp", "st")):
+        return False, "brgeom 缺字段：%s" % (g,)
+    rx, ry, rw, rh = g["root"]
+    vx, vy, vw, vh = g["vp"]
+    sx, sy, sw, sh = g["st"]
+    tl = int(ch.get("tol_px", 2))
+
+    if ch.get("what") == "status-bottom":
+        bottom_st = sy + sh
+        bottom_root_content = ry + rh - int(ch.get("pad_y", 8))
+        ok = abs(bottom_st - bottom_root_content) <= tl
+        return ok, "status 底=%d 根内容底=%d（差 %d，期望 <=%d）" % (
+            bottom_st, bottom_root_content, bottom_st - bottom_root_content, tl)
+
+    # content-fill：视口高 = 根内容高 - 标题 - 工具条 - 状态 - 3 个 gap
+    natural = int(ch.get("natural_h", 386))
+    if rh <= natural:
+        return False, "root.h=%d 未高于自然高 %d（探针没真拉高）" % (rh, natural)
+    pad_y = int(ch.get("pad_y", 16))
+    want = (rh - pad_y - int(ch.get("title", 20)) - int(ch.get("bar", 22))
+            - int(ch.get("status", 16)) - 3 * int(ch.get("gap", 4)))
+    ok = abs(vh - want) <= tl and abs(vw - (rw - 16)) <= tl
+    return ok, "root.h=%d 期望 vp.h=%d 实测=%d；期望 vp.w=%d 实测=%d" % (
+        rh, want, vh, rw - 16, vw)
+
+
 def _run_checks(ppm, checks, bg, tol):
     failures = []
     passed = 0
@@ -778,6 +819,8 @@ def _run_checks(ppm, checks, bg, tol):
             ok, msg = _st_check(ppm, ch, bg, tol)
         elif kind == "imgeom":
             ok, msg = _im_check(ppm, ch, bg, tol)
+        elif kind == "brgeom":
+            ok, msg = _br_check(ppm, ch, bg, tol)
         elif kind == "dots":
             # 三色圆点：按颜色找 blob，量圆心距/直径/右缘留白/是否越出标题条。
             bx, by, bw, bh = scale_rect(ch["bar"])

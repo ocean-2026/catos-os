@@ -279,6 +279,16 @@ static void br_dec(uint32_t v) {
 
 static int br_reg_slot(void);
 
+/* T-2026-12-06-04 探针导出：当前实例的 root / content / status 几何（只读） */
+void br_probe_rects(int i, int *x, int *y, int *w, int *h) {
+    br_inst_t *b = 0;
+    for (int k = 0; k < BR_MAX; k++) if (pool[k] && pool[k]->in_use) { b = pool[k]; break; }
+    block *bl = 0;
+    if (b) bl = btable_get(i == 0 ? b->root : (i == 1 ? b->content : b->status_blk));
+    if (!bl) { if (x) *x = 0; if (y) *y = 0; if (w) *w = 0; if (h) *h = 0; return; }
+    if (x) *x = bl->x; if (y) *y = bl->y; if (w) *w = bl->w; if (h) *h = bl->h;
+}
+
 static br_inst_t *br_cur_inst(void) {
     int sl = br_reg_slot();
     if (sl >= 0 && pool[sl] && pool[sl]->in_use) return pool[sl];
@@ -1106,9 +1116,17 @@ static void br_build_ui(br_inst_t *b) {
     /* 内容视口：v0 顶部排布，超出由裁剪栈裁掉。 */
     blk_spec view = br_panel(LAYER_WORK, BR_VP_W, BR_VP_H, 0);
     view.gap = 3; view.pad_l = 4; view.pad_r = 4; view.pad_t = 4; view.pad_b = 4;
+    /* T-2026-12-06-04（低风险半）：content 用声明式弹性 —— 窗口拉高后视口吃掉
+     * 纵向剩余（原来恒 BR_VP_H，余量全变成底部死区），横向也跟随窗口宽。
+     * 仍未做：页内百分比按 BR_VP_W/BR_VP_H 常量算（分页/滚动一并改，留给下一轮）。 */
+    view.grow = 1;
+    view.align_cross = XALN_STRETCH;
     b->content = b_column(b->root, &view);
 
     blk_spec st = br_panel(LAYER_WORK, BR_VP_W, 16, 0);
+    /* 状态行锚底：视口变高后不再停在打开时的 y（T-06-04 低风险半）。 */
+    st.anchor = ANC_B;
+    st.align_cross = XALN_STRETCH;
     b->status_blk = b_text(b->root, &st, b->status);
 }
 

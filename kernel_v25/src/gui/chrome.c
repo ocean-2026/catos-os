@@ -126,6 +126,7 @@ void gui_work_area(int *w, int *h) {
 static int      probe_tb_high = 0;
 static int      probe_grow = 0;
 static int      im_shrink_probe = 0;   /* T-2026-12-06-03：images 收矮取几何 */
+static int      br_grow_probe = 0;     /* T-2026-12-06-04：browser 拉高取几何 */
 static int      shot_term = 0;    /* 探针：打开一个终端（cascade 槽 0 → (8,8)） */   /* 探针：打开后按拖动右下角手势拉高窗口 */
 static int      np_loop = 0;
 static int      np_double = 0;   /* 探针：关闭请求连发两次（复现孤儿弹窗） */      /* 探针 T-06-15：notepad「改→关→save」循环次数 */
@@ -5871,6 +5872,10 @@ void gui_shell_cmd(const char *arg) {
     else if (!strcmp_probe(word, "np-save-loop")) { np_loop = 30; app_open = APP_NOTEPAD; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "np-save-loop2")) { np_loop = 30; np_double = 1; app_open = APP_NOTEPAD; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "np-min")) { np_min_probe = 1; app_open = APP_NOTEPAD; probe_no_sample = 1; if (rest && style_contains(rest, "hold")) np_min_hold = 1; }
+    else if (!strcmp_probe(word, "br-grow")) {
+        /* `gui br-grow`：开浏览器样本页 → 拖右下角拉高 → 打 root/content/status 几何 */
+        app_open = APP_BROWSER; probe_no_sample = 1; br_grow_probe = 1;
+    }
     else if (!strcmp_probe(word, "im-shrink")) {
         /* `gui im-shrink`：开 images → 拖右下角把窗口压到自然高以下 → 打视口/状态行几何 */
         app_open = APP_IMAGES; probe_no_sample = 1; im_shrink_probe = 1;
@@ -5977,6 +5982,26 @@ void gui_shell_cmd(const char *arg) {
     if (app_open == APP_BROWSER) {
         if (app_path[0]) gui_browser_open(app_path);
         else gui_browser_probe_sample();   /* 无网回归：内嵌样本页 */
+        if (br_grow_probe) {
+            int rx, ry, rw, rh, vx, vy, vw, vh, sx, sy, sw, sh;
+            br_probe_rects(0, &rx, &ry, &rw, &rh);
+            gui_inject_press(rx + rw - 2, ry + rh - 2);
+            gui_inject_move(rx + rw + 120, ry + rh + 300);   /* 拉高 300（视口应吃掉余量） */
+            gui_inject_release();
+            layout_run();
+            gui_frame();
+            br_probe_rects(0, &rx, &ry, &rw, &rh);
+            br_probe_rects(1, &vx, &vy, &vw, &vh);
+            br_probe_rects(2, &sx, &sy, &sw, &sh);
+            ser_write("GUI:brgeom root ");
+            ser_dec(rx); ser_write(","); ser_dec(ry); ser_write(",");
+            ser_dec(rw); ser_write(","); ser_dec(rh);
+            ser_write(" vp "); ser_dec(vx); ser_write(","); ser_dec(vy);
+            ser_write(","); ser_dec(vw); ser_write(","); ser_dec(vh);
+            ser_write(" st "); ser_dec(sx); ser_write(","); ser_dec(sy);
+            ser_write(","); ser_dec(sw); ser_write(","); ser_dec(sh);
+            ser_write("\n");
+        }
     }
     if (app_open == APP_BLKGEN) blkgen_build();
     if (shot_term) gui_term_open();
