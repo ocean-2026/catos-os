@@ -151,7 +151,7 @@ def boot():
             time.sleep(2)
     if sock is None:
         raise RuntimeError("no monitor")
-    for i in range(45):
+    for i in range(60):
         time.sleep(2)
         if os.path.exists(serial) and b"shell prompt ready" in open(serial, "rb").read():
             print("prompt ready after", (i + 1) * 2, "s")
@@ -166,7 +166,10 @@ def run_case(word, shot, settle=3.0, close=True):
     dump(shot)
     if close:
         sendkey("esc", 0.8)
-        time.sleep(1.0)
+        time.sleep(0.6)
+        # 关窗后焦点未必回命令行：补一次回车把焦点送回 shell，避免下一条命令落空。
+        sendkey("ret", 0.6)
+        time.sleep(0.6)
 
 
 def serial_check():
@@ -220,7 +223,8 @@ def main():
         return
     cmd("theme dark", 0.8)
     # 1280×1024 组（本轮 ISO 起机即 1280）
-    run_case("files /bin", "fm-1280-root-bin", settle=3.0)   # 挂盘后应见 /bin 条目
+    run_case("files /bin", "fm-1280-bin", settle=3.0)         # 串口应见 FM:open cwd=/bin n=?
+    run_case("fm2-rects", "fm-1280-rects", settle=2.0)        # 矩形探针：root/toolbar/sidebar/content/preview/status
     run_case("fm2-list", "fm-1280-list", settle=3.0)         # 四列列表
     run_case("fm2", "fm-1280-icon", settle=3.0)
     run_case("fm2-sort", "fm-1280-sort-size", settle=3.0)
