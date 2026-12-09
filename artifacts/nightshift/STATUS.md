@@ -495,3 +495,12 @@
 - **`feat/audio-v3` 并入 main**：仅 `shell.c` 两张命令表冲突，取并集（保留 `es1370gr`）。
 - **门禁 `artifacts/gate/M-20261209`**：合并态 14 门 + `--finalize`，结果见该目录 `SUMMARY.txt`。
 - **`D:\CatOs` 未同步**：Windows 环境不可达（`ENV_NOT_FOUND`），改给 ISO 的 CDN 链接。
+
+## 2026-12-10 00:05–00:2x 跨夜 GUI-G2（P0 假绿定性，宿主侧）
+
+- **结论先行**：上一轮 FM 取证为假绿，三条 P0 已登记 `T-2026-12-10-01/02/03`（2 天 SLA，截止 12-12），状态如实写"证据不成立 / 枚举恒 0 / 几何未生效"，未写已闭环。
+- **P0-A 根因（宿主侧闭环）**：旧 harness 未挂磁盘 → `ata_scan=0` → `fat_probe=-1` → `fs_ready=0` → 枚举返回 -1 被映射 `n=0`。`fbbb16a` 的 `wtime/wdate` append-only 步长假设静态排除。待挂盘实机复核 `n>0`。
+- **P0-B 已修一刀**：`0e19b4a` 根块去 STRETCH（窗口 720×896→应 720×480）；`d2bf31f` titlebar 圆点 RGB 残留清零。
+- **宿主侧门禁**：`build.sh iso` RC=0；`check_link_layout --strict` RC=0。14 门内容级实跑待 VM 窗口放行。
+- **缺口**：真 1024×768 一组 + 1280 列表视图全屏；样本（目录/.txt/长名 ≥60 字符）种植；工具栏/侧栏/空态错位待实机复核。
+- **提交**：`174d745`（文档+旧取证）、`0e19b4a`（几何根因）、`d2bf31f`（tbar token 收尾）。分支 `feat/ui-g2`，只 commit 未 push。
