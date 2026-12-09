@@ -31,6 +31,8 @@ static void ser_dec_u(uint32_t v) {
 #define HANDLE      12
 
 static int       exit_requested;
+/* 2026-12-09 UI-G2：最近一次鼠标坐标（只读导出给自绘组件做 hover）。 */
+static int       last_mx, last_my;
 static block    *focused;
 static block    *focus_stack[4];
 static int       focus_n;
@@ -301,6 +303,7 @@ static void on_wheel(int x, int y, int dz) {
 }
 
 static void on_press(int x, int y) {
+    last_mx = x; last_my = y;
     /* 点在最上层浮层矩形外：先关闭浮层并回投 dismiss，本帧不再向下下发点击。 */
     if (pop_dismiss_at(x, y)) return;
     block *b = hit_test(x, y);
@@ -505,6 +508,7 @@ void gui_pump_input(void) {
             if (drag_mode != DRAG_NONE || sb_drag_target()) on_release(e.x, e.y);
             else if (armed_block) on_release(e.x, e.y);  /* armed 按钮松开重算命中 */
             else {
+                last_mx = e.x; last_my = e.y;
                 block *old_hov = hover_block;
                 block *new_hov = hit_test(e.x, e.y);
                 hover_block = new_hov;
@@ -610,7 +614,8 @@ void gui_inject_rpress(int x, int y) { on_right_press(x, y); }
 void gui_inject_release(void)        { on_release(armed_x0, armed_y0); }
 void gui_inject_release_at(int x, int y) { on_release(x, y); }
 void gui_inject_wheel(int x, int y, int dz) { on_wheel(x, y, dz); }
-void gui_inject_hover(int x, int y) { hover_block = hit_test(x, y); }
+void gui_inject_hover(int x, int y) { last_mx = x; last_my = y; hover_block = hit_test(x, y); }
+void gui_cursor_get(int *x, int *y) { if (x) *x = last_mx; if (y) *y = last_my; }
 void gui_inject_press_block(block_id id) { pressed_block = btable_get(id); }
 void gui_inject_hover_block(block_id id) { hover_block = btable_get(id); }
 void gui_inject_key(int code) { if (key_hook) key_hook(code, key_ud); }
