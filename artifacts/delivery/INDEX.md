@@ -226,3 +226,10 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
 - 文件：`catos-v2.83.5.iso` = 12,627,968 B；载荷 `ISO_BLOB_SHA256=19a079414067d1cd…`、`OFFSET=10725376`、`SIZE=1859872`，`verify_iso_payload` = **MATCH**；`kernel.bin` 1,859,872 B。
 - 与前一版差异：payload 由 `aafb8c59…`（2.83.4）变为 `19a07941…`，故按规则**新开修订号**（不用日期后缀）。
 - `D:\CatOs` 同步：本轮 Windows 环境已在线，代码/文档由 `git fetch + merge --ff-only` 拉齐；ISO 见 `D:\CatOs\catos-v2.83.5.iso`。
+
+## catos-v2.83.6（2026-12-09 17:5x 每日收束，合并态 14/14 GREEN + 内容级校验）
+
+- 文件：`catos-v2.83.6.iso`，12,632,064 B，sha256 `818a5bda35caefa6…`
+- payload：`043ea1c37865807fb9d5d3afb61923701501dd34fc997f1f2bf821458e6579e4`（offset 10725376 / size 1864120 / MATCH）
+- 门禁：`artifacts/gate/SHUT-20261209` → `RESULT = GREEN`、`logs 14/14`、`log content = OK`、`pixel groups = all groups PASS`、HEAD `aca08c3`
+- 相对 2.83.5 的变化：新增 `snddiag`（只读 PCI 音频扫描）、修 pixel 门假绿（`gate_logcheck`）、修 st-grow 探针命令词

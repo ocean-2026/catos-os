@@ -474,3 +474,10 @@
 - **#52 根因找到（自举线 011 真跑，12:16–12:19）**：`stage2 R out=35822120 o=37027520 v=37027520 c=105 cap=139264`，`v` 恰等于 `&o` ⇒ CC2 把 `if (*o >= cap)` 编成 `if (o >= cap)`，指针值恒 ≥ cap ⇒ `pp_putc` 恒早退 ⇒ 零写入 ⇒ 垃圾 token ⇒ `cr2=0x1` 页错误。同函数 `out[*o]`/`(*o)++` 正确 ⇒ 上下文相关 codegen 漏解引用。登记为 **#53**。**修复未做**，本条不关。
 - **T-07-03 运行态仍欠**：新探针 `tests/vdiag_cjk_serial_probe.py` 两窗（13:02 / 13:05）都没拿到有效证据——第一次缺 `force_text`；第二次加上了，但文本屏读取在本 build 下解析成"每行一字符"，`vdiag` 也未被 shell 接收（COM1 无 `VGA regs:`）。`RESULT = RED`，V2/V3 的两个 PASS 是空判，不作证据。
 - 本轮只改文档 + 新增一个探针脚本，**无内核改动**，因此不跑 14 门、不开新 ISO 版本。
+
+## 2026-12-09 17:23–17:5x 每日收束（假绿修复后第一次真绿）
+
+- **门禁 `artifacts/gate/SHUT-20261209` → `RESULT = GREEN`**：payload `043ea1c3…`、`logs verified 14/14`、`log content = OK`、`pixel groups = all groups PASS`、source HEAD `aca08c3`。这是**假绿机制修好后的第一次内容级校验通过**，跟 12:00 那次不同：现在任何一段 `RESULT=FAIL` 都会让整轮红。
+- **st-grow 第一次真绿**：`body.w=484 / opts.w=380(=484-96-8) / body.h=652=cat.h=opts.h / last.y+h=756=body底` 三格全 ok。根因是探针命令词写错（`gui settings` 不存在，只有 `shot-settings`），不是产品 bug。
+- **假绿机制本身已修**：`gate_all --finalize` 以前只核"14 份日志在 + 首行 sha 对"，不看内容；现在 `tools/gate_logcheck.py` 扫全部 `RESULT=` 行、pixel 逐段判、段数 <6 判红，并且**开局先自测校验器**（自测红则整轮红）。
+- **上游无新增**：`Nothing-Left2024/CatOS-Next` HEAD 仍 `c55c84b8`，与 12-05/06/07/08 记录同一提交。
