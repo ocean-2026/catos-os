@@ -267,6 +267,14 @@ static int tm_key(int code, void *ud) {
     (void)ud;
     if (!tm_active) return 0;
     if (code == 27) { gui_taskmgr_close_all(); return 1; }          /* Esc */
+    if (code == KB_DOWN) {
+        if (sel < nr - 1) { sel++; tm_update_status(); gui_mark_dirty(tm_body); }
+        return 1;
+    }
+    if (code == KB_UP) {
+        if (sel > 0) { sel--; tm_update_status(); gui_mark_dirty(tm_body); }
+        return 1;
+    }
     if (code == 0x7f || code == 0x0d) { tm_end_task(); return 1; }   /* Del / Enter */
     return 0;
 }
@@ -349,6 +357,13 @@ void gui_taskmgr_open(const char *path) {
     layout_run();
     tm_active = 1;
     gui_set_key_hook(tm_key, 0);
+    {
+        char nbuf[12], sbuf[12]; nbuf[0] = sbuf[0] = 0;
+        xnum(nbuf, sizeof(nbuf), (uint32_t)nr);
+        xnum(sbuf, sizeof(sbuf), (uint32_t)sel);
+        ser_write("TM:open nr="); ser_write(nbuf);
+        ser_write(" sel="); ser_write(sbuf); ser_write("\n");
+    }
     gui_mark_dirty_union(pr, pr->x, pr->y, pr->w, pr->h);
 }
 
