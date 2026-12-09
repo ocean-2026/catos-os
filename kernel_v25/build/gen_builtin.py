@@ -65,6 +65,9 @@ FILES += [
     ("/bin/rel8.so",             os.path.join(ROOT, "extapp", "bin", "rel8.so")),
     ("/appdevelop/API.TXT",      os.path.join(ROOT, "extapp", "docs", "API.txt")),
     ("/appdevelop/CEFORMAT.TXT", os.path.join(ROOT, "extapp", "docs", "CEFORMAT.txt")),
+    ("/docs/welcome.md",        os.path.join(ROOT, "extapp", "docs", "welcome.md")),
+    ("/docs/guide.md",           os.path.join(ROOT, "extapp", "docs", "guide.md")),
+    ("/docs/syntax.md",          os.path.join(ROOT, "extapp", "docs", "syntax.md")),
 ]
 
 # Optional extras: embedded when the file exists, skipped (with a note)

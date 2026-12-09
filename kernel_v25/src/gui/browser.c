@@ -664,6 +664,286 @@ static void br_add_text_block(br_inst_t *b, const char *txt, int scale, int acce
     b->blocks++;
 }
 
+/* ---- Markdown 本地分支（v0 行级渲染） ----------------------------------- */
+
+static void br_navigate(br_inst_t *b, const char *url, int push_hist);
+
+/* 路径是否为 Markdown 文档（.md / .markdown，大小写不敏感）。 */
+static int br_md_ext_is(const char *u) {
+    int n = xlen(u);
+    if (n >= 4 && u[n - 3] == '.') {
+        char a = u[n - 2], c = u[n - 1];
+        if (a == 'm' || a == 'M') {
+            if (c == 'd' || c == 'D') return 1;
+        }
+    }
+    if (n >= 10) {
+        static const char suf[] = ".markdown";
+        int ok = 1;
+        for (int k = 0; k < 9; k++) {
+            char a = u[n - 9 + k];
+            if (a >= 'A' && a <= 'Z') a += 32;
+            if (a != suf[k]) { ok = 0; break; }
+        }
+        if (ok) return 1;
+    }
+    return 0;
+}
+
+/* 从本地 FS 读 Markdown 文档进 html 缓冲（相对路径按 cwd 解析）。 */
+static int br_md_load(br_inst_t *b, const char *path) {
+    uint32_t cl, sz;
+    if (fs_resolve_file(path, &cl, &sz) != 0) return -1;
+    if (br_alloc_html(b) < 0) return -1;
+    int n = fs_read_at(path, (char *)b->html, 0, BR_HTML_CAP - 1);
+    if (n < 0) { b->bytes = 0; return -1; }
+    b->html[n] = 0;
+    b->bytes = n;
+    b->status_code = 200;
+    b->ok = 1;
+    b->elapsed_ms = 0;
+    return 0;
+}
+
+enum { MD_PLAIN = 0, MD_BOLD, MD_ITAL, MD_CODE, MD_LINK };
+
+typedef struct {
+    char txt[BR_RUN_MAX];
+    int  kind;
+    char href[BR_URL_MAX];
+} md_seg_t;
+
+static void br_v0_link_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *bl = btable_get(id);
+    br_inst_t *b = bl ? (br_inst_t *)bl->usr : 0;
+    if (!b) return;
+    for (int i = 0; i < b->lk_n; i++) {
+        if (b->lk[i].blk == id) {
+            br_navigate(b, b->lk[i].href, 1);
+            return;
+        }
+    }
+}
+
+static void br_md_seg_block(br_inst_t *b, block_id row, const md_seg_t *s) {
+    blk_spec t = br_panel(LAYER_WORK, -1, -1, 0);
+    t.scale = 1;
+    if (s->kind == MD_BOLD) t.font_bold = 1;
+    if (s->kind == MD_ITAL) t.role_fg = ROLE_ACCENT;   /* 内核无斜体字形：用 accent 色区分 */
+    if (s->kind == MD_CODE) { t.role_bg = ROLE_PANEL; t.border_w = 1; }
+    if (s->kind == MD_LINK) {
+        t.role_fg = ROLE_ACCENT;
+        t.focusable = 1;
+        t.on_click = br_v0_link_click;
+        t.usr = b;
+    }
+    block_id blk = b_text(row, &t, pool_put(b, s->txt, xlen(s->txt)));
+    if (s->kind == MD_LINK && b->lk_n < BR2_LINK_MAX) {
+        b->lk[b->lk_n].blk = blk;
+        xcopy(b->lk[b->lk_n].href, BR_URL_MAX, s->href);
+        b->lk_n++;
+    }
+    b->blocks++;
+}
+
+/* 解析一行内联标记：`code` / **bold** / *italic* / [text](href) / 普通文本。 */
+static int br_md_inline(const char *line, int len, md_seg_t *segs, int max_seg) {
+    int n = 0, i = 0;
+    while (i < len && n < max_seg) {
+        char c = line[i];
+        md_seg_t *s = &segs[n];
+        memset(s, 0, sizeof(*s));
+        if (c == '`') {
+            int j = i + 1;
+            while (j < len && line[j] != '`') j++;
+            int k = 0;
+            while (i + 1 < j && k < BR_RUN_MAX - 1) s->txt[k++] = line[++i];
+            s->txt[k] = 0;
+            i = j < len ? j + 1 : len;
+            s->kind = MD_CODE;
+            n++;
+        } else if (c == '*' && i + 1 < len && line[i + 1] == '*') {
+            int j = i + 2;
+            while (j + 1 < len && !(line[j] == '*' && line[j + 1] == '*')) j++;
+            int k = 0;
+            while (i + 2 < j && k < BR_RUN_MAX - 1) s->txt[k++] = line[++i];
+            s->txt[k] = 0;
+            i = j + 1 < len ? j + 2 : len;
+            s->kind = MD_BOLD;
+            n++;
+        } else if (c == '*') {
+            int j = i + 1;
+            while (j < len && line[j] != '*') j++;
+            int k = 0;
+            while (i + 1 < j && k < BR_RUN_MAX - 1) s->txt[k++] = line[++i];
+            s->txt[k] = 0;
+            i = j < len ? j + 1 : len;
+            s->kind = MD_ITAL;
+            n++;
+        } else if (c == '[') {
+            int j = i + 1;
+            while (j < len && line[j] != ']') j++;
+            int k = 0;
+            while (i + 1 < j && k < BR_RUN_MAX - 1) s->txt[k++] = line[++i];
+            s->txt[k] = 0;
+            if (j < len && line[j] == ']' && j + 1 < len && line[j + 1] == '(') {
+                int q = j + 2, h = 0;
+                while (q < len && line[q] != ')' && h < BR_URL_MAX - 1)
+                    s->href[h++] = line[q++];
+                s->href[h] = 0;
+                i = q < len ? q + 1 : len;
+            } else {
+                i = j < len ? j + 1 : len;
+            }
+            s->kind = MD_LINK;
+            n++;
+        } else {
+            int k = 0;
+            while (i < len) {
+                char d = line[i];
+                if (d == '`' || d == '*' || d == '[') break;
+                if (k < BR_RUN_MAX - 1) s->txt[k++] = d;
+                i++;
+            }
+            s->txt[k] = 0;
+            s->kind = MD_PLAIN;
+            n++;
+        }
+    }
+    return n;
+}
+
+static void br_md_paragraph(br_inst_t *b, const char *text, int len) {
+    md_seg_t segs[8];
+    int ns = br_md_inline(text, len, segs, 8);
+    if (ns == 0) return;
+    blk_spec row = br_panel(LAYER_WORK, -1, -1, 0);
+    row.gap = 2;
+    block_id rid = b_row(b->content, &row);
+    for (int i = 0; i < ns; i++) br_md_seg_block(b, rid, &segs[i]);
+}
+
+static void br_md_heading(br_inst_t *b, int level, const char *text, int len) {
+    blk_spec t = br_panel(LAYER_WORK, -1, -1, 0);
+    t.scale = level <= 1 ? 3 : level == 2 ? 2 : 1;
+    t.font_bold = 1;
+    t.pad_t = 4; t.pad_b = 2;
+    b_text(b->content, &t, pool_put(b, text, len));
+    b->blocks++;
+}
+
+static void br_md_list_item(br_inst_t *b, const char *bullet,
+                            const char *text, int len) {
+    md_seg_t segs[8];
+    int ns = br_md_inline(text, len, segs, 8);
+    blk_spec row = br_panel(LAYER_WORK, -1, -1, 0);
+    row.gap = 2;
+    block_id rid = b_row(b->content, &row);
+    blk_spec pb = br_panel(LAYER_WORK, -1, -1, 0);
+    b_text(rid, &pb, bullet);
+    for (int i = 0; i < ns; i++) br_md_seg_block(b, rid, &segs[i]);
+    b->blocks++;
+}
+
+static void br_md_code_line(br_inst_t *b, const char *text, int len) {
+    blk_spec t = br_panel(LAYER_WORK, BR_VP_W - 16, 16, 0);
+    t.role_bg = ROLE_PANEL;
+    t.pad_l = 4;
+    b_text(b->content, &t, pool_put(b, text, len));
+    b->blocks++;
+}
+
+static void br_md_parse(br_inst_t *b, const uint8_t *src, int len) {
+    b->pool_n = 0; b->run_n = 0; b->lk_n = 0;
+    b->nodes = 0; b->blocks = 0;
+
+    int i = 0, in_code = 0;
+    char para[BR_RUN_MAX]; int pn = 0;
+
+    while (i < len) {
+        int e = i;
+        while (e < len && src[e] != '\n') e++;
+        int ll = e - i;
+        const char *line = (const char *)src + i;
+        int st = 0;
+        while (st < ll && (line[st] == ' ' || line[st] == '\t')) st++;
+        int rl = ll - st;
+        const char *body = line + st;
+
+        /* 围栏代码块 ``` 开关 */
+        if (st <= 3 && rl >= 3 && body[0] == '`' && body[1] == '`' && body[2] == '`') {
+            in_code = !in_code;
+            i = e + 1;
+            continue;
+        }
+        if (in_code) {
+            br_md_code_line(b, body, rl);
+            i = e + 1;
+            continue;
+        }
+        if (rl == 0) { pn = 0; i = e + 1; continue; }
+
+        /* 标题 # .. #### */
+        if (body[0] == '#') {
+            int level = 0;
+            while (level < rl && body[level] == '#' && level < 4) level++;
+            if (level >= 1 && level <= 4 &&
+                (body[level] == ' ' || body[level] == '\t')) {
+                int t = level + 1;
+                while (t < rl && (body[t] == ' ' || body[t] == '\t')) t++;
+                if (pn > 0) { br_md_paragraph(b, para, pn); pn = 0; }
+                br_md_heading(b, level, body + t, rl - t);
+                i = e + 1;
+                continue;
+            }
+        }
+
+        /* 水平线 --- / *** */
+        if ((rl >= 3 && body[0] == '-' && body[1] == '-' && body[2] == '-') ||
+            (rl >= 3 && body[0] == '*' && body[1] == '*' && body[2] == '*')) {
+            if (pn > 0) { br_md_paragraph(b, para, pn); pn = 0; }
+            blk_spec dv = br_panel(LAYER_WORK, BR_VP_W - 16, 2, 0);
+            b_divider(b->content, &dv);
+            b->blocks++;
+            i = e + 1;
+            continue;
+        }
+
+        /* 无序列表 */
+        if ((body[0] == '-' || body[0] == '*') && rl > 1 &&
+            (body[1] == ' ' || body[1] == '\t')) {
+            if (pn > 0) { br_md_paragraph(b, para, pn); pn = 0; }
+            br_md_list_item(b, "• ", body + 2, rl - 2);
+            i = e + 1;
+            continue;
+        }
+
+        /* 有序列表 1. */
+        int od = 0, ol = 0;
+        while (ol < rl && body[ol] >= '0' && body[ol] <= '9') {
+            od = od * 10 + (body[ol] - '0'); ol++;
+        }
+        if (ol > 0 && ol < rl && body[ol] == '.' &&
+            ol + 1 < rl && (body[ol + 1] == ' ' || body[ol + 1] == '\t')) {
+            char bullet[12]; int bn = 0;
+            bullet[bn++] = (char)('0' + (od % 10));
+            bullet[bn++] = '.'; bullet[bn++] = ' '; bullet[bn] = 0;
+            if (pn > 0) { br_md_paragraph(b, para, pn); pn = 0; }
+            br_md_list_item(b, bullet, body + ol + 2, rl - ol - 2);
+            i = e + 1;
+            continue;
+        }
+
+        /* 普通段落：折入缓冲，遇下一块级元素或空行再 flush */
+        if (pn > 0) para[pn++] = ' ';
+        int k = 0;
+        while (k < rl && pn < BR_RUN_MAX - 1) para[pn++] = body[k++];
+        i = e + 1;
+    }
+    if (pn > 0) br_md_paragraph(b, para, pn);
+}
+
 /* ---- 图片解码（BMP/PPM 内存/FS 路径；PNG/JPEG 浮点路径本内核不支持） ------ */
 
 static uint16_t br_rd_u16(const uint8_t *p) {
@@ -1828,13 +2108,17 @@ static void br_navigate(br_inst_t *b, const char *url, int push_hist) {
         for (int i = 0; i < len && i < BR_HTML_CAP - 1; i++) b->html[i] = (uint8_t)doc[i];
         b->bytes = len; b->status_code = 0; b->elapsed_ms = 0; b->ok = 1;
         rc = 0;
+        br_parse_html(b, b->html, b->bytes);
+    } else if (br_md_ext_is(b->url) && br_md_load(b, b->url) == 0) {
+        /* 本地 Markdown 文档：读 FS → 行级 Markdown 渲染器。 */
+        rc = 0;
+        br_md_parse(b, b->html, b->bytes);
     } else {
         rc = br_fetch(b, b->url);
+        if (rc == 0) br_parse_html(b, b->html, b->bytes);
     }
 
-    if (rc == 0) {
-        br_parse_html(b, b->html, b->bytes);
-    } else {
+    if (rc != 0) {
         b->error = 1;
         br_build_error_page(b);
     }
@@ -2020,6 +2304,12 @@ static void br_addr_backspace(br_inst_t *b) {
 }
 
 static void br_submit(br_inst_t *b) {
+    if (br_md_ext_is(b->addr)) {
+        /* 本地 Markdown 路径：不补 http:// 前缀，原样交给导航。 */
+        if (BR2_ENABLE) br2_nav(b, b->addr, 1);
+        else            br_navigate(b, b->addr, 1);
+        return;
+    }
     char norm[BR_URL_MAX];
     br_normalize(norm, sizeof(norm), b->addr);
     if (norm[0] == 0) {

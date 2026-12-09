@@ -1041,6 +1041,7 @@ static void desk_open_entry(int i) {
     }
     if (is_dir)                       { gui_filemgr_open(path); return; }
     if (desk_ext_is(nm, "txt"))       { gui_notepad_open(path); return; }
+    if (desk_ext_is(nm, "md"))        { gui_browser_open(path); return; }
     if (desk_ext_is(nm, "bmp") || desk_ext_is(nm, "ppm"))
                                       { gui_images_open(path); return; }
 }
