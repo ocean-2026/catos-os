@@ -1201,6 +1201,8 @@ void fat_list_dir_view(uint32_t dirclus, fat_view_cb cb, void *ud,
             v.name = shown; v.attr = b[11]; v.cluster = cl; v.size = sz;
             memcpy_(v.raw, b, 11);
             v.first = b[0]; v.insane = !sane; v.slot = slot;
+            v.wtime = (uint16_t)(b[22] | ((uint16_t)b[23] << 8));
+            v.wdate = (uint16_t)(b[24] | ((uint16_t)b[25] << 8));
             slot++;
             cb(&v, ud);
         }

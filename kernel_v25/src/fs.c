@@ -578,6 +578,8 @@ static void raw_collect_cb(const fat_view_t *v, void *ud) {
         memcpy_(e->raw, v->raw, 11);
         e->insane = v->insane;
         e->slot = v->slot;
+        e->wtime = v->wtime;
+        e->wdate = v->wdate;
     }
     u->count++;
 }

@@ -60,6 +60,8 @@ struct fs_raw_ent {
     uint8_t  raw[11];
     int      insane;
     int      slot;
+    uint16_t wtime;             /* 2026-12-09 UI-G2：FAT 写入时间/日期（append-only） */
+    uint16_t wdate;
 };
 int        fs_enum_entries_raw(const char *path, struct fs_raw_ent *out,
                                int maxn, int *hidden);

@@ -107,6 +107,9 @@ typedef struct {
     uint8_t  first;        /* raw name[0] */
     int      insane;       /* 1 = fails fat_name_sane() */
     int      slot;         /* slot index inside the directory */
+    /* 2026-12-09 UI-G2：FAT 目录项的写入时间（append-only；旧读取方零回归）。
+     * 原始编码：wtime = HH<<11|MM<<5|SS/2，wdate = (Y-1980)<<9|M<<5|D。 */
+    uint16_t wtime, wdate;
 } fat_view_t;
 typedef void (*fat_view_cb)(const fat_view_t *v, void *ud);
 
