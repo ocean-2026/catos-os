@@ -771,44 +771,52 @@ static int md_run_len(const char *line, int len, int i, char c) {
 static int br_md_inline(const char *line, int len, md_seg_t *segs, int max_seg) {
     int n = 0, i = 0;
     while (i < len && n < max_seg) {
-        char c = line[i];
         md_seg_t *s = &segs[n];
         memset(s, 0, sizeof(*s));
+        char c = line[i];
 
         if (c == '`') {
             int k = md_run_len(line, len, i, '`');   /* 开围栏长度 1..2 */
             int j = i + k;
-            while (j < len && md_run_len(line, len, j, '`') < k) j++;
-            int end = j;
+            int close = j;
+            while (close < len && md_run_len(line, len, close, '`') < k) close++;
+            int end = close;
             int kk = 0;
             while (i + k < end && kk < BR_RUN_MAX - 1) s->txt[kk++] = line[i + k++];
             s->txt[kk] = 0;
-            i = j < len ? j + md_run_len(line, len, j, '`') : len;
+            i = close < len ? close + md_run_len(line, len, close, '`') : len;
             s->kind = MD_CODE;
             n++;
         } else if (c == '*' && i + 1 < len && line[i + 1] == '*') {
             int j = i + 2;
             while (j + 1 < len && !(line[j] == '*' && line[j + 1] == '*')) j++;
+            int closed = j + 1 < len;                /* 找到闭合 ** */
+            int stop = closed ? j : len;
             int kk = 0;
-            while (i + 2 < j && kk < BR_RUN_MAX - 1) s->txt[kk++] = line[++i];
+            for (int q = i + 2; q < stop && kk < BR_RUN_MAX - 1; q++)
+                s->txt[kk++] = line[q];
             s->txt[kk] = 0;
-            i = j + 1 < len ? j + 2 : len;
+            i = closed ? j + 2 : len;
             s->kind = MD_BOLD;
             n++;
         } else if (c == '*') {
             int j = i + 1;
             while (j < len && line[j] != '*') j++;
+            int closed = j < len;
+            int stop = closed ? j : len;
             int kk = 0;
-            while (i + 1 < j && kk < BR_RUN_MAX - 1) s->txt[kk++] = line[++i];
+            for (int q = i + 1; q < stop && kk < BR_RUN_MAX - 1; q++)
+                s->txt[kk++] = line[q];
             s->txt[kk] = 0;
-            i = j < len ? j + 1 : len;
+            i = closed ? j + 1 : len;
             s->kind = MD_ITAL;
             n++;
         } else if (c == '[') {
             int j = i + 1;
             while (j < len && line[j] != ']') j++;
             int kk = 0;
-            while (i + 1 < j && kk < BR_RUN_MAX - 1) s->txt[kk++] = line[++i];
+            for (int q = i + 1; q < j && kk < BR_RUN_MAX - 1; q++)
+                s->txt[kk++] = line[q];
             s->txt[kk] = 0;
             if (j < len && line[j] == ']' && j + 1 < len && line[j + 1] == '(') {
                 int q = j + 2, h = 0;
@@ -848,31 +856,31 @@ static void br_md_paragraph(br_inst_t *b, const char *text, int len) {
     for (int i = 0; i < ns; i++) br_md_seg_block(b, rid, &segs[i]);
 }
 
-/* 标题层级：用字号档 + 字重 + accent 色 + 上下留白区分；不再使用不受支持的
- * scale>1 缩放路径（该路径度量/光栅不一致，是标题叠印的根因）。 */
+/* 标题层级：用字号档 + 字重 + accent 色 + 上下留白区分；标题文本同样走内联
+ * 解析，确保 `**`/`*`/反引号标记不直出到屏上。 */
 static void br_md_heading(br_inst_t *b, int level, const char *text, int len) {
-    blk_spec t = br_panel(LAYER_WORK, -1, -1, 0);
-    t.wrap_lines = 255;
-    t.ellipsis = 0;
-    t.font_bold = 1;
-    t.align_cross = XALN_START;
-    if (level == 1) {
-        t.font_size = 3;                 /* 24px */
-        t.role_fg = ROLE_ACCENT;
-        t.pad_t = 8; t.pad_b = 8;
-    } else if (level == 2) {
-        t.font_size = 2;                 /* 16px */
-        t.role_fg = ROLE_ACCENT;
-        t.pad_t = 6; t.pad_b = 6;
-    } else if (level == 3) {
-        t.font_size = 2;                 /* 16px */
-        t.pad_t = 4; t.pad_b = 4;
-    } else {
-        t.font_size = 1;                 /* 8px */
-        t.pad_t = 4; t.pad_b = 4;
+    md_seg_t segs[8];
+    int ns = br_md_inline(text, len, segs, 8);
+    blk_spec row = br_panel(LAYER_WORK, -1, -1, 0);
+    row.wrap_lines = 255;
+    row.ellipsis = 0;
+    row.align_cross = XALN_START;
+    int fs, pt, pb;
+    if (level == 1)      { fs = 3; pt = 8; pb = 8; }   /* 24px */
+    else if (level == 2) { fs = 2; pt = 6; pb = 6; }   /* 16px */
+    else if (level == 3) { fs = 2; pt = 4; pb = 4; }
+    else                 { fs = 1; pt = 4; pb = 4; }   /* 8px */
+    row.pad_t = pt; row.pad_b = pb;
+    block_id rid = b_row(b->content, &row);
+    for (int i = 0; i < ns; i++) {
+        md_seg_t *s = &segs[i];
+        blk_spec t = br_md_seg_spec(s);
+        t.font_size = (uint8_t)fs;
+        t.font_bold = 1;
+        if (level == 1) t.role_fg = ROLE_ACCENT;
+        b_text(rid, &t, pool_put(b, s->txt, xlen(s->txt)));
+        b->blocks++;
     }
-    b_text(b->content, &t, pool_put(b, text, len));
-    b->blocks++;
 }
 
 /* 列表项：无序用 accent 小方块（`•` 无字形，回退会渲染成引号）；

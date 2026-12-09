@@ -30,11 +30,11 @@
 #include "keyboard.h"
 #include "display.h"
 
-#define CV_MAX_PAGES 64
+#define CV_MAX_PAGES 128
 
-/* 逻辑画布尺寸（与 shot-canvas / pixel 门禁几何对齐：左上 158,104，200×160）。 */
-#define PW 200
-#define PH 160
+/* 逻辑画布尺寸：400×300；窗口相应放大到约 720×480。 */
+#define PW 400
+#define PH 300
 
 /* ---- 工具枚举 ---- */
 enum {
@@ -521,17 +521,11 @@ static void paint_repaint(void) {
 }
 
 static void paint_update_status(void) {
-    static const char *tn[] = {
-        "Pen", "Eraser", "Line", "Rect", "Ellipse", "Picker"
-    };
-    static const char *tn_zh[] = {
-        "画笔", "橡皮", "直线", "矩形", "椭圆", "取色"
-    };
-    xcopy(paint_status_buf, sizeof(paint_status_buf),
-          trs(tn[cur_tool], tn_zh[cur_tool]));
-    xcat(paint_status_buf, sizeof(paint_status_buf), "  w=");
+    /* 缩写状态：w=笔宽  u=撤销步/容量，单行不叠字。 */
+    paint_status_buf[0] = 0;
+    xcat(paint_status_buf, sizeof(paint_status_buf), "w=");
     xnum(paint_status_buf, sizeof(paint_status_buf), (uint32_t)cur_width);
-    xcat(paint_status_buf, sizeof(paint_status_buf), "  undo=");
+    xcat(paint_status_buf, sizeof(paint_status_buf), "  u=");
     xnum(paint_status_buf, sizeof(paint_status_buf), (uint32_t)undo_n);
     xcat(paint_status_buf, sizeof(paint_status_buf), "/");
     xnum(paint_status_buf, sizeof(paint_status_buf), (uint32_t)STROKE_MAX);
@@ -802,8 +796,8 @@ void gui_canvas_demo(void) {
     undo_n = redo_n = 0; stroking = 0;
     memset(&cur, 0, sizeof(cur));
 
-    /* 三行控件（工具 / 调色板 / 动作）各自收在内容宽内，避免溢出子块落到窗口外。 */
-    blk_spec root = cv_panel(LAYER_WORK, PW + 16, PH + 120, 1);
+    /* 控件行：工具 / 调色板 / 动作，各自收在内容宽内；窗口约 720×480。 */
+    blk_spec root = cv_panel(LAYER_WORK, 720, 480, 1);
     root.pad_l = 8; root.pad_r = 8; root.pad_t = 8; root.pad_b = 8;
     root.gap = 4;
     root.focusable = 1;
@@ -811,12 +805,12 @@ void gui_canvas_demo(void) {
     root.on_click = paint_root_click;
     paint_root = b_column(root_id, &root);
     block *pr = btable_get(paint_root);
-    gui_set_pos(pr, 150, 80);
+    gui_set_pos(pr, 120, 60);
     pr->st.corner_radius = 16;
     ui_z_front(pr);
 
     /* 标题条：标签 + 关闭圆点。 */
-    blk_spec title = cv_panel(LAYER_WORK, PW, 16, 0);
+    blk_spec title = cv_panel(LAYER_WORK, 704, 16, 0);
     title.role_bg = ROLE_BAR; title.bg = INHERIT_COLOR;
     title.align_cross = XALN_STRETCH;
     title.align_main = ALN_SPACE_BETWEEN;
@@ -838,14 +832,14 @@ void gui_canvas_demo(void) {
         cv_dirty(paint_cv, 0, 0, PW, PH);
     }
 
-    /* 工具行：笔/橡皮/直线/矩形/椭圆/取色。 */
-    blk_spec trow = cv_panel(LAYER_WORK, PW, 22, 0);
+    /* 工具行：笔/橡皮/直线/矩形/椭圆/取色（2–3 字母缩写）。 */
+    blk_spec trow = cv_panel(LAYER_WORK, 704, 22, 0);
     trow.bg = INHERIT_COLOR; trow.gap = 4;
     block_id tr = b_row(paint_root, &trow);
-    static const char *ten[] = { "Pen", "Eraser", "Line", "Rect", "Ellipse", "Picker" };
+    static const char *ten[] = { "Pen", "Era", "Lin", "Rct", "Ell", "Pck" };
     static const char *tzh[] = { "画笔", "橡皮", "直线", "矩形", "椭圆", "取色" };
     for (int i = 0; i < TOOL_N; i++) {
-        blk_spec bp = cv_panel(LAYER_WORK, 26, 22, 1);
+        blk_spec bp = cv_panel(LAYER_WORK, 42, 22, 1);
         bp.role_bg = ROLE_PANEL;
         bp.corner_tl = bp.corner_tr = bp.corner_bl = bp.corner_br = 8;
         bp.on_click = paint_tool_click;
@@ -854,7 +848,7 @@ void gui_canvas_demo(void) {
     }
 
     /* 调色板行：6 个色样，单独一行收在内容宽内。 */
-    blk_spec prow = cv_panel(LAYER_WORK, PW, 22, 0);
+    blk_spec prow = cv_panel(LAYER_WORK, 704, 22, 0);
     prow.bg = INHERIT_COLOR; prow.gap = 6;
     block_id prw = b_row(paint_root, &prow);
     for (int i = 0; i < palette_n(); i++) {
@@ -866,20 +860,19 @@ void gui_canvas_demo(void) {
         b_button(prw, &sw, "");
     }
 
-    /* 动作行：笔宽 +/-、撤销/重做/清空/保存。 */
-    blk_spec arow = cv_panel(LAYER_WORK, PW, 22, 0);
+    /* 动作行：笔宽 +/-、撤销/重做/清空/保存（缩写，按钮 42 宽）。 */
+    blk_spec arow = cv_panel(LAYER_WORK, 704, 22, 0);
     arow.bg = INHERIT_COLOR; arow.gap = 4;
     block_id ar = b_row(paint_root, &arow);
-    paint_make_button(ar, 26, "-", "-", paint_w_down);
-    paint_make_button(ar, 26, "+", "+", paint_w_up);
-    paint_make_button(ar, 26, "Undo", "撤销", paint_undo_click);
-    paint_make_button(ar, 26, "Redo", "重做", paint_redo_click);
-    paint_make_button(ar, 26, "Clear", "清空", paint_clear_click);
-    paint_make_button(ar, 26, "Save", "保存", paint_save_click);
+    paint_make_button(ar, 42, "-", "-", paint_w_down);
+    paint_make_button(ar, 42, "+", "+", paint_w_up);
+    paint_make_button(ar, 42, "Und", "撤销", paint_undo_click);
+    paint_make_button(ar, 42, "Rdo", "重做", paint_redo_click);
+    paint_make_button(ar, 42, "Clr", "清空", paint_clear_click);
+    paint_make_button(ar, 42, "Sav", "保存", paint_save_click);
 
-    /* 状态行。 */
-    blk_spec st = cv_panel(LAYER_WORK, PW, 16, 0);
-    st.anchor = ANC_B;
+    /* 状态行：独立一行，缩写文案，避免与动作行叠字。 */
+    blk_spec st = cv_panel(LAYER_WORK, 704, 16, 0);
     st.align_cross = XALN_STRETCH;
     paint_status = b_text(paint_root, &st, paint_status_buf);
     paint_update_status();
