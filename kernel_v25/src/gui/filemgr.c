@@ -53,6 +53,10 @@
 #define FM_GRID_W       96
 #define FM_GRID_H       104
 #define FM_GRID_GAP     8
+/* 图标单元纵向真分配：图标区 64 + 间距 8 + 名称行 18 + 类型行 14 = 104。 */
+#define FM_GRID_ICON_ZONE 64
+#define FM_GRID_NAME_ROW  18
+#define FM_GRID_TYPE_ROW  14
 #define FM_CARD_R       8
 #define FM_BTN_W        32
 #define FM_BTN_H        28
@@ -994,21 +998,32 @@ static void fm_content_render(block_id id) {
                 int i = f->order[d];
                 int gx = c->x + 8 + col * (FM_GRID_W + FM_GRID_GAP);
                 int gy = c->y + 8 + r * (FM_GRID_H + FM_GRID_GAP);
+                int icon_y = gy + (FM_GRID_ICON_ZONE - 32) / 2;
+                int name_y = gy + FM_GRID_ICON_ZONE + 8;
+                int type_y = name_y + FM_GRID_NAME_ROW;
+#ifdef CATOS_FM_PROBE
+                if (r == 0 && col == 0) {
+                    ser_write("FM:cell y0="); fm_ser_dec((uint32_t)gy);
+                    ser_write(" icon_y="); fm_ser_dec((uint32_t)icon_y);
+                    ser_write(" name_y="); fm_ser_dec((uint32_t)name_y);
+                    ser_write(" type_y="); fm_ser_dec((uint32_t)type_y); ser_write("\n");
+                }
+#endif
                 int hot = (mx >= gx && mx < gx + FM_GRID_W && my >= gy && my < gy + FM_GRID_H);
                 if (f->sel_map[d]) fm_card(gx, gy, FM_GRID_W, FM_GRID_H, FM_CARD_R, tok->sel_bg);
                 else if (hot)      fm_card(gx, gy, FM_GRID_W, FM_GRID_H, FM_CARD_R, tok->hover_bg);
                 icon_glyph_run(c, icon_for_entry(f->names[i], fm_is_dir(f, i)),
-                               fm_icon_color(f, i), gx + (FM_GRID_W - 32) / 2, gy + 12, 2);
+                               fm_icon_color(f, i), gx + (FM_GRID_W - 32) / 2, icon_y, 2);
                 char lab[FM_NAME_LEN];
                 fm_ell(f->names[i], FM_GRID_W - 16, lab, sizeof(lab));
                 int lw = gui_text_width_utf8(lab);
-                fm_draw(lab, gx + (FM_GRID_W - lw) / 2, gy + 60,
+                fm_draw(lab, gx + (FM_GRID_W - lw) / 2, name_y,
                         f->sel_map[d] ? tok->sel_fg : tok->fg);
                 char ty[24];
                 xcopy(ty, sizeof(ty), fm_type_label(f->names[i], fm_is_dir(f, i)));
                 fm_ell(ty, FM_GRID_W - 16, ty, sizeof(ty));
                 lw = gui_text_width_utf8(ty);
-                fm_draw(ty, gx + (FM_GRID_W - lw) / 2, gy + 82,
+                fm_draw(ty, gx + (FM_GRID_W - lw) / 2, type_y,
                         f->sel_map[d] ? tok->sel_fg : tok->muted);
             }
         }
@@ -1255,7 +1270,10 @@ static void fm_status_render(block_id id) {
     int y = b->y + (FM_STATUS_H - 16) / 2;
     char s[120];
 
-    /* 状态栏只输出 ASCII：非 ASCII 字节在 8px 档回落成缺字占位 '?'。 */
+    /* 状态栏只输出 ASCII：非 ASCII 字节在 8px 档回落成缺字占位 '?'。
+     * 首段必须先清空 s：未初始化栈缓冲被 fm_dec_cat 的 xlen 读到垃圾字节，
+     * 解码成缺字 '?' 前缀（D4 残字根因，非格式串问题）。 */
+    xcopy(s, sizeof(s), "");
     fm_dec_cat(s, sizeof(s), (uint32_t)f->dn);
     xcat(s, sizeof(s), " items");
     fm_draw(s, b->x + 12, y, tok->muted);
