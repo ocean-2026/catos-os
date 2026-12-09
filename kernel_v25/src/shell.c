@@ -9035,9 +9035,10 @@ static const char *const AUTOSTART_DEFAULT =
  * boot_autostart()); keeping the constant would invite someone to re-seed
  * it by accident. */
 
+/* 探针镜像专用（-DCATOS_FM_PROBE=1）：跳过 autostart 里阻塞 shell 的 `gui`
+ * 桌面命令；`about` 等其余命令照常执行。宏未定义时行为与主线完全一致。 */
 static void boot_autostart(void) {
     if (!fs_fs_ready()) return;
-    btime_mark("S7a autostart enter");
     /* seed dir + default banner (fs_write_raw skips an existing file) */
     fs_mkdir(AUTOSTART_DIR);
     fs_write_raw(AUTOSTART_DIR "/banner.sh", AUTOSTART_DEFAULT,
@@ -9063,13 +9064,11 @@ static void boot_autostart(void) {
                                   (uint32_t)slen_(AUTOSTART_DEFAULT), 0);
         }
     }
-    btime_mark("S7b banner seeded");
     /* v2.72 final: sshd is NOT started at boot any more.  The seed below
      * is deliberately gone -- an always-on :22 listener on a hobby OS with
      * an unsigned package path is a liability, not a feature.  `sshd` (or
      * `sshd -d`) still starts it by hand when a session needs it. */
 
-    btime_mark("S7c autoexec start");
     char names[8][FS_NAME_MAX];
     int n = fs_enum_files(AUTOSTART_DIR, names, 8);
     if (n <= 0) return;
@@ -9116,7 +9115,9 @@ static void boot_autostart(void) {
                 *larg = 0; larg++;
                 while (*larg == ' ' || *larg == '\t') larg++;
             }
-            ser_write("S7c1 cmd="); ser_write(lcmd); ser_write("\n");
+#ifdef CATOS_FM_PROBE
+            if (!strcmp_(lcmd, "gui")) continue;   /* 跳过阻塞 shell 的桌面命令 */
+#endif
             if (as_daemon) {
                 /* v2.72 final: the builtin-daemon branch is gone.  It existed
                  * only to boot-start sshd, and that is exactly what the user
@@ -9162,7 +9163,9 @@ static void boot_autostart(void) {
                     *larg = 0; larg++;
                     while (*larg == ' ' || *larg == '\t') larg++;
                 }
-                ser_write("S7c1 cmd="); ser_write(line); ser_write("\n");
+#ifdef CATOS_FM_PROBE
+                if (!strcmp_(line, "gui")) continue;
+#endif
                 shell_exec(line, larg);
             }
             g_script_mode = 0;
@@ -9173,10 +9176,8 @@ static void boot_autostart(void) {
 #endif
         }
     }
-    btime_mark("S7d autoexec done");
     net_boot_status();              /* keep the one-line NIC status at boot */
     vga_write("\n");
-    btime_mark("S7e autostart exit");
 }
 
 /* `autostart --install gui`：把运行期选择写进盘内 /etc/autostart；
