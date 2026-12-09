@@ -155,7 +155,7 @@ def boot():
             time.sleep(2)
     if sock is None:
         raise RuntimeError("no monitor")
-    for i in range(90):
+    for i in range(150):
         time.sleep(2)
         if os.path.exists(serial) and b"shell prompt ready" in open(serial, "rb").read():
             print("prompt ready after", (i + 1) * 2, "s")
