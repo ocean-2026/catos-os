@@ -15,7 +15,10 @@ import os, sys, time, socket, subprocess, struct, zlib, shutil, re
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
 RUN = os.path.join(ROOT, "artifacts/gui-overnight/20261210")
-ISO = os.path.join(ROOT, "kernel_v25/catos.iso")
+ISO = os.environ.get("FM_ISO", os.path.join(ROOT, "kernel_v25/catos.iso"))
+# 期望分辨率：1280×1024 默认；1024×768 组用 FM_DIMS=1024,768 + FM_ISO=catos-1024x768.iso
+EXPECT = tuple(int(x) for x in os.environ.get("FM_DIMS", "1280,1024").split(","))
+PREFIX = os.environ.get("FM_PREFIX", "fm-1280-")
 DISK = os.path.join(ROOT, "kernel_v25/catos_disk.img")
 #  scratch 副本必须落 /tmp（ext4）：hpvs_fs 上 QEMU 写锁 fcntl 取不到，
 #  会在 "Failed to get write lock" 处立刻退出。交付盘原镜像不挂写、不改动。
@@ -23,7 +26,7 @@ SCRATCH = "/tmp/fm-20261210-scratch.img"
 QEMU = "/home/user/.local/bin/qemu-system-i386"
 SHARE = "/home/user/qemu-local/root/usr/share/qemu"
 PORT = 4793
-serial = os.path.join(RUN, "serial-fm.log")
+serial = os.environ.get("FM_SERIAL", os.path.join(RUN, "serial-fm.log"))
 
 proc = sock = None
 
@@ -106,7 +109,7 @@ def ppm_to_png(ppm, png):
     os.remove(ppm)
 
 
-def dump(name, expect=(1280, 1024)):
+def dump(name, expect=EXPECT):
     ppm = os.path.join(RUN, name + ".ppm")
     png = os.path.join(RUN, name + ".png")
     if os.path.exists(ppm):
@@ -163,7 +166,7 @@ def run_case(word, shot, settle=3.0, close=True):
     type_text("gui " + word)
     sendkey("ret", 1.0)
     time.sleep(settle)
-    dump(shot)
+    dump(PREFIX + shot)
     if close:
         sendkey("esc", 0.8)
         time.sleep(0.6)
@@ -197,8 +200,9 @@ def serial_check():
         if "step=" + step in txt:
             print("  tour step", step, "seen")
 
-    # 落一份数字台账，避免凭印象回报
-    with open(os.path.join(RUN, "RESULT.md"), "w") as r:
+    # 落一份数字台账，避免凭印象回报（按分辨率前缀分文件，互不覆盖）
+    tag = PREFIX.rstrip("-").replace("fm-", "")
+    with open(os.path.join(RUN, "RESULT-%s.md" % tag), "w") as r:
         r.write("# FM 取证数字台账（2026-12-10）\n\n")
         r.write("## FM:open\n\n| cwd | n |\n|---|---|\n")
         for cwd, n in opens:
@@ -222,17 +226,17 @@ def main():
         print("booted; monitor on", PORT)
         return
     cmd("theme dark", 0.8)
-    # 1280×1024 组（本轮 ISO 起机即 1280）
-    run_case("files /bin", "fm-1280-bin", settle=3.0)         # 串口应见 FM:open cwd=/bin n=?
-    run_case("fm2-rects", "fm-1280-rects", settle=2.0)        # 矩形探针：root/toolbar/sidebar/content/preview/status
-    run_case("fm2-list", "fm-1280-list", settle=3.0)         # 四列列表
-    run_case("fm2", "fm-1280-icon", settle=3.0)
-    run_case("fm2-sort", "fm-1280-sort-size", settle=3.0)
-    run_case("fm2-menu", "fm-1280-menu", settle=3.0)
-    run_case("fm2-props", "fm-1280-props", settle=3.0)
-    run_case("fm2-collapse", "fm-1280-sidebar-collapsed", settle=3.0)
-    run_case("fm2-empty", "fm-1280-empty", settle=3.0)
-    run_case("fm2-tour", "fm-1280-tour", settle=5.0)
+    # 1280×1024 组（本轮 ISO 起机即 1280）；1024×768 组用 FM_ISO/FM_DIMS/FM_PREFIX 切换
+    run_case("files /bin", "bin", settle=3.0)                 # 串口应见 FM:open cwd=/bin n=?
+    run_case("fm2-rects", "rects", settle=2.0)                # 矩形探针：root/toolbar/sidebar/content/preview/status
+    run_case("fm2-list", "list", settle=3.0)                 # 四列列表
+    run_case("fm2", "icon", settle=3.0)
+    run_case("fm2-sort", "sort-size", settle=3.0)
+    run_case("fm2-menu", "menu", settle=3.0)
+    run_case("fm2-props", "props", settle=3.0)
+    run_case("fm2-collapse", "sidebar-collapsed", settle=3.0)
+    run_case("fm2-empty", "empty", settle=3.0)
+    run_case("fm2-tour", "tour", settle=5.0)
     serial_check()
     print("done. serial:", serial)
 
