@@ -5903,6 +5903,11 @@ void gui_shell_cmd(const char *arg) {
         else if (style_contains(rest, "hc")) shot_tok = TOK_HIGH_CONTRAST;
         if (style_contains(rest, "high")) probe_tb_high = 1;
         if (style_contains(rest, "grow")) probe_grow = 1;
+        /* 诊断（T-2026-12-06-05）：请求了 grow 却没打开 settings 时，历史实现里探针
+         * 静默不打任何几何，下游只能报"串口没有 GUI:stgeom"，无法区分
+         * "没进 grow 档"与"GUI_SERIAL_FILE 没接"。这里显式留一行 skip。 */
+        if (probe_grow && app_open != APP_SETTINGS)
+            ser_write("GUI:stgeom skip reason=app-not-settings\n");
         if (style_contains(rest, "tall")) probe_menu_tall = 1;
     }
 
@@ -6036,6 +6041,9 @@ void gui_shell_cmd(const char *arg) {
                 st_probe_rects(3, &cx2, &cy2, &cw2, &ch2);
                 st_probe_rects(4, &ox, &oy, &ow, &oh);
                 st_probe_rects(0, &lx, &ly, &lw, &lh);
+                if (bw <= 0 || bh <= 0 || ow <= 0 || oh <= 0) {
+                    ser_write("GUI:stgeom skip reason=empty-rects\n");
+                } else {
                 ser_write("GUI:stgeom body ");
                 ser_dec(bx); ser_write(","); ser_dec(by); ser_write(",");
                 ser_dec(bw); ser_write(","); ser_dec(bh);
@@ -6046,6 +6054,7 @@ void gui_shell_cmd(const char *arg) {
                 ser_write(" last ");  ser_dec(lx); ser_write(","); ser_dec(ly);
                 ser_write(","); ser_dec(lw); ser_write(","); ser_dec(lh);
                 ser_write("\n");
+                }
             }
             ser_write("GUI:settings-grow root ");
             ser_dec(rx); ser_write(","); ser_dec(ry); ser_write(",");

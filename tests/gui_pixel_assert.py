@@ -619,8 +619,15 @@ def _named_rects(prefix, keys):
 
 
 def _stgeom():
-    """`GUI:stgeom body .. cat .. opts .. last ..`（拉高后的几何）。"""
-    return _named_rects("GUI:stgeom ", ("body", "cat", "opts", "last"))
+    """`GUI:stgeom body .. cat .. opts .. last ..`（拉高后的几何）。
+
+    注意 skip 行 `GUI:stgeom skip reason=...` 同前缀，必须当"没拿到几何"处理，
+    否则会被解析成空 dict、下游误报"缺字段"而不是"没进 grow 档"。
+    """
+    g = _named_rects("GUI:stgeom ", ("body", "cat", "opts", "last"))
+    if not g or "body" not in g:
+        return None
+    return g
 
 
 def _imgeom():
@@ -633,6 +640,10 @@ def _st_check(ppm, ch, bg, tol):
     what = ch.get("what")
     g = _stgeom()
     if g is None:
+        # 分清两层：串口里连 skip 行都没有 = 探针根本没跑/串口没接；有 skip 行 = 没进 grow 档
+        skip = _serial_last("GUI:stgeom skip ")
+        if skip:
+            return False, "没进 grow 档：%s（串口已接，属驱动/命令词问题）" % skip.strip()
         return False, "串口没有 GUI:stgeom（探针没跑 grow 档 / GUI_SERIAL_FILE 未指对）"
     need = ("body", "cat", "opts", "last")
     if any(k not in g for k in need):
