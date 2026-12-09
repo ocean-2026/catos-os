@@ -200,6 +200,9 @@ def serial_check():
         if "step=" + step in txt:
             print("  tour step", step, "seen")
 
+    rects = [ln.strip() for ln in txt.splitlines() if ln.startswith("FM:rect ")]
+    navs = [ln.strip() for ln in txt.splitlines() if ln.startswith("FM:nav ")]
+
     # 落一份数字台账，避免凭印象回报（按分辨率前缀分文件，互不覆盖）
     tag = PREFIX.rstrip("-").replace("fm-", "")
     with open(os.path.join(RUN, "RESULT-%s.md" % tag), "w") as r:
@@ -215,7 +218,17 @@ def serial_check():
         for ln in txt.splitlines():
             if "[corner]" in ln:
                 r.write(ln.strip() + "\n")
-        r.write("```\n")
+        r.write("```\n\n## FM:rect 块几何\n\n```\n")
+        for ln in rects:
+            r.write(ln + "\n")
+        r.write("```\n\n## FM:nav 导航\n\n```\n")
+        for ln in navs:
+            r.write(ln + "\n")
+        r.write("```\n\n## 关键路径操作序列（可复现，对应图名）\n\n")
+        r.write("1. 进入 /bin：命令 `gui files /bin` → FM 打开根目录 /bin（条目 n=%s）；对应图 `%sbin.png`。双击 /bin 内某条目进入其下子目录，由 `FM:nav` 行佐证。\n" % (
+            next((n for cwd, n in opens if cwd == "/bin"), "?"), PREFIX))
+        r.write("2. 视图切换：点列表/图标钮在列表视图 ↔ 图标视图间切换；列表图 `%slist.png`、图标图 `%sicon.png`。\n" % (PREFIX, PREFIX))
+        r.write("3. 右键条目：弹出上下文菜单（Open/Open Folder 等）；菜单项列表见图 `%smenu.png`。\n" % PREFIX)
     return nvals
 
 
@@ -228,6 +241,7 @@ def main():
     cmd("theme dark", 0.8)
     # 1280×1024 组（本轮 ISO 起机即 1280）；1024×768 组用 FM_ISO/FM_DIMS/FM_PREFIX 切换
     run_case("files /bin", "bin", settle=3.0)                 # 串口应见 FM:open cwd=/bin n=?
+    run_case("shot-files", "shotfiles", settle=3.0)            # 监工点名：shot-files 探针全屏图（文件名带 shotfiles）
     run_case("fm2-rects", "rects", settle=2.0)                # 矩形探针：root/toolbar/sidebar/content/preview/status
     run_case("fm2-list", "list", settle=3.0)                 # 四列列表
     run_case("fm2", "icon", settle=3.0)
