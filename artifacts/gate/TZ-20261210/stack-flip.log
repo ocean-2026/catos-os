@@ -1,0 +1,23 @@
+SHA256 ab92b73f45f50cc23ceaacf4a47e99c0d2e3e24ae2717bb56cf4bc14c1e9c70c  stack-flip  02:23:09
+# 批次 C 像素门禁（gui_stack_gate.py）
+# 本批预期：层叠组 STACK_BUTTON = RED（红即修复前证据）；
+#           区域组 REGION_CLOSE = GREEN（对照基线）。
+# VGA: vmware（与 gui_pixel_regress.capture 对齐）；帧 >=800x600。
+== RAISE_FLIP 重叠翻转（B 后开在上；抬 A 后合成链表序翻转） ==
+rect A=(0,0 300x220) id=8 z0=1 ; B=(0,0 300x220) id=9 z0=2
+overlap=(0,0)-(300,220)
+before rank: A=3 B=4 | after rank: A=4 B=3
+before: Az=1 Bz=2 | after: Az=3 Bz=2
+third-party order before=[1000, 1, 7, 2, 3, 4, 5, 6]
+third-party order after =[1000, 1, 7, 2, 3, 4, 5, 6]
+before draw list: ['id=1000 z=0', 'id=1 z=0', 'id=7 z=0', 'id=8 z=1', 'id=9 z=2', 'id=2 z=0', 'id=3 z=0', 'id=4 z=0', 'id=5 z=0', 'id=6 z=0']
+after  draw list: ['id=1000 z=0', 'id=1 z=0', 'id=7 z=0', 'id=9 z=2', 'id=8 z=3', 'id=2 z=0', 'id=3 z=0', 'id=4 z=0', 'id=5 z=0', 'id=6 z=0']
+  PASS :: rects overlap
+  PASS :: before B after A in draw list (B on top)
+  PASS :: after A after B in draw list (A on top)
+  PASS :: before Bz > Az (later B on top)
+  PASS :: after Az > Bz (A raised on top)
+  PASS :: Bz unchanged by raise (A4)
+  PASS :: third-party draw order unchanged
+RAISE_FLIP result=GREEN
+== SUMMARY: STACK_BUTTON=SKIP REGION_CLOSE=SKIP RAISE_FLIP=GREEN ZORDER_TERM=SKIP WINDOW_INK=SKIP MENU_SEL_ROW=SKIP ==
