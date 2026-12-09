@@ -30,6 +30,7 @@
 import argparse
 import os
 import re
+import shutil
 import sys
 import time
 
@@ -107,6 +108,11 @@ def boot_guest(port, serial):
         sendkey(sock, "y", 0.3)
         sendkey(sock, "ret", 15.0)
         time.sleep(4.0)
+        # 内置应用/文档是复制到可写卷的覆盖层（非 ROM overlay）：把格式化并装好
+        # builtin 的 stage 盘回写种子，后续客复用同一已格式化卷，否则 /docs/*.md 读不到。
+        staged = getattr(boot, "staged_disk", None)
+        if staged and os.path.isfile(staged):
+            shutil.copy2(staged, SEED_DISK)
     return proc, sock, fresh
 
 
