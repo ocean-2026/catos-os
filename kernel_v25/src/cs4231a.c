@@ -120,7 +120,15 @@ static void dma_arm(uint32_t phys, uint32_t bytes) {
     outb(0x0B, (uint8_t)(0x48 | ch));       /* single, mem->IO, increment  */
     outb((uint16_t)(0x00 | (ch << 1)), (uint8_t)(phys & 0xFFu));
     outb((uint16_t)(0x00 | (ch << 1)), (uint8_t)((phys >> 8) & 0xFFu));
-    outb((uint16_t)(0x81 + ch), (uint8_t)((phys >> 16) & 0xFFu));  /* page */
+    /* 8237 page registers are NOT linear in the channel number:
+     *   8-bit ch0->0x87, ch1->0x83, ch2->0x81, ch3->0x82
+     * (16-bit ch5->0x8B, ch6->0x89, ch7->0x8A).  The old "0x81 + ch"
+     * form silently wrote 0x84 for channel 3, i.e. no page register at
+     * all: the DMA engine then read through whatever page the BIOS had
+     * left behind, which is why the first capture was BIOS-shaped noise
+     * (constant 0xF000 in the right channel) instead of the sine. */
+    static const uint8_t page_reg[4] = { 0x87u, 0x83u, 0x81u, 0x82u };
+    outb(page_reg[ch & 3u], (uint8_t)((phys >> 16) & 0xFFu));     /* page */
     uint32_t cnt = bytes - 1u;
     outb((uint16_t)(0x01 | (ch << 1)), (uint8_t)(cnt & 0xFFu));
     outb((uint16_t)(0x01 | (ch << 1)), (uint8_t)((cnt >> 8) & 0xFFu));

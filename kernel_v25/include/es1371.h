@@ -72,7 +72,13 @@
  * rule actually ended the block: -1 none, 0 tick fallback (counter dead),
  * 1 hardware counter, 2 hard cap (wedge guard), 3 explicit stop. */
 #define ES1371_INFO_PROGRESS  19  /* frames consumed per hardware counter   */
-#define ES1371_INFO_STOPMODE  20  /* how the last block ended               */
+#define ES1371_INFO_STOPMODE  20  /* how the last block ended:
+                                    * -1 none, 0 tick fallback (counter dead),
+                                    * 1 frame counter, 2 hard cap, 3 stop(),
+                                    * 4 SCOUNT period reload (primary path) */
+#define ES1371_INFO_ELAPSED   21  /* ticks (100 Hz) from arm to halt        */
+#define ES1371_INFO_SCLEFT    22  /* SCOUNT current half (frames remaining) */
+#define ES1371_INFO_GRACE     23  /* drain grace in 10 ms ticks (A/B knob)   */
 
 /* ---- hardware geometry ---- */
 #define ES1371_DMA_PHYS      0x550000u  /* 64 KiB aligned, identity-mapped  */
@@ -103,6 +109,8 @@ int      es1371_irq(void);
 int      es1371_irq_line(void);
 
 int      es1371_info(int what);
+/* Drain grace in 10 ms ticks (0..3); returns the new value, -22 on range. */
+int      es1371_set_grace(int ticks);
 /* v2.72: read-only raw dword at register offset `off` (0x00..0x3C).
  * Pure readback: no write, no side effect, safe on any ES137x part. */
 int      es1371_rd_raw(int off);

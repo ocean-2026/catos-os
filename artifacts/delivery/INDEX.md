@@ -233,3 +233,11 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
 - payload：`043ea1c37865807fb9d5d3afb61923701501dd34fc997f1f2bf821458e6579e4`（offset 10725376 / size 1864120 / MATCH）
 - 门禁：`artifacts/gate/SHUT-20261209` → `RESULT = GREEN`、`logs 14/14`、`log content = OK`、`pixel groups = all groups PASS`、HEAD `aca08c3`
 - 相对 2.83.5 的变化：新增 `snddiag`（只读 PCI 音频扫描）、修 pixel 门假绿（`gate_logcheck`）、修 st-grow 探针命令词
+
+## catos-v2.83.7（2026-12-09 18:5x 彻底收尾，audio-v3 并 main + 声卡文案修正 + #53 落地）
+
+- 文件：`catos-v2.83.7.iso`（12,632,064 B 量级，sha256 见生成记录）
+- 变化：`feat/audio-v3` 并入 main（含 `es1370gr` 探针、音频判据文档、wav 证据）；
+  开机声卡行改为"真实后端 + 探测位图"；`sndtest` 显示 `back=` 且 PCSPK 判 tone-only；
+  `cc.c` 加 `g_star_no_load = 0;`（#53 第一处缺陷）
+- 门禁：`artifacts/gate/M-20261209`（合并态 14 门 + 内容级校验，见 SUMMARY）

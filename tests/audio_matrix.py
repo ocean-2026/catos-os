@@ -62,14 +62,14 @@ DEVICES = {
     "opl2":   (["-device", "adlib,audiodev=snd0"], WAV_RATE, []),
 }
 
-# 250 ms blocks fit every PCM backend's staging window.  HDA's two 16 KiB
-# stream buffers only hold 8192 S16-stereo frames (170 ms), so it uses
-# 150 ms; the PC speaker has no PCM engine at all, so its amplitude check
-# is skipped and its duration tolerance is wider (10 ms PIT tick).
+# 250 ms blocks fit every PCM backend's staging window now that HDA carries
+# three 16 KiB BDL buffers (12288 S16-stereo frames = 256 ms at 48 kHz,
+# v2.84 T-2026-12-08-05).  The PC speaker has no PCM engine at all, so its
+# amplitude check is skipped and its duration tolerance is wider (10 ms PIT).
 RATES = [8000, 11025, 22050, 44100, 48000]
 TONES = [("440", 440), ("1k", 1000), ("3k", 3000)]
 DEV_PARAMS = {
-    "hda":   dict(ms=170),
+    "hda":   dict(ms=250),
     "cs4231": dict(dur_tol=0.015),
     "opl2":  dict(dur_tol=0.08, amp=0, rate_expect=None),
     "pcspk": dict(ms=400, amp=0, dur_tol=0.08, rate_expect=None),

@@ -1,0 +1,105 @@
+{
+ "cs4231": [
+  {
+   "fmtword_hex": "0x5B",
+   "assume": 44100,
+   "frames": 11025,
+   "rate_err_pct": 0.0,
+   "ok": true,
+   "rate": 44100,
+   "frames_file": 11063,
+   "burst_s": 0.25081632653061225,
+   "cycles": 250,
+   "block_s": 0.25,
+   "rate_back": 44100.0,
+   "peak": 0.775146484375
+  },
+  {
+   "fmtword_hex": "0x57",
+   "assume": 22050,
+   "frames": 5512,
+   "rate_err_pct": 0.009070294784580499,
+   "ok": true,
+   "rate": 44100,
+   "frames_file": 11054,
+   "burst_s": 0.25063492063492065,
+   "cycles": 250,
+   "block_s": 0.25,
+   "rate_back": 22048.0,
+   "peak": 0.775146484375
+  },
+  {
+   "fmtword_hex": "0x5C",
+   "assume": 48000,
+   "frames": 12000,
+   "rate_err_pct": 0.0,
+   "ok": true,
+   "rate": 44100,
+   "frames_file": 11057,
+   "burst_s": 0.250702947845805,
+   "cycles": 250,
+   "block_s": 0.25,
+   "rate_back": 48000.0,
+   "peak": 0.77508544921875
+  }
+ ],
+ "hda": [
+  {
+   "rc": null,
+   "bufsz": null,
+   "ok": true,
+   "freq": 999.8328731508324,
+   "freq_err_pct": -0.016712684916763008,
+   "active_s": 0.250453514739229,
+   "fails": [],
+   "rate": 44100,
+   "frames_file": 11046,
+   "burst_s": 0.2504308390022676,
+   "cycles": 250,
+   "block_s": 0.25,
+   "rate_back": 48000.0,
+   "peak": 0.551055908203125
+  }
+ ],
+ "es1370_control": [
+  {
+   "ms": 200,
+   "stoptick": 20,
+   "stopmode": 4,
+   "extra_ms": 9.99999999999998,
+   "rate": 44100,
+   "frames_file": 9294,
+   "burst_s": 0.21070294784580498,
+   "cycles": 210,
+   "block_s": 0.21,
+   "rate_back": 42000.0,
+   "peak": 0.5511474609375
+  },
+  {
+   "ms": 250,
+   "stoptick": 25,
+   "stopmode": 4,
+   "extra_ms": 10.000000000000009,
+   "rate": 44100,
+   "frames_file": 11508,
+   "burst_s": 0.26090702947845806,
+   "cycles": 260,
+   "block_s": 0.26,
+   "rate_back": 42403.84615384615,
+   "peak": 0.5511474609375
+  },
+  {
+   "ms": 500,
+   "stoptick": 37,
+   "stopmode": 4,
+   "extra_ms": -109.99999999999999,
+   "rate": 44100,
+   "frames_file": 17241,
+   "burst_s": 0.39090702947845807,
+   "cycles": 390,
+   "block_s": 0.39,
+   "rate_back": 56538.46153846154,
+   "peak": 0.5511474609375
+  }
+ ]
+}

@@ -1,0 +1,62 @@
+{
+ "grace1_r1": {
+  "grace": 1,
+  "reported": 1,
+  "stoptick": 26,
+  "stopmode": 4,
+  "frames_file": 12393,
+  "rate": 44100,
+  "cycles": 280,
+  "block_s": 0.28,
+  "burst_s": 0.2809750566893424,
+  "peak": 0.5511474609375,
+  "rms_tail": 12692.712667398679,
+  "rms_body": 12690.810551756958,
+  "tail_ratio": 1.0001498813361025
+ },
+ "grace0_r1": {
+  "grace": 0,
+  "reported": 0,
+  "stoptick": 25,
+  "stopmode": 4,
+  "frames_file": 11524,
+  "rate": 44100,
+  "cycles": 261,
+  "block_s": 0.261,
+  "burst_s": 0.26126984126984126,
+  "peak": 0.5511474609375,
+  "rms_tail": 12691.142857142857,
+  "rms_body": 12691.595025016997,
+  "tail_ratio": 0.9999643726518811
+ },
+ "grace1_r2": {
+  "grace": 1,
+  "reported": 1,
+  "stoptick": 26,
+  "stopmode": 4,
+  "frames_file": 12394,
+  "rate": 44100,
+  "cycles": 280,
+  "block_s": 0.28,
+  "burst_s": 0.2809750566893424,
+  "peak": 0.5511474609375,
+  "rms_tail": 12692.712667398679,
+  "rms_body": 12690.810551756958,
+  "tail_ratio": 1.0001498813361025
+ },
+ "grace0_r2": {
+  "grace": 0,
+  "reported": 0,
+  "stoptick": 25,
+  "stopmode": 4,
+  "frames_file": 11506,
+  "rate": 44100,
+  "cycles": 260,
+  "block_s": 0.26,
+  "burst_s": 0.26086167800453514,
+  "peak": 0.5511474609375,
+  "rms_tail": 12691.142857142857,
+  "rms_body": 12692.615143359477,
+  "tail_ratio": 0.9998840045018311
+ }
+}

@@ -79,16 +79,22 @@
  *   +0x0C00  BDL        8 entries x 16 B (128 B, 128 B aligned)
  *   +0x0D00  buffer A   16 KiB
  *   +0x4D00  buffer B   16 KiB
+ *   +0x8D00  buffer C   16 KiB   (v2.84 T-2026-12-08-05: 250 ms block)
+ *
+ * 3 x 16 KiB = 48 KiB of PCM = 12288 S16 stereo frames = 256 ms at 48 kHz,
+ * which is what a 250 ms block needs.  The third buffer ends at +0xCD00,
+ * still inside the single 64 KiB window (no buffer crosses a boundary).
  * Everything stays inside one 64 KiB window; no buffer crosses a 64 KiB
  * boundary.  (Occupied windows already reserved by other drivers:
  * 0x500000..0x548400 PCnet, 0x550000..0x560000 ES1371.)
  */
 #define HDA_DMA_PHYS        0x580000u
 #define HDA_DMA_WIN_SZ      0x10000u
-#define HDA_BUF_BYTES       16384u                 /* per buffer, 2 buffers */
+#define HDA_BUF_BYTES       16384u                 /* per buffer, 3 buffers */
 #define HDA_BUF_A_PHYS      (HDA_DMA_PHYS + 0x0D00u)
 #define HDA_BUF_B_PHYS      (HDA_DMA_PHYS + 0x4D00u)
-#define HDA_CAP_FRAMES      (2u * HDA_BUF_BYTES / 4u)  /* S16 stereo frame */
+#define HDA_BUF_C_PHYS      (HDA_DMA_PHYS + 0x8D00u)
+#define HDA_CAP_FRAMES      (3u * HDA_BUF_BYTES / 4u)  /* S16 stereo frame */
 
 /* ---- public API (called by the snd.c facade; ring0 builtin use only) ---- */
 

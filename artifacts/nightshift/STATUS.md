@@ -481,3 +481,17 @@
 - **st-grow 第一次真绿**：`body.w=484 / opts.w=380(=484-96-8) / body.h=652=cat.h=opts.h / last.y+h=756=body底` 三格全 ok。根因是探针命令词写错（`gui settings` 不存在，只有 `shot-settings`），不是产品 bug。
 - **假绿机制本身已修**：`gate_all --finalize` 以前只核"14 份日志在 + 首行 sha 对"，不看内容；现在 `tools/gate_logcheck.py` 扫全部 `RESULT=` 行、pixel 逐段判、段数 <6 判红，并且**开局先自测校验器**（自测红则整轮红）。
 - **上游无新增**：`Nothing-Left2024/CatOS-Next` HEAD 仍 `c55c84b8`，与 12-05/06/07/08 记录同一提交。
+
+## 2026-12-09 18:14– 彻底收尾（声卡"假播放"定性 + #53 落地 + audio-v3 并 main）
+
+- **声卡根因（用户问题的直接答案）**：`kernel.c` 旧提示把 ES1371 之外的所有后端都印成
+  "Sound Blaster 16 ready"，`sndtest` 汇总行又不写后端名、PCSPK 也判 PASS ⇒ 输出看似在播、
+  实际走 PIT 方波。已改为打印真实后端 + 探测位图；PCSPK/OPL2 的 PASS 明确标 tone-only。
+  QEMU 无卡态截图 `artifacts/gate/M-20261209/snd-nocard.png` 即 VMware 情形：
+  `back=PC speaker (PIT) … native=1764 irqs=0`。
+- **#53 落地但 B2 未通**：`cc.c` 加 `g_star_no_load = 0;`（`43ea030`），stage1 出
+  `CC2.CE 207,373 B / md5 736d9485…`，stage2 仍在 `eip=0x02018ec7 cr2=0x1` 页错误，
+  `CC3.CE missing` ⇒ 固定点不成立。第二处 codegen 缺陷待自举线按 0-token 法定位。
+- **`feat/audio-v3` 并入 main**：仅 `shell.c` 两张命令表冲突，取并集（保留 `es1370gr`）。
+- **门禁 `artifacts/gate/M-20261209`**：合并态 14 门 + `--finalize`，结果见该目录 `SUMMARY.txt`。
+- **`D:\CatOs` 未同步**：Windows 环境不可达（`ENV_NOT_FOUND`），改给 ISO 的 CDN 链接。

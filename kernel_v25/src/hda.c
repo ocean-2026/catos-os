@@ -226,7 +226,7 @@ static void pci_cfg_write(uint8_t bus, uint8_t dev, uint8_t fn, uint8_t off,
  * after 15 verbs and let responses land outside our RIRB array. */
 #define HDA_CORB_N            256u   /* verb ring entries                  */
 #define HDA_RIRB_N            256u   /* response ring entries              */
-#define HDA_BDL_N             8u     /* BDL entries (2 used)               */
+#define HDA_BDL_N             8u     /* BDL entries (3 used)               */
 #define CORB_PHYS             (HDA_DMA_PHYS + 0x0000u)  /* 1 KiB          */
 #define RIRB_PHYS             (HDA_DMA_PHYS + 0x0400u)  /* 2 KiB          */
 #define BDL_PHYS              (HDA_DMA_PHYS + 0x0C00u)  /* 128 B, aligned */
@@ -544,27 +544,28 @@ int hda_start(const void *stereo_s16, uint32_t frames, uint32_t rate) {
 
     const uint8_t *src = (const uint8_t *)stereo_s16;
     uint32_t bytes = frames * 4u;              /* S16 stereo frame = 4 B  */
-    uint32_t first = bytes > HDA_BUF_BYTES ? HDA_BUF_BYTES : bytes;
-    uint32_t second = bytes - first;
+    /* Fill up to 3 DMA buffers.  A 250 ms block at 48 kHz is 48000 bytes =
+     * three 16 KiB buffers; the old two-buffer ring topped out at 170 ms
+     * (T-2026-12-08-05).  Byte loops: ring0 has no libc memcpy. */
+    static const uint32_t buf_phys[3] = {
+        HDA_BUF_A_PHYS, HDA_BUF_B_PHYS, HDA_BUF_C_PHYS
+    };
+    uint32_t used = 0, off = 0;
+    while (off < bytes) {
+        uint32_t chunk = bytes - off;
+        if (chunk > HDA_BUF_BYTES) chunk = HDA_BUF_BYTES;
+        volatile uint8_t *dst = (volatile uint8_t *)buf_phys[used];
+        for (uint32_t i = 0; i < chunk; i++) dst[i] = src[off + i];
+        hd_bdl[used].addr_lo = buf_phys[used];
+        hd_bdl[used].addr_hi = 0u;
+        hd_bdl[used].len     = chunk;
+        hd_bdl[used].flags   = 0u;             /* IOC only on the last entry */
+        off  += chunk;
+        used += 1u;
+    }
+    hd_bdl[used - 1u].flags = BDL_FLAG_IOC;    /* note (5): last entry only  */
 
-    /* Copy into the two static DMA buffers (byte loop, no libc memcpy). */
-    volatile uint8_t *ba = (volatile uint8_t *)HDA_BUF_A_PHYS;
-    volatile uint8_t *bb = (volatile uint8_t *)HDA_BUF_B_PHYS;
-    for (uint32_t i = 0; i < first; i++)  ba[i] = src[i];
-    for (uint32_t i = 0; i < second; i++)  bb[i] = src[first + i];
-
-    /* Build the BDL: entry 0 -> buf A, entry 1 -> buf B (0 len if unused).
-     * IOC on the last valid entry only (note (5)). */
-    hd_bdl[0].addr_lo = HDA_BUF_A_PHYS;
-    hd_bdl[0].addr_hi = 0u;
-    hd_bdl[0].len     = first;
-    hd_bdl[0].flags   = second ? 0u : BDL_FLAG_IOC;
-    hd_bdl[1].addr_lo = HDA_BUF_B_PHYS;
-    hd_bdl[1].addr_hi = 0u;
-    hd_bdl[1].len     = second;
-    hd_bdl[1].flags   = second ? BDL_FLAG_IOC : 0u;
-
-    uint32_t lvi = second ? 1u : 0u;
+    uint32_t lvi = used - 1u;
 
     /* Program the stream descriptor.  Reset the stream first, then format /
      * BDL / CBL / LVI, and raise RUN last (edge-activated, note (4)). */
@@ -690,7 +691,7 @@ int hda_info(int what) {
     case HDA_INFO_PLAYING:   return hda_playing() ? 1 : 0;
     case HDA_INFO_IRQS:      return (int)hd_irq_count;
     case HDA_INFO_ERROR:     return hd_last_err;
-    case HDA_INFO_BUFSZ:     return (int)(2u * HDA_BUF_BYTES);
+    case HDA_INFO_BUFSZ:     return (int)(3u * HDA_BUF_BYTES);
     case HDA_INFO_RATE:      return (int)hd_rate;
     case HDA_INFO_CODEC_ID:  return (int)hd_codec_id;
     case HDA_INFO_GCAP:      return (int)hd_gcap;
