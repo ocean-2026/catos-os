@@ -207,9 +207,9 @@ def serial_check():
     # 结构刀已落 commit（实机验证进行中，勿写成"没做"或"做完"）
     STRUCT_COMMITS = "fbf1cf7（Finder 重构结构）、4222b6f（align_cross 布局塌陷修复）、5c15741（fm2-rects 矩形探针）"
 
-    with open(os.path.join(RUN, "RESULT-1280.md"), "w") as r:
-        r.write("# FM 取证数字台账（2026-12-10 · 1280×1024 组）\n\n")
-        r.write("> 1024×768 组本夜取消（窗口让给应用线），本台账仅 1280 组；1024 组待下一窗口，不得拿 1280 改名冒充。\n\n")
+    with open(os.path.join(RUN, "RESULT-v2.md"), "w") as r:
+        r.write("# FM 取证数字台账 v2（2026-12-10 · %s 组）\n\n" % ("1024×768" if EXPECT == (1024, 768) else "1280×1024"))
+        r.write("> 分辨率由 FM_DIMS/FM_ISO 指定；不得拿 1280 图改名冒充 1024。\n\n")
         r.write("## 结构刀落位口径\n\n")
         r.write("结构代码提交已存在：`%s`。实机验证进行中，待本批 shotfiles-* 图复核；未验证前不记为「做完」。\n\n" % STRUCT_COMMITS)
         r.write("## FM:open\n\n| cwd | n |\n|---|---|\n")
@@ -244,16 +244,27 @@ def serial_check():
 def main():
     os.makedirs(RUN, exist_ok=True)
     boot()
-    if "boot" in sys.argv:
-        print("booted; monitor on", PORT)
-        return
     cmd("theme dark", 0.8)
-    # 1280×1024 组 · 本轮收窄：shot-files 四步序列（root/list/icon/menu/props）
-    run_case("files /", "root", settle=3.0)                    # ① 打开 /，FM:open cwd=/ n=?
-    run_case("fm2-list", "list", settle=3.0)                  # ② 列表视图，≥2 行
-    run_case("fm2", "icon", settle=3.0)                       # ③ 图标视图 96px 网格
-    run_case("fm2-menu", "menu", settle=3.0)                 # ④ 右键上下文菜单
-    run_case("fm2-props", "props", settle=3.0)                 # ⑤ 属性卡 Name/Type/Modified 分行
+
+    def gui(word, settle=3.0):
+        type_text("gui " + word)
+        sendkey("ret", 1.0)
+        time.sleep(settle)
+
+    # ① 打开根目录 → 列表视图（list-v2）
+    gui("files /", 3.0)
+    gui("fm2-list", 3.0)
+    cmd("fm2-rects", 0.6)
+    dump(PREFIX + "list-v2")
+
+    # ② 图标视图（icon-v2）：先于属性卡，避免 info_mode 浮层压图标
+    gui("fm2", 2.5)
+    dump(PREFIX + "icon-v2")
+
+    # ③ 属性卡（props-v2）：info 浮层盖在当前视图上
+    gui("fm2-props", 2.5)
+    dump(PREFIX + "props-v2")
+
     serial_check()
     print("done. serial:", serial)
 
