@@ -17,7 +17,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
 RUN = os.path.join(ROOT, "artifacts/gui-overnight/20261210")
 ISO = os.path.join(ROOT, "kernel_v25/catos.iso")
 DISK = os.path.join(ROOT, "kernel_v25/catos_disk.img")
-SCRATCH = os.path.join(RUN, "scratch.img")
+#  scratch 副本必须落 /tmp（ext4）：hpvs_fs 上 QEMU 写锁 fcntl 取不到，
+#  会在 "Failed to get write lock" 处立刻退出。交付盘原镜像不挂写、不改动。
+SCRATCH = "/tmp/fm-20261210-scratch.img"
 QEMU = "/home/user/.local/bin/qemu-system-i386"
 SHARE = "/home/user/qemu-local/root/usr/share/qemu"
 PORT = 4793
@@ -169,16 +171,44 @@ def run_case(word, shot, settle=3.0, close=True):
 
 def serial_check():
     txt = open(serial, "rb").read().decode("latin-1", "replace")
-    opens = re.findall(r"FM:open idx=\d+ cwd=\S+ view=\S+ n=(\d+)", txt)
-    nvals = [int(x) for x in opens]
-    print("serial FM:open n =", nvals)
+    opens = re.findall(r"FM:open idx=\d+ cwd=(\S+) view=\S+ n=(\d+)", txt)
+    print("== FM:open ==")
+    for cwd, n in opens:
+        print("  cwd=%s n=%s" % (cwd, n))
+    nvals = [int(n) for _, n in opens]
     if not nvals or all(n == 0 for n in nvals):
         print("ASSERT FAIL: 枚举仍为 0（fs 未挂载或枚举过滤 bug）")
     else:
         print("ASSERT OK: 至少一次 n>0")
+
+    print("== ATA 扫描 ==")
+    for ln in txt.splitlines():
+        if re.search(r"A1[0-3]\s+\d", ln):
+            print("  " + ln.strip())
+    print("== 窗口几何（corner 日志） ==")
+    for ln in txt.splitlines():
+        if "[corner]" in ln:
+            print("  " + ln.strip())
+    print("== tour 步骤 ==")
     for step in ("enter", "back", "openfile", "list", "sort", "wheel"):
         if "step=" + step in txt:
-            print("tour step", step, "seen")
+            print("  tour step", step, "seen")
+
+    # 落一份数字台账，避免凭印象回报
+    with open(os.path.join(RUN, "RESULT.md"), "w") as r:
+        r.write("# FM 取证数字台账（2026-12-10）\n\n")
+        r.write("## FM:open\n\n| cwd | n |\n|---|---|\n")
+        for cwd, n in opens:
+            r.write("| %s | %s |\n" % (cwd, n))
+        r.write("\n## ATA 扫描\n\n```\n")
+        for ln in txt.splitlines():
+            if re.search(r"A1[0-3]\s+\d", ln):
+                r.write(ln.strip() + "\n")
+        r.write("```\n\n## corner 几何\n\n```\n")
+        for ln in txt.splitlines():
+            if "[corner]" in ln:
+                r.write(ln.strip() + "\n")
+        r.write("```\n")
     return nvals
 
 
