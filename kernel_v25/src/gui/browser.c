@@ -726,18 +726,30 @@ static void br_v0_link_click(block_id id, int32_t lx, int32_t ly) {
     }
 }
 
-static void br_md_seg_block(br_inst_t *b, block_id row, const md_seg_t *s) {
+/* 一段内联片段的块规格：折行开启，度量与绘制同口径，避免单行高误判导致叠印。 */
+static blk_spec br_md_seg_spec(const md_seg_t *s) {
     blk_spec t = br_panel(LAYER_WORK, -1, -1, 0);
-    t.scale = 1;
-    if (s->kind == MD_BOLD) t.font_bold = 1;
-    if (s->kind == MD_ITAL) t.role_fg = ROLE_ACCENT;   /* 内核无斜体字形：用 accent 色区分 */
-    if (s->kind == MD_CODE) { t.role_bg = ROLE_PANEL; t.border_w = 1; }
-    if (s->kind == MD_LINK) {
+    t.wrap_lines = 255;
+    t.ellipsis = 0;
+    if (s->kind == MD_BOLD) {
+        t.font_bold = 1;
+    } else if (s->kind == MD_ITAL) {
+        t.role_fg = ROLE_ACCENT;   /* 内核无斜体字形：以 accent 色区分 */
+    } else if (s->kind == MD_CODE) {
+        t.role_bg = ROLE_PANEL;
+        t.border_w = 1;
+        t.font_tabular = 1;
+    } else if (s->kind == MD_LINK) {
         t.role_fg = ROLE_ACCENT;
         t.focusable = 1;
         t.on_click = br_v0_link_click;
-        t.usr = b;
     }
+    return t;
+}
+
+static void br_md_seg_block(br_inst_t *b, block_id row, const md_seg_t *s) {
+    blk_spec t = br_md_seg_spec(s);
+    if (s->kind == MD_LINK) t.usr = b;
     block_id blk = b_text(row, &t, pool_put(b, s->txt, xlen(s->txt)));
     if (s->kind == MD_LINK && b->lk_n < BR2_LINK_MAX) {
         b->lk[b->lk_n].blk = blk;
@@ -747,46 +759,57 @@ static void br_md_seg_block(br_inst_t *b, block_id row, const md_seg_t *s) {
     b->blocks++;
 }
 
-/* 解析一行内联标记：`code` / **bold** / *italic* / [text](href) / 普通文本。 */
+/* 统计从 i 起连续字符 c 的个数（用于反引号/星号围栏长度）。 */
+static int md_run_len(const char *line, int len, int i, char c) {
+    int k = 0;
+    while (i + k < len && line[i + k] == c) k++;
+    return k;
+}
+
+/* 解析一行内联标记：`code` / **bold** / *italic* / [text](href) / 普通文本。
+ * 未闭合的开标记一并剥离，不把 `**`、`*`、反引号原样吐屏。 */
 static int br_md_inline(const char *line, int len, md_seg_t *segs, int max_seg) {
     int n = 0, i = 0;
     while (i < len && n < max_seg) {
         char c = line[i];
         md_seg_t *s = &segs[n];
         memset(s, 0, sizeof(*s));
+
         if (c == '`') {
-            int j = i + 1;
-            while (j < len && line[j] != '`') j++;
-            int k = 0;
-            while (i + 1 < j && k < BR_RUN_MAX - 1) s->txt[k++] = line[++i];
-            s->txt[k] = 0;
-            i = j < len ? j + 1 : len;
+            int k = md_run_len(line, len, i, '`');   /* 开围栏长度 1..2 */
+            int j = i + k;
+            while (j < len && md_run_len(line, len, j, '`') < k) j++;
+            int end = j;
+            int kk = 0;
+            while (i + k < end && kk < BR_RUN_MAX - 1) s->txt[kk++] = line[i + k++];
+            s->txt[kk] = 0;
+            i = j < len ? j + md_run_len(line, len, j, '`') : len;
             s->kind = MD_CODE;
             n++;
         } else if (c == '*' && i + 1 < len && line[i + 1] == '*') {
             int j = i + 2;
             while (j + 1 < len && !(line[j] == '*' && line[j + 1] == '*')) j++;
-            int k = 0;
-            while (i + 2 < j && k < BR_RUN_MAX - 1) s->txt[k++] = line[++i];
-            s->txt[k] = 0;
+            int kk = 0;
+            while (i + 2 < j && kk < BR_RUN_MAX - 1) s->txt[kk++] = line[++i];
+            s->txt[kk] = 0;
             i = j + 1 < len ? j + 2 : len;
             s->kind = MD_BOLD;
             n++;
         } else if (c == '*') {
             int j = i + 1;
             while (j < len && line[j] != '*') j++;
-            int k = 0;
-            while (i + 1 < j && k < BR_RUN_MAX - 1) s->txt[k++] = line[++i];
-            s->txt[k] = 0;
+            int kk = 0;
+            while (i + 1 < j && kk < BR_RUN_MAX - 1) s->txt[kk++] = line[++i];
+            s->txt[kk] = 0;
             i = j < len ? j + 1 : len;
             s->kind = MD_ITAL;
             n++;
         } else if (c == '[') {
             int j = i + 1;
             while (j < len && line[j] != ']') j++;
-            int k = 0;
-            while (i + 1 < j && k < BR_RUN_MAX - 1) s->txt[k++] = line[++i];
-            s->txt[k] = 0;
+            int kk = 0;
+            while (i + 1 < j && kk < BR_RUN_MAX - 1) s->txt[kk++] = line[++i];
+            s->txt[kk] = 0;
             if (j < len && line[j] == ']' && j + 1 < len && line[j + 1] == '(') {
                 int q = j + 2, h = 0;
                 while (q < len && line[q] != ')' && h < BR_URL_MAX - 1)
@@ -799,14 +822,14 @@ static int br_md_inline(const char *line, int len, md_seg_t *segs, int max_seg) 
             s->kind = MD_LINK;
             n++;
         } else {
-            int k = 0;
+            int kk = 0;
             while (i < len) {
                 char d = line[i];
                 if (d == '`' || d == '*' || d == '[') break;
-                if (k < BR_RUN_MAX - 1) s->txt[k++] = d;
+                if (kk < BR_RUN_MAX - 1) s->txt[kk++] = d;
                 i++;
             }
-            s->txt[k] = 0;
+            s->txt[kk] = 0;
             s->kind = MD_PLAIN;
             n++;
         }
@@ -820,28 +843,72 @@ static void br_md_paragraph(br_inst_t *b, const char *text, int len) {
     if (ns == 0) return;
     blk_spec row = br_panel(LAYER_WORK, -1, -1, 0);
     row.gap = 2;
+    row.align_cross = XALN_START;
     block_id rid = b_row(b->content, &row);
     for (int i = 0; i < ns; i++) br_md_seg_block(b, rid, &segs[i]);
 }
 
+/* 标题层级：用字号档 + 字重 + accent 色 + 上下留白区分；不再使用不受支持的
+ * scale>1 缩放路径（该路径度量/光栅不一致，是标题叠印的根因）。 */
 static void br_md_heading(br_inst_t *b, int level, const char *text, int len) {
     blk_spec t = br_panel(LAYER_WORK, -1, -1, 0);
-    t.scale = level <= 1 ? 3 : level == 2 ? 2 : 1;
+    t.wrap_lines = 255;
+    t.ellipsis = 0;
     t.font_bold = 1;
-    t.pad_t = 4; t.pad_b = 2;
+    t.align_cross = XALN_START;
+    if (level == 1) {
+        t.font_size = 3;                 /* 24px */
+        t.role_fg = ROLE_ACCENT;
+        t.pad_t = 8; t.pad_b = 8;
+    } else if (level == 2) {
+        t.font_size = 2;                 /* 16px */
+        t.role_fg = ROLE_ACCENT;
+        t.pad_t = 6; t.pad_b = 6;
+    } else if (level == 3) {
+        t.font_size = 2;                 /* 16px */
+        t.pad_t = 4; t.pad_b = 4;
+    } else {
+        t.font_size = 1;                 /* 8px */
+        t.pad_t = 4; t.pad_b = 4;
+    }
     b_text(b->content, &t, pool_put(b, text, len));
     b->blocks++;
 }
 
-static void br_md_list_item(br_inst_t *b, const char *bullet,
+/* 列表项：无序用 accent 小方块（`•` 无字形，回退会渲染成引号）；
+ * 有序保留序号文本（数字/点为 ASCII，可正常渲染）。 */
+static void br_md_list_item(br_inst_t *b, int ordered, const char *bullet,
                             const char *text, int len) {
     md_seg_t segs[8];
     int ns = br_md_inline(text, len, segs, 8);
     blk_spec row = br_panel(LAYER_WORK, -1, -1, 0);
-    row.gap = 2;
+    row.gap = 4;
+    row.align_cross = XALN_CENTER;
     block_id rid = b_row(b->content, &row);
-    blk_spec pb = br_panel(LAYER_WORK, -1, -1, 0);
-    b_text(rid, &pb, bullet);
+    if (ordered) {
+        blk_spec pb = br_panel(LAYER_WORK, -1, -1, 0);
+        b_text(rid, &pb, bullet);
+    } else {
+        blk_spec dot = br_panel(LAYER_WORK, 6, 6, 0);
+        dot.role_bg = ROLE_ACCENT;
+        b_rect(rid, &dot);
+    }
+    for (int i = 0; i < ns; i++) br_md_seg_block(b, rid, &segs[i]);
+    b->blocks++;
+}
+
+/* 引用块：左侧 accent 竖线 + 引用正文。 */
+static void br_md_quote(br_inst_t *b, const char *text, int len) {
+    md_seg_t segs[8];
+    int ns = br_md_inline(text, len, segs, 8);
+    blk_spec row = br_panel(LAYER_WORK, -1, -1, 0);
+    row.gap = 6;
+    row.align_cross = XALN_STRETCH;
+    block_id rid = b_row(b->content, &row);
+    blk_spec bar = br_panel(LAYER_WORK, 2, -1, 0);
+    bar.role_bg = ROLE_ACCENT;
+    bar.align_cross = XALN_STRETCH;
+    b_rect(rid, &bar);
     for (int i = 0; i < ns; i++) br_md_seg_block(b, rid, &segs[i]);
     b->blocks++;
 }
@@ -850,6 +917,8 @@ static void br_md_code_line(br_inst_t *b, const char *text, int len) {
     blk_spec t = br_panel(LAYER_WORK, BR_VP_W - 16, 16, 0);
     t.role_bg = ROLE_PANEL;
     t.pad_l = 4;
+    t.font_tabular = 1;
+    t.wrap_lines = 0;                    /* 代码块保留原始换行与缩进，不折行 */
     b_text(b->content, &t, pool_put(b, text, len));
     b->blocks++;
 }
@@ -871,7 +940,7 @@ static void br_md_parse(br_inst_t *b, const uint8_t *src, int len) {
         int rl = ll - st;
         const char *body = line + st;
 
-        /* 围栏代码块 ``` 开关 */
+        /* 围栏代码块 ``` 开关：开关行本身不渲染。 */
         if (st <= 3 && rl >= 3 && body[0] == '`' && body[1] == '`' && body[2] == '`') {
             in_code = !in_code;
             i = e + 1;
@@ -899,7 +968,16 @@ static void br_md_parse(br_inst_t *b, const uint8_t *src, int len) {
             }
         }
 
-        /* 水平线 --- / *** */
+        /* 引用 > */
+        if (body[0] == '>' && rl > 1 &&
+            (body[1] == ' ' || body[1] == '\t')) {
+            if (pn > 0) { br_md_paragraph(b, para, pn); pn = 0; }
+            br_md_quote(b, body + 2, rl - 2);
+            i = e + 1;
+            continue;
+        }
+
+        /* 水平线 --- / ***：每条只画一条分隔线。 */
         if ((rl >= 3 && body[0] == '-' && body[1] == '-' && body[2] == '-') ||
             (rl >= 3 && body[0] == '*' && body[1] == '*' && body[2] == '*')) {
             if (pn > 0) { br_md_paragraph(b, para, pn); pn = 0; }
@@ -914,23 +992,21 @@ static void br_md_parse(br_inst_t *b, const uint8_t *src, int len) {
         if ((body[0] == '-' || body[0] == '*') && rl > 1 &&
             (body[1] == ' ' || body[1] == '\t')) {
             if (pn > 0) { br_md_paragraph(b, para, pn); pn = 0; }
-            br_md_list_item(b, "• ", body + 2, rl - 2);
+            br_md_list_item(b, 0, 0, body + 2, rl - 2);
             i = e + 1;
             continue;
         }
 
-        /* 有序列表 1. */
-        int od = 0, ol = 0;
-        while (ol < rl && body[ol] >= '0' && body[ol] <= '9') {
-            od = od * 10 + (body[ol] - '0'); ol++;
-        }
+        /* 有序列表 1. / 12. */
+        int ol = 0;
+        while (ol < rl && body[ol] >= '0' && body[ol] <= '9') ol++;
         if (ol > 0 && ol < rl && body[ol] == '.' &&
             ol + 1 < rl && (body[ol + 1] == ' ' || body[ol + 1] == '\t')) {
-            char bullet[12]; int bn = 0;
-            bullet[bn++] = (char)('0' + (od % 10));
+            char bullet[14]; int bn = 0;
+            for (int d = 0; d < ol && bn < 12; d++) bullet[bn++] = body[d];
             bullet[bn++] = '.'; bullet[bn++] = ' '; bullet[bn] = 0;
             if (pn > 0) { br_md_paragraph(b, para, pn); pn = 0; }
-            br_md_list_item(b, bullet, body + ol + 2, rl - ol - 2);
+            br_md_list_item(b, 1, bullet, body + ol + 2, rl - ol - 2);
             i = e + 1;
             continue;
         }
@@ -943,6 +1019,7 @@ static void br_md_parse(br_inst_t *b, const uint8_t *src, int len) {
     }
     if (pn > 0) br_md_paragraph(b, para, pn);
 }
+
 
 /* ---- 图片解码（BMP/PPM 内存/FS 路径；PNG/JPEG 浮点路径本内核不支持） ------ */
 

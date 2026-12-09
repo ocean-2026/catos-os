@@ -781,9 +781,10 @@ void gui_canvas_close_all(void) {
     gui_mark_dirty_union(0, rx, ry, rw, rh);
 }
 
-static block_id paint_make_button(block_id row, const char *en, const char *zh,
+static block_id paint_make_button(block_id row, int w, const char *en,
+                                  const char *zh,
                                   void (*fn)(block_id, int32_t, int32_t)) {
-    blk_spec bp = cv_panel(LAYER_WORK, 44, 22, 1);
+    blk_spec bp = cv_panel(LAYER_WORK, w, 22, 1);
     bp.role_bg = ROLE_PANEL;
     bp.corner_tl = bp.corner_tr = bp.corner_bl = bp.corner_br = 8;
     bp.on_click = fn;
@@ -801,7 +802,8 @@ void gui_canvas_demo(void) {
     undo_n = redo_n = 0; stroking = 0;
     memset(&cur, 0, sizeof(cur));
 
-    blk_spec root = cv_panel(LAYER_WORK, PW + 16, PH + 96, 1);
+    /* 三行控件（工具 / 调色板 / 动作）各自收在内容宽内，避免溢出子块落到窗口外。 */
+    blk_spec root = cv_panel(LAYER_WORK, PW + 16, PH + 120, 1);
     root.pad_l = 8; root.pad_r = 8; root.pad_t = 8; root.pad_b = 8;
     root.gap = 4;
     root.focusable = 1;
@@ -843,7 +845,7 @@ void gui_canvas_demo(void) {
     static const char *ten[] = { "Pen", "Eraser", "Line", "Rect", "Ellipse", "Picker" };
     static const char *tzh[] = { "画笔", "橡皮", "直线", "矩形", "椭圆", "取色" };
     for (int i = 0; i < TOOL_N; i++) {
-        blk_spec bp = cv_panel(LAYER_WORK, 30, 22, 1);
+        blk_spec bp = cv_panel(LAYER_WORK, 26, 22, 1);
         bp.role_bg = ROLE_PANEL;
         bp.corner_tl = bp.corner_tr = bp.corner_bl = bp.corner_br = 8;
         bp.on_click = paint_tool_click;
@@ -851,26 +853,29 @@ void gui_canvas_demo(void) {
         b_button(tr, &bp, trs(ten[i], tzh[i]));
     }
 
-    /* 第二行：调色板 + 笔宽 + 撤销/重做/清空/保存。 */
-    blk_spec srow = cv_panel(LAYER_WORK, PW, 22, 0);
-    srow.bg = INHERIT_COLOR; srow.gap = 4;
-    block_id sr = b_row(paint_root, &srow);
-
+    /* 调色板行：6 个色样，单独一行收在内容宽内。 */
+    blk_spec prow = cv_panel(LAYER_WORK, PW, 22, 0);
+    prow.bg = INHERIT_COLOR; prow.gap = 6;
+    block_id prw = b_row(paint_root, &prow);
     for (int i = 0; i < palette_n(); i++) {
         blk_spec sw = cv_panel(LAYER_WORK, 18, 18, 1);
         sw.role_bg = ROLE_NONE;
         sw.bg = palette_color(i);
         sw.on_click = paint_color_click;
         sw.usr = (void *)(intptr_t)i;
-        b_button(sr, &sw, "");
+        b_button(prw, &sw, "");
     }
 
-    paint_make_button(sr, "-", "-", paint_w_down);
-    paint_make_button(sr, "+", "+", paint_w_up);
-    paint_make_button(sr, "Undo", "撤销", paint_undo_click);
-    paint_make_button(sr, "Redo", "重做", paint_redo_click);
-    paint_make_button(sr, "Clear", "清空", paint_clear_click);
-    paint_make_button(sr, "Save", "保存", paint_save_click);
+    /* 动作行：笔宽 +/-、撤销/重做/清空/保存。 */
+    blk_spec arow = cv_panel(LAYER_WORK, PW, 22, 0);
+    arow.bg = INHERIT_COLOR; arow.gap = 4;
+    block_id ar = b_row(paint_root, &arow);
+    paint_make_button(ar, 26, "-", "-", paint_w_down);
+    paint_make_button(ar, 26, "+", "+", paint_w_up);
+    paint_make_button(ar, 26, "Undo", "撤销", paint_undo_click);
+    paint_make_button(ar, 26, "Redo", "重做", paint_redo_click);
+    paint_make_button(ar, 26, "Clear", "清空", paint_clear_click);
+    paint_make_button(ar, 26, "Save", "保存", paint_save_click);
 
     /* 状态行。 */
     blk_spec st = cv_panel(LAYER_WORK, PW, 16, 0);
