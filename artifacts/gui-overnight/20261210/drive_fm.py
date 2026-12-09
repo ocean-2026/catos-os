@@ -18,7 +18,7 @@ RUN = os.path.join(ROOT, "artifacts/gui-overnight/20261210")
 ISO = os.environ.get("FM_ISO", os.path.join(ROOT, "kernel_v25/catos.iso"))
 # 期望分辨率：1280×1024 默认；1024×768 组用 FM_DIMS=1024,768 + FM_ISO=catos-1024x768.iso
 EXPECT = tuple(int(x) for x in os.environ.get("FM_DIMS", "1280,1024").split(","))
-PREFIX = os.environ.get("FM_PREFIX", "fm-1280-")
+PREFIX = os.environ.get("FM_PREFIX", "shotfiles-")
 DISK = os.path.join(ROOT, "kernel_v25/catos_disk.img")
 #  scratch 副本必须落 /tmp（ext4）：hpvs_fs 上 QEMU 写锁 fcntl 取不到，
 #  会在 "Failed to get write lock" 处立刻退出。交付盘原镜像不挂写、不改动。
@@ -202,11 +202,16 @@ def serial_check():
 
     rects = [ln.strip() for ln in txt.splitlines() if ln.startswith("FM:rect ")]
     navs = [ln.strip() for ln in txt.splitlines() if ln.startswith("FM:nav ")]
+    posfm = [ln.strip() for ln in txt.splitlines() if "POS:fm" in ln]
 
-    # 落一份数字台账，避免凭印象回报（按分辨率前缀分文件，互不覆盖）
-    tag = PREFIX.rstrip("-").replace("fm-", "")
-    with open(os.path.join(RUN, "RESULT-%s.md" % tag), "w") as r:
-        r.write("# FM 取证数字台账（2026-12-10）\n\n")
+    # 结构刀已落 commit（实机验证进行中，勿写成"没做"或"做完"）
+    STRUCT_COMMITS = "fbf1cf7（Finder 重构结构）、4222b6f（align_cross 布局塌陷修复）、5c15741（fm2-rects 矩形探针）"
+
+    with open(os.path.join(RUN, "RESULT-1280.md"), "w") as r:
+        r.write("# FM 取证数字台账（2026-12-10 · 1280×1024 组）\n\n")
+        r.write("> 1024×768 组本夜取消（窗口让给应用线），本台账仅 1280 组；1024 组待下一窗口，不得拿 1280 改名冒充。\n\n")
+        r.write("## 结构刀落位口径\n\n")
+        r.write("结构代码提交已存在：`%s`。实机验证进行中，待本批 shotfiles-* 图复核；未验证前不记为「做完」。\n\n" % STRUCT_COMMITS)
         r.write("## FM:open\n\n| cwd | n |\n|---|---|\n")
         for cwd, n in opens:
             r.write("| %s | %s |\n" % (cwd, n))
@@ -221,14 +226,18 @@ def serial_check():
         r.write("```\n\n## FM:rect 块几何\n\n```\n")
         for ln in rects:
             r.write(ln + "\n")
+        r.write("```\n\n## POS:fm 几何行\n\n```\n")
+        for ln in posfm:
+            r.write(ln + "\n")
         r.write("```\n\n## FM:nav 导航\n\n```\n")
         for ln in navs:
             r.write(ln + "\n")
         r.write("```\n\n## 关键路径操作序列（可复现，对应图名）\n\n")
-        r.write("1. 进入 /bin：命令 `gui files /bin` → FM 打开根目录 /bin（条目 n=%s）；对应图 `%sbin.png`。双击 /bin 内某条目进入其下子目录，由 `FM:nav` 行佐证。\n" % (
-            next((n for cwd, n in opens if cwd == "/bin"), "?"), PREFIX))
-        r.write("2. 视图切换：点列表/图标钮在列表视图 ↔ 图标视图间切换；列表图 `%slist.png`、图标图 `%sicon.png`。\n" % (PREFIX, PREFIX))
-        r.write("3. 右键条目：弹出上下文菜单（Open/Open Folder 等）；菜单项列表见图 `%smenu.png`。\n" % PREFIX)
+        r.write("1. 打开 `/`：命令 `gui files /` → FM 根目录（条目 n=%s）；全屏图 `%sroot.png`。\n" % (
+            next((n for cwd, n in opens if cwd == "/"), "?"), PREFIX))
+        r.write("2. 切列表视图：点列表钮；列表图 `%slist.png`（需可数 ≥2 行）。\n" % PREFIX)
+        r.write("3. 切图标视图：点图标钮；图标图 `%sicon.png`（96px 网格，≥1 行单元可见）。\n" % PREFIX)
+        r.write("4. 右键条目：上下文菜单见图 `%smenu.png`（菜单项可数）；属性卡见图 `%sprops.png`（Name/Type/Modified 分行、不透底）。\n" % (PREFIX, PREFIX))
     return nvals
 
 
@@ -239,18 +248,12 @@ def main():
         print("booted; monitor on", PORT)
         return
     cmd("theme dark", 0.8)
-    # 1280×1024 组（本轮 ISO 起机即 1280）；1024×768 组用 FM_ISO/FM_DIMS/FM_PREFIX 切换
-    run_case("files /bin", "bin", settle=3.0)                 # 串口应见 FM:open cwd=/bin n=?
-    run_case("shot-files", "shotfiles", settle=3.0)            # 监工点名：shot-files 探针全屏图（文件名带 shotfiles）
-    run_case("fm2-rects", "rects", settle=2.0)                # 矩形探针：root/toolbar/sidebar/content/preview/status
-    run_case("fm2-list", "list", settle=3.0)                 # 四列列表
-    run_case("fm2", "icon", settle=3.0)
-    run_case("fm2-sort", "sort-size", settle=3.0)
-    run_case("fm2-menu", "menu", settle=3.0)
-    run_case("fm2-props", "props", settle=3.0)
-    run_case("fm2-collapse", "sidebar-collapsed", settle=3.0)
-    run_case("fm2-empty", "empty", settle=3.0)
-    run_case("fm2-tour", "tour", settle=5.0)
+    # 1280×1024 组 · 本轮收窄：shot-files 四步序列（root/list/icon/menu/props）
+    run_case("files /", "root", settle=3.0)                    # ① 打开 /，FM:open cwd=/ n=?
+    run_case("fm2-list", "list", settle=3.0)                  # ② 列表视图，≥2 行
+    run_case("fm2", "icon", settle=3.0)                       # ③ 图标视图 96px 网格
+    run_case("fm2-menu", "menu", settle=3.0)                 # ④ 右键上下文菜单
+    run_case("fm2-props", "props", settle=3.0)                 # ⑤ 属性卡 Name/Type/Modified 分行
     serial_check()
     print("done. serial:", serial)
 
