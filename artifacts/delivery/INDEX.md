@@ -218,3 +218,11 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
 - `feat/audio-v3` 合入 `main` = `b2a1fe6`；合并态一轮 14 门分片跑 `artifacts/gate/SHUT-20261208/` = `logs verified 14/14`、`RESULT = GREEN`、`work tree = CLEAN`。
 - 合并态构建 payload sha256 = `aafb8c59fe328404dba7424cd574b2ac368777b8f2a381947421415234b10cd1`，**与 `catos-v2.83.4.iso` 内嵌 payload 逐字节相同** ⇒ 内核无变化，本版件即合并状态交付件，不新开版本号。
 - 未同步：`D:\CatOs`（Windows 环境不在线）。
+
+## catos-v2.83.5（2026-12-09 12:5x，合并态 14/14 GREEN）
+
+- 来源：`main@9418a73`（含 GUI 三案 `a492480` / `8dd67ce` / `a6e3ee1`）构建。
+- 门禁：`artifacts/gate/20261209-1200`——`booted payload sha256 = 19a079414067d1cd…`、`logs verified 14/14`、`work tree CLEAN`、`RESULT = GREEN`（首片带构建，其余 `--no-build` 分三窗复用）。
+- 文件：`catos-v2.83.5.iso` = 12,627,968 B；载荷 `ISO_BLOB_SHA256=19a079414067d1cd…`、`OFFSET=10725376`、`SIZE=1859872`，`verify_iso_payload` = **MATCH**；`kernel.bin` 1,859,872 B。
+- 与前一版差异：payload 由 `aafb8c59…`（2.83.4）变为 `19a07941…`，故按规则**新开修订号**（不用日期后缀）。
+- `D:\CatOs` 同步：本轮 Windows 环境已在线，代码/文档由 `git fetch + merge --ff-only` 拉齐；ISO 见 `D:\CatOs\catos-v2.83.5.iso`。

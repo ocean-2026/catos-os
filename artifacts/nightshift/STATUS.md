@@ -459,3 +459,12 @@
 - **问题清单**：只剩 **#52** 待验证；009 探针把"cap 传错"推翻，故障收窄到 `pp_expand_line` 函数体，缺的证据写在 `问题清单 §三十二`。
 - 明细 `artifacts/nightshift/20261209-清零轮-门禁收绿与问题清单核验.md`。
 - **未 push、未同步 `D:\CatOs`**（22:00–06:00 时间锁）。
+
+## 2026-12-09 12:02–13:0x 午间待办补位轮（走「核对 + 推送」分支）
+
+- **核对 0:00 轮**：0:00「每日待办清零」已执行（`0993474`/`9418a73`），门禁 `20261209-002938` 已 GREEN；但**发现一个真缺口**——GUI 三案 `a492480`/`8dd67ce`/`a6e3ee1` 合进 main 后**没有任何 14 门覆盖**（原 GREEN 是在 `catos-audio` 树 `32f4169` 上跑的，不含 GUI 改动）。
+- **补跑合并态门禁**：`artifacts/gate/20261209-1200` → **`RESULT = GREEN`**，`payload 19a07941…`、`14/14`、`source HEAD 9418a73`、`CLEAN`。四窗：`ce+e3+vprobe`（带构建，12:07–12:16）/ `pixel+drag+dedup+kinds`（12:19–12:29）/ 四个 `stack-*`（12:32–12:36）/ `stack-window+stack-menu+link`（12:39–12:40）。
+- **待办回填**：`T-06-05`、`T-06-03` 代码+断言落地并已门禁验证；`T-06-04` 只落低风险半（`view.grow/STRETCH` + `status.anchor=ANC_B` + `br_probe_rects`），**未关闭**。
+- **新 ISO**：`catos-v2.83.5.iso` 12,627,968 B，`verify_iso_payload` = MATCH（payload `19a07941…`、offset 10725376、size 1859872）；payload 变了，按规则开修订号 5。
+- **推送**：`feat/audio-v3 99ff958..32f4169`、`feat/cc-bootstrap2 52143de..db756d2` 已推；main 见下条。
+- **未做**：`T-07-03` 运行态 `vdiag` baseline、`#52` 010b 真跑（自举线 12:0x 已唤醒承接）。
