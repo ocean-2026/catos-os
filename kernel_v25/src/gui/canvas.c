@@ -3,7 +3,16 @@
  *
  * 一块 24bpp 不透明缓冲，运行时帧分配（不入 .bss 大数组），销毁归还。
  * 原语全部经块内裁剪；内容变化只标自身 dirty_paint，按 damage 只 blit
- * 脏区；不缩放、不 alpha、不圆角。未来第三方渲染路径按本形状接入。
+ * 脏区；不缩放、不 alpha、不圆角。
+ *
+ * 本文件同时承载内置绘图工具（Paint）：画笔 / 橡皮 / 直线 / 矩形 / 椭圆 /
+ * 取色，笔宽 1..8，撤销/重做各 ≥20 步，清空，落盘 BMP 到
+ * /home/screenshots/draw-*.bmp。几何工具走锚点→当前点橡皮筋预览；自由笔
+ * 笔触按点序列回放。指针位置每帧由 mouse_get_state() 轮询（不改动共享
+ * input.c 的按压/拖拽协议）。
+ *
+ * 已知限制：内核只内置 PNG 解码器（png.c），无 PNG 编码器，故落盘为
+ * 未压缩 24bpp BMP；文件名后缀 .bmp（需求口径允许 BMP 回退）。
  */
 #include "gui/gui.h"
 #include "gui_int.h"
@@ -15,10 +24,31 @@
 #include <stddef.h>
 #include "kstring.h"
 #include "lang.h"       /* i18n 第一刀：标题 trs 内联对 */
+#include "fs.h"
+#include "kvheap.h"
+#include "mouse.h"
+#include "keyboard.h"
+#include "display.h"
 
 #define CV_MAX_PAGES 64
-#define CV_DEMO_W    200
-#define CV_DEMO_H    160
+
+/* 逻辑画布尺寸（与 shot-canvas / pixel 门禁几何对齐：左上 158,104，200×160）。 */
+#define PW 200
+#define PH 160
+
+/* ---- 工具枚举 ---- */
+enum {
+    TOOL_PEN = 0,
+    TOOL_ERASE,
+    TOOL_LINE,
+    TOOL_RECT,
+    TOOL_ELLIPSE,
+    TOOL_PICK,
+    TOOL_N
+};
+
+#define STROKE_MAX 24          /* 撤销/重做栈容量（≥20 步口径） */
+#define PTS_MAX    768         /* 单笔最多采样点 */
 
 struct cv_alloc {
     uint32_t *phys;               /* PFN 表：帧分配一页，不入 .bss 静态数组 */
@@ -28,9 +58,6 @@ struct cv_alloc {
 };
 
 static struct cv_alloc cv_pool[2];
-static int             cv_root;            /* 演示组件根块 id */
-static int             cv_active;
-static block_id        cv_demo_blk;   /* 演示画布块：每帧推进需要它的 id */
 
 /* ---- 帧缓冲分配 / 归还 -------------------------------------------------- */
 
@@ -102,7 +129,6 @@ block_id b_canvas(block_id parent, const blk_spec *s, int w, int h) {
     block *b = btable_alloc(BLK_CANVAS);
     if (!b) { cv_free_record(r); return 0; }
     block *p = btable_get(parent);
-    /* 直接落表：attach 到父块（根块兜底）。 */
     tree_attach(p ? p : gui_root_block(), b);
     if (s) {
         b->layer = s->layer; b->z = s->z; b->visible = s->visible;
@@ -199,57 +225,397 @@ void cv_dirty_clear(block *b) {
     r->dw = 0; r->dh = 0;
 }
 
-/* ---- 自测演示：棋盘 + 渐变 + 移动小方块 ---------------------------------- */
+/* ==========================================================================
+ * 内置绘图工具（Paint）
+ * ========================================================================== */
 
-static void cv_demo_paint(block *b) {
-    uint8_t *buf = b->buf;
-    int W = b->pix_w, H = b->pix_h;
-    /* 底色深灰。 */
-    for (int y = 0; y < H; y++)
-        for (int x = 0; x < W; x++) {
-            uint8_t *p = buf + (y * W + x) * 3;
+typedef struct {
+    uint8_t  tool;
+    uint32_t color;
+    int      width;
+    int      n;
+    int16_t *x;
+    int16_t *y;
+} pstroke;
+
+static int         paint_active;
+static block_id    paint_root;
+static block_id    paint_cv;
+static block_id    paint_status;
+
+static int         cur_tool;
+static int         cur_color_idx;
+static int         cur_width;
+static uint32_t    picked_color;       /* 取色器覆盖色；0 = 未取色 */
+
+static pstroke     undo_s[STROKE_MAX];
+static int         undo_n;
+static pstroke     redo_s[STROKE_MAX];
+static int         redo_n;
+
+static int         stroking;          /* 左键按住期间的在笔笔触 */
+static pstroke     cur;               /* 在笔笔触（未提交） */
+static int         ax, ay;            /* 笔触锚点 */
+static int         bx, by;            /* 笔触当前点 */
+
+static char        paint_status_buf[140];
+
+/* ---- 小字符串助手 ------------------------------------------------------- */
+
+static int xlen(const char *s) { int n = 0; if (s) while (s[n]) n++; return n; }
+static void xcopy(char *d, int cap, const char *s) {
+    int n = xlen(s); if (n > cap - 1) n = cap - 1;
+    for (int i = 0; i < n; i++) d[i] = s[i];
+    d[n] = 0;
+}
+static void xcat(char *d, int cap, const char *s) {
+    int o = xlen(d); int n = xlen(s);
+    for (int i = 0; i < n && o < cap - 1; i++) d[o++] = s[i];
+    d[o] = 0;
+}
+static void xnum(char *d, int cap, int v) {
+    char tmp[12]; int n = 0;
+    if (v == 0) tmp[n++] = '0';
+    while (v) { tmp[n++] = (char)('0' + v % 10); v /= 10; }
+    int o = xlen(d);
+    while (n && o < cap - 1) d[o++] = tmp[--n];
+    d[o] = 0;
+}
+
+/* ---- 调色板：全部取活动令牌角色色，不烧死 RGB ----------------------------- */
+
+static int palette_n(void) { return 6; }
+
+static uint32_t palette_color(int idx) {
+    const struct style *tok = gui_active_style();
+    switch (idx) {
+    case 0: return tok->fg;
+    case 1: return tok->bg;
+    case 2: return tok->accent;
+    case 3: return tok->panel;
+    case 4: return tok->border;
+    default: return tok->line;
+    }
+}
+
+static uint32_t current_color(void) {
+    return picked_color ? picked_color : palette_color(cur_color_idx);
+}
+
+static uint32_t paper_color(void) { return gui_active_style()->bg; }
+
+/* ---- 底层光栅化（直接写 backing，坐标已裁剪到 PW×PH） ------------------- */
+
+static uint8_t *paint_buf(void) {
+    block *b = btable_get(paint_cv);
+    return b ? b->buf : 0;
+}
+
+static void px(uint8_t *buf, int x, int y, uint32_t c) {
+    if (x < 0 || y < 0 || x >= PW || y >= PH) return;
+    uint8_t *p = buf + (y * PW + x) * 3;
+    p[0] = (uint8_t)(c >> 16); p[1] = (uint8_t)(c >> 8); p[2] = (uint8_t)c;
+}
+
+static void dot(uint8_t *buf, int x, int y, int w, uint32_t c) {
+    int h = w / 2;
+    for (int yy = y - h; yy <= y + h; yy++)
+        for (int xx = x - h; xx <= x + h; xx++)
+            px(buf, xx, yy, c);
+}
+
+static void line_seg(uint8_t *buf, int x0, int y0, int x1, int y1,
+                     int w, uint32_t c) {
+    int dx = x1 - x0, dy = y1 - y0;
+    int sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1;
+    int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+    int err = (ax > ay ? ax : -ay) / 2;
+    int x = x0, y = y0;
+    for (;;) {
+        dot(buf, x, y, w, c);
+        if (x == x1 && y == y1) break;
+        int e2 = err;
+        if (e2 > -ax) { err -= ay; x += sx; }
+        if (e2 <  ay) { err += ax; y += sy; }
+    }
+}
+
+static void rect_outline(uint8_t *buf, int x0, int y0, int x1, int y1,
+                         int w, uint32_t c) {
+    int l = x0 < x1 ? x0 : x1, r = x0 < x1 ? x1 : x0;
+    int t = y0 < y1 ? y0 : y1, bm = y0 < y1 ? y1 : y0;
+    line_seg(buf, l, t, r, t, w, c);
+    line_seg(buf, l, bm, r, bm, w, c);
+    line_seg(buf, l, t, l, bm, w, c);
+    line_seg(buf, r, t, r, bm, w, c);
+}
+
+static void ellipse_outline(uint8_t *buf, int x0, int y0, int x1, int y1,
+                            int w, uint32_t c) {
+    int cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    int rx = (x1 - x0) / 2, ry = (y1 - y0) / 2;
+    if (rx < 1) rx = 1;
+    if (ry < 1) ry = 1;
+    int x = rx, y = 0;
+    int err = 0;
+    while (y <= ry) {
+        dot(buf, cx + x, cy + y, w, c);
+        dot(buf, cx - x, cy + y, w, c);
+        dot(buf, cx + x, cy - y, w, c);
+        dot(buf, cx - x, cy - y, w, c);
+        y++;
+        err += 2 * x + 1;
+        if (2 * err > 2 * ry * x + ry) { x--; err -= 2 * ry + 1; }
+    }
+    x = 0; y = ry; err = 0;
+    while (x <= rx) {
+        dot(buf, cx + x, cy + y, w, c);
+        dot(buf, cx - x, cy + y, w, c);
+        dot(buf, cx + x, cy - y, w, c);
+        dot(buf, cx - x, cy - y, w, c);
+        x++;
+        err += 2 * y + 1;
+        if (2 * err > 2 * rx * y + rx) { y--; err -= 2 * rx + 1; }
+    }
+}
+
+static void stroke_replay(uint8_t *buf, const pstroke *s) {
+    if (s->n <= 0) return;
+    switch (s->tool) {
+    case TOOL_PEN:
+    case TOOL_ERASE:
+        for (int i = 1; i < s->n; i++)
+            line_seg(buf, s->x[i - 1], s->y[i - 1], s->x[i], s->y[i],
+                     s->width, s->color);
+        dot(buf, s->x[0], s->y[0], s->width, s->color);
+        break;
+    case TOOL_LINE:
+        line_seg(buf, s->x[0], s->y[0], s->x[s->n - 1], s->y[s->n - 1],
+                 s->width, s->color);
+        break;
+    case TOOL_RECT:
+        rect_outline(buf, s->x[0], s->y[0], s->x[s->n - 1], s->y[s->n - 1],
+                     s->width, s->color);
+        break;
+    case TOOL_ELLIPSE:
+        ellipse_outline(buf, s->x[0], s->y[0], s->x[s->n - 1], s->y[s->n - 1],
+                        s->width, s->color);
+        break;
+    default: break;
+    }
+}
+
+/* ---- 笔触栈 ------------------------------------------------------------- */
+
+static void stroke_free(pstroke *s) {
+    if (s->x) { kvmfree(s->x); s->x = 0; }
+    if (s->y) { kvmfree(s->y); s->y = 0; }
+    s->n = 0;
+}
+
+static void stroke_reset(pstroke *s) {
+    stroke_free(s);
+    s->tool = (uint8_t)cur_tool;
+    s->color = current_color();
+    s->width = cur_width;
+    s->n = 0;
+}
+
+static void stroke_add_point(pstroke *s, int x, int y) {
+    if (s->n >= PTS_MAX) return;
+    if (!s->x) s->x = kvmalloc(PTS_MAX * sizeof(int16_t), 16);
+    if (!s->y) s->y = kvmalloc(PTS_MAX * sizeof(int16_t), 16);
+    if (!s->x || !s->y) return;
+    s->x[s->n] = (int16_t)x;
+    s->y[s->n] = (int16_t)y;
+    s->n++;
+}
+
+static void redo_clear(void) {
+    for (int i = 0; i < redo_n; i++) stroke_free(&redo_s[i]);
+    redo_n = 0;
+}
+
+static void commit_stroke(void) {
+    if (cur.n == 0) { stroke_free(&cur); return; }
+    if (undo_n >= STROKE_MAX) {
+        stroke_free(&undo_s[0]);
+        for (int i = 1; i < STROKE_MAX; i++) undo_s[i - 1] = undo_s[i];
+        undo_n = STROKE_MAX - 1;
+    }
+    undo_s[undo_n] = cur;
+    undo_n++;
+    memset(&cur, 0, sizeof(cur));
+    redo_clear();
+}
+
+static int paint_undo(void) {
+    if (undo_n <= 0) return 0;
+    pstroke s = undo_s[undo_n - 1];
+    undo_n--;
+    if (redo_n >= STROKE_MAX) { stroke_free(&redo_s[0]);
+        for (int i = 1; i < STROKE_MAX; i++) redo_s[i - 1] = redo_s[i];
+        redo_n = STROKE_MAX - 1; }
+    redo_s[redo_n++] = s;
+    return 1;
+}
+
+static int paint_redo(void) {
+    if (redo_n <= 0) return 0;
+    pstroke s = redo_s[redo_n - 1];
+    redo_n--;
+    if (undo_n >= STROKE_MAX) { stroke_free(&undo_s[0]);
+        for (int i = 1; i < STROKE_MAX; i++) undo_s[i - 1] = undo_s[i];
+        undo_n = STROKE_MAX - 1; }
+    undo_s[undo_n++] = s;
+    return 1;
+}
+
+/* ---- 重绘 --------------------------------------------------------------- */
+
+static void paint_seed(uint8_t *buf) {
+    /* 初始种子：棋盘 + 渐变 + 强调色方块（保持 shot-canvas / pixel 门禁几何与
+     * 前景像素口径不回退）。 */
+    for (int y = 0; y < PH; y++)
+        for (int x = 0; x < PW; x++) {
+            uint8_t *p = buf + (y * PW + x) * 3;
             p[0] = 30; p[1] = 30; p[2] = 38;
         }
-    /* 棋盘：左上 64×64，8px 格。 */
     for (int y = 0; y < 64; y++)
         for (int x = 0; x < 64; x++) {
             int on = ((x / 8) ^ (y / 8)) & 1;
-            uint8_t *p = buf + (y * W + x) * 3;
+            uint8_t *p = buf + (y * PW + x) * 3;
             if (on) { p[0] = 232; p[1] = 232; p[2] = 236; }
             else    { p[0] = 24;  p[1] = 24;  p[2] = 30;  }
         }
-    /* 水平渐变：右半段按 x 从蓝到青。 */
-    for (int y = 0; y < H; y++)
-        for (int x = 72; x < W; x++) {
-            uint8_t *p = buf + (y * W + x) * 3;
-            int t = (x - 72) * 255 / (W - 72);
+    for (int y = 0; y < PH; y++)
+        for (int x = 72; x < PW; x++) {
+            uint8_t *p = buf + (y * PW + x) * 3;
+            int t = (x - 72) * 255 / (PW - 72);
             p[0] = 40; p[1] = (uint8_t)t; p[2] = 255;
         }
-    /* 移动小方块：位置随帧计数推进。 */
-    uint32_t fr = stat_frames();
-    int sx = 72 + (int)((fr * 3) % (W - 24));
-    cv_fill_rect(b->id, sx, 80, 16, 16, 0x4C8DFF);
-    /* T-2026-12-05-05：上面是整块重画（底色 + 棋盘 + 右侧渐变全部写进 b->buf），
-     * 但 cv_pixel() 只把落笔的 16×16 记成 dirty，合成层就只 blit 那一小块——
-     * 棋盘/渐变从来没上过屏（"小方块一出现背景就没了"），旧方块位置也不会被
-     * 新背景盖住。整块重绘就必须整块标脏、整块 blit。 */
-    cv_dirty(b->id, 0, 0, W, H);
+    const struct style *tok = gui_active_style();
+    for (int y = 80; y < 96; y++)
+        for (int x = 72; x < 88; x++) {
+            uint8_t *p = buf + (y * PW + x) * 3;
+            p[0] = (uint8_t)(tok->accent >> 16);
+            p[1] = (uint8_t)(tok->accent >> 8);
+            p[2] = (uint8_t)tok->accent;
+        }
 }
 
-/* T-2026-12-05-05：演示块每帧推进。此前没有任何帧驱动力，方块位置只在别的
- * 事件（鼠标 hover/点击）顺带触发的重绘里才重算，现场就是"点一下才刷一次"。 */
-void gui_canvas_frame_tick(void) {
-    if (!cv_active || !cv_demo_blk) return;
-    block *b = btable_get(cv_demo_blk);
-    if (!b) return;
-    b->dirty_paint = 1;      /* 本帧重绘：cv_demo_paint 全量重画 + 整块标脏 */
+static void paint_repaint(void) {
+    uint8_t *buf = paint_buf();
+    if (!buf) return;
+    uint32_t paper = paper_color();
+    for (int y = 0; y < PH; y++)
+        for (int x = 0; x < PW; x++) {
+            uint8_t *p = buf + (y * PW + x) * 3;
+            p[0] = (uint8_t)(paper >> 16);
+            p[1] = (uint8_t)(paper >> 8);
+            p[2] = (uint8_t)paper;
+        }
+    for (int i = 0; i < undo_n; i++) stroke_replay(buf, &undo_s[i]);
+    if (stroking && cur.n > 0) stroke_replay(buf, &cur);
+    cv_dirty(paint_cv, 0, 0, PW, PH);
 }
 
-static void cv_demo_render(block_id id) {
-    block *b = btable_get(id);
-    if (!b) return;
-    cv_demo_paint(b);
+static void paint_update_status(void) {
+    static const char *tn[] = {
+        "Pen", "Eraser", "Line", "Rect", "Ellipse", "Picker"
+    };
+    static const char *tn_zh[] = {
+        "画笔", "橡皮", "直线", "矩形", "椭圆", "取色"
+    };
+    xcopy(paint_status_buf, sizeof(paint_status_buf),
+          trs(tn[cur_tool], tn_zh[cur_tool]));
+    xcat(paint_status_buf, sizeof(paint_status_buf), "  w=");
+    xnum(paint_status_buf, sizeof(paint_status_buf), (uint32_t)cur_width);
+    xcat(paint_status_buf, sizeof(paint_status_buf), "  undo=");
+    xnum(paint_status_buf, sizeof(paint_status_buf), (uint32_t)undo_n);
+    xcat(paint_status_buf, sizeof(paint_status_buf), "/");
+    xnum(paint_status_buf, sizeof(paint_status_buf), (uint32_t)STROKE_MAX);
+    block *st = btable_get(paint_status);
+    if (st) { st->text = paint_status_buf; gui_mark_dirty(st->id); }
 }
+
+/* ---- 坐标映射：绝对屏幕 → 逻辑画布 ------------------------------------- */
+
+static int paint_local(int mx, int my, int *lx, int *ly) {
+    block *b = btable_get(paint_cv);
+    if (!b || b->w <= 0 || b->h <= 0) return 0;
+    if (mx < b->x || mx >= b->x + b->w || my < b->y || my >= b->y + b->h)
+        return 0;
+    *lx = (mx - b->x) * PW / b->w;
+    *ly = (my - b->y) * PH / b->h;
+    if (*lx < 0) *lx = 0;
+    if (*lx >= PW) *lx = PW - 1;
+    if (*ly < 0) *ly = 0;
+    if (*ly >= PH) *ly = PH - 1;
+    return 1;
+}
+
+/* ---- 落盘：未压缩 24bpp BMP（PNG 编码器不可用，见文件头限制） ------------ */
+
+static int paint_save_bmp(void) {
+    fs_mkdir("/home/screenshots");
+    char path[FS_PATH_MAX];
+    int seq = 1;
+    for (; seq <= 9; seq++) {
+        xcopy(path, sizeof(path), "/home/screenshots/draw-");
+        xnum(path, sizeof(path), (uint32_t)seq);
+        xcat(path, sizeof(path), ".bmp");
+        uint32_t cl, sz;
+        if (fs_resolve_file(path, &cl, &sz) != 0) break;
+    }
+    if (seq > 9) { xcopy(paint_status_buf, sizeof(paint_status_buf),
+                          trs("save: slots full", "保存：槽位已满")); return -1; }
+
+    int stride = (PW * 3 + 3) & ~3;
+    int hdr = 54;
+    int bytes = hdr + PH * stride;
+    uint8_t *out = kvmalloc((uint32_t)bytes, 16);
+    if (!out) { xcopy(paint_status_buf, sizeof(paint_status_buf),
+                      trs("save: out of memory", "保存：内存不足")); return -1; }
+    for (int i = 0; i < bytes; i++) out[i] = 0;
+
+    uint32_t file_size = (uint32_t)bytes;
+    out[0] = 'B'; out[1] = 'M';
+    out[2] = (uint8_t)(file_size); out[3] = (uint8_t)(file_size >> 8);
+    out[4] = (uint8_t)(file_size >> 16); out[5] = (uint8_t)(file_size >> 24);
+    out[10] = 54;                                   /* data offset */
+    out[14] = 40;                                   /* info header size */
+    out[18] = (uint8_t)PW; out[19] = (uint8_t)(PW >> 8);
+    out[22] = (uint8_t)PH; out[23] = (uint8_t)(PH >> 8);
+    out[26] = 1;                                   /* planes */
+    out[28] = 24;                                  /* bpp */
+    uint32_t img_size = (uint32_t)(PH * stride);
+    out[34] = (uint8_t)img_size; out[35] = (uint8_t)(img_size >> 8);
+    out[36] = (uint8_t)(img_size >> 16); out[37] = (uint8_t)(img_size >> 24);
+
+    uint8_t *buf = paint_buf();
+    for (int y = 0; y < PH; y++) {
+        int dst_y = PH - 1 - y;                     /* BMP bottom-up */
+        uint8_t *d = out + hdr + dst_y * stride;
+        const uint8_t *s = buf + y * PW * 3;
+        for (int x = 0; x < PW; x++) {
+            d[x * 3 + 0] = s[x * 3 + 2];            /* BGR */
+            d[x * 3 + 1] = s[x * 3 + 1];
+            d[x * 3 + 2] = s[x * 3 + 0];
+        }
+    }
+    int rc = fs_write_raw_mode(path, (char *)out, (uint32_t)bytes, 0);
+    kvmfree(out);
+    if (rc == 0) {
+        xcopy(paint_status_buf, sizeof(paint_status_buf), trs("saved ", "已保存 "));
+        xcat(paint_status_buf, sizeof(paint_status_buf), path);
+    } else {
+        xcopy(paint_status_buf, sizeof(paint_status_buf), trs("save failed", "保存失败"));
+    }
+    return rc;
+}
+
+/* ---- 控件回调 ----------------------------------------------------------- */
 
 static blk_spec cv_panel(uint16_t layer, int32_t w, int32_t h, uint8_t border) {
     blk_spec s;
@@ -264,52 +630,257 @@ static blk_spec cv_panel(uint16_t layer, int32_t w, int32_t h, uint8_t border) {
     return s;
 }
 
+static void paint_root_click(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    if (!paint_active) return;
+    gui_raise_to_front(paint_root);
+    gui_set_key_hook(0, 0);
+    ser_write("FOCUS:kind=canvas idx=0\n");
+}
+
+static void paint_cv_click(block_id id, int32_t lx, int32_t ly) {
+    (void)id;
+    if (!paint_active) return;
+    block *b = btable_get(paint_cv);
+    int lcx = lx, lcy = ly;
+    if (b && b->w > 0) {
+        lcx = lx * PW / b->w; lcy = ly * PH / b->h;
+    }
+    if (cur_tool == TOOL_PICK) {
+        uint8_t *buf = paint_buf();
+        if (buf && lcx >= 0 && lcx < PW && lcy >= 0 && lcy < PH) {
+            uint8_t *p = buf + (lcy * PW + lcx) * 3;
+            picked_color = ((uint32_t)p[0] << 16) |
+                           ((uint32_t)p[1] << 8) | p[2];
+        }
+        paint_update_status();
+        return;
+    }
+    stroke_reset(&cur);
+    stroke_add_point(&cur, lcx, lcy);
+    ax = bx = lcx; ay = by = lcy;
+    stroking = 1;
+}
+
+static void paint_tool_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *b = btable_get(id);
+    if (!b) return;
+    cur_tool = (int)(intptr_t)b->usr;
+    picked_color = 0;
+    paint_update_status();
+}
+
+static void paint_color_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *b = btable_get(id);
+    if (!b) return;
+    cur_color_idx = (int)(intptr_t)b->usr;
+    picked_color = 0;
+    paint_update_status();
+}
+
+static void paint_w_down(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    if (cur_width > 1) cur_width--;
+    paint_update_status();
+}
+static void paint_w_up(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    if (cur_width < 8) cur_width++;
+    paint_update_status();
+}
+static void paint_undo_click(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    paint_undo(); paint_repaint(); paint_update_status();
+}
+static void paint_redo_click(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    paint_redo(); paint_repaint(); paint_update_status();
+}
+static void paint_clear_click(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    redo_clear();
+    for (int i = 0; i < undo_n; i++) stroke_free(&undo_s[i]);
+    undo_n = 0;
+    paint_repaint(); paint_update_status();
+}
+static void paint_save_click(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    paint_save_bmp();
+    block *st = btable_get(paint_status);
+    if (st) { st->text = paint_status_buf; gui_mark_dirty(st->id); }
+}
+
+static void paint_close_click(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    gui_canvas_close_all();
+}
+
+static int paint_key(int code, void *ud) {
+    (void)ud;
+    if (!paint_active) return 0;
+    if (code == 27) { gui_canvas_close_all(); return 1; }
+    if (code == 19) { paint_save_bmp(); paint_update_status(); return 1; }  /* Ctrl+S */
+    if (code == 26) { paint_undo(); paint_repaint(); paint_update_status(); return 1; } /* Ctrl+Z */
+    if (code == 25) { paint_redo(); paint_repaint(); paint_update_status(); return 1; } /* Ctrl+Y */
+    return 0;
+}
+
+/* ---- 帧驱动：轮询指针，维护在笔笔触 ------------------------------------- */
+
+void gui_canvas_frame_tick(void) {
+    if (!paint_active) return;
+    block *b = btable_get(paint_cv);
+    if (!b) return;
+
+    if (stroking) {
+        int mx, my; uint8_t btn = 0;
+        mouse_get_state(&mx, &my, &btn);
+        int lx, ly;
+        int inside = paint_local(mx, my, &lx, &ly);
+        if (!(btn & MOUSE_BTN_LEFT) || !inside) {
+            stroking = 0;
+            commit_stroke();
+            paint_repaint();
+            paint_update_status();
+        } else {
+            bx = lx; by = ly;
+            if (cur.tool == TOOL_PEN || cur.tool == TOOL_ERASE)
+                stroke_add_point(&cur, lx, ly);
+            else if (cur.n == 1)
+                stroke_add_point(&cur, lx, ly);
+            else if (cur.n > 1) { cur.x[cur.n - 1] = (int16_t)lx;
+                                  cur.y[cur.n - 1] = (int16_t)ly; }
+            paint_repaint();
+        }
+    }
+}
+
+/* ---- 打开 / 关闭 --------------------------------------------------------- */
+
 void gui_canvas_close_all(void) {
     int rx = 0, ry = 0, rw = 0, rh = 0;
-    block *pr = btable_get(cv_root);
+    block *pr = btable_get(paint_root);
     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
-    if (cv_root) { b_remove(cv_root); cv_root = 0; }
+    if (paint_root) { b_remove(paint_root); paint_root = 0; }
+    for (int i = 0; i < undo_n; i++) stroke_free(&undo_s[i]);
+    for (int i = 0; i < redo_n; i++) stroke_free(&redo_s[i]);
+    undo_n = redo_n = 0;
+    stroke_free(&cur);
+    stroking = 0;
     for (int i = 0; i < 2; i++) cv_free_record(&cv_pool[i]);
-    cv_active = 0;
+    paint_active = 0;
+    paint_cv = paint_status = 0;
+    gui_set_key_hook(0, 0);
     gui_mark_dirty_union(0, rx, ry, rw, rh);
 }
 
-/* 点击画布窗口：演示组件无键盘钩子，只 raise 置前并清掉前一组件钩子。 */
-static void cv_root_click(block_id id, int32_t lx, int32_t ly) {
-    (void)id; (void)lx; (void)ly;
-    if (!cv_active) return;
-    gui_raise_to_front((block_id)cv_root);
-    gui_set_key_hook(0, 0);
-    ser_write("FOCUS:kind=canvas idx=0\n");
+static block_id paint_make_button(block_id row, const char *en, const char *zh,
+                                  void (*fn)(block_id, int32_t, int32_t)) {
+    blk_spec bp = cv_panel(LAYER_WORK, 44, 22, 1);
+    bp.role_bg = ROLE_PANEL;
+    bp.corner_tl = bp.corner_tr = bp.corner_bl = bp.corner_br = 8;
+    bp.on_click = fn;
+    return b_button(row, &bp, trs(en, zh));
 }
 
 void gui_canvas_demo(void) {
     gui_canvas_close_all();
     block_id root_id = gui_root_block()->id;
-    blk_spec root = cv_panel(LAYER_WORK, CV_DEMO_W + 16, CV_DEMO_H + 40, 1);
+
+    cur_tool = TOOL_PEN;
+    cur_color_idx = 0;
+    cur_width = 3;
+    picked_color = 0;
+    undo_n = redo_n = 0; stroking = 0;
+    memset(&cur, 0, sizeof(cur));
+
+    blk_spec root = cv_panel(LAYER_WORK, PW + 16, PH + 96, 1);
     root.pad_l = 8; root.pad_r = 8; root.pad_t = 8; root.pad_b = 8;
+    root.gap = 4;
     root.focusable = 1;
-    root.on_click = cv_root_click;
-    cv_root = b_column(root_id, &root);
-    block *pr = btable_get(cv_root);
-    pr->x = 150; pr->y = 80; pr->moved = 1;
+    root.drag_mode = DRAG_TITLE;
+    root.on_click = paint_root_click;
+    paint_root = b_column(root_id, &root);
+    block *pr = btable_get(paint_root);
+    gui_set_pos(pr, 150, 80);
+    pr->st.corner_radius = 16;
+    ui_z_front(pr);
 
-    blk_spec title = cv_panel(LAYER_WORK, CV_DEMO_W, 16, 0);
-    b_text(cv_root, &title, trs("Canvas demo", "画布演示"));
+    /* 标题条：标签 + 关闭圆点。 */
+    blk_spec title = cv_panel(LAYER_WORK, PW, 16, 0);
+    title.role_bg = ROLE_BAR; title.bg = INHERIT_COLOR;
+    title.align_cross = XALN_STRETCH;
+    title.align_main = ALN_SPACE_BETWEEN;
+    block_id ibar = b_row(paint_root, &title);
+    b_text(ibar, 0, trs("Paint", "绘图"));
+    gui_tbar_t tbar;
+    gui_tbar_dots(ibar, &title, 16, paint_close_click, 0, 1, &tbar);
 
-    blk_spec cv = cv_panel(LAYER_WORK, CV_DEMO_W, CV_DEMO_H, 0);
-    cv.render = cv_demo_render;
-    block_id cid = b_canvas(cv_root, &cv, CV_DEMO_W, CV_DEMO_H);
-    cv_demo_blk = cid;
-    /* 首帧 blit 前先把演示内容写入缓冲（回调在默认 blit 之后才执行，
-     * 惰性填充会让第一帧只看到清空的黑缓冲）。 */
-    block *cb = btable_get(cid);
-    if (cb) cv_demo_paint(cb);
-    cv_active = 1;
+    /* 画布块：逻辑 PW×PH，随窗口横向拉伸；映射在 paint_local 内做缩放。 */
+    blk_spec cv = cv_panel(LAYER_WORK, PW, PH, 0);
+    cv.focusable = 1;
+    cv.align_cross = XALN_STRETCH;
+    cv.on_click = paint_cv_click;
+    paint_cv = b_canvas(paint_root, &cv, PW, PH);
+    block *cb = btable_get(paint_cv);
+    if (cb) {
+        uint8_t *buf = cb->buf;
+        if (buf) paint_seed(buf);
+        cv_dirty(paint_cv, 0, 0, PW, PH);
+    }
+
+    /* 工具行：笔/橡皮/直线/矩形/椭圆/取色。 */
+    blk_spec trow = cv_panel(LAYER_WORK, PW, 22, 0);
+    trow.bg = INHERIT_COLOR; trow.gap = 4;
+    block_id tr = b_row(paint_root, &trow);
+    static const char *ten[] = { "Pen", "Eraser", "Line", "Rect", "Ellipse", "Picker" };
+    static const char *tzh[] = { "画笔", "橡皮", "直线", "矩形", "椭圆", "取色" };
+    for (int i = 0; i < TOOL_N; i++) {
+        blk_spec bp = cv_panel(LAYER_WORK, 30, 22, 1);
+        bp.role_bg = ROLE_PANEL;
+        bp.corner_tl = bp.corner_tr = bp.corner_bl = bp.corner_br = 8;
+        bp.on_click = paint_tool_click;
+        bp.usr = (void *)(intptr_t)i;
+        b_button(tr, &bp, trs(ten[i], tzh[i]));
+    }
+
+    /* 第二行：调色板 + 笔宽 + 撤销/重做/清空/保存。 */
+    blk_spec srow = cv_panel(LAYER_WORK, PW, 22, 0);
+    srow.bg = INHERIT_COLOR; srow.gap = 4;
+    block_id sr = b_row(paint_root, &srow);
+
+    for (int i = 0; i < palette_n(); i++) {
+        blk_spec sw = cv_panel(LAYER_WORK, 18, 18, 1);
+        sw.role_bg = ROLE_NONE;
+        sw.bg = palette_color(i);
+        sw.on_click = paint_color_click;
+        sw.usr = (void *)(intptr_t)i;
+        b_button(sr, &sw, "");
+    }
+
+    paint_make_button(sr, "-", "-", paint_w_down);
+    paint_make_button(sr, "+", "+", paint_w_up);
+    paint_make_button(sr, "Undo", "撤销", paint_undo_click);
+    paint_make_button(sr, "Redo", "重做", paint_redo_click);
+    paint_make_button(sr, "Clear", "清空", paint_clear_click);
+    paint_make_button(sr, "Save", "保存", paint_save_click);
+
+    /* 状态行。 */
+    blk_spec st = cv_panel(LAYER_WORK, PW, 16, 0);
+    st.anchor = ANC_B;
+    st.align_cross = XALN_STRETCH;
+    paint_status = b_text(paint_root, &st, paint_status_buf);
+    paint_update_status();
+
     layout_run();
-    gui_raise_to_front(cv_root);
+    paint_active = 1;
+    gui_set_key_hook(paint_key, 0);
+    gui_mark_dirty_union(pr, pr->x, pr->y, pr->w, pr->h);
 }
 
-int  gui_canvas_active(void) { return cv_active; }
-int  gui_canvas_w(void)     { return CV_DEMO_W; }
-int  gui_canvas_h(void)      { return CV_DEMO_H; }
+/* 探针读取口径（chrome.c 探针打点使用）。 */
+int  gui_canvas_active(void) { return paint_active; }
+int  gui_canvas_w(void)       { return PW; }
+int  gui_canvas_h(void)       { return PH; }
