@@ -134,9 +134,16 @@ int gui_tbar_key(int code) {
  * HC 主题下颜色不可作为唯一编码：改空心描边 + 形状承担语义
  * （圆 = 关闭 / 方 = 最小化 / 菱形 = 全屏还原）。 */
 
-static const uint32_t tbar_dot_rgb[3] = {
-    DOT_RGB_CLOSE, DOT_RGB_MIN, DOT_RGB_FULL
-};
+/* 2026-12-09 UI-G2：三色圆点改由活动令牌给出（取值与旧常量逐字节相同）。
+ * 组件内不再保存 RGB 字面量；主题切换时圆点随令牌走。 */
+static uint32_t tbar_dot_rgb(int kind) {
+    const struct style *tok = gui_active_style();
+    switch (kind) {
+    case DOT_KIND_MIN:  return tok->dot_min ? tok->dot_min : DOT_RGB_MIN;
+    case DOT_KIND_FULL: return tok->dot_full ? tok->dot_full : DOT_RGB_FULL;
+    default:            return tok->dot_close ? tok->dot_close : DOT_RGB_CLOSE;
+    }
+}
 
 static int tbar_hc_lights(void) {
     return gui_active_style() == gui_token_style(TOK_HIGH_CONTRAST);
@@ -195,7 +202,7 @@ static void tbar_dot_render(block_id id) {
         int rin = rout - 2;
         tbar_dot_spans(b, fg, rout, rin > 0 ? rin : 0, kind);
     } else {
-        tbar_dot_spans(b, tbar_dot_rgb[kind], rout, 0, DOT_KIND_CLOSE);
+        tbar_dot_spans(b, tbar_dot_rgb(kind), rout, 0, DOT_KIND_CLOSE);
     }
 }
 
