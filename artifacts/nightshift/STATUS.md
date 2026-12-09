@@ -468,3 +468,9 @@
 - **新 ISO**：`catos-v2.83.5.iso` 12,627,968 B，`verify_iso_payload` = MATCH（payload `19a07941…`、offset 10725376、size 1859872）；payload 变了，按规则开修订号 5。
 - **推送**：`feat/audio-v3 99ff958..32f4169`、`feat/cc-bootstrap2 52143de..db756d2` 已推；main 见下条。
 - **未做**：`T-07-03` 运行态 `vdiag` baseline、`#52` 010b 真跑（自举线 12:0x 已唤醒承接）。
+
+## 2026-12-09 13:0x 续轮（#52 根因落地 + T-07-03 探针受阻）
+
+- **#52 根因找到（自举线 011 真跑，12:16–12:19）**：`stage2 R out=35822120 o=37027520 v=37027520 c=105 cap=139264`，`v` 恰等于 `&o` ⇒ CC2 把 `if (*o >= cap)` 编成 `if (o >= cap)`，指针值恒 ≥ cap ⇒ `pp_putc` 恒早退 ⇒ 零写入 ⇒ 垃圾 token ⇒ `cr2=0x1` 页错误。同函数 `out[*o]`/`(*o)++` 正确 ⇒ 上下文相关 codegen 漏解引用。登记为 **#53**。**修复未做**，本条不关。
+- **T-07-03 运行态仍欠**：新探针 `tests/vdiag_cjk_serial_probe.py` 两窗（13:02 / 13:05）都没拿到有效证据——第一次缺 `force_text`；第二次加上了，但文本屏读取在本 build 下解析成"每行一字符"，`vdiag` 也未被 shell 接收（COM1 无 `VGA regs:`）。`RESULT = RED`，V2/V3 的两个 PASS 是空判，不作证据。
+- 本轮只改文档 + 新增一个探针脚本，**无内核改动**，因此不跑 14 门、不开新 ISO 版本。
