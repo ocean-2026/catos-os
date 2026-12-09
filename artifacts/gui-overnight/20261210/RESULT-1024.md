@@ -55,3 +55,15 @@
 - 启动轨迹：`S7 pkg repo seeded` 之后未出现 `S8 autostart done` / `S9 shell prompt ready`（基线旧 ISO 在 130s 有 S8/S9）。判断为启动卡在 `boot_autostart()` 之前/之中，键盘注入未被 shell 接收，FM 探针命令未派发。
 - 待下一窗口先排 shell/autostart 阻塞（非 FM 渲染缺陷）；FM 修复代码（D1/D2/D3/D4/D5-a/D5-b/D5-c）**尚未经实机复核**，不得记为已通过。
 - 图名：`fm-1024-{shotfiles,list,icon,props}-v2.png` / `fm-1280-{shotfiles,list,icon,props}-v2.png`（判废副本同目录）。
+
+## 归因更正（02:12，启动回归证据）
+
+**正确归属：启动回归（T-2026-12-10-08），不是 FM 渲染缺陷。** 上一判废段若读作"FM 渲染不通过"应予更正。
+
+串口原文（无 S8/S9）：
+
+- 1024 `serial-1024.log`：L87 `[btime] 1070ms S7 pkg repo seeded`；L92 `GUI:frame first=1 ...`；L273 `GUI:frame n=5431 us=35`；**无** `S8 autostart done`、**无** `S9 shell prompt ready`。
+- 1280 `serial-1280.log`：L114 `[btime] 700ms S7 pkg repo seeded`；L119 `GUI:frame first=1 ...`；L300 `GUI:frame n=5431 us=36`；**无** S8/S9。
+- 对照旧 ISO `serial-fm.log`：130030ms 有 `S8 autostart done` / `S9 shell prompt ready`。
+
+结论：guest 卡在 shell `boot_autostart()` 阶段，GUI 帧仍在出（内核未死）；键盘注入未被 shell 接收，FM 探针命令未派发。FM 侧 D1/D2/D3/D4/D5-a/b/c 修复**未经实机复核**，待 02:45 放行、S9 可达后重拍。
