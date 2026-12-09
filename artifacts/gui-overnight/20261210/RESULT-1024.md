@@ -67,3 +67,16 @@
 - 对照旧 ISO `serial-fm.log`：130030ms 有 `S8 autostart done` / `S9 shell prompt ready`。
 
 结论：guest 卡在 shell `boot_autostart()` 阶段，GUI 帧仍在出（内核未死）；键盘注入未被 shell 接收，FM 探针命令未派发。FM 侧 D1/D2/D3/D4/D5-a/b/c 修复**未经实机复核**，待 02:45 放行、S9 可达后重拍。
+
+## scratch 副本排查（02:18，排除镜像 copy 损坏）
+
+| 对象 | 大小 | md5 | mtime |
+|---|---|---|---|
+| 基线盘 `kernel_v25/catos_disk.img`（只读源） | 67,108,864 B | `49fb5e84bd21ef6d8d45969ea0f6c946` | Dec 9 22:09 |
+| 当前 `/tmp/fm-20261210-scratch.img`（rw 工作副本） | 67,108,864 B | `10e5cf80673dc6bf9f07bfa67754508f` | Dec 10 02:01 |
+
+- 两次失败 boot 前均删除 scratch，由 harness `copyfile(基线盘, scratch)` 现拷；**大小完全一致**，md5 差异来自 boot 后盘内写回（内置应用 "kept user-modified" 等），**非 copy 损坏**，与 FM 无关。
+- 旧成功批次 `serial-fm.log` 所用 scratch 已被后续覆盖，md5 不可回溯，无法三方比对。
+- 基线盘 `catos_disk.img` 全程只读挂载，未被污染。
+
+> 待 02:45 放行后首 boot 只验一件事：新 ISO + S7a–S7e 标记 + 300s 等待。出 S8/S9=耗时问题；停在某个 S7x=该段问题；全无 S7x=调用前被抢占/异常，改查 shell.c 8332→8336 之间。
