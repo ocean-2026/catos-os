@@ -67,3 +67,7 @@
 - 对照旧 ISO `serial-fm.log`：130030ms 有 `S8 autostart done` / `S9 shell prompt ready`。
 
 结论：guest 卡在 shell `boot_autostart()` 阶段，GUI 帧仍在出（内核未死）；键盘注入未被 shell 接收，FM 探针命令未派发。FM 侧 D1/D2/D3/D4/D5-a/b/c 修复**未经实机复核**，待 02:45 放行、S9 可达后重拍。
+
+## 定性再校正（03:05）
+
+主线核对：主线 ISO `6e980a6` S7 750ms→S8 790ms 正常，**autostart 内核代码无回归**。本批阻塞定位为盘内 `/etc/autostart` 的 `gui` 命令进桌面主循环永不返回，属**磁盘脚本状态差异**，非 FM 渲染、非 `0c27194` 回归。1280 组四张本窗口未拍，待下一轮用主线 scratch + 探针 ISO 复核。
