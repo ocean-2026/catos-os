@@ -525,3 +525,11 @@
 - 代码侧全部落树并分 5 个小提交（未 push）；门禁 `build.sh iso` + `check_link_layout --strict` RC=0；1024 ISO 侧件预建。
 - 待 01:15 后唯一窗口：1280 全组复核 + 三处修复验证；1024 组受单窗时长限制，未跑则如实记"未建"。
 - 用时：本轮约 00:18→00:57；特殊说明：未直连 qemu、未 pkill、未污染原镜像。
+
+## 2026-12-10 01:05 排班变更（窗口 01:10–01:22，范围收窄）
+
+- **窗口**：01:10 起、01:22 前归还；单次命令 `sh tools/qemu_window.sh run ui 10 -- python3 artifacts/gui-overnight/20261210/drive_fm.py shots`。起跑前 `pgrep -x qemu-system-i386` 必须为空；锁被占即退出等待，不抢锁/不 pkill/不直连。
+- **本轮范围**：shot-files 四步序列五张全屏图 `shotfiles-{root,list,icon,menu,props}.png`：①打开 `/`（FM:open cwd=/ n=?）②列表视图 ≥2 行 ③图标视图 96px 网格 ④右键菜单 ⑤属性卡分行不叠。
+- **结构刀口径**：结构代码提交已落位——`fbf1cf7`（Finder 重构结构）、`4222b6f`（align_cross 布局塌陷修复）、`5c15741`（fm2-rects 矩形探针）；实机验证进行中，未验证前不记为「做完」，也不写成「没做」。
+- **1024×768 组本夜取消**（窗口让给应用线）：`T-2026-12-10-01` 记「仅 1280 组，1024 组待下一窗口」，不得拿 1280 改名冒充。
+- 门禁：`build.sh iso` + `check_link_layout --strict` RC=0；ISO 12,668,928 B，01:00 后那份。
