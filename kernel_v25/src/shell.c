@@ -481,6 +481,7 @@ static void cmd_help(void) {
     help_head("audio (SB16 ISA / ES1370-1371 PCI, POSIX options)");
     help_row("sndinfo [OPT]", "audio info: -h -v -l -p -c -d N -w -j -s -q -t (long forms too)");
     help_row("sndtest [HZ MS RATE FMT CH AMP PAN]", "play tone; FMT 0=u8 1=s16 CH 1/2 AMP 0-100 PAN 0=both 1=L 2=R");
+    help_row("snddiag", "PCI audio scan + backend/READY + per-candidate verdict");
 
     help_head("network (PCnet)");
     help_row("curl URL",    "HTTP GET (http://IP[:port]/path)");
@@ -2436,7 +2437,7 @@ static const char *BUILTIN_NAMES[] = {
     "rm", "cp", "mv", "format", "edit", "run", "sudo",
     "whoami", "id", "lsuser", "users", "caps", "login", "su", "useradd",
     "userdel", "passwd", "chcaps", "grants", "chmod", "chown", "history", "ps",
-    "top", "jobs", "log", "hwinfo", "acpi", "smp", "sndinfo", "sndtest", "sndcaps", "hdadbg", "pcspkchk", "cs4231dbg", "cs4231code", "cs4231set", "opl2dbg", "opl2chk", "netcfg",
+    "top", "jobs", "log", "hwinfo", "acpi", "smp", "sndinfo", "sndtest", "snddiag", "sndcaps", "hdadbg", "pcspkchk", "cs4231dbg", "cs4231code", "cs4231set", "opl2dbg", "opl2chk", "netcfg",
     "uptime", "kill", "curl", "ping", "dns", "udp", "netdiag", "sshd",
     "faultinfo", "crashlog", "fsck", "color",
     "bsod", "blue", "panicmode",
@@ -2966,6 +2967,119 @@ static void si_help(void) {
     si_line("  -t, --tone           play one test tone after the query");
     si_line("");
     si_line("Exit: 0 ok  1 bad args  2 no audio device  3 bad card id  4 driver query failed");
+}
+
+/* ---- snddiag: 真机/VMware 声卡排查（T-2026-12-09-VMW） --------------
+ * Read-only.  Prints (a) every PCI class 0x04 (multimedia/audio) device on
+ * bus 0..7, (b) the backend snd_init() actually selected + READY/ERROR,
+ * (c) why each candidate was accepted or rejected by the existing probes.
+ * The probes only scan bus 0 dev/fn and are not touched from here. */
+static uint32_t snddiag_pci_rd(uint8_t bus, uint8_t dev, uint8_t fn,
+                              uint8_t off) {
+    uint32_t a = 0x80000000u | ((uint32_t)bus << 16) |
+                 ((uint32_t)dev << 11) | ((uint32_t)fn << 8) | (off & 0xFCu);
+    outl(0xCF8, a);
+    return inl(0xCFC);
+}
+static void snddiag_h4(uint32_t v) {          /* "xxxx" lowercase hex */
+    char b[5];
+    for (int i = 3; i >= 0; i--) { b[i] = "0123456789abcdef"[v & 0xFu]; v >>= 4; }
+    b[4] = 0;
+    vga_write(b);
+}
+static void cmd_snddiag(const char *arg) {
+    (void)arg;
+    vga_write(trs("snddiag: PCI class 0x04 (audio), bus 0..7\n",
+                  "snddiag：扫描 PCI class 0x04（音频），bus 0..7\n"));
+    int n = 0;
+    for (uint8_t bus = 0; bus < 8; bus++) {
+        for (uint8_t dev = 0; dev < 32; dev++) {
+            for (uint8_t fn = 0; fn < 8; fn++) {
+                uint32_t id = snddiag_pci_rd(bus, dev, fn, 0);
+                uint16_t v = (uint16_t)(id & 0xFFFFu);
+                if (v == 0xFFFFu || v == 0u) continue;
+                uint32_t cls = (snddiag_pci_rd(bus, dev, fn, 0x08) >> 8) & 0xFFFFFFu;
+                if ((cls >> 16) != 0x04u) continue;       /* base class: audio */
+                uint32_t bar0 = snddiag_pci_rd(bus, dev, fn, 0x10);
+                uint16_t d = (uint16_t)(id >> 16);
+                n++;
+
+                int verdict = 13;                           /* vendor unknown */
+                vga_write("  ");
+                snddiag_h4(bus); vga_write(":");
+                snddiag_h4(dev); vga_write(".");
+                snddiag_h4(fn); vga_write(" ");
+                snddiag_h4(v);  vga_write(":");
+                snddiag_h4(d);  vga_write(" cls=");
+                snddiag_h4(cls >> 8); snddiag_h4(cls & 0xFFu);
+                vga_write(" bar0="); snddiag_h4(bar0 >> 16); snddiag_h4(bar0 & 0xFFFFu);
+                if (v == 0x1274u) {                         /* Ensoniq */
+                    if (d == 0x5000u || d == 0x1371u) {
+                        verdict = (bar0 & 1u) ? 1 : 11;
+                        vga_write(trs(verdict == 1 ? " -> ES1370/71 (I/O BAR) OK\n"
+                                                   : " -> BAR0 is MEM, driver needs I/O BAR: REJECT\n",
+                                      verdict == 1 ? " -> ES1370/71（I/O BAR）可识别\n"
+                                                   : " -> BAR0 是 MEM，驱动要 I/O BAR：拒\n"));
+                    } else if (d == 0x1373u) {
+                        verdict = 14;
+                        vga_write(trs(" -> ES1373 same family, not in whitelist: REJECT\n",
+                                      " -> ES1373 与 1371 同族但未纳入白名单：拒\n"));
+                    } else {
+                        verdict = 14;
+                        vga_write(trs(" -> Ensoniq other device: REJECT\n",
+                                      " -> Ensoniq 其他 device：拒\n"));
+                    }
+                } else if (v == 0x8086u) {                  /* Intel */
+                    if (d == 0x2668u || d == 0x293Eu) {     /* ICH6 / ICH9 HDA */
+                        verdict = (bar0 & 1u) ? 11 : 2;
+                        vga_write(trs(verdict == 2 ? " -> Intel HDA (MEM BAR) OK\n"
+                                                   : " -> HDA BAR0 is I/O, needs MEM BAR: REJECT\n",
+                                      verdict == 2 ? " -> Intel HDA（MEM BAR）可识别\n"
+                                                   : " -> HDA 的 BAR0 是 I/O，需 MEM BAR：拒\n"));
+                    } else if (d == 0x2415u || d == 0x2445u) {   /* 82801AA/BA */
+                        verdict = 3;
+                        vga_write(trs(" -> Intel AC97 OK\n", " -> Intel AC97 可识别\n"));
+                    } else {
+                        verdict = 14;
+                        vga_write(trs(" -> Intel other (not ICH6/ICH9 HDA): REJECT\n",
+                                      " -> Intel 其他型号（非 ICH6/ICH9 HDA）：拒\n"));
+                    }
+                } else {
+                    vga_write(trs(" -> vendor not in any backend whitelist: REJECT\n",
+                                  " -> 该 vendor 不在任何后端白名单：拒\n"));
+                }
+                if (bus != 0) {
+                    vga_write(trs("     note: probe scans bus 0 only, invisible there\n",
+                                  "     注意：各 probe 只扫 bus 0，这里看不到它\n"));
+                    verdict = 12;
+                }
+                ser_hex("[snddiag] slot=", ((uint32_t)bus << 8) | ((uint32_t)dev << 3) | fn);
+                ser_hex("[snddiag] id=", id);
+                ser_hex("[snddiag] cls=", cls);
+                ser_hex("[snddiag] bar0=", bar0);
+                ser_hex("[snddiag] verdict=", (uint32_t)verdict);
+            }
+        }
+    }
+    if (!n)
+        vga_write(trs("  (no class-0x04 device on bus 0..7: VM audio may be None)\n",
+                      "  （bus 0..7 上没有 class 0x04 设备：VM 声卡可能是 None）\n"));
+
+    int be = snd_info(SND_INFO_BACKEND);
+    vga_write(trs("  backend=", "  当前 backend="));
+    static const char *names[8] = { "NONE", "SB16", "ES1370/71", "AC97", "HDA",
+                                    "PCSPK", "CS4231A", "OPL2" };
+    vga_write(names[(be >= 0 && be < 8) ? be : 0]);
+    vga_write("  ready=");
+    print_int(snd_info(SND_INFO_READY));
+    vga_write("  err=");
+    print_int(snd_info(SND_INFO_ERROR));
+    vga_write("\n");
+    vga_write(trs("  ISA paths are not on PCI: SB16 0x220, CS4231A 0x534\n",
+                  "  ISA 路径不在 PCI 上：SB16 0x220，CS4231A 0x534\n"));
+    ser_hex("[snddiag] ncand=", (uint32_t)n);
+    ser_hex("[snddiag] backend=", (uint32_t)be);
+    ser_hex("[snddiag] ready=", (uint32_t)snd_info(SND_INFO_READY));
 }
 
 static void cmd_sndinfo(char *arg) {
@@ -7972,7 +8086,7 @@ static const char *sh_cmds[] = {
     "groupadd","groups","daemon","history","id","jobs","kill","lang","log","login","ls","lsuser","mem","mkdir","mount","mv","umount",
     "netcfg","netdiag","pkg","passwd","ping","ps","reboot","rm","rmdir","run","sshd",
     "fpu",
-    "setenv","rain","sl","sndinfo","sndtest","sndcaps","hdadbg","pcspkchk","cs4231dbg","cs4231code","cs4231set","opl2dbg","opl2chk","stop","style","su","sudo","text","top",
+    "setenv","rain","sl","sndinfo","sndtest","snddiag","sndcaps","hdadbg","pcspkchk","cs4231dbg","cs4231code","cs4231set","opl2dbg","opl2chk","stop","style","su","sudo","text","top",
     "head","tail","wc","tree","touch","udp","uname","unalias","unset","uptime","usb","useradd","userdel","useredit",
     "users","vdiag","whoami","yes","shutdown","poweroff","theme","accent","round","lnk","open","hive","reg","colors",  /* v2.72 */
 };
@@ -8713,6 +8827,7 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "fprobe"))      cmd_fprobe();    /* v2.72 */
         else if (!strcmp_(cmd, "sndmap"))      cmd_sndmap();    /* v2.72 */
         else if (!strcmp_(cmd, "sndtest"))     cmd_sndtest(arg);
+        else if (!strcmp_(cmd, "snddiag"))     cmd_snddiag(arg);
         else if (!strcmp_(cmd, "sndcaps"))     cmd_sndcaps();
         else if (!strcmp_(cmd, "hdadbg"))      cmd_hdadbg();
         else if (!strcmp_(cmd, "pcspkchk"))    cmd_pcspkchk(arg);
