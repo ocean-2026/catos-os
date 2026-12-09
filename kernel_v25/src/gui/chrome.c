@@ -5890,7 +5890,7 @@ void gui_shell_cmd(const char *arg) {
     int shot_style = -1;   /* -1 保持档位；0 app；1 calm */
     /* 2026-12-09 UI-G2：资源管理器探针参数 */
     int fm_p_view = -1, fm_p_sort = -1, fm_p_asc = -1, fm_p_sidebar = -1;
-    int fm_p_menu = 0, fm_p_info = 0, fm_p_tour = 0;
+    int fm_p_menu = 0, fm_p_info = 0, fm_p_tour = 0, fm_p_rects = 0;
     enum gui_token shot_tok = TOK_DARK;
     enum { APP_NONE, APP_NOTEPAD, APP_CANVAS, APP_FILEMGR, APP_IMAGES, APP_BROWSER, APP_SETTINGS };
 #define APP_BLKGEN 99   /* 追加：blkgen 内置页；不改动既有枚举成员 */
@@ -5948,6 +5948,7 @@ void gui_shell_cmd(const char *arg) {
     else if (!strcmp_probe(word, "fm2-empty"))   { app_open = APP_FILEMGR; fm_p_view = 0;
                                                    fs_mkdir("/Wempty"); xcopy_local(app_path, sizeof(app_path), "/Wempty"); }
     else if (!strcmp_probe(word, "fm2-tour"))    { app_open = APP_FILEMGR; fm_p_tour = 1; probe_no_sample = 1; }
+    else if (!strcmp_probe(word, "fm2-rects"))   { app_open = APP_FILEMGR; fm_p_rects = 1; }
     else if (!strcmp_probe(word, "shot-images"))  { app_open = APP_IMAGES; app_path[0] = 0; }
     else if (!strcmp_probe(word, "shot-browser")) { app_open = APP_BROWSER; app_path[0] = 0; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-settings")) { app_open = APP_SETTINGS; probe_no_sample = 1; }
@@ -6044,6 +6045,23 @@ void gui_shell_cmd(const char *arg) {
     if (np_loop > 0) np_save_loop_run();
     if (app_open == APP_CANVAS)  gui_canvas_demo();
     if (app_open == APP_FILEMGR) gui_filemgr_open(app_path[0] ? app_path : 0);
+    if (app_open == APP_FILEMGR && fm_p_rects) {
+        /* 矩形探针：root/toolbar/sidebar/content/preview/status 几何落串口，
+         * 复核内容块高/工具栏宽是否被布局分到（对应 1 行 / 工具栏右段未入图）。 */
+        static const char *rn[6] = {"root", "content", "toolbar", "sidebar", "status", "preview"};
+        for (int q = 0; q < 6; q++) {
+            int rx = 0, ry = 0, rw = 0, rh = 0;
+            if (gui_fm_probe_rect(0, q, &rx, &ry, &rw, &rh)) {
+                ser_write("FM:rect "); ser_write(rn[q]);
+                ser_write(" x="); ser_dec((uint32_t)rx);
+                ser_write(" y="); ser_dec((uint32_t)ry);
+                ser_write(" w="); ser_dec((uint32_t)rw);
+                ser_write(" h="); ser_dec((uint32_t)rh);
+                ser_write("\n");
+            }
+        }
+        gui_frame();
+    }
     if (app_open == APP_FILEMGR && fm_p_tour) { fm_probe_tour(); gui_frame(); }
     else if (app_open == APP_FILEMGR && (fm_p_view >= 0 || fm_p_sidebar >= 0 ||
                                          fm_p_menu || fm_p_info)) {
