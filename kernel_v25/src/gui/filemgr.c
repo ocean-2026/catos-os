@@ -46,8 +46,9 @@
 #define FM_PREVIEW_W    176
 #define FM_ROW_H        32
 #define FM_HEAD_H       32
+#define FM_HEAD_GAP     8
 #define FM_GRID_W       96
-#define FM_GRID_H       96
+#define FM_GRID_H       104
 #define FM_GRID_GAP     8
 #define FM_CARD_R       8
 #define FM_BTN_W        32
@@ -382,7 +383,7 @@ static int fm_cols(const fm_inst_t *f) {
 static int fm_visible_rows(const fm_inst_t *f) {
     block *c = btable_get(f->content);
     if (!c) return 1;
-    if (f->view == FM_VIEW_LIST) return (c->h - FM_HEAD_H) / FM_ROW_H;
+    if (f->view == FM_VIEW_LIST) return (c->h - FM_HEAD_H - FM_HEAD_GAP) / FM_ROW_H;
     int rows = (c->h - FM_GRID_GAP * 2) / (FM_GRID_H + FM_GRID_GAP);
     return rows < 1 ? 1 : rows;
 }
@@ -944,8 +945,8 @@ static int fm_hit_index(fm_inst_t *f, block *c, int lx, int ly) {
         int d = (f->scroll + row) * cols + col;
         return (d >= 0 && d < f->dn) ? d : -1;
     }
-    if (c->h < FM_HEAD_H || ly < FM_HEAD_H) return -1;
-    int row = (ly - FM_HEAD_H) / FM_ROW_H;
+    if (ly < FM_HEAD_H + FM_HEAD_GAP) return -1;
+    int row = (ly - FM_HEAD_H - FM_HEAD_GAP) / FM_ROW_H;
     int d = f->scroll + row;
     return (d >= 0 && d < f->dn) ? d : -1;
 }
@@ -985,16 +986,17 @@ static void fm_content_render(block_id id) {
                 if (f->sel_map[d]) fm_card(gx, gy, FM_GRID_W, FM_GRID_H, FM_CARD_R, tok->sel_bg);
                 else if (hot)      fm_card(gx, gy, FM_GRID_W, FM_GRID_H, FM_CARD_R, tok->hover_bg);
                 icon_glyph_run(c, icon_for_entry(f->names[i], fm_is_dir(f, i)),
-                               fm_icon_color(f, i), gx + (FM_GRID_W - 32) / 2, gy + 16, 2);
+                               fm_icon_color(f, i), gx + (FM_GRID_W - 32) / 2, gy + 12, 2);
                 char lab[FM_NAME_LEN];
                 fm_ell(f->names[i], FM_GRID_W - 16, lab, sizeof(lab));
                 int lw = gui_text_width_utf8(lab);
-                fm_draw(lab, gx + (FM_GRID_W - lw) / 2, gy + 64,
+                fm_draw(lab, gx + (FM_GRID_W - lw) / 2, gy + 60,
                         f->sel_map[d] ? tok->sel_fg : tok->fg);
                 char ty[24];
                 xcopy(ty, sizeof(ty), fm_type_label(f->names[i], fm_is_dir(f, i)));
+                fm_ell(ty, FM_GRID_W - 16, ty, sizeof(ty));
                 lw = gui_text_width_utf8(ty);
-                fm_draw(ty, gx + (FM_GRID_W - lw) / 2, gy + 80,
+                fm_draw(ty, gx + (FM_GRID_W - lw) / 2, gy + 82,
                         f->sel_map[d] ? tok->sel_fg : tok->muted);
             }
         }
@@ -1022,7 +1024,7 @@ static void fm_content_render(block_id id) {
             int d = f->scroll + r;
             if (d >= f->dn) break;
             int i = f->order[d];
-            int ry = c->y + FM_HEAD_H + r * FM_ROW_H;
+            int ry = c->y + FM_HEAD_H + FM_HEAD_GAP + r * FM_ROW_H;
             int hot = (my >= ry && my < ry + FM_ROW_H && mx >= c->x && mx < c->x + c->w);
             if (f->sel_map[d]) fm_card(c->x + 4, ry + 2, c->w - 8, FM_ROW_H - 4, 4, tok->sel_bg);
             else if (hot)      fm_card(c->x + 4, ry + 2, c->w - 8, FM_ROW_H - 4, 4, tok->hover_bg);
