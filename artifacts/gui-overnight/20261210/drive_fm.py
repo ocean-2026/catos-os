@@ -27,6 +27,7 @@ QEMU = "/home/user/.local/bin/qemu-system-i386"
 SHARE = "/home/user/qemu-local/root/usr/share/qemu"
 PORT = 4793
 serial = os.environ.get("FM_SERIAL", os.path.join(RUN, "serial-fm.log"))
+RESULT = os.environ.get("FM_RESULT", os.path.join(RUN, "RESULT-v2.md"))
 
 proc = sock = None
 
@@ -207,7 +208,7 @@ def serial_check():
     # 结构刀已落 commit（实机验证进行中，勿写成"没做"或"做完"）
     STRUCT_COMMITS = "fbf1cf7（Finder 重构结构）、4222b6f（align_cross 布局塌陷修复）、5c15741（fm2-rects 矩形探针）"
 
-    with open(os.path.join(RUN, "RESULT-v2.md"), "w") as r:
+    with open(RESULT, "w") as r:
         r.write("# FM 取证数字台账 v2（2026-12-10 · %s 组）\n\n" % ("1024×768" if EXPECT == (1024, 768) else "1280×1024"))
         r.write("> 分辨率由 FM_DIMS/FM_ISO 指定；不得拿 1280 图改名冒充 1024。\n\n")
         r.write("## 结构刀落位口径\n\n")
@@ -266,6 +267,9 @@ def main():
     dump(PREFIX + "props-v2")
 
     serial_check()
+    if proc and proc.poll() is None:
+        proc.terminate()
+        proc.wait(timeout=5)
     print("done. serial:", serial)
 
 
