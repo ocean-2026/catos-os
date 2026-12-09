@@ -16,6 +16,13 @@
 #include "mouse.h"
 #include "ahci.h"
 
+extern void ser_write(const char *s);
+#ifdef CATOS_BUILD_TAG
+static const char *const BUILD_TAG = CATOS_BUILD_TAG;
+#else
+static const char *const BUILD_TAG = "iso-unknown";
+#endif
+
 uint32_t multiboot_info_ptr = 0;
 uint32_t multiboot_flags = 0;
 
@@ -38,6 +45,8 @@ void kernel_main(uint32_t mb_magic, uint32_t mb_info) {
     (void)mb_magic;
     multiboot_info_ptr = mb_info;
     btime_mark("K0 kernel_main enter");
+    /* 镜像指纹：串口首行 ISO:<tag>，区分探针/分辨率版本；默认分支不带标签。 */
+    ser_write("ISO:"); ser_write(BUILD_TAG); ser_write("\n");
 
     vga_init();
     kb_init();

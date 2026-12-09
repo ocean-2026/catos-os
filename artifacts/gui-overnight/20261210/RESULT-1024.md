@@ -138,6 +138,55 @@ POS:fm idx=0 x=0 y=0
 - 1024 列表视图帧、属性卡帧；1280 四张；`POS:fm` 探针恒返 0,0（真实位置以 corner 为准）。
 - 状态栏首段计数前缀、导航 `‹/›` 字形、列表 ≥2 行、属性卡 Name/Type/Modified 分行，均待实机复核。
 - `/bin` 37 条目枚举、≥60 字符 LFN 长名样本；`g_disp_w/h` 1280 分支回写（1024 下 `FM:win sw=1024 sh=768` 正常，未出现 800×600）。
-- 两份探针 ISO 是插桩撤回前构建，下一轮若用探针镜像须用当前源码重出；默认 `catos.iso` 为 1280 门禁构建。
-- 纪律：本轮未造新 ISO；不 push、不直连 monitor、不 pkill、不改门禁判据。
+- 探针 ISO 已在 03:20 用当前源码重建（见 H 节）；旧 `catos-1024x768.iso`（02:49，插桩撤回前）作废，勿再取证。
+- 纪律：本轮按监工指令只构建探针镜像各一次；不 push、不直连 monitor、不 pkill、不改门禁判据。
 
+
+### H. 03:20 探针镜像构建 + 镜像指纹（宿主侧，未起 VM）
+
+**构建命令**（各一次，未重复造版）：
+- 1024 探针：`GFX_MODE=1024x768 CATOS_FM_PROBE=1 BUILD_TAG="1024-probe-0320" sh build.sh iso`，日志 `build-1024.log`，RC=0。
+- 1280 探针：`GFX_MODE=1280x1024 CATOS_FM_PROBE=1 BUILD_TAG="1280-probe-0320" sh build.sh iso`，日志 `build-1280.log`，RC=0。
+
+**门禁 strict**（`python3 tools/check_link_layout.py build/kernel.pe --strict`）：1024 RC=0、1280 RC=0；日志内 `[link] layout OK: syscall-path tables are below the arena window.`。
+
+**产物清单**（size 均 12,668,928 B）：
+
+| ISO | mtime | md5 | 指纹 tag（串口 `ISO:`） | 说明 |
+|---|---|---|---|---|
+| `catos-1024x768-probe.iso` | 2026-12-10 03:20:45 | `faa5c618d264926f734a6d4b5cab6a35` | `1024-probe-0320` | 1024 探针，下一轮 1024 取证用 |
+| `catos-probe.iso` | 2026-12-10 03:21:39 | `585f29fa364b5fc77c8cd2787c0fd7d2` | `1280-probe-0320` | 1280 探针，下一轮 1280 取证用 |
+| `catos.iso` | 2026-12-10 03:21:36 | `585f29fa…`（同 1280 探针） | `1280-probe-0320` | 与 `catos-probe.iso` 同副本 |
+| `catos-1024x768.iso` | 2026-12-10 02:49:14 | `c2423792a7baf45d831ef9ad3e291dd7` | 无（`iso-unknown`） | 旧非探针，插桩撤回前，作废勿取证 |
+
+**指纹机制**：`build.sh` 把 `BUILD_TAG` 编成 `-DCATOS_BUILD_TAG="…"`；`kernel.c` 在 `K0` 后 `ser_write("ISO:")` + tag + `\n`。默认分支不带标签时回退 `iso-unknown`，行为与主线一致。两个探针 tag 已在 ISO 二进制内 `strings` 校验各命中 1 次、互不串。
+
+**构建日志末屏摘录**：
+
+`build-1024.log`：
+```
+OK -> build/kernel.bin
+[link] _bss_end = 0x01a21238  arena window = [0x02000000, 0x02800000)
+[link] layout OK: syscall-path tables are below the arena window.
+== building catos.iso ==
+using patch_work_iso.py (proven GRUB template)
+kernel.bin;1 1901728 bytes, 929 sectors, will be at LBA 5237
+OK -> /home/user/work/catos-ui/kernel_v25/catos.iso (12668928 bytes)
+OK -> catos.iso
+```
+
+`build-1280.log`：
+```
+OK -> build/kernel.bin
+[link] _bss_end = 0x01a21238  arena window = [0x02000000, 0x02800000)
+[link] layout OK: syscall-path tables are below the arena window.
+== building catos.iso ==
+using patch_work_iso.py (proven GRUB template)
+kernel.bin;1 1901728 bytes, 929 sectors, will be at LBA 5237
+OK -> /home/user/work/catos-ui/kernel_v25/catos.iso (12668928 bytes)
+OK -> catos.iso
+```
+
+**进程清查**：构建后 `pgrep qemu-system` 空、`pgrep -f drive_fm` 空；残留 `/tmp/catos-qemu.lock` 已清。待命，待放行后一次跑完 1024 四张 + 1280 四张（含 list/props）。
+
+**D4/D3 状态**：代码已修、待实机复核，**未记通过**；`T-1210-08`（盘脚本 gui 阻塞，非回归）、`T-1210-09`（D5-c disp_w 时序）继续挂账。
