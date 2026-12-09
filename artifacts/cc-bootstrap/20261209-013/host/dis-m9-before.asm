@@ -1,0 +1,12 @@
+call   0x2000005
+mov    (%eax),%eax
+add    $0x4,%eax
+push   %eax
+mov    $0x0,%eax
+pop    %ecx
+cmp    %eax,%ecx
+setne  %al
+movzbl %al,%eax
+test   %eax,%eax
+je     0x20000a0
+lea    -0xc(%ebp),%eax
