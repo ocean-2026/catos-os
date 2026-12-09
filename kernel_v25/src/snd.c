@@ -107,6 +107,10 @@ static uint8_t  snd_dma_map;
 static int      snd_sb16_16bit;
 static int      snd_volume_pct = 100;
 
+/* 12-09: per-probe outcome bitmap, so a booted VM can tell "no card" from
+ * "card present but init failed".  bit0 hda 1 ac97 2 es1371 3 sb16 4 wss 5 opl2 */
+static uint16_t snd_probe_bits;
+
 /* 64 KiB staging buffer for callers; the conversion source, so it can
  * never alias the SB16 DMA destination. */
 static uint8_t snd_in[SND_DMA_BUF_SZ];
@@ -523,14 +527,18 @@ static int pcspk_playing(void) {
 /* =====================================================================
  * Public API
  * ===================================================================== */
+uint16_t snd_probe_bits_get(void) { return snd_probe_bits; }
+
 int snd_init(void) {
     snd_backend = SND_BACKEND_NONE;
     snd_up = 0;
     snd_busy = 0;
     snd_last_err = 0;
     snd_irq_count = 0;
+    snd_probe_bits = 0;
 
 #ifdef SND_HAVE_HDA
+    if (hda_probe()) snd_probe_bits |= 1u;   /* probe is idempotent */
     if (hda_probe() && hda_init() == 0) {
         snd_backend = SND_BACKEND_HDA;
         snd_up = 1;
@@ -541,6 +549,7 @@ int snd_init(void) {
         return 0;
     }
 #endif
+    if (ac97_probe()) snd_probe_bits |= 2u;   /* probe is idempotent */
     if (ac97_probe() && ac97_init() == 0) {
         snd_backend = SND_BACKEND_AC97;
         snd_up = 1;
@@ -550,6 +559,7 @@ int snd_init(void) {
         if (irq >= 0) intr_unmask_irq(irq);
         return 0;
     }
+    if (es1371_probe()) snd_probe_bits |= 4u;   /* probe is idempotent */
     if (es1371_probe() && es1371_init() == 0) {
         snd_backend = SND_BACKEND_ES1371;
         snd_up = 1;
@@ -561,12 +571,14 @@ int snd_init(void) {
         return 0;
     }
     if (sb16_init() == 0) {
+        snd_probe_bits |= 8u;
         snd_backend = SND_BACKEND_SB16;
         return 0;
     }
     /* ISA WSS codec (CS4231A / AD1848 class).  Polled completion, so the
      * codec's IRQ line is left masked; see cs4231a.c. */
-    if (cs4231a_probe() && cs4231a_init() == 0) {
+    if (cs4231a_probe()) {
+        snd_probe_bits |= 16u;
         snd_backend = SND_BACKEND_CS4231A;
         snd_up = 1;
         snd_rate = 44100u;
@@ -575,6 +587,7 @@ int snd_init(void) {
     }
     /* OPL2 is a synthesiser, not a PCM engine: tone-only backend. */
     if (opl2_probe()) {
+        snd_probe_bits |= 32u;
         snd_backend = SND_BACKEND_OPL2;
         snd_up = 1;
         snd_rate = 22050u;

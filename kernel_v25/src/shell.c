@@ -738,8 +738,16 @@ static void cmd_sndtest(const char *arg) {
     int backend = snd_info(SND_INFO_BACKEND);
     int needs_irq = (backend == 1);
     int completed = needs_irq ? (after > before) : 1;
-    if (completed && !snd_info(SND_INFO_PLAYING))
-        vga_write(trs("SNDTEST PASS\n", "SNDTEST 通过\n"));
+    if (completed && !snd_info(SND_INFO_PLAYING)) {
+        if (backend == SND_BACKEND_PCSPK || backend == SND_BACKEND_OPL2) {
+            vga_write(trs("SNDTEST PASS (tone-only: PCM not used, audio chip did NOT play this block)\n",
+                          "SNDTEST 通过（仅蜂鸣器：PCM 未使用，声卡芯片没有参与）\n"));
+        } else {
+            vga_write(trs("SNDTEST PASS (PCM via ", "SNDTEST 通过（PCM 后端 "));
+            vga_write(snd_backend_name());
+            vga_write(")\n");
+        }
+    }
     else
         vga_write(trs("SNDTEST FAIL (incomplete block)\n",
                       "SNDTEST 失败（块未播完）\n"));

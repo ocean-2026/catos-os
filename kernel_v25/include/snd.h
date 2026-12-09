@@ -91,6 +91,7 @@
 #define SND_INFO_VOLUME      15 /* current volume, 0..100                 */
 
 const char *snd_backend_name(void);
+uint16_t snd_probe_bits_get(void);  /* bit0 hda 1 ac97 2 es1371 3 sb16 4 wss 5 opl2 */
 int  snd_mixer_read(int reg);
 int  snd_init(void);
 void snd_irq(void);

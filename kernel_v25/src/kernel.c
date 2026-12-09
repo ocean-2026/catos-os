@@ -80,11 +80,26 @@ void kernel_main(uint32_t mb_magic, uint32_t mb_info) {
      *   -device sb16,iobase=0x220,irq=5,dma=1,dma16=5,audiodev=snd0
      * (QEMU >= 7.1 removed -soundhw; -device is the only form now.) */
     if (snd_init() == 0) {
+        /* 12-09: the old text claimed "Sound Blaster 16 ready" for every
+         * non-ES1371 backend, including the PIT fallback -- users read that
+         * as "the sound card is playing" when no card was ever touched.
+         * Now the real backend name is printed, plus the per-probe bitmap
+         * (hda/ac97/es1371/sb16/wss/opl2) that snd_init() collected. */
         int be = snd_info(SND_INFO_BACKEND);
-        if (be == 2)
-            vga_write("snd: ES1370/1371 (PCI) ready\n");
-        else
-            vga_write("snd: Sound Blaster 16 ready (0x220 irq5 dma1)\n");
+        uint16_t pb = snd_probe_bits_get();
+        vga_write("snd: backend=");
+        vga_write(snd_backend_name());
+        vga_write(" probe[hda=");   vga_write((pb & 1u)  ? "1" : "0");
+        vga_write(" ac97=");        vga_write((pb & 2u)  ? "1" : "0");
+        vga_write(" es1371=");      vga_write((pb & 4u)  ? "1" : "0");
+        vga_write(" sb16=");        vga_write((pb & 8u)  ? "1" : "0");
+        vga_write(" wss=");         vga_write((pb & 16u) ? "1" : "0");
+        vga_write("]\n");
+        if (be == 5)
+            vga_write("snd: WARNING tone-only (PIT square wave); no PCM engine, "
+                      "no PCI/ISA audio device answered\n");
+        else if (be == 7)
+            vga_write("snd: WARNING tone-only (OPL2 synth); no PCM engine\n");
     } else {
         vga_write("snd: no audio device detected (audio disabled)\n");
     }
