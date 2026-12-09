@@ -495,3 +495,23 @@
 - **`feat/audio-v3` 并入 main**：仅 `shell.c` 两张命令表冲突，取并集（保留 `es1370gr`）。
 - **门禁 `artifacts/gate/M-20261209`**：合并态 14 门 + `--finalize`，结果见该目录 `SUMMARY.txt`。
 - **`D:\CatOs` 未同步**：Windows 环境不可达（`ENV_NOT_FOUND`），改给 ISO 的 CDN 链接。
+
+## 2026-12-10 00:00– 跨夜（主题：UI 全面优化 + 必要应用，07:00 收口）
+
+- **主线（监工）本轮已完成**：
+  - `#53`(单星泄漏) + `#54`(`->` 对调用结果多解一层) 两处 codegen 修复落 main；随后
+    **14 门内容级校验 `artifacts/gate/O2-20261209` = GREEN**（payload `359f46ab…`、`logs 14/14`、
+    `log content = OK`、`pixel groups = all groups PASS`、HEAD `1fa1ed2`、CLEAN）。这是 17:23
+    假绿事件之后**第一次由内容校验器判定的真绿**。
+  - **T-07-03（`be_text` 重入）闭环**：探针两处基础设施 bug 修掉（`read_screen` 16 KiB 自适应几何、
+    `rows_of` 不再把整串按字符拆行），`vdiag` 真跑，`artifacts/vdiag-20261210-003453` **GREEN**
+    （V1/V2/V3 PASS，V4 因 `text_diag()` 只写屏不镜像串口改判 N/A）。提交 `eb7c990`。
+  - 读屏改动回归核验：`--subset "e3 drag"` 复跑 **GREEN**，无回归。
+- **B2 仍有第三层**：`CC2.CE`(207,402 B) 自编 `cc.c` 时在第 31 行 `SRC_MAX` 处被判"不支持的类型/限定符"，
+  `data 0/131072 B`、exit(1)、`CC3.CE missing`。stage1 用 `/bin/cc.ce` 编同一文件正常 ⇒
+  又是 codegen 让 CC2 自身解析路径出错。今晚不占用主窗口深挖，记为新问题 #55 交给下一个自举窗口。
+- **两条主题线**（worktree 隔离，均未 push）：
+  - GUI 线 `catos-ui`（feat/ui-g2）：token 化标题栏三色圆点 + filemgr 假绿定性回填 + FM v2 取证 harness。
+  - 应用线 `catos-apps`（feat/apps-overnight）：绘图应用 v1（画笔/橡皮/线/矩形/椭圆/取色，撤销重做 24 步，
+    落盘 BMP）、浏览器 Markdown 分支（标题/列表/围栏码块/粗斜体/行内码/链接/水平线 + 3 份中文样例）。
+- **排班纪律**：QEMU 单实例，全局 `flock`；两名子代理共用 `catos-ui` 的冲突已裁决（catos-ui 归 GUI 线独占）。

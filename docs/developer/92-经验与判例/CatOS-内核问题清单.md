@@ -1010,3 +1010,10 @@ vbe24 命令后无法输入，gfx 模式中 光标应该是[当前所在格无�
 | 编号 | 严重度 | 问题 | 根因 | 影响 | 规避 / 修复 | 状态 |
 |---|---|---|---|---|---|---|
 | 232 | 高（1024×768 桌面右/下缘不可点） | 1024×768 桌面下鼠标指针被限制在左上约 78% 矩形内（上限 799×599），右下角图标点不到 | `mouse.c` 用编译期常量 `MOUSE_MAX_X/Y=799/599` 在 `assemble_packet()` 钳位；`render.c:switch_backend()` 每次模式切换调用的 `mouse_clamp(px_w,px_h)` 只钳一次位置，从不更新这两个上限。表面分辨率升到运行期 1024×768 后，钳位上限仍停在 800×600 旧值 | 1024×768 桌面 x≥800 / y≥600 区域（含右下角图标）接收不到指针事件 | 上限改运行期 `m_max_x/m_max_y`；`mouse_clamp()` 按新表面宽高同步上限并拉回越界落点；`assemble_packet()` 按运行期上限钳位。探针 `tests/mouse_clamp_v283_probe.py`：1024×768 到 (1023,767)、800×600 仍 (799,599)、1024→800 切换后落点在界内；14/14 GREEN、link strict RC=0；commit `d8291fc` | ✅ 2026-12-04 已修，证据 `artifacts/v283/mouse-clamp/` |
+
+## 三十三、#54 之后的新一层（#55，2026-12-10 00:4x 登记）
+
+| 编号 | 结论 | 依据 | 状态 |
+|---|---|---|---|
+| 54 | `->` 作用在函数调用结果上多解一层（`cc.c:1460`），page fault `cr2=0x1` 的直接成因；已修并合并 main | `artifacts/cc-bootstrap/20261209-013/{RESULT.md,proposal/fix-arrow-after-call.diff}`、提交 `95a03c3` | ✅ 已修（门禁 `artifacts/gate/O2-20261209` 14/14 GREEN） |
+| 55 | **#54 修完页错误消失，但暴露第三层**：`CC2.CE`（207,402 B / md5 `6dace84da22b6dd65faf35f445665a58`）自编 `cc.c` 时在**第 31 行**报 `cc: line 31: SRC_MAX [token: id 'typedef']`、`data 0/131072 B`、`[task 1 'CC2' exit(1)]`、`CC3.CE missing`。同文件 stage1（`/bin/cc.ce` 编）**通过** ⇒ 差异只在"编译器自编译自己"这条路径 | `artifacts/cc-bootstrap/20261209-054/out/run/s2_t1_*.txt` | 待定位。**待验证的假设（勿当真）**：`cc.c:2576` 附近 `parse_type()` 失败分支会把当前 token 文本拼到 `g_msg` 后面（`err_set("unsupported type or qualifier")` + 追加符号名），若成立则消息本应是 "unsupported type or qualifierSRC_MAX"，但实测只印出 `SRC_MAX` ⇒ 要么该分支文本被覆盖，要么 `g_msg` 自身被 CC2 的错误代码串改。第 31 行正是 `enum { OB_MAX=131072, CE_LOAD_BASE=33554432, SRC_MAX=139264, … }` 的第三项 ⇒ 说明 CC2 的 **enum 体解析在第二项之后提前收尾**（疑似 `enum` 体循环的"逗号/下一项"处理被 codegen 编错），把 `SRC_MAX` 留给顶层当类型。下一步：用 CC2 对"从第 1 行到 enum 结束"的裁剪版逐段二分，最小用例落 `artifacts/cc-bootstrap/20261210-014/` |
