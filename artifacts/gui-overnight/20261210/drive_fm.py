@@ -252,17 +252,20 @@ def main():
         sendkey("ret", 1.0)
         time.sleep(settle)
 
-    # ① 打开根目录 → 列表视图（list-v2）
-    gui("files /", 3.0)
+    # ① 全屏（shotfiles-v2）：窗口居中与默认尺寸证据（D5-c）
+    gui("shot-files", 3.0)
+    dump(PREFIX + "shotfiles-v2")
+
+    # ② 列表视图（list-v2）
     gui("fm2-list", 3.0)
     cmd("fm2-rects", 0.6)
     dump(PREFIX + "list-v2")
 
-    # ② 图标视图（icon-v2）：先于属性卡，避免 info_mode 浮层压图标
+    # ③ 图标视图（icon-v2）：先于属性卡，避免 info_mode 浮层压图标
     gui("fm2", 2.5)
     dump(PREFIX + "icon-v2")
 
-    # ③ 属性卡（props-v2）：info 浮层盖在当前视图上
+    # ④ 属性卡（props-v2）：info 浮层盖在当前视图上
     gui("fm2-props", 2.5)
     dump(PREFIX + "props-v2")
 
