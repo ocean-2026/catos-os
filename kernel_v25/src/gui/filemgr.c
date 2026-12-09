@@ -1466,7 +1466,10 @@ void gui_filemgr_open(const char *path) {
     blk_spec root = fm_spec(LAYER_WORK, FM_W, FM_H, 1);
     root.pad_l = root.pad_r = root.pad_t = root.pad_b = FM_PAD;
     root.gap = FM_GAP;
-    root.align_cross = XALN_STRETCH;
+    /* P0-B 回归：根块是 BLK_ROOT(stack) 子块，layout_stack 对 STRETCH 子块
+     * 会置 h=父框高；根块不允许纵向拉满，固定几何由 req_w/req_h 给出。
+     * 横向跟随由内部子块（toolbar/mainrow/sidebar/content/preview/status）
+     * 各自的 STRETCH 负责，根块自身不参与交叉轴拉伸。 */
     root.focusable = 1;
     root.drag_mode = DRAG_TITLE;
     root.corner_tl = root.corner_tr = root.corner_br = root.corner_bl = FM_RADIUS;
