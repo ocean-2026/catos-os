@@ -46,7 +46,7 @@
 #define FM_SB_PAD       8
 #define FM_SB_ICON      16
 #define FM_SB_TEXT      40
-#define FM_PREVIEW_W    176
+#define FM_PREVIEW_W    184
 #define FM_ROW_H        32
 #define FM_HEAD_H       32
 #define FM_HEAD_GAP     8
@@ -65,6 +65,14 @@
 #define FM_MAX          3
 #define FM_HIST_MAX     16
 #define FM_NAME_LEN     FS_NAME_MAX
+
+/* D5-c：窗口默认尺寸随屏幕分辨率派生（不再固定 720×480）。 */
+static void fm_win_size(int sw, int sh, int *w, int *h) {
+    if (sw >= 1200) { *w = 1000; *h = 700; }
+    else            { *w = 720;  *h = 480; }
+    if (*w > sw - 16) *w = sw - 16;
+    if (*h > sh - 16) *h = sh - 16;
+}
 
 #define FM_VIEW_ICON    0
 #define FM_VIEW_LIST    1
@@ -1480,12 +1488,15 @@ void gui_filemgr_open(const char *path) {
     f->view = FM_VIEW_ICON;
     f->sort_key = FM_SORT_NAME;
     f->sort_asc = 1;
-    f->preview_on = 1;
+    f->preview_on = (disp_w() >= 1200);   /* 小屏（720 宽）收起预览栏，留宽给列表 */
     f->edit_mode = FM_EDIT_NONE;
     xcopy(f->cwd, sizeof(f->cwd), (path && path[0]) ? path : "/");
 
     block_id root_id = gui_root_block()->id;
-    blk_spec root = fm_spec(LAYER_WORK, FM_W, FM_H, 1);
+    int sw = disp_w(), sh = disp_h();
+    int win_w, win_h;
+    fm_win_size(sw, sh, &win_w, &win_h);
+    blk_spec root = fm_spec(LAYER_WORK, win_w, win_h, 1);
     root.pad_l = root.pad_r = root.pad_t = root.pad_b = FM_PAD;
     root.gap = FM_GAP;
     /* P0-B 回归：根块是 BLK_ROOT(stack) 子块，layout_stack 对 STRETCH 子块
@@ -1499,7 +1510,17 @@ void gui_filemgr_open(const char *path) {
     root.usr = f;
     f->root = b_column(root_id, &root);
     block *pr = btable_get(f->root);
-    ui_cascade_place(pr, slot, FM_W, FM_H, 12);
+    {
+        /* D5-c：首实例居中；多实例沿 12px 级联，越界回绕左上（8px 栅格）。 */
+        int x = (sw - win_w) / 2, y = (sh - win_h) / 2;
+        if (slot > 0) {
+            x += slot * 12;
+            y += slot * 12;
+            if (x + win_w > sw - 8) x = 8;
+            if (y + win_h > sh - 8) y = 8;
+        }
+        gui_set_pos(pr, x, y);
+    }
     ui_z_front(pr);
     ser_write("POS:fm idx="); fm_ser_dec((uint32_t)slot);
     ser_write(" x="); fm_ser_dec((uint32_t)pr->x);
@@ -1554,7 +1575,10 @@ void gui_filemgr_open(const char *path) {
     pv.usr = f;
     f->preview = b_rect(main_id, &pv);
     block *pvb = btable_get(f->preview);
-    if (pvb) pvb->align_cross = XALN_STRETCH;
+    if (pvb) {
+        pvb->align_cross = XALN_STRETCH;
+        if (!f->preview_on) gui_set_geom(pvb, 0, 0);
+    }
 
     blk_spec st = fm_spec(LAYER_WORK, 0, FM_STATUS_H, 0);
     st.render = fm_status_render;
