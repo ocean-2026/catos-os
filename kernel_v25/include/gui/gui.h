@@ -136,6 +136,11 @@ int       gui_images_w(void);
 int       gui_images_h(void);
 const char *gui_images_name(void);
 
+/* Quick Look 独立入口 v1（按路径直接开只读预览窗，复用 notepad/images 外壳） */
+void      gui_preview_open(const char *path);
+void      gui_preview_close_all(void);
+int       gui_preview_active(void);
+
 /* ---- 浏览器 v0（块子树，自写瘦流式 tokenizer；多实例池） ---- */
 void      gui_browser_open(const char *url);
 void      gui_browser_close(void);

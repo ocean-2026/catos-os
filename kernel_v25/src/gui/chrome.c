@@ -5819,7 +5819,7 @@ void gui_shell_cmd(const char *arg) {
     int shot_hov_gap = 0;              /* P1-1 小修：悬停条目留白（命中容器本身） */
     int shot_style = -1;   /* -1 保持档位；0 app；1 calm */
     enum gui_token shot_tok = TOK_DARK;
-    enum { APP_NONE, APP_NOTEPAD, APP_CANVAS, APP_FILEMGR, APP_IMAGES, APP_BROWSER, APP_SETTINGS, APP_TM };
+    enum { APP_NONE, APP_NOTEPAD, APP_CANVAS, APP_FILEMGR, APP_IMAGES, APP_BROWSER, APP_SETTINGS, APP_TM, APP_PREVIEW };
 #define APP_BLKGEN 99   /* 追加：blkgen 内置页；不改动既有枚举成员 */
     int app_open = APP_NONE;
     char app_path[160]; app_path[0] = 0;
@@ -5891,6 +5891,7 @@ void gui_shell_cmd(const char *arg) {
     else if (!strcmp_probe(word, "images"))    { app_open = APP_IMAGES; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
     else if (!strcmp_probe(word, "browser"))   { app_open = APP_BROWSER; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
     else if (!strcmp_probe(word, "taskmgr") || !strcmp_probe(word, "tm")) { app_open = APP_TM; }
+    else if (!strcmp_probe(word, "preview") || !strcmp_probe(word, "ql")) { app_open = APP_PREVIEW; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
     else if (!strcmp_probe(word, "shot-blkgen")) { app_open = APP_BLKGEN; }
 
     /* `gui shot-style-app blkgen` / `gui shot-style-calm blkgen`: 第二词
@@ -6011,6 +6012,7 @@ void gui_shell_cmd(const char *arg) {
         }
     }
     if (app_open == APP_TM) gui_taskmgr_open(0);
+    if (app_open == APP_PREVIEW) gui_preview_open(app_path[0] ? app_path : 0);
     if (app_open == APP_BLKGEN) blkgen_build();
     if (shot_term) gui_term_open();
     if (app_open == APP_SETTINGS) {
