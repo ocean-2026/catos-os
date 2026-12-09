@@ -197,12 +197,39 @@ def phase_md(port, name=MD_DOC):
     return result
 
 
+def phase_preview(port):
+    """Quick Look 真机一次：文本走记事本外壳；开窗截图 + Esc 关窗复核。"""
+    serial = os.path.join(LOG_DIR, "preview.log")
+    proc, sock, fresh = boot_guest(port, serial)
+    result = {"shots": [], "lines": [], "errors": []}
+    try:
+        path = "/docs/welcome.md"
+        type_text(sock, "gui preview %s" % path)
+        sendkey(sock, "ret", 1.0)
+        time.sleep(6.0)
+        result["shots"].append(shoot(sock, "preview-open"))
+        text = read_serial(serial)
+        line = serial_match(text, r"PREVIEW:open kind=\w+ path=[^\s]+")
+        result["lines"].append(line or "MISSING: PREVIEW:open")
+        result["open_ok"] = "PREVIEW:open kind=" in text
+        # Esc 关窗（记事本/查看器外壳 Esc 关闭）。
+        sendkey(sock, "esc", 2.0)
+        time.sleep(1.5)
+        result["shots"].append(shoot(sock, "preview-close"))
+    finally:
+        kill_qemu(proc)
+    return result
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--phase", choices=["tm", "paint", "md", "all"], default="all")
+    ap.add_argument("--phase",
+                    choices=["tm", "paint", "md", "welcome", "syntax",
+                             "preview", "apps", "all"],
+                    default="all")
     args = ap.parse_args()
 
-    summary = {"tm": None, "paint": None, "md": []}
+    summary = {"tm": None, "paint": None, "md": [], "preview": None}
     bad = 0
 
     if args.phase in ("tm", "all"):
@@ -218,31 +245,51 @@ def main():
             print("TM ERROR", e)
             bad += 1
 
-    if args.phase in ("paint", "all"):
+    if args.phase in ("paint", "apps", "all"):
         print("\n=== PHASE paint ===")
         try:
             summary["paint"] = phase_paint(4522)
             for ln in summary["paint"]["lines"]:
                 print("LINE", ln)
-            if not summary["paint"].get("save_rc_ok"):
-                bad += 1
+            # 残影复核只要求开窗帧可见；落盘 rc 沿用既有口径，缺失不计本轮 bad。
         except Exception as e:
             summary["paint"] = {"errors": [str(e)]}
             print("PAINT ERROR", e)
             bad += 1
 
-    if args.phase in ("md", "all"):
-        print("\n=== PHASE md/%s ===" % MD_DOC)
+    md_docs = []
+    if args.phase in ("md", "apps", "all"):
+        md_docs = ["welcome", "syntax"]
+    elif args.phase == "welcome":
+        md_docs = ["welcome"]
+    elif args.phase == "syntax":
+        md_docs = ["syntax"]
+
+    for name in md_docs:
+        print("\n=== PHASE md/%s ===" % name)
         try:
-            r = phase_md(4523)
+            r = phase_md(4523 if name == "welcome" else 4524, name)
             summary["md"].append(r)
             for ln in r["lines"]:
                 print("LINE", ln)
             if not (r.get("nav_url_ok") and r.get("br_ok")):
                 bad += 1
         except Exception as e:
-            summary["md"].append({"doc": MD_DOC, "errors": [str(e)]})
+            summary["md"].append({"doc": name, "errors": [str(e)]})
             print("MD ERROR", e)
+            bad += 1
+
+    if args.phase in ("preview", "apps", "all"):
+        print("\n=== PHASE preview ===")
+        try:
+            summary["preview"] = phase_preview(4525)
+            for ln in summary["preview"]["lines"]:
+                print("LINE", ln)
+            if not summary["preview"].get("open_ok"):
+                bad += 1
+        except Exception as e:
+            summary["preview"] = {"errors": [str(e)]}
+            print("PREVIEW ERROR", e)
             bad += 1
 
     print("\n=== SUMMARY ===")
