@@ -1,0 +1,5 @@
+== stage 1 ==
+root@catos:/# /bin/cc.ce /SRC/CC.C /BIN/CC2.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 131072 src 139264 tok 28500 data 131072 sym 1024 st 16 source: /SRC/CC.C 134214 bytes, 28002 tokens code 119195 B, data 88154 B image 207373 bytes OK -> /BIN/CC2.CE [task 1 'cc' exit(0)] root@catos:/# 
+
+== stage 2 ==
+root@catos:/# /BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 131072 src 139264 tok 28500 data 131072 sym 1024 st 16 source: /SRC/CC.C 134214 bytes, 27990 tokens [task 1 'CC2' killed: page fault at eip=0x02018ec7 cr2=0x00000001] root@catos:/# 

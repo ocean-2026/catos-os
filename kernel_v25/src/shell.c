@@ -697,7 +697,9 @@ static void cmd_sndtest(const char *arg) {
         __asm__ volatile ("hlt");
 
     int after = snd_info(SND_INFO_IRQS);
-    vga_write("snd: hz="); print_int((int)freq);
+    vga_write("snd: back=");
+    vga_write(snd_backend_name());
+    vga_write(" hz="); print_int((int)freq);
     vga_write(" ms=");     print_int((int)ms);
     vga_write(" rate=");   print_int((int)rate);
     vga_write(" fmt=");    print_int((int)fmt);

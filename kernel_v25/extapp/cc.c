@@ -1677,6 +1677,7 @@ static void gen_assign_expr(void) {
             g_star_no_load = 1;
             g_ti++;                          /* consume '*' */
             gen_unary();                     /* eax = target address */
+            g_star_no_load = 0;              /* one-shot: must not leak into the next '*' */
             e_push_eax();
             if (o == OP_ASG) {
                 g_ti++;                      /* consume op */
