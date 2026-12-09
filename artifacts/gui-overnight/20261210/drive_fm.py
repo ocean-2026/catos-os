@@ -155,7 +155,7 @@ def boot():
             time.sleep(2)
     if sock is None:
         raise RuntimeError("no monitor")
-    for i in range(60):
+    for i in range(90):
         time.sleep(2)
         if os.path.exists(serial) and b"shell prompt ready" in open(serial, "rb").read():
             print("prompt ready after", (i + 1) * 2, "s")
@@ -246,6 +246,7 @@ def main():
     os.makedirs(RUN, exist_ok=True)
     boot()
     cmd("theme dark", 0.8)
+    time.sleep(5)   # 等 autostart 应用（FM）与桌面收束，避免首帧拍在启动中途
 
     def gui(word, settle=3.0):
         type_text("gui " + word)
