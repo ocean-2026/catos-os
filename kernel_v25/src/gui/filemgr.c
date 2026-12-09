@@ -66,12 +66,15 @@
 #define FM_HIST_MAX     16
 #define FM_NAME_LEN     FS_NAME_MAX
 
-/* D5-c：窗口默认尺寸随屏幕分辨率派生（不再固定 720×480）。 */
+/* D5-c：窗口默认尺寸随屏幕分辨率派生。死守：模式尺寸不可靠（<320/240）或
+ * 算出宽度过小一律回退 720×480，避免负宽/退化布局。 */
 static void fm_win_size(int sw, int sh, int *w, int *h) {
+    if (sw < 320 || sh < 240) { *w = 720; *h = 480; return; }
     if (sw >= 1200) { *w = 1000; *h = 700; }
     else            { *w = 720;  *h = 480; }
     if (*w > sw - 16) *w = sw - 16;
     if (*h > sh - 16) *h = sh - 16;
+    if (*w < 320) { *w = 720; *h = 480; }
 }
 
 #define FM_VIEW_ICON    0
@@ -1488,14 +1491,15 @@ void gui_filemgr_open(const char *path) {
     f->view = FM_VIEW_ICON;
     f->sort_key = FM_SORT_NAME;
     f->sort_asc = 1;
-    f->preview_on = (disp_w() >= 1200);   /* 小屏（720 宽）收起预览栏，留宽给列表 */
     f->edit_mode = FM_EDIT_NONE;
     xcopy(f->cwd, sizeof(f->cwd), (path && path[0]) ? path : "/");
 
-    block_id root_id = gui_root_block()->id;
     int sw = disp_w(), sh = disp_h();
     int win_w, win_h;
     fm_win_size(sw, sh, &win_w, &win_h);
+    f->preview_on = (sw >= 1200);   /* 小屏（720 宽）收起预览栏，留宽给列表 */
+
+    block_id root_id = gui_root_block()->id;
     blk_spec root = fm_spec(LAYER_WORK, win_w, win_h, 1);
     root.pad_l = root.pad_r = root.pad_t = root.pad_b = FM_PAD;
     root.gap = FM_GAP;
@@ -1521,6 +1525,10 @@ void gui_filemgr_open(const char *path) {
         }
         gui_set_pos(pr, x, y);
     }
+    ser_write("FM:win sw="); fm_ser_dec((uint32_t)sw);
+    ser_write(" sh="); fm_ser_dec((uint32_t)sh);
+    ser_write(" w="); fm_ser_dec((uint32_t)win_w);
+    ser_write(" h="); fm_ser_dec((uint32_t)win_h); ser_write("\n");
     ui_z_front(pr);
     ser_write("POS:fm idx="); fm_ser_dec((uint32_t)slot);
     ser_write(" x="); fm_ser_dec((uint32_t)pr->x);
