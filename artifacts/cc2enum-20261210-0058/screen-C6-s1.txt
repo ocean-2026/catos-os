@@ -1,0 +1,24 @@
+  cc: line 2: expected ; after declaration [token: id 'int']
+    data 4/131072 B
+  [task 1 'CC2' exit(1)]
+root@catos:/# /BIN/CC.CE /SRC/c6.c /BIN/c6.S1
+  CatOS cc -- tiny C compiler (target one)
+  --------------------------------------
+  heap: code 131072 src 139264 tok 28500 data 131072 sym 1024 st 16
+  source: /SRC/c6.c
+    149 bytes, 46 tokens
+  cc: line 7: no ce_main [token: kind 0]
+    data 4/131072 B
+  [task 1 'CC' exit(1)]
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
