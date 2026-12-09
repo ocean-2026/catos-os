@@ -778,9 +778,11 @@ static void fm_toolbar_render(block_id id) {
     for (int i = 0; i < f->ncrumb; i++) total += gui_text_width_utf8(f->crumbs[i]) + 16;
     if (total > cend - cx) { cx = cend - total; if (cx < b->x + 88) cx = b->x + 88; }
     for (int i = 0; i < f->ncrumb && cx < cend; i++) {
-        int tw = gui_text_width_utf8(f->crumbs[i]);
+        char lab[FM_NAME_LEN];
+        fm_ell(f->crumbs[i], 56, lab, sizeof(lab));
+        int tw = gui_text_width_utf8(lab);
         uint32_t color = (i == f->ncrumb - 1) ? tok->fg : tok->muted;
-        fm_draw(f->crumbs[i], cx, b->y + (FM_TOOLBAR_H - 16) / 2, color);
+        fm_draw(lab, cx, b->y + (FM_TOOLBAR_H - 16) / 2, color);
         cx += tw;
         if (i + 1 < f->ncrumb) {
             fm_draw("/", cx + 4, b->y + (FM_TOOLBAR_H - 16) / 2, tok->muted);
@@ -1078,35 +1080,42 @@ static void fm_content_render(block_id id) {
     }
     if (f->info_mode) {
         int i = (f->sel >= 0 && f->sel < f->dn) ? f->order[f->sel] : -1;
-        int w = 360, h = 216;
-        int x = c->x + (c->w - w) / 2, y = c->y + 40;
+        int w = 360, h = 208;
+        int x = c->x + (c->w - w) / 2, y = c->y + 32;
         if (x < c->x + 8) x = c->x + 8;
+        /* 先铺不透明矩形底，再叠圆角卡：防止内容行从弹层底下透出叠字。 */
+        gui_fill_rect(x, y, w, h, tok->status_bg);
         fm_card(x, y, w, h, 8, tok->status_bg);
         fm_draw(trs("Properties", "属性"), x + 16, y + 12, tok->fg);
-        gui_fill_rect(x + 16, y + 36, w - 32, 1, tok->line);
+        gui_fill_rect(x + 16, y + 34, w - 32, 1, tok->line);
         if (i >= 0) {
             char line[FS_PATH_MAX + 40];
+            int ry = y + 50;
             xcopy(line, sizeof(line), trs("Name: ", "名称：")); xcat(line, sizeof(line), f->names[i]);
-            fm_draw(line, x + 16, y + 48, tok->fg);
+            fm_draw(line, x + 16, ry, tok->fg);
+            ry += 26;
             xcopy(line, sizeof(line), trs("Type: ", "类型："));
             xcat(line, sizeof(line), fm_type_label(f->names[i], fm_is_dir(f, i)));
-            fm_draw(line, x + 16, y + 72, tok->fg);
+            fm_draw(line, x + 16, ry, tok->fg);
+            ry += 26;
             if (!fm_is_dir(f, i)) {
                 char sz[24];
                 fm_fmt_size(f->raw[i].size, sz, sizeof(sz));
                 xcopy(line, sizeof(line), trs("Size: ", "大小：")); xcat(line, sizeof(line), sz);
-                fm_draw(line, x + 16, y + 96, tok->fg);
+                fm_draw(line, x + 16, ry, tok->fg);
+                ry += 26;
             }
             char tm[20];
             fm_fmt_time(f, i, tm, sizeof(tm));
             xcopy(line, sizeof(line), trs("Modified: ", "修改时间：")); xcat(line, sizeof(line), tm);
-            fm_draw(line, x + 16, y + 120, tok->fg);
+            fm_draw(line, x + 16, ry, tok->fg);
+            ry += 26;
             char pth[FS_PATH_MAX + 8];
             fm_join(f->cwd, f->names[i], pth, sizeof(pth));
             fm_ell(pth, w - 32, pth, sizeof(pth));
-            fm_draw(pth, x + 16, y + 144, tok->muted);
+            fm_draw(pth, x + 16, ry, tok->muted);
         }
-        fm_draw(trs("Click or Esc to close", "点击或 Esc 关闭"), x + 16, y + h - 24, tok->muted);
+        fm_draw(trs("Click or Esc to close", "点击或 Esc 关闭"), x + 16, y + h - 22, tok->muted);
     }
 }
 
@@ -1499,14 +1508,14 @@ void gui_filemgr_open(const char *path) {
     tb.usr = f;
     f->toolbar = b_rect(f->root, &tb);
     block *tbb = btable_get(f->toolbar);
-    if (tbb) tbb->align_self = XALN_STRETCH;
+    if (tbb) tbb->align_cross = XALN_STRETCH;
 
     blk_spec mainrow = fm_spec(LAYER_WORK, 0, 0, 0);
     mainrow.grow = 1;
     mainrow.gap = 0;
     block_id main_id = b_row(f->root, &mainrow);
     block *mb = btable_get(main_id);
-    if (mb) { mb->align_self = XALN_STRETCH; mb->grow = 1; }
+    if (mb) { mb->align_cross = XALN_STRETCH; mb->grow = 1; }
 
     blk_spec sb = fm_spec(LAYER_WORK, FM_SIDEBAR_W, 0, 0);
     sb.on_click = fm_sidebar_click;
@@ -1514,7 +1523,7 @@ void gui_filemgr_open(const char *path) {
     sb.usr = f;
     f->sidebar = b_rect(main_id, &sb);
     block *sbb = btable_get(f->sidebar);
-    if (sbb) sbb->align_self = XALN_STRETCH;
+    if (sbb) sbb->align_cross = XALN_STRETCH;
 
     blk_spec cb = fm_spec(LAYER_WORK, 0, 0, 0);
     cb.grow = 1;
@@ -1525,21 +1534,21 @@ void gui_filemgr_open(const char *path) {
     cb.usr = f;
     f->content = b_rect(main_id, &cb);
     block *cbb = btable_get(f->content);
-    if (cbb) { cbb->align_self = XALN_STRETCH; cbb->grow = 1; }
+    if (cbb) { cbb->align_cross = XALN_STRETCH; cbb->grow = 1; }
 
     blk_spec pv = fm_spec(LAYER_WORK, FM_PREVIEW_W, 0, 0);
     pv.render = fm_preview_render;
     pv.usr = f;
     f->preview = b_rect(main_id, &pv);
     block *pvb = btable_get(f->preview);
-    if (pvb) pvb->align_self = XALN_STRETCH;
+    if (pvb) pvb->align_cross = XALN_STRETCH;
 
     blk_spec st = fm_spec(LAYER_WORK, 0, FM_STATUS_H, 0);
     st.render = fm_status_render;
     st.usr = f;
     f->status_blk = b_rect(f->root, &st);
     block *stb = btable_get(f->status_blk);
-    if (stb) stb->align_self = XALN_STRETCH;
+    if (stb) stb->align_cross = XALN_STRETCH;
 
     fm_crumbs(f);
     fm_refresh(f);
@@ -1676,7 +1685,7 @@ int gui_fm_probe_rect(int slot, int which, int *x, int *y, int *w, int *h) {
     if (which == 1) id = f->content;
     else if (which == 2) id = f->toolbar;
     else if (which == 3) id = f->sidebar;
-    else if (which == 4) id = f->status;
+    else if (which == 4) id = f->status_blk;
     else if (which == 5) id = f->preview;
     block *b = btable_get(id);
     if (!b) return 0;
