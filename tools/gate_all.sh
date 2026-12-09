@@ -128,6 +128,15 @@ run() {  # run <logname> <secs> <cmd...>
 
 cd "$REPO" || exit 1
 
+# 校验器自测（Bug A 的反向自测）：喂"中间 FAIL、末尾 PASS"的假日志必须判红。
+# 这条自己红了 = 日志校验器坏了 → 门禁整体不可信，直接记红，不再往下判绿。
+if ! python3 tests/gate_logcheck_selftest.py > "$OUT/logcheck-selftest.log" 2>&1; then
+    echo "RED   logcheck-selftest（校验器自测失败，见 logcheck-selftest.log）"
+    FAILS="$FAILS logcheck-selftest"
+else
+    echo "GREEN logcheck-selftest"
+fi
+
 # 分片跑：VM 有周期性重启（~10 分钟），整轮 11 分钟跑不完会被连坐清掉。
 # --subset 只跑点名门禁，日志写进 --out 指定的同一目录；最后由 --finalize 统一断言。
 # --finalize 只做核对：不能再把所有门禁跑一遍（旧逻辑会因 SUBSET 为空
@@ -154,6 +163,13 @@ if want pixel; then
     done
     if [ "$pixel_rc" -eq 0 ]; then echo "GREEN pixel"; else
         echo "RED   pixel"; FAILS="$FAILS pixel"; fi
+    # 二道：不看退出码，直接扫 pixel.log 全部 RESULT 行。
+    # 分组跑者只认最后一段是假绿的根因，中间某组 FAIL 必须点名。
+    if ! python3 tools/gate_logcheck.py "$OUT" --quiet > "$OUT/.logcheck" 2>&1; then
+        bad=$(head -6 "$OUT/.logcheck" | tr '\n' ' ')
+        echo "RED   pixel(内容) $bad"
+        FAILS="$FAILS pixel-content"
+    fi
 fi
 want drag && run drag    240 python3 tests/gui_drag_probe.py
 want dedup && run dedup   240 python3 tests/gui_taskbar_dedup.py "$ISO"
@@ -212,6 +228,16 @@ for g in $GATES; do
     fi
 done
 [ "$NLOG" -eq "$EXPECT" ] || FAILS="$FAILS missing-log($NLOG/$EXPECT)"
+
+# 内容校验（Bug A 的根修）：份数和首行 sha 只证明"跑过"，不证明"跑绿"。
+# 分片跑时某一片红、之后 --finalize 只数文件 → 假绿。这里扫全部 RESULT 行。
+LCERRS=""
+if ! python3 tools/gate_logcheck.py "$OUT" --quiet > "$OUT/.logcheck" 2>&1; then
+    LCERRS=$(head -12 "$OUT/.logcheck" | tr '\n' ' ')
+    FAILS="$FAILS logcontent:[$LCERRS]"
+else
+    LCERRS="OK"
+fi
 # 构建产物单独判：别把"构建有没有跑"混进门禁日志的计数里
 if [ "$DO_BUILD" = "1" ]; then
     [ -s "$OUT/build.log" ] || FAILS="$FAILS missing:build"
@@ -229,6 +255,10 @@ GIT_DIRTY=$(printf '%s' "$GIT_PORCELAIN" | grep -c . || true)
     echo "gate_all $TS"
     echo "booted payload sha256 = $SHA"
     echo "logs verified   = $NLOG/$EXPECT"
+    echo "log content     = $LCERRS"
+    PIXSUM="all groups PASS"
+    case "$LCERRS" in *pixel:*) PIXSUM="RED（点名见 logcontent）";; esac
+    echo "pixel groups    = $PIXSUM"
     echo "source HEAD     = $GIT_HEAD"
     if [ "$GIT_DIRTY" -gt 0 ]; then
         echo "work tree       = DIRTY ($GIT_DIRTY uncommitted entry/entries)"
