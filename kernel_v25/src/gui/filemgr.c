@@ -1082,42 +1082,52 @@ static void fm_content_render(block_id id) {
     }
     if (f->info_mode) {
         int i = (f->sel >= 0 && f->sel < f->dn) ? f->order[f->sel] : -1;
-        int w = 360, h = 208;
+        int maxw = c->w - 32;
+        int w = 360; if (w > maxw) w = maxw;
+        int h = 208;
         int x = c->x + (c->w - w) / 2, y = c->y + 32;
         if (x < c->x + 8) x = c->x + 8;
-        /* 先铺不透明矩形底，再叠圆角卡：防止内容行从弹层底下透出叠字。 */
-        gui_fill_rect(x, y, w, h, tok->status_bg);
-        fm_card(x, y, w, h, 8, tok->status_bg);
+        /* 不透明面板底，画在列表行之后：防止条目文字从卡底透出叠字。 */
+        gui_fill_rect(x, y, w, h, tok->panel);
+        fm_card(x, y, w, h, 8, tok->panel);
         fm_draw(trs("Properties", "属性"), x + 16, y + 12, tok->fg);
         gui_fill_rect(x + 16, y + 34, w - 32, 1, tok->line);
+        int textw = w - 32;
         if (i >= 0) {
             char line[FS_PATH_MAX + 40];
             int ry = y + 50;
             xcopy(line, sizeof(line), trs("Name: ", "名称：")); xcat(line, sizeof(line), f->names[i]);
+            fm_ell(line, textw, line, sizeof(line));
             fm_draw(line, x + 16, ry, tok->fg);
             ry += 26;
             xcopy(line, sizeof(line), trs("Type: ", "类型："));
             xcat(line, sizeof(line), fm_type_label(f->names[i], fm_is_dir(f, i)));
+            fm_ell(line, textw, line, sizeof(line));
             fm_draw(line, x + 16, ry, tok->fg);
             ry += 26;
             if (!fm_is_dir(f, i)) {
                 char sz[24];
                 fm_fmt_size(f->raw[i].size, sz, sizeof(sz));
                 xcopy(line, sizeof(line), trs("Size: ", "大小：")); xcat(line, sizeof(line), sz);
+                fm_ell(line, textw, line, sizeof(line));
                 fm_draw(line, x + 16, ry, tok->fg);
                 ry += 26;
             }
             char tm[20];
             fm_fmt_time(f, i, tm, sizeof(tm));
             xcopy(line, sizeof(line), trs("Modified: ", "修改时间：")); xcat(line, sizeof(line), tm);
+            fm_ell(line, textw, line, sizeof(line));
             fm_draw(line, x + 16, ry, tok->fg);
             ry += 26;
             char pth[FS_PATH_MAX + 8];
             fm_join(f->cwd, f->names[i], pth, sizeof(pth));
-            fm_ell(pth, w - 32, pth, sizeof(pth));
+            fm_ell(pth, textw, pth, sizeof(pth));
             fm_draw(pth, x + 16, ry, tok->muted);
         }
-        fm_draw(trs("Click or Esc to close", "点击或 Esc 关闭"), x + 16, y + h - 22, tok->muted);
+        char foot[64];
+        xcopy(foot, sizeof(foot), trs("Click or Esc to close", "点击或 Esc 关闭"));
+        fm_ell(foot, textw, foot, sizeof(foot));
+        fm_draw(foot, x + 16, y + h - 22, tok->muted);
     }
 }
 
@@ -1233,34 +1243,34 @@ static void fm_status_render(block_id id) {
     int y = b->y + (FM_STATUS_H - 16) / 2;
     char s[120];
 
+    /* 状态栏只输出 ASCII：非 ASCII 字节在 8px 档回落成缺字占位 '?'。 */
     fm_dec_cat(s, sizeof(s), (uint32_t)f->dn);
-    xcat(s, sizeof(s), trs(" items", " 项"));
+    xcat(s, sizeof(s), " items");
     fm_draw(s, b->x + 12, y, tok->muted);
 
     int sx = b->x + 120;
     int nsel = fm_sel_count(f);
     xcopy(s, sizeof(s), "");
     fm_dec_cat(s, sizeof(s), (uint32_t)nsel);
-    xcat(s, sizeof(s), trs(" selected", " 项已选"));
+    xcat(s, sizeof(s), " selected");
     fm_draw(s, sx, y, nsel ? tok->fg : tok->muted);
     gui_fill_rect(sx - 12, y - 2, 1, 20, tok->line);
 
     uint32_t fb = fm_free_bytes();
     int fx = b->x + 240;
-    xcopy(s, sizeof(s), trs("Free ", "可用 "));
+    xcopy(s, sizeof(s), "Free ");
     if (fb) fm_fmt_size(fb, s + xlen(s), (int)sizeof(s) - xlen(s));
     else xcat(s, sizeof(s), "-");
     fm_draw(s, fx, y, tok->muted);
     gui_fill_rect(fx - 12, y - 2, 1, 20, tok->line);
 
-    xcopy(s, sizeof(s), f->sort_key == FM_SORT_SIZE ? trs("Size", "大小")
-                         : f->sort_key == FM_SORT_TIME ? trs("Modified", "修改")
-                                                       : trs("Name", "名称"));
+    xcopy(s, sizeof(s), f->sort_key == FM_SORT_SIZE ? "Size"
+                         : f->sort_key == FM_SORT_TIME ? "Modified"
+                                                       : "Name");
     xcat(s, sizeof(s), f->sort_asc ? "  ^" : "  v");
     fm_draw(s, fx + 140, y, tok->muted);
 
-    xcopy(s, sizeof(s), f->view == FM_VIEW_ICON ? trs("Icon view", "图标视图")
-                                                : trs("List view", "列表视图"));
+    xcopy(s, sizeof(s), f->view == FM_VIEW_ICON ? "Icon view" : "List view");
     int w = gui_text_width_utf8(s);
     fm_draw(s, b->x + b->w - 12 - w, y, tok->muted);
 }
