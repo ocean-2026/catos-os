@@ -1019,3 +1019,14 @@ vbe24 命令后无法输入，gfx 模式中 光标应该是[当前所在格无�
 | 55 | **#54 修完页错误消失，但暴露第三层**：`CC2.CE`（207,402 B / md5 `6dace84da22b6dd65faf35f445665a58`）自编 `cc.c` 时在**第 31 行**报 `cc: line 31: SRC_MAX [token: id 'typedef']`、`data 0/131072 B`、`[task 1 'CC2' exit(1)]`、`CC3.CE missing`。同文件 stage1（`/bin/cc.ce` 编）**通过** ⇒ 差异只在"编译器自编译自己"这条路径 | `artifacts/cc-bootstrap/20261209-054/out/run/s2_t1_*.txt` | 待定位。**待验证的假设（勿当真）**：`cc.c:2576` 附近 `parse_type()` 失败分支会把当前 token 文本拼到 `g_msg` 后面（`err_set("unsupported type or qualifier")` + 追加符号名），若成立则消息本应是 "unsupported type or qualifierSRC_MAX"，但实测只印出 `SRC_MAX` ⇒ 要么该分支文本被覆盖，要么 `g_msg` 自身被 CC2 的错误代码串改。第 31 行正是 `enum { OB_MAX=131072, CE_LOAD_BASE=33554432, SRC_MAX=139264, … }` 的第三项 ⇒ 说明 CC2 的 **enum 体解析在第二项之后提前收尾**（疑似 `enum` 体循环的"逗号/下一项"处理被 codegen 编错），把 `SRC_MAX` 留给顶层当类型。下一步：用 CC2 对"从第 1 行到 enum 结束"的裁剪版逐段二分，最小用例落 `artifacts/cc-bootstrap/20261210-014/` |
 
 | 55（**第一刀结论，2026-12-10 01:0x**） | **"enum 体提前收尾"假设被证伪，失败面大得多**：同一盘同一次启动，7 个最小用例分别交给 `/BIN/CC.CE`（宿主 gcc 编的 stage-1）与 `/BIN/CC2.CE`（stage-1 运行时编出的 CC2）——stage-1 **全部解析通过**（只报 `no ce_main` 这条语义要求），CC2 **全部失败**，连 `int f() { return 1; }`、`typedef unsigned int u32;` 都在第 1 行报 `expected ;`。⇒ 缺陷不是 cc.c 的 enum，而是"把 **无 `CC_HOST` 的 freestanding 变体**喂给 stage-1 编出来"这个组合本身：CC2 在顶层声明/类型解析上整体失效 | `artifacts/cc2enum-20261210-0058/{RESULT.md,screen-*-s1.txt,screen-*-c2.txt}`、探针 `tests/cc2_enum_probe.py`、提交 `938f586` | 待修（下一步：裁到"typedef shim + 最小 parse 用例"做二分；对照 CC2.CE 里 `parse_type`/`parse_decl` 的机器码找少一次解引用/表项错位） |
+
+## 三十四、历史"待验证"条目的结案裁定（2026-12-10 02:1x，每日待办清零轮）
+
+> 本节只做**状态裁定**，不重跑；每行都给出"凭什么能关/为什么仍挂着"。目的是把 §2 表里残留的"待验证 / 待核对"清干净，免得下一轮再按旧假设排查。
+
+| 条目 | 裁定 | 依据 |
+|---|---|---|
+| **#52**（`pp_putc` 实参探针 011 未跑、固定点未成立两行） | **作废（已被 #53 取代）**：011 探针要回答的"循环是否进入 / 实参是否错位"已由 #53 的答案覆盖——`pp_putc` 侧的真实成因是 `gen_postfix` 对 `*o` 漏解引用（`if (*o >= cap)` 被编成 `if (o >= cap)`），与实参传递无关；#53 修复后页错误消失。固定点仍未成立是**另一个原因**（#54 → #55），由 #55 继续跟踪 | `artifacts/cc-bootstrap/20261209-013/RESULT.md`（`R out=… v=&o` 现场）、提交 `43ea030`（#53）、`artifacts/gate/O2-20261209` 14/14 GREEN；#55 见 §33 |
+| **#55**（原"待定位"） | 仍挂"待修"，但**不再是待核对**：已定位到"freestanding 变体经 stage-1 编出的 CC2 在顶层声明/类型解析上整体失效"，7 例对照证据在库 | 同 §33 第二张表 |
+| §18.3-old `user_regress` 待验证段（`noperm.ce` 是否造出、`su` 期望、qemu_regress/ot_regress 同 ISO） | **已核验·通过（① 档）**：26/26 PASS，`09-noperm-prep.ppm` 里 `ls /home/user` 有 `noperm.ce`、`16-guest-noperm-13.ppm` 是 `err -13`；同 ISO `qemu_regress` 12/12 PASS；`ot_regress` 6/17 已单列 T-2026-12-07-02 并在 12-08 用新 ISO 转 17/17 | `artifacts/nightshift/todo-clear/user-regress-20261207/{stdout-full.txt,frames2/}`、`artifacts/ot-1207/main/screens/` |
+| §17 `T-2026-12-07-03`（`be_text` 重入） | **已关闭（运行态证据 GREEN）**：2026-12-10 00:34 窗口 V1/V2/V3 全 PASS（屏上 `VGA regs:`/`attrpal`/`glyphA`，0 坏行，`ls` 行首无 `?`） | `artifacts/vdiag-20261210-003453/{RESULT.md,screen-A,B,C.txt}` |
