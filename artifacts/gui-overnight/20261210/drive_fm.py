@@ -155,12 +155,23 @@ def boot():
             time.sleep(2)
     if sock is None:
         raise RuntimeError("no monitor")
-    for i in range(150):
+    # 就绪判据：到 shell prompt 为准。autostart 拉起的桌面会话会阻塞 shell（T-08），
+    # 桌面首帧出后补 Esc 退出该桌面，回到 shell 再注入 FM 探针。
+    esc_sent = 0
+    for i in range(120):
         time.sleep(2)
-        if os.path.exists(serial) and b"shell prompt ready" in open(serial, "rb").read():
+        if not os.path.exists(serial):
+            continue
+        s = open(serial, "rb").read()
+        if b"shell prompt ready" in s:
             print("prompt ready after", (i + 1) * 2, "s")
             return
-    print("WARN prompt marker not seen")
+        if not esc_sent and b"GUI:frame first=1" in s:
+            sendkey("esc", 1.0)
+            sendkey("esc", 0.8)
+            esc_sent = 1
+            print("esc injected to dismiss boot desktop")
+    print("WARN readiness marker not seen")
 
 
 def run_case(word, shot, settle=3.0, close=True):
@@ -253,22 +264,33 @@ def main():
         sendkey("ret", 1.0)
         time.sleep(settle)
 
+    def close_fm():
+        # 关 FM 回 shell，避免下一条命令的按键落进已开的文件管理器焦点里。
+        sendkey("esc", 0.8)
+        time.sleep(0.6)
+        sendkey("ret", 0.6)
+        time.sleep(0.6)
+
     # ① 全屏（shotfiles-v2）：窗口居中与默认尺寸证据（D5-c）
     gui("shot-files", 3.0)
     dump(PREFIX + "shotfiles-v2")
+    close_fm()
 
     # ② 列表视图（list-v2）
     gui("fm2-list", 3.0)
     cmd("fm2-rects", 0.6)
     dump(PREFIX + "list-v2")
+    close_fm()
 
     # ③ 图标视图（icon-v2）：先于属性卡，避免 info_mode 浮层压图标
     gui("fm2", 2.5)
     dump(PREFIX + "icon-v2")
+    close_fm()
 
     # ④ 属性卡（props-v2）：info 浮层盖在当前视图上
     gui("fm2-props", 2.5)
     dump(PREFIX + "props-v2")
+    close_fm()
 
     serial_check()
     if proc and proc.poll() is None:
