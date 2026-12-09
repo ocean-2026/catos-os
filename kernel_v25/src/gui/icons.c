@@ -13,7 +13,7 @@
 #include "gfx24.h"
 
 /* 每行 16 位：col c 对应位 (15-c)。 */
-static const uint16_t ICON_GLYPH[10][16] = {
+static const uint16_t ICON_GLYPH[12][16] = {
     /* 0 menu：三条横杠 */
     { 0x0000,0x0000,0x0000,0x0000,
       0xFFF8,0x0000,0x0000,0xFFF8,
@@ -63,7 +63,17 @@ static const uint16_t ICON_GLYPH[10][16] = {
     { 0x0000,0xFFFE,0x8002,0x8382,
       0x87C2,0x8DC2,0x8982,0x8002,
       0x9C02,0xB802,0xF002,0x8002,
-      0xFFFE,0x0000,0x0000,0x0000 }
+      0xFFFE,0x0000,0x0000,0x0000 },
+    /* 10 back：左向箭头 ‹ */
+    { 0x0000,0x0000,0x0000,0x0000,
+      0x0020,0x0040,0x0080,0x0100,
+      0x0100,0x0080,0x0040,0x0020,
+      0x0000,0x0000,0x0000,0x0000 },
+    /* 11 fwd：右向箭头 › */
+    { 0x0000,0x0000,0x0000,0x0000,
+      0x0400,0x0200,0x0100,0x0080,
+      0x0080,0x0100,0x0200,0x0400,
+      0x0000,0x0000,0x0000,0x0000 }
 };
 
 void icon_draw(block *b, uint32_t fg, uint32_t accent) {
@@ -79,7 +89,7 @@ void icon_draw(block *b, uint32_t fg, uint32_t accent) {
     }
 
     uint8_t ic = b->icon;
-    if (ic >= 10) ic = 0;
+    if (ic >= 12) ic = 0;
     const uint16_t *glyph = ICON_GLYPH[ic];
 
     if (b->icon_fit) {
@@ -170,7 +180,7 @@ uint8_t icon_for_entry(const char *name, int is_dir) {
 
 int icon_glyph_run(block *b, uint8_t idx, uint32_t color, int x0, int y0, int scale) {
     if (!b || scale <= 0) return 0;
-    if (idx >= 10) idx = 0;
+    if (idx >= 12) idx = 0;
     const uint16_t *glyph = ICON_GLYPH[idx];
     for (int row = 0; row < 16; row++) {
         uint16_t bits = glyph[row];

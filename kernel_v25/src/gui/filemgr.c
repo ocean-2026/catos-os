@@ -43,6 +43,9 @@
 #define FM_STATUS_H     24
 #define FM_SIDEBAR_W    176
 #define FM_SIDEBAR_MIN  40
+#define FM_SB_PAD       8
+#define FM_SB_ICON      16
+#define FM_SB_TEXT      40
 #define FM_PREVIEW_W    176
 #define FM_ROW_H        32
 #define FM_HEAD_H       32
@@ -725,15 +728,6 @@ static void fm_menu_open(fm_inst_t *f, int sx, int sy) {
 
 /* ---- 自绘：工具栏 -------------------------------------------------------- */
 
-static void fm_draw_hbtn(block *b, int x, int y, int w, int h, int enabled, const char *label) {
-    const struct style *tok = fm_tok();
-    int bx = b->x + x, by = b->y + y;
-    fm_card(bx, by, w, h, 6, enabled ? tok->panel : tok->bar);
-    gui_fill_rect(bx + 1, by + h - 1, w - 2, 1, tok->line);
-    int tw = gui_text_width_utf8(label);
-    fm_draw(label, bx + (w - tw) / 2, by + (h - 16) / 2, enabled ? tok->fg : tok->muted);
-}
-
 static void fm_toolbar_render(block_id id) {
     block *b = btable_get(id);
     if (!b) return;
@@ -742,9 +736,16 @@ static void fm_toolbar_render(block_id id) {
     const struct style *tok = fm_tok();
     gui_fill_rect(b->x, b->y, b->w, b->h, tok->toolbar_bg);
 
-    fm_draw_hbtn(b, 8, (FM_TOOLBAR_H - FM_BTN_H) / 2, FM_BTN_W, FM_BTN_H, f->hi > 0, "<");
-    fm_draw_hbtn(b, 48, (FM_TOOLBAR_H - FM_BTN_H) / 2, FM_BTN_W, FM_BTN_H,
-                 f->hi + 1 < f->hn, ">");
+    int by = b->y + (FM_TOOLBAR_H - FM_BTN_H) / 2;
+    int back_on = f->hi > 0, fwd_on = f->hi + 1 < f->hn;
+    fm_card(b->x + 8, by, FM_BTN_W, FM_BTN_H, 6, back_on ? tok->panel : tok->bar);
+    gui_fill_rect(b->x + 9, by + FM_BTN_H - 1, FM_BTN_W - 2, 1, tok->line);
+    icon_glyph_run(b, 10, back_on ? tok->fg : tok->muted,
+                   b->x + 8 + (FM_BTN_W - 16) / 2, by + (FM_BTN_H - 16) / 2, 1);
+    fm_card(b->x + 48, by, FM_BTN_W, FM_BTN_H, 6, fwd_on ? tok->panel : tok->bar);
+    gui_fill_rect(b->x + 49, by + FM_BTN_H - 1, FM_BTN_W - 2, 1, tok->line);
+    icon_glyph_run(b, 11, fwd_on ? tok->fg : tok->muted,
+                   b->x + 48 + (FM_BTN_W - 16) / 2, by + (FM_BTN_H - 16) / 2, 1);
 
     int sx = b->w - 8 - FM_SEARCH_W;
     int vx2 = sx - 8 - FM_VIEWBTN_W;
@@ -871,17 +872,17 @@ static void fm_sidebar_render(block_id id) {
         fm_draw(">", b->x + 18, b->y + 12, tok->fg);
         return;
     }
-    fm_card(b->x + 8, b->y + 8, 32, 32, 6, tok->panel);
+    fm_card(b->x + FM_SB_PAD, b->y + 8, 32, 32, 6, tok->panel);
     fm_draw("<", b->x + 22, b->y + 16, tok->fg);
-    fm_draw(trs("Places", "位置"), b->x + 48, b->y + 16, tok->muted);
+    fm_draw(trs("Places", "位置"), b->x + FM_SB_TEXT, b->y + 16, tok->muted);
 
     int y = b->y + 48;
     for (unsigned i = 0; i < sizeof(FM_PLACES) / sizeof(FM_PLACES[0]); i++) {
         if (!fm_place_visible(FM_PLACES[i].path)) continue;
         int active = fm_streq(f->cwd, FM_PLACES[i].path);
-        if (active) fm_card(b->x + 8, y, b->w - 16, 32, 6, tok->sel_bg);
-        icon_glyph_run(b, 4, active ? tok->sel_fg : tok->icon_dir, b->x + 16, y + 8, 1);
-        fm_draw(trs(FM_PLACES[i].en, FM_PLACES[i].zh), b->x + 40, y + 8,
+        if (active) fm_card(b->x + FM_SB_PAD, y, b->w - 2 * FM_SB_PAD, 32, 6, tok->sel_bg);
+        icon_glyph_run(b, 4, active ? tok->sel_fg : tok->icon_dir, b->x + FM_SB_ICON, y + 8, 1);
+        fm_draw(trs(FM_PLACES[i].en, FM_PLACES[i].zh), b->x + FM_SB_TEXT, y + 8,
                 active ? tok->sel_fg : tok->fg);
         y += 32;
     }
