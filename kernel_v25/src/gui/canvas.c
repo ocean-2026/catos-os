@@ -607,9 +607,14 @@ static int paint_save_bmp(void) {
     int rc = fs_write_raw_mode(path, (char *)out, (uint32_t)bytes, 0);
     kvmfree(out);
     if (rc == 0) {
+        /* 探针回验记录：落盘成功把路径与 rc 打串口（GUI 帧不可读文本，串口是唯一测量源）。 */
+        ser_write("PAINT:save rc=0 path="); ser_write(path); ser_write("\n");
         xcopy(paint_status_buf, sizeof(paint_status_buf), trs("saved ", "已保存 "));
         xcat(paint_status_buf, sizeof(paint_status_buf), path);
     } else {
+        char nbuf[12]; nbuf[0] = 0;
+        xnum(nbuf, sizeof(nbuf), (uint32_t)rc);
+        ser_write("PAINT:save rc="); ser_write(nbuf); ser_write("\n");
         xcopy(paint_status_buf, sizeof(paint_status_buf), trs("save failed", "保存失败"));
     }
     return rc;
