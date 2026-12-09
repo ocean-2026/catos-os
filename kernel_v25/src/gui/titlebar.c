@@ -25,10 +25,8 @@
 #define TBAR_DOT_PAD  8         /* 最右圆右缘距「窗口右缘」目标（8..10 可接受） */
 #define TBAR_DOT_MIN_H (TBAR_DOT_SZ + 4)   /* 标题条至少要 20 px（上下各 2 px 余量） */
 
-/* macOS 三色（用户指定）：左红=关闭、中黄=最小化、右绿=全屏/还原。 */
-#define DOT_RGB_CLOSE 0x00E5484D
-#define DOT_RGB_MIN   0x00F5B400
-#define DOT_RGB_FULL  0x0030B34C
+/* 圆点配色由活动令牌 dot_close/dot_min/dot_full 给出（三主题同值），
+ * 组件内不再保存 RGB 字面量。 */
 #define DOT_KIND_CLOSE 0
 #define DOT_KIND_MIN   1
 #define DOT_KIND_FULL  2
@@ -139,9 +137,9 @@ int gui_tbar_key(int code) {
 static uint32_t tbar_dot_rgb(int kind) {
     const struct style *tok = gui_active_style();
     switch (kind) {
-    case DOT_KIND_MIN:  return tok->dot_min ? tok->dot_min : DOT_RGB_MIN;
-    case DOT_KIND_FULL: return tok->dot_full ? tok->dot_full : DOT_RGB_FULL;
-    default:            return tok->dot_close ? tok->dot_close : DOT_RGB_CLOSE;
+    case DOT_KIND_MIN:  return tok->dot_min;
+    case DOT_KIND_FULL: return tok->dot_full;
+    default:            return tok->dot_close;
     }
 }
 
@@ -207,7 +205,7 @@ static void tbar_dot_render(block_id id) {
 }
 
 static block_id tbar_dot(block_id bar, const blk_spec *proto, int32_t h,
-                         uint32_t rgb, int kind,
+                         int kind,
                          void (*cb)(block_id, int32_t, int32_t), void *usr) {
     (void)usr;
     blk_spec s = *proto;
@@ -253,12 +251,12 @@ block_id gui_tbar_dots(block_id bar, const blk_spec *bar_proto, int32_t bar_h,
     /* v2.83 T-2026-12-06-09：用户口径左起 黄(最小化) / 绿(全屏) / 红(关闭)。
      * b_row 按建块先后排列，所以必须按显示顺序建：先 min、再 full、最后 close。 */
     block_id bmin = with_min
-        ? tbar_dot(grp_id, bar_proto, bar_h, DOT_RGB_MIN,
+        ? tbar_dot(grp_id, bar_proto, bar_h,
                    DOT_KIND_MIN, tbar_min_click, usr)
         : 0;
-    block_id bfull = tbar_dot(grp_id, bar_proto, bar_h, DOT_RGB_FULL,
+    block_id bfull = tbar_dot(grp_id, bar_proto, bar_h,
                               DOT_KIND_FULL, tbar_full_click, usr);
-    block_id bclose = tbar_dot(grp_id, bar_proto, bar_h, DOT_RGB_CLOSE,
+    block_id bclose = tbar_dot(grp_id, bar_proto, bar_h,
                                DOT_KIND_CLOSE, on_close, usr);
     if (out) {
         out->bar = bar; out->text = 0;
@@ -323,12 +321,12 @@ void gui_tbar_build(block_id root, const blk_spec *bar_proto, const char *text,
     /* v2.83 T-2026-12-06-09：左起 黄(最小化) / 绿(全屏) / 红(关闭)。 */
     block_id bclose = 0, bmin = 0, bfull = 0;
     if (with_min)
-        bmin = tbar_dot(grp_id, bar_proto, bh, DOT_RGB_MIN, DOT_KIND_MIN,
+        bmin = tbar_dot(grp_id, bar_proto, bh, DOT_KIND_MIN,
                         tbar_min_click, usr);
-    bfull = tbar_dot(grp_id, bar_proto, bh, DOT_RGB_FULL, DOT_KIND_FULL,
+    bfull = tbar_dot(grp_id, bar_proto, bh, DOT_KIND_FULL,
                      tbar_full_click, usr);
     if (on_close)
-        bclose = tbar_dot(grp_id, bar_proto, bh, DOT_RGB_CLOSE, DOT_KIND_CLOSE,
+        bclose = tbar_dot(grp_id, bar_proto, bh, DOT_KIND_CLOSE,
                           on_close, usr);
 
     if (out) {
