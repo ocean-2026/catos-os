@@ -560,3 +560,19 @@
 - **门禁**：以 `bada984` 载荷跑 `artifacts/gate/CLOSE-20261210`（分片 `--no-build`，见同目录 SUMMARY/README）。
 - **未验收不标绿**：个性化三项（字号/壁纸/任务栏位置）只落 `/etc/cde.conf`、运行期未联动；
   TLS 自签拒绝仅宿主层；`#56/#57/#58` 未过 14 门与真实 `verify_bootstrap`；welcome.md H1 24px 叠印仍在（T-23）。
+
+## 17:05–17:40 每日收束（终稿）
+
+- **上游**：`Nothing-Left2024/CatOS-Next` HEAD 仍 `c55c84b8`，连续第 4 次无新增 → `docs/developer/91-上游学习/上游复核-2026-12-10-无新增.md`。
+- **门禁**：`artifacts/gate/CLOSE-20261210` 以载荷 `986906972726fa2e…` 两片跑完 14 门（17:02–17:24），
+  `--finalize` 结果 **logs verified 14/14 / log content OK / pixel groups all PASS / RESULT=GREEN**。
+  构建可复现性另验一次：重跑 `build.sh iso` 得**同一** `kernel.bin` sha，`verify_iso_payload` RESULT=MATCH。
+  踩坑记录：`--finalize` 串在纯 `--no-build` 后必然报 `missing:build`（假红），需在同目录补一份同载荷 `build.log`。
+- **推送**：`main` `dbb4be4..54f623b`；`feat/ui-g2`→`a2175f9`、`feat/apps-overnight`→`d2593bf`、
+  `feat/cc-bootstrap2`→`74eb302`、`feat/tls-d2b`（新分支）`74d1c14`；`feat/audio-v3` 已是最新。
+  commit 分组：`68af719` 文档与截图索引 / `954950e` 任务台账 / `54f623b` 门禁产物。
+- **`D:\CatOs`**：本会话只有 `vm` 一个环境，Windows 端未挂载，**未同步**（明天 06:10 一并做：
+  `git -C D:\CatOs fetch origin main && git merge --ff-only`）。
+- **截图**：`artifacts/close-20261210/{closebtn-before,closebtn-after,stackclick}.png` + INDEX.md；
+  应用线帧在 `catos-apps/artifacts/apps-overnight/20261210/`（img-bmp24/bmp32/png8、img-gif 反例、md-welcome、md-syntax）。
+- **明天开工第一件事**：自举线 `#57` 落 `cc.c` + `#56` 的 14 门与真实 `verify_bootstrap`（两片窗口，15+10 min）。
