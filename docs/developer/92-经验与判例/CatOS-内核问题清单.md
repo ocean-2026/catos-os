@@ -1072,3 +1072,16 @@ vbe24 命令后无法输入，gfx 模式中 光标应该是[当前所在格无�
 
 **"待核对 / 待验证 / 未验证 / ❓" 扫描结果**：本清单现存此类字样均已由 §34 裁定或由本节收口，**没有新的未裁定行**。
 仍无法判定的只有一条，且已写明缺什么：**§18 B1 的 QEMU 内 `cc2==cc3` 真链路** —— 缺的是"独占 QEMU 的一轮固定点真跑"（`run-fixedpoint.sh --mode all`），未跑前不得写成通过。
+
+## §38 2026-12-11 01:xx B1 收口：堆 2 MiB + 容器扩容 + QEMU 内固定点 PASS（证据齐）
+
+| 项 | 结论 | 依据 |
+|---|---|---|
+| **B1 堆 2 MiB** | ✅ 成立。`paging.h:104 USER_HEAP_MAX 0x200000`；`_bss_end 0x01a41898` 距 arena `0x02000000` 5.74 MiB，strict RC=0 且打印 `layout OK` | `artifacts/gate/B1-20261211/build.log` + `check_link_layout.py kernel_v25/build/kernel.pe --strict` |
+| **容器扩容** | ✅ `SRC_MAX 172,032`（168 KiB）、`TOK_MAX/TOK_HEAP 32,500`；cc.c 138,018 B 装得下 | `git show a4e4c69 -- kernel_v25/extapp/cc.c` |
+| **14 门** | ✅ **14/14 GREEN**，payload `fe68550e…`，source HEAD `1172eb0`；`install-boot` 第 15 门 NOT_RUN 不计数 | `artifacts/gate/B1-20261211/SUMMARY.txt`、`slices.out` |
+| **G3 确定性** | ✅ PASS：两次独立启动的 cc2 均 209,651 B / `f370503421f35c…`，字节一致 | `artifacts/cc-bootstrap/20261211-heap1m/logs/out/{det1,det2}` |
+| **G5/G6 cc2==cc3** | ✅ **PASS**：同一启动内 stage1+stage2，cc3 产出且与 cc2 字节相同（209,651 B / 同 sha），`fp_judge.py` rc=0 | `.../logs/out/fixed/{cc2.ce,cc3.ce}`、`fixedpoint-console.log` |
+| 附带修 | `tests/cc_bootstrap_driver.py` 建盘缺“按需建非 STD_DIRS 顶层目录”（`/docs`），导致固定点误报 NOT RUN；已修（`118d4e3`） | 该 commit |
+
+**口径**：B1 是独立一轮（新树 `b1-heap1m`，基 `1172eb0`），不混入已验的 `v2.83.10`（payload `199701bf`）；新载荷 `fe68550e` 单独命名 `catos-v2.83.11.iso` 并保留 `v2.83.10` 作回退基线。
