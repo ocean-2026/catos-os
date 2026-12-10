@@ -723,3 +723,15 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 ### 红线自查
 - 只 commit，未 push、未同步 `D:\CatOS`、未读 PAT。
 - 未把任何未跑项写成通过：`install-boot` 第 15 门仍 NOT_RUN 且不计数。
+
+## 2026-12-11 01:1x–01:3x 巡检（第 15 门 T-33 收口）
+
+**用时** 约 20 分钟。**结论：T-33 `install-boot` 判据达成**（连续多轮硬绿 + 门禁自检 3/3 抓反例）。
+
+- 四轮 GREEN，载荷均 `fe68550e`：stepA 装盘（`install-ok` 1953328 B）→ stepB 单盘启动（`disk-stage1 magic=0x43415431`、桌面 `vbe24`、`cfg-set accent via=settings-ui`，且 `forbid:iso-grub` 成立）→ stepC 重启后 `cfg accent=#f85149` 仍在。
+- `--selftest` = GREEN (3/3)：抹 MBR→引导失败、篡改 accent→重启回退、ISO 仍挂→判 `iso-grub`。**门禁不是假绿。**
+- 修门禁自身两处：①它直接起 QEMU、绕过 `qemu_window.sh` 单实例锁（`7516b6a`）；②re-exec 放在参数解析后导致 `--out` 丢失——rc=0 却无目标目录，**只看 rc 会假绿**（同 commit 修）。
+- 证据提交首版误 stage 了 18 个 64 MiB 盘镜像（1.2 GB），已 amend 剔除并加 `.gitignore`（`618f2c3`）。
+- 并入 15/15 需改 `gate_all.sh` EXPECT 与文档口径，属用户决策，本轮不动。
+- QEMU：本轮全程单实例（走 flock），收尾 0 起。
+- 红线：未 push、未同步 `D:\CatOS`、PAT 未读写。
