@@ -37,6 +37,8 @@ static char        im_name[FS_NAME_MAX];
 static char        im_status[140];
 static int         im_w, im_h;
 static int         im_ok;
+static int         im_rc;               /* 最近一次开图分类结果（IM_*） */
+static char        im_ext[8];           /* 拒绝时记录的扩展名（大写） */
 static int         im_off_x, im_off_y;
 static uint32_t    im_dec_us;
 static uint32_t    im_inst_id;         /* registry 登记句柄，0 = 未登记（P4-c） */
@@ -95,6 +97,20 @@ static int im_ext_ok(const char *name) {
     return 0;
 }
 
+/* 取扩展名（大写），用于"格式 GIF 不支持（支持 BMP/PPM/PNG）"这类提示。 */
+static void im_extract_ext(const char *name, char *out, int cap) {
+    out[0] = 0;
+    const char *dot = 0;
+    for (const char *q = name; *q; q++) if (*q == '.') dot = q;
+    if (!dot) return;
+    const char *e = dot + 1; int i = 0;
+    while (*e && i < cap - 1) {
+        char c = *e++;
+        out[i++] = (c >= 'a' && c <= 'z') ? (char)(c - 32) : c;
+    }
+    out[i] = 0;
+}
+
 /* ---- 帧缓冲 ------------------------------------------------------------- */
 
 static void im_free_buf(void) {
@@ -117,7 +133,21 @@ static int im_alloc_buf(int w, int h) {
     return 0;
 }
 
-/* ---- BMP / PPM 解码 ------------------------------------------------------ */
+/* 可区分的解码结果：便于把"文件不存在 / 扩展名不在白名单 / 解码失败"分开提示，
+ * 不再统一落到笼统的"不支持的格式"。 */
+enum {
+    IM_OK = 0,
+    IM_OPEN_FAIL = -1,     /* 文件不存在 / 读不到头 */
+    IM_EXT_UNSUPPORTED = -2,
+    IM_BMP_RLE = -3,
+    IM_BMP_BPP = -4,
+    IM_BMP_BAD = -5,
+    IM_PPM_BAD = -6,
+    IM_PNG_BAD = -7,
+    IM_NO_SAMPLE = -8,
+};
+
+static char im_reason[120];      /* 最近一次失败的具体原因（带 bpp/comp） */
 
 static uint16_t rd_u16(const uint8_t *p) {
     return (uint16_t)(p[0] | (p[1] << 8));
@@ -129,9 +159,9 @@ static int32_t rd_i32(const uint8_t *p) {
 static int im_decode_ppm(const char *path) {
     char hdr[256];
     int n = fs_read_at(path, hdr, 0, sizeof(hdr) - 1);
-    if (n < 5) return -1;
+    if (n <= 0) { xcopy(im_reason, sizeof(im_reason), "open failed"); return IM_OPEN_FAIL; }
     hdr[n] = 0;
-    if (hdr[0] != 'P' || hdr[1] != '6') return -1;
+    if (hdr[0] != 'P' || hdr[1] != '6') { xcopy(im_reason, sizeof(im_reason), "ppm header bad"); return IM_PPM_BAD; }
 
     int p = 2;
     int vals[3] = { 0, 0, 0 };
@@ -145,51 +175,58 @@ static int im_decode_ppm(const char *path) {
         }
     }
     int w = vals[0], h = vals[1];
-    if (w <= 0 || h <= 0 || w > 800 || h > 600) return -1;
+    if (w <= 0 || h <= 0 || w > 800 || h > 600) { xcopy(im_reason, sizeof(im_reason), "ppm dims bad"); return IM_PPM_BAD; }
     int data_off = p;
 
-    if (im_alloc_buf(w, h) < 0) return -1;
+    if (im_alloc_buf(w, h) < 0) return IM_PPM_BAD;
     static uint8_t row[3204];
     for (int y = 0; y < h; y++) {
         int got = fs_read_at(path, (char *)row, data_off + y * w * 3, w * 3);
-        if (got < w * 3) return -1;
+        if (got < w * 3) { xcopy(im_reason, sizeof(im_reason), "ppm truncated"); return IM_PPM_BAD; }
         for (int x = 0; x < w; x++) {
             uint8_t *d = im_buf + (y * w + x) * 3;
             d[0] = row[x * 3]; d[1] = row[x * 3 + 1]; d[2] = row[x * 3 + 2];
         }
     }
     im_w = w; im_h = h;
-    return 0;
+    return IM_OK;
 }
 
 static int im_decode_bmp(const char *path) {
     uint8_t hdr[64];
     int n = fs_read_at(path, (char *)hdr, 0, sizeof(hdr));
-    if (n < 34) return -1;
-    if (hdr[0] != 'B' || hdr[1] != 'M') return -1;
+    if (n <= 0) { xcopy(im_reason, sizeof(im_reason), "open failed"); return IM_OPEN_FAIL; }
+    if (n < 34) { xcopy(im_reason, sizeof(im_reason), "bmp header truncated"); return IM_BMP_BAD; }
+    if (hdr[0] != 'B' || hdr[1] != 'M') { xcopy(im_reason, sizeof(im_reason), "not a bmp"); return IM_BMP_BAD; }
     uint32_t data_off = rd_u16(hdr + 10);
     int32_t info = rd_i32(hdr + 14);
-    if (info < 40) return -1;
+    if (info < 40) { xcopy(im_reason, sizeof(im_reason), "bmp info<40"); return IM_BMP_BAD; }
     int32_t wh = rd_i32(hdr + 22);
     int32_t w = rd_i32(hdr + 18);
     int bpp = rd_u16(hdr + 28);
     uint32_t comp = (uint32_t)rd_i32(hdr + 30);
-    if (comp != 0) return -1;                       /* RLE / 压缩：不支持 */
-    if (bpp != 24 && bpp != 32) return -1;          /* 调色板：不支持 */
-    if (w <= 0 || w > 800) return -1;
+    if (comp != 0) { xcopy(im_reason, sizeof(im_reason), "bmp RLE compressed"); return IM_BMP_RLE; }
+    if (bpp != 24 && bpp != 32) {
+        char nb[8]; xnum(nb, sizeof(nb), (uint32_t)bpp);
+        xcopy(im_reason, sizeof(im_reason), "bmp bpp=");
+        xcat(im_reason, sizeof(im_reason), nb);
+        xcat(im_reason, sizeof(im_reason), " unsupported (24/32)");
+        return IM_BMP_BPP;
+    }
+    if (w <= 0 || w > 800) { xcopy(im_reason, sizeof(im_reason), "bmp width bad"); return IM_BMP_BAD; }
     int topdown = wh < 0;
     int h = topdown ? -wh : wh;
-    if (h <= 0 || h > 600) return -1;
+    if (h <= 0 || h > 600) { xcopy(im_reason, sizeof(im_reason), "bmp height bad"); return IM_BMP_BAD; }
 
     int bpc = bpp / 8;
     int stride = ((w * bpc + 3) & ~3);
-    if (stride > IM_ROWBUF) return -1;
+    if (stride > IM_ROWBUF) { xcopy(im_reason, sizeof(im_reason), "bmp stride too wide"); return IM_BMP_BAD; }
 
-    if (im_alloc_buf(w, h) < 0) return -1;
+    if (im_alloc_buf(w, h) < 0) return IM_BMP_BAD;
     static uint8_t row[IM_ROWBUF];
     for (int y = 0; y < h; y++) {
         int got = fs_read_at(path, (char *)row, data_off + y * stride, stride);
-        if (got < bpc * w) return -1;
+        if (got < bpc * w) { xcopy(im_reason, sizeof(im_reason), "bmp truncated"); return IM_BMP_BAD; }
         int dst = topdown ? y : (h - 1 - y);
         for (int x = 0; x < w; x++) {
             uint8_t B = row[x * bpc];
@@ -200,7 +237,7 @@ static int im_decode_bmp(const char *path) {
         }
     }
     im_w = w; im_h = h;
-    return 0;
+    return IM_OK;
 }
 
 /* ---- PNG 解码（v1：8 位，color type 0/2/3/6；alpha 直通丢弃，同 BMP32 口径） ---- */
@@ -225,17 +262,21 @@ static int im_decode_png(const char *path) {
     png_info info;
     src.ctx = (void *)path; src.read = im_png_read;
     info.w = 0; info.h = 0; info.color_type = -1; info.bit_depth = 0; info.palette_n = 0;
-    if (png_probe(&src, &info) != PNG_OK) return -1;
-    if (im_alloc_buf(info.w, info.h) < 0) return -1;
+    if (png_probe(&src, &info) != PNG_OK) { xcopy(im_reason, sizeof(im_reason), "png probe failed"); return IM_PNG_BAD; }
+    if (im_alloc_buf(info.w, info.h) < 0) return IM_PNG_BAD;
     if (png_decode(&src, &info, im_png_row, 0) != PNG_OK) {
         im_free_buf();                 /* 中途失败：帧立即归还，不留半张图 */
-        return -1;
+        xcopy(im_reason, sizeof(im_reason), "png decode failed");
+        return IM_PNG_BAD;
     }
     im_w = info.w; im_h = info.h;
-    return 0;
+    return IM_OK;
 }
 
+/* 默认样例：枚举 /samples 第一个合法扩展名条目；都找不到时留空路径，
+ * 由状态行报"未找到示例图片"，不混成格式不支持。 */
 static void im_pick_default(char *out, int cap) {
+    out[0] = 0;
     char names[32][FS_NAME_MAX];
     int nn = fs_enum_entries("/samples", names, 32);
     for (int i = 0; i < nn; i++) {
@@ -245,12 +286,42 @@ static void im_pick_default(char *out, int cap) {
             return;
         }
     }
-    xcopy(out, cap, "/samples/desktop.bmp");
 }
 
 static void im_update_status(void) {
     if (!im_ok) {
-        xcopy(im_status, sizeof(im_status), trs("unsupported format", "不支持的格式"));
+        im_status[0] = 0;
+        switch (im_rc) {
+        case IM_NO_SAMPLE:
+            xcopy(im_status, sizeof(im_status), "未找到示例图片（/samples 为空）");
+            break;
+        case IM_EXT_UNSUPPORTED:
+            xcopy(im_status, sizeof(im_status), "格式 ");
+            xcat(im_status, sizeof(im_status), im_ext);
+            xcat(im_status, sizeof(im_status), " 不支持（支持 BMP/PPM/PNG）");
+            break;
+        case IM_BMP_RLE:
+            xcat(im_status, sizeof(im_status), im_name);
+            xcat(im_status, sizeof(im_status), ": BMP RLE 压缩不支持");
+            break;
+        case IM_BMP_BPP:
+            xcat(im_status, sizeof(im_status), im_name);
+            xcat(im_status, sizeof(im_status), ": ");
+            xcat(im_status, sizeof(im_status), im_reason);
+            break;
+        case IM_BMP_BAD:
+        case IM_PPM_BAD:
+        case IM_PNG_BAD:
+            xcat(im_status, sizeof(im_status), im_name);
+            xcat(im_status, sizeof(im_status), ": ");
+            xcat(im_status, sizeof(im_status), im_reason);
+            break;
+        case IM_OPEN_FAIL:
+        default:
+            xcat(im_status, sizeof(im_status), im_name);
+            xcat(im_status, sizeof(im_status), ": open failed（文件不存在/读不到）");
+            break;
+        }
     } else {
         xcopy(im_status, sizeof(im_status), im_name);
         xcat(im_status, sizeof(im_status), "  ");
@@ -338,17 +409,42 @@ void gui_images_open(const char *path) {
     if (!path || !*path) im_pick_default(im_path, sizeof(im_path));
     else                 xcopy(im_path, sizeof(im_path), path);
 
+    im_rc = IM_OPEN_FAIL;
+    im_ext[0] = 0;
     uint32_t t0 = uptime_ms();
-    int rc = im_decode_bmp(im_path);
-    if (rc < 0) rc = im_decode_ppm(im_path);
-    if (rc < 0) rc = im_decode_png(im_path);
+
+    if (!im_path[0]) {
+        /* /samples 枚举为空、也没有兜底样例：独立提示，不混进格式不支持。 */
+        im_rc = IM_NO_SAMPLE;
+    } else if (!im_ext_ok(im_path)) {
+        im_extract_ext(im_path, im_ext, sizeof(im_ext));
+        im_rc = IM_EXT_UNSUPPORTED;
+    } else {
+        int rb = im_decode_bmp(im_path);
+        if (rb == IM_OK) {
+            im_rc = IM_OK;
+        } else if (rb == IM_BMP_RLE || rb == IM_BMP_BPP) {
+            /* 认出是 BMP 但被具体规则拒绝（RLE / 位深）：不再串到 ppm/png 误判。 */
+            im_rc = rb;
+        } else {
+            int rp = im_decode_ppm(im_path);
+            if (rp == IM_OK) im_rc = IM_OK;
+            else if (rp != IM_OPEN_FAIL) im_rc = rp;
+            else {
+                int rn = im_decode_png(im_path);
+                im_rc = (rn == IM_OK) ? IM_OK : rn;
+            }
+        }
+    }
+
     uint32_t t1 = uptime_ms();
     im_dec_us = (t1 > t0 ? t1 - t0 : 0) * 1000u;
-    im_ok = (rc == 0);
+    im_ok = (im_rc == IM_OK);
 
     const char *slash = im_path;
     for (const char *q = im_path; *q; q++) if (*q == '/') slash = q + 1;
     xcopy(im_name, sizeof(im_name), slash);
+    if (!im_name[0]) xcopy(im_name, sizeof(im_name), "示例");
 
     block_id root_id = gui_root_block()->id;
     /* 根高预算：标题 20 + 视口 VP_H + 状态 16 + 间隙 2×4 + 上下 padding 2×8

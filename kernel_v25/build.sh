@@ -165,6 +165,7 @@ esac
 echo "== generating built-in app blobs =="
 if [ -n "$PY" ]; then
     "$PY" tools/gen_ascii_font.py >/dev/null 2>&1 || echo "WARNING: gen_ascii_font.py failed" >&2
+    "$PY" tools/gen_samples.py || { echo "ERROR: gen_samples.py failed" >&2; exit 1; }
     "$PY" build/gen_builtin.py
 else
     echo "ERROR: no python found for gen_builtin.py" >&2
