@@ -82,12 +82,28 @@
 - 修过的解析缺陷（均由宿主对拍暴露并修复）：UTCTime/GeneralizedTime 长度分界；SPKI 跳过 NULL 参数；TBS 签名摘要须覆盖含 tag+length 的整段 DER（此前只哈希内容）；模数 start-aligned 存储 + 验签前补 256 宽；SAN OID 为 2.5.29.17（`55 1d 11`）；兼容编码器对 `{OID, value}` 的嵌套 SEQUENCE 包裹；subject CN 与 issuer CN 分离。
 - **NOT RUN**：内核线上证书路径（自签 MITM 中间人服务端探针、真实链握手）需 QEMU 窗口；当前拒绝路径为宿主 shim 验证，不等同实机判定。
 
+## 20261210-1435 收尾：错误码与头文件注释
+
+- 证书/信任拒绝返回码定为 **`-9`**（避开 netstack 既有 `-8`=redirect loop 的语义冲突）；tls.c 三处信任失败（Certificate 解析、SKE 验签、`tls_verify_peer`）均返回 `-9`，shell.c 错误码说明补充 `9=certificate/trust`。
+- `include/tls.h` 顶部安全注释已更新：记录支持的 CBC/GCM 套件、链校验/主机名/SKE 验签行为与 `-9` 中止语义（旧注释「NO chain/hostname verification」已移除）。
+- 宿主回归：ch / gcm / rsa / cert 四个 harness 全部 PASS；证书向量由 `gen_cert_vectors.py` 可再生成（/tmp 可能被清，不在则重跑）。
+- 提交：`feat/tls-d2b` 分支 `cf1674b`（未 push；按纪律门禁另排窗口）。
+
 ## 未完成 / 下一步
-- [内核] Task 5：curl `-X <METHOD>` / `-d <data>` / `-H <header>` / `-o <file>` 贯通 shell.c → netstack.c → tls.c，HTTPS 路径生效，`-o` 落盘。
-- [待核对] netstack.c/shell.c 对 tls 返回 `-8` 的错误文案与映射；`include/tls.h` 顶部「NO chain/hostname verification」注释需随实现更新。
-- [需窗口] QEMU 真跑（当前全部 NOT RUN，不得写成 PASS）：
-  1. slirp 线上 SNI 侧判定（`openssl s_server -servername` / 抓包）；
-  2. 0xC02F AES-128-GCM 真实握手；
-  3. 自签 MITM 服务端探针：客户端显式报错中止、不降级继续（硬验收）；
-  4. curl `-X/-d/-H/-o` 实机判定；
-  5. 最终「构建 + `check_link_layout.py --strict` RC=0 + `gate_all.sh` 全量 14 门（不许 `--subset`）」。
+
+### Task 5：curl `-X/-d/-H/-o`（未动工，待窗口前先写码）
+计划贯通路径（现有 3 参 `net_http_get(url,out,max)` 保留为传 NULL opt 的包装，避免打断 task.c/browser.c/下载器）：
+- 新增请求选项结构（method / body / 额外 header 行），贯穿 `shell.c cmd_curl` → `net_http_get` → `http_fetch` → `http_fetch_once` → `tls_https_get`。
+- `cmd_curl` 解析 `-X <METHOD>`、`-d <data>`、`-H <header>`、`-o <file>`；其余位置参数为 URL；成功后按 `-o` 用内核文件写接口落盘（需先核对 shell.c 现有文件写 API）。
+- 明文 HTTP 请求构造（netstack.c 1239–1260）与 TLS 请求构造（tls.c 1172–1181）都改用 opt：请求行 method、有 body 时带 `Content-Length` + body、追加额外 header；HTTPS 路径必须同样生效。
+- 注意：`-d` 时默认 method 应为 POST；无 body 保持 GET。
+
+### 已核对/已关闭
+- netstack/shell 信任拒绝映射：已用 `-9`（见上节），旧 `-8` 仍为 redirect loop；`tls.h` 旧注释已更新。
+
+### 需窗口真跑（当前全部 NOT RUN，不得写成 PASS）
+1. slirp 线上 SNI 侧判定（`openssl s_server -servername` / 抓包）；
+2. 0xC02F AES-128-GCM 真实握手；
+3. 自签 MITM 服务端探针：客户端显式报错中止、不降级继续（硬验收）；
+4. curl `-X/-d/-H/-o` 实机判定（含 HTTPS 与 `-o` 落盘）；
+5. 最终「构建 + `check_link_layout.py --strict` RC=0 + `gate_all.sh` 全量 14 门（不许 `--subset`）」。
