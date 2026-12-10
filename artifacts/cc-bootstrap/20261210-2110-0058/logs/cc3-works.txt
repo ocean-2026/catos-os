@@ -1,0 +1,2 @@
+$ ce_native32 CC3.CE /SRC/PT.C /BIN/PT3.CE  ;  ce_rc PT3.CE
+rc=22 (22 => CC3 是可用的编译器)
