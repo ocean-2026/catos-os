@@ -5825,6 +5825,25 @@ void gui_shell_cmd(const char *arg) {
                 gui_probe_settings_mouse(sp, st);
                 return;
             }
+            if (!strcmp_probe(swa, "setpanel-ui")) {
+                gui_probe_settings_ui();
+                return;
+            }
+            if (!strcmp_probe(swa, "setpanel-b")) {
+                int grp = 0, opt = 1;
+                if (sra) {
+                    char gw[8], ow[8]; const char *r1 = 0, *r2 = 0;
+                    split_word(sra, gw, sizeof(gw), &r1);
+                    grp = 0;
+                    for (const char *p = gw; *p; p++) grp = grp * 10 + (*p - '0');
+                    if (r1) { while (*r1 == ' ') r1++;
+                              split_word(r1, ow, sizeof(ow), &r2);
+                              opt = 0;
+                              for (const char *p = ow; *p; p++) opt = opt * 10 + (*p - '0'); }
+                }
+                gui_probe_settings_b(grp, opt);
+                return;
+            }
         }
         if (!strcmp_probe(arg, "tbar")) { gui_probe_tbar(); return; }
         if (!strcmp_probe(arg, "deskicons")) { gui_probe_deskicons(); return; }
