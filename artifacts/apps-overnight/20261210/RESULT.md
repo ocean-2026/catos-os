@@ -64,3 +64,15 @@
 - `sh build.sh iso` **RC=0**（ISO 12,689,408 B）；`check_link_layout.py --strict` **RC=0**（`_bss_end=0x01a23978 < 0x02000000`，layout OK）。
 - 单文件语法：`images.c` / `chrome.c` 均 `-Wall -O2 -std=c99` RC=0（仅既有缩进/丢弃限定符告警）。
 
+## P0-2 Markdown 正文段落掉帧（2026-12-10 14:50 取证，`feat/apps-overnight`）
+
+- 根因（两处叠加，均在 `browser.c` MD 解析链）：
+  1. **空行丢弃段落（主因）**：`br_md_parse` 遇到空行直接 `pn=0`，把已折入 `para` 缓冲的段落文本**丢弃**而不 flush。welcome.md 的 intro 两段、「一段说明」两段后面各跟一个空行，于是整段正文掉帧（列表/标题/引用是块级元素、遇前已 flush，不受影响）。修法：空行先 `br_md_paragraph()` flush 再清空缓冲。
+  2. **段落并入单行折行被裁**：`br_md_paragraph` 把整段多行并入一条 ROW；本渲染器 ROW 只做横向排布、不跨行折行，多行文本压成单行高。修法：按源行拆成多条 ROW（每行内联片段各自成行），行高与列表/标题口径一致。
+- 改动：
+  - `br_md_parse` 空行分支先 flush 挂起段落；普通段落缓冲源行用 `\n` 分隔。
+  - 新增 `br_md_para_line()`，`br_md_paragraph()` 按 `\n` 拆行逐行渲染。
+- 真机证据（`md-welcome.png`，串口 `md-welcome.log`）：`GUI:br bytes=741 nodes=0 blocks=40 ms=0 status=200 active=1 result=1`，`BROWSER:nav idx=0 url=/docs/welcome.md`。帧内可见 intro 两行、「一段说明」两行正文、四条列表、链接、引用；**粗体/斜体/行内代码/链接样式正确，无 `**`/`*`/反引号直出**。
+- 门禁：`sh build.sh iso` **RC=0**（ISO 12,693,504 B）；`check_link_layout.py --strict` **RC=0**（`_bss_end=0x01a24978`，layout OK）。
+- **残留未闭环**：H1（24px，`fs=3`）标题仍有轻微横向叠印/重影，两段正文已恢复；H1 字形双绘根因待下一轮定位（见 T-2026-12-10-23）。
+

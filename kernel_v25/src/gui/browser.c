@@ -845,7 +845,7 @@ static int br_md_inline(const char *line, int len, md_seg_t *segs, int max_seg) 
     return n;
 }
 
-static void br_md_paragraph(br_inst_t *b, const char *text, int len) {
+static void br_md_para_line(br_inst_t *b, const char *text, int len) {
     md_seg_t segs[8];
     int ns = br_md_inline(text, len, segs, 8);
     if (ns == 0) return;
@@ -854,6 +854,19 @@ static void br_md_paragraph(br_inst_t *b, const char *text, int len) {
     row.align_cross = XALN_START;
     block_id rid = b_row(b->content, &row);
     for (int i = 0; i < ns; i++) br_md_seg_block(b, rid, &segs[i]);
+}
+
+/* 段落：源文档每行一个 ROW。本渲染器 ROW 只做横向排布、不跨行折行，
+ * 整段并入一行会把多行文本压成单行高、折行被裁/与标题叠印；按源行拆分
+ * 后每行内联片段各自成行，行高与列表/标题口径一致。 */
+static void br_md_paragraph(br_inst_t *b, const char *text, int len) {
+    int p = 0;
+    while (p < len) {
+        int e = p;
+        while (e < len && text[e] != '\n') e++;
+        if (e > p) br_md_para_line(b, text + p, e - p);
+        p = e + 1;
+    }
 }
 
 /* 标题层级：用字号档 + 字重 + accent 色 + 上下留白区分；标题文本同样走内联
@@ -959,7 +972,12 @@ static void br_md_parse(br_inst_t *b, const uint8_t *src, int len) {
             i = e + 1;
             continue;
         }
-        if (rl == 0) { pn = 0; i = e + 1; continue; }
+        /* 空行：先把挂起的段落 flush 掉再清空缓冲（原实现直接置 pn=0，
+         * 段落文本被丢弃——intro/混排两段正文就是这样在空行处整段掉帧）。 */
+        if (rl == 0) {
+            if (pn > 0) { br_md_paragraph(b, para, pn); pn = 0; }
+            i = e + 1; continue;
+        }
 
         /* 标题 # .. #### */
         if (body[0] == '#') {
@@ -1019,8 +1037,8 @@ static void br_md_parse(br_inst_t *b, const uint8_t *src, int len) {
             continue;
         }
 
-        /* 普通段落：折入缓冲，遇下一块级元素或空行再 flush */
-        if (pn > 0) para[pn++] = ' ';
+        /* 普通段落：折入缓冲（源行用 \n 分隔，flush 时按行拆 ROW） */
+        if (pn > 0) para[pn++] = '\n';
         int k = 0;
         while (k < rl && pn < BR_RUN_MAX - 1) para[pn++] = body[k++];
         i = e + 1;
