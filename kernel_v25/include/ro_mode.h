@@ -32,6 +32,11 @@ void ro_mode_set(int on);
  * `what` is a short bilingual label, e.g. "保存文档 / save document". */
 void ro_mode_block(const char *what);
 
+/* Explain, without pretending a write was attempted, why an action is not
+ * available in this session (e.g. installing a .catpkg needs the installed
+ * system).  Serial tag: `ROMODE:note <what>`. */
+void ro_mode_notice(const char *what);
+
 /* Short text for status lines / banners (GUI). */
 const char *ro_mode_banner(void);
 

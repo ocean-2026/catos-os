@@ -50,6 +50,16 @@ void ro_mode_set(int on) {
     ser_write(g_override ? "ROMODE:set on\n" : "ROMODE:set off\n");
 }
 
+void ro_mode_notice(const char *what) {
+    /* 与 ro_mode_block 的区别：这里不是"想写被拦"，而是"这个动作只存在于
+     * 安装态"。用户点 .catpkg 时给这句话，比"写入已拦截"准确。 */
+    vga_write("preview mode: install/enrol actions need the installed system\n");
+    vga_write("  预览模式：该操作只在硬盘安装态可用，安装介质上不会落盘\n");
+    ser_write("ROMODE:note ");
+    ser_write(what ? what : "note");
+    ser_write("\n");
+}
+
 void ro_mode_block(const char *what) {
     vga_write("preview mode: write blocked -- ");
     vga_write(what ? what : "write");

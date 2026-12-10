@@ -599,6 +599,36 @@ static void fm_open_entry(fm_inst_t *f, int d) {
         fm_repaint(f);
         return;
     }
+    /* .catpkg：预览态给"只在硬盘安装态可用"的专用文案，落到状态栏；
+     * lnk_dispatch 侧还会打一条 ROMODE:note（同一交汇点，避免两处口径漂移）。 */
+    {
+        /* 注意：FAT 8.3 会把 `bc.catpkg` 截成 `bc.cat`（扩展名只留 3 字符），
+         * 所以 filemgr 列表里看到的是 `.cat`。两种都认；真正的 .catpkg 长名
+         * 要在 LFN 读取路径补齐后才可能在列表里出现。 */
+        int nl = xlen(f->names[i]);
+        int m = 0;
+        if (nl >= 4) {
+            const char *e4 = f->names[i] + nl - 4;
+            if (e4[0] == '.' && (e4[1] == 'c' || e4[1] == 'C') &&
+                (e4[2] == 'a' || e4[2] == 'A') && (e4[3] == 't' || e4[3] == 'T')) m = 1;
+        }
+        if (nl >= 7) {
+            static const char k_pkg[] = ".catpkg";
+            int m2 = 1;
+            for (int k2 = 0; k2 < 7; k2++)
+                if (f->names[i][nl - 7 + k2] != k_pkg[k2]) { m2 = 0; break; }
+            if (m2) m = 1;
+        }
+        if (m && ro_mode_active()) {
+            xcopy(f->status, sizeof(f->status),
+                  trs("Preview: package is read-only; installing needs the installed system",
+                      "预览模式：应用包只读，安装只在硬盘安装态可用"));
+            block *stb = btable_get(f->status_blk);
+            if (stb) gui_mark_dirty(stb->id);
+            ser_write("FM:romode-note kind=catpkg name="); ser_write(f->names[i]); ser_write("\n");
+            return;
+        }
+    }
     if (is_txt) gui_notepad_open(path);
     else {
         xcopy(f->status, sizeof(f->status), trs("Unsupported type", "不支持的类型"));

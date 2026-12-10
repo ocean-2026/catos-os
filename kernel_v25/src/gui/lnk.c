@@ -8,6 +8,7 @@
 #include "gui/gui.h"
 #include "gui_int.h"
 #include "fs.h"
+#include "ro_mode.h"
 #include "kstring.h"
 #include "serial_log.h"
 
@@ -99,6 +100,16 @@ int lnk_dispatch(const char *target) {
         ((lnk_lower(e[1]) == 'b' && lnk_lower(e[2]) == 'm' && lnk_lower(e[3]) == 'p') ||
          (lnk_lower(e[1]) == 'p' && lnk_lower(e[2]) == 'p' && lnk_lower(e[3]) == 'm')) &&
         e[4] == 0) { gui_images_open(target); return 0; }
+    /* .catpkg（应用包）：安装会写盘，预览态给出专用说明而不是"写入拦截"。 */
+    {
+        static const char k_pkg[] = ".catpkg";
+        int m = 1;
+        for (int i = 0; i < 7; i++) if (lnk_lower(e[i]) != k_pkg[i]) { m = 0; break; }
+        if (m && e[7] == 0) {
+            if (ro_mode_active()) { ro_mode_notice("安装应用 / install app"); return 0; }
+            return LNK_DANGLING;   /* 安装态仍走原路径（无 GUI 安装器） */
+        }
+    }
     if (lnk_lower(e[0]) == '.' && lnk_lower(e[1]) == 'c' && lnk_lower(e[2]) == 'e' && e[3] == 0) {
         char line[FS_PATH_MAX + 8]; int o = 0;
         const char *r = "run ";
