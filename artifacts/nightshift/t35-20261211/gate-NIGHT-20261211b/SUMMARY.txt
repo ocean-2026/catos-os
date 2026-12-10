@@ -1,0 +1,10 @@
+gate_all NIGHT-20261211b
+booted payload sha256 = 199701bf46293f7a5af5e64e053ab560abec7203ba6e330455229f12b27c2b32
+logs verified   = 14/14
+log content     = OK
+pixel groups    = all groups PASS
+install-boot    = NOT_RUN  (第15门，默认不计入 14/14；连续两轮稳定绿后再议并入)
+source HEAD     = a89a5fe66ca9aa16593316a2d77c43944d1484bd
+work tree       = DIRTY (1 uncommitted entry/entries)
+  | ?? artifacts/nightshift/t35-20261211/
+RESULT = GREEN
