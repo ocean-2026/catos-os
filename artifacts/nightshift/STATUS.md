@@ -695,3 +695,31 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - 合并：`feat/b1-heap1m` ff → `feat/install-line`（`a41f4c2`）。
 - **QEMU 单实例核对**：全程 1 个；期间发现两只残留（一只 `Z<defunct>` 已回收、一只孤儿 stage 被清）；收尾 `qemu-system` = 0。
 - **红线**：未 push、未同步 `D:\CatOS`、PAT 未读写；`Z` 态僵尸不计为“占用实例”，已在台账注明。
+
+## 2026-12-11 01:00–01:15 夜班巡检（B1 单独轮收口，禁推窗口）
+
+### 本小时主成果：§18 B1 关闭
+- **独立工作树** `/home/user/work/b1-heap1m`（`feat/b1-heap1m`，基 `1172eb0`），只改 `paging.h`（`USER_HEAP_MAX 0x200000`）+ `cc.c`（`SRC_MAX 172,032`、`TOK_HEAP 32,500`）。
+- 构建 RC=0；`check_link_layout --strict` RC=0，`_bss_end=0x01a41898`，距 CE arena 5.74 MiB；载荷 `fe68550e…` MATCH。
+- **14/14 GREEN**（`artifacts/gate/B1-20261211`，`FINAL_RC=0`，14 份日志首行 sha 与镜像载荷一致）。
+- **QEMU 内 cc2==cc3 PASS**：`/bin/cc.ce → CC2` 209,651 B；`CC2.CE → CC3` 209,651 B；sha256 同为 `f3705034…`，`cmp` identical；控制台回显 `src 172032 tok 32500` 证明 B1 常量生效。
+- 交付件：`catos-v2.83.11.iso`（12,775,424 B / `1d0d2a22…`），已合入 `feat/install-line`（merge `e0ad2ce`）；`v2.83.10`（`199701bf`）保留回退。
+
+### QEMU 单实例核查
+- 起点 0 进程；ce 分片被中断后留下 1 个孤儿（pid 8737，挂 `attack_disk.img`）——已按 pid 清掉并删临时目录；其后 14 门每片单实例，固定点单实例，收尾复查 0 个 qemu。
+
+### 并行线重复（已处理，未回滚）
+- 同一小时另一条执行线在**同一工作树**并行跑了 B1（commits `b04e9b5`/`118d4e3`/`a41f4c2`），与我这轮产出同载荷 `fe68550e`、同固定点 sha。
+- 结果：`feat/install-line` 同时含两边的绿证；文档侧出现两份 §38 与两个 B1 小节，已去重（保留完整版 + 本轮补记，commit `5b1a8d9`），两份证据目录都保留。
+
+### 四条线状态
+| 线 | 状态 |
+|---|---|
+| 安装线 T-31/T-33 | 本小时无新提交（最后 12-10 21:25），QEMU 被 B1 独占，未插队 |
+| 预览线 T-32 | 同上（最后 12-10 21:16，`ef53a8d`） |
+| GUI 收尾 T-23/T-22/T-15 | T-23 取证链已存在（`0ca6d00`，12-10 21:25），本小时未动 |
+| 自举线 #58/B1 | **B1 关闭**；B3/B5 周级、B4 随 P2，§18 无剩余可做项 |
+
+### 红线自查
+- 只 commit，未 push、未同步 `D:\CatOS`、未读 PAT。
+- 未把任何未跑项写成通过：`install-boot` 第 15 门仍 NOT_RUN 且不计数。
