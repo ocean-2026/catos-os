@@ -769,3 +769,12 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - **交付候选**：`catos-v2.83.13.iso`，blob `fb79e337` MATCH，整文件 `10ac0f7a63cc12ff…`。
 - 过程自纠：首版补丁命中了同构的 `layout_row`，`placed_x` 只从 156→152（差 4px = pad），靠落位自证才发现"改对一半"。
 - QEMU：全程 flock 单实例，收尾 FREE，0 僵尸。未 push、未同步 D 盘、PAT 未用。
+
+## 2026-12-11 05:09–06:02 巡检（T-32 .catpkg 专用说明 + v2.83.14）
+
+- `.catpkg` 预览态不再说"写入已拦截"，改说"该操作只在硬盘安装态可用"：新增 `ro_mode_notice()`，接入 shell `open` / `.lnk` 分派 / filemgr 双击三处（`3391fc6`）。
+- **意外发现**：FAT 8.3 把 `bc.catpkg` 截成 `bc.cat`，filemgr 列表里没有 `.catpkg` 名字，第一版按长后缀匹配在 filemgr 侧永远命中不了；已兼容两种后缀。LFN 长名显示登记为待办。
+- 双向真机：预览 `ROMODE:note` + `FM:romode-note kind=catpkg name=bc.cat`；全功能态两者均不出现（`artifacts/preview-20261211-catpkg/`）。
+- 14 门：载荷 `20fb9d35` 真跑 **14/14 GREEN**（`NIGHT-20261211e`）。SUMMARY 的 `work tree=DIRTY(5)` 已用 `NOTE.txt` 说明成因：门禁在提交前跑，跑完提交 `3391fc6` 并重建确认载荷仍是 `20fb9d35`。
+- 交付候选 `catos-v2.83.14.iso`（blob MATCH，整文件 `65eb17f684516cd1…`）。
+- 06:02 收盘，时间窗已过；push / 合并 / `D:\CatOS` 同步留给 06:10 解禁推送任务。本小时未 push、未用 PAT、QEMU 单实例收尾 FREE。
