@@ -94,6 +94,7 @@ s1_main:
     movl    %eax, PARAM+16               /* data_lba                       */
     movb    drive, %al
     movb    %al, PARAM+28
+    movl    $0x31425343, PARAM+0      /* "CSB1" param-block signature @ +0  */
 
     /* 3) root dir -> "BOOT" ---------------------------------------------- */
     movl    DBRBUF+0x2C, %eax            /* root cluster                   */

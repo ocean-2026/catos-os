@@ -28,6 +28,12 @@ stack_top:
 .section .text
 .global _start
 _start:
+    /* Preserve the loader magic (EAX) before the bss clear: rep stosl
+     * uses EAX as the fill word and zeroes it, so the magic must be
+     * moved out of EAX first.  ESI is untouched by the shifts and
+     * rep stosl (only EDI/ECX/EAX are).  EBX (info pointer) is safe. */
+    mov %eax, %esi
+
     /* defensive bss clear: a no-op today (_load_end == _bss_end, the
      * bss is zero-filled into the file) but correct if the layout ever
      * changes back to a NOLOAD bss */
@@ -42,9 +48,9 @@ _start:
     /* Stack: 16 KiB (in .bss) */
     mov $stack_top, %esp
 
-    /* Pass multiboot info pointer (EAX) to kernel_main */
+    /* Pass loader magic (saved in ESI) and info pointer (EBX) to kernel_main */
     push %ebx
-    push %eax
+    push %esi
 
     call _kernel_main
 

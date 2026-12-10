@@ -415,6 +415,10 @@ static void st_acc_click(block_id id, int32_t lx, int32_t ly) {
         if (st_acc[i]) gui_mark_dirty(st_acc[i]);
     gui_mark_dirty(gui_root_block()->id);
     gui_force_next_frame();
+    ser_write("IB:cfg-set accent=");
+    ser_write(st_accent_hex[idx]);
+    ser_write(rc == 0 ? " via=settings-ui" : " via=settings-ui persist=FAILED");
+    ser_write("\n");
     ser_write("SETTINGS:accent=");
     ser_write(st_accent_hex[idx]);
     ser_write(" rc=");

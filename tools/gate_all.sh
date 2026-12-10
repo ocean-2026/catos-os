@@ -245,6 +245,19 @@ elif [ "$FINALIZE" = "1" ]; then
     [ -s "$OUT/build.log" ] || FAILS="$FAILS missing:build"
 fi
 
+# T-33 第 15 门 install-boot：只在整轮全量里跑；不计入 14/14，单独报
+# GREEN/RED/NOT_RUN。连续两轮稳定绿之后才谈并入总数（此处刻意不改 EXPECT）。
+IB_RESULT="NOT_RUN"
+if [ "$FULLSET_RUN" = "1" ]; then
+    sh "$REPO/tools/gate_install_boot.sh" --no-build --out "$OUT/install-boot" \
+        > "$OUT/install-boot.run.log" 2>&1
+    if [ -f "$OUT/install-boot/install-boot.log" ]; then
+        IB_RESULT=$(grep -m1 '^install-boot = ' "$OUT/install-boot/install-boot.log" \
+                    | sed 's/^install-boot = //')
+        [ -n "$IB_RESULT" ] || IB_RESULT="NOT_RUN"
+    fi
+fi
+
 DONE=1
 # L5: 记录本门禁跑在哪棵树上——HEAD 提交 + 工作树脏/净摘要，便于事后自证
 # 门禁构建的就是这棵工作树的源码。
@@ -259,6 +272,7 @@ GIT_DIRTY=$(printf '%s' "$GIT_PORCELAIN" | grep -c . || true)
     PIXSUM="all groups PASS"
     case "$LCERRS" in *pixel:*) PIXSUM="RED（点名见 logcontent）";; esac
     echo "pixel groups    = $PIXSUM"
+    echo "install-boot    = $IB_RESULT  (第15门，默认不计入 $NLOG/$EXPECT；连续两轮稳定绿后再议并入)"
     echo "source HEAD     = $GIT_HEAD"
     if [ "$GIT_DIRTY" -gt 0 ]; then
         echo "work tree       = DIRTY ($GIT_DIRTY uncommitted entry/entries)"

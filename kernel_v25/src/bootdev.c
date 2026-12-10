@@ -54,7 +54,17 @@ void bootdev_init(uint32_t mb_magic, uint32_t mb_info) {
             g_cmdline = (const char *)(uintptr_t)mi->cmdline;
     }
 
-    /* One line, greppable, before anything else in the kernel log. */
+    /* One line, greppable, before anything else in the kernel log.  The
+     * IB: line is the T-33 install-boot gate's fixed-prefix marker: every
+     * boot of the 4-step scenario must state which medium it came from. */
+    ser_write("IB:boot=");
+    ser_write(bootdev_name(g_dev));
+    ser_write(" magic=0x");
+    {
+        static const char *hx = "0123456789abcdef";
+        for (int sh = 28; sh >= 0; sh -= 4) ser_putc(hx[(g_magic >> sh) & 0xF]);
+    }
+    ser_write("\n");
     ser_write("BOOTDEV:");
     ser_write(bootdev_name(g_dev));
     ser_write(" magic=0x");

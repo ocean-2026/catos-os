@@ -28,6 +28,12 @@ SECTIONS
 
     .data : {
         *(.data*)
+        /* End of the initialized flat image (before NOBITS bss).  The
+         * runtime installer uses this to write /boot/KERNEL.BIN sized like
+         * the actual kernel.bin -- not the in-memory bss extent, which would
+         * bloat the volume and clobber the loaded image on reboot. */
+        _image_end = .;
+        __image_end = _image_end;
     }
 
     .bss : {
