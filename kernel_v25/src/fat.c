@@ -1,4 +1,5 @@
 #include "fat.h"
+#include "boot_mode.h"
 #include "rtc.h"
 #include "ata.h"
 #include "io.h"
@@ -1588,6 +1589,9 @@ void fat_release_slot(int slot) {
 
 /* ---------- mkfs (geometry from ATA IDENTIFY) ---------- */
 int fat_mkfs(void) {
+    /* T-32 预览模式：绝不在只读介质/预览卷上建卷。fat_mkfs 是唯一会写
+     * MBR/DBR/FAT 全盘的入口，这里兜底（fs_format 已先拦一层）。 */
+    if (boot_mode_is_preview()) return -1;
     uint8_t mbr[512], sec[512];
     uint32_t i;
     cc_valid = 0;   /* cluster snapshot belongs to the old, wiped volume */

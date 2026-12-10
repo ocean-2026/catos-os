@@ -6,7 +6,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = os.path.dirname(ROOT)
 SRC = os.path.join(ROOT, 'build', 'catos_work.iso')
 KERNEL = os.path.join(ROOT, 'build', 'kernel.bin')
-OUT = os.path.join(ROOT, 'catos.iso')
+# T-32: 允许把对照构建（CATOS_ISO_MODE=full）写到单独文件，不覆盖交付 ISO。
+OUT = os.environ.get('CATOS_ISO_OUT') or os.path.join(ROOT, 'catos.iso')
 
 # #99 guard: this script only PATCHES the prebuilt kernel.bin into the
 # GRUB template -- it never compiles anything.  Running it directly after
@@ -66,6 +67,78 @@ for name, path in NOTICE_FILES:
 # Boot straight into CatOS.  The pattern is asserted unique so a GRUB
 # image upgrade that changes the config layout fails loudly here instead
 # of silently keeping the old delay.
+# --- T-32 预览模式：给内嵌 grub.cfg 的内核行注入 catos.mode= ---
+# ISO 只作安装介质：GRUB 显式传 catos.mode=preview，内核据此进全局只读预览态；
+# 不依赖 BIOS 给光盘的盘号（0x9F/0xE0 在真机/虚拟机间并不统一）。
+# 磁盘安装态由安装线 loader 传 catos.mode=full。
+# 注意（上游 a97096b 坑）：kernel.bin 自身含 "catos.mode=" 字面量，不能全盘
+# 搜索判断“已打”；这里按 ISO9660 目录树精确定位 /boot/grub/grub.cfg 再改。
+ISO_MODE = os.environ.get("CATOS_ISO_MODE", "preview").strip().lower()
+
+def _iso_records(lba, size, data):
+    data = data[lba * B:(lba + (size + B - 1) // B) * B]
+    off = 0
+    while off < len(data):
+        ln = data[off]
+        if ln == 0:
+            nxt = (off // B + 1) * B
+            if nxt >= len(data) or data[nxt] == 0:
+                break
+            off = nxt
+            continue
+        rec = data[off:off + ln]
+        nl = rec[32]
+        yield (rec[33:33 + nl], struct.unpack_from("<I", rec, 2)[0],
+               struct.unpack_from("<I", rec, 10)[0], rec[25], lba * B + off)
+        off += ln
+
+def _iso_find(path, data):
+    """返回 (记录绝对偏移, extent LBA, size)；path 形如 '/BOOT/GRUB/GRUB.CFG'。"""
+    pvd = data[B * 16:B * 17]
+    lba = struct.unpack_from("<I", pvd, 156 + 2)[0]
+    size = struct.unpack_from("<I", pvd, 156 + 10)[0]
+    rec_off = None
+    for part in [x for x in path.split("/") if x]:
+        found = None
+        for name, elba, esize, flags, roff in _iso_records(lba, size, data):
+            nm = name.decode("latin-1").split(";")[0].upper()
+            if nm == part.upper():
+                found = (roff, elba, esize, flags)
+                break
+        if not found:
+            raise SystemExit("iso: path not found: " + path)
+        rec_off, lba, size, flags = found
+    return rec_off, lba, size
+
+def inject_boot_mode(mode, data):
+    rec_off, lba, size = _iso_find("/BOOT/GRUB/GRUB.CFG", data)
+    cur = data[lba * B:lba * B + size]
+    token = ("catos.mode=%s" % mode).encode("ascii")
+    if b"catos.mode=" in cur:
+        if token in cur:
+            print("grub.cfg already carries %s" % token.decode())
+            return data
+        raise SystemExit("grub.cfg already has a different catos.mode=; inspect template")
+    line = b"multiboot /kernel.bin"
+    if cur.count(line) != 1:
+        raise SystemExit("grub.cfg: 'multiboot /kernel.bin' appears %d times"
+                         % cur.count(line))
+    new = cur.replace(line, line + b" " + token)
+    if len(new) > B:
+        raise SystemExit("grub.cfg grew past one sector (%d > %d)" % (len(new), B))
+    out = bytearray(data)
+    out[lba * B:lba * B + len(new)] = new
+    struct.pack_into("<I", out, rec_off + 10, len(new))
+    struct.pack_into(">I", out, rec_off + 14, len(new))
+    print("grub.cfg patched: %s (size %d -> %d, rec@%d)"
+          % (token.decode(), size, len(new), rec_off))
+    return bytes(out)
+
+if ISO_MODE not in ("", "none"):
+    if ISO_MODE not in ("preview", "full"):
+        raise SystemExit("CATOS_ISO_MODE must be preview|full|none")
+    w = inject_boot_mode(ISO_MODE, w)
+
 _old = b"set timeout=5"
 _new = b"set timeout=0"
 if w.count(_old) == 1:

@@ -9,6 +9,7 @@
 #include "crypto.h"     /* A7.4: crypto_random() backs /dev/random */
 #include "kvheap.h"     /* A7.4: heap usage for /dev/meminfo */
 #include "serial_log.h" /* A7.4: ser_putc() backs /dev/console */
+#include "boot_mode.h"  /* T-32: preview mode = global read-only */
 #include "catos_version.h"
 extern uint32_t uptime_ms(void);
 #ifdef CATOS_BENCH
@@ -16,6 +17,14 @@ extern uint32_t uptime_ms(void);
 #endif
 static void fs_dbg2(const char *tag, uint32_t v) {
     (void)tag; (void)v;  /* v2.5 debug: no-op */
+}
+
+/* T-32 预览模式：全局只读闸门。
+ * 所有写盘入口（建/删/改名/写内容/格式化）先过这里，统一返回 FS_ERR_RO，
+ * 上层据此给人话提示（禁止静默失败）。ISO 预览态不落任何字节到卷上；
+ * 硬盘安装态 boot_mode=FULL 时这里恒 0，既有行为零变化。 */
+static int fs_ro_gate(void) {
+    return boot_mode_is_preview() ? FS_ERR_RO : FS_OK;
 }
 
 /* CatOS filesystem: thin compatibility layer over the FAT32 driver.
@@ -427,6 +436,7 @@ void fs_init(void) {
 int fs_fs_ready(void) { return fs_ready; }
 
 int fs_format(void) {
+    if (fs_ro_gate() != FS_OK) return FS_ERR_RO;   /* T-32: preview never formats */
     if (fat_mkfs() != 0) return -1;        /* v2.32: no IDE disk */
     fs_init();
     fs_rcache_invalidate();                /* wiped volume: no dirent survives */
@@ -451,6 +461,7 @@ int fs_chdir(const char *path) {
 
 /* create a leaf (dir or file) at the end of `path` */
 static int create_path(const char *path, uint8_t type) {
+    if (fs_ro_gate() != FS_OK) return FS_ERR_RO;   /* T-32: preview is read-only */
     if (!fs_ready) return FS_ERR_NOENT;
     if (!path || !*path) return FS_ERR_INVAL;
     fs_rcache_invalidate();   /* new entry can appear in a parent dir */
@@ -1008,6 +1019,7 @@ void fs_clear_file(fs_entry_t *f) {
 }
 
 int fs_save(fs_entry_t *f) {
+    if (fs_ro_gate() != FS_OK) return FS_ERR_RO;   /* T-32: preview is read-only */
     if (!fs_ready || !f) return -1;
     fs_rcache_invalidate();   /* size/cluster may change on persist */
     if (fat_write_file(f->cluster, f->data, f->size) != 0) return -1;
@@ -1103,6 +1115,7 @@ int fs_read_text(const char *path, char *buf, int max) {
 }
 
 int fs_write_text(const char *path, const char *data, uint32_t size) {
+    if (fs_ro_gate() != FS_OK) return FS_ERR_RO;   /* T-32: preview is read-only */
     if (!fs_ready || !path || !*path || !data) { fs_dbg2("[F0]",0); return -1; }
     if (size >= FS_DATA_MAX) return -1;          /* room for the NUL */
     {
@@ -1122,6 +1135,7 @@ int fs_write_text(const char *path, const char *data, uint32_t size) {
 /* raw write of arbitrary-size data (no FS_DATA_MAX limit); skips if the
  * file already exists.  Used to install built-in .ce apps and docs. */
 int fs_write_raw(const char *path, const char *data, uint32_t size) {
+    if (fs_ro_gate() != FS_OK) return FS_ERR_RO;   /* T-32: preview is read-only */
     if (!fs_ready || !path || !*path || !data) { fs_dbg2("[F0]",0); return -1; }
     fs_rcache_invalidate();
     char abs[FS_PATH_MAX];
@@ -1230,6 +1244,7 @@ int fs_read_at(const char *path, char *buf, int offset, int max) {
 int fs_write_raw_mode(const char *path, const char *data, uint32_t size, int mode) {
     /* v2.5 big-file write.  mode 0 = truncate-replace, 1 = append; the
      * file is created when absent.  Returns 0 ok / negative error. */
+    if (fs_ro_gate() != FS_OK) return FS_ERR_RO;   /* T-32: preview is read-only */
     if (!fs_ready || !path || !*path || !data) { fs_dbg2("[F0]",0); return -1; }
     if (mode != 0 && mode != 1) { fs_dbg2("[F1]",0); return -1; }
     fs_rcache_invalidate();
@@ -1301,6 +1316,7 @@ static void rmdir_cb(const char *name, uint8_t attr,
 }
 
 static int fs_rmdir_impl(const char *path, int strict) {
+    if (fs_ro_gate() != FS_OK) return FS_ERR_RO;   /* T-32: preview is read-only */
     if (!fs_ready || !path || !*path) return -1;
     fs_rcache_invalidate();
     char abs[FS_PATH_MAX];
@@ -1344,6 +1360,7 @@ int fs_rmdir_force(const char *path) { return fs_rmdir_impl(path, 0); }
 int fs_delete(const char *path) {
     /* remove a file: free its cluster chain and mark the directory entry
      * deleted.  Directories are not deletable through this API (v2.5). */
+    if (fs_ro_gate() != FS_OK) return FS_ERR_RO;   /* T-32: preview is read-only */
     if (!fs_ready || !path || !*path) return -1;
     fs_rcache_invalidate();
     char abs[FS_PATH_MAX];

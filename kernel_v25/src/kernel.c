@@ -15,6 +15,7 @@
 #include "usb.h"
 #include "mouse.h"
 #include "ahci.h"
+#include "boot_mode.h"
 
 extern void ser_write(const char *s);
 #ifdef CATOS_BUILD_TAG
@@ -47,6 +48,10 @@ void kernel_main(uint32_t mb_magic, uint32_t mb_info) {
     btime_mark("K0 kernel_main enter");
     /* 镜像指纹：串口首行 ISO:<tag>，区分探针/分辨率版本；默认分支不带标签。 */
     ser_write("ISO:"); ser_write(BUILD_TAG); ser_write("\n");
+
+    /* T-32：引导源判定必须最早做——Multiboot 命令行/盘号在低内存，
+     * 等分配器起来再读就可能被覆盖。定模式 + 打 PREVIEW:mode= 探针行。 */
+    boot_mode_init(mb_magic, mb_info);
 
     vga_init();
     kb_init();

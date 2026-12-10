@@ -2,6 +2,8 @@
 #include "task.h"
 #include "io.h"
 #include "hw.h"
+#include "boot_mode.h"
+#include "serial_log.h"
 
 /* PIO ATA driver with channel/device discovery.
  *
@@ -260,6 +262,20 @@ int ata_read(int d, uint32_t lba, uint8_t count, void *buf) {
 }
 
 int ata_write(int d, uint32_t lba, uint8_t count, const void *buf) {
+    /* T-32 预览模式：块写单点拦截。所有 FAT/WAL/FSInfo/mkfs/崩溃日志的
+     * 落盘最终都经过这里；预览态一律返回失败，不产生任何字节写。串口只记
+     * 前 8 次（探针用 PREVIEW:write-deny 计数），不刷屏。
+     * 硬盘安装态 boot_mode=FULL，此分支不执行，写路径零变化。 */
+    if (boot_mode_is_preview()) {
+        static uint8_t deny_n;
+        if (deny_n < 8) {
+            deny_n++;
+            ser_write("PREVIEW:write-deny ata#");
+            ser_putc((char)('0' + deny_n));
+            ser_write("\n");
+        }
+        return -1;
+    }
     const ata_drv_t *drv = ata_bundle(d);
     const uint8_t *p = (const uint8_t *)buf;
     if (!drv || count == 0) return -1;

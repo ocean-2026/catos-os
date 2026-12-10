@@ -28,6 +28,12 @@ stack_top:
 .section .text
 .global _start
 _start:
+    /* T-32: GRUB passes the Multiboot magic in EAX.  The defensive bss
+     * clear below uses EAX (%stosl source), which silently zeroed the
+     * magic before it reached kernel_main -- so every boot looked like a
+     * non-Multiboot loader.  Stash it in EDX across the clear (ECX is the
+     * %stosl counter and EAX the source). */
+    mov %eax, %edx
     /* defensive bss clear: a no-op today (_load_end == _bss_end, the
      * bss is zero-filled into the file) but correct if the layout ever
      * changes back to a NOLOAD bss */
@@ -38,6 +44,7 @@ _start:
     xor %eax, %eax
     cld
     rep stosl
+    mov %edx, %eax        /* restore Multiboot magic for the EAX arg */
 
     /* Stack: 16 KiB (in .bss) */
     mov $stack_top, %esp

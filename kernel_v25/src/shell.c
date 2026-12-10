@@ -1,5 +1,6 @@
 #include "shell.h"
 #include "gui/lnk.h"
+#include "boot_mode.h"
 #include "vga.h"
 #include "render.h"      /* display front-end: mode policy + text styles */
 #include "keyboard.h"
@@ -1161,6 +1162,43 @@ static void cmd_colors(const char *arg) {
 /* v2.67: theme = a named colour scheme written into the hive.  Every role
  * the shell paints (prompt, command, argument, error, warning, hint, and
  * the crash screen) is a registry value now; no colour is compiled in. */
+/* T-32：串口打印有符号十进制（内核无 libc，cmd_preview 专用）。 */
+static void pv_ser_int(int v) {
+    char b[12]; int n = 0, neg = v < 0;
+    unsigned u = neg ? (unsigned)(-v) : (unsigned)v;
+    if (neg) ser_putc('-');
+    if (!u) b[n++] = '0';
+    while (u) { b[n++] = (char)('0' + u % 10); u /= 10; }
+    while (n) ser_putc(b[--n]);
+}
+
+/* T-32：`preview` —— 打印启动模式与判定依据。预览态再做一次写自检，
+ * 走真实 fs_write_text 路径并把 rc 打到串口（-6 = FS_ERR_RO），
+ * 让探针能证明"闸门真的拦住了"，而不是只看界面没反应。 */
+static void cmd_preview(const char *arg) {
+    (void)arg;
+    vga_write(trs("boot mode: ", "启动模式："));
+    vga_write(boot_mode_name());
+    vga_write("  reason=");
+    vga_write(boot_mode_reason());
+    vga_write("\n");
+    if (boot_mode_is_preview()) {
+        int rc = fs_write_text("/.preview-write-selftest", "x", 1);
+        ser_write("PREVIEW:selftest fs_write_text rc=");
+        pv_ser_int(rc);
+        ser_write(" expect=-6\n");
+        vga_write(trs("preview mode: disk writes are blocked (read-only); changes are lost on reboot\n",
+                      "预览模式：写盘被禁止（只读），改动重启后会丢失\n"));
+    } else {
+        /* 全功能态对照：真写一次再删掉，证明闸门确实放行（探针用）。 */
+        int rc = fs_write_text("/.preview-write-selftest", "x", 1);
+        ser_write("PREVIEW:selftest fs_write_text rc=");
+        pv_ser_int(rc);
+        ser_write(" expect=0\n");
+        fs_delete("/.preview-write-selftest");
+    }
+}
+
 static void cmd_theme(const char *arg) {
     const char *p = arg;
     skip_sp(&p);
@@ -2475,6 +2513,7 @@ static const char *BUILTIN_NAMES[] = {
     "lnk", "open",                            /* v2.83 R15: .lnk 快捷方式 */
     "hive", "reg",                            /* v2.67: binary tree registry */
     "colors",                                 /* v2.72: live palette from hive */
+    "preview",                                /* T-32: boot mode + read-only self-test */
     0
 };
 /* tiny Levenshtein for short command words */
@@ -8114,7 +8153,7 @@ static const char *sh_cmds[] = {
     "fpu",
     "setenv","rain","sl","sndinfo","sndtest","snddiag","sndcaps","hdadbg","pcspkchk","es1370gr","cs4231dbg","cs4231code","cs4231set","opl2dbg","opl2chk","stop","style","su","sudo","text","top",
     "head","tail","wc","tree","touch","udp","uname","unalias","unset","uptime","usb","useradd","userdel","useredit",
-    "users","vdiag","whoami","yes","shutdown","poweroff","theme","accent","round","lnk","open","hive","reg","colors",  /* v2.72 */
+    "users","vdiag","whoami","yes","shutdown","poweroff","theme","accent","round","lnk","open","hive","reg","colors","preview",  /* v2.72 / T-32 */
 };
 #define SH_NCMDS ((int)(sizeof(sh_cmds) / sizeof(sh_cmds[0])))
 
@@ -8698,6 +8737,7 @@ static void shell_exec(char *cmd, char *arg) {
         }
         else if (!strcmp_(cmd, "size"))       cmd_size(arg);
         else if (!strcmp_(cmd, "theme"))      cmd_theme(arg);  /* v2.61 */
+        else if (!strcmp_(cmd, "preview"))    cmd_preview(arg); /* T-32 */
         else if (!strcmp_(cmd, "accent"))     cmd_accent(arg); /* v2.83 I2 */
         else if (!strcmp_(cmd, "cfgprobe"))   cmd_cfgprobe(arg); /* I2 cfg-layer probe */
         else if (!strcmp_(cmd, "round"))      cmd_round(arg);  /* v2.83 需求 8 */

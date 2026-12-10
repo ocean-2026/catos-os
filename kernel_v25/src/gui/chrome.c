@@ -22,6 +22,7 @@
 #include "cdeconf.h"    /* v2.82 A1.4: /etc/cde.conf scheme -> gui token  */
 #include "ce.h"         /* ce_blk_rec2_t：声明语法 img=/icon= 探针落地 */
 #include "power.h"      /* R17: sys_shutdown() unified entry */
+#include "boot_mode.h"  /* T-32: preview-mode badge / first-entry notice */
 
 static void geom_walk(block *b);
 static void gui_menu_toggle(block_id id, int32_t lx, int32_t ly);
@@ -115,6 +116,19 @@ static char clock_last[16] = "";
 
 /* D 轮 overlay 几何：任务栏/开始按钮句柄 + 任务栏高度档（默认 32，高 48）。 */
 static block_id taskbar_id = 0;
+/* T-32：预览模式角标 + 首次进入一次性提示（每引导一次只弹一次）。 */
+static block_id preview_badge_id = 0;
+static block_id preview_note_id = 0;
+static int      preview_note_shown = 0;
+
+static void preview_note_dismiss(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *b = btable_get(id);
+    if (!b) return;
+    b->visible = 0;
+    gui_mark_dirty(gui_root_block()->id);
+    ser_write("PREVIEW:notice dismissed\n");
+}
 static block_id start_id   = 0;
 static int      taskbar_h   = 32;
 
@@ -1491,7 +1505,7 @@ void gui_demo_build(void) {
     tb_s.align_cross = XALN_CENTER;
     tb_slot = b_row(taskbar_id, &tb_s);
 
-    blk_spec clk_s = spec_panel(LAYER_CHROME, 80, 24, 0);
+    blk_spec clk_s = spec_panel(LAYER_CHROME, 180, 24, 0);
     clk_s.align_main = ALN_END;
     clk_s.align_cross = XALN_CENTER;
     clk_s.pad_l = 4;
@@ -1500,6 +1514,48 @@ void gui_demo_build(void) {
     clk_txt.align_cross = XALN_CENTER;
     clock_text_blk = b_text(clock_row, &clk_txt, "00:00:00");
     clock_refresh(1);
+
+    /* T-32：预览模式常驻角标（任务栏时钟左侧，不遮挡操作；跟令牌配色走）。 */
+    if (boot_mode_is_preview()) {
+        blk_spec pv = spec_panel(LAYER_CHROME, 88, 20, 1);
+        pv.align_cross = XALN_CENTER;
+        pv.role_bg = ROLE_PANEL;
+        pv.role_fg = ROLE_ACCENT;
+        blk_spec pvt = spec_panel(LAYER_CHROME, 80, 16, 0);
+        pvt.align_cross = XALN_CENTER;
+        pvt.role_fg = ROLE_ACCENT;
+        block_id pv_row = b_row(clock_row, &pv);
+        preview_badge_id = b_text(pv_row, &pvt, trs("PREVIEW", "预览"));
+        ser_write("PREVIEW:badge=1\n");
+    } else {
+        preview_badge_id = 0;
+        ser_write("PREVIEW:badge=0\n");
+    }
+
+    /* T-32：首次进入一次性提示（顶部居中浮层，点一下关掉；不挡任务栏/图标）。 */
+    if (boot_mode_is_preview() && !preview_note_shown) {
+        preview_note_shown = 1;
+        blk_spec nt = spec_panel(LAYER_TOAST, 520, 44, 1);
+        nt.role_bg = ROLE_BAR;
+        nt.border_w = 1;
+        nt.overflow = OVF_VISIBLE;
+        nt.inert = 0;
+        nt.on_click = preview_note_dismiss;
+        preview_note_id = b_rect(root_id, &nt);
+        {
+            /* COLUMN 父块不消费 HCENTER/px_y；用 moved 坐标钉在顶部居中，
+             * 只占 44px 高，不压任务栏和桌面图标。 */
+            block *nb = btable_get(preview_note_id);
+            if (nb) gui_set_pos(nb, (disp_w() - 520) / 2, 72);
+        }
+        blk_spec ntx = spec_panel(LAYER_TOAST, 500, 24, 0);
+        ntx.align_main = ALN_CENTER;
+        ntx.role_fg = ROLE_ACCENT;
+        b_text(preview_note_id, &ntx,
+               trs("Preview mode: browsing only - changes are NOT saved",
+                   "预览模式：仅可浏览，改动不会保存"));
+        ser_write("PREVIEW:notice=1\n");
+    }
 
     build_desktop_icons(root_id);
 }
@@ -5119,6 +5175,50 @@ static void gui_probe_np07(void) {
     con_set_gui_mode(0); con_force_text(); con_clear();
 }
 
+/* T-32：预览模式取证帧——桌面（角标 + 首次提示）+ 记事本保存被拒。
+ * 不写盘：fs_write_text/fs_save 在预览态返回 -6，串口打 NP:save rc=-6，
+ * 截屏上状态行应为"预览模式只读"。 */
+static void gui_probe_preview_shot(void) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("PREVIEW:probe mode-fail\n");
+        con_set_gui_mode(0);
+        return;
+    }
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+    gui_demo_build();
+    layout_run();
+    gui_frame();
+    {
+        block *nb = btable_get(preview_note_id);
+        if (nb) {
+            ser_write("PREVIEW:notice rect=");
+            ser_dec((unsigned)nb->x); ser_write(",");
+            ser_dec((unsigned)nb->y); ser_write(",");
+            ser_dec((unsigned)nb->w); ser_write(",");
+            ser_dec((unsigned)nb->h);
+            ser_write(" vis="); ser_dec(nb->visible ? 1u : 0u);
+            ser_write("\n");
+        }
+    }
+    ser_write("PREVIEW:probe desktop\n");
+
+    gui_notepad_open("/preview-note.txt");
+    static const char *msg = "hello preview";
+    for (int i = 0; msg[i]; i++) gui_inject_key(msg[i]);
+    gui_inject_key(19);              /* Ctrl+S：预览态必须被拒 */
+    layout_run();
+    gui_frame();
+    ser_write("PREVIEW:probe np-save\n");
+
+    gui_idle_loop();
+    gui_end();
+    con_set_gui_mode(0);
+    con_force_text();
+    con_clear();
+}
+
 /* 分态留屏截图：dlg=dirty 弹窗；cancel=取消后窗口仍在；nosave=不保存关闭；
  * save=保存后关闭再开内容在；clean=非 dirty 直关。 */
 static void gui_probe_np07_shot(const char *stage) {
@@ -5862,6 +5962,7 @@ void gui_shell_cmd(const char *arg) {
             if (!strcmp_probe(sw, "np07s")) { gui_probe_np07_shot(sr ? sr : "dlg"); return; }
         }
         if (!strcmp_probe(arg, "menu08")) { gui_probe_menu08(); return; }
+        if (!strcmp_probe(arg, "previewshot")) { gui_probe_preview_shot(); return; }
         if (!strcmp_probe(arg, "lnkprobe")) { gui_probe_lnk(); return; }
         if (!strcmp_probe(arg, "quad")) { gui_probe_quad(); return; }
         {
