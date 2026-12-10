@@ -1,7 +1,7 @@
 /*
  * boot_mode.c -- 引导源判定 + 全局只读判定（T-32 预览模式线）。
  *
- * 契约（与 docs/developer/93-设计规格/kernel/预览模式-引导源与只读判定契约-2026-12-10.md
+ * 契约（与 docs/developer/93-设计规格/kernel/预览模式-引导源与只读判定契约.md
  * 保持一致，改判据两边一起改）：
  *   ISO 由 GRUB 传 catos.mode=preview；硬盘安装态由 loader 传 catos.mode=full。
  *   显式参数优先；没有参数时按 Multiboot boot_device 判：0x80..0x8F（第一块

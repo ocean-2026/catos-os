@@ -2,7 +2,7 @@
  *
  * 只编译 src/boot_mode.c 的纯逻辑（-DCATOS_HOST_TEST 关掉内核串口），
  * 不依赖内核、不启 QEMU。判据必须与
- * docs/developer/93-设计规格/kernel/预览模式-引导源与只读判定契约-2026-12-10.md 一致。
+ * docs/developer/93-设计规格/kernel/预览模式-引导源与只读判定契约.md 一致。
  *
  * 用法：sh tests/preview_mode_host_test.sh
  * RC：0 全过；1 有用例失败。

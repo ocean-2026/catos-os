@@ -45,8 +45,20 @@ if "boot_mode_is_preview()" not in ata.split("int ata_write(")[1][:800]:
     print("NO GATE ata_write"); fail = 1
 if "boot_mode_is_preview()" not in fat.split("int fat_mkfs(void)")[1][:400]:
     print("NO GATE fat_mkfs"); fail = 1
+
+# 引导期播种预览态入口跳过（builtin / pkg 各一处）
+bi = open(k + "/src/builtin_apps.c").read()
+for sig, tag in [("void ce_install_builtins(void)", "builtin"),
+                 ("void ce_install_pkg_repo(void)", "pkg")]:
+    i = bi.find(sig)
+    if i < 0:
+        print("MISSING FUNCTION", sig); fail = 1; continue
+    body = bi[i:i + 600].split("\n}\n")[0]
+    if "boot_mode_is_preview()" not in body or "PREVIEW:seed-skip" not in body:
+        print("NO SEED SKIP", tag); fail = 1
+
 if not fail:
-    print("PASS gates: %d fs entries + ata_write + fat_mkfs" % len(entries))
+    print("PASS gates: %d fs entries + ata_write + fat_mkfs + seed-skip(builtin/pkg)" % len(entries))
 sys.exit(fail)
 PY
 arc=$?
