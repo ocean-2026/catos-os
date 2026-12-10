@@ -56,7 +56,10 @@ def prep_disk(disk_path, src_path):
             continue
         with open(src, "rb") as fh:
             data = fh.read()
-        parent = dirs[path.strip("/").split("/")[0]]
+        top = path.strip("/").split("/")[0]
+        if top not in dirs:          # e.g. /docs, /samples: STD_DIRS 不建，按需建
+            dirs[top] = img.mkdir(root, top)
+        parent = dirs[top]
         first = img.write_file(data)
         img.dir_add(parent, os.path.basename(path), 0x20, first, len(data))
 
