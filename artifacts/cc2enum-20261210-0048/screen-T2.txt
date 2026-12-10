@@ -1,0 +1,24 @@
+root@catos:/#
+root@catos:/# ls /BIN/CC2.CE
+  ls: cannot read directory (run 'format' first)
+root@catos:/# /BIN/CC2.CE /SRC/T2.C /BIN/T2.CE
+  CatOS cc -- tiny C compiler (target one)
+  --------------------------------------
+  heap: code 131072 src 139264 tok 28500 data 131072 sym 1024 st 16
+  source: /SRC/T2.C
+    104 bytes, 39 tokens
+  cc: line 2: expected ; after declaration [token: id 'ce_main']
+    data 4/131072 B
+  [task 1 'CC2' exit(1)]
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+

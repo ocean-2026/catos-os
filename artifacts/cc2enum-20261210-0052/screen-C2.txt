@@ -1,0 +1,24 @@
+  cc: line 1: expected ; after declaration [token: id 'f']
+    data 4/131072 B
+  [task 1 'CC2' exit(1)]
+root@catos:/# /BIN/CC2.CE /SRC/C2.C /BIN/C2CE
+  CatOS cc -- tiny C compiler (target one)
+  --------------------------------------
+  heap: code 131072 src 139264 tok 28500 data 131072 sym 1024 st 16
+  source: /SRC/C2.C
+    33 bytes, 11 tokens
+  cc: line 1: expected ; after declaration [token: id 'int']
+    data 4/131072 B
+  [task 1 'CC2' exit(1)]
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+

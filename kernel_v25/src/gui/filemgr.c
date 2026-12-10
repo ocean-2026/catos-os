@@ -1474,7 +1474,7 @@ static int fm_wheel(int dz, void *ud) {
     return 1;
 }
 
-int gui_fm_wheel_fn(void) { return fm_wheel; }
+int (*gui_fm_wheel_fn(void))(int dz, void *ud) { return fm_wheel; }
 int (*gui_fm_key_fn(void))(int code, void *ud) { return fm_key; }
 
 /* ---- 打开（构建窗口） ---------------------------------------------------- */

@@ -314,6 +314,8 @@ void      inst_unregister(uint32_t inst_id);
 int       inst_iterate(inst_rec_t *out, int cap);
 const inst_rec_t *inst_active(void);
 int       inst_set_active(uint32_t inst_id);
+/* 2026-12-10：按窗口根块反查实例 id（输入层点窗聚焦用）。未登记返回 0。 */
+uint32_t  inst_id_of_root(uint32_t root);
 /* 关闭移交：返回在跑记录里 z 最大（最靠前）的实例 id；平手取后登记者；空表返回 0。 */
 uint32_t  inst_focus_topmost(void);
 void      registry_selftest(void);
