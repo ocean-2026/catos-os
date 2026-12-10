@@ -660,3 +660,25 @@
 - **没有把 ce 写成通过**：SUMMARY 明确 `RESULT = RED`，13/14 红一项，交付仍待修。
 - 只 commit 不 push（`git ls-remote` 未执行、无 push 动作）；PAT 未读取、未落盘。
 - 正式交付 ISO **尚未命名**（`catos-v2.83.10.iso` 等 ce 转绿再出），避免给红构建挂版本号。
+
+## 2026-12-11 00:00–00:35 每日待办清零轮（禁推窗口，只 commit）
+
+### 红灯收口：T-2026-12-10-35（ce A11）
+- 根因定在**门禁判据**，不是内核：`PROMPT_RE` 只认 `$`（root 用 `#`），且把 `previous boot did not finish cleanly`（boot 计数器正常答复）当成 console dead。
+- 修（`tests/crash_attack.py`，commit `a89a5fe`）：`PROMPT_RE` 接受 `#`；抽 `shell_liveness()`，活着 = 有 faultinfo 故障记录 ∨ 提示符回来；loader 与 CE 两分支共用；detail 记 boot-cleanliness 答复与 prompt_back。
+- 单跑 A11 `OK` 49.9 s → `ce` 门 GREEN。
+
+### 全量 14 门（真跑）
+`artifacts/gate/NIGHT-20261211b`：`logs verified = 14/14`、`log content = OK`、`pixel groups = all groups PASS`、**`RESULT = GREEN`**，`source HEAD = a89a5fe`，payload `199701bf…`。
+分片用时：ce 4.5 min / e3 1.3 / vprobe 2.5 / pixel 6.9 / drag+dedup+kinds 2.3 / stack×2 5.4 / link 秒级。
+
+### 交付候选
+`kernel_v25/catos.iso` → `catos-v2.83.10.iso`（12,775,424 B / `42bf0f368809d61c…`），`verify_iso_payload` **MATCH**，与门禁首行 sha 三方一致。**本地只 commit，未 push、未同步 D:\CatOS。**
+
+### 自举线（并行，未占 QEMU）
+B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,032`、`TOK_HEAP 32,500`，`a4e4c69`/`1e80424`），宿主 conformance 80/56/24 无回归；**QEMU 内 `run-fixedpoint.sh --mode all` 未跑**，B1 必须单独一轮构建 + strict + 14 门，不得与本轮绿载荷混。
+
+### 红线自查
+- ce 绿灯来自 14 门真跑（首行 sha == 镜像载荷），不是手抄。
+- T-35 关闭有单跑 + 门禁双证据。
+- 22:00–06:00 窗口内未 push、未同步 D:\CatOS；PAT 未读取、未落盘。
