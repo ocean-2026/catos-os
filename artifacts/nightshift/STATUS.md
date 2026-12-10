@@ -682,3 +682,16 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - ce 绿灯来自 14 门真跑（首行 sha == 镜像载荷），不是手抄。
 - T-35 关闭有单跑 + 门禁双证据。
 - 22:00–06:00 窗口内未 push、未同步 D:\CatOS；PAT 未读取、未落盘。
+
+## 2026-12-11 00:38–01:12 B1 单独轮（跨夜推进 · QEMU 独占窗口）
+
+**用时** 约 34 分钟。**结论：§18 B1 关闭** —— 堆 2 MiB 装进内核、14/14 GREEN，且 **QEMU 内 cc2==cc3 固定点真跑 PASS**（此前唯一“缺证据才能关”的条目）。
+
+- 工作树 `b1-heap1m`（基 `1172eb0`），只取 `a4e4c69` 的 `cc.c` + `paging.h`；`_bss_end 0x01a41898`，距 arena `0x02000000` 5.74 MiB，strict RC=0 且打印 `layout OK`。
+- 14 门分片真跑：`artifacts/gate/B1-20261211/` —— `logs verified = 14/14`、`log content = OK`、`pixel groups = all groups PASS`、`RESULT = GREEN`，payload `fe68550e…`，source HEAD `1172eb0`；`install-boot` NOT_RUN 不计数。
+- 固定点：G3 两次 cc2 同 sha（209,651 B / `f3705034…`）；**G5/G6 cc3 产出且与 cc2 字节相同**，`fp_judge.py` rc=0。证据 `artifacts/cc-bootstrap/20261211-heap1m/logs/out/{det1,det2,fixed}`。
+- 途中修宿主侧坑：`tests/cc_bootstrap_driver.py` 建盘对 `/docs` 非 STD_DIRS 顶层目录 KeyError → 固定点误 NOT RUN（`118d4e3`）。
+- 交付候选：`catos-v2.83.11.iso`（12,775,424 B，payload `fe68550e…`，MATCH）；`v2.83.10`（`199701bf`）保留回退。
+- 合并：`feat/b1-heap1m` ff → `feat/install-line`（`a41f4c2`）。
+- **QEMU 单实例核对**：全程 1 个；期间发现两只残留（一只 `Z<defunct>` 已回收、一只孤儿 stage 被清）；收尾 `qemu-system` = 0。
+- **红线**：未 push、未同步 `D:\CatOS`、PAT 未读写；`Z` 态僵尸不计为“占用实例”，已在台账注明。
