@@ -747,3 +747,15 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - **口径**：本轮新载荷 `3b9e3832…` 含 filemgr 改动，**14 门未跑**，不算绿，不入交付。
 - 自举线：enum 假设被证伪（`parse_enum` 无静默提前返回；`[token: id 'typedef']` 是诊断打印取到下一个 token 的误导），并拿到宿主侧字节级固定点（P3 md5 == QEMU 内 cc2），已落 `c60a199`，详见其 NOTE。
 - QEMU：全程单实例（flock），收尾 0 起。未 push、未同步 D 盘、PAT 未用。
+
+## 2026-12-11 03:09–04:12 巡检（T-32 定性：14/14 GREEN + v2.83.12）
+
+**用时** 约 63 分钟（门禁占 55）。**结论：预览改动转绿，新交付候选就位。**
+
+- 载荷 `3b9e3832f31445d6…`（含 `filemgr.c` 守卫）真跑 **14/14 GREEN**，log content OK、pixel all PASS、work tree CLEAN、HEAD `7db17a9`。台账 `artifacts/gate/NIGHT-20261211c/`（`0ccb8f2`）。
+- 确定性再确认：同源重建后 payload 仍 `3b9e3832`、ISO 12,775,424 B。
+- 新交付候选 `catos-v2.83.12.iso`：blob `3b9e3832` **MATCH**，整文件 sha `1260806d6312bfcf…`；`v2.83.11`/`v2.83.10` 留回退。
+- `install-boot` 仍 `NOT_RUN`，**不并入** 14/14 计数（等用户决策），台账明写。
+- 自纠两条：`pkill -f` 匹配到自己（exit 143）；`cd X && … &` 使后续相对路径失效。
+- QEMU：每片单实例（flock），收尾 FREE，0 僵尸。未 push、未同步 D 盘、PAT 未用。
+- 四条线：安装线/自举线已收口（无空转任务）；GUI 收尾线本轮被门禁占满窗口，未动 T-23/T-22/T-15。
