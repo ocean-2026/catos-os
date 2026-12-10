@@ -127,13 +127,38 @@ static int hit_allowed(block *b, int x, int y) {
 
 #define HIT_MAX 256
 static block *hit_list[HIT_MAX];
+static block *hit_win[HIT_MAX];    /* 命中块所属窗口（root 的直接子块） */
 static int    hit_depth[HIT_MAX];
 static int    hit_n;
+
+/* 命中块所属窗口：沿父链上溯到 root 的直接子块。跨窗口比较必须先比窗口层序，
+ * 否则"打开更早的窗口"会靠更深的叶子块截住上层窗口的点击（2026-12-10 穿透）。 */
+static block *hit_window_of(block *b) {
+    block *w = b;
+    while (w && w->parent && w->parent->kind != BLK_ROOT) w = w->parent;
+    return (w && w->parent) ? w : 0;
+}
+
+/* 命中优先级：叶子 layer → 所属窗口 layer → 所属窗口 z（叠放次序）→ 树深
+ * （窗内更内层优先）→ 叶子 z → id（后建者在上）。 */
+static int hit_prior(int i, int j) {
+    block *a = hit_list[i], *b = hit_list[j];
+    if (a->layer != b->layer) return a->layer > b->layer;
+    block *wa = hit_win[i], *wb = hit_win[j];
+    int la = wa ? wa->layer : -1, lb = wb ? wb->layer : -1;
+    if (la != lb) return la > lb;
+    int za = wa ? wa->z : 0, zb = wb ? wb->z : 0;
+    if (za != zb) return za > zb;
+    if (hit_depth[i] != hit_depth[j]) return hit_depth[i] > hit_depth[j];
+    if (a->z != b->z) return a->z > b->z;
+    return a->id > b->id;
+}
 
 static void hit_collect(block *b, int depth) {
     if (!b) return;
     if (b->visible && !b->inert && hit_n < HIT_MAX) {
         hit_list[hit_n] = b;
+        hit_win[hit_n] = hit_window_of(b);
         hit_depth[hit_n] = depth;
         hit_n++;
     }
@@ -141,23 +166,20 @@ static void hit_collect(block *b, int depth) {
         hit_collect(c, depth + 1);
 }
 
-/* 命中顺序：layer 降序 → 深度降序（子块压过祖先）→ z 降序；选择排序，首个命中即返回。 */
+/* 命中顺序：叶子 layer 降 → 所属窗口 layer 降 → 所属窗口 z 降 → 深度降 → 叶子 z 降；
+ * 选择排序，首个命中即返回。 */
 static block *hit_test(int x, int y) {
     hit_n = 0;
     hit_collect(gui_root_block(), 0);
     for (int i = 0; i < hit_n; i++) {
         int best = i;
-        for (int j = i + 1; j < hit_n; j++) {
-            block *a = hit_list[best], *b = hit_list[j];
-            if (b->layer > a->layer ||
-                (b->layer == a->layer && hit_depth[j] > hit_depth[best]) ||
-                (b->layer == a->layer && hit_depth[j] == hit_depth[best] &&
-                 b->z > a->z))
-                best = j;
-        }
+        for (int j = i + 1; j < hit_n; j++)
+            if (hit_prior(j, best)) best = j;
         if (best != i) {
             block *tb = hit_list[i]; hit_list[i] = hit_list[best];
             hit_list[best] = tb;
+            block *tw = hit_win[i]; hit_win[i] = hit_win[best];
+            hit_win[best] = tw;
             int td = hit_depth[i]; hit_depth[i] = hit_depth[best];
             hit_depth[best] = td;
         }
@@ -328,6 +350,18 @@ static void on_press(int x, int y) {
     /* E 轮三态：左键按住期间记录命中块（优先上溯到按钮），供按下反馈；松开清空。 */
     { block *p = b; while (p && p->kind != BLK_BUTTON) p = p->parent;
       pressed_block = p ? p : b; }
+
+    /* 2026-12-10：点窗即聚焦。原先只有"点在窗内空白、命中窗根"才会走组件自己的
+     * root_click 聚焦；点任何自带 on_click 的控件（按钮/行/开关）只执行控件回调，
+     * 从不通知所属窗口，于是"设置开着、焦点却留在底层图片窗"。这里在派发前统一
+     * 把命中块所属窗口置为活跃（并置前），控件回调随后照常执行。 */
+    {
+        block *win = hit_window_of(b);
+        uint32_t wid = win ? inst_id_of_root(win->id) : 0;
+        const inst_rec_t *act_inst = inst_active();
+        if (wid && (!act_inst || act_inst->inst_id != wid))
+            gui_focus_set(wid);
+    }
 
     /* 点击冒泡：命中的通常是最里层的标签/文本块，而 on_click 声明在
      * 行/面板上。向上找最近一个带 on_click 的祖先（含自身），否则

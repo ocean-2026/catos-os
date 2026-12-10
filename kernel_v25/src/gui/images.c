@@ -291,6 +291,13 @@ static void im_root_click(block_id id, int32_t lx, int32_t ly) {
     ser_write("FOCUS:kind=images idx=0\n");
 }
 
+/* 2026-12-10：标题条红点的 on_close。原实现把 im_root_click（只 raise+聚焦）
+ * 当关闭钮传入，点红点等于什么都没做。 */
+static void im_close_click(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    gui_images_close();
+}
+
 void gui_images_close(void) {
     if (!im_is_open()) return;
     int rx = 0, ry = 0, rw = 0, rh = 0;
@@ -377,7 +384,7 @@ void gui_images_open(const char *path) {
     block_id ibar = b_row(im_root, &title);
     b_text(ibar, 0, trs("Images", "图片"));
     /* v2.83：右上三键统一三色圆点（红关/黄最小/绿全屏），与记事本同一套几何。 */
-    gui_tbar_dots(ibar, &title, 20, im_root_click, 0, 1, 0);
+    gui_tbar_dots(ibar, &title, 20, im_close_click, 0, 1, 0);
 
     /* 视口容器：v3 声明式弹性 —— 在 root column 里 grow=1 吸收纵向剩余高度、
      * 横向 STRETCH 跟随窗口宽度；越界不画由裁剪栈按本块内容框收口。
