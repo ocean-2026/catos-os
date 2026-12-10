@@ -1,0 +1,72 @@
+PREVIEW:mode=full reason=cmdline:catos.mode=full
+IB:boot=iso-grub magic=0x2badb002
+BOOTDEV:iso-grub magic=0x2badb002 cmdline="catos.mode=full"
+ROMODE:off
+[btime] 0ms K0 kernel_main enter
+ISO:iso-unknown
+[btime] 0ms K1 vga+kbd init
+[btime] 0ms K2 paging
+[intr] serial breadcrumb channel up
+[fpu] caps=0000000f  cr4=00000610  cr0=80000019 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=01a41000  pid=00000000 
+[guard] static-slot guard rejected=1 intact=1 result=1
+kvheap selftest: PASS total=13 free=0 bytes=0
+SB:heap ok 8000000 B
+[btime] 10ms K3 intr+tasks+sti
+[acpi] rsdp=000f59e0 fadt=0ffe17b2 madt=0ffe1826 cpus=1
+[smp] fw_cpus=1 bsp_apic=0 lapic=fee00000 
+[btime] 110ms K4 mem+cpu calibrate
+[btime] 110ms K5 snd_init
+[btime] 110ms K6 usb_start
+
+[net] init begin
+[net] FAIL: no PCnet; PCI bus has 5 dev(s): 0x00008086:0x00001237:0x00060000 0x00008086:0x00007000:0x00060100 0x00008086:0x00007010:0x00010180 0x00008086:0x00007113:0x00068000 0x00001234:0x00001111:0x00030000
+[btime] 110ms K7 net_init
+ahci: no AHCI controller (ATA PIO remains the disk path)
+[btime] 110ms K7c ahci_probe
+[btime] 110ms K7b mouse_init
+[btime] 110ms S0 shell_run enter
+[btime] 110ms F0 fs_init enter
+[btime] 110ms F1 before fat_probe
+[btime] 110ms A0 ata_scan 4 slots
+[btime] 110ms A10 1
+[btime] 110ms A11 0
+[btime] 110ms A12 0
+[btime] 110ms A13 0
+[btime] 110ms A2 ata_scan done
+[btime] 110ms F2 fat_probe done
+[btime] 110ms F3 part_scan done
+IB:installed=no
+[btime] 110ms S1 fs_init done
+IB:cfg accent=none
+MOUSE:cfg speed=1 style=default
+[btime] 120ms S2 lang_init
+[btime] 120ms S3 env_init
+GFX:mode=1280x1024x32 src=bochs
+[btime] 140ms S4 ce_init
+[btime] 140ms S5 user/acl/session
+[btime] 140ms S9 shell prompt ready
+INSTALL: target disk selected
+IB:install-begin target=0 sectors=131072
+RTC:tz=+08 loc=01:19:59 date=2026-12-11
+[btime] 1530ms F0 fs_init enter
+[btime] 1530ms F1 before fat_probe
+[btime] 1530ms V0 probe_volume enter
+[btime] 1530ms V1 FAT cache loaded
+[btime] 1530ms V2 mirror verify done
+[btime] 1530ms F2 fat_probe done
+[btime] 1530ms F3 part_scan done
+[btime] 1530ms B0 builtins resolve+seed
+[btime] 1900ms B1 builtins done
+[btime] 1900ms P0 pkg repo resolve+seed
+[btime] 1910ms P1 pkg repo done
+INSTALL: built-ins seeded
+IB:install-seed ok
+INSTALL: stage1 written and verified
+IB:install-stage1 ok
+INSTALL: stage2 written and verified
+IB:install-stage2 ok
+INSTALL: kernel image written and verified
+IB:install-kernel ok bytes=1953328
+INSTALL: complete; /etc/install.ok written
+IB:install-ok

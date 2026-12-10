@@ -1,0 +1,46 @@
++ /home/user/.local/bin/qemu-system-i386 -m 256 -no-reboot -display none -net none -monitor tcp:127.0.0.1:14368,server,nowait -serial file:/home/user/work/catos-merge/artifacts/gate/T33-20261211/r1/stepB-disk.log -boot order=c -drive file=/tmp/catos_t31_p3spuu0p/disk.img,format=raw,if=ide,index=0
+STEP wait ok: 'S9 shell prompt ready' (+0.0s)
+STEP forbid ok: 'BOOTDEV:iso-grub'
+STEP need ok: 'BOOTDEV:disk-stage1 magic=0x43415431 stage1_param=ok'
+STEP need ok: 'IB:installed=yes'
+STEP shot: artifacts/gate/T33-20261211/r1/frames/B1-disk-desktop.png
+STEP key: 'gui'
+STEP wait ok: 'IB:desktop-up' (+0.0s)
+STEP shot: artifacts/gate/T33-20261211/r1/frames/B2-desktop.png
+STEP keyraw: 'esc'
+STEP key: 'gui setpanel-accent 3'
+STEP wait ok: 'IB:cfg-set accent=#f85149' (+0.0s)
+STEP shot: artifacts/gate/T33-20261211/r1/frames/B3-accent-set.png
+READBACK: /home/user/work/catos-merge/artifacts/gate/T33-20261211/r1/readback-disk.img
+---- serial tail ----
+builtin: kept user-modified /bin/DEMO.csc
+builtin: kept user-modified /bin/DEMO1.TAD
+builtin: kept user-modified /bin/DEMO2.TAD
+builtin: kept user-modified /bin/DEMO.GO
+builtin: kept user-modified /bin/TEST.GO
+builtin: kept user-modified /bin/MINI_GO.GO
+builtin: kept user-modified /bin/MINI_IN.GO
+builtin: kept user-modified /bin/SYN.GO
+[btime] 430ms B1 builtins done
+[btime] 430ms S6 builtins installed
+[btime] 440ms P0 pkg repo resolve+seed
+[btime] 440ms S7 pkg repo seeded
+[btime] 450ms S8 autostart done
+[btime] 450ms S9 shell prompt ready
+IB:desktop-up mode=vbe24
+GUI:shadow init free_frames=54763 need_full=961
+GUI:shadow mode=1 w=1280 h=1024 bytes=3932160 heap_before=8003584 heap_after=11939840
+PREVIEW:badge=0
+DESK:empty n=0
+GUI:desk items=0
+GUI:frame first=1 us=42536 rects=1 area=1310720 frame_us=42536
+GUI:frame n=31 us=662
+TBAR:dots root=1 bar=2 close=7 min=5 full=6 bar_h=20 pad_r=0
+SETTINGS:inst=1 kind=settings
+CFG:set key=accent val=#f85149
+IB:cfg-set accent=#f85149 via=settings-ui
+SETTINGS:accent=#f85149 rc=0
+GUI:frame first=1 us=17514 rects=1 area=1310720 frame_us=17514
+SETTINGS:accent-probe idx=3 rgb=#F85149
+SETTINGS:inst=0
+RESULT: OK

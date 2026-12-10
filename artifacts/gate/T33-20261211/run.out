@@ -1,0 +1,13 @@
+[01:15:42] build start
+[01:17:04] r1 rc=0
+[01:17:32] r2 rc=0
+[01:17:32] done
+[01:17:52] locked r3 start
+[01:19:06] r3 rc=0
+[01:20:20] r4 rc=0
+[01:20:20] locked done
+[01:20:51] r5 start (locked, --out honored)
+[01:22:05] r5 rc=0
+[01:22:33] r6 rc=0
+[01:22:33] r5r6 done
+[01:25:29] selftest rc=0

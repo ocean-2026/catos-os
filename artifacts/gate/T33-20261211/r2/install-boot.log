@@ -1,0 +1,23 @@
+SHA256 fe68550e04a5aef214dd934ab38ab33e0e1315bdb47c5e0737a8f80b8f8eb287
+[stepA] IB:boot=iso-grub magic=0x2badb002
+[stepA] IB:installed=no
+[stepA] IB:cfg accent=none
+[stepA] IB:install-begin target=0 sectors=131072
+[stepA] IB:install-seed ok
+[stepA] IB:install-stage1 ok
+[stepA] IB:install-stage2 ok
+[stepA] IB:install-kernel ok bytes=1953328
+[stepA] IB:install-ok
+[stepA] PASS
+[stepB] IB:boot=disk-stage1 magic=0x43415431
+[stepB] IB:installed=yes
+[stepB] IB:cfg accent=none
+[stepB] IB:desktop-up mode=vbe24
+[stepB] IB:cfg-set accent=#f85149 via=settings-ui
+[stepB] PASS
+[stepC] IB:boot=disk-stage1 magic=0x43415431
+[stepC] IB:installed=yes
+[stepC] IB:cfg accent=#f85149
+[stepC] PASS
+RESULT = GREEN
+install-boot = GREEN

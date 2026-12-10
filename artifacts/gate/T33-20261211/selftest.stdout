@@ -1,0 +1,6 @@
+--- 12-11 01:24 install-boot ACQUIRED (budget 12min)
+[selftest-a] detected: install ok but boot failed
+rewrote 2 persisted accent value(s)
+[selftest-b] detected: boot ok but setting not persisted
+[selftest-c] detected: booted from ISO after 'install'
+--- 12-11 01:25 install-boot RELEASED rc=0

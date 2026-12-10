@@ -1,0 +1,43 @@
++ /home/user/.local/bin/qemu-system-i386 -m 256 -no-reboot -display none -net none -monitor tcp:127.0.0.1:14285,server,nowait -serial file:/home/user/work/catos-merge/artifacts/gate/T33-20261211/r1/stepA-install.log -cdrom /tmp/catos_t31_e1tcvc2l/catos.iso -boot order=d -drive file=/tmp/catos_t31_e1tcvc2l/disk.img,format=raw,if=ide,index=0
+STEP wait ok: 'S9 shell prompt ready' (+6.0s)
+STEP need ok: 'IB:boot=iso-grub magic=0x2badb002'
+STEP need ok: 'IB:installed=no'
+STEP key: 'install'
+STEP wait ok: 'IB:install-stage1 ok' (+1.0s)
+STEP wait ok: 'IB:install-stage2 ok' (+0.0s)
+STEP wait ok: 'IB:install-kernel ok' (+0.0s)
+STEP wait ok: 'IB:install-ok' (+0.0s)
+STEP shot: artifacts/gate/T33-20261211/r1/frames/A1-install-iso.png
+READBACK: /home/user/work/catos-merge/artifacts/gate/T33-20261211/r1/readback-disk.img
+---- serial tail ----
+[btime] 120ms S2 lang_init
+[btime] 120ms S3 env_init
+GFX:mode=1280x1024x32 src=bochs
+[btime] 140ms S4 ce_init
+[btime] 140ms S5 user/acl/session
+[btime] 140ms S9 shell prompt ready
+INSTALL: target disk selected
+IB:install-begin target=0 sectors=131072
+RTC:tz=+08 loc=01:16:43 date=2026-12-11
+[btime] 2510ms F0 fs_init enter
+[btime] 2510ms F1 before fat_probe
+[btime] 2510ms V0 probe_volume enter
+[btime] 2520ms V1 FAT cache loaded
+[btime] 2520ms V2 mirror verify done
+[btime] 2520ms F2 fat_probe done
+[btime] 2520ms F3 part_scan done
+[btime] 2520ms B0 builtins resolve+seed
+[btime] 3290ms B1 builtins done
+[btime] 3300ms P0 pkg repo resolve+seed
+[btime] 3320ms P1 pkg repo done
+INSTALL: built-ins seeded
+IB:install-seed ok
+INSTALL: stage1 written and verified
+IB:install-stage1 ok
+INSTALL: stage2 written and verified
+IB:install-stage2 ok
+INSTALL: kernel image written and verified
+IB:install-kernel ok bytes=1953328
+INSTALL: complete; /etc/install.ok written
+IB:install-ok
+RESULT: OK

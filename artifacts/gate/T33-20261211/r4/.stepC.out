@@ -1,0 +1,39 @@
++ /home/user/.local/bin/qemu-system-i386 -m 256 -no-reboot -display none -net none -monitor tcp:127.0.0.1:15615,server,nowait -serial file:/home/user/work/catos-merge/artifacts/gate/20261211-011906-install-boot/stepC-reboot.log -boot order=c -drive file=/tmp/catos_t31_f0r5t5xd/disk.img,format=raw,if=ide,index=0
+STEP wait ok: 'S9 shell prompt ready' (+0.0s)
+STEP need ok: 'BOOTDEV:disk-stage1 magic=0x43415431'
+STEP need ok: 'IB:installed=yes'
+STEP need ok: 'IB:cfg accent=#f85149'
+STEP shot: /home/user/work/catos-merge/artifacts/gate/20261211-011906-install-boot/frames/C1-reboot-persisted.png
+READBACK: /home/user/work/catos-merge/artifacts/gate/20261211-011906-install-boot/readback-disk.img
+---- serial tail ----
+builtin: kept user-modified /bin/posixtest.ce
+builtin: kept user-modified /bin/hello.elf
+builtin: kept user-modified /bin/libmath.so
+builtin: kept user-modified /bin/rel8.so
+builtin: kept user-modified /appdevelop/API.TXT
+builtin: kept user-modified /appdevelop/CEFORMAT.TXT
+builtin: kept user-modified /docs/welcome.md
+builtin: kept user-modified /docs/guide.md
+builtin: kept user-modified /docs/syntax.md
+builtin: kept user-modified /samples/desktop.bmp
+builtin: kept user-modified /samples/photo32.bmp
+builtin: kept user-modified /samples/demo.png
+builtin: kept user-modified /bin/node.ce
+builtin: kept user-modified /bin/TEST.JS
+builtin: kept user-modified /appdevelop/HELLO.C
+builtin: kept user-modified /bin/OCNTOOLS.CFG
+builtin: kept user-modified /bin/DEMO.csc
+builtin: kept user-modified /bin/DEMO1.TAD
+builtin: kept user-modified /bin/DEMO2.TAD
+builtin: kept user-modified /bin/DEMO.GO
+builtin: kept user-modified /bin/TEST.GO
+builtin: kept user-modified /bin/MINI_GO.GO
+builtin: kept user-modified /bin/MINI_IN.GO
+builtin: kept user-modified /bin/SYN.GO
+[btime] 410ms B1 builtins done
+[btime] 410ms S6 builtins installed
+[btime] 410ms P0 pkg repo resolve+seed
+[btime] 410ms S7 pkg repo seeded
+[btime] 430ms S8 autostart done
+[btime] 430ms S9 shell prompt ready
+RESULT: OK

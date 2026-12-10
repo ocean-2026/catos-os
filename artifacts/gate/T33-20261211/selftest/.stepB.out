@@ -1,0 +1,6 @@
++ /home/user/.local/bin/qemu-system-i386 -m 256 -no-reboot -display none -net none -monitor tcp:127.0.0.1:14452,server,nowait -serial file:/home/user/work/catos-merge/artifacts/gate/T33-20261211/selftest/stepB-disk.log -boot order=c -drive file=/tmp/catos_t31__fagrwsj/diskA.img,format=raw,if=ide,index=0
+STEP wait TIMEOUT: 'S9 shell prompt ready'
+READBACK: /home/user/work/catos-merge/artifacts/gate/T33-20261211/selftest/readback-diskA.img
+---- serial tail ----
+
+RESULT: FAIL rc=3
