@@ -76,6 +76,7 @@
 #include "e1000.h"
 #include "io.h"
 #include "paging.h"     /* vbe_lfb_map(): generic high-MMIO identity mapper */
+#include "cpu.h"         /* cpu_cr3_read(): MMIO PDE sync in the IRQ top half */
 
 /* ---- PCI configuration space (bare 0xCF8 / 0xCFC, copied from net.c) -- */
 static uint32_t pci_cfg_read(uint8_t bus, uint8_t dev, uint8_t fn, uint8_t off) {
@@ -518,6 +519,13 @@ void e1000_poll(void) {
 /* ---- optional IRQ top half (PIC EOI is sent by intr.c) ---------------- */
 int e1000_irq(void) {
     if (!e_ready || !mmio) return 0;
+    /* The IRQ can be taken with a TASK directory active (ring0 handler, but
+     * CR3 = the interrupted task's dir).  BAR0 was mapped into kdir and is
+     * mirrored into task dirs only on a syscall, so a task that has not yet
+     * made one has no PTE for the MMIO window and the ICR read below would
+     * #PF (CR2 = BAR0).  Mirror the MMIO PDEs into the active dir first;
+     * paging_sync_lfb_dir() is a cheap no-op once in sync. */
+    paging_sync_lfb_dir(cpu_cr3_read());
     uint32_t icr = rd(R_ICR);        /* clear-on-read */
     if (!icr) return 0;              /* not our interrupt */
     dbg_irq_cause |= icr;

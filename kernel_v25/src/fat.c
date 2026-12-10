@@ -1587,17 +1587,28 @@ void fat_release_slot(int slot) {
 }
 
 /* ---------- mkfs (geometry from ATA IDENTIFY) ---------- */
-int fat_mkfs(void) {
+/* T-31 install-line: mkfs is bound to an explicit target drive instead of
+ * hardcoded IDE drive 0.  The installer enumerates the ATA slots, rejects
+ * the install media / zero-size / read-only devices, and passes the chosen
+ * drive + its IDENTIFY sector count here. */
+static uint8_t g_mkfs_drive = 0;
+
+static int wsec_mkfs(uint32_t lba, const void *buf) {
+    return ata_write(g_mkfs_drive, lba, 1, buf);
+}
+static int wsec_mkfs_n(uint32_t lba, uint8_t count, const void *buf) {
+    return ata_write(g_mkfs_drive, lba, count, buf);
+}
+
+int fat_mkfs_drive(uint8_t drive, uint32_t sectors) {
     uint8_t mbr[512], sec[512];
     uint32_t i;
     cc_valid = 0;   /* cluster snapshot belongs to the old, wiped volume */
-
-    /* 0) drive size -- v2.32: no IDE disk is a hard error (writing a
-     * phantom volume made every sector write burn its 10M-iteration
-     * timeout: "format" looked frozen for minutes). */
-    vol_total = 0;
-    if (ata_identify(&vol_total) != 0 || vol_total <= 1) return -1;
-    uint32_t part_sec = vol_total - 1;
+    g_mkfs_drive = drive;
+    g_vol[0].d_drive = drive;
+    vol_total = sectors;
+    if (sectors <= 1) return -1;
+    uint32_t part_sec = sectors - 1;
 
     /* pick sectors/cluster by volume size (FAT32 convention) */
     spc = 1;
@@ -1605,6 +1616,10 @@ int fat_mkfs(void) {
     if (part_sec >= 16777216u)    spc = 16;     /* >= 8 GiB   */
     if (part_sec >= 33554432u)    spc = 32;     /* >= 16 GiB  */
     if (part_sec >= 67108864u)    spc = 64;     /* >= 32 GiB  */
+    /* Floor at 8 sectors/cluster (4 KiB): a 16-entry root cluster is too
+     * small for the 15 std dirs + boot dir that stage1 scans in ONE root
+     * cluster.  Mirrors build/mkdisk.py (`if spc < 8: spc = 8`). */
+    if (spc < 8) spc = 8;
 
     /* FAT size: iterate until it fits; grow SPC if it would exceed cache */
     for (;;) {
@@ -1639,7 +1654,7 @@ int fat_mkfs(void) {
     pe[14] = (uint8_t)((part_sec >> 16) & 0xFF);
     pe[15] = (uint8_t)((part_sec >> 24) & 0xFF);
     mbr[510] = 0x55; mbr[511] = 0xAA;
-    ata_write_sectors(0, 1, mbr);
+    wsec_mkfs(0, mbr);
 
     /* 2) DBR / BPB */
     memz(sec, sizeof(sec));
@@ -1677,20 +1692,20 @@ int fat_mkfs(void) {
     const char *ft = "FAT32   ";                  /* 8 chars */
     for (i = 0; i < 8; i++) sec[0x52 + i] = (uint8_t)ft[i];
     sec[510] = 0x55; sec[511] = 0xAA;
-    ata_write_sectors(PART_START, 1, sec);        /* DBR at LBA 1 */
-    ata_write_sectors(PART_START + 6, 1, sec);    /* backup DBR at LBA 7 */
+    wsec_mkfs(PART_START, sec);        /* DBR at LBA 1 */
+    wsec_mkfs(PART_START + 6, sec);    /* backup DBR at LBA 7 */
 
     /* 3) FSInfo */
     memz(sec, sizeof(sec));
     sec[0] = 0x52; sec[1] = 0x52; sec[2] = 0x61; sec[3] = 0x41;   /* "RRaA" */
     sec[0x1E4] = 0x72; sec[0x1E5] = 0x72; sec[0x1E6] = 0x61; sec[0x1E7] = 0x41; /* "rrAa" */
     sec[0x1FC] = 0x00; sec[0x1FD] = 0x00; sec[0x1FE] = 0x55; sec[0x1FF] = 0xAA;
-    ata_write_sectors(PART_START + 1, 1, sec);    /* FSInfo at LBA 2 */
+    wsec_mkfs(PART_START + 1, sec);    /* FSInfo at LBA 2 */
 
     /* 4) reserved sectors 3..31 = 0 */
     memz(sec, sizeof(sec));
     for (i = 3; i < RESERVED; i++)
-        ata_write_sectors(PART_START + i, 1, sec);
+        wsec_mkfs(PART_START + i, sec);
 
     /* 5) FAT tables: cluster 0 = 0x0FFFFFF8, cluster 1 = EOC, cluster 2
      * (root) = EOC, the rest free */
@@ -1713,7 +1728,7 @@ int fat_mkfs(void) {
         struct dent *d1 = (struct dent *)(rbuf + DENT_SIZE);
         dent_init(d0, dotname, FAT_ATTR_DIR, ROOT_CLUS, 0, 0);
         dent_init(d1, dotdotname, FAT_ATTR_DIR, ROOT_CLUS, 0, 0);
-        ata_write_sectors(data_start, (uint8_t)spc, rbuf);   /* cluster 2 */
+        wsec_mkfs_n(data_start, (uint8_t)spc, rbuf);   /* cluster 2 */
     }
 
     /* 7) standard Linux top-level directories (created inline so the FAT
@@ -1770,8 +1785,17 @@ int fat_mkfs(void) {
         sec[0x1EF] = (uint8_t)((next_free >> 24) & 0xFF);
     }
     sec[0x1FC] = 0x00; sec[0x1FD] = 0x00; sec[0x1FE] = 0x55; sec[0x1FF] = 0xAA;
-    ata_write_sectors(PART_START + 1, 1, sec);
+    wsec_mkfs(PART_START + 1, sec);
     return 0;
+}
+
+/* Compatibility wrapper: format the primary IDE disk (drive 0), the
+ * historical `format` command path.  The installer uses fat_mkfs_drive()
+ * with an explicitly selected target. */
+int fat_mkfs(void) {
+    uint32_t tot = 0;
+    if (ata_identify(&tot) != 0 || tot <= 1) return -1;
+    return fat_mkfs_drive(0, tot);
 }
 
 /* ---- v2.5: append to an existing file (cluster-level, no full-file

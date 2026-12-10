@@ -10,6 +10,7 @@
 #include "kvheap.h"     /* A7.4: heap usage for /dev/meminfo */
 #include "serial_log.h" /* A7.4: ser_putc() backs /dev/console */
 #include "catos_version.h"
+#include "ro_mode.h"   /* preview mode: refuse every mutating path */
 extern uint32_t uptime_ms(void);
 #ifdef CATOS_BENCH
 #include "perf.h"       /* fs.read segment counters (light perf follow-up) */
@@ -427,6 +428,10 @@ void fs_init(void) {
 int fs_fs_ready(void) { return fs_ready; }
 
 int fs_format(void) {
+    if (ro_mode_active()) {
+        ro_mode_block("格式化磁盘 / format");
+        return FS_ERR_RO;
+    }
     if (fat_mkfs() != 0) return -1;        /* v2.32: no IDE disk */
     fs_init();
     fs_rcache_invalidate();                /* wiped volume: no dirent survives */
@@ -452,6 +457,12 @@ int fs_chdir(const char *path) {
 /* create a leaf (dir or file) at the end of `path` */
 static int create_path(const char *path, uint8_t type) {
     if (!fs_ready) return FS_ERR_NOENT;
+    /* Preview mode is enforced here so mkdir/touch/save/open-for-write all
+     * hit one gate; the UI layers add the human-readable prompt. */
+    if (ro_mode_active()) {
+        ro_mode_block(type == FS_DIR ? "新建目录 / mkdir" : "新建文件 / create");
+        return FS_ERR_RO;
+    }
     if (!path || !*path) return FS_ERR_INVAL;
     fs_rcache_invalidate();   /* new entry can appear in a parent dir */
 
@@ -1009,6 +1020,10 @@ void fs_clear_file(fs_entry_t *f) {
 
 int fs_save(fs_entry_t *f) {
     if (!fs_ready || !f) return -1;
+    if (ro_mode_active()) {
+        ro_mode_block("保存文档 / save document");
+        return -1;
+    }
     fs_rcache_invalidate();   /* size/cluster may change on persist */
     if (fat_write_file(f->cluster, f->data, f->size) != 0) return -1;
     /* T-2026-12-05-04：目录项回写（cluster/size）原先丢弃返回值、仍 return 0，
@@ -1104,6 +1119,7 @@ int fs_read_text(const char *path, char *buf, int max) {
 
 int fs_write_text(const char *path, const char *data, uint32_t size) {
     if (!fs_ready || !path || !*path || !data) { fs_dbg2("[F0]",0); return -1; }
+    if (ro_mode_active()) return FS_ERR_RO;
     if (size >= FS_DATA_MAX) return -1;          /* room for the NUL */
     {
         char abs[FS_PATH_MAX];
@@ -1123,6 +1139,7 @@ int fs_write_text(const char *path, const char *data, uint32_t size) {
  * file already exists.  Used to install built-in .ce apps and docs. */
 int fs_write_raw(const char *path, const char *data, uint32_t size) {
     if (!fs_ready || !path || !*path || !data) { fs_dbg2("[F0]",0); return -1; }
+    if (ro_mode_active()) return FS_ERR_RO;
     fs_rcache_invalidate();
     char abs[FS_PATH_MAX];
     if (abs_path(path, abs) != 0) return -1;
@@ -1228,6 +1245,7 @@ int fs_read_at(const char *path, char *buf, int offset, int max) {
 
 
 int fs_write_raw_mode(const char *path, const char *data, uint32_t size, int mode) {
+    if (ro_mode_active()) return FS_ERR_RO;
     /* v2.5 big-file write.  mode 0 = truncate-replace, 1 = append; the
      * file is created when absent.  Returns 0 ok / negative error. */
     if (!fs_ready || !path || !*path || !data) { fs_dbg2("[F0]",0); return -1; }
@@ -1302,6 +1320,10 @@ static void rmdir_cb(const char *name, uint8_t attr,
 
 static int fs_rmdir_impl(const char *path, int strict) {
     if (!fs_ready || !path || !*path) return -1;
+    if (ro_mode_active()) {
+        ro_mode_block("删除目录 / rmdir");
+        return FS_ERR_RO;
+    }
     fs_rcache_invalidate();
     char abs[FS_PATH_MAX];
     if (abs_path(path, abs) != 0) return -1;
@@ -1342,6 +1364,10 @@ int fs_rmdir(const char *path) { return fs_rmdir_impl(path, 1); }
 int fs_rmdir_force(const char *path) { return fs_rmdir_impl(path, 0); }
 
 int fs_delete(const char *path) {
+    if (ro_mode_active()) {
+        ro_mode_block("删除文件 / delete file");
+        return FS_ERR_RO;
+    }
     /* remove a file: free its cluster chain and mark the directory entry
      * deleted.  Directories are not deletable through this API (v2.5). */
     if (!fs_ready || !path || !*path) return -1;

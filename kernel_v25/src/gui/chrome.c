@@ -22,6 +22,7 @@
 #include "cdeconf.h"    /* v2.82 A1.4: /etc/cde.conf scheme -> gui token  */
 #include "ce.h"         /* ce_blk_rec2_t：声明语法 img=/icon= 探针落地 */
 #include "power.h"      /* R17: sys_shutdown() unified entry */
+#include "ro_mode.h"    /* T-32: desktop corner badge in preview mode */
 
 static void geom_walk(block *b);
 static void gui_menu_toggle(block_id id, int32_t lx, int32_t ly);
@@ -1502,6 +1503,24 @@ void gui_demo_build(void) {
     clock_refresh(1);
 
     build_desktop_icons(root_id);
+
+    /* T-32 判据：预览模式角标。只读会话在桌面右上角常驻一条可读标识，
+     * 硬盘安装态（ro_mode_active()=0）不出现——用户一眼能分辨“这是 ISO
+     * 体验态，改动不落盘”。串口同步打 IB:preview-badge 供门禁取证。 */
+    if (ro_mode_active()) {
+        static char pv_badge_txt[] = "预览模式 PREVIEW";
+        blk_spec pv = spec_panel(LAYER_OVERLAY, 148, 20, 0);
+        pv.role_bg = ROLE_NONE;
+        pv.bg = INHERIT_COLOR;
+        block_id pb = b_row(root_id, &pv);
+        block *pp = btable_get(pb);
+        pp->x = disp_w() - 148 - 12;
+        pp->y = 10;
+        pp->moved = 1;
+        blk_spec pt = spec_panel(LAYER_CHROME, 140, 16, 0);
+        b_text(pb, &pt, pv_badge_txt);
+        ser_write("IB:preview-badge shown\n");
+    }
 }
 
 /* v2.82 R1 P0-1: live theme sync from the shell.  Maps the active scheme onto
@@ -6123,8 +6142,11 @@ void gui_shell_cmd(const char *arg) {
     if (r != 0) {
         con_set_gui_mode(0);
         con_write("gui: 进入图形块桌面失败\n");
+        ser_write("IB:desktop-fail mode=vbe24\n");
         return;
     }
+    /* T-33: desktop reachable on this boot medium. */
+    ser_write("IB:desktop-up mode=vbe24\n");
     int free_sample = free_dash || free_side || free_float || free_overflow ||
                       free_interact || deskev || shot_icons || shot_icons_bad ||
                       shot_icons_hover || shot_decl_img;

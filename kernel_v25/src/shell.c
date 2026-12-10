@@ -8,10 +8,13 @@
 #include "rtc.h"
 #include "io.h"
 #include "fs.h"
+#include "ro_mode.h"
+#include "bootdev.h"
 #include "ata.h"
 #include "fat.h"
 #include "diag.h"       /* faultinfo: last-fault record */
 #include "ce.h"
+#include "install.h"
 #include "net.h"
 #include "task.h"
 #include "fpu.h"
@@ -458,6 +461,8 @@ static void cmd_help(void) {
     help_row("userdel N | passwd N PW | chcaps HEX N", "manage accounts / caps");
     help_row("chmod OCT PATH | chown UID[:GID] PATH", "persistent /etc/acl");
     help_row("uptime",      "seconds since boot + task count");
+    help_row("bootdev",     "T-32: disk-stage1 vs iso-grub + MBR probe");
+    help_row("preview",     "read-only session: preview on|off");
     help_row("top",         "live task monitor (CPU% per task, any key quits)");
     help_row("jobs",        "list background jobs ('run X &') with pending log");
     help_row("log TID",     "show a background job's captured output");
@@ -517,6 +522,7 @@ static void cmd_help(void) {
     help_row("wc [-l] [-w] [-c] FILE", "line/word/byte count");
     help_row("tree [DIR]",  "directory tree (alias: ls -t; -lt adds sizes)");
     help_row("format",      "erase the FAT32 volume (y/n confirm)");
+    help_row("install",     "install CatOS to the target hard disk");
     help_row("fsck",        "check FAT mirror + scan dir tree; --purge wipes bad entries");
     help_row("mount",       "list the mount table");
     help_row("mount <1..4|hd0pN> DIR", "bind a FAT32 partition to an empty dir");
@@ -4382,6 +4388,18 @@ static void cmd_udp(const char *arg) {
     vga_write(trs("udp: no reply\n", "udp: 无应答\n"));
 }
 
+static void cmd_install(void) {
+    vga_write("Installing CatOS to the target hard disk...\n");
+    int rc = install_run();
+    if (rc == INST_OK) {
+        vga_write("INSTALL: complete. Reboot from the hard disk.\n");
+    } else {
+        vga_write("INSTALL failed: ");
+        vga_write(install_strerror(rc));
+        vga_write("\n");
+    }
+}
+
 static void cmd_format(void) {    vga_write(tr(L_FORMAT_CONFIRM));
     vga_write("Disk: ");
     uint32_t tot = 0;
@@ -5328,6 +5346,13 @@ static void cmd_groups(void) {
 
 static void cmd_useradd(char *arg) {
     if (!session_is_admin()) { vga_write(trs("useradd: permission denied\n", "useradd: 权限不足\n")); return; }
+    /* preview mode: the user database lives on the volume */
+    if (ro_mode_active()) {
+        ro_mode_block("创建用户 / create user");
+        vga_write(trs("useradd: preview mode -- user was not created\n",
+                      "useradd：预览模式，未创建用户\n"));
+        return;
+    }
     char *argv[5];
     int argc = split_words(arg, argv, 5);
     static char ua_name[32];
@@ -6334,6 +6359,13 @@ static int pkg_copy_payload(const char *src, const char *dst, uint32_t plen) {
 }
 
 static void pkg_install_file(const char *path) {
+    /* preview mode: installing writes /bin/<cmd>.ce + PKGS.TXT */
+    if (ro_mode_active()) {
+        ro_mode_block("安装应用 / install app");
+        vga_write(trs("pkg: preview mode -- install blocked, nothing written\n",
+                      "pkg：预览模式，安装已拦截，未写入磁盘\n"));
+        return;
+    }
     uint8_t hdr[PKG_HDR_SIZE];
     uint32_t clus = 0, sz = 0;
     if (fs_resolve_file(path, &clus, &sz) != 0 || sz < PKG_HDR_SIZE) {
@@ -8289,11 +8321,23 @@ void shell_run(void) {
     vga_clear();
     fs_init();
     bootlog_init();           /* P0: persist the previous boot's crash state */
+    /* T-33 install-boot gate: state on serial whether this volume carries a
+     * completed install marker.  Written before anything can rewrite it. */
+    {
+        char ib[32];
+        int n = fs_fs_ready() ? fs_read_text("/etc/install.ok", ib, (int)sizeof(ib) - 1) : 0;
+        ser_write(n > 0 ? "IB:installed=yes\n" : "IB:installed=no\n");
+    }
     btime_mark("S1 fs_init done");
     hive_set_user(g_uid);     /* v2.67: HKCU -> HKU\<uid>                      */
     hive_init();              /* v2.67: binary hive; migrates /etc/reg + files */
     pal_init();               /* v2.67: colour roles from the hive             */
     cdeconf_load();           /* v2.82 A1.4: adopt /etc/cde.conf fallback mirror */
+    /* T-33: the persisted appearance is the "settings survived reboot"
+     * evidence -- print it on every boot, unconditionally. */
+    ser_write("IB:cfg accent=");
+    ser_write(cdeconf_accent()[0] ? cdeconf_accent() : "none");
+    ser_write("\n");
     mouse_cfg_load();         /* GM-2026-12-04-01: /etc/mouse.cfg speed/style */
     lang_init();              /* v2.21 T50: load lang via reg, default en */
     btime_mark("S2 lang_init");
@@ -8756,6 +8800,18 @@ static void shell_exec(char *cmd, char *arg) {
 #endif
         else if (!strcmp_(cmd, "autostart"))  cmd_autostart(arg);
         else if (!strcmp_(cmd, "uname"))      cmd_uname();
+        else if (!strcmp_(cmd, "preview")) {
+            char *a = arg; while (a && *a == ' ') a++;
+            if (a && !strcmp_(a, "on"))       ro_mode_set(1);
+            else if (a && !strcmp_(a, "off")) ro_mode_set(0);
+            else {
+                vga_write("preview: ");
+                vga_write(ro_mode_active() ? "on (read-only session; saves blocked)"
+                                           : "off (writes allowed)");
+                vga_write("\n");
+            }
+        }
+        else if (!strcmp_(cmd, "bootdev"))    bootdev_dump();
         else if (!strcmp_(cmd, "date"))       cmd_date();
         else if (!strcmp_(cmd, "mem"))        cmd_mem();
         else if (!strcmp_(cmd, "reboot")) {
@@ -8802,6 +8858,10 @@ static void shell_exec(char *cmd, char *arg) {
              * new CAP_FORMAT successor both grant mkfs. */
             if (session_is_fsadmin() || (g_caps & CAP_FORMAT)) cmd_format();
             else vga_write(trs("format: permission denied (need CAP_FSADMIN or CAP_FORMAT)\n", "format: 权限不足 (need CAP_FSADMIN or CAP_FORMAT)\n"));
+        }
+        else if (!strcmp_(cmd, "install")) {
+            if (session_is_fsadmin() || (g_caps & CAP_FORMAT)) cmd_install();
+            else vga_write("install: permission denied (need CAP_FSADMIN or CAP_FORMAT)\n");
         }
         else if (!strcmp_(cmd, "edit"))      cmd_edit(arg);
         else if (!strcmp_(cmd, "run"))        cmd_run(arg, g_uid, out_redir, append, pipe_to);

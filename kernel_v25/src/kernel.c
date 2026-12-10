@@ -15,6 +15,8 @@
 #include "usb.h"
 #include "mouse.h"
 #include "ahci.h"
+#include "bootdev.h"
+#include "ro_mode.h"
 
 extern void ser_write(const char *s);
 #ifdef CATOS_BUILD_TAG
@@ -42,8 +44,12 @@ static void print_hex4(uint16_t v) {
 }
 
 void kernel_main(uint32_t mb_magic, uint32_t mb_info) {
-    (void)mb_magic;
     multiboot_info_ptr = mb_info;
+    /* T-32: decide "ISO/GRUB vs disk stage1" before anything else so the
+     * judgement is the first line of the boot log, then arm preview mode
+     * (the read-only session) from the same evidence + command line. */
+    bootdev_init(mb_magic, mb_info);
+    ro_mode_init();
     btime_mark("K0 kernel_main enter");
     /* 镜像指纹：串口首行 ISO:<tag>，区分探针/分辨率版本；默认分支不带标签。 */
     ser_write("ISO:"); ser_write(BUILD_TAG); ser_write("\n");

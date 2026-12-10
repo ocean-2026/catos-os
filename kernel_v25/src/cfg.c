@@ -7,6 +7,7 @@
  */
 #include "cfg.h"
 #include "fs.h"
+#include "ro_mode.h"
 #include "serial_log.h"
 #include <stdint.h>
 
@@ -213,6 +214,8 @@ static void parent_dir(const char *path, char *out, int cap) {
 }
 
 int cfg_set(const char *path, const char *key, const char *val) {
+    /* preview mode: settings must stay session-only, never touch the disk */
+    if (ro_mode_active()) return -1;
     if (!path || !*path || !c_key_valid(key) || !val || !*val) {
         log_write_fail(path, "validate");
         return -1;

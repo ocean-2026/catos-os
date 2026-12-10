@@ -52,6 +52,7 @@ int  fat_probe(void);
 /* build a fresh FAT32 volume (size from ATA IDENTIFY) and standard
  * top-level directories. */
 int  fat_mkfs(void);            /* v2.32: -1 = no IDE disk */
+int  fat_mkfs_drive(uint8_t drive, uint32_t sectors); /* T-31: explicit target */
 
 /* P2: multi-volume support.  Up to FAT_VOL_MAX volumes can be probed;
  * the active volume is what every fat_* operation touches. */
