@@ -91,3 +91,23 @@ RESULT = GREEN
 ## 门禁不是测试覆盖率
 
 它只证明**这十四条不变量没被破**。新功能要有新断言时，正确做法是加进对应门禁脚本，而不是“写进文档让后人记得查”。门禁预算与预支记录见 `docs/developer/93-设计规格/gui-contracts/P5-门禁预算-预支记录.md`。
+
+## 分片跑 14 门与 `--finalize` 的正确姿势（2026-12-10 收束踩坑）
+
+VM 约 10 分钟会自重启，单窗口跑不完 14 门，必须拆两片。两片都用 `--no-build`，
+但**最后 `--finalize` 会因为“目录里没有 build.log”判 `missing:build` 而整体 RED** ——
+这不是门禁红，是构建产物缺失的独立判据（`gate_all.sh` 里 build 单独判，不混进日志计数）。
+
+正确做法：两片跑完后，在同一个 `--out` 目录补一份**同载荷**的构建日志，再 finalize：
+
+```sh
+(cd kernel_v25 && sh build.sh iso) > artifacts/gate/<TS>/build.log 2>&1
+python3 tools/verify_iso_payload.py kernel_v25/catos.iso kernel_v25/build/kernel.bin   # 确认 RESULT=MATCH
+sh tools/gate_all.sh --no-build --finalize --out artifacts/gate/<TS>
+```
+
+补日志前先确认构建可复现：重跑 `build.sh iso` 产出的 `kernel.bin` sha256 必须与
+`sha.txt` 首行一致，否则说明两次构建不等价，此时补日志等于给门禁换载荷，必须重跑门禁而不是补日志。
+
+判据速记：`logs verified = 14/14`、`log content = OK`、`pixel groups = all groups PASS`、
+`RESULT = GREEN`；任一 `stack-*` 缺失会先在 logs verified 里少 1，不会只体现在 SUMMARY。
