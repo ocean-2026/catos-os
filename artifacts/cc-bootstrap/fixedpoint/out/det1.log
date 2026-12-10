@@ -1,0 +1,7 @@
+disk staged: /tmp/catos_qemu_stage_k6h7f8qv/disk.img (source 138018 B, fs verify errs=0)
+== stage 1: /bin/cc.ce /SRC/CC.C /BIN/CC2.CE ==
+root@catos:/# /bin/cc.ce /SRC/CC.C /BIN/CC2.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 131072 src 172032 tok 32500 data 131072 sym 1024 st 16 source: /SRC/CC.C 138018 bytes, 28412 tokens code 121469 B, data 88158 B image 209651 bytes OK -> /BIN/CC2.CE [task 1 'cc' exit(0)] root@catos:/# 
+== stage 2: /BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE ==
+root@catos:/# /BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 131072 src 172032 tok 32500 data 131072 sym 1024 st 16 source: /SRC/CC.C 138018 bytes, 28412 tokens code 121469 B, data 88158 B image 209651 bytes OK -> /BIN/CC3.CE [task 1 'CC2' exit(0)] root@catos:/# 
+readback: CC2.CE size=209651 md5=0d917c9d20479ec1fb6d0afb4497ff90
+readback: CC3.CE size=209651 md5=0d917c9d20479ec1fb6d0afb4497ff90
