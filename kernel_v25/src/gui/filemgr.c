@@ -31,6 +31,7 @@
 #include <stddef.h>
 #include "kstring.h"
 #include "lang.h"
+#include "ro_mode.h"
 
 /* ---- 几何（8px 栅格；除 1px 分隔线与 16px 图标外均为 8 的倍数） ---- */
 #define FM_W            720
@@ -617,6 +618,12 @@ static void fm_menu_close(fm_inst_t *f) {
     if (f->root) gui_mark_dirty(f->root);
 }
 
+/* 预览模式（只读）下会写盘的菜单项：重命名 / 删除 / 新建文件夹。
+ * 灰显 + 点击不开对话框，直接 ro_mode_block()，避免"弹了框、按回车才发现不落盘"。 */
+static int fm_menu_row_is_write(int act) {
+    return act == FM_MENU_RENAME || act == FM_MENU_DELETE || act == FM_MENU_NEWDIR;
+}
+
 static void fm_menu_item(block_id id, int32_t lx, int32_t ly) {
     (void)lx; (void)ly;
     block *b = btable_get(id);
@@ -625,6 +632,16 @@ static void fm_menu_item(block_id id, int32_t lx, int32_t ly) {
     if (!f || !f->in_use) return;
     int act = (int)b->z;
     fm_menu_close(f);
+    if (fm_menu_row_is_write(act) && ro_mode_active()) {
+        ro_mode_block("文件管理写入 / filemgr write");
+        xcopy(f->status, sizeof(f->status),
+              trs("Preview mode: read-only, nothing is saved",
+                  "预览模式：只读，改动不会保存"));
+        block *st = btable_get(f->status_blk);
+        if (st) gui_mark_dirty(st->id);
+        ser_write("FM:romode-block act="); fm_ser_dec((uint32_t)act); ser_write("\n");
+        return;
+    }
     switch (act) {
     case FM_MENU_OPEN:
         if (f->sel >= 0 && f->sel < f->dn) fm_open_entry(f, f->sel);
@@ -678,8 +695,9 @@ static void fm_menu_row_render(block_id id) {
     block *b = btable_get(id);
     if (!b) return;
     const struct style *tok = fm_tok();
-    if (gui_hover_target() == b) fm_card(b->x, b->y, b->w, b->h, 6, tok->hover_bg);
-    fm_draw(b->text, b->x + 8, b->y + 8, tok->fg);
+    int off = fm_menu_row_is_write((int)b->z) && ro_mode_active();
+    if (!off && gui_hover_target() == b) fm_card(b->x, b->y, b->w, b->h, 6, tok->hover_bg);
+    fm_draw(b->text, b->x + 8, b->y + 8, off ? tok->muted : tok->fg);
 }
 
 static void fm_menu_open(fm_inst_t *f, int sx, int sy) {
