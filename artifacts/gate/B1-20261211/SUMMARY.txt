@@ -1,0 +1,12 @@
+gate_all B1-20261211
+booted payload sha256 = fe68550e04a5aef214dd934ab38ab33e0e1315bdb47c5e0737a8f80b8f8eb287
+logs verified   = 14/14
+log content     = OK
+pixel groups    = all groups PASS
+install-boot    = NOT_RUN  (第15门，默认不计入 14/14；连续两轮稳定绿后再议并入)
+source HEAD     = 1172eb00e2771888e7fdfc61f66e87f6fb03ab23
+work tree       = DIRTY (3 uncommitted entry/entries)
+  |  M kernel_v25/extapp/cc.c
+  |  M kernel_v25/include/paging.h
+  | ?? run-b1-slices.sh
+RESULT = GREEN

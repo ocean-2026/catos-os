@@ -1,0 +1,64 @@
+== slice: ce @ 00:38:24
+GREEN logcheck-selftest
+GREEN ce
+PARTIAL gate_all B1-20261211 gates=[ce]
+PARTIAL = GREEN(本片)
+RC(ce)=0
+== slice: e3 vprobe @ 00:42:51
+GREEN logcheck-selftest
+GREEN e3
+GREEN vprobe
+PARTIAL gate_all B1-20261211 gates=[e3 vprobe]
+PARTIAL = GREEN(本片)
+RC(e3 vprobe)=0
+== slice: pixel @ 00:46:39
+GREEN logcheck-selftest
+GREEN pixel
+PARTIAL gate_all B1-20261211 gates=[pixel]
+PARTIAL = GREEN(本片)
+RC(pixel)=0
+== slice: drag dedup kinds @ 00:53:33
+GREEN logcheck-selftest
+GREEN drag
+GREEN dedup
+GREEN kinds
+PARTIAL gate_all B1-20261211 gates=[drag dedup kinds]
+PARTIAL = GREEN(本片)
+RC(drag dedup kinds)=0
+== slice: stack-stack stack-region stack-flip @ 00:55:49
+GREEN logcheck-selftest
+GREEN stack-stack
+GREEN stack-region
+GREEN stack-flip
+PARTIAL gate_all B1-20261211 gates=[stack-stack stack-region stack-flip]
+PARTIAL = GREEN(本片)
+RC(stack-stack stack-region stack-flip)=0
+== slice: stack-ztwo stack-window stack-menu @ 00:59:14
+GREEN logcheck-selftest
+GREEN stack-ztwo
+GREEN stack-window
+GREEN stack-menu
+PARTIAL gate_all B1-20261211 gates=[stack-ztwo stack-window stack-menu]
+PARTIAL = GREEN(本片)
+RC(stack-ztwo stack-window stack-menu)=0
+== slice: link @ 01:01:13
+GREEN logcheck-selftest
+GREEN link
+PARTIAL gate_all B1-20261211 gates=[link]
+PARTIAL = GREEN(本片)
+RC(link)=0
+GREEN logcheck-selftest
+gate_all B1-20261211
+booted payload sha256 = fe68550e04a5aef214dd934ab38ab33e0e1315bdb47c5e0737a8f80b8f8eb287
+logs verified   = 14/14
+log content     = OK
+pixel groups    = all groups PASS
+install-boot    = NOT_RUN  (第15门，默认不计入 14/14；连续两轮稳定绿后再议并入)
+source HEAD     = 1172eb00e2771888e7fdfc61f66e87f6fb03ab23
+work tree       = DIRTY (3 uncommitted entry/entries)
+  |  M kernel_v25/extapp/cc.c
+  |  M kernel_v25/include/paging.h
+  | ?? run-b1-slices.sh
+RESULT = GREEN
+FINAL_RC=0
+01:01:21

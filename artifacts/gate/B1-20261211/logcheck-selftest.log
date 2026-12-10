@@ -1,0 +1,5 @@
+mid-FAIL(last PASS) 必须 RED 且点名 st-grow         rc=1 OK
+all-PASS 必须 OK                                 rc=0 OK
+pixel 绿但 drag.log RESULT=FAIL 必须 RED           rc=1 OK
+缺 pixel.log 必须 RED（不许空判绿                       rc=1 OK
+SELFTEST=OK (4/4)
