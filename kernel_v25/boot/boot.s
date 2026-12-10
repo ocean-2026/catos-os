@@ -31,7 +31,9 @@ _start:
     /* Preserve the loader magic (EAX) before the bss clear: rep stosl
      * uses EAX as the fill word and zeroes it, so the magic must be
      * moved out of EAX first.  ESI is untouched by the shifts and
-     * rep stosl (only EDI/ECX/EAX are).  EBX (info pointer) is safe. */
+     * rep stosl (only EDI/ECX/EAX are).  EBX (info pointer) is safe.
+     * T-32 与本线各自修过同一个 bug（EAX 被填零）；合流取 ESI 版本——
+     * 这也是 T-33 install-boot 门实证过的那一版。 */
     mov %eax, %esi
 
     /* defensive bss clear: a no-op today (_load_end == _bss_end, the

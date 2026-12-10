@@ -9,7 +9,8 @@
 #include "gui_int.h"
 #include "gui/tokens.h"
 #include "fs.h"
-#include "ro_mode.h"
+#include "boot_mode.h"   /* T-32: preview read-only message */
+#include "ro_mode.h"     /* T-31/T-32: read-only session gate (delegates) */
 #include "lang.h"       /* i18n 第一刀：标题/状态 trs 内联对 */
 #include "gfx24.h"
 #include "display.h"
@@ -259,8 +260,9 @@ static void np_update_status(void) {
     xnum(np_status, sizeof(np_status), np_col + 1);
     xcat(np_status, sizeof(np_status), np_dirty ? trs("  dirty", "  未保存") : trs("  saved", "  已保存"));
     if (np_full) xcat(np_status, sizeof(np_status), trs("  full", "  已满"));
-    if (np_save_err == 2) xcat(np_status, sizeof(np_status),
-                               trs("  preview: not saved", "  预览模式·未保存"));
+    if (np_save_err == FS_ERR_RO)
+        xcat(np_status, sizeof(np_status),
+             trs("  read-only (preview)", "  预览模式只读"));
     else if (np_save_err) xcat(np_status, sizeof(np_status), trs("  save failed", "  保存失败"));
     block *st = btable_get(np_status_blk);
     if (st) {
@@ -736,12 +738,13 @@ static int np_save(void) {
      * 且重开与写盘之间不插入任何 fs 调用。 */
     if (!np_path[0]) { np_save_err = 1; np_update_status(); return -1; }
     /* preview mode: refuse before touching any file handle, and say why in
-     * the window status bar (visible, no silent no-op). */
+     * the window status bar (visible, no silent no-op).  rc 保持 FS_ERR_RO，
+     * 串口 NP:save rc=-6 是 T-32 探针的判据。 */
     if (ro_mode_active()) {
         ro_mode_block("保存文档 / save document");
-        np_save_err = 2;
+        np_save_err = FS_ERR_RO;
         np_update_status();
-        return -1;
+        return FS_ERR_RO;
     }
     np_file = fs_open_file(np_path);
     if (!np_file) np_file = fs_create_file(np_path);
@@ -751,7 +754,7 @@ static int np_save(void) {
     np_file->size = (uint16_t)np_len;
     int r = fs_save(np_file);
     if (r == 0) { np_dirty = 0; np_full = 0; np_save_err = 0; }
-    else np_save_err = 1;
+    else np_save_err = (r == FS_ERR_RO) ? FS_ERR_RO : 1;
     return r;
 }
 
@@ -783,7 +786,9 @@ static int np_key(int code, void *ud) {
         np_update_status();
         block *sb = btable_get(np_status_blk);
         if (sb) gui_mark_dirty(sb->id);
-        ser_write("NP:save rc="); np_ser_dec(rc < 0 ? 0 : rc);
+        ser_write("NP:save rc=");
+        if (rc < 0) ser_putc('-');
+        np_ser_dec(rc < 0 ? -rc : rc);
         ser_write(" dirty="); np_ser_dec(np_dirty);
         ser_write(" len="); np_ser_dec(np_len);
         ser_write("\n");

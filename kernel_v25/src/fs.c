@@ -9,6 +9,7 @@
 #include "crypto.h"     /* A7.4: crypto_random() backs /dev/random */
 #include "kvheap.h"     /* A7.4: heap usage for /dev/meminfo */
 #include "serial_log.h" /* A7.4: ser_putc() backs /dev/console */
+#include "boot_mode.h"  /* T-32: preview mode = global read-only */
 #include "catos_version.h"
 #include "ro_mode.h"   /* preview mode: refuse every mutating path */
 extern uint32_t uptime_ms(void);
@@ -17,6 +18,17 @@ extern uint32_t uptime_ms(void);
 #endif
 static void fs_dbg2(const char *tag, uint32_t v) {
     (void)tag; (void)v;  /* v2.5 debug: no-op */
+}
+
+/* T-32 预览模式：全局只读闸门。
+ * 所有写盘入口（建/删/改名/写内容/格式化）先过这里，统一返回 FS_ERR_RO，
+ * 上层据此给人话提示（禁止静默失败）。ISO 预览态不落任何字节到卷上；
+ * 硬盘安装态 boot_mode=FULL 时这里恒 0，既有行为零变化。 */
+static int fs_ro_gate(void) {
+    /* 单一判据：只读会话由 boot_mode 决定（ISO 预览=只读，安装/硬盘=可写）。
+     * 各写入口先给带人话标签的 ro_mode_block()，这里做契约兜底（宿主审计
+     * tests/preview_mode_host_test.sh 逐个写入口点名 fs_ro_gate()）。 */
+    return ro_mode_active() ? FS_ERR_RO : FS_OK;
 }
 
 /* CatOS filesystem: thin compatibility layer over the FAT32 driver.
@@ -432,6 +444,7 @@ int fs_format(void) {
         ro_mode_block("格式化磁盘 / format");
         return FS_ERR_RO;
     }
+    if (fs_ro_gate() != FS_OK) return FS_ERR_RO;   /* T-32 契约兜底 */
     if (fat_mkfs() != 0) return -1;        /* v2.32: no IDE disk */
     fs_init();
     fs_rcache_invalidate();                /* wiped volume: no dirent survives */
@@ -456,13 +469,12 @@ int fs_chdir(const char *path) {
 
 /* create a leaf (dir or file) at the end of `path` */
 static int create_path(const char *path, uint8_t type) {
-    if (!fs_ready) return FS_ERR_NOENT;
-    /* Preview mode is enforced here so mkdir/touch/save/open-for-write all
-     * hit one gate; the UI layers add the human-readable prompt. */
     if (ro_mode_active()) {
         ro_mode_block(type == FS_DIR ? "新建目录 / mkdir" : "新建文件 / create");
         return FS_ERR_RO;
     }
+    if (fs_ro_gate() != FS_OK) return FS_ERR_RO;   /* T-32 契约兜底 */
+    if (!fs_ready) return FS_ERR_NOENT;
     if (!path || !*path) return FS_ERR_INVAL;
     fs_rcache_invalidate();   /* new entry can appear in a parent dir */
 
@@ -1019,11 +1031,12 @@ void fs_clear_file(fs_entry_t *f) {
 }
 
 int fs_save(fs_entry_t *f) {
-    if (!fs_ready || !f) return -1;
     if (ro_mode_active()) {
         ro_mode_block("保存文档 / save document");
-        return -1;
+        return FS_ERR_RO;
     }
+    if (fs_ro_gate() != FS_OK) return FS_ERR_RO;   /* T-32 契约兜底 */
+    if (!fs_ready || !f) return -1;
     fs_rcache_invalidate();   /* size/cluster may change on persist */
     if (fat_write_file(f->cluster, f->data, f->size) != 0) return -1;
     /* T-2026-12-05-04：目录项回写（cluster/size）原先丢弃返回值、仍 return 0，
@@ -1118,8 +1131,12 @@ int fs_read_text(const char *path, char *buf, int max) {
 }
 
 int fs_write_text(const char *path, const char *data, uint32_t size) {
+    if (ro_mode_active()) {
+        ro_mode_block("写入文件 / write text");
+        return FS_ERR_RO;
+    }
+    if (fs_ro_gate() != FS_OK) return FS_ERR_RO;   /* T-32 契约兜底 */
     if (!fs_ready || !path || !*path || !data) { fs_dbg2("[F0]",0); return -1; }
-    if (ro_mode_active()) return FS_ERR_RO;
     if (size >= FS_DATA_MAX) return -1;          /* room for the NUL */
     {
         char abs[FS_PATH_MAX];
@@ -1138,8 +1155,12 @@ int fs_write_text(const char *path, const char *data, uint32_t size) {
 /* raw write of arbitrary-size data (no FS_DATA_MAX limit); skips if the
  * file already exists.  Used to install built-in .ce apps and docs. */
 int fs_write_raw(const char *path, const char *data, uint32_t size) {
+    if (ro_mode_active()) {
+        ro_mode_block("写入文件 / write raw");
+        return FS_ERR_RO;
+    }
+    if (fs_ro_gate() != FS_OK) return FS_ERR_RO;   /* T-32 契约兜底 */
     if (!fs_ready || !path || !*path || !data) { fs_dbg2("[F0]",0); return -1; }
-    if (ro_mode_active()) return FS_ERR_RO;
     fs_rcache_invalidate();
     char abs[FS_PATH_MAX];
     if (abs_path(path, abs) != 0) return -1;
@@ -1245,9 +1266,13 @@ int fs_read_at(const char *path, char *buf, int offset, int max) {
 
 
 int fs_write_raw_mode(const char *path, const char *data, uint32_t size, int mode) {
-    if (ro_mode_active()) return FS_ERR_RO;
+    if (ro_mode_active()) {
+        ro_mode_block("写入文件 / write raw (mode)");
+        return FS_ERR_RO;
+    }
     /* v2.5 big-file write.  mode 0 = truncate-replace, 1 = append; the
      * file is created when absent.  Returns 0 ok / negative error. */
+    if (fs_ro_gate() != FS_OK) return FS_ERR_RO;   /* T-32 契约兜底 */
     if (!fs_ready || !path || !*path || !data) { fs_dbg2("[F0]",0); return -1; }
     if (mode != 0 && mode != 1) { fs_dbg2("[F1]",0); return -1; }
     fs_rcache_invalidate();
@@ -1319,11 +1344,12 @@ static void rmdir_cb(const char *name, uint8_t attr,
 }
 
 static int fs_rmdir_impl(const char *path, int strict) {
-    if (!fs_ready || !path || !*path) return -1;
     if (ro_mode_active()) {
         ro_mode_block("删除目录 / rmdir");
         return FS_ERR_RO;
     }
+    if (fs_ro_gate() != FS_OK) return FS_ERR_RO;   /* T-32 契约兜底 */
+    if (!fs_ready || !path || !*path) return -1;
     fs_rcache_invalidate();
     char abs[FS_PATH_MAX];
     if (abs_path(path, abs) != 0) return -1;
@@ -1370,6 +1396,7 @@ int fs_delete(const char *path) {
     }
     /* remove a file: free its cluster chain and mark the directory entry
      * deleted.  Directories are not deletable through this API (v2.5). */
+    if (fs_ro_gate() != FS_OK) return FS_ERR_RO;   /* T-32 契约兜底 */
     if (!fs_ready || !path || !*path) return -1;
     fs_rcache_invalidate();
     char abs[FS_PATH_MAX];

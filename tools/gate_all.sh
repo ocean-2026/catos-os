@@ -121,6 +121,10 @@ run() {  # run <logname> <secs> <cmd...>
     if [ "$rc" -eq 0 ]; then
         echo "GREEN $name"
     else
+        # 2026-12-10 合并轮：把失败写进日志本身。旧逻辑只把 RED 打到 stdout，
+        # ce 这类"脚本内部打印 PASS 片段 + 退出码 1"的门（A11 pipe-abuse C5）
+        # 在 --finalize 的内容校验里看不见 → 假绿。日志必须自带失败标记。
+        { echo "RESULT=FAIL"; echo "gate $name rc=$rc"; } >> "$OUT/$name.log"
         echo "RED   $name (rc=$rc)"
         FAILS="$FAILS $name"
     fi

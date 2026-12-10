@@ -309,7 +309,10 @@ def run_one(qemu, a, log):
     p, s = boot(qemu, ISO, PORT, disk=DISK_RUN)
     # v2.56+ boots into gfx24 by default; the shell prompt is not readable
     # from 0xB8000 until the text back-end owns it again.
-    force_text(s, settle=4.0)
+    # 2026-12-10 合并轮：ISO 的 GRUB 菜单恢复 timeout=5（安装/试用双条目），
+    # settle 必须跨过菜单，否则 "text" 会被 GRUB 当成未知命令（grub>），
+    # 客人永远不进内核 → SETUP-FAIL。12s = 5s 菜单 + 启动余量。
+    force_text(s, settle=12.0)
     rec = dict(id=a["id"], name=a["name"], vector=a["vector"],
                ce=a["ce"] + (" " + a["args"] if a["args"] else ""),
                expect=a["expect"], result="?", detail="")

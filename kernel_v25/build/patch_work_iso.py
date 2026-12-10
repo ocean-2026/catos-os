@@ -6,7 +6,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = os.path.dirname(ROOT)
 SRC = os.path.join(ROOT, 'build', 'catos_work.iso')
 KERNEL = os.path.join(ROOT, 'build', 'kernel.bin')
-OUT = os.path.join(ROOT, 'catos.iso')
+# T-32: 允许把对照构建（CATOS_ISO_MODE=full）写到单独文件，不覆盖交付 ISO。
+OUT = os.environ.get('CATOS_ISO_OUT') or os.path.join(ROOT, 'catos.iso')
 
 # #99 guard: this script only PATCHES the prebuilt kernel.bin into the
 # GRUB template -- it never compiles anything.  Running it directly after
@@ -61,18 +62,104 @@ for name, path in NOTICE_FILES:
         raise SystemExit('empty legal file: %s' % path)
     extra.append((name, data))
 
-# v2.46: the embedded GRUB config waited `timeout=5` at the menu before
-# booting the default entry -- ~5 s of dead menu countdown on every boot.
-# Boot straight into CatOS.  The pattern is asserted unique so a GRUB
-# image upgrade that changes the config layout fails loudly here instead
-# of silently keeping the old delay.
-_old = b"set timeout=5"
-_new = b"set timeout=0"
-if w.count(_old) == 1:
-    w = w.replace(_old, _new)
-elif w.count(_new) == 0:
-    raise SystemExit("embedded grub.cfg: neither 'timeout=5' nor "
-                     "'timeout=0' pattern found; inspect the template")
+# v2.46 -> T-31：菜单保持 timeout=5（不再改 0）。安装介质现在有两条目，
+# 必须给人 5 秒看清并选择；默认高亮第 0 项「安装」。两条目各自显式传
+# catos.mode=full / catos.mode=preview，内核据命令行决定可写还是只读，
+# 不依赖 BIOS 给光盘的盘号（0x9F/0xE0 在真机/虚拟机间并不统一）。
+#
+# T-32 坑（上游 a97096b）：kernel.bin 自身含 "catos.mode=" 字面量，不能拿
+# 全盘搜索判断“已打”；这里按 ISO9660 目录树精确定位 /boot/grub/grub.cfg，
+# 整段改写并回写目录记录长度（目录项 +10 小端 / +14 大端）。
+ISO_MODE = os.environ.get("CATOS_ISO_MODE", "dual").strip().lower()
+GRUB_TIMEOUT = 5
+
+# key -> (菜单标题, multiboot 行)
+GRUB_ENTRIES = {
+    "full":    ("CatOS 安装 Install (writable)",
+                "    multiboot /kernel.bin catos.mode=full"),
+    "preview": ("CatOS 试用 Preview (read-only)",
+                "    multiboot /kernel.bin catos.mode=preview"),
+}
+GRUB_ORDER = {"dual": ["full", "preview"],
+              "full": ["full"],
+              "preview": ["preview"]}
+
+
+
+def _iso_records(lba, size, data):
+    data = data[lba * B:(lba + (size + B - 1) // B) * B]
+    off = 0
+    while off < len(data):
+        ln = data[off]
+        if ln == 0:
+            nxt = (off // B + 1) * B
+            if nxt >= len(data) or data[nxt] == 0:
+                break
+            off = nxt
+            continue
+        rec = data[off:off + ln]
+        nl = rec[32]
+        yield (rec[33:33 + nl], struct.unpack_from("<I", rec, 2)[0],
+               struct.unpack_from("<I", rec, 10)[0], rec[25], lba * B + off)
+        off += ln
+
+
+def _iso_find(path, data):
+    """返回 (记录绝对偏移, extent LBA, size)；path 形如 '/BOOT/GRUB/GRUB.CFG'。"""
+    pvd = data[B * 16:B * 17]
+    lba = struct.unpack_from("<I", pvd, 156 + 2)[0]
+    size = struct.unpack_from("<I", pvd, 156 + 10)[0]
+    rec_off = None
+    for part in [x for x in path.split("/") if x]:
+        found = None
+        for name, elba, esize, flags, roff in _iso_records(lba, size, data):
+            nm = name.decode("latin-1").split(";")[0].upper()
+            if nm == part.upper():
+                found = (roff, elba, esize, flags)
+                break
+        if not found:
+            raise SystemExit("iso: path not found: " + path)
+        rec_off, lba, size, flags = found
+    return rec_off, lba, size
+
+
+
+def build_grub_cfg(mode):
+    """生成内嵌 grub.cfg；dual = 安装(默认) + 试用 两条目。"""
+    out = ["set timeout=%d" % GRUB_TIMEOUT, "set default=0", ""]
+    for key in GRUB_ORDER[mode]:
+        title, mline = GRUB_ENTRIES[key]
+        out += ['menuentry "%s" {' % title, mline, "    boot", "}", ""]
+    return "\n".join(out).encode("utf-8")
+
+
+def install_grub_cfg(data, mode):
+    rec_off, lba, size = _iso_find("/BOOT/GRUB/GRUB.CFG", data)
+    new = build_grub_cfg(mode)
+    if len(new) > B:
+        raise SystemExit("grub.cfg grew past one sector (%d > %d)" % (len(new), B))
+    if new.count(b"multiboot /kernel.bin") != len(GRUB_ORDER[mode]):
+        raise SystemExit("grub.cfg: unexpected multiboot line count")
+    if b"set timeout=%d" % GRUB_TIMEOUT not in new:
+        raise SystemExit("grub.cfg: timeout line missing")
+    for key in GRUB_ORDER[mode]:
+        if b"catos.mode=" + key.encode() not in new:
+            raise SystemExit("grub.cfg: missing catos.mode=%s" % key)
+    out = bytearray(data)
+    out[lba * B:lba * B + len(new)] = new
+    out[lba * B + len(new):(lba + 1) * B] = bytes(B - len(new))
+    struct.pack_into("<I", out, rec_off + 10, len(new))
+    struct.pack_into(">I", out, rec_off + 14, len(new))
+    print("grub.cfg rewritten: mode=%s entries=%s (size %d -> %d, rec@%d)"
+          % (mode, ",".join(GRUB_ORDER[mode]), size, len(new), rec_off))
+    return bytes(out)
+
+
+if ISO_MODE not in ("", "none"):
+    if ISO_MODE not in ("dual", "preview", "full"):
+        raise SystemExit("CATOS_ISO_MODE must be dual|preview|full|none")
+    w = install_grub_cfg(w, ISO_MODE)
+
 kernel_lba = len(w) // B            # append after current volume
 layout = [(b'kernel.bin;1', kernel)] + extra
 cur = kernel_lba

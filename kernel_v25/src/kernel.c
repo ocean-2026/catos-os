@@ -15,8 +15,9 @@
 #include "usb.h"
 #include "mouse.h"
 #include "ahci.h"
-#include "bootdev.h"
-#include "ro_mode.h"
+#include "boot_mode.h"   /* T-32：引导源判定（PREVIEW:mode= 探针行） */
+#include "bootdev.h"     /* T-31：GRUB/磁盘 stage1 取证（BOOTDEV: 探针行） */
+#include "ro_mode.h"     /* T-31/T-32：只读会话闸门，现由 boot_mode 驱动 */
 
 extern void ser_write(const char *s);
 #ifdef CATOS_BUILD_TAG
@@ -48,6 +49,10 @@ void kernel_main(uint32_t mb_magic, uint32_t mb_info) {
     /* T-32: decide "ISO/GRUB vs disk stage1" before anything else so the
      * judgement is the first line of the boot log, then arm preview mode
      * (the read-only session) from the same evidence + command line. */
+    /* 顺序固定：先定模式（命令行/盘号在低内存，越早读越安全），再取证，
+     * 最后由 boot_mode 驱动只读会话。三条串口行依次是
+     *   PREVIEW:mode=... / BOOTDEV:... / ROMODE:... */
+    boot_mode_init(mb_magic, mb_info);
     bootdev_init(mb_magic, mb_info);
     ro_mode_init();
     btime_mark("K0 kernel_main enter");

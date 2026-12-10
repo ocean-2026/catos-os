@@ -5,6 +5,7 @@
 #include "hw.h"
 #include "crypto.h"
 #include "serial_log.h"
+#include "boot_mode.h"
 #include "catos_version.h"
 #include "builtin_apps.inc"
 
@@ -158,10 +159,11 @@ static void record_rebuild(void) {
 
 void ce_install_builtins(void) {
     if (!fs_fs_ready()) return;
-    /* preview mode: seeding /bin + /appdevelop is a disk write; skip it
-     * instead of failing 60 files one by one. */
-    if (ro_mode_active()) {
-        ser_write("BUILTIN:skip (preview read-only)\n");
+    /* T-32 预览态：播种属写路径，入口直接跳过——不建目录、不写清单、不弹
+     * VGA 失败提示；ISO 镜像本身已带 /bin 内容，预览浏览不受影响。
+     * 判据只有一个：boot_mode_is_preview()（ro_mode 已委托给它）。 */
+    if (boot_mode_is_preview() || ro_mode_active()) {
+        ser_write("PREVIEW:seed-skip builtin\n");
         return;
     }
     btime_mark("B0 builtins resolve+seed");
@@ -257,6 +259,11 @@ void ce_install_builtins(void) {
  */
 void ce_install_pkg_repo(void) {
     if (!fs_fs_ready()) return;
+    /* T-32 预览态：同 ce_install_builtins，跳过 /pkg 播种。 */
+    if (boot_mode_is_preview()) {
+        ser_write("PREVIEW:seed-skip pkg\n");
+        return;
+    }
     fs_mkdir("/pkg");
     btime_mark("P0 pkg repo resolve+seed");
 

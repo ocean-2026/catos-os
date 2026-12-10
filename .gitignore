@@ -142,3 +142,8 @@ tests/cc_conformance/build/
 
 # ce_native32 构建产物（由 build_ce_native32.sh 再生，不入库）
 tests/ce_native32
+
+# T-32 预览模式证据帧：截图不入库（与 gui-blocks 同口径），串口日志可入库
+artifacts/preview-20261210/*.png
+artifacts/preview-20261210/*.ppm
+artifacts/preview-20261210/*.iso

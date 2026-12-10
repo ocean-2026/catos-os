@@ -1,4 +1,6 @@
 #include "fat.h"
+#include "boot_mode.h"   /* T-32 预览只读判定 */
+#include "ro_mode.h"      /* T-31/T-32 只读会话闸门 */
 #include "rtc.h"
 #include "ata.h"
 #include "io.h"
@@ -1601,6 +1603,12 @@ static int wsec_mkfs_n(uint32_t lba, uint8_t count, const void *buf) {
 }
 
 int fat_mkfs_drive(uint8_t drive, uint32_t sectors) {
+    /* T-32 预览模式：只读会话绝不在任何盘上建卷（fs_format 已先拦一层）；
+     * T-31 的安装路径也走这里，所以在目标盘入口再兜一次底。 */
+    if (boot_mode_is_preview() || ro_mode_active()) {
+        ro_mode_block("格式化磁盘 / format (mkfs)");
+        return -1;
+    }
     uint8_t mbr[512], sec[512];
     uint32_t i;
     cc_valid = 0;   /* cluster snapshot belongs to the old, wiped volume */
@@ -1793,6 +1801,7 @@ int fat_mkfs_drive(uint8_t drive, uint32_t sectors) {
  * historical `format` command path.  The installer uses fat_mkfs_drive()
  * with an explicitly selected target. */
 int fat_mkfs(void) {
+    if (boot_mode_is_preview()) return -1;   /* T-32：预览态绝不建卷 */
     uint32_t tot = 0;
     if (ata_identify(&tot) != 0 || tot <= 1) return -1;
     return fat_mkfs_drive(0, tot);
