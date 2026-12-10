@@ -1,0 +1,5 @@
+SHA256 199701bf46293f7a5af5e64e053ab560abec7203ba6e330455229f12b27c2b32  dedup  00:20:04
+   TB:entry kind=notepad label=记事本 active=0
+   TB:entry kind=image label=示例 active=1
+PASS np=1 im=1 unknown=0 click_im=1
+RESULT=PASS

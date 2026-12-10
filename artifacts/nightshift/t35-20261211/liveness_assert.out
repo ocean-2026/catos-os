@@ -1,0 +1,13 @@
+[PASS] prompt back (user '$') + fault record
+      alive=True prompt_back=True fault_dump=True boot_dirty=False
+[PASS] boot-cleanliness line ONLY, root prompt '#' back (no fault dump)
+      alive=True prompt_back=True fault_dump=False boot_dirty=True
+[PASS] empty screen: no fault record, no prompt -> non alive
+      alive=False prompt_back=False fault_dump=False boot_dirty=False
+[PASS] guard: boot-cleanliness line ALONE, no prompt, no fault -> still non alive
+      alive=False prompt_back=False fault_dump=False boot_dirty=True
+[PASS] guard: fault dump alone, no prompt -> alive (record proves shell answered)
+      alive=True prompt_back=False fault_dump=True boot_dirty=False
+[PASS] guard: root prompt '#' with no fault -> alive (old regex \$ missed '#')
+      alive=True prompt_back=True fault_dump=False boot_dirty=False
+[PASS] C5 mapping retained: OK + not alive -> C5 in run_one()
