@@ -590,3 +590,20 @@
   `docs/developer/91-上游学习/上游学习-2026-12-10-代码面对照.md`，登记 T-25(klog) / T-26(fsck→journal) /
   T-27(lockdep) / T-28(job 表)，并明确 4 项不学（builtin 清单/ksym/ttf/smp-bootselect-install-auth）。
 - 卫生问题：`tests/gui_stack_gate.py` 把截图写进被跟踪的 `artifacts/gui-p2/`，每跑必脏树 → T-2026-12-10-29。
+
+## 22:05–23:05 安装线收尾（feat/install-line，T-31 末段）
+
+- **合并**：`feat/preview-mode`（ef53a8d）→ `feat/install-line`，提交 `51dcaf8`；9 处冲突按“判据单一来源”消解
+  （`boot_mode` 定模式 → `ro_mode` 委托；`boot.s` 统一 ESI 暂存 magic；fs/ata/fat 写入口带 `ROMODE:block` 标签）。
+- **GRUB 双条目**：安装=`catos.mode=full`（default=0 高亮）/ 试用=`catos.mode=preview`，`set timeout=5`。
+- **双引导留证**：`PREVIEW:mode=full reason=cmdline:catos.mode=full`；`PREVIEW:mode=preview …` +
+  `ROMODE:block 写入文件 / write text` + `PREVIEW:selftest fs_write_text rc=-6`；
+  日志 `artifacts/install-merge-20261210/serial-{full,preview}.log`。
+- **载荷**：`db243eb9…`（kernel.bin），ISO 12,765,184 B，`verify_iso_payload` MATCH，`--strict` 布局 OK。
+- **14 门：未通过（13 绿 / ce 红）**。`artifacts/gate/20261210-merge-14`：
+  `logs verified = 14/14`，`RESULT = RED: logcontent:[ce.log:RESULT=FAIL]`。
+  ce 红项 = A11 pipe-abuse `C5 console dead`；用合并前 `b9b3830` 重建 ISO 同盘同 CE 复现 → **既有红灯，非本次合并引入**。
+- **工具修正**：`tools/gate_all.sh` 失败写 `RESULT=FAIL` 入日志（本轮曾误判假绿，已纠正）；
+  `tests/crash_attack.py` 菜单等待 4s→12s（GRUB 恢复 timeout=5 后必须先跨菜单）。
+- **收尾**：工作树 CLEAN，`catos_disk.img`/ISO 等重建产物未入库；**未 push**（22:00–06:00 夜班规则）。
+- **下一步**：专修 A11（管道句柄/任务回收），再整轮 `sh tools/gate_all.sh` 冲 14/14；06:00 后统一推送。
