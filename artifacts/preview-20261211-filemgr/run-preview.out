@@ -1,0 +1,10 @@
+--- 12-11 02:20 preview-fm ACQUIRED (budget 8min)
+OK -> /tmp/preview-fm-preview.img (64 MiB, spc=8, fatsz=128, 16 dirs, 73 files, 157 clusters used)
+---- preview_filemgr_guard_probe mode=preview ----
+boot mode                  PASS  PREVIEW:mode=preview
+menu opens                 PASS  FM:menu open=1 x=620 y=480
+menu box found             PASS  (156, 862, 324, 1021)
+blocked act=3              PASS  FM:romode-block act=3
+no dialog                  PASS  FM:dialog newdir absent
+RESULT = GREEN
+--- 12-11 02:21 preview-fm RELEASED rc=0
