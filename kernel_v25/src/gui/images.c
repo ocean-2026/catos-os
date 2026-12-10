@@ -262,11 +262,20 @@ static int im_decode_png(const char *path) {
     png_info info;
     src.ctx = (void *)path; src.read = im_png_read;
     info.w = 0; info.h = 0; info.color_type = -1; info.bit_depth = 0; info.palette_n = 0;
-    if (png_probe(&src, &info) != PNG_OK) { xcopy(im_reason, sizeof(im_reason), "png probe failed"); return IM_PNG_BAD; }
-    if (im_alloc_buf(info.w, info.h) < 0) return IM_PNG_BAD;
-    if (png_decode(&src, &info, im_png_row, 0) != PNG_OK) {
+    int prc = png_probe(&src, &info);
+    if (prc != PNG_OK) {
+        char nb[8]; xnum(nb, sizeof(nb), (uint32_t)(prc < 0 ? -prc : prc));
+        xcopy(im_reason, sizeof(im_reason), "png probe rc=");
+        xcat(im_reason, sizeof(im_reason), nb);
+        return IM_PNG_BAD;
+    }
+    if (im_alloc_buf(info.w, info.h) < 0) { xcopy(im_reason, sizeof(im_reason), "png oom"); return IM_PNG_BAD; }
+    int drc = png_decode(&src, &info, im_png_row, 0);
+    if (drc != PNG_OK) {
         im_free_buf();                 /* 中途失败：帧立即归还，不留半张图 */
-        xcopy(im_reason, sizeof(im_reason), "png decode failed");
+        char nb[8]; xnum(nb, sizeof(nb), (uint32_t)(drc < 0 ? -drc : drc));
+        xcopy(im_reason, sizeof(im_reason), "png decode rc=");
+        xcat(im_reason, sizeof(im_reason), nb);
         return IM_PNG_BAD;
     }
     im_w = info.w; im_h = info.h;
@@ -418,6 +427,7 @@ void gui_images_open(const char *path) {
 
     im_rc = IM_OPEN_FAIL;
     im_ext[0] = 0;
+    im_reason[0] = 0;
     uint32_t t0 = uptime_ms();
 
     if (!im_path[0]) {
@@ -427,26 +437,31 @@ void gui_images_open(const char *path) {
         im_extract_ext(im_path, im_ext, sizeof(im_ext));
         im_rc = IM_EXT_UNSUPPORTED;
     } else {
+        /* 解码链 bmp→ppm→png 三者都试；任一成功即显示。失败时保留最具体的
+         * 那条解码原因（非 OPEN_FAIL 优先），不再因 ppm 拒绝就跳过 png。 */
+        char r_bmp[120], r_ppm[120], r_png[120];
         int rb = im_decode_bmp(im_path);
-        if (rb == IM_OK) {
+        xcopy(r_bmp, sizeof(r_bmp), im_reason);
+        int rp = im_decode_ppm(im_path);
+        xcopy(r_ppm, sizeof(r_ppm), im_reason);
+        int rn = im_decode_png(im_path);
+        xcopy(r_png, sizeof(r_png), im_reason);
+        if (rb == IM_OK || rp == IM_OK || rn == IM_OK) {
             im_rc = IM_OK;
-        } else if (rb == IM_BMP_RLE || rb == IM_BMP_BPP) {
-            /* 认出是 BMP 但被具体规则拒绝（RLE / 位深）：不再串到 ppm/png 误判。 */
-            im_rc = rb;
+        } else if (rb != IM_OPEN_FAIL) {
+            im_rc = rb; xcopy(im_reason, sizeof(im_reason), r_bmp);
+        } else if (rp != IM_OPEN_FAIL) {
+            im_rc = rp; xcopy(im_reason, sizeof(im_reason), r_ppm);
         } else {
-            int rp = im_decode_ppm(im_path);
-            if (rp == IM_OK) im_rc = IM_OK;
-            else if (rp != IM_OPEN_FAIL) im_rc = rp;
-            else {
-                int rn = im_decode_png(im_path);
-                im_rc = (rn == IM_OK) ? IM_OK : rn;
-            }
+            im_rc = rn; xcopy(im_reason, sizeof(im_reason), r_png);
         }
     }
 
     uint32_t t1 = uptime_ms();
     im_dec_us = (t1 > t0 ? t1 - t0 : 0) * 1000u;
     im_ok = (im_rc == IM_OK);
+    if (im_ok) { im_reason[0] = 0; }
+    else { im_w = 0; im_h = 0; }
 
     const char *slash = im_path;
     for (const char *q = im_path; *q; q++) if (*q == '/') slash = q + 1;
@@ -549,6 +564,7 @@ int       gui_images_ok(void)     { return im_ok; }
 int       gui_images_w(void)      { return im_w; }
 int       gui_images_h(void)      { return im_h; }
 const char *gui_images_name(void) { return im_name; }
+const char *gui_images_reason(void) { return im_reason; }
 
 /* 钩子函数句柄导出：gui_focus_set 按 kind 取回（04-C3.1）；不把钩子指针存进组件私有态。 */
 int  (*gui_im_key_fn(void))(int code, void *ud) { return im_key; }

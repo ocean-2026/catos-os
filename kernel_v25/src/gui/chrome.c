@@ -3827,16 +3827,18 @@ static void gui_probe_fm(void) {
     gui_end();
 }
 
-static void gui_probe_img(void) {
+static void gui_probe_img(const char *path) {
     gui_begin();
     gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
-    gui_images_open("/samples/desktop.bmp");
+    const char *p = (path && *path) ? path : "/samples/desktop.bmp";
+    gui_images_open(p);
     gui_frame();
     ser_write("GUI:img file="); ser_write(gui_images_name());
     ser_write(" w="); ser_dec(gui_images_w());
     ser_write(" h="); ser_dec(gui_images_h());
     ser_write(" ok="); ser_dec(gui_images_ok());
     ser_write(" result="); ser_dec(gui_images_ok() ? 1 : 0);
+    ser_write(" reason="); ser_write(gui_images_reason());
     ser_write("\n");
     gui_end();
 }
@@ -5812,7 +5814,11 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "scroll-note"))  { gui_probe_note_scroll(); return; }
         if (!strcmp_probe(arg, "cv"))      { gui_probe_cv(); return; }
         if (!strcmp_probe(arg, "fm"))      { gui_probe_fm(); return; }
-        if (!strcmp_probe(arg, "img"))     { gui_probe_img(); return; }
+        {
+            char ibw[16]; const char *irest = 0;
+            split_word(arg, ibw, sizeof(ibw), &irest);
+            if (!strcmp_probe(ibw, "img")) { gui_probe_img(irest); return; }
+        }
         if (!strcmp_probe(arg, "br"))      { gui_probe_br(); return; }
         {
             char bw[16]; const char *br2 = 0;

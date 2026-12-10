@@ -135,6 +135,7 @@ int       gui_images_ok(void);
 int       gui_images_w(void);
 int       gui_images_h(void);
 const char *gui_images_name(void);
+const char *gui_images_reason(void);
 
 /* Quick Look 独立入口 v1（按路径直接开只读预览窗，复用 notepad/images 外壳） */
 void      gui_preview_open(const char *path);

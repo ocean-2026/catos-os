@@ -41,3 +41,26 @@
 - 浏览器：H1 残余重影定位；正文 intro/混排两段掉帧/折叠定位；代码 span 演示符号是否需上屏的口径确认。
 - 绘图：拖拽命中/坐标映射复核；Ctrl+S 落盘真机证实。
 - `syntax.md` 全屏帧、Quick Look 真机帧（`gui preview|ql <path>`）；主线 ISO `6e980a6` 同探针对照。
+
+## P0-1 图片查看器（2026-12-10 14:37 取证，`feat/apps-overnight` 合并 `bada984` 后）
+
+- 根因：仓库此前**没有任何地方创建 `/samples/` 或样例文件**，`im_pick_default` 兜底到不存在的 `/samples/desktop.bmp`，三个解码器全败后统一落笼统「不支持的格式」；错误码未区分（文件不存在 / 扩展名不在白名单 / RLE / 位深 / PNG 深度）。
+- 改动：
+  - `tools/gen_samples.py`（纯 Python，无图片库）构建期生成 `extapp/samples/desktop.bmp`（24bpp BGR bottom-up，stride 4 对齐）、`photo32.bmp`（32bpp BGRA）、`demo.png`（8 位索引色 ct3 + PLTE）；`gen_builtin.py` 注册 `/samples/*`，`build.sh` 在 gen_builtin 前挂生成器，`ce_install_builtins()` 落盘。
+  - `images.c`：`im_decode_bmp/ppm/png` 返回可区分错误码；`im_pick_default` 空目录给「未找到示例图片」独立提示；状态行按类给具体原因（不存在 / 扩展白名单 / RLE / 位深 / PNG probe·decode rc）；失败时 w/h 清零，不残留上一张图尺寸。
+  - 解码链 bmp→ppm→png 三者都试，任一成功即显示；失败保留最具体的非 open-fail 原因。
+
+### 逐张证据（串口 `images.log`）
+
+| 截图 | 判据 | 串口关键行（原文） | 真机判定 |
+|---|---|---|---|
+| `img-bmp24.png` | 24bpp BMP 真能显示 | `GUI:img file=desktop.bmp w=64 h=48 ok=1 result=1 reason=` | 🟢 显示蓝/青渐变 + 红/绿块，状态栏 `desktop.bmp 64x48`。 |
+| `img-bmp32.png` | 32bpp BMP 真能显示 | `GUI:img file=photo32.bmp w=64 h=48 ok=1 result=1 reason=` | 🟢 显示同图案，`photo32.bmp 64x48`。 |
+| `img-png8.png` | PNG 8 位索引色真能显示 | `GUI:img file=demo.png w=64 h=48 ok=1 result=1 reason=` | 🟢 显示同图案，`demo.png 64x48`（ct3 PLTE 调色板解码）。 |
+| `img-gif.png` | 非支持格式分类拒绝，不笼统 | `GUI:img file=evil.gif w=0 h=0 ok=0 result=0 reason=` | 🟢 状态栏 `格式 GIF 不支持（支持 BMP/PPM/PNG）`；w=0 h=0，无残留尺寸。 |
+
+### 门禁（本轮复跑）
+
+- `sh build.sh iso` **RC=0**（ISO 12,689,408 B）；`check_link_layout.py --strict` **RC=0**（`_bss_end=0x01a23978 < 0x02000000`，layout OK）。
+- 单文件语法：`images.c` / `chrome.c` 均 `-Wall -O2 -std=c99` RC=0（仅既有缩进/丢弃限定符告警）。
+

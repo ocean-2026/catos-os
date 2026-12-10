@@ -197,6 +197,36 @@ def phase_md(port, name=MD_DOC):
     return result
 
 
+def phase_images(port):
+    """P0-1 图片查看器：三张内置样例各开一次 + 一张 .gif 反例（分类拒绝）。"""
+    serial = os.path.join(LOG_DIR, "images.log")
+    proc, sock, fresh = boot_guest(port, serial)
+    result = {"shots": [], "lines": [], "errors": []}
+    cases = [
+        ("img-bmp24", "/samples/desktop.bmp",  "GUI:img file=desktop.bmp"),
+        ("img-bmp32", "/samples/photo32.bmp",  "GUI:img file=photo32.bmp"),
+        ("img-png8",  "/samples/demo.png",     "GUI:img file=demo.png"),
+        ("img-gif",   "/samples/evil.gif",     "GUI:img file=evil.gif"),
+    ]
+    try:
+        for name, path, expect in cases:
+            type_text(sock, "gui img %s" % path)
+            sendkey(sock, "ret", 1.0)
+            time.sleep(3.0)
+            result["shots"].append(shoot(sock, name))
+        text = read_serial(serial)
+        for name, path, expect in cases:
+            line = serial_match(text, r"GUI:img file=[^\s]+ w=\d+ h=\d+ ok=\d+ result=\d+")
+            result["lines"].append(line or "MISSING: GUI:img")
+        result["ok24"] = "file=desktop.bmp w=64 h=48 ok=1 result=1" in text
+        result["ok32"] = "file=photo32.bmp w=64 h=48 ok=1 result=1" in text
+        result["okpng8"] = "file=demo.png w=64 h=48 ok=1 result=1" in text
+        result["gif_reject"] = "file=evil.gif w=0 h=0 ok=0 result=0" in text
+    finally:
+        kill_qemu(proc)
+    return result
+
+
 def phase_preview(port):
     """Quick Look 真机一次：文本走记事本外壳；开窗截图 + Esc 关窗复核。"""
     serial = os.path.join(LOG_DIR, "preview.log")
@@ -225,11 +255,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--phase",
                     choices=["tm", "paint", "md", "welcome", "syntax",
-                             "preview", "apps", "all"],
+                             "preview", "images", "apps", "all"],
                     default="all")
     args = ap.parse_args()
 
-    summary = {"tm": None, "paint": None, "md": [], "preview": None}
+    summary = {"tm": None, "paint": None, "md": [], "preview": None, "images": None}
     bad = 0
 
     if args.phase in ("tm", "all"):
@@ -277,6 +307,20 @@ def main():
         except Exception as e:
             summary["md"].append({"doc": name, "errors": [str(e)]})
             print("MD ERROR", e)
+            bad += 1
+
+    if args.phase in ("images", "apps", "all"):
+        print("\n=== PHASE images ===")
+        try:
+            summary["images"] = phase_images(4526)
+            for ln in summary["images"]["lines"]:
+                print("LINE", ln)
+            if not (summary["images"].get("ok24") and summary["images"].get("ok32")
+                    and summary["images"].get("okpng8") and summary["images"].get("gif_reject")):
+                bad += 1
+        except Exception as e:
+            summary["images"] = {"errors": [str(e)]}
+            print("IMAGES ERROR", e)
             bad += 1
 
     if args.phase in ("preview", "apps", "all"):
