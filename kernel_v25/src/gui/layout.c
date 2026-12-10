@@ -254,6 +254,10 @@ static void layout_column(block *b,
         if (c->anchor & ANC_B)            { yy = cy + ch - c->h - c->px_y; anchored = 1; }
         else if (c->anchor & ANC_VCENTER) { yy = cy + (ch - c->h) / 2 + c->px_y; anchored = 1; }
         place_child(c, ox, oy, ow, oh, 0, ox, yy);
+        /* moved 块：绝对几何取 pos_x/pos_y（R1.1），跨帧保持，不参与主轴游标。
+         * 此前 COLUMN 无条件覆写，文件管理器右键菜单（COLUMN 子块 + gui_set_pos）
+         * 被摆回内容左缘/列尾：串口报 620,480，实际 152,858 且被底边裁切（§42）。 */
+        if (c->moved) { c->x = c->pos_x; c->y = c->pos_y; }
         clamp_child(b, c, ox, oy, ow, oh);
         layout_node(c, c->x, c->y, c->w, c->h);
         if (!anchored) y += c->h + gap + slot;
@@ -309,6 +313,9 @@ static void layout_row(block *b,
         int ox, oy, ow, oh;
         child_box(c, fx, fy, fw, fh, cx, cy, cw, ch, &ox, &oy, &ow, &oh);
         place_child(c, ox, oy, ow, oh, 1, x, oy);
+        /* moved 块：绝对几何取 pos_x/pos_y（R1.1），跨帧保持。
+         * 原先只有 STACK 与「叶子继承」路径认 moved，ROW 会无条件覆写。 */
+        if (c->moved) { c->x = c->pos_x; c->y = c->pos_y; }
         clamp_child(b, c, ox, oy, ow, oh);
         layout_node(c, c->x, c->y, c->w, c->h);
         x += c->w + gap + slot;

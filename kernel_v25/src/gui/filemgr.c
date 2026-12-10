@@ -756,11 +756,24 @@ static void fm_menu_open(fm_inst_t *f, int sx, int sy) {
     if (sy < 8) sy = 8;
     f->menu_x = sx; f->menu_y = sy;
     gui_set_pos(btable_get(menu), sx, sy);
+    { block *dbg = btable_get(menu);
+      if (dbg) { ser_write("FM:menu set posx="); fm_ser_dec((uint32_t)dbg->pos_x);
+                 ser_write(" posy="); fm_ser_dec((uint32_t)dbg->pos_y);
+                 ser_write(" moved="); fm_ser_dec((uint32_t)dbg->moved);
+                 block *rt = btable_get(f->root);
+                 ser_write(" pkind="); fm_ser_dec((uint32_t)(rt ? rt->kind : 99));
+                 ser_write(" px="); fm_ser_dec((uint32_t)(rt ? rt->x : 0));
+                 ser_write(" pw="); fm_ser_dec((uint32_t)(rt ? rt->w : 0)); ser_write("\n"); } }
     ui_z_front(btable_get(menu));
     layout_run();
     gui_mark_dirty(menu);
     ser_write("FM:menu open=1 x="); fm_ser_dec((uint32_t)sx);
-    ser_write(" y="); fm_ser_dec((uint32_t)sy); ser_write("\n");
+    ser_write(" y="); fm_ser_dec((uint32_t)sy);
+    /* 落位自证：布局后的真实几何必须等于请求值（滞后一帧则这里先暴露） */
+    { block *mb = btable_get(menu);
+      if (mb) { ser_write(" placed_x="); fm_ser_dec((uint32_t)mb->x);
+                ser_write(" placed_y="); fm_ser_dec((uint32_t)mb->y); } }
+    ser_write("\n");
 }
 
 /* ---- 自绘：工具栏 -------------------------------------------------------- */
