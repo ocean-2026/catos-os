@@ -15,7 +15,11 @@ static const struct style tok_dark = {
     .shadow = { 0, 28, 44, 64, 88, 120 },
     .spacing = 8,
     .font_small = 8, .font_body = 16, .font_title = 24, .font_display = 32,
-    .line_h = 18, .radius_hc_zero = 0, .border_w_hc = 2
+    .line_h = 18, .radius_hc_zero = 0, .border_w_hc = 2,
+    .muted = 0x9A9AA8u, .hover_bg = 0x32323Eu, .sel_bg = 0x4C8DFFu, .sel_fg = 0xF5F8FFu,
+    .sidebar_bg = 0x23232Cu, .toolbar_bg = 0x30303Bu, .status_bg = 0x26262Fu, .preview_bg = 0x23232Cu,
+    .icon_dir = 0x5B9DFFu, .icon_file = 0xBFBFCCu, .icon_image = 0x39C6B0u,
+    .dot_close = 0xE5484Du, .dot_min = 0xF5B400u, .dot_full = 0x30B34Cu
 };
 static const struct style tok_light = {
     .fg = 0x181820u, .bg = 0xECECF1u, .accent = 0x2563D8u,
@@ -26,7 +30,11 @@ static const struct style tok_light = {
     .shadow = { 0, 24, 40, 56, 80, 112 },
     .spacing = 8,
     .font_small = 8, .font_body = 16, .font_title = 24, .font_display = 32,
-    .line_h = 18, .radius_hc_zero = 0, .border_w_hc = 2
+    .line_h = 18, .radius_hc_zero = 0, .border_w_hc = 2,
+    .muted = 0x5C6070u, .hover_bg = 0xE6E6EEu, .sel_bg = 0x2563D8u, .sel_fg = 0xFFFFFFu,
+    .sidebar_bg = 0xE7E7EEu, .toolbar_bg = 0xD8D8E2u, .status_bg = 0xE2E2EAu, .preview_bg = 0xE7E7EEu,
+    .icon_dir = 0x2563D8u, .icon_file = 0x4E5260u, .icon_image = 0x0E8A7Au,
+    .dot_close = 0xE5484Du, .dot_min = 0xF5B400u, .dot_full = 0x30B34Cu
 };
 static const struct style tok_hc = {
     .fg = 0xFFFFFFu, .bg = 0x000000u, .accent = 0xFFFF00u,
@@ -37,7 +45,11 @@ static const struct style tok_hc = {
     .shadow = { 0, 0, 0, 0, 0, 0 },
     .spacing = 8,
     .font_small = 8, .font_body = 16, .font_title = 24, .font_display = 32,
-    .line_h = 18, .radius_hc_zero = 1, .border_w_hc = 2
+    .line_h = 18, .radius_hc_zero = 1, .border_w_hc = 2,
+    .muted = 0xD0D0D0u, .hover_bg = 0x303030u, .sel_bg = 0xFFFF00u, .sel_fg = 0x000000u,
+    .sidebar_bg = 0x080808u, .toolbar_bg = 0x181818u, .status_bg = 0x101010u, .preview_bg = 0x080808u,
+    .icon_dir = 0xFFFF00u, .icon_file = 0xFFFFFFu, .icon_image = 0x00FFFFu,
+    .dot_close = 0xE5484Du, .dot_min = 0xF5B400u, .dot_full = 0x30B34Cu
 };
 
 const struct style *gui_token_style(enum gui_token t) {

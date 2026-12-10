@@ -11,7 +11,7 @@
 #include "fs.h"
 #include "hive.h"
 
-static int g_lang = LANG_EN;
+static int g_lang = LANG_ZH;
 
 static const char *const tbl_en[L_COUNT] = {
     "\n[!] No FAT32 volume on IDE drive.  Type 'format' first.\n",
@@ -75,14 +75,14 @@ const char *lang_name(void) {
 }
 
 static int lang_parse(const char *v) {
-    if (!v) return LANG_EN;
+    if (!v) return LANG_ZH;
     int i = 0;
     while (v[i] == ' ' || v[i] == '\t' || v[i] == '\r') i++;
     return (v[i] == 'z' && v[i + 1] == 'h') ? LANG_ZH : LANG_EN;
 }
 
 void lang_init(void) {
-    g_lang = LANG_EN;
+    g_lang = LANG_ZH;
     if (!fs_fs_ready()) return;
     /* v2.62: registry first. */
     const char *v = hive_sz("HKLM\\System\\Language", "");

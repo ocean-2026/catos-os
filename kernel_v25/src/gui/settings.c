@@ -27,8 +27,8 @@ void st_refresh_options(void);
 static void st_speed_label(int i);
 static void st_mstyle_label(int i);
 
-#define ST_PANEL_W   320
-#define ST_PANEL_H   400
+#define ST_PANEL_W   340
+#define ST_PANEL_H   520
 #define ST_TITLE_H   24
 #define ST_PAD       8
 #define ST_PATH      "/etc/style"
@@ -66,6 +66,33 @@ static char      st_speed_txt[ST_SPEED_N][24];
 #define ST_MSTYLE_N 2
 static block_id  st_mstyle[ST_MSTYLE_N];
 static char      st_mstyle_txt[ST_MSTYLE_N][24];
+
+/* B 个性化分组（见文件尾部 st_b_*）。usr 存分组号，z 存选项号。 */
+#define ST_THEME_N 3
+#define ST_FS_N 3
+#define ST_WP_N 3
+#define ST_TB_N 3
+#define ST_ANIM_N 2
+static block_id st_theme[ST_THEME_N];
+static block_id st_fs[ST_FS_N];
+static block_id st_wp[ST_WP_N];
+static block_id st_tb[ST_TB_N];
+static block_id st_anim[ST_ANIM_N];
+static char st_theme_txt[ST_THEME_N][24];
+static char st_fs_txt[ST_FS_N][24];
+static char st_wp_txt[ST_WP_N][24];
+static char st_tb_txt[ST_TB_N][24];
+static char st_anim_txt[ST_ANIM_N][24];
+enum ST_BGRP { BGRP_THEME = 0, BGRP_FS, BGRP_WP, BGRP_TB, BGRP_ANIM };
+
+/* 前向声明（定义在文件后段，先被 load/refresh 引用） */
+static int    *st_b_state(int grp);
+static char   *st_b_txtbuf(int grp, int i);
+static int     st_b_n(int grp);
+static block_id *st_b_row_arr(int grp);
+static void    st_b_label(int grp, int i);
+static void    st_b_click(block_id id, int32_t lx, int32_t ly);
+static enum gui_token st_theme_token(int t);
 
 static void st_dec(uint32_t v) {
     char b[12]; int n = 0;
@@ -123,6 +150,76 @@ void gui_style_set(int calm) {
     gui_force_next_frame();
     layout_run();
     if (st_active) st_refresh_options();
+}
+
+/* ---- B: 个性化持久化状态（/etc/cde.conf 经 cfg 层；hive 优先由后端既有口径） ----
+ * theme   0=dark 1=light 2=high-contrast（真实联动 gui 令牌）
+ * fontsize 0=小 1=默认 2=大（持久化；字号运行期状态暂未联动，见 RESULT）
+ * wallpaper 0=无 1=点阵 2=网格（持久化；壁纸暂未联动）
+ * taskbar 0=底 1=左 2=右（持久化；任务栏位置暂未联动）
+ * anim    1=开 0=关（联动 anim_reduced）
+ */
+#define ST_CDE_PATH "/etc/cde.conf"
+static int g_theme;
+static int g_fontsize;
+static int g_wallpaper;
+static int g_taskbar;
+static int g_anim_on;
+
+static int st_key_eq(const char *a, const char *b) {
+    if (!a || !b) return 0;
+    while (*a && *b) {
+        char ca = *a, cb = *b;
+        if (ca >= 'A' && ca <= 'Z') ca = (char)(ca + 32);
+        if (cb >= 'A' && cb <= 'Z') cb = (char)(cb + 32);
+        if (ca != cb) return 0;
+        a++; b++;
+    }
+    return *a == 0 && *b == 0;
+}
+
+static void st_b_load(void) {
+    char v[16];
+    g_theme = 1; g_fontsize = 1; g_wallpaper = 0; g_taskbar = 0; g_anim_on = 1;
+
+    if (cfg_get(ST_CDE_PATH, "theme", v, sizeof(v)) == 1) {
+        if (st_key_eq(v, "dark")) g_theme = 0;
+        else if (st_key_eq(v, "light")) g_theme = 1;
+        else if (st_key_eq(v, "hc") || st_key_eq(v, "high") || st_key_eq(v, "mono")) g_theme = 2;
+    }
+    if (cfg_get(ST_CDE_PATH, "fontsize", v, sizeof(v)) == 1) {
+        g_fontsize = st_key_eq(v, "small") ? 0 : st_key_eq(v, "large") ? 2 : 1;
+    }
+    if (cfg_get(ST_CDE_PATH, "wallpaper", v, sizeof(v)) == 1) {
+        g_wallpaper = st_key_eq(v, "dots") ? 1 : st_key_eq(v, "grid") ? 2 : 0;
+    }
+    if (cfg_get(ST_CDE_PATH, "taskbar", v, sizeof(v)) == 1) {
+        g_taskbar = st_key_eq(v, "left") ? 1 : st_key_eq(v, "right") ? 2 : 0;
+    }
+    if (cfg_get(ST_CDE_PATH, "anim", v, sizeof(v)) == 1) {
+        g_anim_on = st_key_eq(v, "off") ? 0 : 1;
+    }
+    /* 打开即按已持久化状态对齐动效开关。 */
+    anim_reduced(g_anim_on ? 0 : 1);
+    gui_theme_set(st_theme_token(g_theme));
+}
+
+static enum gui_token st_theme_token(int t) {
+    return t == 0 ? TOK_DARK : t == 1 ? TOK_LIGHT : TOK_HIGH_CONTRAST;
+}
+
+static void st_b_apply_theme(void) {
+    gui_theme_set(st_theme_token(g_theme));
+    cfg_set(ST_CDE_PATH, "theme",
+            g_theme == 0 ? "dark" : g_theme == 1 ? "light" : "hc");
+}
+
+static void st_b_save_simple(const char *key, const char *val) {
+    if (cfg_set(ST_CDE_PATH, key, val) != 0) {
+        ser_write("SETTINGS:write-fail key=");
+        ser_write(key ? key : "");
+        ser_write("\n");
+    }
 }
 
 /* ---- 面板规格 ------------------------------------------------------------- */
@@ -196,6 +293,13 @@ void st_refresh_options(void) {
         st_mstyle_label(i);
         block *b = btable_get(st_mstyle[i]);
         if (b) gui_mark_dirty(b->id);
+    }
+    for (int g = BGRP_THEME; g <= BGRP_ANIM; g++) {
+        for (int i = 0; i < st_b_n(g); i++) {
+            st_b_label(g, i);
+            block_id *rows = st_b_row_arr(g);
+            if (rows[i]) gui_mark_dirty(rows[i]);
+        }
     }
 }
 
@@ -355,6 +459,207 @@ static void st_mstyle_click(block_id id, int32_t lx, int32_t ly) {
     gui_force_next_frame();
 }
 
+/* ---- B 个性化分组：通用单选（usr=分组号，z=选项号） ------------------------ */
+
+static int *st_b_state(int grp) {
+    switch (grp) {
+        case BGRP_THEME: return &g_theme;
+        case BGRP_FS:    return &g_fontsize;
+        case BGRP_WP:    return &g_wallpaper;
+        case BGRP_TB:    return &g_taskbar;
+        case BGRP_ANIM:  return &g_anim_on;
+    }
+    return &g_theme;
+}
+
+static char *st_b_txtbuf(int grp, int i) {
+    switch (grp) {
+        case BGRP_THEME: return st_theme_txt[i];
+        case BGRP_FS:    return st_fs_txt[i];
+        case BGRP_WP:    return st_wp_txt[i];
+        case BGRP_TB:    return st_tb_txt[i];
+        case BGRP_ANIM:  return st_anim_txt[i];
+    }
+    return st_theme_txt[i];
+}
+
+static void st_b_label(int grp, int i) {
+    const char *name = 0;
+    switch (grp) {
+        case BGRP_THEME:
+            name = (i == 0) ? trs("Dark", "深色")
+                 : (i == 1) ? trs("Light", "浅色")
+                            : trs("High contrast", "高对比");
+            break;
+        case BGRP_FS:
+            name = (i == 0) ? trs("Small", "小")
+                 : (i == 1) ? trs("Default", "默认")
+                            : trs("Large", "大");
+            break;
+        case BGRP_WP:
+            name = (i == 0) ? trs("None", "无")
+                 : (i == 1) ? trs("Dots", "点阵")
+                            : trs("Grid", "网格");
+            break;
+        case BGRP_TB:
+            name = (i == 0) ? trs("Bottom", "底部")
+                 : (i == 1) ? trs("Left", "左侧")
+                            : trs("Right", "右侧");
+            break;
+        case BGRP_ANIM:
+            name = (i == 0) ? trs("Off", "关闭")
+                            : trs("On", "开启");
+            break;
+    }
+    char *out = st_b_txtbuf(grp, i);
+    int o = 0;
+    while (name && *name && o < 23) out[o++] = *name++;
+    out[o] = 0;
+}
+
+static void st_b_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b) return;
+    const struct style *tok = gui_active_style();
+    int grp = (int)(intptr_t)b->usr;
+    int idx = (int)b->z;
+    int sel = *st_b_state(grp) == idx;
+    gui_draw_border(b->x, b->y, b->w, b->h, tok->border, 1);
+    if (sel) {
+        int dw = 8, dh = 8;
+        gui_fill_rect(b->x + (b->w - dw) / 2, b->y + (b->h - dh) / 2,
+                      dw, dh, tok->accent);
+    }
+}
+
+static block_id *st_b_row_arr(int grp) {
+    switch (grp) {
+        case BGRP_THEME: return st_theme;
+        case BGRP_FS:    return st_fs;
+        case BGRP_WP:    return st_wp;
+        case BGRP_TB:    return st_tb;
+        case BGRP_ANIM:  return st_anim;
+    }
+    return st_theme;
+}
+
+static int st_b_n(int grp) {
+    switch (grp) {
+        case BGRP_THEME: return ST_THEME_N;
+        case BGRP_FS:    return ST_FS_N;
+        case BGRP_WP:    return ST_WP_N;
+        case BGRP_TB:    return ST_TB_N;
+        case BGRP_ANIM:  return ST_ANIM_N;
+    }
+    return 2;
+}
+
+static void st_b_build_group(block_id parent, int grp,
+                             const char *en, const char *zh) {
+    blk_spec cat = st_panel(LAYER_WORK, 160, 16, 0);
+    cat.role_fg = ROLE_ACCENT;
+    b_text(parent, &cat, trs(en, zh));
+    block_id *rows = st_b_row_arr(grp);
+    int n = st_b_n(grp);
+    for (int i = 0; i < n; i++) {
+        st_b_label(grp, i);
+        blk_spec row = st_panel(LAYER_WORK, 160, 20, 1);
+        row.on_click = st_b_click;
+        row.z = (int32_t)i;
+        row.gap = ST_PAD;
+        rows[i] = b_row(parent, &row);
+        blk_spec rad = st_panel(LAYER_WORK, 16, 16, 0);
+        rad.role_bg = ROLE_NONE; rad.bg = INHERIT_COLOR;
+        rad.render = st_b_render;
+        rad.usr = (void *)(intptr_t)grp;
+        b_rect(rows[i], &rad);
+        b_text(rows[i], 0, st_b_txtbuf(grp, i));
+    }
+}
+
+static void st_b_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *b = btable_get(id);
+    if (!b) return;
+    int grp = (int)(intptr_t)b->usr;
+    int i = (int)b->z;
+    int *st = st_b_state(grp);
+    *st = i;
+    switch (grp) {
+        case BGRP_THEME:
+            st_b_apply_theme();
+            break;
+        case BGRP_FS:
+            st_b_save_simple("fontsize", i == 0 ? "small" : i == 2 ? "large" : "default");
+            break;
+        case BGRP_WP:
+            st_b_save_simple("wallpaper", i == 1 ? "dots" : i == 2 ? "grid" : "none");
+            break;
+        case BGRP_TB:
+            st_b_save_simple("taskbar", i == 1 ? "left" : i == 2 ? "right" : "bottom");
+            break;
+        case BGRP_ANIM:
+            anim_reduced(i == 0 ? 1 : 0);
+            st_b_save_simple("anim", i == 1 ? "on" : "off");
+            break;
+    }
+    block_id *rows = st_b_row_arr(grp);
+    for (int k = 0; k < st_b_n(grp); k++)
+        if (rows[k]) gui_mark_dirty(rows[k]);
+    gui_mark_dirty(gui_root_block()->id);
+    gui_force_next_frame();
+}
+
+/* 读回值探针：UI:theme=.. accent=.. font=.. round=.. anim=.. */
+static const char *st_b_theme_name(int t) {
+    return t == 0 ? "dark" : t == 1 ? "light" : "hc";
+}
+
+static void st_b_readback(void) {
+    uint32_t acc = 0;
+    gui_token_accent(&acc);
+    ser_write("UI:theme=");
+    ser_write(st_b_theme_name(g_theme));
+    ser_write(" accent=");
+    ser_write(pal_hex(PAL_ACCENT));
+    ser_write(" font=");
+    ser_write(g_fontsize == 0 ? "small" : g_fontsize == 2 ? "large" : "default");
+    ser_write(" round=");
+    st_dec(gui_desk_shape_mode());
+    ser_write(" anim=");
+    ser_write(g_anim_on ? "on" : "off");
+    ser_write("\n");
+}
+
+/* 探针：无头打开设置，回贴当前个性化持久化值（不改动）。 */
+void gui_probe_settings_ui(void) {
+    gui_begin();
+    gui_settings_open();
+    layout_run();
+    st_b_readback();
+    gui_settings_close();
+    gui_end();
+}
+
+/* 探针：无头打开设置，点击第 grp 组第 i 项，回贴读回值。 */
+void gui_probe_settings_b(int grp, int i) {
+    gui_begin();
+    gui_settings_open();
+    layout_run();
+    block_id *rows = st_b_row_arr(grp);
+    if (rows && rows[i]) {
+        block *b = btable_get(rows[i]);
+        if (b) {
+            gui_inject_press(b->x + b->w / 2, b->y + b->h / 2);
+            gui_inject_release();
+        }
+    }
+    gui_frame();
+    st_b_readback();
+    gui_settings_close();
+    gui_end();
+}
+
 /* 探针：无头打开 Settings，按需点击速度档 / 样式档，回贴鼠标 cfg 状态。 */
 void gui_probe_settings_mouse(int speed, int style) {
     gui_begin();
@@ -435,6 +740,11 @@ void gui_settings_close(void) {
     for (int i = 0; i < ST_ACCENT_N; i++) st_acc[i] = 0;
     for (int i = 0; i < ST_SPEED_N; i++) st_speed[i] = 0;
     for (int i = 0; i < ST_MSTYLE_N; i++) st_mstyle[i] = 0;
+    for (int i = 0; i < ST_THEME_N; i++) st_theme[i] = 0;
+    for (int i = 0; i < ST_FS_N; i++)    st_fs[i] = 0;
+    for (int i = 0; i < ST_WP_N; i++)    st_wp[i] = 0;
+    for (int i = 0; i < ST_TB_N; i++)    st_tb[i] = 0;
+    for (int i = 0; i < ST_ANIM_N; i++)  st_anim[i] = 0;
     st_title_blk = st_cat_blk = 0;
     st_body = st_cat_pane = st_opts_pane = 0;
     st_active = 0;
@@ -443,6 +753,7 @@ void gui_settings_close(void) {
 
 void gui_settings_open(void) {
     gui_settings_close();
+    st_b_load();
 
     block_id root_id = gui_root_block()->id;
     blk_spec root = st_panel(LAYER_WORK, ST_PANEL_W, ST_PANEL_H, 1);
@@ -585,6 +896,12 @@ void gui_settings_open(void) {
 
     /* I2: register with the shared instance table so taskbar / focus routing /
      * probes can see Settings.  Modal panel: no taskbar slot, no key hook. */
+    st_b_build_group(opts_id, BGRP_THEME, "Theme", "主题");
+    st_b_build_group(opts_id, BGRP_FS, "Font size", "字号");
+    st_b_build_group(opts_id, BGRP_WP, "Wallpaper", "壁纸");
+    st_b_build_group(opts_id, BGRP_TB, "Taskbar", "任务栏");
+    st_b_build_group(opts_id, BGRP_ANIM, "Animation", "动画");
+
     st_inst_id = inst_register(INST_KIND_SET, st_root,
                                trs("Settings", "设置"), 0, 0);
     ser_write("SETTINGS:inst="); st_dec(st_inst_id);

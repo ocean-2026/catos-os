@@ -121,6 +121,15 @@ void      gui_filemgr_open(const char *path);
 void      gui_filemgr_close(void);
 int       gui_filemgr_is_open(void);
 int       gui_filemgr_count(void);
+/* 2026-12-09 UI-G2：资源管理器取证探针（view 0=图标 1=列表；sort -1 保持） */
+void      gui_fm_probe_set(int slot, int view, int sort_key, int sort_asc);
+void      gui_fm_probe_sidebar(int slot, int collapsed);
+int       gui_fm_probe_menu(int slot);
+void      gui_fm_probe_info(int slot);
+int       gui_fm_probe_rect(int slot, int which, int *x, int *y, int *w, int *h);
+int       gui_fm_probe_view(int slot);
+int       gui_fm_probe_sortkey(int slot);
+int       gui_fm_probe_asc(int slot);
 /* 多实例隔离探针口径（内部，不进 CE ABI） */
 const char *gui_fm_cwd_inst(int slot);
 int       gui_fm_count_inst(int slot);

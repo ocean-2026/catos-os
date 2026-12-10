@@ -154,7 +154,7 @@ extern int  (*gui_term_key_fn(void))(int code, void *ud);
 extern int  (*gui_term_wheel_fn(void))(int dz, void *ud);
 extern int  (*gui_np_key_fn(void))(int code, void *ud);
 extern int  (*gui_np_wheel_fn(void))(int dz, void *ud);
-extern int    gui_fm_wheel_fn(void);   /* v2.83 需求 7：文件管理滚轮 */
+extern int (*gui_fm_wheel_fn(void))(int dz, void *ud);   /* v2.83 需求 7：文件管理滚轮 */
 extern int  (*gui_im_key_fn(void))(int code, void *ud);
 extern int  (*gui_fm_key_fn(void))(int code, void *ud);
 extern int  (*gui_br_key_fn(void))(int code, void *ud);

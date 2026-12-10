@@ -9035,6 +9035,8 @@ static const char *const AUTOSTART_DEFAULT =
  * boot_autostart()); keeping the constant would invite someone to re-seed
  * it by accident. */
 
+/* 探针镜像专用（-DCATOS_FM_PROBE=1）：跳过 autostart 里阻塞 shell 的 `gui`
+ * 桌面命令；`about` 等其余命令照常执行。宏未定义时行为与主线完全一致。 */
 static void boot_autostart(void) {
     if (!fs_fs_ready()) return;
     /* seed dir + default banner (fs_write_raw skips an existing file) */
@@ -9113,6 +9115,9 @@ static void boot_autostart(void) {
                 *larg = 0; larg++;
                 while (*larg == ' ' || *larg == '\t') larg++;
             }
+#ifdef CATOS_FM_PROBE
+            if (!strcmp_(lcmd, "gui")) continue;   /* 跳过阻塞 shell 的桌面命令 */
+#endif
             if (as_daemon) {
                 /* v2.72 final: the builtin-daemon branch is gone.  It existed
                  * only to boot-start sshd, and that is exactly what the user
@@ -9158,6 +9163,9 @@ static void boot_autostart(void) {
                     *larg = 0; larg++;
                     while (*larg == ' ' || *larg == '\t') larg++;
                 }
+#ifdef CATOS_FM_PROBE
+                if (!strcmp_(line, "gui")) continue;
+#endif
                 shell_exec(line, larg);
             }
             g_script_mode = 0;

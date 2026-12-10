@@ -42,6 +42,24 @@ struct style {
     uint8_t  line_h;           /* 16 字高默认行高 */
     uint8_t  radius_hc_zero;   /* 1 = 本主题强制直角（HC） */
     uint8_t  border_w_hc;      /* HC 下描边宽度（2） */
+
+    /* ---- 2026-12-09 UI-G2：组件语义色（append-only，三主题各自取值） ----
+     * 资源管理器 / 通用控件共用；绘制路径禁止再写字面量 RGB。
+     * 只新增字段，不改既有字段名/语义（既有调用方零回归）。 */
+    uint32_t muted;            /* 次级文字 / 说明文字 */
+    uint32_t hover_bg;         /* hover 行/项底 */
+    uint32_t sel_bg;           /* 选中底 */
+    uint32_t sel_fg;           /* 选中文字 */
+    uint32_t sidebar_bg;       /* 侧边栏底 */
+    uint32_t toolbar_bg;       /* 工具栏底 */
+    uint32_t status_bg;        /* 状态栏底 */
+    uint32_t preview_bg;       /* 预览栏底 */
+    uint32_t icon_dir;         /* 目录图标色 */
+    uint32_t icon_file;        /* 普通文件图标色 */
+    uint32_t icon_image;       /* 图片/媒体图标色 */
+    uint32_t dot_close;        /* 标题条圆点：关闭（mac 品牌色，取值不变） */
+    uint32_t dot_min;          /* 标题条圆点：最小化 */
+    uint32_t dot_full;         /* 标题条圆点：全屏 */
 };
 
 enum gui_token {

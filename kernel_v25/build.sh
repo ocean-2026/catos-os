@@ -63,6 +63,20 @@ if [ "${GUI_AUTOSTART:-0}" = "1" ]; then
     echo "== autostart build: GUI_AUTOSTART=1 =="
 fi
 
+# 探针镜像（FM_PROBE=1 / CATOS_FM_PROBE=1）：autostart 跳过阻塞 shell 的 `gui`
+# 桌面命令，便于宿主机向 shell 注入文件管理器探针；宏未定义时行为与主线一致。
+if [ "${CATOS_FM_PROBE:-0}" = "1" ] || [ "${FM_PROBE:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_FM_PROBE"
+    echo "== probe build: CATOS_FM_PROBE=1 =="
+fi
+
+# 镜像指纹：BUILD_TAG 注入 CATOS_BUILD_TAG，boot 早期串口首行 `ISO:<tag>` 区分
+# 探针/分辨率版本；默认分支可不带标签（内核回退 iso-unknown）。
+if [ -n "${BUILD_TAG:-}" ]; then
+    CFLAGS="$CFLAGS -DCATOS_BUILD_TAG=\"${BUILD_TAG}\""
+    echo "== build tag: ${BUILD_TAG} =="
+fi
+
 # find a working python (needed for the built-in ISO generator and for
 # embedding the CE apps into the kernel image)
 PY=""

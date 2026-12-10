@@ -5712,6 +5712,77 @@ static void np_save_loop_run(void) {
     gui_frame();
 }
 
+
+/* 2026-12-09 UI-G2：资源管理器取证巡场。全部走真实手势注入（不直接改状态），
+ * 串口逐步断言；供 1024/1280 两组全屏截图前的行为自证。 */
+static void fm_probe_tour(void) {
+    int x = 0, y = 0, w = 0, h = 0;
+    /* 夹具：一个子目录 + 一个文本文件，保证"进目录/双击开文件"可判定 */
+    fs_mkdir("/Wdemo");
+    fs_mkdir("/Wdemo/sub");
+    fs_entry_t *e = fs_create_file("/Wdemo/hello.txt");
+    if (e) {
+        e->data[0] = 'h'; e->data[1] = 'i'; e->data[2] = 0;
+        e->size = 2;
+        fs_save(e);
+    }
+    gui_filemgr_open("/Wdemo");
+    gui_fm_probe_set(0, 0, 0, 1);
+    gui_frame();
+
+    /* 双击第一格（sub 目录）→ 进入 */
+    gui_fm_probe_rect(0, 1, &x, &y, &w, &h);
+    int cx = x + 8 + 48, cy = y + 8 + 48;
+    gui_inject_press(cx, cy); gui_inject_release();
+    gui_inject_press(cx, cy); gui_inject_release();
+    gui_frame();
+    ser_write("GUI:fm-tour step=enter cwd="); ser_write(gui_fm_cwd_inst(0)); ser_write("\n");
+
+    /* Backspace 上一级 */
+    gui_inject_key(8);
+    gui_frame();
+    ser_write("GUI:fm-tour step=back cwd="); ser_write(gui_fm_cwd_inst(0)); ser_write("\n");
+
+    /* 双击第二格（hello.txt）→ 记事本；Esc 关记事本 */
+    gui_fm_probe_rect(0, 1, &x, &y, &w, &h);
+    cx = x + 8 + (96 + 8) + 48;
+    gui_inject_press(cx, cy); gui_inject_release();
+    gui_inject_press(cx, cy); gui_inject_release();
+    gui_frame();
+    ser_write("GUI:fm-tour step=openfile focused=");
+    { const inst_rec_t *a = inst_active();
+      ser_write(a && a->kind == INST_KIND_NP ? "notepad" :
+                a && a->kind == INST_KIND_FM ? "files" : "other"); }
+    ser_write("\n");
+    gui_inject_key(27);
+    gui_frame();
+
+    /* 工具栏切列表视图（真实点击按钮） */
+    gui_fm_probe_rect(0, 2, &x, &y, &w, &h);
+    int vx2 = w - 8 - 160 - 8 - 40;      /* 第二个视图钮左沿 */
+    gui_inject_press(x + vx2 + 20, y + 24);
+    gui_inject_release();
+    gui_frame();
+    ser_write("GUI:fm-tour step=list view=");
+    ser_write(gui_fm_probe_view(0) == 1 ? "list" : "icon"); ser_write("\n");
+
+    /* 点表头"大小"列 → 按大小排序 */
+    gui_fm_probe_rect(0, 1, &x, &y, &w, &h);
+    int col1 = 8 + (w - 16) * 42 / 100;
+    gui_inject_press(x + col1 + 8, y + 16);
+    gui_inject_release();
+    gui_frame();
+    ser_write("GUI:fm-tour step=sort key=");
+    ser_write(gui_fm_probe_sortkey(0) == 1 ? "size" :
+              gui_fm_probe_sortkey(0) == 2 ? "time" : "name");
+    ser_write(" asc="); ser_dec(gui_fm_probe_asc(0)); ser_write("\n");
+
+    /* 滚轮（内容区中心） */
+    gui_inject_wheel(x + w / 2, y + h / 2, 2);
+    gui_frame();
+    ser_write("GUI:fm-tour step=wheel\n");
+}
+
 void gui_shell_cmd(const char *arg) {
     if (arg && *arg) {
         if (!strcmp_probe(arg, "idem"))  { gui_probe_idempotent(); return; }
@@ -5752,6 +5823,25 @@ void gui_shell_cmd(const char *arg) {
                                 st = sw2[0] == '1' ? 1 : 0; }
                 }
                 gui_probe_settings_mouse(sp, st);
+                return;
+            }
+            if (!strcmp_probe(swa, "setpanel-ui")) {
+                gui_probe_settings_ui();
+                return;
+            }
+            if (!strcmp_probe(swa, "setpanel-b")) {
+                int grp = 0, opt = 1;
+                if (sra) {
+                    char gw[8], ow[8]; const char *r1 = 0, *r2 = 0;
+                    split_word(sra, gw, sizeof(gw), &r1);
+                    grp = 0;
+                    for (const char *p = gw; *p; p++) grp = grp * 10 + (*p - '0');
+                    if (r1) { while (*r1 == ' ') r1++;
+                              split_word(r1, ow, sizeof(ow), &r2);
+                              opt = 0;
+                              for (const char *p = ow; *p; p++) opt = opt * 10 + (*p - '0'); }
+                }
+                gui_probe_settings_b(grp, opt);
                 return;
             }
         }
@@ -5909,6 +5999,9 @@ void gui_shell_cmd(const char *arg) {
     int shot_decl_img = 0;   /* v3：声明语法 img=/icon= 按钮截图 */
     int shot_hov_gap = 0;              /* P1-1 小修：悬停条目留白（命中容器本身） */
     int shot_style = -1;   /* -1 保持档位；0 app；1 calm */
+    /* 2026-12-09 UI-G2：资源管理器探针参数 */
+    int fm_p_view = -1, fm_p_sort = -1, fm_p_asc = -1, fm_p_sidebar = -1;
+    int fm_p_menu = 0, fm_p_info = 0, fm_p_tour = 0, fm_p_rects = 0;
     enum gui_token shot_tok = TOK_DARK;
     enum { APP_NONE, APP_NOTEPAD, APP_CANVAS, APP_FILEMGR, APP_IMAGES, APP_BROWSER, APP_SETTINGS };
 #define APP_BLKGEN 99   /* 追加：blkgen 内置页；不改动既有枚举成员 */
@@ -5957,6 +6050,16 @@ void gui_shell_cmd(const char *arg) {
     else if (!strcmp_probe(word, "shot-notepad")) { app_open = APP_NOTEPAD; app_path[0] = 0; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-canvas"))  { app_open = APP_CANVAS; }
     else if (!strcmp_probe(word, "shot-files"))   { app_open = APP_FILEMGR; app_path[0] = 0; }
+    else if (!strcmp_probe(word, "fm2"))         { app_open = APP_FILEMGR; fm_p_view = 0; }
+    else if (!strcmp_probe(word, "fm2-list"))    { app_open = APP_FILEMGR; fm_p_view = 1; }
+    else if (!strcmp_probe(word, "fm2-sort"))    { app_open = APP_FILEMGR; fm_p_view = 1; fm_p_sort = 1; fm_p_asc = 0; }
+    else if (!strcmp_probe(word, "fm2-menu"))    { app_open = APP_FILEMGR; fm_p_view = 1; fm_p_menu = 1; }
+    else if (!strcmp_probe(word, "fm2-props"))   { app_open = APP_FILEMGR; fm_p_view = 1; fm_p_info = 1; }
+    else if (!strcmp_probe(word, "fm2-collapse")){ app_open = APP_FILEMGR; fm_p_view = 0; fm_p_sidebar = 1; }
+    else if (!strcmp_probe(word, "fm2-empty"))   { app_open = APP_FILEMGR; fm_p_view = 0;
+                                                   fs_mkdir("/Wempty"); xcopy_local(app_path, sizeof(app_path), "/Wempty"); }
+    else if (!strcmp_probe(word, "fm2-tour"))    { app_open = APP_FILEMGR; fm_p_tour = 1; probe_no_sample = 1; }
+    else if (!strcmp_probe(word, "fm2-rects"))   { app_open = APP_FILEMGR; fm_p_rects = 1; }
     else if (!strcmp_probe(word, "shot-images"))  { app_open = APP_IMAGES; app_path[0] = 0; }
     else if (!strcmp_probe(word, "shot-browser")) { app_open = APP_BROWSER; app_path[0] = 0; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-settings")) { app_open = APP_SETTINGS; probe_no_sample = 1; }
@@ -6053,6 +6156,32 @@ void gui_shell_cmd(const char *arg) {
     if (np_loop > 0) np_save_loop_run();
     if (app_open == APP_CANVAS)  gui_canvas_demo();
     if (app_open == APP_FILEMGR) gui_filemgr_open(app_path[0] ? app_path : 0);
+    if (app_open == APP_FILEMGR && fm_p_rects) {
+        /* 矩形探针：root/toolbar/sidebar/content/preview/status 几何落串口，
+         * 复核内容块高/工具栏宽是否被布局分到（对应 1 行 / 工具栏右段未入图）。 */
+        static const char *rn[6] = {"root", "content", "toolbar", "sidebar", "status", "preview"};
+        for (int q = 0; q < 6; q++) {
+            int rx = 0, ry = 0, rw = 0, rh = 0;
+            if (gui_fm_probe_rect(0, q, &rx, &ry, &rw, &rh)) {
+                ser_write("FM:rect "); ser_write(rn[q]);
+                ser_write(" x="); ser_dec((uint32_t)rx);
+                ser_write(" y="); ser_dec((uint32_t)ry);
+                ser_write(" w="); ser_dec((uint32_t)rw);
+                ser_write(" h="); ser_dec((uint32_t)rh);
+                ser_write("\n");
+            }
+        }
+        gui_frame();
+    }
+    if (app_open == APP_FILEMGR && fm_p_tour) { fm_probe_tour(); gui_frame(); }
+    else if (app_open == APP_FILEMGR && (fm_p_view >= 0 || fm_p_sidebar >= 0 ||
+                                         fm_p_menu || fm_p_info)) {
+        if (fm_p_sidebar >= 0) gui_fm_probe_sidebar(0, fm_p_sidebar);
+        if (fm_p_view >= 0) gui_fm_probe_set(0, fm_p_view, fm_p_sort, fm_p_asc);
+        if (fm_p_info) { gui_fm_select(0, 0); gui_fm_probe_info(0); }
+        if (fm_p_menu) gui_fm_probe_menu(0);
+        gui_frame();
+    }
     if (app_open == APP_IMAGES) {
         gui_images_open(app_path[0] ? app_path : 0);
         if (im_shrink_probe) {
