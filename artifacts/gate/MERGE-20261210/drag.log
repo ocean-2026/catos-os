@@ -1,0 +1,8 @@
+SHA256 8b41ae33031868880deda9b97831ec76c7932ff5f82f85e5e15f346ee0af4c09  drag  18:44:30
+=== deny === PASS :: attempt=1
+  raw: GUI:deny denied=2 denied_moved=0 sample_moved=1 result=1
+=== drag === PASS :: attempt=1 frame_us=3017 budget_ok=1
+  raw: GUI:drag ax=0 ay=0 bx=200 by=100 measured=0 total=5 subtree=2 damage_rects=1 damage_area=768 frame_us=3017 budget_ok=1 b_same=1 result=1
+SUMMARY 2/2 PASS
+  deny       PASS
+  drag       PASS
