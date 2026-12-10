@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 131072 src 150000 tok 32000 data 131072 sym 1024 st 16
+source: artifacts/cc-native/20261210-1430/scratch/repro.c
+  222 bytes, 72 tokens
+  code 189 B, data 288 B
+  image 501 bytes
+OK -> /tmp/repro2.ce

@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 131072 src 150000 tok 32000 data 131072 sym 1024 st 16
+source: /home/user/work/.cc56/fp57/src/CC.C
+  135936 bytes, 28246 tokens
+  code 120612 B, data 88154 B
+  image 208790 bytes
+OK -> /tmp/cc-host.ce

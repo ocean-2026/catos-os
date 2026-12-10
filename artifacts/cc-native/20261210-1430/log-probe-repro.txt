@@ -1,0 +1,10 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 131072 src 150000 tok 32000 data 131072 sym 1024 st 16
+source: /SRC/R.C
+  222 bytes, 72 tokens
+cc: line 7: no such member [token: kind 2]
+  data 288/131072 B
+  PR line=7 base=g_mac obj_st=1952 sst=1952 sarr=1 ssz=36 mn.len=4 mn=name tag= nmemb=0 list=
+  ST: [0=,n=1] [1=,n=2]
+  AL: [dummy_t,sz=4,ptr=0,st=0] [mac_t,sz=36,ptr=0,st=1952]
