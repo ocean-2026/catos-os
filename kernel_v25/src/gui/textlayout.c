@@ -352,17 +352,35 @@ static int cov_at(int slot, int wide, const void *g, int tx, int ty,
         return wide ? (hz_bit(g, sx, sy) ? 255 : 0)
                     : (ascii_bit(g, sx, sy) ? 255 : 0);
     }
-    if (slot == 3) {                        /* 24px：1.5 倍 2x2 加权 */
-        int cw = wide ? 24 : 12, ch = 24;
-        int c0 = tx * 16 / cw, c1 = (tx + 1) * 16 / cw - 1;
-        int r0 = ty * 16 / ch, r1 = (ty + 1) * 16 / ch - 1;
-        int hits = 0, tot = 0;
-        for (int r = r0; r <= r1; r++)
+    if (slot == 3) {                        /* 24px：1.5 倍，面积加权采样 */
+        /* T-2026-12-10-23：旧式 `c1=(tx+1)*16/cw-1` 在 16→24 的 1.5 倍下
+         * 每 3 个目标列/行落空一次（c0>c1 → tot=0），字形出现空格；
+         * 伪粗再以 cov(tx-1) 补这些空列，同一笔画被复制成两列 → 横向重影。
+         * 现按目标像素与源像素的真实交叠面积取覆盖率：目标 tx 覆盖源坐标
+         * [tx*sw,(tx+1)*sw)（单位 1/cw 源像素），源像素 c 覆盖
+         * [c*cw,(c+1)*cw)；交集加权，权重和恒为 sw*sh，除零不可能。 */
+        int sw = wide ? 16 : 8, sh = 16;    /* 源字模：汉字 16 宽 / ASCII 8 宽 */
+        int cw = wide ? 24 : 12, ch = 24;   /* 目标格：1.5 倍 */
+        int x0 = tx * sw, x1 = (tx + 1) * sw;
+        int y0 = ty * sh, y1 = (ty + 1) * sh;
+        int c0 = x0 / cw, c1 = (x1 - 1) / cw;
+        int r0 = y0 / ch, r1 = (y1 - 1) / ch;
+        int acc = 0;
+        for (int r = r0; r <= r1; r++) {
+            int ry1 = (r + 1) * ch < y1 ? (r + 1) * ch : y1;
+            int ry0 = r * ch > y0 ? r * ch : y0;
+            int oy = ry1 - ry0;
+            if (oy <= 0) continue;
             for (int c = c0; c <= c1; c++) {
-                tot++;
-                if (wide ? hz_bit(g, c, r) : ascii_bit(g, c, r)) hits++;
+                int rx1 = (c + 1) * cw < x1 ? (c + 1) * cw : x1;
+                int rx0 = c * cw > x0 ? c * cw : x0;
+                int ox = rx1 - rx0;
+                if (ox <= 0) continue;
+                if (wide ? hz_bit(g, c, r) : ascii_bit(g, c, r))
+                    acc += ox * oy;
             }
-        return tot ? hits * 255 / tot : 0;
+        }
+        return acc * 255 / (sw * sh);
     }
     /* 16px 原生 */
     return wide ? (hz_bit(g, tx, ty) ? 255 : 0)
