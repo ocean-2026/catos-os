@@ -108,6 +108,15 @@ const inst_rec_t *inst_active(void) {
     return 0;
 }
 
+/* 按窗口根块反查实例 id：输入层"点窗即聚焦"用。未登记返回 0。 */
+uint32_t inst_id_of_root(uint32_t root) {
+    if (!g_recs || !root) return 0;
+    for (int i = 0; i < REG_CAP; i++)
+        if (g_recs[i].inst_id != 0 && g_recs[i].root == root)
+            return g_recs[i].inst_id;
+    return 0;
+}
+
 /* 唯一写 active 的入口：先清全表，再置一条。返回 1 = 目标存在，0 = 无效 id。
  * 除本入口外，任何组件不得直接写记录 active 位（04-C3.3 F-1）。 */
 int inst_set_active(uint32_t inst_id) {

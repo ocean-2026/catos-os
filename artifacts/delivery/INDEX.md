@@ -241,3 +241,12 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
   开机声卡行改为"真实后端 + 探测位图"；`sndtest` 显示 `back=` 且 PCSPK 判 tone-only；
   `cc.c` 加 `g_star_no_load = 0;`（#53 第一处缺陷）
 - 门禁：`artifacts/gate/M-20261209`（合并态 14 门 + 内容级校验，见 SUMMARY）
+
+## catos-v2.83.8（2026-12-10 12:30 午间补位，rtc 本地时间 + #53/#54 已在 main）
+
+- 文件：`catos-v2.83.8.iso`（12,636,160 B，sha256 前 24 位 `576cff886922716160446861`，
+  ISO 内载荷 `ISO_BLOB_SHA256=ab92b73f…`，`verify_iso_payload.py` = MATCH）
+- 变化：`rtc_read()` 出口统一按本地时区（默认 +8、跨日/跨月/闰年回卷），任务栏时钟/`date`/FAT 时间戳同时本地化；
+  含已落 main 的 `#53`（`*o` 漏解引用）、`#54`（`->` 对调用结果多解一层）
+- 门禁：`artifacts/gate/TZ-20261210`（14/14 内容级 GREEN，载荷就是本 ISO 的载荷）
+- 链接：https://aka.doubaocdn.com/s/COyfUPRHk9

@@ -5509,6 +5509,97 @@ static void gui_probe_batch_close(const char *state) {
     gui_idle_loop();
 }
 
+/* 2026-12-10 穿层回归（用户口径：image 在底层，点上面的 setting 却聚焦 image）。
+ * 手工先开图片窗再开设置窗，把 active 压回图片（inst_set_active 不抬窗），
+ * 然后在两窗相交区真实注入一次按下/抬起，断言：
+ *   hit 属于设置窗（上层）、active 变成设置窗。 */
+static void gui_probe_stackclick(void) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("STK: result=0 reason=mode\n");
+        con_set_gui_mode(0);
+        return;
+    }
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+    gui_demo_build();
+
+    gui_images_open(0);
+    layout_run(); gui_frame();
+    const inst_rec_t *ia = inst_active();
+    uint32_t im_inst = ia ? ia->inst_id : 0;
+    int im_kind = ia ? (int)ia->kind : 0;
+
+    gui_settings_open();
+    layout_run(); gui_frame();
+    const inst_rec_t *sa = inst_active();
+    int st_kind = sa ? (int)sa->kind : 0;
+
+    int sx = 0, sy = 0, sw = 0, sh = 0;
+    st_probe_rects(-1, &sx, &sy, &sw, &sh);
+
+    /* 设置根块 = root 里矩形与 st_probe_rects 吻合的那块；另一个可见工作窗是图片。 */
+    block *stb = 0, *imb = 0;
+    block *rt = gui_root_block();
+    for (block *c = rt->first_child; c; c = c->next_sibling) {
+        if (c->layer != LAYER_WORK || !c->visible) continue;
+        if (c->x == sx && c->y == sy) stb = c; else imb = c;
+    }
+    if (!stb || !imb) {
+        ser_write("STK: result=0 reason=win-not-found\n");
+        layout_run(); gui_frame(); gui_idle_loop();
+        return;
+    }
+    int x0 = sx > imb->x ? sx : imb->x;
+    int y0 = sy > imb->y ? sy : imb->y;
+    int x1 = (sx + sw) < (imb->x + imb->w) ? (sx + sw) : (imb->x + imb->w);
+    int y1 = (sy + sh) < (imb->y + imb->h) ? (sy + sh) : (imb->y + imb->h);
+    int px = (x0 + x1) / 2, py = (y0 + y1) / 2;
+
+    ser_write("STK:before st z="); ser_dec((uint32_t)stb->z);
+    ser_write(" im z="); ser_dec((uint32_t)imb->z);
+    ser_write(" point="); ser_dec((uint32_t)px); ser_write(","); ser_dec((uint32_t)py);
+    ser_write(" st_rect="); ser_dec((uint32_t)sx); ser_write(",");
+    ser_dec((uint32_t)sy); ser_write(","); ser_dec((uint32_t)sw); ser_write(",");
+    ser_dec((uint32_t)sh); ser_write(" im_rect="); ser_dec((uint32_t)imb->x);
+    ser_write(","); ser_dec((uint32_t)imb->y); ser_write(",");
+    ser_dec((uint32_t)imb->w); ser_write(","); ser_dec((uint32_t)imb->h);
+    ser_write("\n");
+
+    /* 把 active 压回图片窗（不抬 z）：模拟"图片是当前活跃窗，设置在它上面刚开"。 */
+    if (im_inst) inst_set_active(im_inst);
+
+    block_id hit = gui_hit_test(px, py);
+    int hit_is_st = 0;
+    if (hit) {
+        block *h = btable_get(hit);
+        block *w = h;
+        while (w && w->parent && w->parent->kind != BLK_ROOT) w = w->parent;
+        hit_is_st = (w == stb);
+    }
+    gui_inject_press(px, py);
+    gui_inject_release();
+    const inst_rec_t *na = inst_active();
+    int after_kind = na ? (int)na->kind : 0;
+
+    ser_write("STK:hit="); ser_dec((uint32_t)hit);
+    ser_write(" hit_is_settings="); ser_dec((uint32_t)(hit_is_st ? 1 : 0));
+    ser_write(" active_kind="); ser_dec((uint32_t)after_kind);
+    ser_write(" (im="); ser_dec((uint32_t)im_kind);
+    ser_write(" st="); ser_dec((uint32_t)st_kind); ser_write(")");
+    /* 判据用窗口根块 id 比对，不用 kind：设置与图片 kind 不同但都非 0，
+     * 只比 kind 容易在"两边都没切"时假通过。 */
+    int active_is_st = (na && na->root == stb->id) ? 1 : 0;
+    ser_write(" active_root=st="); ser_dec((uint32_t)active_is_st);
+    ser_write(" result=");
+    ser_dec((hit_is_st && active_is_st && after_kind != im_kind) ? 1 : 0);
+    ser_write("\n");
+
+    gui_mark_dirty(gui_root_block()->id);
+    layout_run(); gui_frame();
+    gui_idle_loop();
+}
+
 /* I2: headless Settings panel probe -- registers with the instance table and
  * unregisters on close, so the serial log proves both directions. */
 static void gui_probe_settings(void) {
@@ -5639,6 +5730,7 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "idle"))  { gui_probe_idle(); return; }
         if (!strcmp_probe(arg, "home"))  { gui_probe_home(); return; }
         if (!strcmp_probe(arg, "setpanel")) { gui_probe_settings(); return; }
+        if (!strcmp_probe(arg, "stackclick")) { gui_probe_stackclick(); return; }
         {
             char swa[32]; const char *sra = 0;
             split_word(arg, swa, sizeof(swa), &sra);

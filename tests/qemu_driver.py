@@ -237,7 +237,12 @@ def read_screen(s):
     "0x0b200b20" and scramble every character -- hence the explicit
     8-digit match plus little-endian unpacking.
     """
-    nbytes = VGA_COLS * VGA_ROWS * 2
+    # 12-10: the console is not always 80x25.  After `text` on a 1280x1024
+    # guest the back-end can own a wider/longer matrix, and decoding 4000
+    # bytes at stride 80 turned every row into a single character.  Read a
+    # fixed 16 KiB window and let _pick_geometry() choose the stride that
+    # keeps printable characters aligned; 80x25 stays the default when it wins.
+    nbytes = 16384
     out = cmd(s, "xp /%d 0x%x" % (nbytes, VGA_TEXT), wait=2.0)
     data = bytearray()
     for line in out.splitlines():
@@ -251,16 +256,55 @@ def read_screen(s):
                            (v >> 16) & 0xFF, (v >> 24) & 0xFF))
     if not data:
         return ""
-    rows = []
-    for r in range(VGA_ROWS):
+    cols, nrows = _pick_geometry(data)
+    return _decode_text(data, cols, nrows)
+
+
+_GEOM_CANDIDATES = [(80, 25), (80, 30), (80, 50), (100, 37),
+                    (128, 32), (128, 40), (128, 48), (128, 64),
+                    (132, 60), (160, 50)]
+
+
+def _decode_text(data, cols, rows):
+    out_rows = []
+    for r in range(rows):
         chars = []
-        base = r * VGA_COLS * 2
-        for c in range(VGA_COLS):
+        base = r * cols * 2
+        for c in range(cols):
             off = base + c * 2
             if off < len(data):
                 chars.append(chr(data[off]) if 32 <= data[off] < 127 else " ")
-        rows.append("".join(chars).rstrip())
-    return "\n".join(rows)
+        out_rows.append("".join(chars).rstrip())
+    return "\n".join(out_rows)
+
+
+def _pick_geometry(data):
+    """Choose (cols, rows) whose stride keeps printable bytes in the char
+    slots.  A wrong stride interleaves attribute bytes (0x00-0x1f) into the
+    text, so the printable ratio roughly halves; the best score wins and
+    80x25 is preferred on ties (legacy tests)."""
+    best = (VGA_COLS, VGA_ROWS)
+    best_score = -1.0
+    for cols, rows in _GEOM_CANDIDATES:
+        need = cols * rows * 2
+        if need > len(data):
+            continue
+        cells = cols * rows
+        printable = 0
+        letters = 0
+        for i in range(cells):
+            b = data[i * 2]
+            if 32 <= b < 127:
+                printable += 1
+                if (65 <= b <= 90) or (97 <= b <= 122) or (48 <= b <= 57):
+                    letters += 1
+        score = printable / float(cells) + 0.5 * letters / float(cells)
+        if score > best_score + 1e-9:
+            best_score = score
+            best = (cols, rows)
+        elif abs(score - best_score) <= 1e-9 and (cols, rows) == (VGA_COLS, VGA_ROWS):
+            best = (cols, rows)
+    return best
 
 
 def screen_text(s):

@@ -495,3 +495,54 @@
 - **`feat/audio-v3` 并入 main**：仅 `shell.c` 两张命令表冲突，取并集（保留 `es1370gr`）。
 - **门禁 `artifacts/gate/M-20261209`**：合并态 14 门 + `--finalize`，结果见该目录 `SUMMARY.txt`。
 - **`D:\CatOs` 未同步**：Windows 环境不可达（`ENV_NOT_FOUND`），改给 ISO 的 CDN 链接。
+
+## 2026-12-10 00:00– 跨夜（主题：UI 全面优化 + 必要应用，07:00 收口）
+
+- **主线（监工）本轮已完成**：
+  - `#53`(单星泄漏) + `#54`(`->` 对调用结果多解一层) 两处 codegen 修复落 main；随后
+    **14 门内容级校验 `artifacts/gate/O2-20261209` = GREEN**（payload `359f46ab…`、`logs 14/14`、
+    `log content = OK`、`pixel groups = all groups PASS`、HEAD `1fa1ed2`、CLEAN）。这是 17:23
+    假绿事件之后**第一次由内容校验器判定的真绿**。
+  - **T-07-03（`be_text` 重入）闭环**：探针两处基础设施 bug 修掉（`read_screen` 16 KiB 自适应几何、
+    `rows_of` 不再把整串按字符拆行），`vdiag` 真跑，`artifacts/vdiag-20261210-003453` **GREEN**
+    （V1/V2/V3 PASS，V4 因 `text_diag()` 只写屏不镜像串口改判 N/A）。提交 `eb7c990`。
+  - 读屏改动回归核验：`--subset "e3 drag"` 复跑 **GREEN**，无回归。
+- **B2 仍有第三层**：`CC2.CE`(207,402 B) 自编 `cc.c` 时在第 31 行 `SRC_MAX` 处被判"不支持的类型/限定符"，
+  `data 0/131072 B`、exit(1)、`CC3.CE missing`。stage1 用 `/bin/cc.ce` 编同一文件正常 ⇒
+  又是 codegen 让 CC2 自身解析路径出错。今晚不占用主窗口深挖，记为新问题 #55 交给下一个自举窗口。
+- **两条主题线**（worktree 隔离，均未 push）：
+  - GUI 线 `catos-ui`（feat/ui-g2）：token 化标题栏三色圆点 + filemgr 假绿定性回填 + FM v2 取证 harness。
+  - 应用线 `catos-apps`（feat/apps-overnight）：绘图应用 v1（画笔/橡皮/线/矩形/椭圆/取色，撤销重做 24 步，
+    落盘 BMP）、浏览器 Markdown 分支（标题/列表/围栏码块/粗斜体/行内码/链接/水平线 + 3 份中文样例）。
+- **排班纪律**：QEMU 单实例，全局 `flock`；两名子代理共用 `catos-ui` 的冲突已裁决（catos-ui 归 GUI 线独占）。
+
+## 2026-12-10 01:43– 每日待办清零轮（与跨夜同窗）
+
+- **关掉 T-2026-12-10-01（任务栏时钟 UTC，P1/SLA 12-12）**：修法落在 `rtc_read()` 出口（默认 +8，
+  跨日/跨月/闰年回卷，运行期/构建期都可覆盖），一处改动让任务栏时钟、`date`、FAT 时间戳同时本地化，
+  避免改 `chrome.c` 与 UI 线撞车。证据 `artifacts/rtc-tz-20261210-0205/`（串口 `RTC:tz=+08 loc=02:05:21`、
+  桌面右下角 `02:07:36` 对宿主 02:07:40）、探针 `tests/rtc_tz_probe.py`；提交 `d339f1a` + `1bf9261`。
+- **门禁 `artifacts/gate/TZ-20261210` = 14/14 GREEN**（载荷 `ab92b73f…`、`log content = OK`、
+  `pixel groups = all groups PASS`、HEAD `6e980a6`、CLEAN）。分片原因与可信度边界写在同目录 `README.md`：
+  VM 约 10 分钟必自重启，整跑 30 分钟必被连坐，故只构建一次、其余 `--no-build` 分五片，
+  pixel 十组逐组重跑（每组真跑、同载荷，非人工改判）。
+- **`固定职责`核验**：问题清单新增「三十四、历史待验证条目结案裁定」——#52 两行作废（被 #53 取代，
+  `pp_putc` 侧真因是 `*o` 漏解引用）、#55 从"待定位"转"待修（已定位 freestanding 变体整体失效）"、
+  `user_regress` 段 ① 档通过、T-07-03 已闭环。
+- **三条线同窗**：自举线（#55 二分，只读码/宿主）、GUI 线（D5 窗口尺寸+居中、1024/1280 双套图）、
+  应用线（A 类 Markdown P0 返修、绘图白色残影）。QEMU 02:05–02:36 归主线门禁，之后放行 GUI 线。
+- **未 push**（时间锁 22:00–06:00）。
+
+## 2026-12-10 12:12–12:40 午间待办补位（走「核对 + 推送 + 同步」分支）
+
+- **判定**：当天 00:00 跨夜轮与 01:43 清零轮都已执行且证据齐全（`artifacts/gate/TZ-20261210` 14/14 GREEN、
+  T-01 串口+桌面双证据），故本轮不重复施工、不重跑门禁，只做核对、推送与同步。
+- **核对结论**：`main` 本地领先 `origin/main` 16 个提交（06:10 的解禁推送实际未成功，本次补上）；
+  `artifacts/gate` 下当天只有 `TZ-20261210` 一个目录，与待办表 T-01 的"已关闭"一致，无状态漂移。
+- **推送（12:16）**：`main` `e5628b9..e775481`；新建 `feat/ui-g2`（`524b776`）、`feat/apps-overnight`（`330bf35`）；
+  `feat/cc-bootstrap2` `5b6b7e9..5441f54`（自举线本轮新增 `c842602` #56 修法、`22d32bf` 问题清单 §32、
+  `5441f54` 宿主复跑证据）。凭证用一次性 `GIT_ASKPASS`，用完即删，未落任何日志。
+- **ISO**：把已验证载荷 `ab92b73f…` 的 `kernel_v25/catos.iso`（12,636,160 B）另存为 **`catos-v2.83.8.iso`**
+  （sha256 前 24 位 `576cff886922716160446861`），`verify_iso_payload.py` = MATCH。
+- **同步 `D:\CatOs`**：Windows 端恢复在线，`9474f72..e775481` 快进成功；ISO 经 CDN 下载，size 12,636,160 B、
+  sha256 前 24 位与本机一致。

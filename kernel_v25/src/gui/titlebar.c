@@ -182,10 +182,13 @@ static void tbar_dot_spans(block *b, uint32_t color, int rout, int rin, int shap
     }
 }
 
-static void tbar_dot_render(block_id id) {
+/* 2026-12-10 修复「点关闭钮无效」：圆点块的 usr 曾被写成 kind，导致
+ * filemgr/browser/term 的 on_close 取不到自己的实例指针（读到 0 → 判空
+ * return）。现在 usr 归还调用方，种类改由三个独立 render 入口承载
+ * （render 只能收 block_id，故每题一个函数，不再借 usr 传递）。 */
+static void tbar_dot_render_kind(block_id id, int kind) {
     block *b = btable_get(id);
     if (!b || b->w <= 0 || b->h <= 0) return;
-    int kind = (int)(uintptr_t)b->usr;
     if (kind < 0 || kind > 2) kind = DOT_KIND_CLOSE;
     int rout = (b->w < b->h ? b->w : b->h) / 2;
     if (rout < 3) rout = 3;
@@ -199,10 +202,14 @@ static void tbar_dot_render(block_id id) {
     }
 }
 
+static void tbar_dot_render_close(block_id id) { tbar_dot_render_kind(id, DOT_KIND_CLOSE); }
+static void tbar_dot_render_min(block_id id)   { tbar_dot_render_kind(id, DOT_KIND_MIN); }
+static void tbar_dot_render_full(block_id id)  { tbar_dot_render_kind(id, DOT_KIND_FULL); }
+
 static block_id tbar_dot(block_id bar, const blk_spec *proto, int32_t h,
                          uint32_t rgb, int kind,
                          void (*cb)(block_id, int32_t, int32_t), void *usr) {
-    (void)usr;
+    (void)rgb;
     blk_spec s = *proto;
     s.req_w = TBAR_DOT_SZ;
     s.req_h = (h > 0 && h < TBAR_DOT_SZ) ? h : TBAR_DOT_SZ;
@@ -215,8 +222,10 @@ static block_id tbar_dot(block_id bar, const blk_spec *proto, int32_t h,
     s.pad_l = s.pad_r = s.pad_t = s.pad_b = 0;
     s.align_cross = XALN_CENTER;
     s.on_click = cb;
-    s.usr = (void *)(uintptr_t)kind;         /* 回调忽略 usr；这里只给 render 读 */
-    s.render = tbar_dot_render;
+    s.usr = usr;                             /* 归还调用方：on_close 靠它取实例 */
+    s.render = (kind == DOT_KIND_MIN)  ? tbar_dot_render_min
+             : (kind == DOT_KIND_FULL) ? tbar_dot_render_full
+             :                           tbar_dot_render_close;
     return b_button(bar, &s, 0);
 }
 

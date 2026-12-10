@@ -592,7 +592,9 @@ void gui_settings_open(void) {
 
     st_active = 1;
     layout_run();
-    gui_raise_to_front(st_root);
+    /* 2026-12-10：打开即聚焦。原实现只 raise 不激活——active/键盘钩子/标题高亮
+     * 都留在上一个窗口，页面上看就是"设置窗开着，焦点却在别的窗"。 */
+    gui_focus_set(st_inst_id);
 }
 
 /* 08d：上报根框(i=-1)与选项行(i=0/1) bbox，供行框两两不相交断言。 */
@@ -606,7 +608,8 @@ void st_layout_rects(int i, int *x, int *y, int *w, int *h) {
  * 只读导出，不改任何几何；i=0 取选项区末行，i=1 取左栏分类块。 */
 void st_probe_rects(int i, int *x, int *y, int *w, int *h) {
     block *b = 0;
-    if (i == 0) b = btable_get(st_mstyle[ST_MSTYLE_N - 1]);
+    if (i < 0) b = btable_get(st_root);             /* 2026-12-10：-1 = 窗口根（穿层探针用） */
+    else if (i == 0) b = btable_get(st_mstyle[ST_MSTYLE_N - 1]);
     else if (i == 1) b = btable_get(st_opt[0]);
     else if (i == 2) b = btable_get(st_body);       /* T-06-05：body（ROW） */
     else if (i == 3) b = btable_get(st_cat_pane);   /* 左栏 column */

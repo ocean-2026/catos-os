@@ -1,0 +1,24 @@
+  c5.c
+  c6.c
+  --- 6 entries
+root@catos:/# /BIN/CC2.CE /SRC/C1.C /BIN/C1CE
+  CatOS cc -- tiny C compiler (target one)
+  --------------------------------------
+  heap: code 131072 src 139264 tok 28500 data 131072 sym 1024 st 16
+  source: /SRC/C1.C
+    26 bytes, 10 tokens
+  cc: line 1: expected ; after declaration [token: id 'f']
+    data 4/131072 B
+  [task 1 'CC2' exit(1)]
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+

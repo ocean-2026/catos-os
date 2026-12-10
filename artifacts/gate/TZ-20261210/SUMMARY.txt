@@ -1,0 +1,8 @@
+gate_all TZ-20261210
+booted payload sha256 = ab92b73f45f50cc23ceaacf4a47e99c0d2e3e24ae2717bb56cf4bc14c1e9c70c
+logs verified   = 14/14
+log content     = OK
+pixel groups    = all groups PASS
+source HEAD     = 6e980a679b9a48edce3c84e19101ac0a0c246052
+work tree       = CLEAN
+RESULT = GREEN

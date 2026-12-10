@@ -1,0 +1,23 @@
+  text: back to 80x25 text mode (CJK via dynamic font slots)
+root@catos:/#
+root@catos:/# ls
+  ls: no FAT32 volume (run 'format' first)
+root@catos:/# vdiag
+  VGA regs:
+    01   10   0E   4F   28   21
+  attrpal: 00 01 02 03 04 05 14 07
+  dac0-2: 02 03 05
+  glyphA: 000010386CC6C6FE
+root@catos:/# ls
+  ls: no FAT32 volume (run 'format' first)
+root@catos:/#
+
+
+
+
+
+
+
+
+
+

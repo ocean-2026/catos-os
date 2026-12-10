@@ -1,0 +1,152 @@
+[btime] 0ms K0 kernel_main enter
+[btime] 0ms K1 vga+kbd init
+[btime] 0ms K2 paging
+[intr] serial breadcrumb channel up
+[fpu] caps=0000000f  cr4=00000610  cr0=80000019 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=01a15000  pid=00000000 
+[guard] static-slot guard rejected=1 intact=1 result=1
+kvheap selftest: PASS total=13 free=0 bytes=0
+SB:heap ok 8000000 B
+[btime] 10ms K3 intr+tasks+sti
+[acpi] rsdp=000f59e0 fadt=0ffe17b2 madt=0ffe1826 cpus=1
+[smp] fw_cpus=1 bsp_apic=0 lapic=fee00000 
+[btime] 110ms K4 mem+cpu calibrate
+[btime] 110ms K5 snd_init
+[btime] 110ms K6 usb_start
+
+[net] init begin
+[net] FAIL: no PCnet; PCI bus has 5 dev(s): 0x00008086:0x00001237:0x00060000 0x00008086:0x00007000:0x00060100 0x00008086:0x00007010:0x00010180 0x00008086:0x00007113:0x00068000 0x00001234:0x00001111:0x00030000
+[btime] 110ms K7 net_init
+ahci: no AHCI controller (ATA PIO remains the disk path)
+[btime] 110ms K7c ahci_probe
+[btime] 110ms K7b mouse_init
+[btime] 110ms S0 shell_run enter
+[btime] 110ms F0 fs_init enter
+[btime] 110ms F1 before fat_probe
+[btime] 110ms A0 ata_scan 4 slots
+[btime] 110ms A10 1
+[btime] 110ms A11 0
+[btime] 110ms A12 0
+[btime] 110ms A13 0
+[btime] 110ms A2 ata_scan done
+[btime] 120ms V0 probe_volume enter
+[btime] 130ms V1 FAT cache loaded
+[btime] 130ms V2 mirror verify done
+[btime] 130ms F2 fat_probe done
+[btime] 130ms F3 part_scan done
+RTC:tz=+08 loc=13:46:57 date=2026-12-10
+[btime] 190ms S1 fs_init done
+MOUSE:cfg speed=1 style=default
+[btime] 240ms S2 lang_init
+[btime] 240ms S3 env_init
+GFX:mode=1280x1024x32 src=bochs
+[btime] 270ms S4 ce_init
+[btime] 320ms S5 user/acl/session
+[btime] 320ms B0 builtins resolve+seed
+builtin: kept user-modified /bin/hello.ce
+builtin: kept user-modified /bin/calc.ce
+builtin: kept user-modified /bin/sysinfo.ce
+builtin: kept user-modified /bin/demo.ce
+builtin: kept user-modified /bin/curl.ce
+builtin: kept user-modified /bin/netinfo.ce
+builtin: kept user-modified /bin/spinner.ce
+builtin: kept user-modified /bin/crash.ce
+builtin: kept user-modified /bin/stackovf.ce
+builtin: kept user-modified /bin/perms.ce
+builtin: kept user-modified /bin/hw.ce
+builtin: kept user-modified /bin/gfxdemo.ce
+builtin: kept user-modified /bin/zhdemo.ce
+builtin: kept user-modified /bin/mmaptest.ce
+builtin: kept user-modified /bin/mmap.ce
+builtin: kept user-modified /bin/allocprobe.ce
+builtin: kept user-modified /bin/heaptest.ce
+builtin: kept user-modified /bin/go.ce
+builtin: kept user-modified /bin/cc.ce
+builtin: kept user-modified /bin/sndtest.ce
+builtin: kept user-modified /bin/vprobe.ce
+builtin: kept user-modified /bin/e3probe.ce
+builtin: kept user-modified /bin/sink_ce.ce
+builtin: kept user-modified /bin/captest.ce
+builtin: kept user-modified /bin/dektest.ce
+builtin: kept user-modified /bin/cap2test.ce
+builtin: kept user-modified /bin/ocntools.ce
+builtin: kept user-modified /bin/adofai.ce
+builtin: kept user-modified /bin/punctest.ce
+builtin: kept user-modified /bin/memlog.ce
+builtin: kept user-modified /bin/benchrt.ce
+builtin: kept user-modified /bin/blkgen.ce
+builtin: kept user-modified /bin/fpu.ce
+builtin: kept user-modified /bin/dltest.ce
+builtin: kept user-modified /bin/share_a.ce
+builtin: kept user-modified /bin/share_b.ce
+builtin: kept user-modified /bin/share_parent.ce
+builtin: kept user-modified /bin/rel8test.ce
+builtin: kept user-modified /bin/t1.ce
+builtin: kept user-modified /bin/threads.ce
+builtin: kept user-modified /bin/preempt.ce
+builtin: kept user-modified /bin/locale.ce
+builtin: kept user-modified /bin/heap.ce
+builtin: kept user-modified /bin/fwprobe.ce
+builtin: kept user-modified /bin/pecho0.ce
+builtin: kept user-modified /bin/pecho7.ce
+builtin: kept user-modified /bin/posixtest.ce
+builtin: kept user-modified /bin/hello.elf
+builtin: kept user-modified /bin/libmath.so
+builtin: kept user-modified /bin/rel8.so
+builtin: kept user-modified /appdevelop/API.TXT
+builtin: kept user-modified /appdevelop/CEFORMAT.TXT
+builtin: kept user-modified /bin/node.ce
+builtin: kept user-modified /bin/TEST.JS
+builtin: kept user-modified /appdevelop/HELLO.C
+builtin: kept user-modified /bin/OCNTOOLS.CFG
+builtin: kept user-modified /bin/DEMO.csc
+builtin: kept user-modified /bin/DEMO1.TAD
+builtin: kept user-modified /bin/DEMO2.TAD
+builtin: kept user-modified /bin/DEMO.GO
+builtin: kept user-modified /bin/TEST.GO
+builtin: kept user-modified /bin/MINI_GO.GO
+builtin: kept user-modified /bin/MINI_IN.GO
+builtin: kept user-modified /bin/SYN.GO
+[btime] 820ms B1 builtins done
+[btime] 820ms S6 builtins installed
+[btime] 830ms P0 pkg repo resolve+seed
+[btime] 830ms S7 pkg repo seeded
+[btime] 870ms S8 autostart done
+[btime] 870ms S9 shell prompt ready
+GUI:shadow init free_frames=54807 need_full=961
+GUI:shadow mode=1 w=1280 h=1024 bytes=3932160 heap_before=8003584 heap_after=11939840
+DESK:empty n=0
+GUI:desk items=0
+POS:fm idx=0 x=0 y=0
+TBAR:dots root=7 bar=8 close=13 min=11 full=12 bar_h=20 pad_r=0
+FM:open idx=0 cwd=/
+GUI:frame first=1 us=51970 rects=1 area=1310720 frame_us=51970
+GUI:frame n=31 us=59
+GUI:frame n=61 us=59
+GUI:frame n=91 us=60
+GUI:frame n=121 us=73
+GUI:frame n=151 us=83
+GUI:frame n=181 us=106
+GUI:frame n=211 us=65
+GUI:frame n=241 us=55
+GUI:frame n=271 us=57
+GUI:frame n=301 us=59
+GUI:frame n=331 us=63
+GUI:frame n=361 us=56
+
+#37#20#7#1000
+#15#7#1000
+GUI:frame n=391 us=58
+GUI:frame n=421 us=57
+GUI:frame n=451 us=56
+GUI:frame n=481 us=64
+#1#1000
+#8#7#1000
+GUI:frame n=511 us=89
+#12#10#8#7#1000
+GUI:frame n=541 us=60
+FM:close idx=0
+GUI:frame n=571 us=62
+GUI:frame n=601 us=35
+GUI:frame n=631 us=41
+GUI:frame n=661 us=39
