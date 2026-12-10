@@ -71,9 +71,22 @@ CE_SRC = {
     "ATKSYSP.CE":  "atk_sysprot.ce", "ATKAUTOS.CE": "atk_autostart.ce",
 }
 
-PROMPT_RE = re.compile(r"catos:[^\n]*\$")
+PROMPT_RE = re.compile(r"catos:[^\n]*[#$]")
+BOOTDIRTY = "previous boot did not finish cleanly"
 FATAL = ("KERNEL PANIC", "ring0 kernel fault", "*** exception:")
 REBOOT = ("GNU GRUB", "Booting `CatOS", "CatOS kernel v")
+
+
+def shell_liveness(txt):
+    """一只 shell 还活着吗？只认两件硬事实（T-2026-12-10-35）：
+    ① 屏幕上有 faultinfo 的故障记录；② 提示符回来了（root 用 '#'，user 用 '$'）。
+    `previous boot did not finish cleanly` 是 boot 计数器的正常输出，不是
+    "控制台死了" —— 旧判据把它当成无应答，把 A11 判成 C5。"""
+    fault_dump = ("last fault" in txt) or ("fault recorded" in txt)
+    prompt_back = bool(PROMPT_RE.search(txt))
+    return dict(fault_dump=fault_dump, prompt_back=prompt_back,
+                boot_dirty=BOOTDIRTY in txt,
+                alive=fault_dump or prompt_back)
 
 ATTACKS = [
     dict(id="A01", name="syscall-nr",   ce="ATKSYSNR.CE", args="", t=22,
@@ -358,7 +371,7 @@ def run_one(qemu, a, log):
             type_text(s, "faultinfo")
             sendkey(s, "ret", 2.5)
             live_txt = read_screen(s)
-            alive = ("last fault" in live_txt) or ("fault recorded" in live_txt)
+            alive = shell_liveness(live_txt)["alive"]
             if rec["result"] == "OK" and not alive:
                 rec["result"] = "C3"
                 rec["detail"] += "; but the shell stopped answering afterwards"
@@ -376,10 +389,16 @@ def run_one(qemu, a, log):
             type_text(s, "faultinfo")
             sendkey(s, "ret", 2.5)
             live_txt = read_screen(s)
-            alive = ("last fault" in live_txt) or ("fault recorded" in live_txt)
-            prompt_back = bool(PROMPT_RE.search(live_txt))
+            lv = shell_liveness(live_txt)
+            alive = lv["alive"]
+            prompt_back = lv["prompt_back"]
             ringm = re.search(r"last fault: \w+ ring0x0*([0-9a-fA-F])", live_txt)
             fault_ring = int(ringm.group(1), 16) if ringm else None
+            if rec["result"] == "OK" and lv["boot_dirty"] and not lv["fault_dump"]:
+                # 有应答，但答复是 boot 洁净度行（上一轮被强杀留下的计数）。
+                # 记进 detail，免得下一轮又把它读成"无应答"。
+                rec["detail"] += ("; faultinfo answered the boot-cleanliness line "
+                                  "only (prompt back=%s)" % prompt_back)
             if rec["result"] == "OK" and not alive:
                 rec["result"] = "C5"
                 rec["detail"] += (" -- but the shell no longer answers "
