@@ -546,3 +546,17 @@
   （sha256 前 24 位 `576cff886922716160446861`），`verify_iso_payload.py` = MATCH。
 - **同步 `D:\CatOs`**：Windows 端恢复在线，`9474f72..e775481` 快进成功；ISO 经 CDN 下载，size 12,636,160 B、
   sha256 前 24 位与本机一致。
+
+## 2026-12-10 17:05 每日收束
+
+- **转入调度制**：用户本日定为「子代理执行、父代理只做窗口调度与验收」。父代理本轮只做收束与验收，未写业务代码。
+- **已完成并真机取证**：`bada984` 三处 GUI 根因（关闭钮 usr 被写成 kind → fm/br/term 关不掉；
+  `hit_test` 跨窗按树深决胜 → 下层窗口截走上层点击；`gui_settings_open` 只 raise 不 focus / 点控件不切窗焦点）。
+  证据 `artifacts/closebtn-20261210/`（`FM:close idx=0`、`BROWSER:close idx=0`，红点像素消失）、
+  `artifacts/stackclick-20261210/`（`hit_is_settings=1 active_root=st=1 result=1`）。
+- **图片「不支持此文件类型」真根因**：`/samples/*` 从未生成，`im_pick_default` 恒回落不存在的
+  `desktop.bmp`，三解码器全败 → 兜底文案。应用线补真样例 BMP24/BMP32/PNG8 + 错误码分类（`f442766`）。
+- **上游**：`Nothing-Left2024/CatOS-Next` 仍 `c55c84b8`，连续第 4 次无新增（`91-上游学习/上游复核-2026-12-10-无新增.md`）。
+- **门禁**：以 `bada984` 载荷跑 `artifacts/gate/CLOSE-20261210`（分片 `--no-build`，见同目录 SUMMARY/README）。
+- **未验收不标绿**：个性化三项（字号/壁纸/任务栏位置）只落 `/etc/cde.conf`、运行期未联动；
+  TLS 自签拒绝仅宿主层；`#56/#57/#58` 未过 14 门与真实 `verify_bootstrap`；welcome.md H1 24px 叠印仍在（T-23）。
