@@ -1045,6 +1045,11 @@ static int e_jmp_fwd(void)  { ob8(0xE9); int a = (int)ob_at(); ob32(0); return a
 static int e_jz_fwd(void)   { ob8(0x0F); ob8(0x84); int a = (int)ob_at(); ob32(0); return a; }
 static int e_jnz_fwd(void)  { ob8(0x0F); ob8(0x85); int a = (int)ob_at(); ob32(0); return a; }
 static void e_patch_here(int at) { ob_patch((uint32_t)at, ob_at() - (uint32_t)at - 4); }
+/* #57: patch a batch of forward jump slots to the current offset. */
+static void e_patch_list(int *list, int n) {
+    int i;
+    for (i = 0; i < n; i++) e_patch_here(list[i]);
+}
 static void e_jmp_back(int target) { ob8(0xE9); ob32((uint32_t)(target - (int)ob_at() - 4)); }
 static void e_jcc_back(int cc, int target) {
     ob8(0x0F); ob8(0x80 | cc); ob32((uint32_t)(target - (int)ob_at() - 4));
@@ -2247,6 +2252,17 @@ static void gen_stmt(void) {
         e_push_eax();                          /* save switch value */
         if (!accept_op(OP_LB)) { err_set("expected {"); return; }
         int bb = g_nbrk;
+        /* #57: label bookkeeping for one switch.
+         *   sw_je[]: `je body` slots of labels whose body has not started
+         *            yet (a run of empty `case A: case B:` falls through to
+         *            the next group's body, so they must all land there);
+         *   sw_jn[]: `jmp next test` slots of labels, patched to the next
+         *            label test (or to the default body).
+         * Before #57 the code emitted `cmp; jne after_body` and relied on
+         * the body being non-empty; with an empty body `after_body` equals
+         * the next test, so every label except the last one of a group was
+         * dead (binop_prec lost +, *, /, <<, <, >, <= and ==). */
+        int sw_je[16], sw_jn[16], nje = 0, njn = 0;
         /* emit statements until break / next label / '}' */
         for (;;) {
             if (at_op(OP_RB) || cur()->kind == TK_EOF) break;
@@ -2258,6 +2274,7 @@ static void gen_stmt(void) {
             }
             if (accept_kw("default")) {
                 if (!accept_op(OP_COLON)) { err_set("expected :"); return; }
+                if (njn) { e_patch_list(sw_jn, njn); njn = 0; }
                 /* default body: run statements until next label / rb */
                 while (!at_op(OP_RB) && cur()->kind != TK_EOF && !g_err) {
                     if (accept_op(OP_SEMI)) continue;
@@ -2267,6 +2284,7 @@ static void gen_stmt(void) {
                         if (g_nbrk < BRK_MAX) g_brk[g_nbrk++] = e_jmp_fwd();
                         break;
                     }
+                    if (nje) { e_patch_list(sw_je, nje); nje = 0; }
                     gen_stmt();
                 }
                 continue;
@@ -2283,9 +2301,11 @@ static void gen_stmt(void) {
                     else { err_set("case constant expected"); return; }
                 }
                 if (!accept_op(OP_COLON)) { err_set("expected :"); return; }
+                if (njn) { e_patch_list(sw_jn, njn); njn = 0; }
                 ob8(0x8B); ob8(0x04); ob8(0x24);    /* mov eax,[esp] */
                 ob8(0x3D); ob32((uint32_t)v);        /* cmp eax,imm32 */
-                int jne = e_jnz_fwd();
+                if (nje < 16) sw_je[nje++] = e_jz_fwd();    /* je  body  */
+                if (njn < 16) sw_jn[njn++] = e_jmp_fwd();   /* jmp next  */
                 /* case body: statements until break / next label / rb */
                 while (!at_op(OP_RB) && cur()->kind != TK_EOF && !g_err) {
                     if (accept_op(OP_SEMI)) continue;
@@ -2295,14 +2315,17 @@ static void gen_stmt(void) {
                         if (g_nbrk < BRK_MAX) g_brk[g_nbrk++] = e_jmp_fwd();
                         break;
                     }
+                    if (nje) { e_patch_list(sw_je, nje); nje = 0; }
                     gen_stmt();
                 }
-                e_patch_here(jne);                   /* next case */
                 continue;
             }
+            if (nje) { e_patch_list(sw_je, nje); nje = 0; }
             gen_stmt();
         }
         if (!accept_op(OP_RB)) { err_set("expected }"); return; }
+        if (njn) { e_patch_list(sw_jn, njn); njn = 0; }   /* trailing labels */
+        if (nje) { e_patch_list(sw_je, nje); nje = 0; }   /* label at '}' */
         for (int i = bb; i < g_nbrk; i++) e_patch_here(g_brk[i]);
         g_nbrk = bb;
         e_add_esp(4);                          /* pop switch value */
@@ -2656,7 +2679,8 @@ static void parse_program(void) {
             if (at_op(OP_LP) && !is_arr) {
                 /* remember ce_main: the kernel jumps to the header entry */
                 if (name_eqn("ce_main", nm->sp, nm->len)) g_entry_off = (uint32_t)ob_at();
-                sym_t *f = sym_new(nm->sp, nm->len, SY_FUNC);
+                sym_t *f = gfind(nm->sp, nm->len);   /* #56: reuse the prototype symbol */
+                if (!f || f->kind != SY_FUNC) f = sym_new(nm->sp, nm->len, SY_FUNC);
                 if (!f) return;
                 f->addr = (int)ob_at();
                 f->sz = sz; f->is_ptr = ptr; f->stidx = st;      /* return type */

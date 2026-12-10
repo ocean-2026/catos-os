@@ -139,3 +139,6 @@ tests/png_decode/corpus/
 artifacts/**/build-backup/
 # cc_conformance host runner cache (rebuilt by run.py; not a source deliverable)
 tests/cc_conformance/build/
+
+# ce_native32 构建产物（由 build_ce_native32.sh 再生，不入库）
+tests/ce_native32

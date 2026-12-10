@@ -1,0 +1,10 @@
+--- a/kernel_v25/extapp/cc.c
++++ b/kernel_v25/extapp/cc.c
+@@ -1677,6 +1677,7 @@
+             g_star_no_load = 1;
+             g_ti++;                          /* consume '*' */
+             gen_unary();                     /* eax = target address */
++            g_star_no_load = 0;   /* FIX: one-shot must not leak into the next '*' */
+             e_push_eax();
+             if (o == OP_ASG) {
+                 g_ti++;                      /* consume op */

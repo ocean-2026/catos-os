@@ -1,0 +1,13 @@
+sub    $0x10,%esp
+lea    0x10(%ebp),%eax
+mov    (%eax),%eax
+push   %eax
+lea    0x14(%ebp),%eax
+mov    (%eax),%eax
+pop    %ecx
+cmp    %eax,%ecx
+setge  %al
+movzbl %al,%eax
+test   %eax,%eax
+je     0x2006821
+mov    $0x202a904,%eax

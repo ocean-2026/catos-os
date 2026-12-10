@@ -1,0 +1,39 @@
+diff --git a/kernel_v25/extapp/cc.c b/kernel_v25/extapp/cc.c
+index 25cac9c..db3be64 100644
+--- a/kernel_v25/extapp/cc.c
++++ b/kernel_v25/extapp/cc.c
+@@ -651,7 +651,21 @@ static int pp_resolve(catos_api_t *api, const char *h, char *out, int cap) {
+ }
+ 
+ /* expand one plain line; output buffer guarded by cap */
++static int g_w;
++static int g_w_out;
++static int g_w_o;
++static int g_w_v;
++static int g_w_c;
++static int g_w_cap;
+ static void pp_putc(char c, char *out, uint32_t *o, uint32_t cap) {
++    if (g_w == 0) {
++    g_w = 1;
++    g_w_out = (int)out;
++    g_w_o = (int)o;
++    g_w_v = (int)*o;
++    g_w_c = (int)c;
++    g_w_cap = (int)cap;
++    }
+     if (*o >= cap) { err_set("preprocess buffer full"); return; }
+     out[*o] = (char)c;
+     (*o)++;
+@@ -3051,6 +3065,12 @@ int ce_main(int argc, char **argv) {
+             api->write("cc: preprocess: "); api->write(g_msg); api->write("\n");
+             return 1;
+         }
++        api->write("R out="); api->print_int(g_w_out);
++        api->write(" o="); api->print_int(g_w_o);
++        api->write(" v="); api->print_int(g_w_v);
++        api->write(" c="); api->print_int(g_w_c);
++        api->write(" cap="); api->print_int(g_w_cap);
++        api->write("\n");
+         g_slen = pp_len;
+         uint32_t c = 0;
+         for (c = 0; c < pp_len; c++) g_src[c] = g_pp[c];
