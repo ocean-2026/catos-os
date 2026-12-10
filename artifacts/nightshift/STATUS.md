@@ -760,7 +760,7 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - QEMU：每片单实例（flock），收尾 FREE，0 僵尸。未 push、未同步 D 盘、PAT 未用。
 - 四条线：安装线/自举线已收口（无空转任务）；GUI 收尾线本轮被门禁占满窗口，未动 T-23/T-22/T-15。
 
-## 2026-12-11 04:13–05:00 巡检（右键菜单错位根因修复 + v2.83.13）
+## 2026-12-11 04:13–04:56 巡检（右键菜单错位根因修复 + v2.83.13）
 
 - **根因（不是 filemgr 用错）**：`layout_column()`/`layout_row()` 主轴循环没有 `moved` 分支，`place_child()` 无条件覆写 `gui_set_pos()` 写的 `pos_x/pos_y`；`layout_stack()` 与叶子继承路径都认，R1.1 契约漏这两条。
 - **修**：两处 `place_child` 后补 `if (c->moved) { c->x=pos_x; c->y=pos_y; }`（`b6bd497`），并给 `fm_menu_open` 加 `placed_x/placed_y` 落位自证。
