@@ -759,3 +759,13 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - 自纠两条：`pkill -f` 匹配到自己（exit 143）；`cd X && … &` 使后续相对路径失效。
 - QEMU：每片单实例（flock），收尾 FREE，0 僵尸。未 push、未同步 D 盘、PAT 未用。
 - 四条线：安装线/自举线已收口（无空转任务）；GUI 收尾线本轮被门禁占满窗口，未动 T-23/T-22/T-15。
+
+## 2026-12-11 04:13–05:00 巡检（右键菜单错位根因修复 + v2.83.13）
+
+- **根因（不是 filemgr 用错）**：`layout_column()`/`layout_row()` 主轴循环没有 `moved` 分支，`place_child()` 无条件覆写 `gui_set_pos()` 写的 `pos_x/pos_y`；`layout_stack()` 与叶子继承路径都认，R1.1 契约漏这两条。
+- **修**：两处 `place_child` 后补 `if (c->moved) { c->x=pos_x; c->y=pos_y; }`（`b6bd497`），并给 `fm_menu_open` 加 `placed_x/placed_y` 落位自证。
+- **真机**：修前 `x=620 y=480 placed 152,858`、截图 `(156,862)..(324,1021)` 底边裁切；修后 `placed 620,480`、截图 `(624,484)..(792,643)`，五项全可点（`5c9875d`）。
+- **回归**：载荷 `fb79e337` 真跑 **14/14 GREEN**（`NIGHT-20261211d`）；`install-boot` 仍 NOT_RUN 不计数。
+- **交付候选**：`catos-v2.83.13.iso`，blob `fb79e337` MATCH，整文件 `10ac0f7a63cc12ff…`。
+- 过程自纠：首版补丁命中了同构的 `layout_row`，`placed_x` 只从 156→152（差 4px = pad），靠落位自证才发现"改对一半"。
+- QEMU：全程 flock 单实例，收尾 FREE，0 僵尸。未 push、未同步 D 盘、PAT 未用。
