@@ -1,0 +1,7 @@
+GREEN logcheck-selftest
+GREEN drag
+GREEN dedup
+GREEN kinds
+GREEN link
+PARTIAL gate_all NIGHT-20261211c gates=[drag dedup kinds link]
+PARTIAL = GREEN(本片)

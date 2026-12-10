@@ -1,0 +1,9 @@
+gate_all NIGHT-20261211c
+booted payload sha256 = 3b9e3832f31445d6eb31b049d61ff704bd08f0a885e7bd74eb14bc065ce2a9de
+logs verified   = 14/14
+log content     = OK
+pixel groups    = all groups PASS
+install-boot    = NOT_RUN  (第15门，默认不计入 14/14；连续两轮稳定绿后再议并入)
+source HEAD     = 7db17a9934b866e27fb8ecb21b1d84ca0adb2166
+work tree       = CLEAN
+RESULT = GREEN

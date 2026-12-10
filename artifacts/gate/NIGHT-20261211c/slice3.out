@@ -1,0 +1,7 @@
+GREEN logcheck-selftest
+GREEN stack-stack
+GREEN stack-region
+GREEN stack-flip
+GREEN stack-ztwo
+PARTIAL gate_all NIGHT-20261211c gates=[stack-stack stack-region stack-flip stack-ztwo]
+PARTIAL = GREEN(本片)

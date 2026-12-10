@@ -1,0 +1,678 @@
+== building CE apps (extapp) ==
+== building hello.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/hello.ce: image=292 bss=0x0 api_off=0x120
+OK -> bin/hello.ce
+== building calc.ce ==
+  [build_ce] calc self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/calc.ce: image=1172 bss=0x0 api_off=0x490
+OK -> bin/calc.ce
+== building sysinfo.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/sysinfo.ce: image=892 bss=0x0 api_off=0x378
+OK -> bin/sysinfo.ce
+== building demo.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/demo.ce: image=1132 bss=0x0 api_off=0x468
+OK -> bin/demo.ce
+== building curl.ce ==
+  [build_ce] curl self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/curl.ce: image=636 bss=0x0 api_off=0x278
+OK -> bin/curl.ce
+== building netinfo.ce ==
+  [build_ce] netinfo self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/netinfo.ce: image=976 bss=0x0 api_off=0x3cc
+OK -> bin/netinfo.ce
+== building spinner.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/spinner.ce: image=324 bss=0x0 api_off=0x140
+OK -> bin/spinner.ce
+== building crash.ce ==
+  [build_ce] crash self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/crash.ce: image=468 bss=0x0 api_off=0x1d0
+OK -> bin/crash.ce
+== building stackovf.ce ==
+  [build_ce] stackovf self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/stackovf.ce: image=264 bss=0x0 api_off=0x104
+OK -> bin/stackovf.ce
+== building perms.ce ==
+  [build_ce] perms self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/perms.ce: image=696 bss=0x0 api_off=0x2b4
+OK -> bin/perms.ce
+== building hw.ce ==
+  [build_ce] hw self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/hw.ce: image=752 bss=0x800 api_off=0x2ec
+OK -> bin/hw.ce
+== building gfxdemo.ce ==
+  [build_ce] gfxdemo self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/gfxdemo.ce: image=980 bss=0x0 api_off=0x3d0
+OK -> bin/gfxdemo.ce
+== building zhdemo.ce ==
+  [build_ce] zhdemo self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/zhdemo.ce: image=1160 bss=0x0 api_off=0x484
+OK -> bin/zhdemo.ce
+== building mmaptest.ce ==
+  [build_ce] mmaptest self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/mmaptest.ce: image=948 bss=0x0 api_off=0x3b0
+OK -> bin/mmaptest.ce
+== building mmap.ce ==
+  [build_ce] mmap self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/mmap.ce: image=2136 bss=0x0 api_off=0x854
+OK -> bin/mmap.ce
+== building allocprobe.ce ==
+  [build_ce] allocprobe self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/allocprobe.ce: image=1552 bss=0x0 api_off=0x60c
+OK -> bin/allocprobe.ce
+== building heaptest.ce ==
+  [build_ce] heaptest self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/heaptest.ce: image=944 bss=0x0 api_off=0x3ac
+OK -> bin/heaptest.ce
+== building go.ce ==
+  [build_ce] go self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/go.ce: image=22500 bss=0x292c0 api_off=0x57e0
+OK -> bin/go.ce
+== building cc.ce ==
+  [build_ce] cc self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/cc.ce: image=60720 bss=0x14bb8 api_off=0xed2c
+OK -> bin/cc.ce
+== building sndtest.ce ==
+  [build_ce] sndtest self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/sndtest.ce: image=836 bss=0x19d7 api_off=0x340
+OK -> bin/sndtest.ce
+== building vprobe.ce ==
+  [build_ce] vprobe self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/vprobe.ce: image=1892 bss=0x0 api_off=0x760
+OK -> bin/vprobe.ce
+== building e3probe.ce ==
+  [build_ce] e3probe self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/e3probe.ce: image=2096 bss=0x0 api_off=0x82c
+OK -> bin/e3probe.ce
+== building sink_ce.ce ==
+  [build_ce] sink_ce self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/sink_ce.ce: image=124 bss=0x0 api_off=0x78
+OK -> bin/sink_ce.ce
+== building captest.ce ==
+  [build_ce] captest self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/captest.ce: image=220 bss=0x40 api_off=0xd8
+OK -> bin/captest.ce
+== building dektest.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/dektest.ce: image=844 bss=0x0 api_off=0x348
+OK -> bin/dektest.ce
+== building cap2test.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/cap2test.ce: image=3216 bss=0x120 api_off=0xc8c
+OK -> bin/cap2test.ce
+== building ocntools.ce ==
+ocntools.c: In function ‘run_script_args’:
+ocntools.c:928:19: warning: assignment discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+  928 |                 f = my_strstr(csc_get(S), pex);
+      |                   ^
+  [build_ce] ocntools self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/ocntools.ce: image=86404 bss=0x25d20 api_off=0x15180
+OK -> bin/ocntools.ce
+== building adofai.ce ==
+  [build_ce] adofai self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/adofai.ce: image=11704 bss=0x4920 api_off=0x2db4
+OK -> bin/adofai.ce
+== building punctest.ce ==
+  [build_ce] punctest self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/punctest.ce: image=264 bss=0x0 api_off=0x104
+OK -> bin/punctest.ce
+== building memlog.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/memlog.ce: image=444 bss=0x0 api_off=0x1b8
+OK -> bin/memlog.ce
+== building benchrt.ce ==
+  [build_ce] benchrt self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/benchrt.ce: image=1388 bss=0x0 api_off=0x568
+OK -> bin/benchrt.ce
+== building blkgen.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/blkgen.ce: image=1244 bss=0x0 api_off=0x4d8
+OK -> bin/blkgen.ce
+== building fpu.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/fpu.ce: image=236 bss=0x10 api_off=0xe8
+OK -> bin/fpu.ce
+== building dltest.ce ==
+  [build_ce] dltest self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/dltest.ce: image=1604 bss=0x0 api_off=0x640
+OK -> bin/dltest.ce
+== building share_a.ce ==
+  [build_ce] share_a self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/share_a.ce: image=620 bss=0x0 api_off=0x268
+OK -> bin/share_a.ce
+== building share_b.ce ==
+  [build_ce] share_b self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/share_b.ce: image=880 bss=0x0 api_off=0x36c
+OK -> bin/share_b.ce
+== building share_parent.ce ==
+  [build_ce] share_parent self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/share_parent.ce: image=1256 bss=0x0 api_off=0x4e4
+OK -> bin/share_parent.ce
+== building rel8test.ce ==
+  [build_ce] rel8test self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/rel8test.ce: image=420 bss=0x0 api_off=0x1a0
+OK -> bin/rel8test.ce
+== building t1.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/t1.ce: image=320 bss=0x0 api_off=0x13c
+OK -> bin/t1.ce
+== building threads.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/threads.ce: image=884 bss=0x0 api_off=0x370
+OK -> bin/threads.ce
+== building preempt.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/preempt.ce: image=608 bss=0xc api_off=0x25c
+OK -> bin/preempt.ce
+== building locale.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/locale.ce: image=1808 bss=0x0 api_off=0x70c
+OK -> bin/locale.ce
+== building heap.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/heap.ce: image=856 bss=0x14 api_off=0x354
+OK -> bin/heap.ce
+== building fwprobe.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/fwprobe.ce: image=324 bss=0x4000 api_off=0x140
+OK -> bin/fwprobe.ce
+== building pecho0.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/pecho0.ce: image=68 bss=0x0 api_off=0x40
+OK -> bin/pecho0.ce
+== building pecho7.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/pecho7.ce: image=68 bss=0x0 api_off=0x40
+OK -> bin/pecho7.ce
+== building posixtest.ce ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/posixtest.ce: image=964 bss=0x0 api_off=0x3c0
+OK -> bin/posixtest.ce
+== building CE apps (node) ==
+== building node.ce ==
+  [build_ce] node self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/../node/node.ce: image=29680 bss=0x32180 api_off=0x73ec
+OK -> ../node/node.ce
+== building P4 packages (extapp/pkg/*.catpkg) ==
+== building bc.ce ==
+  [build_ce] bc self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/bc.ce: image=940 bss=0x0 api_off=0x3a8
+OK -> bin/bc.ce
+OK -> extapp/pkg/bc.catpkg (960 bytes payload, 1164 bytes total)
+== building stats.ce ==
+  [build_ce] stats self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/stats.ce: image=648 bss=0x0 api_off=0x284
+OK -> bin/stats.ce
+OK -> extapp/pkg/stats.catpkg (668 bytes payload, 872 bytes total)
+== building rps.ce ==
+  [build_ce] rps self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/catos-merge/kernel_v25/extapp/bin/rps.ce: image=628 bss=0x0 api_off=0x270
+OK -> bin/rps.ce
+OK -> extapp/pkg/rps.catpkg (648 bytes payload, 852 bytes total)
+== building CSO2 shared objects (extapp) ==
+== building libmath.so (PIC -shared) ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/libmath.so: base=0x2700000 image=5468 bss=0x0 api=0x1558 exports=10 blob=51 rela=5 file=5723
+OK -> bin/libmath.so
+== building rel8.so (PIC -shared) ==
+/home/user/work/catos-merge/kernel_v25/extapp/bin/rel8.so: base=0x2710000 image=384 bss=0x0 api=0x17c exports=2 blob=5 rela=0 file=469
+OK -> bin/rel8.so
+mkrel8: extapp/bin/rel8.so -> extapp/bin/rel8.so slot=0x118 rela=0->1 file=481
+== building disk boot chain (stage1/stage2) ==
+mkboot: blobs ok (stage1=408/446 B, stage2=672/12288 B)
+mkboot: layout ok (PART_START=1 RESERVED=32 NUM_FATS=2 ROOT_CLUS=2 type=0x0C, stage2 LBA 9..32)
+== generating built-in app blobs ==
+OK -> extapp/samples (desktop.bmp 24bpp, photo32.bmp 32bpp, demo.png 8-bit indexed)
+OK -> src/builtin_apps.inc (70 builtin, 3 packages, 333469 bytes)
+== compiling boot.s ==
+== compiling cpu.s ==
+== compiling src/usb_uhci.c ==
+== compiling src/kernel.c ==
+== compiling src/boot_mode.c ==
+== compiling src/bootdev.c ==
+== compiling src/ro_mode.c ==
+== compiling src/install.c ==
+== compiling src/paging.c ==
+== compiling src/vga.c ==
+== compiling src/_layout_dummy.c ==
+== compiling src/render.c ==
+== compiling src/render_font.c ==
+== compiling src/be_text.c ==
+src/be_text.c: In function ‘text_set_cursor’:
+src/be_text.c:188:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  188 |     if (x < 0) x = 0; if (x > 79) x = 79;
+      |     ^~
+src/be_text.c:188:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  188 |     if (x < 0) x = 0; if (x > 79) x = 79;
+      |                       ^~
+src/be_text.c:189:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  189 |     if (y < 0) y = 0; if (y > 24) y = 24;
+      |     ^~
+src/be_text.c:189:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  189 |     if (y < 0) y = 0; if (y > 24) y = 24;
+      |                       ^~
+At top level:
+src/be_text.c:115:13: warning: ‘text_load_hz’ defined but not used [-Wunused-function]
+  115 | static void text_load_hz(uint32_t cp, uint8_t slot) {
+      |             ^~~~~~~~~~~~
+== compiling src/be_gfx.c ==
+== compiling src/be_vbe.c ==
+== compiling src/be_vbe24.c ==
+src/be_vbe24.c: In function ‘v24_diag’:
+src/be_vbe24.c:1018:7: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+ 1018 |       if (!w) w = 1; while (w) { t[m++] = (char)('0' + w % 10); w /= 10; }
+      |       ^~
+src/be_vbe24.c:1018:22: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+ 1018 |       if (!w) w = 1; while (w) { t[m++] = (char)('0' + w % 10); w /= 10; }
+      |                      ^~~~~
+src/be_vbe24.c:1021:7: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+ 1021 |       if (!h) h = 1; m = 0; while (h) { t[m++] = (char)('0' + h % 10); h /= 10; }
+      |       ^~
+src/be_vbe24.c:1021:22: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+ 1021 |       if (!h) h = 1; m = 0; while (h) { t[m++] = (char)('0' + h % 10); h /= 10; }
+      |                      ^
+src/be_vbe24.c:1024:9: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+ 1024 |         if (!b) b = 24; while (b) { t[m++] = (char)('0' + b % 10); b /= 10; }
+      |         ^~
+src/be_vbe24.c:1024:25: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+ 1024 |         if (!b) b = 24; while (b) { t[m++] = (char)('0' + b % 10); b /= 10; }
+      |                         ^~~~~
+== compiling src/svga.c ==
+== compiling src/stubs.c ==
+== compiling src/ime.c ==
+== compiling src/keyboard.c ==
+== compiling src/keys_table.c ==
+== compiling src/mouse.c ==
+In file included from src/mouse.c:19:
+include/intr.h:16:26: warning: ‘struct int_frame’ declared inside parameter list will not be visible outside of this definition or declaration
+   16 | void     exc_dump(struct int_frame *f);
+      |                          ^~~~~~~~~
+== compiling src/clip.c ==
+== compiling src/pager.c ==
+== compiling src/rtc.c ==
+== compiling src/shell.c ==
+src/shell.c: In function ‘cmd_round’:
+src/shell.c:1424:13: warning: implicit declaration of function ‘gui_mark_dirty’; did you mean ‘gui_surface_dirty’? [-Wimplicit-function-declaration]
+ 1424 |             gui_mark_dirty(gui_root_block());
+      |             ^~~~~~~~~~~~~~
+      |             gui_surface_dirty
+src/shell.c:1424:28: warning: implicit declaration of function ‘gui_root_block’; did you mean ‘acpi_reset_block’? [-Wimplicit-function-declaration]
+ 1424 |             gui_mark_dirty(gui_root_block());
+      |                            ^~~~~~~~~~~~~~
+      |                            acpi_reset_block
+src/shell.c: At top level:
+src/shell.c:2103:56: warning: unknown escape sequence: '\_'
+ 2103 | "  _D _|  |_______/        \__I_I_____===__|_________|",
+      |                                                        ^
+src/shell.c:2104:77: warning: unknown escape sequence: '\_'
+ 2104 | "   |(_)---  |   H\________/ |   |        =|___ ___|      _________________",
+      |                                                                             ^
+src/shell.c:2105:84: warning: unknown escape sequence: '\_'
+ 2105 | "   /     |  |   H  |  |     |   |         ||_| |_||     _|                \_____A",
+      |                                                                                    ^
+src/shell.c:2107:84: warning: unknown escape sequence: '\_'
+ 2107 | "  | ________|___H__/__|_____/[][]~\_______|       |   -|                        |",
+      |                                                                                    ^
+src/shell.c:2109:85: warning: unknown escape sequence: '\040'
+ 2109 | "__/ =| o |=-~~\  /~~\  /~~\  /~~\ ____Y___________|__|__________________________|_",
+      |                                                                                     ^
+src/shell.c:2109:85: warning: unknown escape sequence: '\040'
+src/shell.c:2109:85: warning: unknown escape sequence: '\040'
+src/shell.c:2109:85: warning: unknown escape sequence: '\040'
+src/shell.c:2110:80: warning: unknown escape sequence: '\_'
+ 2110 | " |/-=|___|=    ||    ||    ||    ||_____/~\___/          |___ |  ___ |  ___ |",
+      |                                                                                ^
+src/shell.c:2111:79: warning: unknown escape sequence: '\_'
+ 2111 | "  \_/      \__/  \__/  \__/  \__/      \_/               \___|  \___|  \___|",
+      |                                                                               ^
+src/shell.c:2111:79: warning: unknown escape sequence: '\_'
+src/shell.c:2111:79: warning: unknown escape sequence: '\_'
+src/shell.c:2111:79: warning: unknown escape sequence: '\_'
+src/shell.c:2111:79: warning: unknown escape sequence: '\_'
+src/shell.c:2111:79: warning: unknown escape sequence: '\_'
+src/shell.c:2111:79: warning: unknown escape sequence: '\_'
+src/shell.c:2111:79: warning: unknown escape sequence: '\_'
+src/shell.c:2111:79: warning: unknown escape sequence: '\_'
+src/shell.c:6016:9: warning: "/*" within comment [-Wcomment]
+ 6016 |  *   pkg/*.catpkg  packaged CE apps (container format, see tools/mkpkg.py)
+      |          
+src/shell.c: In function ‘pkg_install_file’:
+src/shell.c:6426:39: warning: pointer targets in passing argument 3 of ‘pk_pad_copy’ differ in signedness [-Wpointer-sign]
+ 6426 |     pk_pad_copy(cmd, sizeof(cmd), hdr + 40, 15);
+      |                                   ~~~~^~~~
+      |                                       |
+      |                                       uint8_t * {aka unsigned char *}
+src/shell.c:6048:57: note: expected ‘const char *’ but argument is of type ‘uint8_t *’ {aka ‘unsigned char *’}
+ 6048 | static void pk_pad_copy(char *dst, int cap, const char *src, int width) {
+      |                                             ~~~~~~~~~~~~^~~
+src/shell.c: In function ‘ls_heat’:
+src/shell.c:6922:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+ 6922 |     if (t < 0) t = 0; if (t > 100) t = 100;
+      |     ^~
+src/shell.c:6922:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+ 6922 |     if (t < 0) t = 0; if (t > 100) t = 100;
+      |                       ^~
+At top level:
+src/shell.c:5892:13: warning: ‘cmd_rmdir’ defined but not used [-Wunused-function]
+ 5892 | static void cmd_rmdir(const char *arg) {
+      |             ^~~~~~~~~
+src/shell.c:2767:13: warning: ‘cmd_touch’ defined but not used [-Wunused-function]
+ 2767 | static void cmd_touch(const char *arg) {
+      |             ^~~~~~~~~
+In function ‘strcat_b’,
+    inlined from ‘strcat_b’ at src/shell.c:2802:12,
+    inlined from ‘cmd_tree’ at src/shell.c:6838:28:
+src/shell.c:2804:12: warning: ‘dir’ may be used uninitialized [-Wmaybe-uninitialized]
+ 2804 |     while (*d && size > 0) { d++; size--; }
+      |            ^~
+src/shell.c: In function ‘cmd_tree’:
+src/shell.c:6835:10: note: ‘dir’ declared here
+ 6835 |     char dir[FS_PATH_MAX];
+      |          ^~~
+== compiling src/fs.c ==
+In function ‘ls_fmt_size’,
+    inlined from ‘ls_print_one’ at src/fs.c:752:14:
+src/fs.c:732:31: warning: ‘b’ may be used uninitialized [-Wmaybe-uninitialized]
+  732 |     while (n > 0) out[i++] = b[--n];
+      |                              ~^~~~~
+src/fs.c: In function ‘ls_print_one’:
+src/fs.c:728:10: note: ‘b’ declared here
+  728 |     char b[12]; int n = 0;
+      |          ^
+== compiling src/ata.c ==
+== compiling src/ahci.c ==
+== compiling src/fat.c ==
+src/fat.c: In function ‘dent_init’:
+src/fat.c:680:15: warning: taking address of packed member of ‘struct dent’ may result in an unaligned pointer value [-Waddress-of-packed-member]
+  680 |     fat_stamp(&d->crt_date, &d->crt_time);
+      |               ^~~~~~~~~~~~
+src/fat.c:680:29: warning: taking address of packed member of ‘struct dent’ may result in an unaligned pointer value [-Waddress-of-packed-member]
+  680 |     fat_stamp(&d->crt_date, &d->crt_time);
+      |                             ^~~~~~~~~~~~
+src/fat.c: In function ‘fat_update_entry’:
+src/fat.c:1312:27: warning: taking address of packed member of ‘struct dent’ may result in an unaligned pointer value [-Waddress-of-packed-member]
+ 1312 |                 fat_stamp(&e->wrt_date, &e->wrt_time);
+      |                           ^~~~~~~~~~~~
+src/fat.c:1312:41: warning: taking address of packed member of ‘struct dent’ may result in an unaligned pointer value [-Waddress-of-packed-member]
+ 1312 |                 fat_stamp(&e->wrt_date, &e->wrt_time);
+      |                                         ^~~~~~~~~~~~
+== compiling src/part.c ==
+== compiling src/ce.c ==
+== compiling src/net.c ==
+src/net.c: In function ‘find_pcnet_on_bus’:
+src/net.c:106:26: warning: unused variable ‘cls’ [-Wunused-variable]
+  106 |                 uint32_t cls  = pci_cfg_read((uint8_t)bus, dev, fn, 0x0C);
+      |                          ^~~
+src/net.c: In function ‘pnet_bd’:
+src/net.c:313:55: warning: taking address of packed member of ‘struct <anonymous>’ may result in an unaligned pointer value [-Waddress-of-packed-member]
+  313 |     if (pnet_layout) return tx ? (volatile uint32_t *)&net_tx_ring[i].word0
+      |                                                       ^~~~~~~~~~~~~~~~~~~~~
+src/net.c:314:55: warning: taking address of packed member of ‘struct <anonymous>’ may result in an unaligned pointer value [-Waddress-of-packed-member]
+  314 |                                : (volatile uint32_t *)&net_rx_ring[i].word0;
+      |                                                       ^~~~~~~~~~~~~~~~~~~~~
+== compiling src/netstack.c ==
+== compiling src/builtin_apps.c ==
+== compiling src/intr.c ==
+== compiling src/vma.c ==
+== compiling src/task.c ==
+src/task.c: In function ‘pipe_wait_writer’:
+src/task.c:1467:19: warning: implicit declaration of function ‘perf_now’ [-Wimplicit-function-declaration]
+ 1467 |     uint64_t t0 = perf_now();
+      |                   ^~~~~~~~
+== compiling src/hw.c ==
+== compiling src/snd.c ==
+In file included from src/snd.c:33:
+include/intr.h:16:26: warning: ‘struct int_frame’ declared inside parameter list will not be visible outside of this definition or declaration
+   16 | void     exc_dump(struct int_frame *f);
+      |                          ^~~~~~~~~
+== compiling src/diag.c ==
+In file included from src/diag.c:11:
+include/intr.h:16:26: warning: ‘struct int_frame’ declared inside parameter list will not be visible outside of this definition or declaration
+   16 | void     exc_dump(struct int_frame *f);
+      |                          ^~~~~~~~~
+== compiling src/serial_log.c ==
+== compiling src/user.c ==
+src/user.c:169:13: warning: ‘pw_emit32’ defined but not used [-Wunused-function]
+  169 | static void pw_emit32(uint32_t v, char out[8]) {
+      |             ^~~~~~~~~
+== compiling src/lang.c ==
+== compiling src/cdeconf.c ==
+== compiling src/cfg.c ==
+== compiling src/hive.c ==
+== compiling src/hivecmd.c ==
+== compiling src/palette.c ==
+== compiling src/power.c ==
+== compiling src/acpi.c ==
+== compiling src/smp.c ==
+== compiling src/posix.c ==
+== compiling src/posix_proc.c ==
+== compiling src/sec.c ==
+== compiling src/tui.c ==
+== compiling src/dash.c ==
+== compiling src/e1000.c ==
+== compiling src/es1371.c ==
+== compiling src/ac97.c ==
+== compiling src/hda.c ==
+In file included from src/hda.c:78:
+include/intr.h:16:26: warning: ‘struct int_frame’ declared inside parameter list will not be visible outside of this definition or declaration
+   16 | void     exc_dump(struct int_frame *f);
+      |                          ^~~~~~~~~
+== compiling src/cs4231a.c ==
+== compiling src/opl2.c ==
+== compiling src/crypto.c ==
+src/crypto.c:506:13: warning: ‘pow2523’ defined but not used [-Wunused-function]
+  506 | static void pow2523(gf o, const gf i) {
+      |             ^~~~~~~
+src/crypto.c:398:3: warning: ‘I’ defined but not used [-Wunused-const-variable=]
+  398 |   I = {0xa0b0, 0x4a0e, 0x1b27, 0xc4ee, 0xe478, 0xad2f, 0x1806, 0x2f43,
+      |   ^
+src/crypto.c:390:3: warning: ‘D’ defined but not used [-Wunused-const-variable=]
+  390 |   D = {0x78a3, 0x1359, 0x4dca, 0x75eb, 0xd8ab, 0x4141, 0x0a4d, 0x0070,
+      |   ^
+== compiling src/ssh.c ==
+== compiling src/tls.c ==
+src/tls.c: In function ‘oid_eq’:
+src/tls.c:402:24: warning: implicit declaration of function ‘memcmp’ [-Wimplicit-function-declaration]
+  402 |     return vl == ol && memcmp(v, oid, ol) == 0;
+      |                        ^~~~~~
+src/tls.c:22:1: note: ‘memcmp’ is defined in header ‘<string.h>’; did you forget to ‘#include <string.h>’?
+   21 | #include "third_party/uecc/uECC.h"
+  +++ |+#include <string.h>
+   22 | 
+== compiling src/tls_aes.c ==
+== compiling src/perf.c ==
+== compiling src/bench_light.c ==
+== compiling src/bench_heavy.c ==
+== compiling src/gui/btable.c ==
+== compiling src/gui/tree.c ==
+== compiling src/gui/desc.c ==
+== compiling src/gui/layout.c ==
+== compiling src/gui/paint.c ==
+src/gui/paint.c: In function ‘gui_fit_inv_map’:
+src/gui/paint.c:209:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  209 |     if (mx < 0) mx = 0; if (mx >= b->pix_w) mx = b->pix_w - 1;
+      |     ^~
+src/gui/paint.c:209:25: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  209 |     if (mx < 0) mx = 0; if (mx >= b->pix_w) mx = b->pix_w - 1;
+      |                         ^~
+src/gui/paint.c:210:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  210 |     if (my < 0) my = 0; if (my >= b->pix_h) my = b->pix_h - 1;
+      |     ^~
+src/gui/paint.c:210:25: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  210 |     if (my < 0) my = 0; if (my >= b->pix_h) my = b->pix_h - 1;
+      |                         ^~
+At top level:
+src/gui/paint.c:631:12: warning: ‘corner_cov’ defined but not used [-Wunused-function]
+  631 | static int corner_cov(int ri, int r, int col, int row,
+      |            ^~~~~~~~~~
+== compiling src/gui/compose.c ==
+== compiling src/gui/input.c ==
+In file included from src/gui/input.c:14:
+include/intr.h:16:26: warning: ‘struct int_frame’ declared inside parameter list will not be visible outside of this definition or declaration
+   16 | void     exc_dump(struct int_frame *f);
+      |                          ^~~~~~~~~
+== compiling src/gui/tokens.c ==
+== compiling src/gui/chrome.c ==
+src/gui/chrome.c: In function ‘probe_read_px’:
+src/gui/chrome.c:4031:24: warning: initialization discards ‘volatile’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+ 4031 |     const uint8_t *p = fb + (uint32_t)y * pitch + (uint32_t)x * stride;
+      |                        ^~
+src/gui/chrome.c: In function ‘gui_probe_offscreen’:
+src/gui/chrome.c:4290:48: warning: unused variable ‘h’ [-Wunused-variable]
+ 4290 |         int x0 = pr->x, y0 = pr->y, w = pr->w, h = pr->h;
+      |                                                ^
+At top level:
+src/gui/chrome.c:1654:13: warning: ‘id_label’ defined but not used [-Wunused-function]
+ 1654 | static void id_label(block_id id, char *out) {
+      |             ^~~~~~~~
+src/gui/chrome.c:1282:13: warning: ‘tb_make_label’ defined but not used [-Wunused-function]
+ 1282 | static void tb_make_label(char *out, int cap, const char *prefix, int idx) {
+      |             ^~~~~~~~~~~~~
+== compiling src/gui/notepad.c ==
+== compiling src/gui/calc.c ==
+== compiling src/gui/canvas.c ==
+== compiling src/gui/filemgr.c ==
+== compiling src/gui/images.c ==
+src/gui/images.c: In function ‘im_probe_rects’:
+src/gui/images.c:559:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  559 |     if (x) *x = b->x; if (y) *y = b->y; if (w) *w = b->w; if (h) *h = b->h;
+      |     ^~
+src/gui/images.c:559:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  559 |     if (x) *x = b->x; if (y) *y = b->y; if (w) *w = b->w; if (h) *h = b->h;
+      |                       ^~
+== compiling src/gui/browser.c ==
+src/gui/browser.c: In function ‘br_probe_rects’:
+src/gui/browser.c:289:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  289 |     if (x) *x = bl->x; if (y) *y = bl->y; if (w) *w = bl->w; if (h) *h = bl->h;
+      |     ^~
+src/gui/browser.c:289:24: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  289 |     if (x) *x = bl->x; if (y) *y = bl->y; if (w) *w = bl->w; if (h) *h = bl->h;
+      |                        ^~
+== compiling src/gui/taskmgr.c ==
+src/gui/taskmgr.c: In function ‘xcopy’:
+src/gui/taskmgr.c:57:5: warning: this ‘for’ clause does not guard... [-Wmisleading-indentation]
+   57 |     for (int i = 0; i < n; i++) d[i] = s[i]; d[n] = 0;
+      |     ^~~
+src/gui/taskmgr.c:57:46: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘for’
+   57 |     for (int i = 0; i < n; i++) d[i] = s[i]; d[n] = 0;
+      |                                              ^
+src/gui/taskmgr.c: In function ‘xcat’:
+src/gui/taskmgr.c:61:5: warning: this ‘for’ clause does not guard... [-Wmisleading-indentation]
+   61 |     for (int i = 0; i < n && o < cap - 1; i++) d[o++] = s[i]; d[o] = 0;
+      |     ^~~
+src/gui/taskmgr.c:61:63: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘for’
+   61 |     for (int i = 0; i < n && o < cap - 1; i++) d[o++] = s[i]; d[o] = 0;
+      |                                                               ^
+src/gui/taskmgr.c: In function ‘xnum’:
+src/gui/taskmgr.c:68:5: warning: this ‘while’ clause does not guard... [-Wmisleading-indentation]
+   68 |     while (n && o < cap - 1) d[o++] = tmp[--n]; d[o] = 0;
+      |     ^~~~~
+src/gui/taskmgr.c:68:49: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘while’
+   68 |     while (n && o < cap - 1) d[o++] = tmp[--n]; d[o] = 0;
+      |                                                 ^
+src/gui/taskmgr.c: In function ‘tm_cpu_busy’:
+src/gui/taskmgr.c:119:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  119 |     if (busy < 0) busy = 0; if (busy > 100) busy = 100;
+      |     ^~
+src/gui/taskmgr.c:119:29: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  119 |     if (busy < 0) busy = 0; if (busy > 100) busy = 100;
+      |                             ^~
+== compiling src/gui/preview.c ==
+== compiling src/gui/inputbox.c ==
+src/gui/inputbox.c:30:12: warning: ‘xlen’ defined but not used [-Wunused-function]
+   30 | static int xlen(const char *s) { int n = 0; if (s) while (s[n]) n++; return n; }
+      |            ^~~~
+== compiling src/gui/settings.c ==
+src/gui/settings.c: In function ‘st_layout_rects’:
+src/gui/settings.c:978:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  978 |     if (x) *x = b->x; if (y) *y = b->y; if (w) *w = b->w; if (h) *h = b->h;
+      |     ^~
+src/gui/settings.c:978:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  978 |     if (x) *x = b->x; if (y) *y = b->y; if (w) *w = b->w; if (h) *h = b->h;
+      |                       ^~
+src/gui/settings.c: In function ‘st_probe_rects’:
+src/gui/settings.c:992:5: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  992 |     if (x) *x = b->x; if (y) *y = b->y; if (w) *w = b->w; if (h) *h = b->h;
+      |     ^~
+src/gui/settings.c:992:23: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  992 |     if (x) *x = b->x; if (y) *y = b->y; if (w) *w = b->w; if (h) *h = b->h;
+      |                       ^~
+== compiling src/gui/term.c ==
+src/gui/term.c: In function ‘t_render’:
+src/gui/term.c:288:9: warning: unused variable ‘pn’ [-Wunused-variable]
+  288 |     int pn = t_len(prompt);
+      |         ^~
+== compiling src/gui/cvchan.c ==
+== compiling src/gui/sak.c ==
+== compiling src/gui/decl.c ==
+== compiling src/gui/blkgen.c ==
+src/gui/blkgen.c:19:17: warning: ‘spec_0’ defined but not used [-Wunused-variable]
+   19 | static blk_spec spec_0 = {
+      |                 ^~~~~~
+== compiling src/gui/textlayout.c ==
+== compiling src/gui/font8.c ==
+== compiling src/gui/icons.c ==
+src/gui/icons.c: In function ‘icon_draw’:
+src/gui/icons.c:117:13: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  117 |             if (sr < 0) sr = 0; if (sr > 15) sr = 15;
+      |             ^~
+src/gui/icons.c:117:33: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  117 |             if (sr < 0) sr = 0; if (sr > 15) sr = 15;
+      |                                 ^~
+src/gui/icons.c:121:17: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  121 |                 if (sc < 0) sc = 0; if (sc > 15) sc = 15;
+      |                 ^~
+src/gui/icons.c:121:37: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  121 |                 if (sc < 0) sc = 0; if (sc > 15) sc = 15;
+      |                                     ^~
+== compiling src/gui/svg.c ==
+== compiling src/gui/sb.c ==
+== compiling src/gui/registry.c ==
+== compiling src/gui/lnk.c ==
+== compiling src/gui/titlebar.c ==
+== compiling src/gui/shadows.c ==
+== compiling src/gui/anim.c ==
+== compiling src/gui/popover.c ==
+== compiling src/gui/cap2probe.c ==
+== compiling src/gui/cap2p_render.c ==
+src/gui/cap2p_render.c: In function ‘probe_sb_paint’:
+src/gui/cap2p_render.c:351:12: warning: unused variable ‘bc’ [-Wunused-variable]
+  351 |     block *bc = btable_get(cid);
+      |            ^~
+src/gui/cap2p_render.c: In function ‘build_perf_tree’:
+src/gui/cap2p_render.c:385:12: warning: unused variable ‘bo’ [-Wunused-variable]
+  385 |     block *bo = btable_get(oid);
+      |            ^~
+== compiling src/gui/cap2p_text.c ==
+== compiling src/gui/cap2p_interact.c ==
+== compiling src/gui/cap2p_ce.c ==
+== compiling src/third_party/tiny-aes/aes.c ==
+== compiling src/third_party/uecc/uECC.c ==
+== compiling src/fpu.c ==
+== compiling src/dl.c ==
+== compiling src/fcache.c ==
+== compiling src/kvheap.c ==
+== compiling src/locale.c ==
+src/locale.c:9:12: warning: ‘lstrlen’ defined but not used [-Wunused-function]
+    9 | static int lstrlen(const char *s) { int n = 0; while (s && s[n]) n++; return n; }
+      |            ^~~~~~~
+== compiling src/inflate.c ==
+== compiling src/png.c ==
+== compiling src/_layout_dummy2.c ==
+== compiling provisional bsod object ==
+== pass 1: provisional link ==
+ld: build/kernel.prov.pe:.comment: section below image base
+== generating symbol table v1 ==
+gen_symtab: 2587 symbols -> src/symtab.inc
+== compiling bsod.c (table v1) ==
+== pass 1: intermediate link L1 ==
+ld: build/kernel.L1.pe:.comment: section below image base
+== generating symbol table v2 from L1 ==
+gen_symtab: 2587 symbols -> src/symtab.inc
+== recompiling bsod.c (table v2) ==
+== linking (PE/COFF) ==
+ld: build/kernel.pe:.comment: section below image base
+== extracting flat binary ==
+[fixedpoint] convergence OK: 3745 symbols, L1 == L2 addresses
+[fixedpoint] symtab OK: 2587 entries all resolve in final PE
+OK -> build/kernel.bin
+[link] _bss_end = 0x01a41898  arena window = [0x02000000, 0x02800000)
+[link] layout OK: syscall-path tables are below the arena window.
+== building catos.iso ==
+using patch_work_iso.py (proven GRUB template)
+grub.cfg rewritten: mode=dual entries=full,preview (size 93 -> 232, rec@45358)
+kernel.bin;1 2007424 bytes, 981 sectors, will be at LBA 5237
+GRUB-GPLv3-NOTICE.TXT;1 1291 bytes, 1 sectors, will be at LBA 6218
+GRUB-SOURCE-OFFER.TXT;1 1657 bytes, 1 sectors, will be at LBA 6219
+GPL-3.0.TXT;1 35147 bytes, 18 sectors, will be at LBA 6220
+root dir records: 4
+  len=132 lba=19 size=2048 flags=2 name=b'\x00'
+  len=96 lba=19 size=2048 flags=2 name=b'\x01'
+  len=110 lba=21 size=2048 flags=2 name=b'boot'
+  len=124 lba=55 size=2048 flags=0 name=b'boot.cat;1'
+OK -> /home/user/work/catos-merge/kernel_v25/catos.iso (12775424 bytes)
+OK -> catos.iso

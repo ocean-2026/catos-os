@@ -1,0 +1,5 @@
+GREEN logcheck-selftest
+GREEN stack-window
+GREEN stack-menu
+PARTIAL gate_all NIGHT-20261211c gates=[stack-window stack-menu]
+PARTIAL = GREEN(本片)

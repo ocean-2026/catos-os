@@ -1,0 +1,7 @@
+GREEN logcheck-selftest
+GREEN ce
+GREEN e3
+GREEN vprobe
+GREEN pixel
+PARTIAL gate_all NIGHT-20261211c gates=[ce e3 vprobe pixel]
+PARTIAL = GREEN(本片)
