@@ -51,15 +51,25 @@ Fix:
   (row-block coordinate/row mapping not reproduced); the guards are wired in
   code but their runtime interception is not yet evidenced. Notepad was not
   launched at all.
-- **Guard gap to close (follow-up, not fixed in this line)**: the accent
-  swatch click handler `st_acc_click` (`settings.c:404`) calls
-  `cdeconf_save_accent` directly and does **not** check
-  `ro_mode_active()`/`ro_mode_block`, unlike the row save helper. In
-  preview-on, changing the accent from the color swatch can still persist;
-  this should be aligned with the row guard.
+- **Accent swatch guard — closed (`5c290ae`)**: `st_acc_click`
+  (`settings.c:404`) now checks `ro_mode_active()` and calls
+  `ro_mode_block("修改设置 / change setting")` before saving or touching the
+  token, aligned with the row helper. Probe `t31_accent_guard_probe.py`:
+  preview-on swatch click idx 3 (`#f85149`) emits `ROMODE:block`; after power
+  cycle the accent stays the default (`IB:cfg accent=none`), not the new color.
 - Settings persistence was verified on the shared cdeconf save/load layer
   (`cdeconf_save_accent` / `cdeconf_load`), which the UI calls at
   `settings.c:413`.
+
+## Desktop icons (fact, not a defect)
+
+Desktop icons are enumerated from `/Desktop/*.lnk` (`chrome.c`
+`build_desktop_icons`). The builtin/seed manifest writes apps to `/bin`,
+`/appdevelop`, `/samples`, ... but contains **zero** `/Desktop` shortcuts, so a
+freshly installed disk has an empty desktop (`DESK:empty n=0` in both desktop
+logs). This is current design — no desktop shortcuts are seeded — not a
+corruption of the installed volume. The `.lnk` infrastructure exists
+(`lnk.c`, `/Desktop`); seeding shortcuts would be a separate enhancement.
 
 ## Source files touched this line (working tree, uncommitted)
 
