@@ -144,6 +144,12 @@ int       gui_images_ok(void);
 int       gui_images_w(void);
 int       gui_images_h(void);
 const char *gui_images_name(void);
+const char *gui_images_reason(void);
+
+/* Quick Look 独立入口 v1（按路径直接开只读预览窗，复用 notepad/images 外壳） */
+void      gui_preview_open(const char *path);
+void      gui_preview_close_all(void);
+int       gui_preview_active(void);
 
 /* ---- 浏览器 v0（块子树，自写瘦流式 tokenizer；多实例池） ---- */
 void      gui_browser_open(const char *url);
@@ -154,6 +160,12 @@ int       gui_browser_ok(void);
 int       gui_browser_bytes(void);
 int       gui_browser_nodes(void);
 int       gui_browser_blocks(void);
+
+/* 任务管理器 v1（apps-overnight） */
+void      gui_taskmgr_open(const char *path);
+void      gui_taskmgr_close_all(void);
+int       gui_taskmgr_active(void);
+
 /* 多实例池 / 任务栏按钮查询口径（内部，不进 CE ABI） */
 void      gui_br_focus(int slot);
 int       gui_br_count(void);

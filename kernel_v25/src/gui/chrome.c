@@ -1041,6 +1041,7 @@ static void desk_open_entry(int i) {
     }
     if (is_dir)                       { gui_filemgr_open(path); return; }
     if (desk_ext_is(nm, "txt"))       { gui_notepad_open(path); return; }
+    if (desk_ext_is(nm, "md"))        { gui_browser_open(path); return; }
     if (desk_ext_is(nm, "bmp") || desk_ext_is(nm, "ppm"))
                                       { gui_images_open(path); return; }
 }
@@ -3826,16 +3827,18 @@ static void gui_probe_fm(void) {
     gui_end();
 }
 
-static void gui_probe_img(void) {
+static void gui_probe_img(const char *path) {
     gui_begin();
     gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
-    gui_images_open("/samples/desktop.bmp");
+    const char *p = (path && *path) ? path : "/samples/desktop.bmp";
+    gui_images_open(p);
     gui_frame();
     ser_write("GUI:img file="); ser_write(gui_images_name());
     ser_write(" w="); ser_dec(gui_images_w());
     ser_write(" h="); ser_dec(gui_images_h());
     ser_write(" ok="); ser_dec(gui_images_ok());
     ser_write(" result="); ser_dec(gui_images_ok() ? 1 : 0);
+    ser_write(" reason="); ser_write(gui_images_reason());
     ser_write("\n");
     gui_end();
 }
@@ -5901,7 +5904,11 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "scroll-note"))  { gui_probe_note_scroll(); return; }
         if (!strcmp_probe(arg, "cv"))      { gui_probe_cv(); return; }
         if (!strcmp_probe(arg, "fm"))      { gui_probe_fm(); return; }
-        if (!strcmp_probe(arg, "img"))     { gui_probe_img(); return; }
+        {
+            char ibw[16]; const char *irest = 0;
+            split_word(arg, ibw, sizeof(ibw), &irest);
+            if (!strcmp_probe(ibw, "img")) { gui_probe_img(irest); return; }
+        }
         if (!strcmp_probe(arg, "br"))      { gui_probe_br(); return; }
         {
             char bw[16]; const char *br2 = 0;
@@ -6003,7 +6010,7 @@ void gui_shell_cmd(const char *arg) {
     int fm_p_view = -1, fm_p_sort = -1, fm_p_asc = -1, fm_p_sidebar = -1;
     int fm_p_menu = 0, fm_p_info = 0, fm_p_tour = 0, fm_p_rects = 0;
     enum gui_token shot_tok = TOK_DARK;
-    enum { APP_NONE, APP_NOTEPAD, APP_CANVAS, APP_FILEMGR, APP_IMAGES, APP_BROWSER, APP_SETTINGS };
+    enum { APP_NONE, APP_NOTEPAD, APP_CANVAS, APP_FILEMGR, APP_IMAGES, APP_BROWSER, APP_SETTINGS, APP_TM, APP_PREVIEW };
 #define APP_BLKGEN 99   /* 追加：blkgen 内置页；不改动既有枚举成员 */
     int app_open = APP_NONE;
     char app_path[160]; app_path[0] = 0;
@@ -6084,6 +6091,8 @@ void gui_shell_cmd(const char *arg) {
     else if (!strcmp_probe(word, "files"))    { app_open = APP_FILEMGR; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
     else if (!strcmp_probe(word, "images"))    { app_open = APP_IMAGES; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
     else if (!strcmp_probe(word, "browser"))   { app_open = APP_BROWSER; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
+    else if (!strcmp_probe(word, "taskmgr") || !strcmp_probe(word, "tm")) { app_open = APP_TM; }
+    else if (!strcmp_probe(word, "preview") || !strcmp_probe(word, "ql")) { app_open = APP_PREVIEW; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
     else if (!strcmp_probe(word, "shot-blkgen")) { app_open = APP_BLKGEN; }
 
     /* `gui shot-style-app blkgen` / `gui shot-style-calm blkgen`: 第二词
@@ -6229,6 +6238,8 @@ void gui_shell_cmd(const char *arg) {
             ser_write("\n");
         }
     }
+    if (app_open == APP_TM) gui_taskmgr_open(0);
+    if (app_open == APP_PREVIEW) gui_preview_open(app_path[0] ? app_path : 0);
     if (app_open == APP_BLKGEN) blkgen_build();
     if (shot_term) gui_term_open();
     if (app_open == APP_SETTINGS) {
