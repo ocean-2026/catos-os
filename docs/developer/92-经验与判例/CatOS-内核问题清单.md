@@ -1122,3 +1122,28 @@ vbe24 命令后无法输入，gfx 模式中 光标应该是[当前所在格无�
 2. **右键菜单画在左下角且被屏幕底边裁掉**：串口打印 `FM:menu open=1 x=620 y=480`（请求值），实际卡片画在 `x 156..324 / y 862..1021`，"属性"那一行被切掉一半。**推论：串口坐标不能当点击坐标**（第一版探针就因为按串口坐标点而点空，表现为"点了没反应"）。探针已改为从截图里找长条浅色带定位卡片。菜单定位/上边界夹取的根因未查，登记为待办。
 
 **方法论**：这类"UI 拦截"类改动，判据必须是双向的——只证"预览态被拦"无法排除"永远被拦"，所以必须有全功能态放行的对照。首版探针 `no dialog PASS` 就是在点空的情况下的**假通过**（dialog 没出现，但原因是没有点击被接受）。
+
+## §41 2026-12-11 03:09–04:12 T-32 预览改动定性：载荷 3b9e3832 真跑 14/14 GREEN
+
+**目的**：上一小时 filemgr 守卫落地但载荷未过门，不入交付。本轮给 `3b9e3832f31445d6…`（含 `filemgr.c` 守卫）定性。
+
+**做法**：先按同源重建确认确定性（重建后 payload 仍 `3b9e3832`、ISO 12,775,424 B），再用 `gate_all.sh --no-build` 分 4 片跑完 12 个 QEMU/静态门（每片 ≤5 min，避开 VM 约 10 分钟自重启），最后 `--finalize` 单次完整复跑一遍汇总。
+
+**结果**（`artifacts/gate/NIGHT-20261211c/`，`0ccb8f2`）：
+
+```
+booted payload sha256 = 3b9e3832f31445d6…
+logs verified   = 14/14
+log content     = OK
+pixel groups    = all groups PASS
+install-boot    = NOT_RUN  (第15门，不计入)
+source HEAD     = 7db17a9
+work tree       = CLEAN
+RESULT = GREEN
+```
+
+**交付候选**：`catos-v2.83.12.iso`，12,775,424 B，`ISO_BLOB_SHA256=3b9e3832…`、`RESULT=MATCH`，整文件 sha256 `1260806d6312bfcf…`。
+
+**两条自纠**（都是已记录陷阱的原样复发）：
+1. `pkill -f 'gate_all.sh --no-build --out …'` 把**自己这条 Bash 命令**也匹配上并杀掉（exit 143）——命令行里含模式串时不能 `pkill -f`。改用具体 pid。
+2. `cd X && setsid nohup … &` 会把整条链后台化，后续相对路径命令在旧 cwd 里执行（`cannot open tools/qemu_window.sh`）。后台起服务用绝对路径。
