@@ -4147,7 +4147,7 @@ static void cmd_curl(const char *arg) {
     if (n < 0) {
         vga_write(trs("curl: error ", "curl: 错误 "));
         print_int(n);
-        vga_write(" (1=NIC 2=host 3=connect 4=http 5=resp 6=send 7=https 8=redirects)\n");
+        vga_write(" (1=NIC 2=host 3=connect 4=http 5=resp 6=send 7=https 8=redirects 9=certificate/trust)\n");
         int st = net_http_last_status();
         const char *lo = net_http_last_location();
         if (st) {

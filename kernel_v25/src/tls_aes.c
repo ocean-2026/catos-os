@@ -322,3 +322,114 @@ int tls_chacha_poly_open(const uint8_t key[32], const uint8_t nonce[12],
     tls_chacha20(key, 1, nonce, in, len, out);
     return 0;
 }
+
+/* ================================================================== */
+/* AES-128-GCM (RFC 5116 / RFC 5288)                                  */
+/*                                                                     */
+/* GHASH over AAD || ciphertext || length block; AES-128 ECB block     */
+/* primitive used directly (no CBC zero-IV approximation).  CTR mode   */
+/* starts at inc32(J0) per GCM spec.                                   */
+/* ================================================================== */
+
+static void gcm_ecb_block(const tls_aes128_t *c, const uint8_t in[16],
+                          uint8_t out[16]) {
+    uint8_t blk[16];
+    for (int i = 0; i < 16; i++) blk[i] = in[i];
+    AES_ECB_encrypt((const struct AES_ctx *)c, blk);
+    for (int i = 0; i < 16; i++) out[i] = blk[i];
+}
+
+/* GF(2^128) multiply Y <- Y · H (GHASH convention, MSB first). */
+static void gcm_gf_mul(uint8_t Y[16], const uint8_t H[16]) {
+    uint8_t Z[16], V[16];
+    for (int i = 0; i < 16; i++) Z[i] = 0;
+    for (int i = 0; i < 16; i++) V[i] = H[i];
+    for (int i = 0; i < 128; i++) {
+        if (Y[i >> 3] & (uint8_t)(0x80 >> (i & 7))) {
+            for (int k = 0; k < 16; k++) Z[k] ^= V[k];
+        }
+        int lsb = V[15] & 1;
+        for (int j = 15; j > 0; j--)
+            V[j] = (uint8_t)((V[j] >> 1) | (V[j - 1] << 7));
+        V[0] >>= 1;
+        if (lsb) V[0] ^= 0xE1;
+    }
+    for (int i = 0; i < 16; i++) Y[i] = Z[i];
+}
+
+static void ghash_blocks(uint8_t Y[16], const uint8_t H[16],
+                         const uint8_t *p, int len) {
+    uint8_t blk[16];
+    for (int off = 0; off < len; off += 16) {
+        int n = len - off; if (n > 16) n = 16;
+        for (int i = 0; i < 16; i++) blk[i] = 0;
+        for (int i = 0; i < n; i++) blk[i] = p[off + i];
+        for (int i = 0; i < 16; i++) Y[i] ^= blk[i];
+        gcm_gf_mul(Y, H);
+    }
+}
+
+/* J0 = nonce(12) || 0x00000001; tag = GHASH ^ AES(K, J0). */
+static void gcm_finish_tag(const tls_aes128_t *c, const uint8_t nonce[12],
+                           const uint8_t *aad, int alen,
+                           const uint8_t *ct, int ctlen, uint8_t tag[16]) {
+    uint8_t H[16], J0[16], Y[16], L[16], ej[16], zero[16];
+    for (int i = 0; i < 16; i++) zero[i] = 0;
+    gcm_ecb_block(c, zero, H);
+    for (int i = 0; i < 16; i++) Y[i] = 0;
+    ghash_blocks(Y, H, aad, alen);
+    ghash_blocks(Y, H, ct, ctlen);
+    for (int i = 0; i < 16; i++) L[i] = 0;
+    uint64_t a = (uint64_t)alen * 8, d = (uint64_t)ctlen * 8;
+    for (int i = 0; i < 8; i++) {
+        L[i]     = (uint8_t)(a >> (56 - 8 * i));
+        L[8 + i] = (uint8_t)(d >> (56 - 8 * i));
+    }
+    for (int i = 0; i < 16; i++) Y[i] ^= L[i];
+    gcm_gf_mul(Y, H);
+    for (int i = 0; i < 12; i++) J0[i] = nonce[i];
+    J0[12] = 0; J0[13] = 0; J0[14] = 0; J0[15] = 1;
+    gcm_ecb_block(c, J0, ej);
+    for (int i = 0; i < 16; i++) tag[i] = (uint8_t)(Y[i] ^ ej[i]);
+}
+
+/* GCM CTR keystream: counter block inc32(J0) for block 0 onward. */
+static void gcm_ctr(const tls_aes128_t *c, const uint8_t nonce[12],
+                    const uint8_t *in, int len, uint8_t *out) {
+    uint8_t ctr[16], ks[16];
+    for (int off = 0; off < len; off += 16) {
+        int n = len - off; if (n > 16) n = 16;
+        for (int i = 0; i < 12; i++) ctr[i] = nonce[i];
+        uint32_t ctr_v = 2 + (uint32_t)(off / 16);   /* inc32(J0) = 2 */
+        ctr[12] = (uint8_t)(ctr_v >> 24); ctr[13] = (uint8_t)(ctr_v >> 16);
+        ctr[14] = (uint8_t)(ctr_v >> 8);  ctr[15] = (uint8_t)ctr_v;
+        gcm_ecb_block(c, ctr, ks);
+        for (int i = 0; i < n; i++) out[off + i] = (uint8_t)(in[off + i] ^ ks[i]);
+    }
+}
+
+int tls_gcm128_seal(const uint8_t key[16], const uint8_t nonce[12],
+                    const uint8_t *aad, int alen,
+                    const uint8_t *in, int len,
+                    uint8_t *out, uint8_t tag[16]) {
+    tls_aes128_t c;
+    tls_aes128_key(&c, key);
+    gcm_ctr(&c, nonce, in, len, out);
+    gcm_finish_tag(&c, nonce, aad, alen, out, len, tag);
+    return 0;
+}
+
+int tls_gcm128_open(const uint8_t key[16], const uint8_t nonce[12],
+                    const uint8_t *aad, int alen,
+                    const uint8_t *in, int len, const uint8_t tag[16],
+                    uint8_t *out) {
+    tls_aes128_t c;
+    uint8_t calc[16];
+    uint8_t diff = 0;
+    tls_aes128_key(&c, key);
+    gcm_finish_tag(&c, nonce, aad, alen, in, len, calc);
+    for (int i = 0; i < 16; i++) diff |= (uint8_t)(calc[i] ^ tag[i]);
+    if (diff != 0) return -1;
+    gcm_ctr(&c, nonce, in, len, out);
+    return 0;
+}

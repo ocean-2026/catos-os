@@ -16,8 +16,18 @@
 #include "../include/tls_aes.h"
 #include "../include/crypto.h"
 #include "../include/kstring.h"
+#include "../include/rtc.h"
 #include "serial_log.h"
 #include "third_party/uecc/uECC.h"
+
+static int xstrlen(const char *s) { int n = 0; while (s[n]) n++; return n; }
+
+#ifdef CERT_DBG
+#include <stdio.h>
+#define DBG(stage) fprintf(stderr, "cert dbg: %s (line %d)\n", stage, __LINE__)
+#else
+#define DBG(stage) do {} while (0)
+#endif
 
 /* ---- transport hooks provided by netstack.c ---- */
 extern int net_tcp_connect(const uint8_t *peer, uint16_t port);
@@ -179,85 +189,13 @@ static uint8_t g_enc_in[16384], g_enc_out[16384];
  * is exactly one ECB block encrypt. */
 static int gcm_on;
 static int chacha_on;                 /* 0xCCA8/0xCCA9 record protection */
-static int ecdsa_mode;                /* negotiated suite keys ECDSA */
-static uint8_t ecdsa_pub[64];         /* leaf cert ECDSA P-256 point X||Y */
-static int     have_ecdsa_pub;
 static uint8_t c_ckey[32], s_ckey[32]; /* ChaCha write keys */
 static uint8_t c_civ[12], s_civ[12];    /* ChaCha write IVs (RFC 7905 12B fixed IV) */
 static uint8_t c_salt[4], s_salt[4];
 
-static void gf_mul128(uint8_t Y[16], const uint8_t H[16]) {
-    uint8_t X[16], Z[16], V[16];
-    memcpy(X, Y, 16);
-    for (int i = 0; i < 16; i++) Z[i] = 0;
-    memcpy(V, H, 16);
-    for (int i = 0; i < 128; i++) {
-        if (X[i >> 3] & (uint8_t)(0x80 >> (i & 7))) {
-            for (int k = 0; k < 16; k++) Z[k] ^= V[k];
-        }
-        int lsb = V[15] & 1;
-        for (int j = 15; j > 0; j--) V[j] = (uint8_t)((V[j] >> 1) | (V[j - 1] << 7));
-        V[0] >>= 1;
-        if (lsb) V[0] ^= 0xE1;
-    }
-    memcpy(Y, Z, 16);
-}
-
-static void aes_block(const uint8_t key[16], const uint8_t in[16], uint8_t out[16]) {
-    tls_aes128_t c;
-    uint8_t iv[16];
-    for (int i = 0; i < 16; i++) iv[i] = 0;
-    tls_aes128_key(&c, key);
-    tls_aes128_cbc_enc(&c, iv, in, out, 1);
-}
-
-static void ghash_blocks(uint8_t Y[16], const uint8_t H[16], const uint8_t *p, int len) {
-    uint8_t blk[16];
-    for (int off = 0; off < len; off += 16) {
-        int n = len - off; if (n > 16) n = 16;
-        for (int i = 0; i < 16; i++) blk[i] = 0;
-        memcpy(blk, p + off, (uint32_t)n);
-        for (int i = 0; i < 16; i++) Y[i] ^= blk[i];
-        gf_mul128(Y, H);
-    }
-}
-
-/* tag = GHASH(H, aad || data) ^ AES(K, J0), with the standard length trailer. */
-static void gcm_tag(const uint8_t key[16], const uint8_t nonce[12],
-                    const uint8_t *aad, int alen, const uint8_t *data, int dlen,
-                    uint8_t tag[16]) {
-    uint8_t H[16], J0[16], zero[16], ej[16], Y[16], L[16];
-    for (int i = 0; i < 16; i++) zero[i] = 0;
-    aes_block(key, zero, H);
-    memcpy(J0, nonce, 12); J0[12] = 0; J0[13] = 0; J0[14] = 0; J0[15] = 1;
-    for (int i = 0; i < 16; i++) Y[i] = 0;
-    ghash_blocks(Y, H, aad, alen);
-    ghash_blocks(Y, H, data, dlen);
-    for (int i = 0; i < 16; i++) L[i] = 0;
-    uint64_t a = (uint64_t)alen * 8, c = (uint64_t)dlen * 8;
-    for (int i = 0; i < 8; i++) {
-        L[i] = (uint8_t)(a >> (56 - 8 * i));
-        L[8 + i] = (uint8_t)(c >> (56 - 8 * i));
-    }
-    for (int i = 0; i < 16; i++) Y[i] ^= L[i];
-    gf_mul128(Y, H);
-    aes_block(key, J0, ej);
-    for (int i = 0; i < 16; i++) tag[i] = (uint8_t)(Y[i] ^ ej[i]);
-}
-
-static void gcm_ctr(const uint8_t key[16], const uint8_t nonce[12],
-                    const uint8_t *in, int len, uint8_t *out) {
-    uint8_t ctr[16], ks[16];
-    for (int off = 0; off < len; off += 16) {
-        int n = len - off; if (n > 16) n = 16;
-        memcpy(ctr, nonce, 12);
-        uint32_t c = 2 + (uint32_t)(off / 16);   /* GCM CTR starts at inc32(J0) */
-        ctr[12] = (uint8_t)(c >> 24); ctr[13] = (uint8_t)(c >> 16);
-        ctr[14] = (uint8_t)(c >> 8);  ctr[15] = (uint8_t)c;
-        aes_block(key, ctr, ks);
-        for (int i = 0; i < n; i++) out[off + i] = (uint8_t)(in[off + i] ^ ks[i]);
-    }
-}
+/* AES-128-GCM seal/open (0xC02F) lives in tls_aes.c: tls_gcm128_seal /
+ * tls_gcm128_open.  The block primitive is a direct ECB encrypt; the old
+ * CBC-zero-IV approximation was removed. */
 
 /* MAC-then-encrypt one outbound record.  rec_type is the record content type
  * (22 handshake, 23 application_data).  Sends record via the transport. */
@@ -298,8 +236,8 @@ static int protect_record(int rec_type, const uint8_t *plain, int plen) {
         uint8_t nonce[12], tag[16];
         memcpy(nonce, c_salt, 4);
         memcpy(nonce + 4, seqbe, 8);
-        gcm_ctr(c_key, nonce, plain, plen, gcm_ct);
-        gcm_tag(c_key, nonce, mac_hdr, 13, gcm_ct, plen, tag);
+        if (tls_gcm128_seal(c_key, nonce, mac_hdr, 13, plain, plen,
+                            gcm_ct, tag) != 0) return -1;
         int rn = 0;
         g_recbuf[rn++] = (uint8_t)rec_type;
         g_recbuf[rn++] = 0x03; g_recbuf[rn++] = 0x03;
@@ -370,17 +308,15 @@ static int app_recv(const uint8_t *payload, int plen, int rec_type,
     if (gcm_on) {
         if (plen < 8 + 16) return -1;
         int ct_len = plen - 8 - 16;
-        uint8_t nonce[12], aad[13], seqbe[8], calc[16], diff = 0;
+        uint8_t nonce[12], aad[13], seqbe[8];
         memcpy(nonce, s_salt, 4);
         memcpy(nonce + 4, payload, 8);
         for (int i = 0; i < 8; i++) seqbe[i] = (uint8_t)(sseq >> (56 - 8 * i));
         memcpy(aad, seqbe, 8);
         aad[8] = (uint8_t)rec_type; aad[9] = 0x03; aad[10] = 0x03;
         aad[11] = (uint8_t)(ct_len >> 8); aad[12] = (uint8_t)ct_len;
-        gcm_tag(s_key, nonce, aad, 13, payload + 8, ct_len, calc);
-        for (int i = 0; i < 16; i++) diff |= (uint8_t)(calc[i] ^ payload[8 + ct_len + i]);
-        if (diff != 0) return -1;
-        gcm_ctr(s_key, nonce, payload + 8, ct_len, out);
+        if (tls_gcm128_open(s_key, nonce, aad, 13, payload + 8, ct_len,
+                            payload + 8 + ct_len, out) != 0) return -1;
         *outlen = ct_len;
         sseq++;
         return 0;
@@ -429,7 +365,7 @@ static int app_recv(const uint8_t *payload, int plen, int rec_type,
 }
 
 /* ------------------------------------------------------------------ */
-/* minimal DER walker (X.509 leaf cert -> ECDSA P-256 public point)  */
+/* X.509 certificate parsing, chain / hostname verification           */
 /* ------------------------------------------------------------------ */
 
 static int der_child(const uint8_t *d, int len, int *off,
@@ -462,53 +398,415 @@ static int der_read_int(const uint8_t *d, int len, int *off, uint8_t out[32]) {
     return 0;
 }
 
-/* Walk the leaf certificate DER and cache its ECDSA P-256 public point.
- * Tolerant: any structural mismatch leaves have_ecdsa_pub == 0. */
-static void cert_extract_ecdsa(const uint8_t *cert, int certlen) {
-    int off = 0, vo, vl;
-    uint8_t tag;
-    if (der_child(cert, certlen, &off, &tag, &vo, &vl) != 0 || tag != 0x30) return;
-    int tbs_off = vo;
-    if (der_child(cert, vo + vl, &tbs_off, &tag, &vo, &vl) != 0 || tag != 0x30) return;
-    /* skip version[0], serial, sigAlg, issuer, validity, subject (6 kids) */
-    for (int i = 0; i < 6; i++) {
-        if (der_child(cert, tbs_off + vl, &tbs_off, &tag, &vo, &vl) != 0) return;
+static int oid_eq(const uint8_t *v, int vl, const uint8_t *oid, int ol) {
+    return vl == ol && memcmp(v, oid, ol) == 0;
+}
+
+/* DER OID value bytes (content only, no 06 tag). */
+static const uint8_t OID_RSA_ENC[]  = {0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x01};
+static const uint8_t OID_SECP256R1[]= {0x2a,0x86,0x48,0xce,0x3d,0x03,0x01,0x07};
+static const uint8_t OID_CN[]       = {0x55,0x04,0x03};
+static const uint8_t OID_SAN[]      = {0x55,0x1d,0x11};   /* 2.5.29.17 id-ce-subjectAltName */
+
+#define TLS_MAX_CERTS 3
+#define TLS_SAN_MAX   4
+
+typedef struct {
+    int      is_rsa;
+    uint8_t  rsa_n[256]; int rsa_nlen;
+    uint8_t  rsa_e[8];   int rsa_elen;
+    uint8_t  ec_pub[64];                       /* ECDSA P-256 X||Y */
+    uint8_t  subj_hash[32];                    /* SHA256 over Name DER */
+    uint8_t  issuer_hash[32];
+    char     cn[96];
+    char     san[TLS_SAN_MAX][64]; int san_n;
+    int64_t  not_before, not_after;
+    uint8_t  tbs[2048]; int tbs_len;           /* signed TBSCertificate bytes */
+    uint8_t  cert_sig[256]; int cert_siglen;
+    int      cert_sig_rsa;
+} tls_cert_t;
+
+static tls_cert_t certs[TLS_MAX_CERTS];
+static int cert_n;
+
+/* Days since 1970-01-01 (civil calendar, proleptic Gregorian). */
+static int64_t civil_days(int y, int m, int d) {
+    y -= m <= 2;
+    int64_t era = (y >= 0 ? y : y - 399) / 400;
+    int yoe = y - era * 400;
+    int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
+}
+
+/* Parse UTCTime / GeneralizedTime to epoch seconds (UTC). */
+static int parse_x509_time(const uint8_t *p, int len, int64_t *epoch) {
+    int y, mo, d, hh, mm, ss;
+    if (len >= 15) {                       /* GeneralizedTime YYYYMMDDHHMMSS */
+        if (len < 15) return -1;
+        y = (p[0]-48)*1000+(p[1]-48)*100+(p[2]-48)*10+(p[3]-48);
+        mo = (p[4]-48)*10+(p[5]-48); d = (p[6]-48)*10+(p[7]-48);
+        hh = (p[8]-48)*10+(p[9]-48); mm = (p[10]-48)*10+(p[11]-48);
+        ss = (p[12]-48)*10+(p[13]-48);
+    } else {                               /* UTCTime YYMMDDHHMMSS */
+        if (len < 13) return -1;
+        int yy = (p[0]-48)*10+(p[1]-48);
+        y = yy < 50 ? 2000 + yy : 1900 + yy;
+        mo = (p[2]-48)*10+(p[3]-48); d = (p[4]-48)*10+(p[5]-48);
+        hh = (p[6]-48)*10+(p[7]-48); mm = (p[8]-48)*10+(p[9]-48);
+        ss = (p[10]-48)*10+(p[11]-48);
     }
-    int spki_off, spki_len;
-    if (der_child(cert, tbs_off + vl, &tbs_off, &tag, &spki_off, &spki_len) != 0 ||
-        tag != 0x30) return;
-    int aoff = spki_off;
-    if (der_child(cert, spki_off + spki_len, &aoff, &tag, &vo, &vl) != 0 || tag != 0x30) return;
-    int bit_off, bit_len;
-    if (der_child(cert, spki_off + spki_len, &aoff, &tag, &bit_off, &bit_len) != 0 ||
-        tag != 0x03) return;
-    if (bit_len < 1 + 65 || cert[bit_off] != 0 || cert[bit_off + 1] != 0x04) return;
-    memcpy(ecdsa_pub, cert + bit_off + 2, 64);
-    have_ecdsa_pub = 1;
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return -1;
+    *epoch = civil_days(y, mo, d) * 86400 + hh * 3600 + mm * 60 + ss;
+    return 0;
 }
 
-/* Certificate handshake message: 3-byte certs length, then 3-byte cert len + DER. */
-static void cert_parse_message(const uint8_t *body, int blen) {
-    if (blen < 6) return;
+/* Extract CN + DN hash from a Name SEQUENCE region. */
+static int name_extract(const uint8_t *seq, int seqlen, char *cn, int cnmax,
+                        uint8_t dn_hash[32]) {
+    sha256(dn_hash, seq, seqlen);
+    cn[0] = 0;
+    int off = 0;
+    while (off < seqlen) {
+        uint8_t set_tag; int set_vo, set_vl;
+        if (der_child(seq, seqlen, &off, &set_tag, &set_vo, &set_vl) != 0) return -1;
+        int aoff = set_vo;
+        while (aoff < set_vo + set_vl) {
+            uint8_t atv_tag; int at_vo, at_vl;
+            if (der_child(seq, set_vo + set_vl, &aoff, &atv_tag, &at_vo, &at_vl) != 0)
+                return -1;
+            int ooff = at_vo;
+            uint8_t oid_tag; int o_vo, o_vl;
+            if (der_child(seq, at_vo + at_vl, &ooff, &oid_tag, &o_vo, &o_vl) != 0)
+                return -1;
+            if (oid_eq(seq + o_vo, o_vl, OID_CN, 3)) {
+                uint8_t val_tag; int val_vo, val_vl;
+                if (der_child(seq, at_vo + at_vl, &ooff, &val_tag, &val_vo, &val_vl) == 0) {
+                    int n = val_vl < cnmax - 1 ? val_vl : cnmax - 1;
+                    memcpy(cn, seq + val_vo, n); cn[n] = 0;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+/* Read a DER INTEGER content (stripped of leading zero) into big-endian buf. */
+static int spki_read_int(const uint8_t *d, int len, int *off, uint8_t *out, int outmax) {
+    uint8_t tag; int vo, vl;
+    if (der_child(d, len, off, &tag, &vo, &vl) != 0 || tag != 0x02) return -1;
+    int p = vo;
+    while (vl > 1 && d[p] == 0) { p++; vl--; }
+    if (vl > outmax) return -1;
+    for (int i = 0; i < outmax; i++) out[i] = 0;
+    memcpy(out, d + p, vl);          /* start-aligned big-endian, BN_bn2bin style */
+    return vl;
+}
+
+/* Parse the SPKI BIT STRING into RSA modulus/exponent or EC point. */
+static int spki_parse(const uint8_t *spki, int spki_len, tls_cert_t *c) {
+    int off = 0;
+    uint8_t tag; int a_vo, a_vl, b_vo, b_vl;
+    if (der_child(spki, spki_len, &off, &tag, &a_vo, &a_vl) != 0 || tag != 0x30) return -1;
+    /* AlgorithmIdentifier: OID, then optional NULL parameter */
+    int ooff = a_vo;
+    uint8_t oid_tag; int o_vo, o_vl;
+    if (der_child(spki, a_vo + a_vl, &ooff, &oid_tag, &o_vo, &o_vl) != 0) return -1;
+    int is_rsa = oid_eq(spki + o_vo, o_vl, OID_RSA_ENC, 9);
+    int is_ec   = oid_eq(spki + o_vo, o_vl, OID_SECP256R1, 8);
+    if (!is_rsa && !is_ec) return -1;
+    {
+        uint8_t pt; int pvo, pvl;   /* consume NULL param if present */
+        der_child(spki, a_vo + a_vl, &ooff, &pt, &pvo, &pvl);
+    }
+    /* subjectPublicKey BIT STRING (sibling after the alg SEQUENCE) */
+    if (der_child(spki, spki_len, &off, &tag, &b_vo, &b_vl) != 0 || tag != 0x03) return -1;
+    if (b_vl < 2 || spki[b_vo] != 0) return -1;
+    const uint8_t *key = spki + b_vo + 1;
+    int key_len = b_vl - 1;
+
+    if (is_rsa) {
+        int koff = 0;
+        if (der_child(key, key_len, &koff, &tag, &a_vo, &a_vl) != 0 || tag != 0x30) return -1;
+        int roff = a_vo;
+        c->rsa_nlen = spki_read_int(key, a_vo + a_vl, &roff, c->rsa_n, 256);
+        if (c->rsa_nlen < 0) return -1;
+        c->rsa_elen = spki_read_int(key, a_vo + a_vl, &roff, c->rsa_e, 8);
+        if (c->rsa_elen < 0) return -1;
+        c->is_rsa = 1;
+    } else {
+        /* EC point OCTET STRING content: 0x04 || X(32) || Y(32) */
+        if (key_len != 65 || key[0] != 0x04) return -1;
+        memcpy(c->ec_pub, key + 1, 64);
+        c->is_rsa = 0;
+    }
+    return 0;
+}
+
+/* Parse SAN extension value into the cert's SAN list. */
+static void san_parse_extension(const uint8_t *ext, int ext_len, tls_cert_t *c) {
+    int off = 0;
+    uint8_t tag; int vo, vl;
+    if (der_child(ext, ext_len, &off, &tag, &vo, &vl) != 0 || tag != 0x30) return;
+    int eoff = vo;
+    while (eoff < vo + vl) {
+        uint8_t gtag; int g_vo, g_vl;
+        if (der_child(ext, vo + vl, &eoff, &gtag, &g_vo, &g_vl) != 0) return;
+        /* [2] dNSName: context tag 0x82, content is IA5 string */
+        if (gtag == 0x82 && c->san_n < TLS_SAN_MAX) {
+            int n = g_vl < 63 ? g_vl : 63;
+            memcpy(c->san[c->san_n], ext + g_vo, n);
+            c->san[c->san_n][n] = 0;
+            c->san_n++;
+        }
+    }
+}
+
+/* Parse one DER certificate into c. Returns 0 / -1. */
+static int cert_parse_one(const uint8_t *cert, int certlen, tls_cert_t *c) {
+    memset(c, 0, sizeof(*c));
+    int off = 0;
+    uint8_t tag; int vo, vl;
+    if (der_child(cert, certlen, &off, &tag, &vo, &vl) != 0 || tag != 0x30) return -1;
+    int o_end = vo + vl;
+
+    /* tbsCertificate (capture the full DER SEQUENCE: tag+length+content, as
+     * the CA signature is computed over that encoded TBSCertificate). */
+    int tbs_start = vo;
+    int tbs_off = vo;
+    if (der_child(cert, o_end, &tbs_off, &tag, &vo, &vl) != 0 || tag != 0x30) return -1;
+    int tbs_raw_len = (vo + vl) - tbs_start;
+    if (tbs_raw_len > (int)sizeof(c->tbs)) return -1;
+    memcpy(c->tbs, cert + tbs_start, tbs_raw_len); c->tbs_len = tbs_raw_len;
+
+    /* outer signatureAlgorithm OID (sibling of tbsCertificate) */
+    int aoff = tbs_off;
+    uint8_t alg_tag; int a_vo, a_vl;
+    if (der_child(cert, o_end, &aoff, &alg_tag, &a_vo, &a_vl) != 0) return -1;
+    int ooff = a_vo; uint8_t oid_tag; int o_vo, o_vl;
+    if (der_child(cert, a_vo + a_vl, &ooff, &oid_tag, &o_vo, &o_vl) != 0) return -1;
+    c->cert_sig_rsa = oid_eq(cert + o_vo, o_vl, OID_RSA_ENC, 9);
+
+    /* signatureValue BIT STRING */
+    uint8_t bs_tag; int b_vo, b_vl;
+    if (der_child(cert, o_end, &aoff, &bs_tag, &b_vo, &b_vl) != 0 || bs_tag != 0x03)
+        return -1;
+    if (b_vl < 2 || cert[b_vo] != 0) return -1;
+    c->cert_siglen = b_vl - 1;
+    if (c->cert_siglen > 256) return -1;
+    memcpy(c->cert_sig, cert + b_vo + 1, c->cert_siglen);
+
+    /* TBS children: version[0], serial, sigAlg, issuer, validity, subject,
+     * SPKI, extensions[3] (optional). */
+    int t = vo;
+    uint8_t ttag; int tv, tl;
+    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -1;   /* version [0] */
+    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -1;   /* serial */
+    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -1;   /* sigAlg */
+
+    /* issuer Name (DN hash only; issuer CN is not the subject CN) */
+    char issuer_cn[96];
+    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -1;
+    if (name_extract(cert + tv, tl, issuer_cn, sizeof(issuer_cn), c->issuer_hash) != 0) return -1;
+
+    /* validity SEQUENCE { notBefore, notAfter } */
+    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -1;
+    int voff = tv;
+    uint8_t vtag; int v_vo, v_vl;
+    if (der_child(cert, tv + tl, &voff, &vtag, &v_vo, &v_vl) != 0) return -1;
+    if (parse_x509_time(cert + v_vo, v_vl, &c->not_before) != 0) return -1;
+    if (der_child(cert, tv + tl, &voff, &vtag, &v_vo, &v_vl) != 0) return -1;
+    if (parse_x509_time(cert + v_vo, v_vl, &c->not_after) != 0) return -1;
+
+    /* subject Name (c->cn holds the subject CN) */
+    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -1;
+    char subj_cn[96];
+    if (name_extract(cert + tv, tl, subj_cn, sizeof(subj_cn), c->subj_hash) != 0) return -1;
+    memcpy(c->cn, subj_cn, sizeof(subj_cn));
+
+    /* SPKI */
+    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -1;
+    if (spki_parse(cert + tv, tl, c) != 0) return -1;
+
+    /* extensions [3] (optional): SEQUENCE { extnID OID, [critical BOOLEAN],
+     * extnValue OCTET STRING } */
+    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) == 0 && (ttag & 0xA0) == 0xA0) {
+        int eoff = tv;
+        uint8_t etag; int e_vo, e_vl;
+        /* each Extension SEQUENCE: { extnID OID, [critical BOOLEAN], extnValue OCTET STRING } */
+        while (der_child(cert, tv + tl, &eoff, &etag, &e_vo, &e_vl) == 0 && etag == 0x30) {
+            /* Some encoders wrap { extnID, extnValue } in a nested SEQUENCE;
+             * descend one level if the first child is itself a SEQUENCE. */
+            int reg = e_vo, reglen = e_vl;
+            uint8_t t1; int v1, l1;
+            int off2 = e_vo;
+            if (der_child(cert, e_vo + e_vl, &off2, &t1, &v1, &l1) == 0 && t1 == 0x30) {
+                reg = v1; reglen = l1; off2 = v1;
+            } else {
+                off2 = e_vo;
+            }
+            uint8_t oid_tag; int o_vo, o_vl;
+            if (der_child(cert, reg + reglen, &off2, &oid_tag, &o_vo, &o_vl) != 0) continue;
+            int is_san = oid_eq(cert + o_vo, o_vl, OID_SAN, 3);
+            int after_oid = off2;
+            /* optional critical BOOLEAN (tag 0x01) */
+            uint8_t ctag; int c_vo, c_vl;
+            if (!(der_child(cert, reg + reglen, &off2, &ctag, &c_vo, &c_vl) == 0 && ctag == 0x01))
+                off2 = after_oid;   /* no BOOLEAN: rewind to the value child */
+            uint8_t vtag; int val_vo, val_vl;
+            if (der_child(cert, reg + reglen, &off2, &vtag, &val_vo, &val_vl) == 0 && is_san)
+                san_parse_extension(cert + val_vo, val_vl, c);
+        }
+    }
+    return 0;
+}
+
+/* Certificate handshake message: 3-byte certs length, then per-cert
+ * 3-byte length + DER.  Fills certs[]; returns count or -1. */
+static int cert_parse_message(const uint8_t *body, int blen) {
+    cert_n = 0;
+    if (blen < 3) return -1;
+    int total = ((int)body[0] << 16) | ((int)body[1] << 8) | body[2];
     int off = 3;
-    int clen = ((int)body[off] << 16) | ((int)body[off + 1] << 8) | body[off + 2];
-    off += 3;
-    if (clen <= 0 || off + clen > blen) return;
-    cert_extract_ecdsa(body + off, clen);
+    if (total <= 0 || off + total > blen) return -1;
+    int end = off + total;
+    while (off + 3 <= end && cert_n < TLS_MAX_CERTS) {
+        int clen = ((int)body[off] << 16) | ((int)body[off + 1] << 8) | body[off + 2];
+        off += 3;
+        if (clen <= 0 || off + clen > end) return -1;
+        if (cert_parse_one(body + off, clen, &certs[cert_n]) != 0) return -1;
+        cert_n++;
+        off += clen;
+    }
+    return cert_n > 0 ? cert_n : -1;
 }
 
-/* Verify the ServerKeyExchange ECDSA signature (P-256, SHA-256). */
-static int ske_verify_ecdsa(const uint8_t *params, int paramslen,
-                            const uint8_t *sig, int siglen) {
-    if (!have_ecdsa_pub) return 0;
-    uint8_t rs[64];
+/* ---- signature verification over a SHA-256 digest ------------------ */
+
+/* Decode ECDSA DER signature into 64-byte r||s (big-endian). */
+static int ecdsa_decode_rs(const uint8_t *sig, int siglen, uint8_t rs[64]) {
     int off = 0; uint8_t tag; int vo, vl;
-    if (der_child(sig, siglen, &off, &tag, &vo, &vl) != 0 || tag != 0x30) return 0;
-    if (der_read_int(sig, siglen, &off, rs) != 0) return 0;
-    if (der_read_int(sig, siglen, &off, rs + 32) != 0) return 0;
-    uint8_t h[32];
-    sha256(h, params, paramslen);
-    return uECC_verify(ecdsa_pub, h, 32, rs, uECC_secp256r1());
+    if (der_child(sig, siglen, &off, &tag, &vo, &vl) != 0 || tag != 0x30) return -1;
+    if (der_read_int(sig, siglen, &off, rs) != 0) return -1;
+    if (der_read_int(sig, siglen, &off, rs + 32) != 0) return -1;
+    return 0;
+}
+
+static int verify_ecdsa(const uint8_t pub[64], const uint8_t digest[32],
+                        const uint8_t *sig, int siglen) {
+    uint8_t rs[64];
+    if (ecdsa_decode_rs(sig, siglen, rs) != 0) return -1;
+    return uECC_verify(pub, digest, 32, rs, uECC_secp256r1()) ? 0 : -1;
+}
+
+/* RSA verify with the modulus zero-padded to the 256-byte RSA-2048 width so
+ * the PKCS#1 v1.5 encoding length k matches the raw certificate signature. */
+static int rsa_verify_padded(const tls_cert_t *k, const uint8_t *sig, int siglen,
+                              const uint8_t digest[32]) {
+    uint8_t n256[256];
+    if (k->rsa_nlen <= 0 || k->rsa_nlen > 256) return -1;
+    for (int i = 0; i < 256; i++) n256[i] = 0;
+    memcpy(n256 + 256 - k->rsa_nlen, k->rsa_n, k->rsa_nlen);
+    return crypto_rsa_pkcs1_sha256_verify(n256, 256, k->rsa_e, k->rsa_elen,
+                                           sig, siglen, digest);
+}
+
+/* Verify child's outer certificate signature with the parent public key. */
+static int cert_signed_by(const tls_cert_t *child, const tls_cert_t *parent) {
+    uint8_t digest[32];
+    sha256(digest, child->tbs, child->tbs_len);
+    if (parent->is_rsa)
+        return rsa_verify_padded(parent, child->cert_sig, child->cert_siglen, digest);
+    return verify_ecdsa(parent->ec_pub, digest, child->cert_sig, child->cert_siglen);
+}
+
+/* Verify the ServerKeyExchange signature with the leaf public key. */
+static int leaf_verify_ske(const tls_cert_t *leaf, const uint8_t *params, int plen,
+                           const uint8_t *sig, int siglen) {
+    uint8_t digest[32];
+    sha256(digest, params, plen);
+    if (leaf->is_rsa)
+        return rsa_verify_padded(leaf, sig, siglen, digest);
+    return verify_ecdsa(leaf->ec_pub, digest, sig, siglen);
+}
+
+/* ---- hostname matching (SAN dNSName, then CN; leftmost wildcard) ---- */
+
+static int ci_label_eq(const char *a, int alen, const char *b) {
+    for (int i = 0; i < alen; i++) {
+        char x = a[i], y = b[i];
+        if (x >= 'A' && x <= 'Z') x = (char)(x + 32);
+        if (y >= 'A' && y <= 'Z') y = (char)(y + 32);
+        if (x != y) return 0;
+    }
+    return b[alen] == 0;
+}
+
+static const char *host_dot(const char *s) {
+    for (int i = 0; s[i]; i++) if (s[i] == '.') return s + i;
+    return 0;
+}
+
+static int host_match_one(const char *pat, const char *host) {
+    if (pat[0] == '*' && pat[1] == '.') {
+        const char *rest = pat + 2;
+        const char *dot = host_dot(host);
+        if (!dot) return 0;
+        return ci_label_eq(rest, (int)xstrlen(rest), dot + 1);
+    }
+    return ci_label_eq(pat, (int)xstrlen(pat), host);
+}
+
+static int host_matches_leaf(const tls_cert_t *leaf, const char *host) {
+    for (int i = 0; i < leaf->san_n; i++)
+        if (host_match_one(leaf->san[i], host)) return 1;
+    if (leaf->san_n == 0 && leaf->cn[0]) return host_match_one(leaf->cn, host);
+    return 0;
+}
+
+static int64_t now_epoch(void) {
+    rtc_time_t rt;
+    rtc_read(&rt);
+    int64_t e = civil_days(rt.year, rt.month, rt.day) * 86400 +
+                rt.hour * 3600 + rt.minute * 60 + rt.second;
+    e -= (int64_t)rtc_get_tz_offset_hours() * 3600;   /* local -> UTC */
+    return e;
+}
+
+/* Full peer verification: validity, chain signatures, self-signed rejection,
+ * hostname.  Returns 0 trusted, -1 rejected (diagnostic written to serial). */
+static int tls_verify_peer(const char *host) {
+    if (cert_n <= 0) { ser_write("TLS:cert none host="); ser_write(host); ser_write("\n"); return -1; }
+    tls_cert_t *leaf = &certs[0];
+    int64_t now = now_epoch();
+
+    if (now < leaf->not_before || now > leaf->not_after) {
+        ser_write("TLS:cert expired or not-yet-valid host="); ser_write(host); ser_write("\n");
+        return -1;
+    }
+    /* A single-certificate leaf with no configured trust anchor is treated
+     * as untrusted: we cannot chain it to anything. */
+    if (cert_n == 1) {
+        ser_write("TLS:cert lone self-signed leaf, untrusted host=");
+        ser_write(host); ser_write("\n");
+        return -1;
+    }
+    for (int i = 0; i < cert_n - 1; i++) {
+        if (cert_signed_by(&certs[i], &certs[i + 1]) != 0) {
+            ser_write("TLS:cert chain signature verify failed host=");
+            ser_write(host); ser_write("\n");
+            return -1;
+        }
+    }
+    if (memcmp(leaf->issuer_hash, leaf->subj_hash, 32) == 0) {
+        ser_write("TLS:cert self-signed, untrusted host="); ser_write(host); ser_write("\n");
+        return -1;
+    }
+    if (!host_matches_leaf(leaf, host)) {
+        ser_write("TLS:cert hostname mismatch host="); ser_write(host); ser_write("\n");
+        return -1;
+    }
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -578,6 +876,104 @@ static int hs_read(uint8_t *msg_type, const uint8_t **body, int *blen) {
 }
 
 /* ------------------------------------------------------------------ */
+/* ClientHello assembly (pure: no transport / RNG dependency)          */
+/* ------------------------------------------------------------------ */
+
+/* Assemble the TLS 1.2 ClientHello body into out[0..chmax).  `crandom` is
+ * the 32-byte client random.  Returns body length (>=0) or -1 on overflow.
+ *
+ * Extensions offered: supported_groups, signature_algorithms, SNI
+ * (server_name, host_name), ec_point_formats, session_ticket, ALPN,
+ * renegotiation_info.  The SNI server_name record MUST be present on the
+ * wire; the host harness tests/host/host_ch_test.c parses the produced
+ * bytes and asserts it. */
+static int build_clienthello(const char *host, const uint8_t crandom[32],
+                             uint8_t *out, int chmax) {
+    int cn = 0;
+    int hl = 0;
+    while (host[hl] && hl < 96) hl++;
+#define CH_BYTE(b) do { if (cn >= chmax) return -1; out[cn++] = (uint8_t)(b); } while (0)
+#define CH_BYTES(p, n) do { if (cn + (n) > chmax) return -1; memcpy(out + cn, (p), (n)); cn += (n); } while (0)
+
+    CH_BYTE(0x03); CH_BYTE(0x03);                       /* version TLS1.2 */
+    CH_BYTES(crandom, 32);
+    CH_BYTE(0);                                         /* session id len */
+
+    /* cipher suites: ECDSA-first, then RSA GCM, then legacy CBC. */
+    CH_BYTE(0x00); CH_BYTE(0x0A);                       /* list length 10 */
+    CH_BYTE(0xCC); CH_BYTE(0xA9);   /* ECDHE-ECDSA-CHACHA20-POLY1305 */
+    CH_BYTE(0xC0); CH_BYTE(0x2B);   /* ECDHE-ECDSA-AES128-GCM-SHA256 */
+    CH_BYTE(0xCC); CH_BYTE(0xA8);   /* ECDHE-RSA-CHACHA20-POLY1305 */
+    CH_BYTE(0xC0); CH_BYTE(0x2F);   /* ECDHE-RSA-AES128-GCM-SHA256 */
+    CH_BYTE(0xC0); CH_BYTE(0x27);   /* ECDHE-RSA-AES128-CBC-SHA256 */
+    CH_BYTE(0x01); CH_BYTE(0x00);                       /* compression: null */
+
+    int ext_len_pos = cn;
+    CH_BYTE(0x00); CH_BYTE(0x00);                      /* extensions length */
+
+    /* supported_groups: secp256r1 only. */
+    CH_BYTE(0x00); CH_BYTE(0x0A);
+    CH_BYTE(0x00); CH_BYTE(0x04);
+    CH_BYTE(0x00); CH_BYTE(0x02);
+    CH_BYTE(0x00); CH_BYTE(0x17);
+
+    /* signature_algorithms: OpenSSL 3 default 20-algorithm set. */
+    CH_BYTE(0x00); CH_BYTE(0x0D);
+    CH_BYTE(0x00); CH_BYTE(0x2A);
+    CH_BYTE(0x00); CH_BYTE(0x28);
+    static const uint8_t sigalgs[40] = {
+        0x04, 0x03, 0x05, 0x03, 0x06, 0x03, 0x08, 0x07,
+        0x08, 0x08, 0x08, 0x09, 0x08, 0x0A, 0x08, 0x0B,
+        0x08, 0x04, 0x08, 0x05, 0x08, 0x06, 0x04, 0x01,
+        0x05, 0x01, 0x06, 0x01, 0x03, 0x03, 0x03, 0x01,
+        0x03, 0x02, 0x04, 0x02, 0x05, 0x02, 0x06, 0x02
+    };
+    CH_BYTES(sigalgs, 40);
+
+    /* SNI (server_name, 0x0000): virtual-host routing. */
+    CH_BYTE(0x00); CH_BYTE(0x00);
+    CH_BYTE(0x00); CH_BYTE((uint8_t)(5 + hl));          /* ext data len */
+    CH_BYTE(0x00); CH_BYTE((uint8_t)(3 + hl));         /* list len */
+    CH_BYTE(0x00);                                     /* host_name */
+    CH_BYTE(0x00); CH_BYTE((uint8_t)hl);
+    for (int i = 0; i < hl; i++) CH_BYTE(host[i]);
+
+    /* ec_point_formats (0x000B): uncompressed only. */
+    CH_BYTE(0x00); CH_BYTE(0x0B);
+    CH_BYTE(0x00); CH_BYTE(0x02);
+    CH_BYTE(0x01); CH_BYTE(0x00);
+
+    /* session_ticket (0x0023): empty = no ticket. */
+    CH_BYTE(0x00); CH_BYTE(0x23);
+    CH_BYTE(0x00); CH_BYTE(0x00);
+
+    /* ALPN (0x0010): http/1.1 + http/1.0. */
+    CH_BYTE(0x00); CH_BYTE(0x10);
+    CH_BYTE(0x00); CH_BYTE(0x14);
+    CH_BYTE(0x00); CH_BYTE(0x12);
+    CH_BYTE(0x08); CH_BYTE('h'); CH_BYTE('t'); CH_BYTE('t');
+    CH_BYTE('p');  CH_BYTE('/'); CH_BYTE('1'); CH_BYTE('.');
+    CH_BYTE('1');
+    CH_BYTE(0x08); CH_BYTE('h'); CH_BYTE('t'); CH_BYTE('t');
+    CH_BYTE('p');  CH_BYTE('/'); CH_BYTE('1'); CH_BYTE('.');
+    CH_BYTE('0');
+
+    /* renegotiation_info (0xFF01): empty secure-renegotiation answer. */
+    CH_BYTE(0xFF); CH_BYTE(0x01);
+    CH_BYTE(0x00); CH_BYTE(0x01);
+    CH_BYTE(0x00);
+
+    {
+        int extlen = cn - ext_len_pos - 2;
+        out[ext_len_pos]     = (uint8_t)(extlen >> 8);
+        out[ext_len_pos + 1] = (uint8_t)extlen;
+    }
+#undef CH_BYTE
+#undef CH_BYTES
+    return cn;
+}
+
+/* ------------------------------------------------------------------ */
 /* main HTTPS GET entry point                                          */
 /* ------------------------------------------------------------------ */
 
@@ -589,7 +985,7 @@ int tls_https_get(const uint8_t peer[4], uint16_t port,
 
     uECC_set_rng(uecc_rng);
     tlen = 0; cseq = 0; sseq = 0; gcm_on = 0;
-    chacha_on = 0; ecdsa_mode = 0; have_ecdsa_pub = 0;
+    chacha_on = 0; cert_n = 0;
     hs_rec_len = 0; hs_rec_off = 0;
     hs_port = port;
     {
@@ -607,93 +1003,10 @@ int tls_https_get(const uint8_t peer[4], uint16_t port,
     if (!uECC_make_key(our_pub, our_priv, curve)) return -6;
 
     /* ---- ClientHello ---- */
-    /* version || random || sid(0) || suites(0xC027) || compression(null)
-     * || extensions: supported_groups(secp256r1).  The groups extension is
-     * required: without it OpenSSL 3.0 aborts the ECDHE handshake with a
-     * handshake_failure alert. */
-    uint8_t ch[384];
-    int cn = 0;
-    ch[cn++] = 0x03; ch[cn++] = 0x03;
     uint8_t crandom[32]; crypto_random(crandom, 32);
-    memcpy(ch + cn, crandom, 32); cn += 32;
-    ch[cn++] = 0;                              /* session id len */
-    /* Offer ECDSA/RSA ChaCha20-Poly1305 first (modern CDNs prefer it),
-     * then the AES-GCM and AES-CBC suites from earlier revisions. */
-    /* Offer every suite this client can actually complete: ECDSA-first so
-     * ECDSA-only edges (example.com behind its EC cert) find a match, then
-     * the RSA variants, then the legacy CBC fallback. */
-    ch[cn++] = 0x00; ch[cn++] = 0x0A;
-    ch[cn++] = 0xCC; ch[cn++] = 0xA9;   /* ECDHE-ECDSA-CHACHA20-POLY1305 */
-    ch[cn++] = 0xC0; ch[cn++] = 0x2B;   /* ECDHE-ECDSA-AES128-GCM-SHA256 */
-    ch[cn++] = 0xCC; ch[cn++] = 0xA8;   /* ECDHE-RSA-CHACHA20-POLY1305 */
-    ch[cn++] = 0xC0; ch[cn++] = 0x2F;   /* ECDHE-RSA-AES128-GCM-SHA256 */
-    ch[cn++] = 0xC0; ch[cn++] = 0x27;   /* ECDHE-RSA-AES128-CBC-SHA256 */
-    ch[cn++] = 0x01; ch[cn++] = 0x00;         /* compression: null */
-    int ext_len_pos = cn; ch[cn++] = 0x00; ch[cn++] = 0x00;
-    /* supported_groups: secp256r1 only. */
-    ch[cn++] = 0x00; ch[cn++] = 0x0A;
-    ch[cn++] = 0x00; ch[cn++] = 0x04;
-    ch[cn++] = 0x00; ch[cn++] = 0x02;      /* list length in bytes = 2 (one group) */
-    ch[cn++] = 0x00; ch[cn++] = 0x17;
-    /* signature_algorithms: RSA-PKCS1-SHA256, ECDSA-secp256r1-SHA256,
-     * RSA-PSS-SHA256. */
-    /* signature_algorithms: the OpenSSL 3 default set (20 algs). A 3-entry
-     * list (rsa_pkcs1_sha256/ecdsa_secp256r1_sha256/rsa_pss_rsae_sha256) is
-     * rejected by Cloudflare-class edges with alert 40: their RSA edge cert
-     * wants SHA-384, which the short list does not advertise. */
-    ch[cn++] = 0x00; ch[cn++] = 0x0D;
-    ch[cn++] = 0x00; ch[cn++] = 0x2A;
-    ch[cn++] = 0x00; ch[cn++] = 0x28;
-    static const uint8_t sigalgs[40] = {
-        0x04, 0x03, 0x05, 0x03, 0x06, 0x03, 0x08, 0x07,
-        0x08, 0x08, 0x08, 0x09, 0x08, 0x0A, 0x08, 0x0B,
-        0x08, 0x04, 0x08, 0x05, 0x08, 0x06, 0x04, 0x01,
-        0x05, 0x01, 0x06, 0x01, 0x03, 0x03, 0x03, 0x01,
-        0x03, 0x02, 0x04, 0x02, 0x05, 0x02, 0x06, 0x02
-    };
-    for (int i = 0; i < 40; i++) ch[cn++] = sigalgs[i];
-    /* SNI: virtual-host sites (and most CDNs) reject a ClientHello without
-     * it, which is why https://baidu.com failed before this. */
-    {
-        int hl = 0;
-        while (host[hl] && hl < 96) hl++;
-        ch[cn++] = 0x00; ch[cn++] = 0x00;                 /* ext: server_name */
-        ch[cn++] = 0x00; ch[cn++] = (uint8_t)(5 + hl);     /* ext data len */
-        ch[cn++] = 0x00; ch[cn++] = (uint8_t)(3 + hl);     /* list len */
-        ch[cn++] = 0x00;                                  /* host_name */
-        ch[cn++] = 0x00; ch[cn++] = (uint8_t)hl;
-        for (int i = 0; i < hl; i++) ch[cn++] = (uint8_t)host[i];
-    }
-    /* ec_point_formats(0x000B): uncompressed only. Strict edges (Apple/Cloudflare
-     * fronts) reject an ECDHE ClientHello that omits it. */
-    ch[cn++] = 0x00; ch[cn++] = 0x0B;
-    ch[cn++] = 0x00; ch[cn++] = 0x02;
-    ch[cn++] = 0x01; ch[cn++] = 0x00;
-    /* session_ticket(0x0023): empty = "no ticket", but the extension itself
-     * must be present for several CDN edges. */
-    ch[cn++] = 0x00; ch[cn++] = 0x23;
-    ch[cn++] = 0x00; ch[cn++] = 0x00;
-    /* ALPN(0x0010): http/1.1 + http/1.0 so edges that require ALPN negotiate
-     * an HTTP/1.x protocol instead of alerting. */
-    ch[cn++] = 0x00; ch[cn++] = 0x10;
-    ch[cn++] = 0x00; ch[cn++] = 0x14;
-    ch[cn++] = 0x00; ch[cn++] = 0x12;
-    ch[cn++] = 0x08; ch[cn++] = 'h'; ch[cn++] = 't'; ch[cn++] = 't';
-    ch[cn++] = 'p';  ch[cn++] = '/'; ch[cn++] = '1'; ch[cn++] = '.';
-    ch[cn++] = '1';
-    ch[cn++] = 0x08; ch[cn++] = 'h'; ch[cn++] = 't'; ch[cn++] = 't';
-    ch[cn++] = 'p';  ch[cn++] = '/'; ch[cn++] = '1'; ch[cn++] = '.';
-    ch[cn++] = '0';
-    /* renegotiation_info(0xFF01): empty, the safe Secure-Renegotiation answer. */
-    ch[cn++] = 0xFF; ch[cn++] = 0x01;
-    ch[cn++] = 0x00; ch[cn++] = 0x01;
-    ch[cn++] = 0x00;
-    {
-        int extlen = cn - ext_len_pos - 2;
-        ch[ext_len_pos] = (uint8_t)(extlen >> 8);
-        ch[ext_len_pos + 1] = (uint8_t)extlen;
-    }
-    if (hs_send(1, ch, cn) != 0) return -6;
+    uint8_t ch[384];
+    int cn = build_clienthello(host, crandom, ch, sizeof(ch));
+    if (cn < 0 || hs_send(1, ch, cn) != 0) return -6;
 
     /* ---- ServerHello ---- */
     uint8_t mtype; const uint8_t *body; int blen;
@@ -706,22 +1019,25 @@ int tls_https_get(const uint8_t peer[4], uint16_t port,
         int off = 35 + sid_len;
         if (off + 1 >= blen) return -6;
         uint16_t suite = ((uint16_t)body[off] << 8) | body[off + 1];
-        if (suite == 0xC02B) { gcm_on = 1; ecdsa_mode = 1; }
+        if (suite == 0xC02B) { gcm_on = 1; }
         else if (suite == CS_ECDHE_RSA_AES128_GCM_SHA256) { gcm_on = 1; }
         else if (suite == CS_ECDHE_RSA_AES128_CBC_SHA256) { gcm_on = 0; }
         else if (suite == CS_ECDHE_RSA_CHACHA20_POLY1305_SHA256) { chacha_on = 1; }
         else if (suite == CS_ECDHE_ECDSA_CHACHA20_POLY1305_SHA256) {
-            chacha_on = 1; ecdsa_mode = 1;
+            chacha_on = 1;
         }
         else return -6;                        /* no shared suite */
     }
 
-    /* ---- Certificate: skip chain validation; cache ECDSA leaf pubkey ---- */
+    /* ---- Certificate: parse chain (leaf first).  Parse failure aborts. ---- */
     if (hs_read(&mtype, &body, &blen) != 0) return -6;
     if (mtype != 11) return -6;
-    cert_parse_message(body, blen);
+    if (cert_parse_message(body, blen) < 0) {
+        ser_write("TLS:cert parse failed host="); ser_write(hs_host); ser_write("\n");
+        return -9;
+    }
 
-    /* ---- ServerKeyExchange: parse curve + peer pub, skip signature ---- */
+    /* ---- ServerKeyExchange: parse curve + peer pub, verify signature ---- */
     if (hs_read(&mtype, &body, &blen) != 0) return -6;
     if (mtype != 12) return -6;
     if (blen < 4) return -6;
@@ -734,11 +1050,10 @@ int tls_https_get(const uint8_t peer[4], uint16_t port,
     if (plen_pub != 65 || body[4] != 0x04 || blen < 5 + 64) return -6;
     memcpy(peer_pub, body + 5, 64);
 
-    /* ECDSA suites: verify the SKE signature over client_random ||
-     * server_random || ECDHE params.  This client already skips certificate
-     * chain/hostname validation, so a signature-verify failure is logged
-     * and the handshake continues (warn-only) rather than aborted. */
-    if (ecdsa_mode) {
+    /* Verify the SKE signature over client_random || server_random || ECDHE
+     * params, using the leaf public key (RSA or ECDSA per the leaf cert).
+     * A bad signature aborts the handshake -- no warn-only downgrade. */
+    {
         int off = 5 + 64;                       /* = 69 */
         if (blen < off + 2) return -6;
         off += 2;                               /* signature_algorithm */
@@ -752,15 +1067,21 @@ int tls_https_get(const uint8_t peer[4], uint16_t port,
         memcpy(sparam, crandom, 32);
         memcpy(sparam + 32, srandom, 32);
         memcpy(sparam + 64, body, 69);
-        if (!ske_verify_ecdsa(sparam, (int)sizeof(sparam), body + off, siglen)) {
-            ser_write("TLS:warn ske_sig skip host=");
+        if (leaf_verify_ske(&certs[0], sparam, (int)sizeof(sparam),
+                            body + off, siglen) != 0) {
+            ser_write("TLS:ske signature verify failed host=");
             ser_write(hs_host); ser_write("\n");
+            return -9;
         }
     }
 
     /* ---- ServerHelloDone ---- */
     if (hs_read(&mtype, &body, &blen) != 0) return -6;
     if (mtype != 14) return -6;
+
+    /* Full peer trust check: validity, chain signatures, self-signed / lone
+     * leaf rejection, hostname match.  Failure aborts the connection. */
+    if (tls_verify_peer(host) != 0) return -9;
 
     /* ---- ECDH shared secret ---- */
     uint8_t pre_master[32];
