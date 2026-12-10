@@ -165,8 +165,8 @@ static int32_t  menu_row_arg[32];
 static int      menu_row_n   = 0;
 static int      menu_sel     = -1;
 /* B12: 菜单动作项文案对提升到文件作用域，语言同步时按当前 g_lang 重解析。 */
-static const char *menu_app_en[7] = { "&Notepad", "&Canvas demo", "&Files", "&Images", "&Browser", "&Settings", "&Terminal" };
-static const char *menu_app_zh[7] = { "记事本(&N)", "画布演示(&C)", "文件(&F)", "图片(&I)", "浏览器(&B)", "设置(&S)", "终端(&T)" };
+static const char *menu_app_en[8] = { "&Notepad", "&Canvas demo", "&Files", "&Images", "&Browser", "&Settings", "&Terminal", "Calculator (&K)" };
+static const char *menu_app_zh[8] = { "记事本(&N)", "画布演示(&C)", "文件(&F)", "图片(&I)", "浏览器(&B)", "设置(&S)", "终端(&T)", "计算器(&K)" };
 /* R17: shutdown row (after the demo row, behind a separator). */
 static const char *menu_off_en = "Shut&down";
 static const char *menu_off_zh = "关机(&Q)";
@@ -181,7 +181,8 @@ static void     menu_scroll_bottom(void);
 #define ACT_BROWSER     5
 #define ACT_SETTINGS    6
 #define ACT_TERM        7
-#define ACT_SHUTDOWN    8
+#define ACT_CALC        8
+#define ACT_SHUTDOWN    9
 
 #define DEMO_ICON_W 16
 #define DEMO_ICON_H 16
@@ -1571,7 +1572,7 @@ static void menu_lang_sync(void) {
                 label = trs(menu_off_en, menu_off_zh);
             } else {
                 int a = menu_row_arg[i] - ACT_NOTEPAD;
-                if (a >= 0 && a < 7) label = trs(menu_app_en[a], menu_app_zh[a]);
+                if (a >= 0 && a < 8) label = trs(menu_app_en[a], menu_app_zh[a]);
             }
         } else if (menu_row_kind[i] == MENU_ROW_DEMO) {
             label = trs("Launch &demo", "启动示例(&D)");
@@ -1654,6 +1655,7 @@ static void on_menu_row(block_id id, int32_t lx, int32_t ly) {
         case ACT_BROWSER:     gui_browser_open(0); break;
         case ACT_SETTINGS:    gui_settings_open(); break;
         case ACT_TERM:        gui_term_open();     break;
+        case ACT_CALC:        gui_calc_open();     break;
         case ACT_SHUTDOWN: {
             /* R17: dirty-notepad guard, same rule as the terminal path.  Only
              * a live notepad window can be dirty; a closed one must not block. */
@@ -1772,7 +1774,7 @@ void gui_menu_open(void) {
     /* C1：开始菜单只做启动器，不再列运行实例（运行态归任务栏按钮承载）。 */
     menu_row_n = 0;
 
-    for (int a = 0; a < 7; a++) {
+    for (int a = 0; a < 8; a++) {
         blk_spec app = spec_panel(LAYER_OVERLAY, 172, 24, 0);  /* 行不描边：双线分隔改由项高承担 */
         app.pad_l = 8;
         app.on_click = on_menu_row;
@@ -1781,7 +1783,7 @@ void gui_menu_open(void) {
         if (menu_row_n < 32) {
             menu_row_ids[menu_row_n] = aid;
             menu_row_kind[menu_row_n] = MENU_ROW_ACTION;
-            menu_row_arg[menu_row_n] = ACT_NOTEPAD + a;   /* 动作码 1..7 */
+            menu_row_arg[menu_row_n] = ACT_NOTEPAD + a;   /* 动作码 1..8 */
             menu_row_n++;
         }
         b_text(aid, 0, trs(menu_app_en[a], menu_app_zh[a]));
@@ -6010,7 +6012,7 @@ void gui_shell_cmd(const char *arg) {
     int fm_p_view = -1, fm_p_sort = -1, fm_p_asc = -1, fm_p_sidebar = -1;
     int fm_p_menu = 0, fm_p_info = 0, fm_p_tour = 0, fm_p_rects = 0;
     enum gui_token shot_tok = TOK_DARK;
-    enum { APP_NONE, APP_NOTEPAD, APP_CANVAS, APP_FILEMGR, APP_IMAGES, APP_BROWSER, APP_SETTINGS, APP_TM, APP_PREVIEW };
+    enum { APP_NONE, APP_NOTEPAD, APP_CANVAS, APP_FILEMGR, APP_IMAGES, APP_BROWSER, APP_SETTINGS, APP_TM, APP_PREVIEW, APP_CALC };
 #define APP_BLKGEN 99   /* 追加：blkgen 内置页；不改动既有枚举成员 */
     int app_open = APP_NONE;
     char app_path[160]; app_path[0] = 0;
@@ -6093,6 +6095,7 @@ void gui_shell_cmd(const char *arg) {
     else if (!strcmp_probe(word, "browser"))   { app_open = APP_BROWSER; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
     else if (!strcmp_probe(word, "taskmgr") || !strcmp_probe(word, "tm")) { app_open = APP_TM; }
     else if (!strcmp_probe(word, "preview") || !strcmp_probe(word, "ql")) { app_open = APP_PREVIEW; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
+    else if (!strcmp_probe(word, "calc")) { app_open = APP_CALC; }
     else if (!strcmp_probe(word, "shot-blkgen")) { app_open = APP_BLKGEN; }
 
     /* `gui shot-style-app blkgen` / `gui shot-style-calm blkgen`: 第二词
@@ -6239,6 +6242,7 @@ void gui_shell_cmd(const char *arg) {
         }
     }
     if (app_open == APP_TM) gui_taskmgr_open(0);
+    if (app_open == APP_CALC) gui_calc_open();
     if (app_open == APP_PREVIEW) gui_preview_open(app_path[0] ? app_path : 0);
     if (app_open == APP_BLKGEN) blkgen_build();
     if (shot_term) gui_term_open();
