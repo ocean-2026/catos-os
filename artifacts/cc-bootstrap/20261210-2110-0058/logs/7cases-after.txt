@@ -1,0 +1,14 @@
+== C1
+cc: line 2: no ce_main [token: kind 0]
+== C1B
+cc: line 2: no ce_main [token: kind 0]
+== C2
+cc: line 2: no ce_main [token: kind 0]
+== C3
+cc: line 4: no ce_main [token: kind 0]
+== C4
+cc: line 2: no ce_main [token: kind 0]
+== C5
+cc: line 3: no ce_main [token: kind 0]
+== C6
+cc: line 4: unsupported type or qualifierapi_t [token: punct *]

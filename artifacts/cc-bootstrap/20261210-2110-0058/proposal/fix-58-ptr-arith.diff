@@ -1,0 +1,128 @@
+diff --git a/kernel_v25/extapp/cc.c b/kernel_v25/extapp/cc.c
+index 84def92..e46d12e 100644
+--- a/kernel_v25/extapp/cc.c
++++ b/kernel_v25/extapp/cc.c
+@@ -994,6 +994,10 @@ static const_t *c_find(const char *n, int len) {
+ 
+ /* size used by an lvalue chain for store/load (set by gen_lvalue) */
+ static int g_lv_sz = 4;
++/* #58: pointee element size of the expression just emitted (0 = not a
++ * pointer).  gen_binary uses it to scale `ptr +/- int` and to divide
++ * `ptr - ptr`; the subset compiler previously emitted both raw. */
++static int g_ex_psz;
+ static int g_lv_step = 1;   /* ++/-- step: pointee size when the lvalue is a pointer */
+ static int g_star_no_load;  /* one-shot: outermost '*' in an assignment target keeps the address */
+ 
+@@ -1263,6 +1267,10 @@ static void gen_lvalue(sym_t *s, int do_load) {
+     }
+ 
+     g_lv_sz = obj_sz;
++    /* #58: publish this expression's pointee element size */
++    if (pdepth > 0)               g_ex_psz = (pdepth >= 2) ? 4 : base_sz;
++    else if (obj_arr && !indexed) g_ex_psz = esize;   /* array decays to &a[0] */
++    else                          g_ex_psz = 0;
+     /* ++/-- steps by the pointee size only when the lvalue IS a pointer
+      * variable itself; p[i]++ and p->m++ step the object value by 1 */
+     g_lv_step = 1;
+@@ -1285,6 +1293,7 @@ static void gen_lvalue(sym_t *s, int do_load) {
+ 
+ static void gen_postfix(void) {
+     token_t *t = cur();
++    g_ex_psz = 0;                 /* #58: only the lvalue path re-publishes */
+     if (t->kind == TK_NUM || t->kind == TK_CHR) {
+         e_mov_eax(t->num);
+         g_ti++;
+@@ -1350,6 +1359,7 @@ static void gen_postfix(void) {
+                 g_ti += j + 1;                  /* type tokens + ')' */
+                 gen_unary();
+                 if (ischar) { ob8(0x0F); ob8(0xB6); ob8(0xC0); }  /* movzx eax,al */
++                g_ex_psz = 0;             /* #58: cast target is a scalar here */
+                 return;
+             }
+         }
+@@ -1538,22 +1548,29 @@ static void gen_unary(void) {
+         }
+         if (!accept_op(OP_RP)) { err_set("expected )"); return; }
+         e_mov_eax(sz);
++        g_ex_psz = 0;                 /* #58: sizeof is never a pointer */
+         return;
+     }
+     int o = tok_op();
+     if (g_tok[g_ti].kind == TK_PUNCT) {
+-        if (o == OP_NOT)   { g_ti++; gen_unary(); e_test_setcc(0x4); return; }
+-        if (o == OP_MINUS) { g_ti++; gen_unary(); e_neg_eax(); return; }
+-        if (o == OP_TILDE) { g_ti++; gen_unary(); e_not_eax(); return; }
++        if (o == OP_NOT)   { g_ti++; gen_unary(); e_test_setcc(0x4); g_ex_psz = 0; return; }
++        if (o == OP_MINUS) { g_ti++; gen_unary(); e_neg_eax(); g_ex_psz = 0; return; }
++        if (o == OP_TILDE) { g_ti++; gen_unary(); e_not_eax(); g_ex_psz = 0; return; }
+         if (o == OP_AMP)   {
+             g_ti++;
+             token_t *a = cur();
+             if (a->kind == TK_ID) {
+                 sym_t *as = lfind(a->sp, a->len);
+                 if (!as) as = gfind(a->sp, a->len);
+-                if (as && as->kind != SY_FUNC) { g_ti++; gen_lvalue(as, 0); return; }
++                if (as && as->kind != SY_FUNC) {
++                    g_ti++;
++                    gen_lvalue(as, 0);
++                    g_ex_psz = g_lv_sz;   /* #58: &x points at an object of size g_lv_sz */
++                    return;
++                }
+             }
+             gen_unary();
++            g_ex_psz = 0;
+             return;
+         }   /* address-of */
+         if (o == OP_STAR)  {
+@@ -1561,6 +1578,7 @@ static void gen_unary(void) {
+             gen_unary();
+             if (g_star_no_load) g_star_no_load = 0;   /* assignment target: keep address */
+             else e_ld_eax_ptr();
++            g_ex_psz = 0;                 /* #58: deref result is a scalar here */
+             return;
+         }
+         if (o == OP_PLUS)  { g_ti++; gen_unary(); return; }
+@@ -1574,6 +1592,7 @@ static void gen_unary(void) {
+                     g_ti++;
+                     gen_lvalue(vs, 0);
+                     do_incdec(o, 1);
++                    g_ex_psz = 0;
+                     return;
+                 }
+             }
+@@ -1602,7 +1621,9 @@ static int binop_prec(void) {
+ }
+ 
+ static void gen_binary(int minprec) {
++    int lpsz;
+     gen_unary();
++    lpsz = g_ex_psz;                      /* #58: left operand pointee size */
+     for (;;) {
+         int prec = binop_prec();
+         if (prec < minprec) break;
+@@ -1633,9 +1654,24 @@ static void gen_binary(int minprec) {
+         e_push_eax();
+         gen_binary(prec + 1);
+         e_pop_ecx();                        /* ecx = left, eax = right */
++        /* #58: pointer arithmetic used to be emitted raw, so `p + i`
++         * advanced one byte and `q - p` yielded a byte count.  Scale the
++         * integer side by the pointee size (ecx=left is preserved). */
++        if (lpsz > 1 && g_ex_psz == 0 &&
++            (op == OP_PLUS || op == OP_MINUS)) {
++            ob8(0x69); ob8(0xC0); ob32((uint32_t)lpsz);   /* imul eax,eax,imm */
++        }
+         switch (op) {
+         case OP_PLUS:    e_bin_eax_ecx(0x01); break;              /* add eax,ecx */
+-        case OP_MINUS:   ob8(0x29); ob8(0xC1); e_mov_eax_ecx(); break; /* sub ecx,eax */
++        case OP_MINUS:
++            ob8(0x29); ob8(0xC1); e_mov_eax_ecx();                /* sub ecx,eax */
++            if (lpsz > 1 && g_ex_psz > 0) {
++                /* pointer difference: byte count -> element count */
++                ob8(0x99);                                /* cdq */
++                ob8(0xB9); ob32((uint32_t)lpsz);          /* mov ecx,imm */
++                ob8(0xF7); ob8(0xF9);                     /* idiv ecx */
++            }
++            break;
+         case OP_STAR:    ob8(0x0F); ob8(0xAF); ob8(0xC1); break;  /* imul eax,ecx */
+         /* left is in ecx, right in eax: xchg puts the right side in ecx */
+         case OP_SLASH:   ob8(0x87); ob8(0xC8); ob8(0x99); ob8(0xF7); ob8(0xF9); break;

@@ -1042,8 +1042,18 @@ vbe24 命令后无法输入，gfx 模式中 光标应该是[当前所在格无�
 | 编号 | 严重度 | 问题 | 根因 | 影响 | 规避 / 修复 | 状态 |
 |---|---|---|---|---|---|---|
 | 57 | 极高（自举链，影响所有 cc 产物） | `switch` 的「空 case 体」（`case A: case B:`）**每组只有最后一个标签生效**：C1 直接证据是 `binop_prec()` 里 `+ * / << < > <= ==` 全被判成"不是运算符"（`- % & \| ^ >> >= != && \|\|` 正常），表达式在第一个操作数后就收尾 → 报 `expected ;` | `cc.c` switch 代码生成发 `mov eax,[esp]; cmp eax,imm; jne after_body` 然后依赖「body 非空」；body 为空时 `after_body` 恰好等于下一条 case 的 `cmp`，命中与未命中落到同一地址 ⇒ 除最后一个标签外全部恒不命中。生成码：`2000032: jne 0x2000038`（rel32=0，目标就是下一条=下一个 case 的 cmp） | 所有 `.ce` 里的多标签 case 组静默走错分支；`#55` 期间"CC2 什么都编不过"的直接原因之一；不报错不崩溃，表现得像语法错误 | **已修（分支 `64b0c72`）**：单趟维护两组待回填跳转 `sw_je[]`（`je body`，遇到该组第一个真语句才回填，空 case 串全部落到下一个有体的组）与 `sw_jn[]`（`jmp next`，在下一条 case/default 的 test 处回填），生成 `cmp; je body; jmp next; body:`。宿主实证：同一 `pick()` 用例 未修 **357**（低 8 位 101）/ 修后 **199**（正确）；7 例回归逐字一致；CC2 尺寸 207,558→208,790 B | ⏳ **已修（分支），待构建+strict+14 门** |
-| 58 | 高（自举链，生成码缺陷） | CC2 编 `cc.c` 停在 `line 437: no such member [token: punct &]`（token 行 437 = 源码 449 行 `if (name_eqn(g_mac[i].name, n, len)) …`，pp 跳过 12 行后精确吻合） | **指针相减未按元素步长缩放**：`cc.c:1633` 的 `OP_MINUS` 只发裸 `sub ecx,eax`。源码里 `d - g_st`（`cc.c:1925/2504`，`g_st` 是 `stdef_t*`）在自举镜像里得到**字节偏移**，于是 `stidx` 存成 1952(=sizeof(stdef_t)) 而不是 1，`g_st[1952]` 越界读到空表 ⇒ `st_member` 查不到成员。gcc 编译同一源码正确，所以是**自举链路生成码缺陷**，不是 C 源码写错 | 结构体/数组下标类代码在自举镜像里普遍错位（凡指针相减取下标） | 待修（方向：codegen 对 `指针-指针` 按 pointee 步长缩放；或源码侧登记结构体时直接写下标）。最小复现：先注册一个占位结构再让 `mac_t g_mac[8]` 成为第 2 个结构体（9 行） | ⏳ **已定位，修法待做**（按指示排在 #57 之后、不与其同构建） |
+| 58 | 高（自举链，生成码缺陷） | CC2 编 `cc.c` 停在 `line 437: no such member [token: punct &]`（token 行 437 = 源码 449 行 `if (name_eqn(g_mac[i].name, n, len)) …`，pp 跳过 12 行后精确吻合） | **指针相减未按元素步长缩放**：`cc.c:1633` 的 `OP_MINUS` 只发裸 `sub ecx,eax`。源码里 `d - g_st`（`cc.c:1925/2504`，`g_st` 是 `stdef_t*`）在自举镜像里得到**字节偏移**，于是 `stidx` 存成 1952(=sizeof(stdef_t)) 而不是 1，`g_st[1952]` 越界读到空表 ⇒ `st_member` 查不到成员。gcc 编译同一源码正确，所以是**自举链路生成码缺陷**，不是 C 源码写错 | 结构体/数组下标类代码在自举镜像里普遍错位（凡指针相减取下标） | **已修（分支，2026-12-10 21:2x）**：新增全局 `g_ex_psz`（刚发射表达式的指针元素大小，0=非指针），`gen_lvalue()` 尾部发布（`pdepth>0` 取 `base_sz`、二级指针取 4、未下标数组取 `esize`），`gen_postfix()` 入口清零且 `!/~/-`/`sizeof`/强转/`*p`/前缀 `++--` 后清 0、`&x` 取 `g_lv_sz`；`gen_binary()` 左取 `lpsz`、右 `e_pop_ecx()` 后取 `g_ex_psz`：`指针 ± 整数` 发 `imul eax,eax,imm32`，`指针 - 指针` 发 `cdq/mov ecx,size/idiv ecx`。**实测口径扩大**：`指针±整数` 同样未缩放，故一并修。证据：`pt.c` 11→**22**；`struct` 指针差用例 64→**20**；CC2 自编译 `cc.c` 由停 line 437 变为**完整通过**；7 例回归逐字一致；**宿主侧 `cc2==cc3`**（209,651 B / `1d69c096…`，`cmp` 字节级一致，且 CC3 编 `pt.c` 得 22） | ⏳ **已修（分支），待构建 + strict + 全量 14 门 + QEMU 真链路** |
 
 > 用法更正（防再被误当"strict 通过"）：`check_link_layout.py` 必须带 pe 路径，正确形态是
 > `python3 kernel_v25/tools/check_link_layout.py kernel_v25/build/kernel.pe --strict`。
 > 只给 `--strict` 会把 `--strict` 当成 pe 文件名传给 `nm`（`nm -S --size-sort --strict` → CalledProcessError），脚本自身仍 `exit 0`。
+
+## 三十四、B1：`USER_HEAP_MAX` 提到 2 MiB 的影响面（2026-12-10，只出结论未动代码）
+
+完整备忘：`artifacts/cc-bootstrap/20261210-2110-0058/B1-2MiB-影响面.md`。要点：
+
+1. **唯一代码改动点**是 `kernel_v25/include/paging.h:104`（`0x150000 → 0x200000`），`task.c` 的 VMA/brk 全走宏；其余是注释同步（`paging.h:96-106`、`allocprobe.c:17-29`、`cc.c:49/55/175-180`、`cc_self.c:49/73/186`）。
+2. **不碰** `_bss_end`（`0x019e9858`，距 CE arena `0x02000000` 还有 6,383,528 B ≈ 6.09 MiB）——堆在 `0x2100000` 起的用户 VA，与内核镜像不同片，`--strict` 结论不因 B1 变化。
+3. 几何上限：2 MiB 时堆尾 `0x2300000`，栈底 `0x2330000`，**guard gap 896 KiB → 192 KiB**；再提到 `0x220000` 只剩 64 KiB，不可取 ⇒ **2 MiB 是天花板**。
+4. 堆预算 slack 12,800 B → **733,696 B**（payload 1,371,104 → 2,092,000 B）。
+5. 现实动机：`cc.c` 已 137,893 B / `SRC_MAX` 139,264（余 **1,371 B**）、tokens 28,412 / 28,500（余 **88**）。再改 `cc.c` 必须扩 `SRC_MAX`(+32 KiB) 与 `TOK_HEAP`(+4,000 ⇒ 96,000 B)，共需 128,768 B > 当前 slack ⇒ **不动 B1 就先撞容器上限**。
