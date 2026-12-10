@@ -576,3 +576,17 @@
 - **截图**：`artifacts/close-20261210/{closebtn-before,closebtn-after,stackclick}.png` + INDEX.md；
   应用线帧在 `catos-apps/artifacts/apps-overnight/20261210/`（img-bmp24/bmp32/png8、img-gif 反例、md-welcome、md-syntax）。
 - **明天开工第一件事**：自举线 `#57` 落 `cc.c` + `#56` 的 14 门与真实 `verify_bootstrap`（两片窗口，15+10 min）。
+
+## 18:35–19:05 五分支合并入 main（用户直令）
+
+- 合并：`feat/ui-g2`(a2175f9) → `7bce09a`；`feat/apps-overnight`(d2593bf) → `b34e40a`（冲突仅台账/待办，并集）；
+  `feat/cc-bootstrap2`(74eb302) → `302249c`（问题清单对方两节顺延 三十五/三十六）；`feat/tls-d2b`(74d1c14) → `8ac2388`；
+  `feat/audio-v3` 已是 main 祖先，无动作。五条线 ahead 全为 0。
+- 合并态构建：`build.sh iso` RC=0（ISO 12,744,704 B），`--strict` RC=0（`_bss_end=0x01a367d8`），
+  `verify_iso_payload` MATCH（载荷 `8b41ae3303…`）。
+- 合并态门禁：`artifacts/gate/MERGE-20261210` 14/14 GREEN（18:36–18:59，两片），finalize `RESULT=GREEN`。
+- 交付：`catos-v2.83.9.iso`（12,744,704 B，sha 前 24 `33e5ccb446599ae6d0844895`）。
+- 上游：`c55c84b8` 连续第 5 次无新增；改做代码面对照，
+  `docs/developer/91-上游学习/上游学习-2026-12-10-代码面对照.md`，登记 T-25(klog) / T-26(fsck→journal) /
+  T-27(lockdep) / T-28(job 表)，并明确 4 项不学（builtin 清单/ksym/ttf/smp-bootselect-install-auth）。
+- 卫生问题：`tests/gui_stack_gate.py` 把截图写进被跟踪的 `artifacts/gui-p2/`，每跑必脏树 → T-2026-12-10-29。
