@@ -1085,9 +1085,3 @@ vbe24 命令后无法输入，gfx 模式中 光标应该是[当前所在格无�
 | 附带修 | `tests/cc_bootstrap_driver.py` 建盘缺“按需建非 STD_DIRS 顶层目录”（`/docs`），导致固定点误报 NOT RUN；已修（`118d4e3`） | 该 commit |
 
 **口径**：B1 是独立一轮（新树 `b1-heap1m`，基 `1172eb0`），不混入已验的 `v2.83.10`（payload `199701bf`）；新载荷 `fe68550e` 单独命名 `catos-v2.83.11.iso` 并保留 `v2.83.10` 作回退基线。
-
-### §38 B1 固定点 QEMU 实证（2026-12-11 01:0x）
-
-- **#58 的 QEMU 内 `cc2==cc3` 已真跑并通过**，不再是"宿主侧一致"的单薄证据：`/bin/cc.ce /SRC/CC.C /BIN/CC2.CE` → `image 209651 bytes`；`/BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE` → `image 209651 bytes`；`sha256sum` 两者同为 `f370503421f35cb6…`，`cmp` identical。栈上回显 `heap: code 131072 src 172032 tok 32500 data 131072`，证明 B1 常量在镜像内生效。
-- 环境：`payload fe68550e…`，`artifacts/gate/B1-20261211` 14/14 GREEN；`artifacts/cc-bootstrap/fixedpoint/out/fixed/{cc2.ce,cc3.ce,serial.txt}`。
-- 遗留口径：`det1/det2` 两次确定性重跑也各自完成（见 `out/det*/`），但真正判据是 `fixed/` 的 cc2/cc3 字节相等，其余不并入绿证。
