@@ -1166,3 +1166,26 @@ RESULT = GREEN
 **回归**：该改动落在布局核心，按流程跑全量 14 门——载荷 `fb79e337` 真跑 **14/14 GREEN**（`artifacts/gate/NIGHT-20261211d/`，`5c9875d`），`install-boot` 仍 `NOT_RUN` 不计数。交付候选 `catos-v2.83.13.iso`（12,775,424 B，blob `fb79e337` MATCH，整文件 `10ac0f7a63cc12ff…`）。
 
 **过程中的一次袖手错误**：第一次补丁的 old_string 在 `layout_row` 与 `layout_column` 里几乎一样，`Edit` 命中了 ROW（行情不同处只有 `place_child` 的 cross_axis 参数），跑完探针发现 `placed_x` 只从 156 变成 152 —— 差 4px 正是 pad_l，说明"改对了一半"。教训：多路径同构代码要按函数名定位，改完必须用**落位自证**这类可量化判据验证，而不是"改完看起来像修好了"。
+
+## §43 2026-12-11 05:09–06:05 T-32 `.catpkg` 专用预览说明（含 FAT 8.3 截断的意外发现）
+
+**问题**：预览态双击 `.catpkg` 时，用户看到的是 fs 层的"写入已拦截"。可对用户来说他不是在"写文件"，是在"装应用"——拦是对的，说法不对。
+
+**做法**：新增 `ro_mode_notice()`（`ro_mode.c`），与 `ro_mode_block()` 的区别是"这个动作只存在于安装态"而不是"你想写被拦"：
+- 控制台：`preview mode: install/enrol actions need the installed system` + `预览模式：该操作只在硬盘安装态可用，安装介质上不会落盘`
+- 串口：`ROMODE:note 安装应用 / install app`
+- 接入点只有一处半：`lnk_dispatch()`（`.catpkg` 分支，shell `open` 与 `.lnk` 跳转都经过）+ filemgr 双击同一句落状态栏（`FM:romode-note kind=catpkg name=<x>`）。
+
+**意外发现（比文案本身重要）**：FAT 8.3 把 `bc.catpkg` 截成 **`bc.cat`**（扩展名只留 3 字符），所以 filemgr 列表里根本没有 `.catpkg` 这个名字。第一版按 `.catpkg` 后缀匹配，探针在 filemgr 一侧永远是 `missing` —— 不是逻辑错，是**文件名在磁盘上就不是那样**。现两种后缀都认，并注明"真正的 .catpkg 长名要等 LFN 读取路径补齐"。
+
+**双向取证**（`artifacts/preview-20261211-catpkg/`，`tests/preview_catpkg_note_probe.py`）：
+
+| 门 | 预览态 | 全功能态（否定对照） |
+|---|---|---|
+| shell `open /pkg/bc.catpkg` | `ROMODE:note 安装应用 / install app` | 无 note |
+| 是否进安装路径 | 无 `pkg: installing` / `bad package magic` | — |
+| filemgr 双击 `bc.cat` | `FM:romode-note kind=catpkg name=bc.cat` | 无 note |
+
+两次 `RESULT = GREEN`。14 门：载荷 `20fb9d35` 真跑 **14/14 GREEN**（`artifacts/gate/NIGHT-20261211e/`，`b7666f7`），`install-boot` 仍 NOT_RUN。
+
+**口头注记**：这次台账的 SUMMARY 写着 `work tree = DIRTY (5)`——门禁是在改动未提交时跑的。跑完提交为 `3391fc6` 并**从该 commit 重建一次**，`kernel.bin` 仍是 `20fb9d35`，即"被验载荷"与"提交源码"一一对应。这一点写进了 `NIGHT-20261211e/NOTE.txt`，否则 DIRTY 行会被当成假绿。
