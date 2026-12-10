@@ -42,17 +42,37 @@ from qemu_driver import (boot, find_qemu, force_text, kill_qemu,  # noqa: E402
 import gui_pixel_assert as pa  # noqa: E402
 
 ISO = os.path.join(REPO, "kernel_v25", "catos.iso")
-ART = os.path.join(REPO, "artifacts", "gui-p2")
-os.makedirs(ART, exist_ok=True)
-# P3a 证据目录：damage 只读导出 + 区域组正交对照（本批新增，不污染 p2 证据）。
-ART_P3A = os.path.join(REPO, "artifacts", "gui-p3a")
-os.makedirs(ART_P3A, exist_ok=True)
-# P3c 证据目录：WINDOW_INK 产品路径终端窗口上墨守卫。
-ART_P3C = os.path.join(REPO, "artifacts", "gui-p3c")
-os.makedirs(ART_P3C, exist_ok=True)
-# P4c0 证据目录：菜单行身份化（高亮落点行矩形断言）。
-ART_P4C = os.path.join(REPO, "artifacts", "gui-p4c0")
-os.makedirs(ART_P4C, exist_ok=True)
+
+# ---- 输出目录（T-2026-12-10-29）----------------------------------------------
+# 门禁产物（帧 / 裁剪 / 串口）一律写 artifacts/gate/<时间戳>/，可用 --out 覆盖；
+# 该目录已被 .gitignore 忽略，跑门禁不再脏化工作树。
+# artifacts/gui-p2/ 是历史证据目录，只读：这里显式拒绝写入（含 --out 指过去）。
+LEGACY_ART = os.path.join(REPO, "artifacts", "gui-p2")
+ART = None            # 由 main() 按 --out / 时间戳解析后赋值
+ART_P3A = None        # <out>/p3a：damage 只读导出 + 区域组正交对照
+ART_P3C = None        # <out>/p3c：WINDOW_INK 产品路径终端窗口上墨守卫
+ART_P4C = None        # <out>/p4c：菜单行身份化（高亮落点行矩形断言）
+
+
+def default_out_root():
+    """默认证据根：artifacts/gate/<YYYYmmdd-HHMMSS>/（忽略目录，不脏树）。"""
+    return os.path.join(REPO, "artifacts", "gate", time.strftime("%Y%m%d-%H%M%S"))
+
+
+def _inside_legacy(path):
+    p = os.path.abspath(path)
+    legacy = os.path.abspath(LEGACY_ART)
+    return p == legacy or p.startswith(legacy + os.sep)
+
+
+def resolve_out_root(cli_out):
+    """--out 优先，否则时间戳目录；拒绝落 artifacts/gui-p2/（历史证据只读）。"""
+    root = os.path.abspath(cli_out) if cli_out else default_out_root()
+    if _inside_legacy(root):
+        raise SystemExit(
+            "refuse: artifacts/gui-p2/ 是只读历史证据（T-2026-12-10-29）；"
+            "请省略 --out（默认 artifacts/gate/<时间戳>/）或指定其他目录")
+    return root
 
 # ---- 证据写入闸（P5 §4.3 / 父代理 00:17 要求）----------------------------------
 # 已入库（HEAD 管理）的证据帧默认改写到 artifacts/_rerun/，除非 --update-evidence；
@@ -904,21 +924,33 @@ def main():
     ap.add_argument("--update-evidence", action="store_true",
                     help="允许覆盖已入库证据帧（默认改写到 artifacts/_rerun/）")
     ap.add_argument("--rewrite-index", action="store_true",
-                    help="允许整篇重写正式 INDEX.md（默认写 artifacts/_rerun/）")
+                    help="允许整篇重写输出目录下的 INDEX.md（默认写带时间戳的 INDEX-*.md）")
     ap.add_argument("--allow-skip", action="store_true",
                     help="允许 SKIP 组不置位 rc（默认 SKIP 判 rc=2，防『没验也算绿』）")
+    ap.add_argument("--out", default=None, metavar="DIR",
+                    help="证据输出根目录（默认 artifacts/gate/<时间戳>/；"
+                         "artifacts/gui-p2/ 只读，禁止写）")
     args = ap.parse_args()
 
     global UPDATE_EVIDENCE, REWRITE_INDEX, INDEX_OUT
+    global ART, ART_P3A, ART_P3C, ART_P4C
     UPDATE_EVIDENCE = bool(args.update_evidence)
     REWRITE_INDEX = bool(args.rewrite_index)
+    # T-2026-12-10-29：门禁产物不再写 artifacts/gui-p2/（历史证据只读）。
+    ART = resolve_out_root(args.out)
+    ART_P3A = os.path.join(ART, "p3a")
+    ART_P3C = os.path.join(ART, "p3c")
+    ART_P4C = os.path.join(ART, "p4c")
+    for d in (ART, ART_P3A, ART_P3C, ART_P4C):
+        os.makedirs(d, exist_ok=True)
     if REWRITE_INDEX:
         INDEX_OUT = os.path.join(ART, "INDEX.md")
     else:
         ts = time.strftime("%Y%m%d-%H%M%S")
-        INDEX_OUT = os.path.join(RERUN, "INDEX-%s-%s.md" % (args.group, ts))
+        INDEX_OUT = os.path.join(ART, "INDEX-%s-%s.md" % (args.group, ts))
 
     print("# 批次 C 像素门禁（gui_stack_gate.py）")
+    print("# 证据输出：%s" % os.path.relpath(ART, REPO))
     print("# 本批预期：层叠组 STACK_BUTTON = RED（红即修复前证据）；")
     print("#           区域组 REGION_CLOSE = GREEN（对照基线）。")
     print("# VGA: vmware（与 gui_pixel_regress.capture 对齐）；帧 >=800x600。")
@@ -1058,8 +1090,9 @@ def write_index(stack_res, stack_detail, region_res, region_detail,
               "serial-flip-before.log", "serial-flip.log",
               "serial-ztwo.log"]:
         p = os.path.join(ART, f)
-        lines.append("- `artifacts/gui-p2/%s`%s" %
-                     (f, "（存在）" if os.path.exists(p) else "（缺失）"))
+        lines.append("- `%s`%s" %
+                     (os.path.relpath(p, REPO),
+                      "（存在）" if os.path.exists(p) else "（缺失）"))
     lines.append("")
     lines.append("## 4. 既有五门禁复核（本批未改既有断言 / 内核源码）")
     lines.append("- link：`check_link_layout.py build/kernel.pe --strict` RC=0（仅 arena warn）")
