@@ -27,8 +27,8 @@ void st_refresh_options(void);
 static void st_speed_label(int i);
 static void st_mstyle_label(int i);
 
-#define ST_PANEL_W   320
-#define ST_PANEL_H   400
+#define ST_PANEL_W   340
+#define ST_PANEL_H   520
 #define ST_TITLE_H   24
 #define ST_PAD       8
 #define ST_PATH      "/etc/style"
