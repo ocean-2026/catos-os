@@ -90,21 +90,21 @@ int    vma_contains(const vma_t *list, uint32_t addr);
 #define USER_IMAGE_BASE 0x2000000u
 #define USER_VSYSCALL   0x2080000u
 #define USER_HEAP_BASE  0x2100000u
-/* B1 (P0): raised from 512 KiB to 1 MiB so the self-hosting cc.ce can draw
+/* B1: the per-task heap is raised so the self-hosting cc.ce can draw
  * its full source/token/code working set from the per-task heap instead of
  * falling back to the tiny static buffers.  The heap lives in PDE 8
  * (0x2100000..0x2400000) and must stay below USER_ARENA_END so it never
  * reaches the mmap extension arena in PDE 9.
  *
- * LAYOUT (R9 -- heap 1.3125 MiB, stack relocated up):
- * The 1.3125 MiB heap VMA ends at 0x2250000.  The stack VMA is relocated to
- * [0x2330000, 0x2350000): heap end -> stack floor leaves an 896 KiB guard
+ * LAYOUT (B1 2026-12-11 -- heap 2 MiB, stack relocated up):
+ * The 2 MiB heap VMA ends at 0x2300000.  The stack VMA is relocated to
+ * [0x2330000, 0x2350000): heap end -> stack floor leaves a 192 KiB guard
  * gap, and stack top 0x2350000 stays below USER_ARENA_END 0x2400000.
  * task.c maps the stack from these macros only. */
-#define USER_HEAP_MAX   0x150000u      /* 1.3125 MiB */
+#define USER_HEAP_MAX   0x200000u      /* 2 MiB (B1 2026-12-11) */
 #define USER_STACK_TOP  0x2350000u
 /* 128 KiB stack, relocated up (R9).
- * Floor 0x2330000, top 0x2350000; inside PDE 8, clear of heap end 0x2250000. */
+ * Floor 0x2330000, top 0x2350000; inside PDE 8, clear of heap end 0x2300000. */
 #define USER_STACK_SZ   0x20000u       /* 128 KiB */
 /* One unmapped page directly below the user stack.  A stack overflow that
  * steps past the last mapped stack page lands here, and the page-fault
