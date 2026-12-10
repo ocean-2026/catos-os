@@ -1104,3 +1104,21 @@ vbe24 命令后无法输入，gfx 模式中 光标应该是[当前所在格无�
 2. **re-exec 位置错致 `--out` 丢失**：第一版把 re-exec 放在 `while` + `shift` 之后，`"$@"` 已被消费，子进程收不到 `--out`，产物落到默认目录（`20261211-0117/0119-install-boot`）。现象是 rc=0 但目标目录不存在——**看 rc 会假绿**。修法：re-exec 前置到参数解析前。两个误落目录已改名为 `r3`/`r4` 保留。
 
 **附带纪律**：证据提交首版误把 18 个 64 MiB 盘镜像（1.2 GB）staged 进去，已 amend 剔除（96 个日志/帧文件入库，`git ls-files | grep .img` = 0），并加 `artifacts/gate/**/*.img` 到 `.gitignore`（`6182c3`）。教训：`artifacts/gate/` 是 `-f` 强加目录，强加前先 `du -sh` + 看有没有 `*.img`。
+
+## §40 2026-12-11 02:1x–02:3x T-32 预览态 filemgr 写入口守卫（双向真机取证）+ 两个基础件缺陷
+
+**做了什么**：`kernel_v25/src/gui/filemgr.c` 右键菜单里会写盘的三项（重命名/删除/新建文件夹）在预览态**灰显**，点击直接 `ro_mode_block("文件管理写入 / filemgr write")` 并在状态栏给人话，不再"弹框让你输入、回车才发现不落盘"。
+
+**双向真机证据**（`artifacts/preview-20261211-filemgr/`，探针 `tests/preview_filemgr_guard_probe.py`，走 `qemu_window` 单实例）：
+
+| 引导态 | 期望 | 实测 |
+|---|---|---|
+| 预览（`PREVIEW:mode=preview reason=cmdline`） | 拦 | 串口 `FM:romode-block act=3`，**无** `FM:dialog newdir`；帧里 Rename/Delete/New folder 三项灰、顶部横幅"Preview mode: browsing only - changes are NOT saved"、右下 `PREVIEW` 角标 |
+| 全功能（`PREVIEW:mode=full`） | 放 | 串口 `FM:dialog newdir`，**无** romode-block |
+
+**顺带挖出两个基础件缺陷（都不是本次改动引入）**：
+
+1. **`tools/qemu_window.sh status` 永远报 FREE**：它用 `pgrep -f '^qemu-system-'`，而本机 QEMU 是 `/home/user/qemu-local/root/usr/bin/qemu-system-i386` **绝对路径**启动，行首锚定永远匹配不到。现场实测：有 guest 在跑（pid 3542）仍输出 `QEMU: FREE`——这意味着"单实例"只靠 flock 的自觉，status 看不见别人的 guest。已改为 `pgrep -f 'qemu-system-(i386|x86_64)'`（`e0dd72b`）。
+2. **右键菜单画在左下角且被屏幕底边裁掉**：串口打印 `FM:menu open=1 x=620 y=480`（请求值），实际卡片画在 `x 156..324 / y 862..1021`，"属性"那一行被切掉一半。**推论：串口坐标不能当点击坐标**（第一版探针就因为按串口坐标点而点空，表现为"点了没反应"）。探针已改为从截图里找长条浅色带定位卡片。菜单定位/上边界夹取的根因未查，登记为待办。
+
+**方法论**：这类"UI 拦截"类改动，判据必须是双向的——只证"预览态被拦"无法排除"永远被拦"，所以必须有全功能态放行的对照。首版探针 `no dialog PASS` 就是在点空的情况下的**假通过**（dialog 没出现，但原因是没有点击被接受）。
