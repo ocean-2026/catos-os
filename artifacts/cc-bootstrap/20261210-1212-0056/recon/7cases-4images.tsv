@@ -1,0 +1,28 @@
+C1|branch|[ce_sim] ERROR: read32 outside user memory at 0x00000000 (esp=0x0227fd98, pc=0x02018eaf)
+C1|branch_fix|[ce_sim] ERROR: read32 outside user memory at 0x00000000 (esp=0x0227fd98, pc=0x02018eaf)
+C1|main|cc: line 1: expected ; after declaration [token: id 'f']
+C1|main_fix|cc: line 2: no ce_main [token: kind 0]
+C1B|branch|[ce_sim] ERROR: read32 outside user memory at 0x00000000 (esp=0x0227fd98, pc=0x02018eaf)
+C1B|branch_fix|[ce_sim] ERROR: read32 outside user memory at 0x00000000 (esp=0x0227fd98, pc=0x02018eaf)
+C1B|main|cc: line 1: expected ; after declaration [token: id 'f']
+C1B|main_fix|cc: line 2: no ce_main [token: kind 0]
+C2|branch|[ce_sim] ERROR: read32 outside user memory at 0x00000000 (esp=0x0227fd98, pc=0x02018eaf)
+C2|branch_fix|[ce_sim] ERROR: read32 outside user memory at 0x00000000 (esp=0x0227fd98, pc=0x02018eaf)
+C2|main|cc: line 1: expected ; after declaration [token: id 'int']
+C2|main_fix|cc: line 2: no ce_main [token: kind 0]
+C3|branch|[ce_sim] ERROR: read32 outside user memory at 0x00000000 (esp=0x0227fd98, pc=0x02018eaf)
+C3|branch_fix|[ce_sim] ERROR: read32 outside user memory at 0x00000000 (esp=0x0227fd98, pc=0x02018eaf)
+C3|main|cc: line 1: expected ; [token: id 'char']
+C3|main_fix|cc: line 4: no ce_main [token: kind 0]
+C4|branch|[ce_sim] ERROR: read32 outside user memory at 0x00000000 (esp=0x0227fd98, pc=0x02018eaf)
+C4|branch_fix|[ce_sim] ERROR: read32 outside user memory at 0x00000000 (esp=0x0227fd98, pc=0x02018eaf)
+C4|main|cc: line 1: expected ; after declaration [token: id 'int']
+C4|main_fix|cc: line 2: no ce_main [token: kind 0]
+C5|branch|[ce_sim] ERROR: read32 outside user memory at 0x00000000 (esp=0x0227fd98, pc=0x02018eaf)
+C5|branch_fix|[ce_sim] ERROR: read32 outside user memory at 0x00000000 (esp=0x0227fd98, pc=0x02018eaf)
+C5|main|cc: line 2: expected ; after declaration [token: id 'int']
+C5|main_fix|cc: line 3: no ce_main [token: kind 0]
+C6|branch|[ce_sim] ERROR: read32 outside user memory at 0x00000000 (esp=0x0227fd98, pc=0x02018eaf)
+C6|branch_fix|[ce_sim] ERROR: read32 outside user memory at 0x00000000 (esp=0x0227fd98, pc=0x02018eaf)
+C6|main|cc: line 1: expected ; [token: id 'int']
+C6|main_fix|cc: line 4: unsupported type or qualifierapi_t [token: punct *]
