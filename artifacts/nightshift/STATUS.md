@@ -607,3 +607,14 @@
   `tests/crash_attack.py` 菜单等待 4s→12s（GRUB 恢复 timeout=5 后必须先跨菜单）。
 - **收尾**：工作树 CLEAN，`catos_disk.img`/ISO 等重建产物未入库；**未 push**（22:00–06:00 夜班规则）。
 - **下一步**：专修 A11（管道句柄/任务回收），再整轮 `sh tools/gate_all.sh` 冲 14/14；06:00 后统一推送。
+
+### 23:05–23:35 补记（并发合入 → 载荷变更 → 重跑）
+
+- GUI/应用/自举三线在 23:05 并发把 `fix/gui-line-1210`、`feat/calc-filemgr-1210`、`feat/cc-bootstrap2`
+  并入 `feat/install-line`（`e920aa6`/`2163ca6`/`c83188d`），HEAD `c47b8df`，载荷由 `db243eb9…` 变为
+  **`199701bf46…`**；本段据此重建并**整轮重跑** 14 门（`artifacts/gate/20261210-merge-14-head`）。
+- 结果不变：**13 绿 / ce 红**，`logs verified = 14/14`、`RESULT = RED: logcontent:[ce.log:RESULT=FAIL …]`；
+  A11 pipe-abuse `C5 console dead`（A16 OK），两个载荷 + 合并前 `b9b3830` 基线均复现 → 既有红灯。
+- 新载荷双引导：`PREVIEW:mode=full reason=cmdline:catos.mode=full` / `PREVIEW:mode=preview …` +
+  `ROMODE:block 写入文件 / write text` + `selftest rc=-6`；证据在 `artifacts/install-merge-20261210/head/`。
+- `--strict` 布局 OK（`_bss_end=0x01a41898`），`verify_iso_payload` MATCH，工作树 CLEAN，未 push。
