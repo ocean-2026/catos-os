@@ -10,11 +10,10 @@ Q=artifacts/gate/QUEUE.md
 cmd=$1; shift 2>/dev/null || true
 case "$cmd" in
   status)
-    # CatOS boots qemu-system-i386 here: the old probe only looked for
-    # qemu-system-x86_64 / qemu-kvm and reported FREE while an i386 guest
-    # was mid-boot.  Match on the process name prefix instead.
-    if pgrep -f '^qemu-system-' >/dev/null 2>&1; then
-      echo "QEMU: BUSY (pid $(pgrep -f '^qemu-system-' | tr '\n' ' '))"
+    # 本机 QEMU 以绝对路径启动（/home/user/qemu-local/root/usr/bin/qemu-system-i386），
+    # 旧正则 '^qemu-system-' 锚在行首，永远匹配不到 → 有 guest 在跑也报 FREE。
+    if pgrep -f 'qemu-system-(i386|x86_64)' >/dev/null 2>&1; then
+      echo "QEMU: BUSY (pid $(pgrep -f 'qemu-system-(i386|x86_64)' | tr '\n' ' '))"
     else echo "QEMU: FREE"; fi
     [ -f "$LOCK" ] && echo "lock owner: $(cat $LOCK 2>/dev/null)"
     echo "last queue line: $(grep '^---' "$Q" 2>/dev/null | tail -1)"
