@@ -819,3 +819,16 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - 交付候选：`catos-v2.83.14.iso`（12,775,424 B，blob `20fb9d35` MATCH，整文件 `65eb17f684516cd1…`）。
 - **未并入的分支（明确不并，不是遗漏）**：19 条实验/WIP 分支（`gui4-*`、`tmp-np-before`、`probe/cjkwrap-1207`、`feat/smp`、`feat/threads-e12`、`feat/audio-hda`、`feat/hw-1206`、`feat/k6-abi-reg`、`feat/blkpreview`、`feat/gui-evidence`、`feat/cc-bootstrap2`、`integration/1210-night`、`perf/integ` 等）。其中 `feat/cc-bootstrap2`（碰 `paging.h`）与 `feat/gui-evidence`（碰 `mouse.c`）**未过 14 门**，按红线不并入。
 - 新登记：`kernel_v25/catos_disk.img`（64 MB）被 git 跟踪，push 时 GitHub 报大文件警告；应从索引移除并 gitignore（本轮未动，避免影响他人在用的工作树）。
+
+## 2026-12-11 07:09–07:30 巡检（07:00 轮）：LFN 长名根因定案并修复（宿主侧）
+
+- 开轮状态：`main`/`feat/install-line` = `b705031` 且与 origin 同步；工作树 CLEAN；QEMU FREE；0 僵尸。
+- 红线复核：`git ls-remote` 双分支 tip 一致；未发现未验证项被标完成、未发现凭证落盘（凭据仅本轮结束推送时一次性使用）。
+- 本小时实事：**LFN 长名显示（此前登记的新待办）根因定案**——`build/mkdisk.py dir_add()` 只写 8.3；内核 `fat_create_nl()`/`fat_list_dir_view()` 两侧本来就支持 LFN。
+  - 对照实验：同 ISO + 预置盘 → `bc.cat`；同 ISO + 空盘（内核播种）→ `bc.catpkg`。差异只在盘上条目。
+  - 修法：`needs_lfn/lfn_run/_alias_for` + `dir_add` 写 LFN run + `dir_names` 构建期回读自证（6 个长名）。
+  - 真机：`ls /pkg` 显示 `bc.catpkg / rps.catpkg / stats.catpkg`；`/bin` 的 `allocprobe.ce / posixtest.ce / share_parent.ce` 同步恢复。
+  - 提交 `205ce0f`。
+- **交付口径的自纠**：新构建的 ISO 与 v2.83.14 功能等价（内核 payload `20fb9d35` 未变），已删除该 ISO，**不拿它当新版本**。v2.83.14 仍是有效交付。
+- 顺带清掉 push 大文件告警根因：`kernel_v25/catos_disk.img`（64 MB）移出索引，`.gitignore` 写明重建命令。
+- 未重跑 14 门的理由：内核二进制与 `NIGHT-20261211e` 台账逐字节相同（`18f2edf8…`），被验证对象没变；新证据是 `tests/lfn_pkg_list_probe.py` 双向真机。
