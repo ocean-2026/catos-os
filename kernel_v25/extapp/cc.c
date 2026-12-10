@@ -2656,7 +2656,8 @@ static void parse_program(void) {
             if (at_op(OP_LP) && !is_arr) {
                 /* remember ce_main: the kernel jumps to the header entry */
                 if (name_eqn("ce_main", nm->sp, nm->len)) g_entry_off = (uint32_t)ob_at();
-                sym_t *f = sym_new(nm->sp, nm->len, SY_FUNC);
+                sym_t *f = gfind(nm->sp, nm->len);   /* #56: reuse the prototype symbol */
+                if (!f || f->kind != SY_FUNC) f = sym_new(nm->sp, nm->len, SY_FUNC);
                 if (!f) return;
                 f->addr = (int)ob_at();
                 f->sz = sz; f->is_ptr = ptr; f->stidx = st;      /* return type */
