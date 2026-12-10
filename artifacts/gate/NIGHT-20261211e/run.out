@@ -1,0 +1,29 @@
+GREEN logcheck-selftest
+GREEN ce
+GREEN e3
+GREEN vprobe
+GREEN pixel
+GREEN drag
+GREEN dedup
+GREEN kinds
+GREEN stack-stack
+GREEN stack-region
+GREEN stack-flip
+GREEN stack-ztwo
+GREEN stack-window
+GREEN stack-menu
+GREEN link
+gate_all NIGHT-20261211e
+booted payload sha256 = 20fb9d352a9108edae7a89aa3d7c3e503c2cd7a82890935677ff2eccf7bd74c6
+logs verified   = 14/14
+log content     = OK
+pixel groups    = all groups PASS
+install-boot    = NOT_RUN  (第15门，默认不计入 14/14；连续两轮稳定绿后再议并入)
+source HEAD     = da6824d6e78e4d6aea6d9238e71cae5d1420b2a2
+work tree       = DIRTY (5 uncommitted entry/entries)
+  |  M kernel_v25/include/ro_mode.h
+  |  M kernel_v25/src/gui/filemgr.c
+  |  M kernel_v25/src/gui/lnk.c
+  |  M kernel_v25/src/ro_mode.c
+  | ?? tests/preview_catpkg_note_probe.py
+RESULT = GREEN

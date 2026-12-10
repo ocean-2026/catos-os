@@ -1,0 +1,7 @@
+SUMMARY 里 "work tree = DIRTY (5)" 的解释（不是门禁失败，也不能含糊过去）：
+
+本轮 14 门是在改动尚未提交时跑的，payload = 20fb9d352a9108ed…，
+来源就是那 5 个未提交文件（ro_mode.h / ro_mode.c / lnk.c / filemgr.c / 新探针）。
+跑完后代码已提交为 3391fc6，并**从该 commit 重新构建一次**确认
+kernel.bin 仍是 20fb9d352a91 —— 即"被验证的载荷"与"提交后的源码"一一对应。
+若只看 SUMMARY 的 DIRTY 行会误判为假绿；本文件是补齐那段因果的凭据。

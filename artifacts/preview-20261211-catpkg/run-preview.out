@@ -1,0 +1,10 @@
+--- 12-11 05:22 preview-pkg3 ACQUIRED (budget 9min)
+OK -> /tmp/preview-pkg-preview.img (64 MiB, spc=8, fatsz=128, 16 dirs, 73 files, 157 clusters used)
+using package: bc.catpkg
+---- preview_catpkg_note_probe mode=preview ----
+boot mode                    PASS  PREVIEW:mode=preview
+P1 romode notice             PASS  ROMODE:note present
+P2 no install path           PASS  no pkg: install lines
+P3 filemgr status copy       PASS  FM:romode-note kind=catpkg name=bc.cat
+RESULT = GREEN
+--- 12-11 05:23 preview-pkg3 RELEASED rc=0
