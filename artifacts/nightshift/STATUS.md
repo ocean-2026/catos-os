@@ -806,3 +806,16 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - 14 门：载荷 `20fb9d35` 真跑 **14/14 GREEN**（`NIGHT-20261211e`）。SUMMARY 的 `work tree=DIRTY(5)` 已用 `NOTE.txt` 说明成因：门禁在提交前跑，跑完提交 `3391fc6` 并重建确认载荷仍是 `20fb9d35`。
 - 交付候选 `catos-v2.83.14.iso`（blob MATCH，整文件 `65eb17f684516cd1…`）。
 - 06:02 收盘，时间窗已过；push / 合并 / `D:\CatOS` 同步留给 06:10 解禁推送任务。本小时未 push、未用 PAT、QEMU 单实例收尾 FREE。
+
+## 2026-12-11 06:12–06:26 解禁推送（本夜第一次远端合并）
+
+**结论：主线已推送，交付物就位。** 06:00 时间锁打开后执行，未在窗内违规推送。
+
+- 远端基线核对：`origin/main` 已在 `96fdaec`（比夜班开始时的 `7fa8093` 前进了 2 个文档提交，不是我方推的），且是我方祖先（`HEAD..origin/main = 0`）→ 可 ff，无覆盖风险。
+- **合并 docs 克隆**：`catos-merge-docs` 的 `main`（14 提交，夜班 STATUS/回复要点/夜班作战表）与本树 `feat/install-line`（64 提交）分歧在 `96fdaec`。合并时 `artifacts/nightshift/STATUS.md` 冲突——两边各写各的日志（一边安装线工作日誌、一边每小时巡检），**按时间序拼接、两段全保留**，不删任何一方记录（`7074e0d`）。
+- **合并 b1 分支**：`feat/b1-heap1m` 相对 HEAD 只有 3 个文件（`tests/cc_bootstrap_repro/{repro.sh,case-enum-typedef.c}` + `NOTE.md`），**不触碰内核**（`git diff --name-only | grep kernel_v25 = 0`）→ 合入（`015299b`）。
+- **推送**：`main` 与 `feat/install-line` 双双 `96fdaec → 7074e0d → 015299b`（ff）。凭据按既定流程：一次性 `GIT_ASKPASS`（chmod 700）→ 用完 `rm -f`，全程未打印。
+- **内核未变**：`git diff --stat 3391fc6..HEAD -- kernel_v25 tests tools` 为空 → 被 14 门验证过的载荷 `20fb9d35` 就是现在 main 的载荷。
+- 交付候选：`catos-v2.83.14.iso`（12,775,424 B，blob `20fb9d35` MATCH，整文件 `65eb17f684516cd1…`）。
+- **未并入的分支（明确不并，不是遗漏）**：19 条实验/WIP 分支（`gui4-*`、`tmp-np-before`、`probe/cjkwrap-1207`、`feat/smp`、`feat/threads-e12`、`feat/audio-hda`、`feat/hw-1206`、`feat/k6-abi-reg`、`feat/blkpreview`、`feat/gui-evidence`、`feat/cc-bootstrap2`、`integration/1210-night`、`perf/integ` 等）。其中 `feat/cc-bootstrap2`（碰 `paging.h`）与 `feat/gui-evidence`（碰 `mouse.c`）**未过 14 门**，按红线不并入。
+- 新登记：`kernel_v25/catos_disk.img`（64 MB）被 git 跟踪，push 时 GitHub 报大文件警告；应从索引移除并 gitignore（本轮未动，避免影响他人在用的工作树）。
