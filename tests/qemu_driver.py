@@ -126,7 +126,7 @@ def _stage_image(path):
 
 
 def boot(qemu, iso, port, disk=None, extra_args=None, log=None,
-         drive_cache=None, serial=None, monitor_wait=40):
+         drive_cache=None, serial=None, monitor_wait=40, disk_only=False):
     """Start one QEMU guest and connect to its HMP monitor.
 
     Returns `(proc, sock)`.  The caller MUST keep `proc` and pass it to
@@ -136,14 +136,20 @@ def boot(qemu, iso, port, disk=None, extra_args=None, log=None,
     opened (None when no disk was passed); read-back MUST use that path,
     not the caller's original seed copy.
     """
-    iso = _stage_image(iso)
+    # disk_only=True：无 ISO 冷启动，只挂可引导硬盘（-boot order=c），
+    # 用于 T-2026-12-10-23 硬盘安装态复核；此时 iso 形参被忽略。
+    iso = None if disk_only else _stage_image(iso)
     boot.staged_disk = None
     if disk:
         disk = _stage_image(disk)
         boot.staged_disk = disk
-    cmdline = [qemu, "-m", "256", "-no-reboot", "-net", "none",
-               "-cdrom", iso, "-boot", "order=d", "-display", "none",
-               "-monitor", "tcp:127.0.0.1:%d,server,nowait" % port]
+    base = [qemu, "-m", "256", "-no-reboot", "-net", "none",
+            "-display", "none",
+            "-monitor", "tcp:127.0.0.1:%d,server,nowait" % port]
+    if disk_only:
+        cmdline = base + ["-boot", "order=c"]
+    else:
+        cmdline = base + ["-cdrom", iso, "-boot", "order=d"]
     if extra_args:
         cmdline += list(extra_args)
     if disk:
