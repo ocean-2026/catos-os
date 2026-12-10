@@ -1147,3 +1147,22 @@ RESULT = GREEN
 **两条自纠**（都是已记录陷阱的原样复发）：
 1. `pkill -f 'gate_all.sh --no-build --out …'` 把**自己这条 Bash 命令**也匹配上并杀掉（exit 143）——命令行里含模式串时不能 `pkill -f`。改用具体 pid。
 2. `cd X && setsid nohup … &` 会把整条链后台化，后续相对路径命令在旧 cwd 里执行（`cannot open tools/qemu_window.sh`）。后台起服务用绝对路径。
+
+## §42 2026-12-11 04:13–05:00 右键菜单错位根因：COLUMN/ROW 不认 moved（R1.1 契约漏了两条路径）
+
+**症状**：文件管理器右键菜单串口报 `FM:menu open=1 x=620 y=480`，实际画在 `(156,862)..(324,1021)`，"属性"行被屏幕底边切掉、点不到。
+
+**根因**：菜单块是 `f->root`（BLK_COLUMN）的子块，`gui_set_pos()` 按 R1.1 只写声明属性 `pos_x/pos_y` + `moved=1`，绝对几何应在下一帧 `layout_run` 落。但 `layout_column()` / `layout_row()` 的主轴循环里**没有 moved 分支**：`place_child()` 无条件把子块写到主轴光标处（内容左缘 + 列尾），于是 `pos_x/pos_y` 被丢弃。`layout_stack()`（`layout.c:331`）与「叶子继承」路径（`:425`）都认 moved，唯独这两条漏了——所以这是**契约实现不全**，不是 filemgr 用错。
+
+**修法**（`b6bd497`）：两处 `place_child` 之后各加一行 `if (c->moved) { c->x = c->pos_x; c->y = c->pos_y; }`；COLUMN 里 moved 子块不推进主轴游标（`if (!anchored) y += ...` 保持原样，moved 块不参与流动）。另在 `fm_menu_open` 加落位自证串口 `placed_x/placed_y`。
+
+**真机取证**（`artifacts/preview-20261211-layout3/`）：
+
+| 阶段 | 串口 | 截图菜单框 | 结果 |
+|---|---|---|---|
+| 修前 | `x=620 y=480 placed_x=152 placed_y=858` | `(156,862)..(324,1021)` 底边裁切 | 属性行点不到 |
+| 修后 | `x=620 y=480 placed_x=620 placed_y=480` | `(624,484)..(792,643)` 全在屏内 | 五项均可点 |
+
+**回归**：该改动落在布局核心，按流程跑全量 14 门——载荷 `fb79e337` 真跑 **14/14 GREEN**（`artifacts/gate/NIGHT-20261211d/`，`5c9875d`），`install-boot` 仍 `NOT_RUN` 不计数。交付候选 `catos-v2.83.13.iso`（12,775,424 B，blob `fb79e337` MATCH，整文件 `10ac0f7a63cc12ff…`）。
+
+**过程中的一次袖手错误**：第一次补丁的 old_string 在 `layout_row` 与 `layout_column` 里几乎一样，`Edit` 命中了 ROW（行情不同处只有 `place_child` 的 cross_axis 参数），跑完探针发现 `placed_x` 只从 156 变成 152 —— 差 4px 正是 pad_l，说明"改对了一半"。教训：多路径同构代码要按函数名定位，改完必须用**落位自证**这类可量化判据验证，而不是"改完看起来像修好了"。
