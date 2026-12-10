@@ -40,33 +40,35 @@ catos_api_t *__ce_api = 0;
 #endif
 /* constants formerly #define-d */
 enum {
-    OB_MAX = 131072, CE_LOAD_BASE = 33554432, SRC_MAX = 139264,
-    TOK_MAX = 28500,
+    OB_MAX = 131072, CE_LOAD_BASE = 33554432, SRC_MAX = 172032,
+    TOK_MAX = 32500,
     /* TOK_HEAP: how many tokens are actually requested from the heap.
      *
      * The self-hosting source draws NINE working sets from the per-task heap
-     * (cc_alloc() below).  R9 raises the heap to 1.3125 MiB; usable arena
-     * payload is USER_HEAP_MAX - heap reservation = 1,371,104 B.  i386
+     * (cc_alloc() below).  B1 (2026-12-11) raises the heap to 2 MiB
+     * (USER_HEAP_MAX = 0x200000); usable arena payload is
+     * USER_HEAP_MAX - heap reservation = 2,092,000 B.  i386
      * struct sizes: token_t 24 B, sym_t 76 B, stdef_t 1952 B:
      *
      *   OB_MAX                        131,072
-     *   SRC_MAX                        139,264  (136 KiB; R14: self-host source
-     *                                  is 132,695 B, 128 KiB silently truncated)
-     *   g_pp scratch (SRC_MAX)         139,264  (ninth set, R8)
-     *   TOK_HEAP * sizeof(token_t)    684,000   (28,500 * 24, R16)
+     *   SRC_MAX                        172,032  (168 KiB; B1: self-host source
+     *                                  137,893 B measured, +34,139 B margin)
+     *   g_pp scratch (SRC_MAX)         172,032  (ninth set, R8)
+     *   TOK_HEAP * sizeof(token_t)    780,000   (32,500 * 24; peak 28,412,
+     *                                  +4,088 token margin)
      *   DATA_MAX                      131,072  (128 KiB, R9)
      *   SYM_MAX * sizeof(sym_t)        77,824   (1,024 * 76)
      *   STRUCT_MAX * sizeof(stdef_t)   31,232   (16 * 1,952)
      *   2 * REL_MAX * sizeof(int)      12,288   (1,536 * 2 * 4)
      *   2 * CALLMAX * sizeof(int)      12,288   (1,536 * 2 * 4)
      *                                  ---------
-     *                                 1,358,304  <= 1,371,104 (slack 12,800 B)
+     *                                 1,519,840  <= 2,092,000 (slack 572,160 B)
      *
-     * TOK_HEAP equals the TOK_MAX compile-time ceiling (28,000); the
-     * self-hosting source draws ~27.5K tokens (measured 27,520-27,551), which
-     * fits the heap instead of falling back to the 512-token static buffer.
+     * TOK_HEAP equals the TOK_MAX compile-time ceiling; the self-hosting
+     * source draws ~28.4K tokens (measured 28,412), which fits the heap
+     * instead of falling back to the 512-token static buffer.
      */
-    TOK_HEAP = 28500,
+    TOK_HEAP = 32500,
     SYM_MAX = 1024, LOC_MAX = 128, REL_MAX = 1536,
     CALLMAX = 1536, APIREF_MAX = 256, DREL_MAX = 64, STRUCT_MAX = 16,
     SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 24, CONST_MAX = 96,
@@ -174,12 +176,12 @@ static void err_set(const char *m) {
  * fall back to the small static buffers so the compiler still runs on a
  * minimal kernel.
  *
- * The eight heap requests are reconciled with the 1 MiB budget by the
+ * The nine heap requests are reconciled with the 2 MiB budget by the
  * TOK_HEAP constant in the enum above; see its comment for the table.
  * ================================================================== */
-/* Heap working-set sizes.  USER_HEAP_MAX is 1 MiB total (B1),
+/* Heap working-set sizes.  USER_HEAP_MAX is 2 MiB total (B1 2026-12-11),
  * shared with anything else the compiler allocates:
- *     code 128K + source 96K + tokens 586K + data 64K + ... ~= 996K. */
+ *     code 128K + source 168K + tokens 762K + data 128K + ... ~= 1.45 MiB. */
 /* kernel loads the CE image at this base (include/ce.h CE_LOAD_BASE);
  * cc.c references it for absolute fixups so define it locally to stay
  * compilable against minimal headers. */
@@ -228,7 +230,7 @@ static void ob_patch(uint32_t at, uint32_t v) {
  * tokens
  * ================================================================== */
 /* source text: heap preferred, small static fallback */
-#define SRC_MAX (136 * 1024)     /* 136 KiB source buffer (R14) */
+#define SRC_MAX (168 * 1024)     /* 168 KiB source buffer (B1 2026-12-11) */
 static char   g_src_static[8192];
 static char  *g_src;              /* set to the fallback in ce_main */
 static uint32_t g_src_cap = 8192;
@@ -3018,13 +3020,13 @@ int ce_main(int argc, char **argv) {
 
     /* Take the working sets from the heap: the CE image+bss window is only
      * 512 KiB (USER_IMAGE_BASE..USER_VSYSCALL) and the code must fit too,
-     * while api->alloc() draws from a separate 512 KiB window.
+     * while api->alloc() draws from the separate per-task heap window.
      *
      * The `fallback_cap` argument is the real capacity of the static
      * buffer in bytes; cc_alloc() writes it to *cap when the heap
      * request fails so the derived element count stays meaningful.
-     * The eight requests total 1,020,352 B, which fits the 1,048,568 B
-     * arena payload of the 1 MiB heap with 28,216 B to spare. */
+     * The nine requests total 1,519,840 B, which fits the 2,092,000 B
+     * arena payload of the 2 MiB heap with 572,160 B to spare. */
     g_ob  = (uint8_t *)cc_alloc(api, OB_MAX,  g_ob_static,
                                  (uint32_t)sizeof(g_ob_static),  &g_ob_cap);
     g_src = (char *)   cc_alloc(api, SRC_MAX, (void *)g_src_static,
