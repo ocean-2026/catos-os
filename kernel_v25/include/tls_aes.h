@@ -62,4 +62,21 @@ int tls_chacha_poly_open(const uint8_t key[32], const uint8_t nonce[12],
                          const uint8_t *in, int len, const uint8_t tag[16],
                          uint8_t *out);
 
+/* ------------------------------------------------------------------ */
+/* AES-128-GCM AEAD (RFC 5116; TLS 1.2 per RFC 5288).                 */
+/* 12-byte nonce, 16-byte authentication tag.  seal() encrypts in->out   */
+/* and computes tag; open() verifies the tag in constant time, then      */
+/* decrypts.  open() returns -1 on tag mismatch / bad input.           */
+/* ------------------------------------------------------------------ */
+
+int tls_gcm128_seal(const uint8_t key[16], const uint8_t nonce[12],
+                    const uint8_t *aad, int alen,
+                    const uint8_t *in, int len,
+                    uint8_t *out, uint8_t tag[16]);
+
+int tls_gcm128_open(const uint8_t key[16], const uint8_t nonce[12],
+                    const uint8_t *aad, int alen,
+                    const uint8_t *in, int len, const uint8_t tag[16],
+                    uint8_t *out);
+
 #endif

@@ -72,4 +72,12 @@ void crypto_aes128_ctr_crypt(aes128_ctr_t *c, uint8_t *buf, uint32_t len);
 /* ---- kernel RNG (rdtsc-mixed xorshift; demo-grade entropy) ---- */
 void crypto_random(uint8_t *buf, int n);
 
+/* ---- RSA PKCS#1 v1.5 verify over a SHA-256 digest (TLS cert/SKE) ---- */
+/* n/e are big-endian public parameters; sig is raw BE, length nlen.
+ * Returns 0 on valid signature, -1 otherwise. */
+int crypto_rsa_pkcs1_sha256_verify(const uint8_t *n, int nlen,
+                                    const uint8_t *e, int elen,
+                                    const uint8_t *sig, int siglen,
+                                    const uint8_t digest[32]);
+
 #endif

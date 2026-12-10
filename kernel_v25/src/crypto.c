@@ -844,6 +844,141 @@ void crypto_random(uint8_t *buf, int n) {
 }
 
 /* ================================================================== */
+/* RSA PKCS#1 v1.5 signature verify (SHA-256), freestanding bignum    */
+/*                                                                     */
+/* Public-key operation s^e mod n over a little-endian 32-bit-limb    */
+/* bignum (2048-bit ceiling + one guard limb).  Schoolbook double-and- */
+/* add modular multiply; no libc bignum / Montgomery dependency.       */
+/* ================================================================== */
+
+#define RSA_BN_BITS   2048
+#define RSA_BN_LIMBS  (RSA_BN_BITS / 32 + 1)
+
+typedef struct { uint32_t w[RSA_BN_LIMBS]; } rsa_bn_t;
+
+static void rsa_bn_zero(rsa_bn_t *o) {
+    for (int i = 0; i < RSA_BN_LIMBS; i++) o->w[i] = 0;
+}
+static void rsa_bn_copy(const rsa_bn_t *a, rsa_bn_t *o) {
+    for (int i = 0; i < RSA_BN_LIMBS; i++) o->w[i] = a->w[i];
+}
+static void rsa_bn_from_be(const uint8_t *b, int blen, rsa_bn_t *o) {
+    rsa_bn_zero(o);
+    for (int i = 0; i < blen; i++)
+        o->w[i >> 2] |= (uint32_t)b[blen - 1 - i] << ((i & 3) * 8);
+}
+static int rsa_bn_cmp(const rsa_bn_t *a, const rsa_bn_t *b) {
+    for (int i = RSA_BN_LIMBS - 1; i >= 0; i--)
+        if (a->w[i] != b->w[i]) return a->w[i] < b->w[i] ? -1 : 1;
+    return 0;
+}
+static void rsa_bn_sub(const rsa_bn_t *a, const rsa_bn_t *b, rsa_bn_t *o) {
+    uint32_t borrow = 0;
+    for (int i = 0; i < RSA_BN_LIMBS; i++) {
+        uint64_t av = a->w[i], bv = (uint64_t)b->w[i] + borrow;
+        o->w[i] = (uint32_t)(av - bv);
+        borrow = (av < bv) ? 1u : 0u;
+    }
+}
+static void rsa_bn_shl1(const rsa_bn_t *a, uint32_t addbit, rsa_bn_t *o) {
+    uint32_t carry = addbit & 1u;
+    for (int i = 0; i < RSA_BN_LIMBS; i++) {
+        uint32_t nc = a->w[i] >> 31;
+        o->w[i] = (a->w[i] << 1) | carry;
+        carry = nc;
+    }
+}
+/* out = a*b mod n (double-and-add over the bits of b) */
+static void rsa_bn_mulmod(const rsa_bn_t *a, const rsa_bn_t *b,
+                           const rsa_bn_t *n, rsa_bn_t *out) {
+    rsa_bn_t r; rsa_bn_zero(&r);
+    for (int bit = RSA_BN_BITS - 1; bit >= 0; bit--) {
+        uint32_t bbit = (b->w[bit >> 5] >> (bit & 31)) & 1u;
+        rsa_bn_t t;
+        rsa_bn_shl1(&r, 0, &t);
+        if (bbit) {
+            uint64_t carry = 0;
+            for (int i = 0; i < RSA_BN_LIMBS; i++) {
+                uint64_t s = (uint64_t)t.w[i] + a->w[i] + carry;
+                t.w[i] = (uint32_t)s; carry = s >> 32;
+            }
+        }
+        while (rsa_bn_cmp(&t, n) >= 0) rsa_bn_sub(&t, n, &t);
+        rsa_bn_copy(&t, &r);
+    }
+    rsa_bn_copy(&r, out);
+}
+/* out = sig^e mod n, left-to-right (MSB-first) square-and-multiply:
+ * at every bit square the RESULT, multiply by the base when the bit is set. */
+static void rsa_bn_pow(const rsa_bn_t *sig, const rsa_bn_t *n,
+                       const rsa_bn_t *e, rsa_bn_t *out) {
+    rsa_bn_t res, base;
+    rsa_bn_zero(&res); res.w[0] = 1;
+    rsa_bn_copy(sig, &base);
+    int top = 0;
+    for (int i = RSA_BN_LIMBS - 1; i >= 0; i--)
+        if (e->w[i]) { top = i; break; }
+    for (int limb = top; limb >= 0; limb--) {
+        uint32_t ew = e->w[limb];
+        for (int bit = 31; bit >= 0; bit--) {
+            rsa_bn_mulmod(&res, &res, n, &res);       /* square result */
+            if ((ew >> bit) & 1u)
+                rsa_bn_mulmod(&res, &base, n, &res);
+        }
+    }
+    rsa_bn_copy(&res, out);
+}
+
+/* SHA-256 DigestInfo prefix (OID 2.16.840.1.101.3.4.2.1), 19 bytes. */
+static const uint8_t rsa_sha256_di[19] = {
+    0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01,
+    0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20
+};
+
+/* Verify a PKCS#1 v1.5 RSA signature over a SHA-256 digest.
+ * n/e are big-endian public key parameters; sig is the raw big-endian
+ * signature of length nlen.  Returns 0 on valid, -1 otherwise. */
+int crypto_rsa_pkcs1_sha256_verify(const uint8_t *n, int nlen,
+                                    const uint8_t *e, int elen,
+                                    const uint8_t *sig, int siglen,
+                                    const uint8_t digest[32]) {
+    if (!n || !e || !sig || !digest || nlen < 64 || nlen > 256) return -1;
+    if (siglen != nlen) return -1;
+    if (elen <= 0 || elen > 8) return -1;
+
+    rsa_bn_t bn_n, bn_e, bn_sig, bn_m;
+    rsa_bn_from_be(n, nlen, &bn_n);
+    rsa_bn_from_be(e, elen, &bn_e);
+    rsa_bn_from_be(sig, siglen, &bn_sig);
+    rsa_bn_pow(&bn_sig, &bn_n, &bn_e, &bn_m);
+
+    /* m -> big-endian, k = nlen bytes. */
+    uint8_t m[256];
+    for (int i = 0; i < nlen; i++) m[i] = 0;
+    for (int i = 0; i < nlen; i++) {
+        int limb = (nlen - 1 - i) >> 2;
+        m[i] = (uint8_t)(bn_m.w[limb] >> (((nlen - 1 - i) & 3) * 8));
+    }
+
+    /* Build the expected EMSA-PKCS1-v1.5 encoding. */
+    int tlen = (int)sizeof(rsa_sha256_di) + 32;
+    if (nlen < tlen + 3) return -1;
+    uint8_t em[256];
+    int k = nlen;
+    em[0] = 0x00; em[1] = 0x01;
+    int ps = k - 3 - tlen;
+    for (int i = 0; i < ps; i++) em[2 + i] = 0xFF;
+    em[2 + ps] = 0x00;
+    int p = 3 + ps;
+    for (int i = 0; i < (int)sizeof(rsa_sha256_di); i++) em[p++] = rsa_sha256_di[i];
+    for (int i = 0; i < 32; i++) em[p++] = digest[i];
+
+    uint8_t diff = 0;
+    for (int i = 0; i < k; i++) diff |= (uint8_t)(m[i] ^ em[i]);
+    return diff == 0 ? 0 : -1;
+}
+
+/* ================================================================== */
 /* host self-test (CRYPTO_SELFTEST)                                   */
 /* ================================================================== */
 
