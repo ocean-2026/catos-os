@@ -590,3 +590,14 @@
   `docs/developer/91-上游学习/上游学习-2026-12-10-代码面对照.md`，登记 T-25(klog) / T-26(fsck→journal) /
   T-27(lockdep) / T-28(job 表)，并明确 4 项不学（builtin 清单/ksym/ttf/smp-bootselect-install-auth）。
 - 卫生问题：`tests/gui_stack_gate.py` 把截图写进被跟踪的 `artifacts/gui-p2/`，每跑必脏树 → T-2026-12-10-29。
+
+## 22:07 每小时巡检 #1（定时任务 17857843817474）
+
+- **QEMU 单实例**：`ps -ef | grep qemu-system` = 0，`/tmp/catos-qemu.lock` 空文件（无僵尸、无并发实例）。
+- **安装线**：交付 T-31 四步串口链 + T-33 `install-boot` 连续 2 轮 GREEN、反例 3/3 抓出，**未并入 14/14 计数**（口径正确）。
+  遗留：`feat/preview-mode` 未合并（ISO 默认只读会挡住 `install`）、integration 树 14 门只跑到 `ce` 中止、`catos-merge` 有 1 处未提交。
+- **线存活实况**：上一轮的 organizer 线程均已回收（send_message 报 thread not found），**四条线全部需要重建**。
+  本轮已新建三条：整合线（preview 合并 + 14 门）、GUI 夜班二（T-09/T-15/T-22 计算器/T-24）、应用夜班二（T-07/08/T-21/T-10/13/14/T-22 截图）。
+  教训：线一交付即被回收，`send_message` 复用不可靠 → 夜班按「一交付即新建」处理，别指望唤醒。
+- **分支 tip 快照**：install-line `7d2feee`、preview-mode `ef53a8d`、fix/gui-line-1210 `0ca6d00`、calc-filemgr-1210 `6d4719a`、integration/1210-night `8ec24ed`、cc-bootstrap2 `3224d1c`（自举线 14 门/klog 未见新提交，待下一轮核）。
+- 22:00 后**只 commit 不 push**，已遵守。
