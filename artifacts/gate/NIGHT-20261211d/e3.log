@@ -1,0 +1,5 @@
+SHA256 fb79e3376f3aaccd575e92ab46063b55102804752df763cc401da40d2e8dc107  e3  04:33:14
+PASS badptr       verdict PASS
+PASS conc         verdict PASS
+
+steps=2 ok=2 fail=0

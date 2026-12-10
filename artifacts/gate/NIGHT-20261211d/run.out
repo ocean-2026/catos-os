@@ -1,0 +1,27 @@
+GREEN logcheck-selftest
+GREEN ce
+GREEN e3
+GREEN vprobe
+GREEN pixel
+GREEN drag
+GREEN dedup
+GREEN kinds
+GREEN stack-stack
+GREEN stack-region
+GREEN stack-flip
+GREEN stack-ztwo
+GREEN stack-window
+GREEN stack-menu
+GREEN link
+gate_all NIGHT-20261211d
+booted payload sha256 = fb79e3376f3aaccd575e92ab46063b55102804752df763cc401da40d2e8dc107
+logs verified   = 14/14
+log content     = OK
+pixel groups    = all groups PASS
+install-boot    = NOT_RUN  (第15门，默认不计入 14/14；连续两轮稳定绿后再议并入)
+source HEAD     = b6bd497e7ea47ca868ef56650e9ba6c1dd2598cf
+work tree       = DIRTY (3 uncommitted entry/entries)
+  | ?? artifacts/preview-20261211-layout/
+  | ?? artifacts/preview-20261211-layout2/
+  | ?? artifacts/preview-20261211-layout3/
+RESULT = GREEN
