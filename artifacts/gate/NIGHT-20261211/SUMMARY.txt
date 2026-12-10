@@ -1,0 +1,9 @@
+gate_all NIGHT-20261211
+booted payload sha256 = 199701bf46293f7a5af5e64e053ab560abec7203ba6e330455229f12b27c2b32
+logs verified   = 14/14
+log content     = ce.log:RESULT=FAIL 
+pixel groups    = all groups PASS
+install-boot    = NOT_RUN  (第15门，默认不计入 14/14；连续两轮稳定绿后再议并入)
+source HEAD     = 7faa81dd7337364ba8db53fce99152e1fc226b8f
+work tree       = CLEAN
+RESULT = RED: logcontent:[ce.log:RESULT=FAIL ]
