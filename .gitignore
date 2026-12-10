@@ -147,3 +147,4 @@ tests/ce_native32
 artifacts/preview-20261210/*.png
 artifacts/preview-20261210/*.ppm
 artifacts/preview-20261210/*.iso
+artifacts/gate/**/*.img
