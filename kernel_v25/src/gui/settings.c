@@ -407,6 +407,12 @@ static void st_acc_click(block_id id, int32_t lx, int32_t ly) {
     if (!b) return;
     int idx = (int)b->z;
     if (idx < 0 || idx >= ST_ACCENT_N) return;
+    /* preview mode: the swatch still responds (session-only), but nothing is
+     * persisted and the panel says so -- aligned with the row save helper. */
+    if (ro_mode_active()) {
+        ro_mode_block("修改设置 / change setting");
+        return;
+    }
     uint32_t rgb = st_accent_rgb[idx];
     pal_set_rgb(PAL_ACCENT, rgb);
     gui_token_set_accent(rgb);
