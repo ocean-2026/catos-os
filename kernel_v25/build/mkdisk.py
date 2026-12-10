@@ -101,6 +101,64 @@ def dent(name83bytes, attr, clus, size):
     return bytes(d)
 
 
+def needs_lfn(name):
+    """True when `name` cannot be represented losslessly in 8.3.
+
+    Deliberately narrow: names that merely differ in case are left alone
+    (the kernel's fat_name_show() folds everything to lower case, and the
+    image has always stored those as 8.3).  Only length overflow and
+    characters 8.3 cannot hold force an LFN run, so every existing entry
+    keeps its exact on-disk bytes.
+    """
+    dot = name.rfind(".")
+    stem = name[:dot] if dot > 0 else name
+    ext = name[dot + 1:] if dot > 0 else ""
+    if len(stem) > 8 or len(ext) > 3:
+        return True
+    if "." in stem:
+        return True
+    return any(c in name for c in ' "*/:<>?\\|+,;=[]')
+
+
+def lfn_checksum(n83):
+    """FAT spec LFN checksum over the 11-byte short alias."""
+    s = 0
+    for b in n83:
+        s = (((s & 1) << 7) + (s >> 1) + b) & 0xFF
+    return s
+
+
+LFN_SLOT = (1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30)
+
+
+def lfn_run(name, alias):
+    """All 32-byte LFN entries for `name`, highest sequence first (the
+    order FAT requires on disk), matching src/fat.c lfn_fill_part()."""
+    ucs = [ord(c) for c in name]
+    n = (len(ucs) + 12) // 13
+    if n > 20:
+        raise RuntimeError("name too long for LFN: %r" % name)
+    sum_ = lfn_checksum(alias)
+    out = []
+    for seq in range(n, 0, -1):
+        b = bytearray(32)
+        b[0] = seq | (0x40 if seq == n else 0)   # 0x40 marks the last part
+        b[11] = 0x0F
+        b[13] = sum_
+        base = (seq - 1) * 13
+        for k, off in enumerate(LFN_SLOT):
+            if base + k < len(ucs):
+                v = ucs[base + k]
+            elif base + k == len(ucs):
+                v = 0                            # terminating NUL
+            else:
+                v = 0xFFFF                       # padding
+            b[off] = v & 0xFF
+            b[off + 1] = (v >> 8) & 0xFF
+        out.append(bytes(b))
+    return b"".join(out)
+
+
 def dots_dents(parent_clus):
     """'.' and '..' entries exactly as fat_mkfs/fat_mkdir write them."""
     a = bytearray(b" " * 11)
@@ -202,18 +260,100 @@ class FatImage(object):
         return first
 
     # ---- directory helpers ----
-    def dir_add(self, dir_clus, name, attr, clus, size):
-        """Append one 32-byte dirent into the first free slot of a
-        single-cluster directory (all our dirs fit one cluster)."""
+    def _dir_region(self, dir_clus):
         off = self.clus_off(dir_clus)
         csz = self.spc * 512
+        return off, csz
+
+    def _alias_for(self, dir_clus, name):
+        """8.3 alias for an LFN entry: plain truncation when free, else the
+        classic ~N tail so fat_lookup() still finds it by short name."""
+        off, csz = self._dir_region(dir_clus)
+        taken = set()
+        for i in range(0, csz, 32):
+            b = self.img[off + i:off + i + 32]
+            if not b or b[0] == 0x00:
+                break
+            if b[0] == 0xE5 or b[11] == 0x0F:
+                continue
+            taken.add(bytes(b[0:11]))
+        base = name83(name)
+        if base not in taken:
+            return base
+        dot = name.rfind(".")
+        stem = (name[:dot] if dot > 0 else name).upper()
+        ext = (name[dot + 1:] if dot > 0 else "").upper()[:3]
+        for n in range(1, 100):
+            cand = bytearray(b" " * 11)
+            tail = "~%d" % n
+            head = stem[:8 - len(tail)] + tail
+            for i, ch in enumerate(head):
+                cand[i] = ord(ch)
+            for i, ch in enumerate(ext):
+                cand[8 + i] = ord(ch)
+            if bytes(cand) not in taken:
+                return bytes(cand)
+        raise RuntimeError("99 aliases taken in clus %d" % dir_clus)
+
+    def dir_add(self, dir_clus, name, attr, clus, size):
+        """Append an entry (LFN run + short entry when 8.3 cannot hold the
+        name) into the first run of free slots of a single-cluster dir."""
+        off, csz = self._dir_region(dir_clus)
+        alias = name83(name)
+        blob = b""
+        if needs_lfn(name):
+            alias = self._alias_for(dir_clus, name)
+            blob = lfn_run(name, alias)
+        blob += dent(alias, attr, clus, size)
+        need = len(blob) // 32
         region = self.img[off:off + csz]
+        run, start = 0, -1
         for i in range(0, csz, 32):
             if region[i] == 0x00 or region[i] == 0xE5:
-                self.img[off + i:off + i + 32] = \
-                    dent(name83(name), attr, clus, size)
-                return
+                if run == 0:
+                    start = i
+                run += 1
+                if run == need:
+                    self.img[off + start:off + start + need * 32] = blob
+                    return
+            else:
+                run = 0
         raise RuntimeError("directory cluster full (clus %d)" % dir_clus)
+
+    def dir_names(self, dir_clus):
+        """Parse a directory back: {8.3 alias: long name or None}.
+        Used by build() to prove the LFN round-trip on the written bytes.
+        Characters are assembled per sequence number -- never by splitting
+        on NUL bytes, because every ASCII char is "61 00" in UTF-16LE and
+        a byte-wise split would cut the string mid-character."""
+        off, csz = self._dir_region(dir_clus)
+        out, parts, sum_, total = {}, {}, 0, 0
+        for i in range(0, csz, 32):
+            b = self.img[off + i:off + i + 32]
+            if b[0] == 0x00:
+                break
+            if b[0] == 0xE5:
+                parts, total = {}, 0
+                continue
+            if b[11] == 0x0F:
+                seq = b[0] & 0x1F
+                if b[0] & 0x40:
+                    parts, sum_, total = {}, b[13], seq
+                if seq < 1 or seq > total or b[13] != sum_:
+                    parts, total = {}, 0
+                    continue
+                parts[seq] = [b[o] | (b[o + 1] << 8) for o in LFN_SLOT]
+                continue
+            alias = bytes(b[0:11])
+            name = None
+            if total and len(parts) == total:
+                ucs = []
+                for s in range(1, total + 1):
+                    ucs.extend(parts[s])
+                name = "".join(chr(c) for c in ucs if c not in (0, 0xFFFF))
+            out[alias] = name
+            parts, total = {}, 0
+        return out
 
     def mkdir(self, parent_clus, name):
         nc = self.alloc()
@@ -532,6 +672,23 @@ def build(out_path, miB, with_files=True, stage1=None, stage2=None,
             kclus = img.write_file(kdata)
             img.dir_add(dirs["boot"], "KERNEL.BIN", 0x20, kclus, len(kdata))
             img._file_index.append(("/boot/KERNEL.BIN", kclus, len(kdata)))
+        # LFN round-trip self-check: every build-time name that 8.3 cannot
+        # hold must come back byte-exact from the directory just written.
+        # This guards the defect that shipped files as BC.CAT / DESKTOP.CAT:
+        # a silently lossy name passes every structural check but loses the
+        # file's identity in the UI.
+        lfn_checked = 0
+        for path, _c, _n in img._file_index:
+            base = os.path.basename(path)
+            if not needs_lfn(base):
+                continue
+            top = path.strip("/").split("/")[0]
+            parent = dirs.get(top, root)
+            if base not in img.dir_names(parent).values():
+                raise RuntimeError("LFN round-trip failed for %s" % base)
+            lfn_checked += 1
+        if lfn_checked:
+            print("LFN round-trip OK (%d long name(s))" % lfn_checked)
     img.finalize_fsinfo()
 
     with open(out_path, "wb") as fh:

@@ -40,10 +40,14 @@ kernel_v25/extapp/build/*
 # tracked; everything else produced there is not.
 !kernel_v25/build/*.py
 
-# Baseline delivery disk (64 MiB) is tracked as the rollback baseline for
-# disk/code cross-checking.  Scratch/regression images (test_disk.img,
-# qemu_disk_*.img, scratch/*.img) stay ignored.
-!kernel_v25/catos_disk.img
+# Baseline delivery disk (64 MiB) used to be tracked as a rollback
+# baseline.  It is a pure build product of build/mkdisk.py and every
+# rebuild added a 64 MiB blob to history (GitHub warned on push), so it
+# is no longer tracked: regenerate with
+#   python3 kernel_v25/build/mkdisk.py -o kernel_v25/catos_disk.img -m 64 \
+#       --stage1 build/stage1.bin --stage2 build/stage2.bin \
+#       --kernel build/kernel.bin
+# The file stays on disk in every working tree; only the index changed.
 
 # ---- archives of earlier drops ----
 *.zip

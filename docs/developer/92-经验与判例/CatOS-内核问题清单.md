@@ -1189,3 +1189,30 @@ RESULT = GREEN
 两次 `RESULT = GREEN`。14 门：载荷 `20fb9d35` 真跑 **14/14 GREEN**（`artifacts/gate/NIGHT-20261211e/`，`b7666f7`），`install-boot` 仍 NOT_RUN。
 
 **口头注记**：这次台账的 SUMMARY 写着 `work tree = DIRTY (5)`——门禁是在改动未提交时跑的。跑完提交为 `3391fc6` 并**从该 commit 重建一次**，`kernel.bin` 仍是 `20fb9d35`，即"被验载荷"与"提交源码"一一对应。这一点写进了 `NIGHT-20261211e/NOTE.txt`，否则 DIRTY 行会被当成假绿。
+
+## §44 目录长名丢失：缺陷在宿主工具，不在内核（2026-12-11 07:10–07:25）
+
+**现象**：`/pkg` 里显示 `bc.cat`、`rps.cat`、`stats.cat`，用户看不到真实包名；`/bin` 里 `allocprobe.ce`、`posixtest.ce`、`share_parent.ce` 同样被截短。
+
+**先别改内核——三条证据指向宿主侧**
+1. 内核创建路径本来就是 LFN 正确的：`fat_create_nl()`（`src/fat.c:1062`）先用 `name_lossless83()` 判断，`bc.catpkg` 扩展名 6 字符 > 3 → 走 `dir_write_lfn()` 写 LFN run + `make_alias83()` 别名。读侧 `fat_list_dir_view()`（`:1166`）有 `lfn_of_short()` 校验 checksum 后返回长名。两侧都在。
+2. 宿主工具是 8.3 单条写：`build/mkdisk.py` 的 `dir_add()` 原来只有一行 `dent(name83(name), ...)`，`name83()` 直接截断。NAS 上根本没有长名条目，UI 无从显示。
+3. **对照实验定案**：同一 ISO 分别配“宿主机预置盘”和“空盘”启动，各自 `ls /pkg`——
+   - 预置盘（旧 mkdisk 产物）：`bc.cat / rps.cat / stats.cat`
+   - 空盘（内核自己播种 `/pkg`）：`bc.catpkg / rps.catpkg / stats.catpkg`
+   同一内核两种结果，差异只可能来自盘上条目。
+
+**结论**：ISO 安装流本来就是对的；坏的只是给 QEMU/预览用的那块预置镜像。**所以本轮不产生新 ISO**（新构建的 ISO 与 v2.83.14 功能等价，仅时间戳不同），不拿它冒充修复。
+
+**修法**（`build/mkdisk.py`）
+- `needs_lfn(name)`：只有长短溢出 / 多个点 / 8.3 禁用字符才升级 LFN。仅大小写不同的名字保持原样，避免全盘目录项位移。
+- `lfn_run(name, alias)`：按 FAT 规范生成逆序 0x0F 条目，`b[0]=seq|0x40` 标末段、`b[13]=checksum(alias)`、字符槽 `(1,3,5,7,9,14,16,18,20,22,24,28,30)`，尾部 `0x0000` 终止、其余 `0xFFFF` 填充。
+- `_alias_for()`：别名冲突时退到 `~N` 尾码，保证 `fat_lookup()` 仍能按短名找到。
+- `dir_add()`：寻找**连续**空闲窗口（0x00 / 0xE5 都可用）写入 LFN run + 短条目。
+- `dir_names()`：写后回读自证（`LFN round-trip OK (6 long name(s))`），任何长名回读不一致直接构建失败——防的是“静默丢名”这类能被所有结构检查放过、却在 UI 上丢身份的缺陷。
+
+**自验器自己的坑**：第一版回读按 `b"\x00"` 切字节再 decode UTF-16LE，必崩——ASCII 在 UTF-16LE 里是 `61 00`，按字节切会把字符切成奇数长度。改成按 seq 收集每段 13 个码元再拼。
+
+**取证**：`artifacts/preview-20261211-lfn/{ls-pkg.png,ls-pkg-blank.png,serial.log}`；探针 `tests/lfn_pkg_list_probe.py`（`--blank` 即空盘对照）。
+
+**范围与代价**：内核二进制**未变**（payload `20fb9d35…`、`kernel.bin` md5 `18f2edf8…` 与 `NIGHT-20261211e` 台账逐字节相同）→ 14/14 证据继续有效，本轮不重跑门禁，理由是“被验证的对象字节没变”，不是省事。`kernel_v25/catos_disk.img` 同时从索引移除（纯构建产物，每次重建都往历史塞 64 MB，push 时 GitHub 已告警），并在 `.gitignore` 写清重建命令。
