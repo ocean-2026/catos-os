@@ -1085,3 +1085,22 @@ vbe24 命令后无法输入，gfx 模式中 光标应该是[当前所在格无�
 | 附带修 | `tests/cc_bootstrap_driver.py` 建盘缺“按需建非 STD_DIRS 顶层目录”（`/docs`），导致固定点误报 NOT RUN；已修（`118d4e3`） | 该 commit |
 
 **口径**：B1 是独立一轮（新树 `b1-heap1m`，基 `1172eb0`），不混入已验的 `v2.83.10`（payload `199701bf`）；新载荷 `fe68550e` 单独命名 `catos-v2.83.11.iso` 并保留 `v2.83.10` 作回退基线。
+
+## §39 2026-12-11 01:1x–01:3x T-33 第 15 门 install-boot 首次真跑（4 轮 GREEN + selftest 3/3）
+
+**结论**：`install-boot` 门本身成立，判据“连续两轮稳定绿”已达成；是否并入 14/14 → 15/15 仍待用户定。
+
+| 项 | 结果 | 依据 |
+|---|---|---|
+| 载荷一致 | 四轮 `SHA256 fe68550e…`（B1 版 kernel.bin） | `artifacts/gate/T33-20261211/r{1..6}/install-boot.log` 首行 |
+| stepA 装盘 | PASS：`boot=iso-grub magic=0x2badb002` → `install-stage1/2/kernel ok bytes=1953328` → `install-ok` | `r5/stepA-install.log` |
+| stepB 单盘启动 | PASS：`boot=disk-stage1 magic=0x43415431`、`installed=yes`、`desktop-up mode=vbe24`、`cfg-set accent=#f85149 via=settings-ui`；且 `forbid:BOOTDEV:iso-grub` 成立（没在偷偷从 ISO 起） | `r5/stepB-disk.log`、帧 `B2-desktop.png`（无预览角标） |
+| stepC 重启持久 | PASS：`boot=disk-stage1`、`installed=yes`、`cfg accent=#f85149` | `r5/stepC-reboot.log` |
+| **自检不是假绿** | `install-boot-selftest = GREEN (3/3 counterexamples caught)`：抹 MBR→单盘启动失败；篡改落盘 accent→重启回退；ISO 仍挂 order=d→判 `iso-grub` 而非 `disk-stage1` | `selftest/install-boot.log` |
+
+**本轮抓到并修的两个门禁自身缺陷**（均属“门禁不可信”类，非内核问题）：
+
+1. **绕过单实例锁**：`run_q` 直接 `python3 t31_qemu.py`，没走 `tools/qemu_window.sh`，与其他线抢 QEMU 时互不排队。修法：脚本开头（**必须在参数解析之前**）`exec qemu_window.sh run install-boot 12 -- env CATOS_QEMU_WINDOW=1 sh $0 "$@"`，已持锁则直跑避免 flock 自锁。commit `7516b6a`。
+2. **re-exec 位置错致 `--out` 丢失**：第一版把 re-exec 放在 `while` + `shift` 之后，`"$@"` 已被消费，子进程收不到 `--out`，产物落到默认目录（`20261211-0117/0119-install-boot`）。现象是 rc=0 但目标目录不存在——**看 rc 会假绿**。修法：re-exec 前置到参数解析前。两个误落目录已改名为 `r3`/`r4` 保留。
+
+**附带纪律**：证据提交首版误把 18 个 64 MiB 盘镜像（1.2 GB）staged 进去，已 amend 剔除（96 个日志/帧文件入库，`git ls-files | grep .img` = 0），并加 `artifacts/gate/**/*.img` 到 `.gitignore`（`6182c3`）。教训：`artifacts/gate/` 是 `-f` 强加目录，强加前先 `du -sh` + 看有没有 `*.img`。
