@@ -601,3 +601,26 @@
   教训：线一交付即被回收，`send_message` 复用不可靠 → 夜班按「一交付即新建」处理，别指望唤醒。
 - **分支 tip 快照**：install-line `7d2feee`、preview-mode `ef53a8d`、fix/gui-line-1210 `0ca6d00`、calc-filemgr-1210 `6d4719a`、integration/1210-night `8ec24ed`、cc-bootstrap2 `3224d1c`（自举线 14 门/klog 未见新提交，待下一轮核）。
 - 22:00 后**只 commit 不 push**，已遵守。
+
+## 23:00 每小时巡检 #2（定时任务 17857843817474）
+
+**机制结论（重要）**：上一轮新建的三条线（整合线/GUI 夜班二/应用夜班二）在本轮全部报 `thread id not found`，
+`feat/gui-night2`、`feat/apps-night2` 两个分支根本不存在 —— 证实**organizer 线程随父代理一轮结束即回收**。
+夜班不能再按"派出去等回执"运作，改为：**主代理当轮亲自推进关键路径，子代理只在同一轮内做并行旁支**。
+
+### 本轮主代理亲自完成
+1. 接住并收尾了 22:5x 那次中断的 preview 合并：`catos-merge` 树里 9 个文件停在 UU（冲突已解、未 `git add` 就断了）。
+   核验 0 冲突标记后按口径落定（boot.s 取安装线 EDX 版本 / build.sh 保安装 ISO 段 / 待办总表并集），commit `51dcaf8`。
+2. 合并其余三条分支：`fix/gui-line-1210` → `e920aa6`；`feat/calc-filemgr-1210` → `2163ca6`（build.sh 两处冲突按并集解，`src/gui/calc.c` / `build/calc.o` 折进列表）；`feat/cc-bootstrap2` → `c83188d`。
+3. 合并态（preview 合并后）构建校验：ISO 12,765,184 B / `905a4c2d…`，载荷 `db243eb9…` **RESULT=MATCH**，`check_link_layout --strict` RC=0（`_bss_end=0x01a3e858`）。
+4. 全分支合并态（`c83188d`）重建中（23:10 起）。
+
+### 双 GRUB 条目已核实存在（不用再实现）
+`kernel_v25/build/patch_work_iso.py`：`GRUB_ENTRIES` 两条目 `CatOS 安装 Install (writable)` → `catos.mode=full`、`CatOS 试用 Preview (read-only)` → `catos.mode=preview`，`GRUB_ORDER["dual"]=["full","preview"]`，`GRUB_TIMEOUT=5`，默认第 0 项=安装。**待补的是引导取证**（两条目各引导一次看串口 reason），不是代码。
+
+### QEMU
+23:00 实测 `qemu-system` 进程 0、`/tmp/catos-qemu.lock` 空壳（22:57 时间戳），无僵尸、无并发。
+
+### 红线自查
+- 未把任何未验证项标完成：14 门在合并树上仍未跑（本轮将跑）；`install-boot` 仍未并入 14/14 计数。
+- 凭证未落盘：本轮全部本地 commit，无 push 动作，PAT 未读取。
