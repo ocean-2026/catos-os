@@ -166,6 +166,11 @@ void      gui_taskmgr_open(const char *path);
 void      gui_taskmgr_close_all(void);
 int       gui_taskmgr_active(void);
 
+/* 内置计算器（T-2026-12-10-22） */
+void      gui_calc_open(void);
+void      gui_calc_close_all(void);
+int       gui_calc_active(void);
+
 /* 多实例池 / 任务栏按钮查询口径（内部，不进 CE ABI） */
 void      gui_br_focus(int slot);
 int       gui_br_count(void);

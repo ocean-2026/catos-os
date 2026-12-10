@@ -161,6 +161,10 @@ static void xcat(char *d, int cap, const char *s) {
     d[o] = 0;
 }
 static void fm_dec_cat(char *d, int cap, uint32_t v) {
+    /* T-2026-12-10-15 源头兜底：本函数按"写新值"口径先把目标缓冲清成空串，
+     * 避免调用方漏清时未初始化的栈字节被 xlen 读到、解码成缺字 '?' 前缀。
+     * 根因是未初始化缓冲 + 追加式格式化，不是格式串/缺字表问题。 */
+    d[0] = 0;
     char b[12]; int n = 0;
     if (!v) b[n++] = '0';
     while (v) { b[n++] = (char)('0' + v % 10u); v /= 10u; }
