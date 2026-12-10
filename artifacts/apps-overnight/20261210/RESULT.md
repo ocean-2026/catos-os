@@ -75,4 +75,5 @@
 - 真机证据（`md-welcome.png`，串口 `md-welcome.log`）：`GUI:br bytes=741 nodes=0 blocks=40 ms=0 status=200 active=1 result=1`，`BROWSER:nav idx=0 url=/docs/welcome.md`。帧内可见 intro 两行、「一段说明」两行正文、四条列表、链接、引用；**粗体/斜体/行内代码/链接样式正确，无 `**`/`*`/反引号直出**。
 - 门禁：`sh build.sh iso` **RC=0**（ISO 12,693,504 B）；`check_link_layout.py --strict` **RC=0**（`_bss_end=0x01a24978`，layout OK）。
 - **残留未闭环**：H1（24px，`fs=3`）标题仍有轻微横向叠印/重影，两段正文已恢复；H1 字形双绘根因待下一轮定位（见 T-2026-12-10-23）。
+- 回归复核：`md-syntax.png`，`GUI:br bytes=559 blocks=38 status=200 active=1 result=1`，标题层级/段落/粗斜体/代码/链接/有序列表渲染正常，无解析回归（有序序号仍取个位、H4 小字轻微裁剪为既有项）。
 
