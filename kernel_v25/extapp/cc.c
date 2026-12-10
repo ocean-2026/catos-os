@@ -1460,6 +1460,7 @@ static void gen_postfix(void) {
         /* postfix ->member on a call result: peek(n)->kind etc.  The
          * function's declared return type (a struct pointer) supplies the
          * member offsets. */
+        int first_arrow = 1;
         for (;;) {
             if (at_op(OP_ARROW) && s->stidx >= 0) {
                 g_ti++;
@@ -1470,9 +1471,11 @@ static void gen_postfix(void) {
                 int moff = st_member(d, mn->sp, mn->len, &msz, &mptr, &marr, 0);
                 g_ti++;
                 if (moff < 0) { err_set("no such member"); return; }
-                e_ld_eax_ptr();                   /* deref the struct pointer */
+                /* call result is already the struct pointer; a by-value return is not */
+                if (!first_arrow || !s->is_ptr) e_ld_eax_ptr();
                 if (moff) { ob8(0x81); ob8(0xC0); ob32((uint32_t)moff); }
-                if (!mptr) e_ld_eax_ptr();        /* load the member value */
+                if (!mptr || !at_op(OP_ARROW)) e_ld_eax_ptr();   /* value at chain end */
+                first_arrow = 0;
                 continue;
             }
             break;
@@ -1677,6 +1680,7 @@ static void gen_assign_expr(void) {
             g_star_no_load = 1;
             g_ti++;                          /* consume '*' */
             gen_unary();                     /* eax = target address */
+            g_star_no_load = 0;              /* one-shot: must not leak into the next '*' */
             e_push_eax();
             if (o == OP_ASG) {
                 g_ti++;                      /* consume op */
