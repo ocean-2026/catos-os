@@ -1,6 +1,7 @@
 #include "ce.h"
 #include "vga.h"
 #include "fs.h"
+#include "ro_mode.h"
 #include "hw.h"
 #include "crypto.h"
 #include "serial_log.h"
@@ -157,6 +158,12 @@ static void record_rebuild(void) {
 
 void ce_install_builtins(void) {
     if (!fs_fs_ready()) return;
+    /* preview mode: seeding /bin + /appdevelop is a disk write; skip it
+     * instead of failing 60 files one by one. */
+    if (ro_mode_active()) {
+        ser_write("BUILTIN:skip (preview read-only)\n");
+        return;
+    }
     btime_mark("B0 builtins resolve+seed");
     int n = (int)(sizeof(builtin_files) / sizeof(builtin_files[0]));
 

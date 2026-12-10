@@ -9,6 +9,7 @@
 #include "gui_int.h"
 #include "gui/tokens.h"
 #include "fs.h"
+#include "ro_mode.h"
 #include "lang.h"       /* i18n 第一刀：标题/状态 trs 内联对 */
 #include "gfx24.h"
 #include "display.h"
@@ -258,7 +259,9 @@ static void np_update_status(void) {
     xnum(np_status, sizeof(np_status), np_col + 1);
     xcat(np_status, sizeof(np_status), np_dirty ? trs("  dirty", "  未保存") : trs("  saved", "  已保存"));
     if (np_full) xcat(np_status, sizeof(np_status), trs("  full", "  已满"));
-    if (np_save_err) xcat(np_status, sizeof(np_status), trs("  save failed", "  保存失败"));
+    if (np_save_err == 2) xcat(np_status, sizeof(np_status),
+                               trs("  preview: not saved", "  预览模式·未保存"));
+    else if (np_save_err) xcat(np_status, sizeof(np_status), trs("  save failed", "  保存失败"));
     block *st = btable_get(np_status_blk);
     if (st) {
         st->text = np_status;
@@ -731,7 +734,15 @@ static int np_save(void) {
      * 持有这个别名，任何中途的文件访问都会让第二次保存写到别人的目录项上，原文件
      * 停在首次内容（"只能保存开机第一次"）。保存前按路径重开，保证句柄就是本文件，
      * 且重开与写盘之间不插入任何 fs 调用。 */
-    if (!np_path[0]) { np_save_err = 1; return -1; }
+    if (!np_path[0]) { np_save_err = 1; np_update_status(); return -1; }
+    /* preview mode: refuse before touching any file handle, and say why in
+     * the window status bar (visible, no silent no-op). */
+    if (ro_mode_active()) {
+        ro_mode_block("保存文档 / save document");
+        np_save_err = 2;
+        np_update_status();
+        return -1;
+    }
     np_file = fs_open_file(np_path);
     if (!np_file) np_file = fs_create_file(np_path);
     if (!np_file) { np_save_err = 1; return -1; }

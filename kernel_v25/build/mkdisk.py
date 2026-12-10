@@ -13,6 +13,19 @@ the volume and installs nothing, so apps on the disk are the real
 source of truth and the kernel copy is just a bootstrap.  That decouples
 the application set from kernel builds without any GRUB tooling.
 
+2026-12-10 install-line: the image is now BOOTABLE on its own.
+  * bytes 0..445 of sector 0 are the real stage1 boot code
+    (build/stage1.bin, assembled from boot/stage1.S); the partition
+    table at 0x1BE and the 0x55AA signature are preserved exactly,
+  * stage2 (build/stage2.bin) is written into the reserved area at
+    absolute LBA 9..32 (volume sectors 8..31), the slots fat_mkfs()
+    zeroes and no FAT/dir structure references,
+  * the kernel image is stored as /boot/KERNEL.BIN so stage1 can find
+    it by walking the FAT32 root directory -> /boot exactly like it
+    does on a formatted disk.
+  Passing --stage1/--stage2/--kernel is optional for scratch images;
+  build.sh's `disk` target always passes all three.
+
 File list comes from gen_builtin.py (single source of truth shared with
 build.sh and the kernel image), so an image always matches what the
 kernel would install.
@@ -31,6 +44,7 @@ ROOT = os.path.dirname(HERE)          # kernel_v25/
 
 # --- layout constants: MUST match src/fat.c fat_mkfs() ---
 PART_START = 1                        # partition starts right after MBR
+PART_TYPE = 0x0C                      # FAT32 LBA (same byte fat_mkfs writes)
 RESERVED = 32
 NUM_FATS = 2
 ROOT_CLUS = 2
@@ -99,6 +113,8 @@ def dots_dents(parent_clus):
 
 class FatImage(object):
     def __init__(self, miB):
+        self.stage1_code = b""
+        self.stage2_code = b""
         self.total_sec = miB * 2048
         self.part_sec = self.total_sec - 1
         # spc selection, identical to fat_mkfs()
@@ -211,8 +227,13 @@ class FatImage(object):
     def write_metadata(self):
         # 1) MBR, one FAT32 partition (0x0C) at LBA 1
         mbr = bytearray(512)
+        if self.stage1_code:
+            if len(self.stage1_code) > 446:
+                raise RuntimeError("stage1 code is %d bytes, MBR code area "
+                                   "ends at 0x1BE" % len(self.stage1_code))
+            mbr[0:len(self.stage1_code)] = self.stage1_code
         pe = 446
-        mbr[pe + 4] = 0x0C
+        mbr[pe + 4] = PART_TYPE
         struct.pack_into("<I", mbr, pe + 8, PART_START)
         struct.pack_into("<I", mbr, pe + 12, self.part_sec)
         mbr[510] = 0x55
@@ -253,6 +274,15 @@ class FatImage(object):
         self.fsinfo[0x1FC:0x200] = b"\x00\x00\x55\xaa"
         self.wsec(PART_START + 1, bytes(self.fsinfo))
 
+        # 3b) stage2 in the reserved area: volume sector 8 => absolute LBA 9
+        if self.stage2_code:
+            slots = RESERVED - 8          # vol 8..31 == 24 sectors
+            if len(self.stage2_code) > slots * 512:
+                raise RuntimeError("stage2 is %d bytes, reserved area holds %d"
+                                   % (len(self.stage2_code), slots * 512))
+            self.wsec(PART_START + 8,
+                      bytes(self.stage2_code).ljust(slots * 512, b"\x00"))
+
         # 4) FAT #1 + #2 (mirror, verified by fat_verify_mirror at mount)
         self.wsec(PART_START + RESERVED, bytes(self.fat))
         self.wsec(PART_START + RESERVED + self.fat_sz, bytes(self.fat))
@@ -275,6 +305,20 @@ class FatImage(object):
         errs = []
         if self.img[510:512] != b"\x55\xAA":
             errs.append("MBR signature")
+        if self.stage1_code:
+            if self.img[0:len(self.stage1_code)] != self.stage1_code:
+                errs.append("MBR stage1 code was not preserved")
+            if self.img[3:8] != b"CATS1":
+                errs.append("MBR stage1 fingerprint (CATS1 @ 3)")
+        if self.stage2_code:
+            off = (PART_START + 8) * 512
+            if self.img[off:off + len(self.stage2_code)] != self.stage2_code:
+                errs.append("stage2 bytes in the reserved area")
+            if self.img[off:off + 4] != b"CSC2":
+                errs.append("stage2 magic (CSC2 @ reserved LBA 9)")
+        # the partition table must survive whatever the boot code wrote
+        if self.img[446:462].count(0) == 16:
+            errs.append("MBR partition entry is empty")
         pe = 446
         if self.img[pe + 4] not in (0x0B, 0x0C):
             errs.append("MBR partition type")
@@ -424,9 +468,14 @@ def seed_autostart_image(path):
           (AUTOSTART_SEED_NAME, len(AUTOSTART_SEED_DATA), new_clus))
 
 
-def build(out_path, miB, with_files=True):
+def build(out_path, miB, with_files=True, stage1=None, stage2=None,
+          kernel=None):
     g = _load_gen_builtin()
     img = FatImage(miB)
+    if stage1 and os.path.exists(stage1):
+        img.stage1_code = open(stage1, "rb").read()
+    if stage2 and os.path.exists(stage2):
+        img.stage2_code = open(stage2, "rb").read()
     img.write_metadata()
 
     # root cluster + standard dirs, same order as fat_mkfs()
@@ -454,7 +503,13 @@ def build(out_path, miB, with_files=True):
                 continue
             with open(src, "rb") as fh:
                 data = fh.read()
-            parent = dirs[path.strip("/").split("/")[0]]
+            top = path.strip("/").split("/")[0]
+            if top not in dirs:
+                # gen_builtin.py can list files under a top-level directory
+                # that STD_DIRS does not create (e.g. /docs, /samples);
+                # create it on demand so the file still lands on the disk.
+                dirs[top] = img.mkdir(root, top)
+            parent = dirs[top]
             first = img.write_file(data)
             img.dir_add(parent, os.path.basename(path), 0x20, first,
                         len(data))
@@ -469,6 +524,14 @@ def build(out_path, miB, with_files=True):
             if pkg_clus is not None:
                 first = img.write_file(idx.encode("utf-8"))
                 img.dir_add(pkg_clus, "PKGS.TXT", 0x20, first, len(idx))
+        # install-line: the kernel stage1 boots.  Stage1 walks
+        # root -> /boot -> KERNEL.BIN, so the file must exist and be
+        # named exactly 8.3 "KERNEL.BIN" in the /boot directory.
+        if kernel and os.path.exists(kernel):
+            kdata = open(kernel, "rb").read()
+            kclus = img.write_file(kdata)
+            img.dir_add(dirs["boot"], "KERNEL.BIN", 0x20, kclus, len(kdata))
+            img._file_index.append(("/boot/KERNEL.BIN", kclus, len(kdata)))
     img.finalize_fsinfo()
 
     with open(out_path, "wb") as fh:
@@ -494,6 +557,7 @@ def main():
     out = "catos_disk.img"
     miB = 64
     with_files = True
+    stage1 = stage2 = kernel = None
     i = 0
     while i < len(args):
         a = args[i]
@@ -503,13 +567,23 @@ def main():
         elif a == "-m":
             miB = int(args[i + 1])
             i += 2
+        elif a == "--stage1":
+            stage1 = args[i + 1]
+            i += 2
+        elif a == "--stage2":
+            stage2 = args[i + 1]
+            i += 2
+        elif a == "--kernel":
+            kernel = args[i + 1]
+            i += 2
         elif a == "--no-files":
             with_files = False
             i += 1
         else:
-            print("usage: mkdisk.py -o catos_disk.img [-m 64] [--no-files]")
+            print("usage: mkdisk.py -o catos_disk.img [-m 64] [--no-files] "
+                  "[--stage1 FILE --stage2 FILE --kernel FILE]")
             return 2
-    return build(out, miB, with_files)
+    return build(out, miB, with_files, stage1, stage2, kernel)
 
 
 if __name__ == "__main__":

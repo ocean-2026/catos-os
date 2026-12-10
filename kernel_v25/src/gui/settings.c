@@ -15,6 +15,7 @@
 #include "gui_int.h"
 #include "gui/tokens.h"
 #include "fs.h"
+#include "ro_mode.h"
 #include "gfx24.h"
 #include "mouse.h"
 #include "serial_log.h"
@@ -214,7 +215,42 @@ static void st_b_apply_theme(void) {
             g_theme == 0 ? "dark" : g_theme == 1 ? "light" : "hc");
 }
 
+static uint32_t st_pv_blk;
+static char     st_pv_txt[128];
+
+static void st_pv_copy(char *d, int cap, const char *src) {
+    int i = 0;
+    if (!d || cap < 1) return;
+    while (src && src[i] && i < cap - 1) { d[i] = src[i]; i++; }
+    d[i] = 0;
+}
+static void st_pv_cat(char *d, int cap, const char *src) {
+    int i = 0, o = 0;
+    if (!d || cap < 1) return;
+    while (d[i]) i++;
+    while (src && src[o] && i + o < cap - 1) { d[i + o] = src[o]; o++; }
+    d[i + o] = 0;
+}
+
+static void st_pv_refresh(void) {
+    if (!st_pv_blk) return;
+    block *b = btable_get(st_pv_blk);
+    if (!b) return;
+    b->text = st_pv_txt;
+    gui_mark_dirty(b->id);
+}
+
 static void st_b_save_simple(const char *key, const char *val) {
+    /* preview mode: the row still responds (session-only), but nothing is
+     * persisted and the panel says so. */
+    if (ro_mode_active()) {
+        ro_mode_block("修改设置 / change setting");
+        st_pv_copy(st_pv_txt, (int)sizeof(st_pv_txt), ro_mode_banner());
+        st_pv_cat(st_pv_txt, (int)sizeof(st_pv_txt),
+                  trs(" (this session only)", "（仅本次会话生效）"));
+        st_pv_refresh();
+        return;
+    }
     if (cfg_set(ST_CDE_PATH, key, val) != 0) {
         ser_write("SETTINGS:write-fail key=");
         ser_write(key ? key : "");
@@ -901,6 +937,17 @@ void gui_settings_open(void) {
     st_b_build_group(opts_id, BGRP_WP, "Wallpaper", "壁纸");
     st_b_build_group(opts_id, BGRP_TB, "Taskbar", "任务栏");
     st_b_build_group(opts_id, BGRP_ANIM, "Animation", "动画");
+
+    /* install-line: a persistent line in the panel that says the session
+     * is read-only -- the visible half of "看得见、点得动、留不下". */
+    if (ro_mode_active()) {
+        blk_spec pv = st_panel(LAYER_CONTENT, 300, 20, 0);
+        pv.role_bg = ROLE_NONE;
+        pv.role_fg = ROLE_ACCENT;
+        st_pv_copy(st_pv_txt, (int)sizeof(st_pv_txt), ro_mode_banner());
+        st_pv_blk = b_text(opts_id, &pv, st_pv_txt);
+        ser_write("SETTINGS:preview-banner=1\n");
+    }
 
     st_inst_id = inst_register(INST_KIND_SET, st_root,
                                trs("Settings", "设置"), 0, 0);

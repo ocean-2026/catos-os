@@ -8,6 +8,8 @@
 #include "rtc.h"
 #include "io.h"
 #include "fs.h"
+#include "ro_mode.h"
+#include "bootdev.h"
 #include "ata.h"
 #include "fat.h"
 #include "diag.h"       /* faultinfo: last-fault record */
@@ -458,6 +460,8 @@ static void cmd_help(void) {
     help_row("userdel N | passwd N PW | chcaps HEX N", "manage accounts / caps");
     help_row("chmod OCT PATH | chown UID[:GID] PATH", "persistent /etc/acl");
     help_row("uptime",      "seconds since boot + task count");
+    help_row("bootdev",     "T-32: disk-stage1 vs iso-grub + MBR probe");
+    help_row("preview",     "read-only session: preview on|off");
     help_row("top",         "live task monitor (CPU% per task, any key quits)");
     help_row("jobs",        "list background jobs ('run X &') with pending log");
     help_row("log TID",     "show a background job's captured output");
@@ -5328,6 +5332,13 @@ static void cmd_groups(void) {
 
 static void cmd_useradd(char *arg) {
     if (!session_is_admin()) { vga_write(trs("useradd: permission denied\n", "useradd: 权限不足\n")); return; }
+    /* preview mode: the user database lives on the volume */
+    if (ro_mode_active()) {
+        ro_mode_block("创建用户 / create user");
+        vga_write(trs("useradd: preview mode -- user was not created\n",
+                      "useradd：预览模式，未创建用户\n"));
+        return;
+    }
     char *argv[5];
     int argc = split_words(arg, argv, 5);
     static char ua_name[32];
@@ -6334,6 +6345,13 @@ static int pkg_copy_payload(const char *src, const char *dst, uint32_t plen) {
 }
 
 static void pkg_install_file(const char *path) {
+    /* preview mode: installing writes /bin/<cmd>.ce + PKGS.TXT */
+    if (ro_mode_active()) {
+        ro_mode_block("安装应用 / install app");
+        vga_write(trs("pkg: preview mode -- install blocked, nothing written\n",
+                      "pkg：预览模式，安装已拦截，未写入磁盘\n"));
+        return;
+    }
     uint8_t hdr[PKG_HDR_SIZE];
     uint32_t clus = 0, sz = 0;
     if (fs_resolve_file(path, &clus, &sz) != 0 || sz < PKG_HDR_SIZE) {
@@ -8756,6 +8774,18 @@ static void shell_exec(char *cmd, char *arg) {
 #endif
         else if (!strcmp_(cmd, "autostart"))  cmd_autostart(arg);
         else if (!strcmp_(cmd, "uname"))      cmd_uname();
+        else if (!strcmp_(cmd, "preview")) {
+            char *a = arg; while (a && *a == ' ') a++;
+            if (a && !strcmp_(a, "on"))       ro_mode_set(1);
+            else if (a && !strcmp_(a, "off")) ro_mode_set(0);
+            else {
+                vga_write("preview: ");
+                vga_write(ro_mode_active() ? "on (read-only session; saves blocked)"
+                                           : "off (writes allowed)");
+                vga_write("\n");
+            }
+        }
+        else if (!strcmp_(cmd, "bootdev"))    bootdev_dump();
         else if (!strcmp_(cmd, "date"))       cmd_date();
         else if (!strcmp_(cmd, "mem"))        cmd_mem();
         else if (!strcmp_(cmd, "reboot")) {
