@@ -735,3 +735,15 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - 并入 15/15 需改 `gate_all.sh` EXPECT 与文档口径，属用户决策，本轮不动。
 - QEMU：本轮全程单实例（走 flock），收尾 0 起。
 - 红线：未 push、未同步 `D:\CatOS`、PAT 未读写。
+
+## 2026-12-11 02:09–02:30 巡检（T-32 预览态文件管理守卫）
+
+**用时** 约 21 分钟。**结论：T-32 一项落地并双向取证；同时挖出两个基础件缺陷。**
+
+- 代码：预览态 filemgr 右键 重命名/删除/新建文件夹 灰显 + `ro_mode_block` 拦截（`094585a`）。
+- 证据：预览态 `FM:romode-block act=3` 且无 `FM:dialog newdir`；全功能态 `FM:dialog newdir` 且无拦截（`5091f4b`）。帧见 `artifacts/preview-20261211-filemgr/`。
+- 缺陷①：`qemu_window.sh status` 用 `^qemu-system-` 匹配，而 QEMU 走绝对路径启动 → 有 guest 时仍报 FREE（实测 pid 3542 在跑）。已修（`e0dd72b`）。
+- 缺陷②：右键菜单实际画在左下角并被底边裁切（串口报 620,480 / 实际 156,862），"属性"不可点；串口坐标不能当点击坐标。根因未查，已登记待办。
+- **口径**：本轮新载荷 `3b9e3832…` 含 filemgr 改动，**14 门未跑**，不算绿，不入交付。
+- 自举线：enum 假设被证伪（`parse_enum` 无静默提前返回；`[token: id 'typedef']` 是诊断打印取到下一个 token 的误导），并拿到宿主侧字节级固定点（P3 md5 == QEMU 内 cc2），已落 `c60a199`，详见其 NOTE。
+- QEMU：全程单实例（flock），收尾 0 起。未 push、未同步 D 盘、PAT 未用。
