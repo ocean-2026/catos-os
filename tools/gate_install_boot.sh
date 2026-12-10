@@ -28,6 +28,15 @@ SELFTEST=0
 OUT=""
 ACCENT="#f85149"
 
+# 单实例纪律：本门自己起 QEMU，必须走 qemu_window.sh 的 flock；未持锁时自 re-exec 一次。
+# 必须在参数解析之前做，否则 "$@" 已被 while/shift 消费，--out 会丢。
+# 已在闸门内（CATOS_QEMU_WINDOW=1）则直接跑，避免 flock 自我死锁。
+if [ "${CATOS_QEMU_WINDOW:-}" != "1" ]; then
+    export CATOS_QEMU_WINDOW=1
+    exec sh "$REPO/tools/qemu_window.sh" run install-boot 12 -- \
+        env CATOS_QEMU_WINDOW=1 sh "$0" "$@"
+fi
+
 while [ $# -gt 0 ]; do
     case "$1" in
         --no-build) BUILD=0;;
