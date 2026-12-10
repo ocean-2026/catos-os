@@ -624,3 +624,39 @@
 ### 红线自查
 - 未把任何未验证项标完成：14 门在合并树上仍未跑（本轮将跑）；`install-boot` 仍未并入 14/14 计数。
 - 凭证未落盘：本轮全部本地 commit，无 push 动作，PAT 未读取。
+
+## 23:00–23:40 合并与门禁轮（接巡检 #2）
+
+### 合并链（全分支已并入 `feat/install-line`）
+`51dcaf8`（preview→install）→ `e920aa6`（gui-line）→ `2163ca6`（calc-filemgr，build.sh 两处并集）→ `c83188d`（cc-bootstrap2）→ **tip `c83188d`**。
+
+### 合并态构建（`c83188d`）
+- `sh build.sh iso` EXIT=0
+- ISO **12,775,424 B**，sha256 前 24 = `42bf0f368809d61c051737e4`
+- 载荷 `199701bf46293f7a5af5e64e053ab560abec7203ba6e330455229f12b27c2b32` **RESULT=MATCH**
+- `check_link_layout.py build/kernel.pe --strict` RC=0，`_bss_end=0x01a41898`（arena [0x02000000,0x02800000) 合法）
+- `kernel.pe` sha 前 16 `bc6246b24646ca98`
+
+### 14 门（`artifacts/gate/NIGHT-20261211`）
+`logs verified = 14/14`，**13 绿 1 红**，`RESULT = RED: logcontent:[ce.log:RESULT=FAIL]`。
+- 绿：e3 / vprobe / pixel（10 组全 PASS）/ drag / dedup / kinds / stack×6 / link
+- **红：ce 门 —— 仅 A11 pipe-abuse 一项 `C5`**（A16 坏 PE 10/10 拒绝仍 OK，单源检查 PASS）
+- `install-boot`（第 15 门）= NOT_RUN，仍不并入计数
+
+### A11 归因（已做三树对照，不是靠猜）
+| 树 | ISO sha 前 16 | A11 |
+|---|---|---|
+| `c83188d` 全合并 | `42bf0f368809d61c` | C5 FAIL（复跑 49.6 s 稳定复现）|
+| `51dcaf8` preview 合并后 | `905a4c2d32314838` | C5 FAIL |
+| `b9b3830` 纯安装线 | `19ff00d401e78d77` | C5 FAIL |
+| **`catos-v2.83.9.iso` 今日 14/14 绿过的那份** | `33e5ccb446599ae6` | **C5 FAIL** |
+| 同上，把合并带入的 `settle=12.0` 回退成 4.0 | `33e5ccb446599ae6` | 仍 C5 FAIL |
+
+→ **不是内核回归**（连当天绿过的旧 ISO 都红），也不是 `settle` 引起的。
+→ 日志自证分类器判错：`faultinfo` **有应答** —— `boot: previous boot did not finish cleanly (boot #0x00000001)`，提示符回 `root@catos:/#`，而分类器判「the console is dead」。
+→ 结论：A11 的 C5 判据（"faultinfo 无应答"）与 `faultinfo` 实际输出的**引导洁净度行**对不上，属**门禁判据缺口**，不是产品缺陷；已登记 **T-2026-12-10-35**，修法是让 A11 区分「无应答」与「有应答但内容是 boot 洁净度」，并在开跑前把 boot 计数置干净。
+
+### 红线自查
+- **没有把 ce 写成通过**：SUMMARY 明确 `RESULT = RED`，13/14 红一项，交付仍待修。
+- 只 commit 不 push（`git ls-remote` 未执行、无 push 动作）；PAT 未读取、未落盘。
+- 正式交付 ISO **尚未命名**（`catos-v2.83.10.iso` 等 ce 转绿再出），避免给红构建挂版本号。
