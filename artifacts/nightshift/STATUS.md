@@ -618,3 +618,191 @@
 - 新载荷双引导：`PREVIEW:mode=full reason=cmdline:catos.mode=full` / `PREVIEW:mode=preview …` +
   `ROMODE:block 写入文件 / write text` + `selftest rc=-6`；证据在 `artifacts/install-merge-20261210/head/`。
 - `--strict` 布局 OK（`_bss_end=0x01a41898`），`verify_iso_payload` MATCH，工作树 CLEAN，未 push。
+
+## 22:07 每小时巡检 #1（定时任务 17857843817474）
+
+- **QEMU 单实例**：`ps -ef | grep qemu-system` = 0，`/tmp/catos-qemu.lock` 空文件（无僵尸、无并发实例）。
+- **安装线**：交付 T-31 四步串口链 + T-33 `install-boot` 连续 2 轮 GREEN、反例 3/3 抓出，**未并入 14/14 计数**（口径正确）。
+  遗留：`feat/preview-mode` 未合并（ISO 默认只读会挡住 `install`）、integration 树 14 门只跑到 `ce` 中止、`catos-merge` 有 1 处未提交。
+- **线存活实况**：上一轮的 organizer 线程均已回收（send_message 报 thread not found），**四条线全部需要重建**。
+  本轮已新建三条：整合线（preview 合并 + 14 门）、GUI 夜班二（T-09/T-15/T-22 计算器/T-24）、应用夜班二（T-07/08/T-21/T-10/13/14/T-22 截图）。
+  教训：线一交付即被回收，`send_message` 复用不可靠 → 夜班按「一交付即新建」处理，别指望唤醒。
+- **分支 tip 快照**：install-line `7d2feee`、preview-mode `ef53a8d`、fix/gui-line-1210 `0ca6d00`、calc-filemgr-1210 `6d4719a`、integration/1210-night `8ec24ed`、cc-bootstrap2 `3224d1c`（自举线 14 门/klog 未见新提交，待下一轮核）。
+- 22:00 后**只 commit 不 push**，已遵守。
+
+## 23:00 每小时巡检 #2（定时任务 17857843817474）
+
+**机制结论（重要）**：上一轮新建的三条线（整合线/GUI 夜班二/应用夜班二）在本轮全部报 `thread id not found`，
+`feat/gui-night2`、`feat/apps-night2` 两个分支根本不存在 —— 证实**organizer 线程随父代理一轮结束即回收**。
+夜班不能再按"派出去等回执"运作，改为：**主代理当轮亲自推进关键路径，子代理只在同一轮内做并行旁支**。
+
+### 本轮主代理亲自完成
+1. 接住并收尾了 22:5x 那次中断的 preview 合并：`catos-merge` 树里 9 个文件停在 UU（冲突已解、未 `git add` 就断了）。
+   核验 0 冲突标记后按口径落定（boot.s 取安装线 EDX 版本 / build.sh 保安装 ISO 段 / 待办总表并集），commit `51dcaf8`。
+2. 合并其余三条分支：`fix/gui-line-1210` → `e920aa6`；`feat/calc-filemgr-1210` → `2163ca6`（build.sh 两处冲突按并集解，`src/gui/calc.c` / `build/calc.o` 折进列表）；`feat/cc-bootstrap2` → `c83188d`。
+3. 合并态（preview 合并后）构建校验：ISO 12,765,184 B / `905a4c2d…`，载荷 `db243eb9…` **RESULT=MATCH**，`check_link_layout --strict` RC=0（`_bss_end=0x01a3e858`）。
+4. 全分支合并态（`c83188d`）重建中（23:10 起）。
+
+### 双 GRUB 条目已核实存在（不用再实现）
+`kernel_v25/build/patch_work_iso.py`：`GRUB_ENTRIES` 两条目 `CatOS 安装 Install (writable)` → `catos.mode=full`、`CatOS 试用 Preview (read-only)` → `catos.mode=preview`，`GRUB_ORDER["dual"]=["full","preview"]`，`GRUB_TIMEOUT=5`，默认第 0 项=安装。**待补的是引导取证**（两条目各引导一次看串口 reason），不是代码。
+
+### QEMU
+23:00 实测 `qemu-system` 进程 0、`/tmp/catos-qemu.lock` 空壳（22:57 时间戳），无僵尸、无并发。
+
+### 红线自查
+- 未把任何未验证项标完成：14 门在合并树上仍未跑（本轮将跑）；`install-boot` 仍未并入 14/14 计数。
+- 凭证未落盘：本轮全部本地 commit，无 push 动作，PAT 未读取。
+
+## 23:00–23:40 合并与门禁轮（接巡检 #2）
+
+### 合并链（全分支已并入 `feat/install-line`）
+`51dcaf8`（preview→install）→ `e920aa6`（gui-line）→ `2163ca6`（calc-filemgr，build.sh 两处并集）→ `c83188d`（cc-bootstrap2）→ **tip `c83188d`**。
+
+### 合并态构建（`c83188d`）
+- `sh build.sh iso` EXIT=0
+- ISO **12,775,424 B**，sha256 前 24 = `42bf0f368809d61c051737e4`
+- 载荷 `199701bf46293f7a5af5e64e053ab560abec7203ba6e330455229f12b27c2b32` **RESULT=MATCH**
+- `check_link_layout.py build/kernel.pe --strict` RC=0，`_bss_end=0x01a41898`（arena [0x02000000,0x02800000) 合法）
+- `kernel.pe` sha 前 16 `bc6246b24646ca98`
+
+### 14 门（`artifacts/gate/NIGHT-20261211`）
+`logs verified = 14/14`，**13 绿 1 红**，`RESULT = RED: logcontent:[ce.log:RESULT=FAIL]`。
+- 绿：e3 / vprobe / pixel（10 组全 PASS）/ drag / dedup / kinds / stack×6 / link
+- **红：ce 门 —— 仅 A11 pipe-abuse 一项 `C5`**（A16 坏 PE 10/10 拒绝仍 OK，单源检查 PASS）
+- `install-boot`（第 15 门）= NOT_RUN，仍不并入计数
+
+### A11 归因（已做三树对照，不是靠猜）
+| 树 | ISO sha 前 16 | A11 |
+|---|---|---|
+| `c83188d` 全合并 | `42bf0f368809d61c` | C5 FAIL（复跑 49.6 s 稳定复现）|
+| `51dcaf8` preview 合并后 | `905a4c2d32314838` | C5 FAIL |
+| `b9b3830` 纯安装线 | `19ff00d401e78d77` | C5 FAIL |
+| **`catos-v2.83.9.iso` 今日 14/14 绿过的那份** | `33e5ccb446599ae6` | **C5 FAIL** |
+| 同上，把合并带入的 `settle=12.0` 回退成 4.0 | `33e5ccb446599ae6` | 仍 C5 FAIL |
+
+→ **不是内核回归**（连当天绿过的旧 ISO 都红），也不是 `settle` 引起的。
+→ 日志自证分类器判错：`faultinfo` **有应答** —— `boot: previous boot did not finish cleanly (boot #0x00000001)`，提示符回 `root@catos:/#`，而分类器判「the console is dead」。
+→ 结论：A11 的 C5 判据（"faultinfo 无应答"）与 `faultinfo` 实际输出的**引导洁净度行**对不上，属**门禁判据缺口**，不是产品缺陷；已登记 **T-2026-12-10-35**，修法是让 A11 区分「无应答」与「有应答但内容是 boot 洁净度」，并在开跑前把 boot 计数置干净。
+
+### 红线自查
+- **没有把 ce 写成通过**：SUMMARY 明确 `RESULT = RED`，13/14 红一项，交付仍待修。
+- 只 commit 不 push（`git ls-remote` 未执行、无 push 动作）；PAT 未读取、未落盘。
+- 正式交付 ISO **尚未命名**（`catos-v2.83.10.iso` 等 ce 转绿再出），避免给红构建挂版本号。
+
+## 2026-12-11 00:00–00:35 每日待办清零轮（禁推窗口，只 commit）
+
+### 红灯收口：T-2026-12-10-35（ce A11）
+- 根因定在**门禁判据**，不是内核：`PROMPT_RE` 只认 `$`（root 用 `#`），且把 `previous boot did not finish cleanly`（boot 计数器正常答复）当成 console dead。
+- 修（`tests/crash_attack.py`，commit `a89a5fe`）：`PROMPT_RE` 接受 `#`；抽 `shell_liveness()`，活着 = 有 faultinfo 故障记录 ∨ 提示符回来；loader 与 CE 两分支共用；detail 记 boot-cleanliness 答复与 prompt_back。
+- 单跑 A11 `OK` 49.9 s → `ce` 门 GREEN。
+
+### 全量 14 门（真跑）
+`artifacts/gate/NIGHT-20261211b`：`logs verified = 14/14`、`log content = OK`、`pixel groups = all groups PASS`、**`RESULT = GREEN`**，`source HEAD = a89a5fe`，payload `199701bf…`。
+分片用时：ce 4.5 min / e3 1.3 / vprobe 2.5 / pixel 6.9 / drag+dedup+kinds 2.3 / stack×2 5.4 / link 秒级。
+
+### 交付候选
+`kernel_v25/catos.iso` → `catos-v2.83.10.iso`（12,775,424 B / `42bf0f368809d61c…`），`verify_iso_payload` **MATCH**，与门禁首行 sha 三方一致。**本地只 commit，未 push、未同步 D:\CatOS。**
+
+### 自举线（并行，未占 QEMU）
+B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,032`、`TOK_HEAP 32,500`，`a4e4c69`/`1e80424`），宿主 conformance 80/56/24 无回归；**QEMU 内 `run-fixedpoint.sh --mode all` 未跑**，B1 必须单独一轮构建 + strict + 14 门，不得与本轮绿载荷混。
+
+### 红线自查
+- ce 绿灯来自 14 门真跑（首行 sha == 镜像载荷），不是手抄。
+- T-35 关闭有单跑 + 门禁双证据。
+- 22:00–06:00 窗口内未 push、未同步 D:\CatOS；PAT 未读取、未落盘。
+
+## 2026-12-11 00:38–01:12 B1 单独轮（跨夜推进 · QEMU 独占窗口）
+
+**用时** 约 34 分钟。**结论：§18 B1 关闭** —— 堆 2 MiB 装进内核、14/14 GREEN，且 **QEMU 内 cc2==cc3 固定点真跑 PASS**（此前唯一“缺证据才能关”的条目）。
+
+- 工作树 `b1-heap1m`（基 `1172eb0`），只取 `a4e4c69` 的 `cc.c` + `paging.h`；`_bss_end 0x01a41898`，距 arena `0x02000000` 5.74 MiB，strict RC=0 且打印 `layout OK`。
+- 14 门分片真跑：`artifacts/gate/B1-20261211/` —— `logs verified = 14/14`、`log content = OK`、`pixel groups = all groups PASS`、`RESULT = GREEN`，payload `fe68550e…`，source HEAD `1172eb0`；`install-boot` NOT_RUN 不计数。
+- 固定点：G3 两次 cc2 同 sha（209,651 B / `f3705034…`）；**G5/G6 cc3 产出且与 cc2 字节相同**，`fp_judge.py` rc=0。证据 `artifacts/cc-bootstrap/20261211-heap1m/logs/out/{det1,det2,fixed}`。
+- 途中修宿主侧坑：`tests/cc_bootstrap_driver.py` 建盘对 `/docs` 非 STD_DIRS 顶层目录 KeyError → 固定点误 NOT RUN（`118d4e3`）。
+- 交付候选：`catos-v2.83.11.iso`（12,775,424 B，payload `fe68550e…`，MATCH）；`v2.83.10`（`199701bf`）保留回退。
+- 合并：`feat/b1-heap1m` ff → `feat/install-line`（`a41f4c2`）。
+- **QEMU 单实例核对**：全程 1 个；期间发现两只残留（一只 `Z<defunct>` 已回收、一只孤儿 stage 被清）；收尾 `qemu-system` = 0。
+- **红线**：未 push、未同步 `D:\CatOS`、PAT 未读写；`Z` 态僵尸不计为“占用实例”，已在台账注明。
+
+## 2026-12-11 01:00–01:15 夜班巡检（B1 单独轮收口，禁推窗口）
+
+### 本小时主成果：§18 B1 关闭
+- **独立工作树** `/home/user/work/b1-heap1m`（`feat/b1-heap1m`，基 `1172eb0`），只改 `paging.h`（`USER_HEAP_MAX 0x200000`）+ `cc.c`（`SRC_MAX 172,032`、`TOK_HEAP 32,500`）。
+- 构建 RC=0；`check_link_layout --strict` RC=0，`_bss_end=0x01a41898`，距 CE arena 5.74 MiB；载荷 `fe68550e…` MATCH。
+- **14/14 GREEN**（`artifacts/gate/B1-20261211`，`FINAL_RC=0`，14 份日志首行 sha 与镜像载荷一致）。
+- **QEMU 内 cc2==cc3 PASS**：`/bin/cc.ce → CC2` 209,651 B；`CC2.CE → CC3` 209,651 B；sha256 同为 `f3705034…`，`cmp` identical；控制台回显 `src 172032 tok 32500` 证明 B1 常量生效。
+- 交付件：`catos-v2.83.11.iso`（12,775,424 B / `1d0d2a22…`），已合入 `feat/install-line`（merge `e0ad2ce`）；`v2.83.10`（`199701bf`）保留回退。
+
+### QEMU 单实例核查
+- 起点 0 进程；ce 分片被中断后留下 1 个孤儿（pid 8737，挂 `attack_disk.img`）——已按 pid 清掉并删临时目录；其后 14 门每片单实例，固定点单实例，收尾复查 0 个 qemu。
+
+### 并行线重复（已处理，未回滚）
+- 同一小时另一条执行线在**同一工作树**并行跑了 B1（commits `b04e9b5`/`118d4e3`/`a41f4c2`），与我这轮产出同载荷 `fe68550e`、同固定点 sha。
+- 结果：`feat/install-line` 同时含两边的绿证；文档侧出现两份 §38 与两个 B1 小节，已去重（保留完整版 + 本轮补记，commit `5b1a8d9`），两份证据目录都保留。
+
+### 四条线状态
+| 线 | 状态 |
+|---|---|
+| 安装线 T-31/T-33 | 本小时无新提交（最后 12-10 21:25），QEMU 被 B1 独占，未插队 |
+| 预览线 T-32 | 同上（最后 12-10 21:16，`ef53a8d`） |
+| GUI 收尾 T-23/T-22/T-15 | T-23 取证链已存在（`0ca6d00`，12-10 21:25），本小时未动 |
+| 自举线 #58/B1 | **B1 关闭**；B3/B5 周级、B4 随 P2，§18 无剩余可做项 |
+
+### 红线自查
+- 只 commit，未 push、未同步 `D:\CatOS`、未读 PAT。
+- 未把任何未跑项写成通过：`install-boot` 第 15 门仍 NOT_RUN 且不计数。
+
+## 2026-12-11 01:1x–01:3x 巡检（第 15 门 T-33 收口）
+
+**用时** 约 20 分钟。**结论：T-33 `install-boot` 判据达成**（连续多轮硬绿 + 门禁自检 3/3 抓反例）。
+
+- 四轮 GREEN，载荷均 `fe68550e`：stepA 装盘（`install-ok` 1953328 B）→ stepB 单盘启动（`disk-stage1 magic=0x43415431`、桌面 `vbe24`、`cfg-set accent via=settings-ui`，且 `forbid:iso-grub` 成立）→ stepC 重启后 `cfg accent=#f85149` 仍在。
+- `--selftest` = GREEN (3/3)：抹 MBR→引导失败、篡改 accent→重启回退、ISO 仍挂→判 `iso-grub`。**门禁不是假绿。**
+- 修门禁自身两处：①它直接起 QEMU、绕过 `qemu_window.sh` 单实例锁（`7516b6a`）；②re-exec 放在参数解析后导致 `--out` 丢失——rc=0 却无目标目录，**只看 rc 会假绿**（同 commit 修）。
+- 证据提交首版误 stage 了 18 个 64 MiB 盘镜像（1.2 GB），已 amend 剔除并加 `.gitignore`（`618f2c3`）。
+- 并入 15/15 需改 `gate_all.sh` EXPECT 与文档口径，属用户决策，本轮不动。
+- QEMU：本轮全程单实例（走 flock），收尾 0 起。
+- 红线：未 push、未同步 `D:\CatOS`、PAT 未读写。
+
+## 2026-12-11 02:09–02:30 巡检（T-32 预览态文件管理守卫）
+
+**用时** 约 21 分钟。**结论：T-32 一项落地并双向取证；同时挖出两个基础件缺陷。**
+
+- 代码：预览态 filemgr 右键 重命名/删除/新建文件夹 灰显 + `ro_mode_block` 拦截（`094585a`）。
+- 证据：预览态 `FM:romode-block act=3` 且无 `FM:dialog newdir`；全功能态 `FM:dialog newdir` 且无拦截（`5091f4b`）。帧见 `artifacts/preview-20261211-filemgr/`。
+- 缺陷①：`qemu_window.sh status` 用 `^qemu-system-` 匹配，而 QEMU 走绝对路径启动 → 有 guest 时仍报 FREE（实测 pid 3542 在跑）。已修（`e0dd72b`）。
+- 缺陷②：右键菜单实际画在左下角并被底边裁切（串口报 620,480 / 实际 156,862），"属性"不可点；串口坐标不能当点击坐标。根因未查，已登记待办。
+- **口径**：本轮新载荷 `3b9e3832…` 含 filemgr 改动，**14 门未跑**，不算绿，不入交付。
+- 自举线：enum 假设被证伪（`parse_enum` 无静默提前返回；`[token: id 'typedef']` 是诊断打印取到下一个 token 的误导），并拿到宿主侧字节级固定点（P3 md5 == QEMU 内 cc2），已落 `c60a199`，详见其 NOTE。
+- QEMU：全程单实例（flock），收尾 0 起。未 push、未同步 D 盘、PAT 未用。
+
+## 2026-12-11 03:09–04:08 巡检（T-32 定性：14/14 GREEN + v2.83.12）
+
+**用时** 约 63 分钟（门禁占 55）。**结论：预览改动转绿，新交付候选就位。**
+
+- 载荷 `3b9e3832f31445d6…`（含 `filemgr.c` 守卫）真跑 **14/14 GREEN**，log content OK、pixel all PASS、work tree CLEAN、HEAD `7db17a9`。台账 `artifacts/gate/NIGHT-20261211c/`（`0ccb8f2`）。
+- 确定性再确认：同源重建后 payload 仍 `3b9e3832`、ISO 12,775,424 B。
+- 新交付候选 `catos-v2.83.12.iso`：blob `3b9e3832` **MATCH**，整文件 sha `1260806d6312bfcf…`；`v2.83.11`/`v2.83.10` 留回退。
+- `install-boot` 仍 `NOT_RUN`，**不并入** 14/14 计数（等用户决策），台账明写。
+- 自纠两条：`pkill -f` 匹配到自己（exit 143）；`cd X && … &` 使后续相对路径失效。
+- QEMU：每片单实例（flock），收尾 FREE，0 僵尸。未 push、未同步 D 盘、PAT 未用。
+- 四条线：安装线/自举线已收口（无空转任务）；GUI 收尾线本轮被门禁占满窗口，未动 T-23/T-22/T-15。
+
+## 2026-12-11 04:13–04:56 巡检（右键菜单错位根因修复 + v2.83.13）
+
+- **根因（不是 filemgr 用错）**：`layout_column()`/`layout_row()` 主轴循环没有 `moved` 分支，`place_child()` 无条件覆写 `gui_set_pos()` 写的 `pos_x/pos_y`；`layout_stack()` 与叶子继承路径都认，R1.1 契约漏这两条。
+- **修**：两处 `place_child` 后补 `if (c->moved) { c->x=pos_x; c->y=pos_y; }`（`b6bd497`），并给 `fm_menu_open` 加 `placed_x/placed_y` 落位自证。
+- **真机**：修前 `x=620 y=480 placed 152,858`、截图 `(156,862)..(324,1021)` 底边裁切；修后 `placed 620,480`、截图 `(624,484)..(792,643)`，五项全可点（`5c9875d`）。
+- **回归**：载荷 `fb79e337` 真跑 **14/14 GREEN**（`NIGHT-20261211d`）；`install-boot` 仍 NOT_RUN 不计数。
+- **交付候选**：`catos-v2.83.13.iso`，blob `fb79e337` MATCH，整文件 `10ac0f7a63cc12ff…`。
+- 过程自纠：首版补丁命中了同构的 `layout_row`，`placed_x` 只从 156→152（差 4px = pad），靠落位自证才发现"改对一半"。
+- QEMU：全程 flock 单实例，收尾 FREE，0 僵尸。未 push、未同步 D 盘、PAT 未用。
+
+## 2026-12-11 05:09–06:02 巡检（T-32 .catpkg 专用说明 + v2.83.14）
+
+- `.catpkg` 预览态不再说"写入已拦截"，改说"该操作只在硬盘安装态可用"：新增 `ro_mode_notice()`，接入 shell `open` / `.lnk` 分派 / filemgr 双击三处（`3391fc6`）。
+- **意外发现**：FAT 8.3 把 `bc.catpkg` 截成 `bc.cat`，filemgr 列表里没有 `.catpkg` 名字，第一版按长后缀匹配在 filemgr 侧永远命中不了；已兼容两种后缀。LFN 长名显示登记为待办。
+- 双向真机：预览 `ROMODE:note` + `FM:romode-note kind=catpkg name=bc.cat`；全功能态两者均不出现（`artifacts/preview-20261211-catpkg/`）。
+- 14 门：载荷 `20fb9d35` 真跑 **14/14 GREEN**（`NIGHT-20261211e`）。SUMMARY 的 `work tree=DIRTY(5)` 已用 `NOTE.txt` 说明成因：门禁在提交前跑，跑完提交 `3391fc6` 并重建确认载荷仍是 `20fb9d35`。
+- 交付候选 `catos-v2.83.14.iso`（blob MATCH，整文件 `65eb17f684516cd1…`）。
+- 06:02 收盘，时间窗已过；push / 合并 / `D:\CatOS` 同步留给 06:10 解禁推送任务。本小时未 push、未用 PAT、QEMU 单实例收尾 FREE。
