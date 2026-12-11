@@ -1075,6 +1075,8 @@ static void e_add_esp(int n) { if (n) { ob8(0x81); ob8(0xC4); ob32((uint32_t)n);
 static void e_bin_eax_ecx(int op) { ob8(op); ob8(0xC8); }   /* op eax, ecx */
 static void e_bin_ecx(int op) { ob8(op); ob8(0xC1); e_mov_eax_ecx(); }  /* op ecx, eax */
 static void e_imul_ecx(void) { ob8(0x0F); ob8(0xAF); ob8(0xC1); }
+static void e_mov_eax_sp(void) { ob8(0x8B); ob8(0x04); ob8(0x24); }
+static void e_mov_ecx_sp(void) { ob8(0x8B); ob8(0x0C); ob8(0x24); }
 static void e_cmp_eax_ecx(void) { ob8(0x39); ob8(0xC1); }   /* cmp ecx,eax */
 
 /* forward jumps */
@@ -1452,7 +1454,7 @@ static void gen_postfix(void) {
                         return;
                     }
                     /* compound: old = [addr]; compute; store (mirror deref path) */
-                    ob8(0x8B); ob8(0x04); ob8(0x24); /* eax=[esp]=addr */
+                    e_mov_eax_sp(); /* eax=[esp]=addr */
                     e_ld_eax_ptr();
                     e_mov_ecx_eax();
                     e_push_ecx();
@@ -1471,7 +1473,7 @@ static void gen_postfix(void) {
                     e_pop_ecx();                /* ecx = address */
                     e_push_eax();               /* result */
                     e_mov_eax_ecx();            /* eax = address */
-                    ob8(0x8B); ob8(0x0C); ob8(0x24); /* ecx=[esp]=result */
+                    e_mov_ecx_sp(); /* ecx=[esp]=result */
                     e_store_sz(g_lv_sz);
                     e_pop_eax();
                     return;
@@ -1786,7 +1788,7 @@ static void gen_assign_expr(void) {
                 e_mov_eax_ecx();
                 return;
             }
-            ob8(0x8B); ob8(0x04); ob8(0x24); /* eax=[esp]=addr */
+            e_mov_eax_sp(); /* eax=[esp]=addr */
             e_ld_eax_ptr();                  /* eax = old */
             e_mov_ecx_eax();
             e_push_ecx();
@@ -1805,7 +1807,7 @@ static void gen_assign_expr(void) {
             e_pop_ecx();                     /* ecx = address */
             e_push_eax();
             e_mov_eax_ecx();
-            ob8(0x8B); ob8(0x0C); ob8(0x24); /* ecx=[esp]=result */
+            e_mov_ecx_sp(); /* ecx=[esp]=result */
             e_st_eax_ptr();
             e_pop_eax();
             return;
@@ -1853,7 +1855,7 @@ static void gen_assign_expr(void) {
                         return;
                     }
                     /* compound: old = [addr]; compute; store */
-                    ob8(0x8B); ob8(0x04); ob8(0x24); /* mov eax,[esp] : address */
+                    e_mov_eax_sp(); /* mov eax,[esp] : address */
                     if (es == 1) e_ldsx_eax_ptr(); else e_ld_eax_ptr();
                     e_mov_ecx_eax();                 /* ecx = old */
                     e_push_ecx();
@@ -1876,7 +1878,7 @@ static void gen_assign_expr(void) {
                     e_pop_ecx();                     /* ecx = address */
                     e_push_eax();                    /* result */
                     e_mov_eax_ecx();                 /* eax = address */
-                    ob8(0x8B); ob8(0x0C); ob8(0x24); /* mov ecx,[esp] : result */
+                    e_mov_ecx_sp(); /* mov ecx,[esp] : result */
                     e_store_sz(es);
                     e_pop_eax();                     /* result */
                     return;
@@ -1935,7 +1937,7 @@ static void do_incdec(int kind, int prefix) {
     int step = g_lv_step;                      /* pointer: element size */
     if (step < 1) step = 1;
     e_push_eax();                              /* [esp]=addr */
-    ob8(0x8B); ob8(0x04); ob8(0x24);           /* eax=[esp]=addr */
+    e_mov_eax_sp();           /* eax=[esp]=addr */
     if (es == 1) e_ldsx_eax_ptr(); else e_ld_eax_ptr();   /* eax=old */
     e_push_eax();                              /* [esp]=addr,[esp+4]=old */
     if (kind == OP_INC) { ob8(0x05); ob32((uint32_t)step); } /* add eax,step */
@@ -1946,7 +1948,7 @@ static void do_incdec(int kind, int prefix) {
     if (prefix) {
         /* result already in eax (new) */
     } else {
-        ob8(0x8B); ob8(0x04); ob8(0x24);      /* eax=[esp]=old */
+        e_mov_eax_sp();      /* eax=[esp]=old */
     }
     e_add_esp(8);
 }
@@ -2481,7 +2483,7 @@ static void gen_stmt(void) {
                 }
                 if (!accept_op(OP_COLON)) { err_set("expected :"); return; }
                 if (njn) { e_patch_list(sw_jn, njn); njn = 0; }
-                ob8(0x8B); ob8(0x04); ob8(0x24);    /* mov eax,[esp] */
+                e_mov_eax_sp();    /* mov eax,[esp] */
                 ob8(0x3D); ob32((uint32_t)v);        /* cmp eax,imm32 */
                 if (nje < 16) sw_je[nje++] = e_jz_fwd();    /* je  body  */
                 if (njn < 16) sw_jn[njn++] = e_jmp_fwd();   /* jmp next  */
