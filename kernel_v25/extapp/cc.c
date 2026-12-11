@@ -1051,8 +1051,6 @@ static void e_lea_eax_ebp(int off) { ob8(0x8D); ob8(0x85); ob32((uint32_t)off); 
 static void e_mov_eax_ebp(int off) { ob8(0x8B); ob8(0x85); ob32((uint32_t)off); }
 static void e_movsx_eax_ebp(int off) { ob8(0x0F); ob8(0xBE); ob8(0x85); ob32((uint32_t)off); }
 static void e_movzx_eax_ebp(int off) { ob8(0x0F); ob8(0xB6); ob8(0x85); ob32((uint32_t)off); }
-static void e_mov_ebp_eax(int off) { ob8(0x89); ob8(0x85); ob32((uint32_t)off); }
-static void e_mov8_ebp_eax(int off) { ob8(0x88); ob8(0x85); ob32((uint32_t)off); }
 static void e_ld_eax_ptr(void) { ob8(0x8B); ob8(0x00); }
 static void e_ldsx_eax_ptr(void) { ob8(0x0F); ob8(0xBE); ob8(0x00); }
 static void e_ldzx_eax_ptr(void) { ob8(0x0F); ob8(0xB6); ob8(0x00); }
@@ -1062,7 +1060,6 @@ static void e_push_eax(void) { ob8(0x50); }
 static void e_push_ecx(void) { ob8(0x51); }
 static void e_pop_eax(void) { ob8(0x58); }
 static void e_pop_ecx(void) { ob8(0x59); }
-static void e_pop_edx(void) { ob8(0x5A); }
 static void e_mov_eax_ecx(void) { ob8(0x89); ob8(0xC8); }
 static void e_mov_ecx_eax(void) { ob8(0x89); ob8(0xC1); }
 static void e_test_eax(void) { ob8(0x85); ob8(0xC0); }
@@ -1074,7 +1071,6 @@ static void e_setcc(int cc) {
 }
 static void e_test_setcc(int cc) { e_test_eax(); e_setcc(cc); }
 static void e_add_esp(int n) { if (n) { ob8(0x81); ob8(0xC4); ob32((uint32_t)n); } }
-static void e_sub_esp(int n) { if (n) { ob8(0x81); ob8(0xEC); ob32((uint32_t)n); } }
 static void e_bin_eax_ecx(int op) { ob8(op); ob8(0xC8); }   /* op eax, ecx */
 static void e_cmp_eax_ecx(void) { ob8(0x39); ob8(0xC1); }   /* cmp ecx,eax */
 
@@ -1089,9 +1085,6 @@ static void e_patch_list(int *list, int n) {
     for (i = 0; i < n; i++) e_patch_here(list[i]);
 }
 static void e_jmp_back(int target) { ob8(0xE9); ob32((uint32_t)(target - (int)ob_at() - 4)); }
-static void e_jcc_back(int cc, int target) {
-    ob8(0x0F); ob8(0x80 | cc); ob32((uint32_t)(target - (int)ob_at() - 4));
-}
 
 /* ====================================================================
  * expression codegen
