@@ -38,6 +38,16 @@ extern void ser_putc(char c);
 extern char _image_end[];
 extern char _bss_end[];
 
+/* install-firstboot-1211: wizard-selected UI language, persisted to target
+ * /etc/lang (format "zh\n" / "en\n", 3 bytes, matches lang.c). */
+static char s_lang[4] = "en";
+void install_set_lang(const char *code) {
+    if (!code) return;
+    if (code[0] == 'z' && code[1] == 'h') { s_lang[0] = 'z'; s_lang[1] = 'h'; }
+    else                                  { s_lang[0] = 'e'; s_lang[1] = 'n'; }
+    s_lang[2] = '\n'; s_lang[3] = 0;
+}
+
 /* ---- helpers ---------------------------------------------------------- */
 
 static int wsec(uint8_t drv, uint32_t lba, const void *buf) {
@@ -175,6 +185,11 @@ int install_run(void) {
     }
     log_line("INSTALL: built-ins seeded");
     ser_write("IB:install-seed ok\n");
+
+    /* Persist the wizard-selected language to the target volume. Non-fatal:
+     * a lang write failure must not abort an otherwise good install. */
+    if (fs_write_text("/etc/lang", s_lang, 3) != 0)
+        log_line("INSTALL: warn: /etc/lang not persisted (session only)");
 
     /* 4a) stage1 -> MBR sector 0 (preserve partition table + 0x55AA). */
     {
