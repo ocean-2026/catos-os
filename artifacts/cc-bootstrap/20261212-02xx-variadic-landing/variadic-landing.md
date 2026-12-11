@@ -59,6 +59,15 @@
 - 证据：`logs/full-conformance-run{1,2}.md`、`fixedpoint/full/host-fixedpoint.txt`、`repro/full.log`。
 - 注：全量的 conformance/固定点/repro 均在**抬池 scratch** 跑出；真实池 code 溢出，未在真实池复核。
 
+## 4.3 第二波回收后复核（2026-12-12 02:xx，基线未变）
+
+- 第二波纯死代码复扫：code 回收 **0 B**（定义-only 函数/传递孤儿/未用宏/调试路径均已清尽；仅 3 个 BSS 标量孤儿，code 0 / data 12 B，未落地）。基线 code 仍 **129,922 / 131,072，余 1,150 B**。
+- 两包在 detached scratch 用新基线重跑，数字与 §2 表一致、无漂移：
+  - **A 包可落**：code 130,236（余 836），76/4，固定点 219,576 B `b1a25a80…`，repro GREEN。
+  - **全量包仍不可落**：code 131,181，**超池 109 B**；抬池 scratch 78/2，固定点 220,571 B `6ffffc57…`，repro GREEN。
+- 锚点复核：内置分支仅入 `gen_postfix` 一处；第二处 `lfind`（`gen_assign_expr`）未被改写。
+- 审计明细见 `../20261212-02xx-code-reclaim2/code-reclaim-plan.md`。
+
 ## 5. 落地与回滚步骤（A 包）
 
 前置：确认无自起 qemu-system；主干工作树 `git status` 干净（除预存未跟踪 `sha256-prebuilt.txt`）。
@@ -84,6 +93,42 @@
    ```
    补丁未 commit 前只此一条即可还原；若已 commit，`git revert <commit>`。
 5. 纪律：代码/文档/证据分开 commit；不 push；不碰 `catos-merge`；不起 qemu-system；测量类抬池改动不进 commit。
+
+### 5.1 一条式验收链（落地后一遍跑完，直接打印 conformance 数 / 固定点 md5 / code 余量 / repro）
+
+```sh
+cd /home/user/work/catos-cc-boot
+set -e
+# 构建宿主 cc 并自编译，读 code 余量
+gcc -DCC_HOST -I kernel_v25/extapp -I kernel_v25/include tests/host_shim.c \
+    kernel_v25/extapp/cc.c -Wl,--allow-multiple-definition -o /tmp/cc_host
+/tmp/cc_host kernel_v25/extapp/cc.c /tmp/self.ce 2>&1 | tee /tmp/self.log
+CODE=$(awk '/^  code/{gsub(" B","",$2); print $2}' /tmp/self.log)
+echo "CODE_USED=${CODE}  FREE_CODE=$((131072-CODE)) B"
+# conformance 两遍，剥离第 3 行时间戳逐字节比对
+python3 tests/cc_conformance/run.py >/dev/null 2>&1 && cp tests/cc_conformance/results.md /tmp/cf1.md
+python3 tests/cc_conformance/run.py >/dev/null 2>&1 && cp tests/cc_conformance/results.md /tmp/cf2.md
+awk 'NR>3' /tmp/cf1.md | cmp - <(awk 'NR>3' /tmp/cf2.md) && echo "conformance byte-identical"
+grep -oE "实际 PASS: \*\*[0-9]+\*\*；实际 FAIL: \*\*[0-9]+\*\*" /tmp/cf2.md
+# 宿主固定点 CC2==CC3
+sh tools/verify_bootstrap.sh --host --src kernel_v25/extapp/cc.c --out /tmp/fp_landing
+grep -E "CC2:|verdict" /tmp/fp_landing/host-fixedpoint.txt
+# repro P1–P9
+CC2=/tmp/fp_landing/host/bin/CC2.CE sh tests/cc_bootstrap_repro/repro.sh | tee /tmp/repro.log | grep -E "RESULT|P3"
+```
+
+- **A 包预期**：`CODE_USED=130236 FREE_CODE=836 B`；conformance `76 PASS / 4 FAIL`；固定点 `size=219576 md5=b1a25a80afc78fcff89607a5aec867d0`、`verdict: PASS`；repro `RESULT = GREEN`。
+- 任一门红：`git checkout -- kernel_v25/extapp/cc.c` 回退；已 commit 则 `git revert <commit>`。
+
+### 5.2 全量包落地命令（**当前禁止执行**：超池 109 B）
+
+```sh
+git apply artifacts/cc-bootstrap/20261212-02xx-variadic-landing/variadic-full-reference.patch
+```
+
+- 解锁前提：纯死代码 / 等价改写在 scratch 实测回收 **≥109 B**（建议 ≥300 B 留回退余量），使真实池 code ≤131,072；回收须先过 §5.1 链条门。
+- 解锁后预期：`CODE_USED=131181 FREE_CODE=-(109)→回收后余量`；conformance **78/2**（仅 016/017）；固定点 220,571 B `6ffffc57c40619187dc4b2b6ddba6ce7`；repro GREEN。
+- 全量在真实池自编译当前必报 `code buffer overflow`；其 conformance/固定点/repro 均在**抬池 scratch** 跑出，未在真实池复核。回滚同 A：`git checkout -- kernel_v25/extapp/cc.c`。
 
 ## 6. int64（016/017）S1 余量折算（同一 code B 口径）
 
