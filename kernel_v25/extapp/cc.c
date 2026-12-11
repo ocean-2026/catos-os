@@ -48,24 +48,24 @@ enum {
      * (cc_alloc() below).  B1 (2026-12-11) raises the heap to 2 MiB
      * (USER_HEAP_MAX = 0x200000); usable arena payload is
      * USER_HEAP_MAX - heap reservation = 2,092,000 B.  i386
-     * struct sizes: token_t 24 B, sym_t 84 B, stdef_t 1952 B:
+     * struct sizes: token_t 24 B, sym_t 84 B, stdef_t 1956 B:
      *
      *   OB_MAX                        131,072
      *   SRC_MAX                        172,032  (168 KiB; self-host source
-     *                                  143,275 B measured, +28,757 B margin)
+     *                                  145,981 B measured, +26,051 B margin)
      *   g_pp scratch (SRC_MAX)         172,032  (ninth set, R8)
-     *   TOK_HEAP * sizeof(token_t)    780,000   (32,500 * 24; peak 29,337,
-     *                                  +3,163 token margin)
+     *   TOK_HEAP * sizeof(token_t)    780,000   (32,500 * 24; peak 29,789,
+     *                                  +2,711 token margin)
      *   DATA_MAX                      131,072  (128 KiB, R9)
      *   SYM_MAX * sizeof(sym_t)        86,016   (1,024 * 84)
-     *   STRUCT_MAX * sizeof(stdef_t)   31,232   (16 * 1,952)
+     *   STRUCT_MAX * sizeof(stdef_t)   31,296   (16 * 1,956)
      *   2 * REL_MAX * sizeof(int)      12,288   (1,536 * 2 * 4)
      *   2 * CALLMAX * sizeof(int)      12,288   (1,536 * 2 * 4)
      *                                  ---------
-     *                                 1,528,032  <= 2,092,000 (slack 563,968 B)
+     *                                 1,528,096  <= 2,092,000 (slack 563,904 B)
      *
      * TOK_HEAP equals the TOK_MAX compile-time ceiling; the self-hosting
-     * source draws ~29.3K tokens (measured 29,337), which fits the heap
+     * source draws ~29.3K tokens (measured 29,789), which fits the heap
      * instead of falling back to the 512-token static buffer.
      */
     TOK_HEAP = 32500,
@@ -947,6 +947,7 @@ static sym_t *sym_new(const char *n, int len, int kind) {
 typedef struct {
     char tag[TAG_MAX];
     int size, nmemb;
+    int is_union;                 /* 1 = union: every member at offset 0 */
     int m_off[SMEM_MAX];
     int m_sz[SMEM_MAX];     /* 1=char, 4=int/ptr */
     int m_ptr[SMEM_MAX];    /* member is a pointer */
@@ -1085,6 +1086,7 @@ static void e_jcc_back(int cc, int target) {
 static void gen_expr(void);
 static void gen_assign_expr(void);
 static int parse_type(int *sz, int *is_ptr, int *stidx, int *uns, int *is_const);
+static stdef_t *parse_struct_def(void);   /* forward: inline struct/union body in parse_type */
 static void do_incdec(int kind, int prefix);
 static void gen_unary(void);           /* forward: cast in gen_postfix calls it */
 static int is_type_kw_at(token_t *t);  /* forward: sizeof type-keyword check */
@@ -1949,7 +1951,7 @@ static void do_incdec(int kind, int prefix) {
 static int is_type_kw(void) {
     if (at_kw("static") || at_kw("const") || at_kw("signed") || at_kw("unsigned")) return 1;
     if (at_kw("int") || at_kw("char") || at_kw("void") || at_kw("short") ||
-        at_kw("long") || at_kw("struct")) return 1;
+        at_kw("long") || at_kw("struct") || at_kw("union")) return 1;
     token_t *t = cur();
     if (t->kind == TK_ID) {
         for (int i = 0; i < g_nalias; i++)
@@ -1968,6 +1970,8 @@ static int is_type_kw_at(token_t *t) {
         t->sp[4]=='g' && t->sp[5]=='n' && t->sp[6]=='e' && t->sp[7]=='d') return 1;
     if (t->len == 6 && t->sp[0]=='s' && t->sp[1]=='t' && t->sp[2]=='r' &&
         t->sp[3]=='u' && t->sp[4]=='c' && t->sp[5]=='t') return 1;
+    if (t->len == 5 && t->sp[0]=='u' && t->sp[1]=='n' && t->sp[2]=='i' &&
+        t->sp[3]=='o' && t->sp[4]=='n') return 1;
     if (t->len == 5 && t->sp[0]=='s' && t->sp[1]=='h' && t->sp[2]=='o' &&
         t->sp[3]=='r' && t->sp[4]=='t') return 1;
     if (t->len == 4 && t->sp[0]=='l' && t->sp[1]=='o' && t->sp[2]=='n' && t->sp[3]=='g') return 1;
@@ -2005,14 +2009,29 @@ static int parse_type(int *sz, int *is_ptr, int *stidx, int *uns, int *is_const)
     if (accept_kw("char")) *sz = 1;
     else if (accept_kw("int")) *sz = 4;
     else if (accept_kw("void")) *sz = 4;
-    else if (accept_kw("struct")) {
-        token_t *t = cur();
-        if (t->kind != TK_ID) { err_set("struct tag expected"); return 0; }
-        stdef_t *d = st_find(t->sp, t->len);
-        if (!d) { err_set("undefined struct"); return 0; }
-        g_ti++;
-        *sz = d->size;
-        if (stidx) *stidx = (int)(d - g_st);
+    else if (at_kw("struct") || at_kw("union")) {
+        /* `struct/union tag v` (tag lookup) or an inline body
+         * `union u { ... } v` / `union { ... } v` (parsed here so a local
+         * or global declaration can carry its own definition). */
+        int anon = 0;
+        if (peek(1)->kind == TK_PUNCT && peek(1)->op == OP_LB) anon = 1;
+        else if (peek(1)->kind == TK_ID && peek(2)->kind == TK_PUNCT &&
+                 peek(2)->op == OP_LB) anon = 1;
+        if (anon) {
+            stdef_t *d = parse_struct_def();
+            if (!d) { err_set("struct/union body expected"); return 0; }
+            *sz = d->size;
+            if (stidx) *stidx = (int)(d - g_st);
+        } else {
+            g_ti++;                            /* 'struct' / 'union' keyword */
+            token_t *t = cur();
+            if (t->kind != TK_ID) { err_set("struct/union tag expected"); return 0; }
+            stdef_t *d = st_find(t->sp, t->len);
+            if (!d) { err_set("undefined struct"); return 0; }
+            g_ti++;
+            *sz = d->size;
+            if (stidx) *stidx = (int)(d - g_st);
+        }
     }
     else if (seen_short || seen_long || seen_signed || (uns && *uns)) {
         /* `short` / `long` / `signed` / `unsigned` with no explicit `int`:
@@ -2567,10 +2586,13 @@ static void parse_func(int rsz, int rptr, int rst) {
 
 /* ---- stage 1: struct / typedef / enum top-level parsers ---- */
 
-/* parse a struct body `struct [tag] { members }`; leaves cursor after '}'.
- * Used both for plain struct definitions and by typedef. */
+/* parse a struct/union body `struct|union [tag] { members }`; leaves the
+ * cursor after '}'.  Used for plain definitions, typedefs and inline bodies.
+ * A union puts every member at offset 0; its size is the widest member
+ * rounded to that member's alignment. */
 static stdef_t *parse_struct_def(void) {
-    accept_kw("struct");
+    int is_union = 0;
+    if (!accept_kw("struct")) { accept_kw("union"); is_union = 1; }
     token_t *tag = cur();
     stdef_t *d = 0;
     int have_tag = 0;
@@ -2596,7 +2618,8 @@ static stdef_t *parse_struct_def(void) {
         memzero((char *)d, (int)sizeof(*d));
     }
     g_ti++;                                   /* '{' */
-    int off = 0;
+    int off = 0, usz = 0, ual = 1;
+    d->is_union = is_union;
     d->nmemb = 0;
     while (!at_op(OP_RB) && cur()->kind != TK_EOF && !g_err) {
         if (accept_op(OP_SEMI)) continue;
@@ -2612,18 +2635,21 @@ static stdef_t *parse_struct_def(void) {
             is_arr = 1;
         }
         int align = mptr ? 4 : msz;
-        if (align != 1) off = (off + align - 1) & ~(align - 1);
+        if (align > 4) align = 4;
+        if (!is_union && align != 1) off = (off + align - 1) & ~(align - 1);
         int idx = d->nmemb;
         int L = nm->len > 15 ? 15 : nm->len;
         sncpy(&d->m_name[idx * 16], nm->sp, L); d->m_name[idx * 16 + L] = 0;
-        d->m_off[idx] = off;
+        d->m_off[idx] = is_union ? 0 : off;
         d->m_sz[idx] = msz;
         d->m_ptr[idx] = mptr;
         d->m_arr[idx] = is_arr;
         d->m_asz[idx] = asz;
         d->m_uns[idx] = muns;
         int unit = mptr ? 4 : msz;
-        off += is_arr ? asz * unit : unit;
+        int mbytes = is_arr ? asz * unit : unit;
+        if (is_union) { if (mbytes > usz) { usz = mbytes; ual = align; } }
+        else off += mbytes;
         d->nmemb++;
         /* multiple declarators: int a, b, c; */
         while (accept_op(OP_COMMA)) {
@@ -2637,30 +2663,34 @@ static stdef_t *parse_struct_def(void) {
                 a2 = 1;
             }
             int al2 = mptr ? 4 : msz;
-            if (al2 != 1) off = (off + al2 - 1) & ~(al2 - 1);
+            if (al2 > 4) al2 = 4;
+            if (!is_union && al2 != 1) off = (off + al2 - 1) & ~(al2 - 1);
             int i2 = d->nmemb;
             int L2 = n2->len > 15 ? 15 : n2->len;
             sncpy(&d->m_name[i2 * 16], n2->sp, L2); d->m_name[i2 * 16 + L2] = 0;
-            d->m_off[i2] = off;
+            d->m_off[i2] = is_union ? 0 : off;
             d->m_sz[i2] = msz;
             d->m_ptr[i2] = mptr;
             d->m_arr[i2] = a2;
             d->m_asz[i2] = z2;
             d->m_uns[i2] = muns;
             int u2 = mptr ? 4 : msz;
-            off += a2 ? z2 * u2 : u2;
+            int b2 = a2 ? z2 * u2 : u2;
+            if (is_union) { if (b2 > usz) { usz = b2; ual = al2; } }
+            else off += b2;
             d->nmemb++;
         }
         if (!accept_op(OP_SEMI)) { err_set("expected ; in struct"); return 0; }
     }
     if (!accept_op(OP_RB)) { err_set("expected }"); return 0; }
-    d->size = (off + 3) & ~3;
+    if (is_union) d->size = (usz + ual - 1) & ~(ual - 1);
+    else d->size = (off + 3) & ~3;
     return d;
 }
 
 static void parse_typedef(void) {
     accept_kw("typedef");
-    if (at_kw("struct")) {
+    if (at_kw("struct") || at_kw("union")) {
         stdef_t *d = parse_struct_def();
         token_t *nm = cur();
         if (nm->kind == TK_ID) {
@@ -2724,16 +2754,32 @@ static void parse_program(void) {
         if (accept_op(OP_SEMI)) continue;
         if (accept_kw("typedef")) { parse_typedef(); continue; }
         if (at_kw("enum")) { parse_enum(); continue; }
-        if (at_kw("struct")) {
-            int li = 1, isdef = 0;
+        if (at_kw("struct") || at_kw("union")) {
+            int li = 1;
             if (peek(li)->kind == TK_ID) li++;
-            if (peek(li)->kind == TK_PUNCT && peek(li)->op == OP_LB) isdef = 1;
-            if (isdef) {
-                parse_struct_def();
-                if (!accept_op(OP_SEMI)) err_set("expected ; after struct");
-                continue;
+            if (peek(li)->kind == TK_PUNCT && peek(li)->op == OP_LB) {
+                /* body present: `struct s { ... };` is a definition-only
+                 * statement, `struct s { ... } v;` is a declaration whose
+                 * type parse_type() consumes inline.  Look past the matching
+                 * '}' to tell the two apart. */
+                int depth = 0, k = li;
+                while (peek(k)->kind != TK_EOF) {
+                    if (peek(k)->kind == TK_PUNCT && peek(k)->op == OP_LB) depth++;
+                    else if (peek(k)->kind == TK_PUNCT && peek(k)->op == OP_RB) {
+                        depth--;
+                        if (depth == 0) break;
+                    }
+                    k++;
+                }
+                token_t *after = peek(k + 1);
+                if (after->kind == TK_PUNCT && after->op == OP_SEMI) {
+                    parse_struct_def();
+                    if (!accept_op(OP_SEMI)) err_set("expected ; after struct");
+                    continue;
+                }
             }
-            /* otherwise: `struct tag v;` falls through as a normal decl */
+            /* `struct tag v;` or an inline body with a declarator: falls
+             * through as a normal declaration */
         }
         int sz, ptr, st = -1, uns = 0, is_const = 0;
         int is_func = 0;
@@ -2744,7 +2790,8 @@ static void parse_program(void) {
                 char q[32]; int ql = t->len > 27 ? 27 : t->len;
                 for (int qi = 0; qi < ql; qi++) q[qi] = t->sp[qi];
                 q[ql] = 0;
-                err_set("unsupported type or qualifier");
+                err_set("unsupported type or qualifier ");   /* trailing space: the
+                     * offending word is appended below, keep the two apart */
                 sncpy(g_msg + slen(g_msg), q, (int)sizeof(g_msg) - slen(g_msg) - 2);
                 g_ti++;
                 return;
