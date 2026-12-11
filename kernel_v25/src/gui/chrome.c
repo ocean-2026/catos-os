@@ -39,6 +39,13 @@ static int strcmp_probe(const char *a, const char *b) {
     return (unsigned char)*a - (unsigned char)*b;
 }
 
+/* 前缀比较：freestanding 内核没有 strncmp。 */
+static int desk_pref(const char *s, const char *p) {
+    if (!s || !p) return 0;
+    while (*p) { if (*s != *p) return 0; s++; p++; }
+    return 1;
+}
+
 /* v2.81 isolated canvas channel (src/gui/cvchan.c). */
 extern int  cvchan_self_test(void);
 extern void cvchan_frame_tick(void);
@@ -1043,6 +1050,16 @@ static void desk_open_entry(int i) {
         if (rc2 == LNK_OK) { ser_write(" tgt="); ser_write(tgt); }
         ser_write("\n");
         if (rc2 == LNK_OK) {
+            /* /bin/<app>：内建应用的伪目标（桌面默认快捷方式用），磁盘上无此文件，
+             * 直接开窗；否则会落到下面的 fs_resolve_file 失败分支打成 dangling。 */
+            if (desk_pref(tgt, "/bin/")) {
+                const char *a = tgt + 5;
+                if (desk_pref(a, "term"))          { gui_term_open(); return; }
+                if (desk_pref(a, "files"))         { gui_filemgr_open(0); return; }
+                if (desk_pref(a, "settings"))      { gui_settings_open(); return; }
+                if (desk_pref(a, "browser"))       { gui_browser_open(0); return; }
+                if (desk_pref(a, "notepad"))       { gui_notepad_open(0); return; }
+            }
             /* 安装器目标一般不是真实文件（shell 内建），先交给分派器给说明，
              * 否则这里会打一条 LNK:dangling 然后静默返回，用户点了没反应。 */
             if (lnk_is_installer(tgt)) { lnk_dispatch(tgt); return; }
@@ -1202,6 +1219,11 @@ static void desk_label(const char *name, char *out, int cap) {
     if (name[k]) { out[o++] = '.'; out[o++] = '.'; out[o++] = '.'; }
     out[o] = 0;
 }
+
+/* 2026-12-11 需求：桌面默认快捷方式不在内核里播种——预览/ISO 会话的根 FS
+ * 是只读的（fs.c ro_mode + FAT 层只读），内核写不进去，试过 write_text 旁路
+ * 也在块层失败。默认 .lnk 改由镜像构建时落盘（build/mkdisk.py 的 /Desktop 段），
+ * 即盘装态自带；ISO 预览要有，需先做 RAM 覆盖写，属架构改动。 */
 
 static void build_desktop_icons(block_id root_id) {
     static char desk_labels[DESK_MAX_ITEMS][FS_NAME_MAX];  /* b_text 只存指针，必须常驻 */
@@ -1551,7 +1573,10 @@ void gui_demo_build(void) {
             /* COLUMN 父块不消费 HCENTER/px_y；用 moved 坐标钉在顶部居中，
              * 只占 44px 高，不压任务栏和桌面图标。 */
             block *nb = btable_get(preview_note_id);
-            if (nb) gui_set_pos(nb, (disp_w() - 520) / 2, 72);
+            /* 2026-12-11：原来钉在 y=72（顶部居中），正好压在窗口标题条/工具条上，
+             * 浏览器地址栏被整条盖住（用户反馈"输入框看不清"）。改到任务栏上方
+             * 的底部居中，仍不压任务栏与桌面图标，也不挡任何窗口顶栏。 */
+            if (nb) gui_set_pos(nb, (disp_w() - 520) / 2, disp_h() - 84);
         }
         blk_spec ntx = spec_panel(LAYER_TOAST, 500, 24, 0);
         ntx.align_main = ALN_CENTER;

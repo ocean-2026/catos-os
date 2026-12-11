@@ -679,6 +679,21 @@ def build(out_path, miB, with_files=True, stage1=None, stage2=None,
             lclus = img.write_file(ldata)
             img.dir_add(root, "install.lnk", 0x20, lclus, len(ldata))
             img._file_index.append(("/install.lnk", lclus, len(ldata)))
+        # 2026-12-11 需求：桌面默认常用应用快捷方式。
+        # .lnk 只存单行绝对路径（gui/lnk.c 方案 A）；/bin/<app> 是内建应用的
+        # 伪目标，由 chrome.c 的 desk 分派直接开窗（磁盘上并没有这些文件，
+        # 所以不能像普通 .lnk 那样走 fs_resolve_file）。
+        dsk = dirs.get("Desktop") or img.mkdir(root, "Desktop")
+        dirs["Desktop"] = dsk
+        for nm, tgt in (("TERMINAL.LNK", "/bin/term"),
+                        ("FILES.LNK", "/bin/files"),
+                        ("SETTINGS.LNK", "/bin/settings"),
+                        ("BROWSER.LNK", "/bin/browser"),
+                        ("NOTEPAD.LNK", "/bin/notepad")):
+            ldata = (tgt + "\n").encode("utf-8")
+            lclus = img.write_file(ldata)
+            img.dir_add(dsk, nm, 0x20, lclus, len(ldata))
+            img._file_index.append(("/Desktop/" + nm, lclus, len(ldata)))
         # LFN round-trip self-check: every build-time name that 8.3 cannot
         # hold must come back byte-exact from the directory just written.
         # This guards the defect that shipped files as BC.CAT / DESKTOP.CAT:

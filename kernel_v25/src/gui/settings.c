@@ -285,7 +285,7 @@ static void st_shape_label(int i) {
 
 static void st_option_label(int i) {
     const char *name = (i == 0) ? trs("App custom", "应用自定义")
-                                : trs("Calm & soft", "舒缓轻柔");
+                                : trs("Calm soft", "舒缓轻柔");
     int o = 0;
     while (*name && o < 23) st_opt_txt[i][o++] = *name++;
     st_opt_txt[i][o] = 0;

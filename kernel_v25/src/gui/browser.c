@@ -1420,13 +1420,18 @@ static void br_addr_render(block_id id) {
     br_inst_t *b = (br_inst_t *)bl->usr;
     if (!b) return;
     const struct style *tok = gui_active_style();
-    int x = bl->x + bl->pad_l;
-    int y = bl->y + (bl->h - 16) / 2;
+    /* 块文本已置空（见 b_text 调用点），本回调是地址栏唯一绘制者。
+     * 这里只画插入光标。原先这里再画一遍 b->addr，位置是 (pad_l,(h-16)/2)，
+     * 与通用路径的 (0,0) 差 1~2px —— 同一串地址叠两层，16px 1px 笔画的字
+     * 直接糊成一团（用户 2026-12-11 反馈"只能勉强分辨"）。 */
+    int x = bl->x;      /* 与通用路径同起点/同基线：块文本已置空，这里是唯一绘制者 */
+    int y = bl->y;
     gui_draw_text(x, y, b->addr, tok->fg, 1);
-    if (b->addr_focused) {
-        int cx = x + 8 * b->addr_pos;
-        gui_fill_rect(cx, y, 2, 16, tok->accent);
-    }
+    if (!b->addr_focused) return;
+    int cx = x + 8 * b->addr_pos;
+    int maxx = bl->x + bl->w - 2;
+    if (cx > maxx) cx = maxx;
+    gui_fill_rect(cx, y, 2, 16, tok->accent);
 }
 
 /* 点击窗口任意位置：raise 置前 + 切回浏览器自己的键盘钩子。 */
@@ -1489,12 +1494,16 @@ static void br_build_ui(br_inst_t *b) {
         b->blocks++;
     }
 
-    blk_spec addr = br_panel(LAYER_WORK, -1, 20, 1);
+    /* 宽度不能写 -1：layout 把负宽归零（layout.c:29），地址栏实际宽 0，
+     * 文字画出去后被父裁剪，只剩 "sam" 三个字母（用户 2026-12-11 反馈）。
+     * 用 grow=1 吃满工具条剩余宽度。 */
+    blk_spec addr = br_panel(LAYER_WORK, 0, 20, 1);
+    addr.grow = 1;
     addr.role_bg = ROLE_BG;
     addr.on_click = br_addr_click;
     addr.usr = b;
     addr.render = br_addr_render;
-    b->addr_blk = b_text(toolbar, &addr, b->addr);
+    b->addr_blk = b_rect(toolbar, &addr);   /* RECT 才吃 grow；文本由 render 自绘 */
 
     /* 内容视口：v0 顶部排布，超出由裁剪栈裁掉。 */
     blk_spec view = br_panel(LAYER_WORK, BR_VP_W, BR_VP_H, 0);
@@ -1890,13 +1899,14 @@ static void br2_window_build(br_inst_t *b) {
             b->blocks++;
         }
 
-        blk_spec addr = br_panel(LAYER_WORK, -1, BR2_TBAR_BTN_H, 1);
+        blk_spec addr = br_panel(LAYER_WORK, 0, BR2_TBAR_BTN_H, 1);
+        addr.grow = 1;      /* 同上：-1 会被归零，吃满本行剩余宽度 */
         addr.role_bg = ROLE_BG;
         addr.align_cross = XALN_CENTER;
         addr.on_click = br_addr_click;          /* v0 的回调按 br_inst_t 取 addr，直接复用 */
         addr.usr = b;
         addr.render = br_addr_render;
-        b->addr_blk = b_text(tb, &addr, b->addr);
+        b->addr_blk = b_rect(tb, &addr);   /* 同上：RECT + grow，文本由 render 自绘 */
         b->blocks++;
     }
 
