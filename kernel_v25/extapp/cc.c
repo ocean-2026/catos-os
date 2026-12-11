@@ -1073,6 +1073,7 @@ static void e_setcc(int cc) {
 static void e_test_setcc(int cc) { e_test_eax(); e_setcc(cc); }
 static void e_add_esp(int n) { if (n) { ob8(0x81); ob8(0xC4); ob32((uint32_t)n); } }
 static void e_bin_eax_ecx(int op) { ob8(op); ob8(0xC8); }   /* op eax, ecx */
+static void e_bin_ecx(int op) { ob8(op); ob8(0xC1); e_mov_eax_ecx(); }  /* op ecx, eax */
 static void e_cmp_eax_ecx(void) { ob8(0x39); ob8(0xC1); }   /* cmp ecx,eax */
 
 /* forward jumps */
@@ -1459,11 +1460,11 @@ static void gen_postfix(void) {
                     e_pop_ecx();                /* ecx = old */
                     switch (outer) {
                     case OP_PLUSASG:  e_bin_eax_ecx(0x01); break;
-                    case OP_MINUSASG: ob8(0x29); ob8(0xC1); e_mov_eax_ecx(); break;
+                    case OP_MINUSASG: e_bin_ecx(0x29); break;
                     case OP_MULASG:   ob8(0x0F); ob8(0xAF); ob8(0xC1); break;
-                    case OP_ANDASG:   ob8(0x21); ob8(0xC1); e_mov_eax_ecx(); break;
-                    case OP_ORASG:    ob8(0x09); ob8(0xC1); e_mov_eax_ecx(); break;
-                    case OP_XORASG:   ob8(0x31); ob8(0xC1); e_mov_eax_ecx(); break;
+                    case OP_ANDASG:   e_bin_ecx(0x21); break;
+                    case OP_ORASG:    e_bin_ecx(0x09); break;
+                    case OP_XORASG:   e_bin_ecx(0x31); break;
                     default: err_set("bad compound on deref"); break;
                     }
                     e_pop_ecx();                /* ecx = address */
@@ -1716,7 +1717,7 @@ static void gen_binary(int minprec) {
         switch (op) {
         case OP_PLUS:    e_bin_eax_ecx(0x01); break;              /* add eax,ecx */
         case OP_MINUS:
-            ob8(0x29); ob8(0xC1); e_mov_eax_ecx();                /* sub ecx,eax */
+            e_bin_ecx(0x29);                /* sub ecx,eax */
             if (lpsz > 1 && g_ex_psz > 0) {
                 /* pointer difference: byte count -> element count */
                 ob8(0x99);                                /* cdq */
@@ -1793,11 +1794,11 @@ static void gen_assign_expr(void) {
             e_pop_ecx();                     /* ecx = old */
             switch (o) {
             case OP_PLUSASG:  e_bin_eax_ecx(0x01); break;
-            case OP_MINUSASG: ob8(0x29); ob8(0xC1); e_mov_eax_ecx(); break;
+            case OP_MINUSASG: e_bin_ecx(0x29); break;
             case OP_MULASG:   ob8(0x0F); ob8(0xAF); ob8(0xC1); break;
-            case OP_ANDASG:   ob8(0x21); ob8(0xC1); e_mov_eax_ecx(); break;
-            case OP_ORASG:    ob8(0x09); ob8(0xC1); e_mov_eax_ecx(); break;
-            case OP_XORASG:   ob8(0x31); ob8(0xC1); e_mov_eax_ecx(); break;
+            case OP_ANDASG:   e_bin_ecx(0x21); break;
+            case OP_ORASG:    e_bin_ecx(0x09); break;
+            case OP_XORASG:   e_bin_ecx(0x31); break;
             default: err_set("bad compound on deref"); break;
             }
             e_pop_ecx();                     /* ecx = address */
@@ -1860,14 +1861,14 @@ static void gen_assign_expr(void) {
                     e_pop_ecx();                     /* ecx = old */
                     switch (o) {
                     case OP_PLUSASG:  e_bin_eax_ecx(0x01); break;
-                    case OP_MINUSASG: ob8(0x29); ob8(0xC1); e_mov_eax_ecx(); break;
+                    case OP_MINUSASG: e_bin_ecx(0x29); break;
                     case OP_MULASG:   ob8(0x0F); ob8(0xAF); ob8(0xC1); break;
                     case OP_DIVASG:   ob8(0x87); ob8(0xC8); ob8(0x99); ob8(0xF7); ob8(0xF9); break;
                     case OP_MODASG:   ob8(0x87); ob8(0xC8); ob8(0x99); ob8(0xF7); ob8(0xF9);
                                       ob8(0x89); ob8(0xD0); break;
-                    case OP_ANDASG:   ob8(0x21); ob8(0xC1); e_mov_eax_ecx(); break;
-                    case OP_ORASG:    ob8(0x09); ob8(0xC1); e_mov_eax_ecx(); break;
-                    case OP_XORASG:   ob8(0x31); ob8(0xC1); e_mov_eax_ecx(); break;
+                    case OP_ANDASG:   e_bin_ecx(0x21); break;
+                    case OP_ORASG:    e_bin_ecx(0x09); break;
+                    case OP_XORASG:   e_bin_ecx(0x31); break;
                     case OP_SHLASG:   ob8(0x87); ob8(0xC8); ob8(0xD3); ob8(0xE0); break;
                     case OP_SHRASG:   ob8(0x87); ob8(0xC8); ob8(0xD3); ob8(0xF8); break;
                     }
