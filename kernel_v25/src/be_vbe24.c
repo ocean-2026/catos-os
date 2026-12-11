@@ -118,7 +118,19 @@ static uint32_t  g_shadow_w, g_shadow_h, g_shadow_pitch;
 static int       g_shadow_mode;
 static int       g_sink_shadow;
 
+/* A.1211 离屏窗口 surface 目标：非空时所有绘制原语改投该 surface（BGR 三字节，
+ * 局部坐标由 g_surf_ox/oy 从绝对屏坐标换算）。surface 不由本模块分配/释放，
+ * 生命周期由 compose 侧 surface 池管理。 */
+static uint8_t  *g_surf;
+static uint32_t  g_surf_w, g_surf_h, g_surf_pitch;
+static int       g_surf_ox, g_surf_oy;
+
 static int dst_is_shadow(void) { return g_sink_shadow && g_shadow != 0; }
+static inline uint8_t  *dst_base(void)   { return g_surf ? g_surf : g_shadow; }
+static inline uint32_t  dst_pitch(void)  { return g_surf ? g_surf_pitch : g_shadow_pitch; }
+static inline uint32_t  dst_w(void)      { return g_surf ? g_surf_w : g_shadow_w; }
+static inline uint32_t  dst_h(void)      { return g_surf ? g_surf_h : g_shadow_h; }
+static inline int       dst_active(void) { return g_surf != 0 || (g_sink_shadow && g_shadow != 0); }
 static void shadow_seed_from_lfb(void);
 void vbe24_shadow_blit_rect(int x, int y, int w, int h);
 
@@ -205,9 +217,12 @@ static inline int layout_packed4(void) {
 
 static inline void put3(int x, int y, uint32_t c) {
     uint8_t b = (uint8_t)(c), g = (uint8_t)(c >> 8), r = (uint8_t)(c >> 16);
-    if (dst_is_shadow()) {
-        uint8_t *p = g_shadow + (uint32_t)y * g_shadow_pitch
-                              + (uint32_t)x * 3u;
+    if (dst_active()) {
+        int lx = g_surf ? x - g_surf_ox : x;
+        int ly = g_surf ? y - g_surf_oy : y;
+        if (lx < 0 || ly < 0 || lx >= (int)dst_w() || ly >= (int)dst_h()) return;
+        uint8_t *p = dst_base() + (uint32_t)ly * dst_pitch()
+                              + (uint32_t)lx * 3u;
         p[0] = b; p[1] = g; p[2] = r;
         return;
     }
@@ -225,21 +240,23 @@ static inline void put3(int x, int y, uint32_t c) {
 }
 
 static int clip(int *x, int *y, int *w, int *h) {
+    if (g_surf) { *x -= g_surf_ox; *y -= g_surf_oy; }
     if (*x < 0) { *w += *x; *x = 0; }
     if (*y < 0) { *h += *y; *y = 0; }
-    int W = dst_is_shadow() ? (int)g_shadow_w : GFX24_W;
-    int H = dst_is_shadow() ? (int)g_shadow_h : GFX24_H;
+    int W = dst_active() ? (int)dst_w() : GFX24_W;
+    int H = dst_active() ? (int)dst_h() : GFX24_H;
     if (*x + *w > W) *w = W - *x;
     if (*y + *h > H) *h = H - *y;
     return (*w > 0 && *h > 0);
 }
 
 static void fill(int x, int y, int w, int h, uint32_t c) {
-    if (dst_is_shadow()) {
+    if (dst_active()) {
         if (!clip(&x, &y, &w, &h)) return;
         uint8_t b = (uint8_t)c, g = (uint8_t)(c >> 8), r = (uint8_t)(c >> 16);
+        uint8_t *base = dst_base(); uint32_t pitch = dst_pitch();
         for (int j = 0; j < h; j++) {
-            uint8_t *p = g_shadow + (uint32_t)(y + j) * g_shadow_pitch
+            uint8_t *p = base + (uint32_t)(y + j) * pitch
                                   + (uint32_t)x * 3u;
             for (int i = 0; i < w; i++) {
                 p[(uint32_t)i * 3u]     = b;
@@ -496,14 +513,16 @@ void gfx24_rect(int x, int y, int w, int h, uint32_t rgb) {
 void gfx24_blit_stride(const uint8_t *src, int x, int y, int w, int h,
                        int src_stride) {
     if (!src || w <= 0 || h <= 0 || src_stride <= 0) return;
-    if (dst_is_shadow()) {
+    if (dst_active()) {
+        if (g_surf) { x -= g_surf_ox; y -= g_surf_oy; }
         if (x < 0) { w += x; x = 0; }
         if (y < 0) { h += y; y = 0; }
-        if (x + w > (int)g_shadow_w) w = (int)g_shadow_w - x;
-        if (y + h > (int)g_shadow_h) h = (int)g_shadow_h - y;
+        if (x + w > (int)dst_w()) w = (int)dst_w() - x;
+        if (y + h > (int)dst_h()) h = (int)dst_h() - y;
         if (w <= 0 || h <= 0) return;
+        uint8_t *base = dst_base(); uint32_t pitch = dst_pitch();
         for (int j = 0; j < h; j++) {
-            uint8_t *d = g_shadow + (uint32_t)(y + j) * g_shadow_pitch
+            uint8_t *d = base + (uint32_t)(y + j) * pitch
                                   + (uint32_t)x * 3u;
             for (int i = 0; i < w; i++) {
                 const uint8_t *s = src +
@@ -597,6 +616,9 @@ int vbe24_shadow_init(void) {
 
 void vbe24_shadow_sink(int on) { g_sink_shadow = on && g_shadow; }
 
+uint8_t *vbe24_shadow_ptr(void)     { return g_shadow; }
+uint32_t vbe24_shadow_pitch_get(void) { return g_shadow_pitch; }
+
 int vbe24_shadow_mode(void) { return g_shadow_mode; }
 
 /* 把影子缓冲里的一条矩形逐行拷回 LFB（损伤矩形 / 光标精灵区）。 */
@@ -625,16 +647,74 @@ void vbe24_shadow_blit_rect(int x, int y, int w, int h) {
         }
     }
 }
+/* ---- A.1211 离屏 surface 目标 / 后台缓冲采样 / 回扫等待（kernel 内部） -------- */
+
+void vbe24_surf_target(const uint8_t *buf, uint32_t pitch,
+                       int ox, int oy, int w, int h) {
+    g_surf = (uint8_t *)buf;
+    g_surf_pitch = pitch; g_surf_w = (uint32_t)w; g_surf_h = (uint32_t)h;
+    g_surf_ox = ox; g_surf_oy = oy;
+}
+void vbe24_surf_off(void) { g_surf = 0; }
+
+/* 把 surface 局部矩形 (sx,sy,sw,sh) 合成进整屏后台缓冲的 (dx,dy)。 */
+void vbe24_surf_blit_to_back(int sx, int sy, int sw, int sh, int dx, int dy) {
+    if (!g_surf || !g_shadow) return;
+    if (dx < 0) { sw += dx; dx = 0; }
+    if (dy < 0) { sh += dy; dy = 0; }
+    if (dx + sw > (int)g_shadow_w) sw = (int)g_shadow_w - dx;
+    if (dy + sh > (int)g_shadow_h) sh = (int)g_shadow_h - dy;
+    if (sw <= 0 || sh <= 0) return;
+    for (int j = 0; j < sh; j++) {
+        const uint8_t *s = g_surf + (uint32_t)(sy + j) * g_surf_pitch
+                                 + (uint32_t)sx * 3u;
+        uint8_t *d = g_shadow + (uint32_t)(dy + j) * g_shadow_pitch
+                               + (uint32_t)dx * 3u;
+        for (int i = 0; i < sw; i++) {
+            d[(uint32_t)i * 3u]     = s[(uint32_t)i * 3u];
+            d[(uint32_t)i * 3u + 1] = s[(uint32_t)i * 3u + 1];
+            d[(uint32_t)i * 3u + 2] = s[(uint32_t)i * 3u + 2];
+        }
+    }
+}
+
+/* 只读后台缓冲（影子）像素；影子未启用时回读 LFB。供玻璃背景采样。 */
+uint32_t vbe24_back_getpx(int x, int y) {
+    if (g_shadow) {
+        if (x < 0 || x >= (int)g_shadow_w || y < 0 || y >= (int)g_shadow_h) return 0;
+        const uint8_t *p = g_shadow + (uint32_t)y * g_shadow_pitch
+                                   + (uint32_t)x * 3u;
+        return ((uint32_t)p[2] << 16) | ((uint32_t)p[1] << 8) | (uint32_t)p[0];
+    }
+    if (!lfb || x < 0 || x >= GFX24_W || y < 0 || y >= GFX24_H) return 0;
+    volatile uint8_t *p = lfb + (uint32_t)y * g_pitch + (uint32_t)x * g_stride;
+    return ((uint32_t)p[g_r] << 16) | ((uint32_t)p[g_g] << 8) | (uint32_t)p[g_b];
+}
+
+/* 等待垂直回扫窗口。返回 1 = 读到真实回扫状态并等到回扫；0 = 端口状态静态
+ * （无 VGA 回扫寄存器），调用方改用固定节拍。QEMU std VGA 下 0x3DA bit3
+ * 随扫描期翻转；两次采样同值即判为不可读。 */
+int vbe24_wait_retrace(void) {
+    uint8_t a = inb(0x3DA), b = inb(0x3DA);
+    if ((a & 0x08u) == (b & 0x08u)) return 0;
+    int spins = 200000;
+    while ((inb(0x3DA) & 0x08u) == 0 && --spins) ;
+    if (!spins) return 0;
+    return 1;
+}
+
 void     gfx24_putpx(int x, int y, uint32_t rgb) {
     if (!lfb || x < 0 || x >= GFX24_W || y < 0 || y >= GFX24_H) return;
     put3(x, y, rgb);
 }
 
 uint32_t gfx24_getpx(int x, int y) {
-    if (dst_is_shadow()) {
-        if (x < 0 || x >= (int)g_shadow_w || y < 0 || y >= (int)g_shadow_h) return 0;
-        const uint8_t *p = g_shadow + (uint32_t)y * g_shadow_pitch
-                                   + (uint32_t)x * 3u;
+    if (dst_active()) {
+        int lx = g_surf ? x - g_surf_ox : x;
+        int ly = g_surf ? y - g_surf_oy : y;
+        if (lx < 0 || lx >= (int)dst_w() || ly < 0 || ly >= (int)dst_h()) return 0;
+        const uint8_t *p = dst_base() + (uint32_t)ly * dst_pitch()
+                                   + (uint32_t)lx * 3u;
         return ((uint32_t)p[2] << 16) | ((uint32_t)p[1] << 8) | (uint32_t)p[0];
     }
     if (!lfb || x < 0 || x >= GFX24_W || y < 0 || y >= GFX24_H) return 0;

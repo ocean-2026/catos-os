@@ -327,4 +327,37 @@ void      registry_selftest(void);
  * 业务路径不得直接写全局钩子或私有 active（04-C3.3 F-1/F-2）。 */
 int       gui_focus_set(uint32_t inst_id);
 
+/* ---- A.1211 渲染底座 / B.1211 液态玻璃（内部模块，不进 CE ABI） ------------ */
+/* render_surf.c */
+void      surf_session_reset(void);
+void      surf_set(int on);
+int       surf_enabled(void);
+uint8_t  *surf_acquire(block_id id, int w, int h, uint32_t *pitch);
+void      surf_invalidate(block_id id);
+void      surf_note_event(void);
+uint32_t  surf_frame_commit_events(void);
+void      surf_frame_counters_reset(void);
+void      surf_note_surf(void);
+void      surf_note_deg(void);
+void      surf_note_occl_window(void);
+void      surf_note_bg_miss(void);
+void      surf_note_present_retrace(void);
+void      surf_note_present_fallback(void);
+void      surf_note_drop_frame(void);
+void      surf_note_idle_frame(void);
+void      bgcache_init(void);
+void      bgcache_invalidate(void);
+int       bgcache_valid(void);
+void      bgcache_snapshot(const uint8_t *back, uint32_t pitch);
+void      bgcache_restore(uint8_t *back, uint32_t pitch, int x, int y, int w, int h);
+void      surf_stage_record(int stage, uint32_t us);
+void      surf_report(void);
+/* glass.c */
+void      glass_session_reset(void);
+void      glass_set(int on);
+int       glass_enabled(void);
+int       glass_capture(block *root);
+void      glass_apply(block *root);
+void      glass_report(void);
+
 #endif /* CATOS_GUI_INT_H */
