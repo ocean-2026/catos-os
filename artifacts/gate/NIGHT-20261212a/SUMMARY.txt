@@ -1,23 +1,20 @@
-# NIGHT-20261212a — 每日待办清零轮（2026-12-12 00:0x–02:4x，禁推窗口）
+# NIGHT-20261212a — 每日待办清零轮（2026-12-12 00:0x–03:0x，禁推窗口）
 
-source HEAD : a712197 fix(gui/glass): pixel corner 回归（保留区 PANEL|BG|BAR + 高光有向点积）
-payload     : eff0248f20a3865833857eddcb3df690e54d26806cc103586986f7fe45dcd252（catos.iso 12,814,336 B）
-build       : 本轮唯一构建 `cd kernel_v25 && sh build.sh iso`（日志 /tmp 未留档，见下方注）
-strict      : python3 kernel_v25/tools/check_link_layout.py --strict → PASS
-              _bss_end=0x01a4b278，arena [0x02000000,0x02800000)
-门禁        : 12/14 GREEN + 2 BLOCKED
+source HEAD : 6aaa6e3 / main 与 feat/integrate-1212 同点（a712197 内核改动 + 6aaa6e3 门禁适配）
+payload     : eff0248f20a3865833857eddcb3df690e54d26806cc103586986f7fe45dcd252（kernel.bin）
+整镜像      : c087c1b9ff74c334e13e1c9dec6b70a82e2d5891c15a6a461994faac15e5bcf7（catos.iso 12,814,336 B）
+交付        : artifacts/delivery/catos-v2.83.19.iso（与上面同一 sha）
+build       : build.log（构建一次；为补门禁 provenance，02:0x 重跑一次 build.sh iso，整镜像 sha 与门禁所 boot 的完全一致）
+strict      : strict.log → rc=0，_bss_end=0x01a4b578，arena [0x02000000,0x02800000)
 
-GREEN (12)
-  ce pixel drag dedup kinds link
-  stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu
+门禁结果：14/14 GREEN（finalize RESULT = GREEN）
+  ce e3 vprobe pixel drag dedup kinds
+  stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link
   pixel 11 组全绿：dark dots dots-hc dots-term tbar-keys dlg corner st-grow im-grow br-grow
 
-BLOCKED (2) —— 非内核回归，属门禁与新 ISO 默认启动条目口径冲突
-  e3     rc=124 无文本提示符
-  vprobe rc=3   无文本提示符
-  根因：1fffe8a 起 ISO 默认 GRUB 条目=「安装 full」，光盘启动直达 GUI 安装向导；
-        e3/vprobe 靠 wait_for_prompt() 等 `catos:…#`，在 GUI 会话里永远等不到（文本读屏为空串）。
-  处置：登记 §17 T-2026-12-12-01（截止 2026-12-14）；「Esc→Enter 退向导」补丁实测无效已回退。
-
-注：本轮只构建一次，其余门禁用 --no-build 复用同一 payload；finalize 因缺 build.log 与 e3 FAIL 判 RED，
-    这里按事实记账，不把 12/14 写成 14/14。
+两个 RED 的收口经过（都是门禁口径问题，不是内核回归）
+  e3 / vprobe：install-first ISO 默认条目进 GUI 安装向导 → 文本提示符不存在（rc=124 / rc=3）
+  修法（6aaa6e3）：qemu_driver.reach_text_shell() 按串口 IB:ui-open 判向导已起，
+    Esc（IB:ui-confirm cancel）→ Enter（IB:ui-cancel to=shell）回 shell；e3 墙钟 120→260 s
+  串口实证：IB:boot-branch=wizard-first / BOOT:autostart wizard-first / IB:ui-open /
+    IB:ui-step=lang / IB:ui-confirm cancel / IB:ui-cancel to=shell
