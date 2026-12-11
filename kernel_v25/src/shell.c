@@ -8386,6 +8386,20 @@ void shell_run(void) {
         char ib[32];
         int n = fs_fs_ready() ? fs_read_text("/etc/install.ok", ib, (int)sizeof(ib) - 1) : 0;
         ser_write(n > 0 ? "IB:installed=yes\n" : "IB:installed=no\n");
+        /* install-firstboot-1211: 单串口行说明本次引导走了哪条分支，判据与
+         * IB:installed= 同源（/etc/install.ok），不得互相矛盾：
+         *   preview-desktop  预览只读会话（catos.mode=preview），进预览桌面
+         *   installed-shell  盘装态（install.ok 存在），走正常桌面/Shell 流程
+         *   wizard-first     ISO full、根盘未成型且挂有目标盘，开机拉起安装向导
+         *   bare-shell       其余未安装态（样本盘/无盘）：停在 Shell 提示符（探针场景）
+         */
+        int no_root = !fs_fs_ready();
+        const char *branch;
+        if (boot_mode_is_preview()) branch = "preview-desktop";
+        else if (n > 0) branch = "installed-shell";
+        else if (no_root && ata_drive_count() > 0) branch = "wizard-first";
+        else branch = "bare-shell";
+        ser_write("IB:boot-branch="); ser_write(branch); ser_write("\n");
     }
     btime_mark("S1 fs_init done");
     hive_set_user(g_uid);     /* v2.67: HKCU -> HKU\<uid>                      */
@@ -8426,9 +8440,14 @@ void shell_run(void) {
     grants_init();          /* T-02: capability delegation lineage (/etc/grants) */
     session_apply();                /* boot session = root (initial user) */
     btime_mark("S5 user/acl/session");
-    if (!fs_fs_ready())
+    if (!fs_fs_ready()) {
         vga_write(tr(L_NO_FAT32));
-    else {
+        /* install-firstboot-1211：无根 FS（ISO 引导 + 空盘/无盘）时 /etc/autostart
+         * 读不到，alen<=0，#else 分支只做 wizard-first / preview 自启判定，
+         * 不播种任何文件；向导装盘时由 install.c 负责 mkfs + 播种。 */
+        boot_autostart();
+        btime_mark("S8 autostart done");
+    } else {
         ce_install_builtins();      /* fallback: install built-in apps at boot */
         btime_mark("S6 builtins installed");
         ce_install_pkg_repo();      /* NIGHT-P4: seed /pkg/ local repo + index */
@@ -9148,7 +9167,9 @@ static const char *const AUTOSTART_DEFAULT =
 /* 探针镜像专用（-DCATOS_FM_PROBE=1）：跳过 autostart 里阻塞 shell 的 `gui`
  * 桌面命令；`about` 等其余命令照常执行。宏未定义时行为与主线完全一致。 */
 static void boot_autostart(void) {
-    if (!fs_fs_ready()) return;
+    /* install-firstboot-1211：无根 FS（ISO + 空盘/无盘）时跳过播种/脚本枚举，
+     * 但下方 wizard-first / preview 自启判定仍要执行，不能在这里 return。 */
+    if (fs_fs_ready()) {
     /* seed dir + default banner (fs_write_raw skips an existing file) */
     fs_mkdir(AUTOSTART_DIR);
     fs_write_raw(AUTOSTART_DIR "/banner.sh", AUTOSTART_DEFAULT,
@@ -9248,12 +9269,13 @@ static void boot_autostart(void) {
         }
         g_script_mode = 0;
     }
+    } /* end fs_fs_ready() seed/enum block */
     /* R21 桌面自启动优先级：盘内 /etc/autostart 存在（非空）→ 用它执行；
      * 否则看编译开关 GUI_AUTOSTART=1 → 内置默认进块桌面；否则停 shell。
      * 门禁 / 探针镜像默认编译为 0，必须停在 prompt，不能被自动进桌面。 */
     {
         static char au[256];
-        int alen = fs_read_text("/etc/autostart", au, (int)sizeof(au) - 1);
+        int alen = fs_fs_ready() ? fs_read_text("/etc/autostart", au, (int)sizeof(au) - 1) : 0;
         if (alen > 0) {
             au[alen] = 0;
             vga_write("autostart: /etc/autostart\n");
@@ -9283,6 +9305,21 @@ static void boot_autostart(void) {
 #if GUI_AUTOSTART
             ser_write("BOOT:autostart gui\n");
             cmd_gui((char *)0);
+#else
+            /* install-firstboot-1211：
+             *   - preview 只读会话 → 自动进预览桌面（带预览角标，绝不装盘）；
+             *   - full 引导态且未安装 → 开机自动进桌面并随即弹出安装向导
+             *     （IB:ui-open），无需人敲 `gui`；
+             *   - 已安装盘（install.ok 存在）不自动进桌面，停在 shell 走正常流程。
+             * 判据与上面 IB:installed= / IB:boot-branch= 同源。 */
+            if (boot_mode_is_preview()) {
+                ser_write("BOOT:autostart preview-desktop\n");
+                cmd_gui((char *)0);
+            } else if (instwiz_not_installed() && !fs_fs_ready() &&
+                       ata_drive_count() > 0) {
+                ser_write("BOOT:autostart wizard-first\n");
+                cmd_gui((char *)0);
+            }
 #endif
         }
     }

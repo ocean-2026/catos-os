@@ -33,5 +33,7 @@ enum {
 
 int         install_run(void);
 const char *install_strerror(int code);
+/* install-firstboot-1211: 向导选定的界面语言（"zh"/"en"），装盘时写入目标盘 /etc/lang。 */
+void        install_set_lang(const char *code);
 
 #endif

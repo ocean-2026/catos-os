@@ -18,6 +18,7 @@
 #include "kstring.h"
 #include "keyboard.h"
 #include "fs.h"
+#include "ata.h"     /* install-firstboot-1211: 目标盘存在性判定 */
 #include "lang.h"       /* i18n 第一刀：菜单/标题/任务栏/状态 trs 内联对 */
 #include "cdeconf.h"    /* v2.82 A1.4: /etc/cde.conf scheme -> gui token  */
 #include "ce.h"         /* ce_blk_rec2_t：声明语法 img=/icon= 探针落地 */
@@ -6280,7 +6281,11 @@ void gui_shell_cmd(const char *arg) {
     int flush_probe = probe_flush_inset || probe_flush_hpair ||
                       probe_flush_vgroup || probe_flush_bleed;
     gui_begin();
-    if (!free_sample && !flush_probe) gui_demo_build();
+    /* install-firstboot-1211：向导优先会话（full + 未安装）不铺 demo 桌面壳
+     * （任务栏/侧栏/样本图标），向导是唯一前台窗口；preview 与已安装盘仍走完整桌面。 */
+    int wizard_first = !boot_mode_is_preview() && instwiz_not_installed()
+                       && !fs_fs_ready() && ata_drive_count() > 0;
+    if (!free_sample && !flush_probe && !wizard_first) gui_demo_build();
     if (shot_reset) { gui_reset(); if (!free_sample && !flush_probe) gui_demo_build(); }
     if (shot_tok != TOK_DARK) gui_theme_set(shot_tok);
     if (shot_style >= 0) gui_style_set(shot_style);
@@ -6390,7 +6395,8 @@ void gui_shell_cmd(const char *arg) {
      * preview 只读会话不弹；已安装系统（install.ok 存在）直接进桌面。判据与
      * shell.c 的 IB:installed= 打点一致（instwiz_not_installed()）。 */
     if (app_open == APP_INSTWIZ ||
-        (app_open == APP_NONE && !boot_mode_is_preview() && instwiz_not_installed())) {
+        (app_open == APP_NONE && !boot_mode_is_preview() && instwiz_not_installed()
+         && !fs_fs_ready() && ata_drive_count() > 0)) {
         gui_instwiz_open();
     }
     if (app_open == APP_CALC) gui_calc_open();

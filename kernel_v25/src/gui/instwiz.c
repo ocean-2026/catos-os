@@ -40,6 +40,8 @@ static int        iw_active;
 static block_id   iw_root, iw_body, iw_footer;
 static int        iw_step, iw_lang, iw_drv, iw_ndrv, iw_rc;
 static int        iw_installing;
+static int        iw_confirm;      /* 二次确认浮层：1=正在确认是否取消安装 */
+static int        iw_prev_step;     /* 进入确认浮层前所在的步骤 */
 static uint32_t   iw_sec[IW_MAX_DRV];
 static char       iw_disk_txt[IW_MAX_DRV][48];
 
@@ -119,6 +121,18 @@ static void iw_body_render(block_id id) {
     int x = b->x + IW_PAD, y = b->y + IW_PAD;
     int row_y = y + IW_ROWH;
 
+    if (iw_confirm) {
+        gui_draw_text_utf8(x, y, trs("Cancel installation?", "确认取消安装？"), tok->fg, 1);
+        gui_draw_text_utf8(x, row_y,
+            trs("No changes have been written to the disk yet.", "尚未向磁盘写入任何内容。"),
+            tok->fg, 1);
+        gui_draw_text_utf8(x, row_y + IW_ROWH,
+            trs("Choose Continue to go back, or Quit to leave the installer.",
+                "选择「继续安装」返回向导，或「退出向导」离开安装程序。"),
+            tok->fg, 1);
+        return;
+    }
+
     if (iw_step == IW_ST_LANG) {
         gui_draw_text_utf8(x, y, trs("Choose language", "选择语言"), tok->fg, 1);
         for (int i = 0; i < 2; i++) {
@@ -131,6 +145,9 @@ static void iw_body_render(block_id id) {
         if (iw_ndrv == 0) {
             gui_draw_text_utf8(x, row_y,
                 trs("No writable hard disk attached", "未发现可安装的硬盘"), tok->fg, 1);
+            gui_draw_text_utf8(x, row_y + IW_ROWH,
+                trs("Attach a disk and retry, or Cancel to quit.",
+                    "请挂载硬盘后重试，或取消向导退出。"), tok->fg, 1);
         }
         for (int i = 0; i < iw_ndrv; i++) {
             int ry = row_y + IW_ROWH * i;
@@ -196,6 +213,7 @@ static void iw_do_install(void) {
     gui_mark_dirty(iw_body);
     layout_run();
     gui_frame();
+    install_set_lang(iw_lang == 0 ? "zh" : "en");
     iw_rc = install_run();
     iw_installing = 0;
     ser_write("IB:ui-done code="); iw_dec((uint32_t)iw_rc); ser_write("\n");
@@ -216,9 +234,47 @@ static void iw_btn_install(block_id id, int32_t lx, int32_t ly) {
     if (iw_installing) return;
     iw_do_install();
 }
+static void iw_btn_retry(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    if (iw_installing) return;
+    iw_goto(IW_ST_DISK);
+}
+
+/* 二次确认：取消/退出安装前先问一次，避免误触直接退出。 */
+static void iw_ask_cancel(void) {
+    if (iw_installing || iw_confirm) return;
+    iw_prev_step = iw_step;
+    iw_confirm = 1;
+    iw_rebuild_footer();
+    gui_mark_dirty(iw_body);
+    layout_run();
+    ser_write("IB:ui-confirm cancel\n");
+}
+static void iw_continue(void) {
+    iw_confirm = 0;
+    iw_goto(iw_prev_step);
+}
+/* 确认退出：关向导并请求退出 GUI 会话，回到文本 Shell 提示符（去处明确，不卡死）。 */
+static void iw_quit(const char *tag) {
+    gui_instwiz_close_all();
+    ser_write("IB:ui-"); ser_write(tag); ser_write("\n");
+    gui_request_exit();
+}
+static void iw_btn_ask_cancel(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    iw_ask_cancel();
+}
+static void iw_btn_continue(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    iw_continue();
+}
+static void iw_btn_quit(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    iw_quit("cancel to=shell");
+}
 static void iw_btn_close(block_id id, int32_t lx, int32_t ly) {
     (void)id; (void)lx; (void)ly;
-    gui_instwiz_close_all();
+    iw_quit("close to=shell");
 }
 
 static void iw_add_btn(block_id row, const char *label,
@@ -235,8 +291,11 @@ static void iw_rebuild_footer(void) {
     if (!f) return;
     while (f->first_child) b_remove(f->first_child->id);
 
-    if (iw_step == IW_ST_LANG) {
-        iw_add_btn(iw_footer, trs("Cancel", "取消"), iw_btn_close);
+    if (iw_confirm) {
+        iw_add_btn(iw_footer, trs("Continue", "继续安装"), iw_btn_continue);
+        iw_add_btn(iw_footer, trs("Quit", "退出向导"), iw_btn_quit);
+    } else if (iw_step == IW_ST_LANG) {
+        iw_add_btn(iw_footer, trs("Cancel", "取消"), iw_btn_ask_cancel);
         iw_add_btn(iw_footer, trs("Next", "下一步"), iw_btn_next);
     } else if (iw_step == IW_ST_DISK) {
         iw_add_btn(iw_footer, trs("Back", "上一步"), iw_btn_back);
@@ -245,7 +304,12 @@ static void iw_rebuild_footer(void) {
         iw_add_btn(iw_footer, trs("Back", "上一步"), iw_btn_back);
         iw_add_btn(iw_footer, trs("Install", "安装"), iw_btn_install);
     } else if (!iw_installing) {
-        iw_add_btn(iw_footer, trs("Close", "关闭"), iw_btn_close);
+        if (iw_rc == INST_OK) {
+            iw_add_btn(iw_footer, trs("Close", "关闭"), iw_btn_close);
+        } else {
+            iw_add_btn(iw_footer, trs("Retry", "重试"), iw_btn_retry);
+            iw_add_btn(iw_footer, trs("Close", "关闭"), iw_btn_close);
+        }
     }
 }
 
@@ -261,7 +325,13 @@ static void iw_goto(int step) {
 static int iw_key(int code, void *ud) {
     (void)ud;
     if (!iw_active) return 0;
-    if (code == 27) { gui_instwiz_close_all(); return 1; }
+    if (iw_installing) return 1;   /* 装盘进行中吞掉键盘，避免误触 */
+    if (iw_confirm) {
+        if (code == 27) { iw_continue(); return 1; }              /* Esc = 返回向导 */
+        if (code == 0x0d || code == 0x0a) { iw_quit("cancel to=shell"); return 1; }  /* Enter = 退出 */
+        return 1;
+    }
+    if (code == 27) { iw_ask_cancel(); return 1; }
     if (iw_step == IW_ST_LANG) {
         if (code == KB_UP || code == KB_DOWN) { iw_lang ^= 1; gui_mark_dirty(iw_body); return 1; }
         if (code == 0x0d || code == 0x0a) { iw_btn_next(0, 0, 0); return 1; }
@@ -281,7 +351,7 @@ static int iw_key(int code, void *ud) {
 
 static void iw_close_click(block_id id, int32_t lx, int32_t ly) {
     (void)id; (void)lx; (void)ly;
-    gui_instwiz_close_all();
+    iw_ask_cancel();
 }
 
 /* ---- 打开 / 关闭 --------------------------------------------------------- */
@@ -291,6 +361,8 @@ void gui_instwiz_close_all(void) {
     iw_active = 0;
     iw_body = iw_footer = 0;
     iw_ndrv = iw_drv = 0;
+    iw_confirm = 0;
+    iw_prev_step = 0;
     gui_set_key_hook(0, 0);
 }
 
@@ -302,6 +374,10 @@ void gui_instwiz_open(void) {
         return;
     }
     iw_gather_disks();
+    iw_confirm = 0;
+    iw_prev_step = 0;
+    iw_installing = 0;
+    iw_rc = 0;
 
     block_id root_id = gui_root_block()->id;
     blk_spec root = iw_proto(LAYER_WORK, IW_BODY_W + IW_PAD * 2,

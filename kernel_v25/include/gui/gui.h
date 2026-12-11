@@ -49,6 +49,8 @@ void      gui_rebuild(const blk_desc *d, int n);      /* 全量重建 */
 /* ---- 输入泵（shell 主循环调用） ---- */
 void      gui_pump_input(void);
 int       gui_should_exit(void);
+/* install-firstboot-1211: 请求退出当前 GUI 会话（idle 循环随即退回文本 Shell）。 */
+void      gui_request_exit(void);
 
 /* ---- 探针计数（规格 §9，真实计数，不许写死） ---- */
 uint32_t  stat_frames(void);

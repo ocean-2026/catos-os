@@ -97,12 +97,23 @@ run_q() {
 # ---- 四步本体 ----------------------------------------------------------
 step_a() {  # $1 = blank disk path
     rm -f "$1"; truncate -s 64M "$1"
+    # install-firstboot-1211 wizard-first 路径：ISO full 且未安装时开机自动进桌面并
+    # 弹出向导（IB:ui-open），无需人敲 `install`。原断言（iso-grub / installed=no /
+    # install-stage1|2|kernel|ok）全部保留；向导四步由键盘 Enter 推进。反例（未弹向导、
+    # 装盘任一段失败）仍会让对应 wait 超时 → 本门变红。
     run_q stepA "$OUT/stepA-install.log" a \
         --iso "$K/catos.iso" --disk "$1" \
-        --step "wait:S9 shell prompt ready" \
-        --step "need:IB:boot=iso-grub magic=0x2badb002" \
+        --step "wait:IB:boot=iso-grub magic=0x2badb002" \
         --step "need:IB:installed=no" \
-        --step "key:install" \
+        --step "need:IB:boot-branch=wizard-first" \
+        --step "wait:IB:desktop-up mode=vbe24" \
+        --step "wait:IB:ui-open" \
+        --step "wait:IB:ui-step=lang" \
+        --step "keyraw:ret" \
+        --step "wait:IB:ui-step=disk" \
+        --step "keyraw:ret" \
+        --step "wait:IB:ui-step=confirm" \
+        --step "keyraw:ret" \
         --step "wait:IB:install-stage1 ok" \
         --step "wait:IB:install-stage2 ok" \
         --step "wait:IB:install-kernel ok" \
@@ -117,6 +128,7 @@ step_b() {  # $1 = installed disk (in place; readback is what counts)
         --step "forbid:BOOTDEV:iso-grub" \
         --step "need:BOOTDEV:disk-stage1 magic=0x43415431 stage1_param=ok" \
         --step "need:IB:installed=yes" \
+        --step "need:IB:boot-branch=installed-shell" \
         --step "shot:B1-disk-desktop" \
         --step "key:gui" \
         --step "wait:IB:desktop-up" \
@@ -134,6 +146,7 @@ step_c() {  # $1 = disk carrying the persisted setting
         --step "wait:S9 shell prompt ready" \
         --step "need:BOOTDEV:disk-stage1 magic=0x43415431" \
         --step "need:IB:installed=yes" \
+        --step "need:IB:boot-branch=installed-shell" \
         --step "need:IB:cfg accent=$ACCENT" \
         --step "shot:C1-reboot-persisted"
 }
