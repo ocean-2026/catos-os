@@ -2115,6 +2115,41 @@ static sym_t *parse_fptr_local(int rsz, int rptr, int rst, int uns, int is_const
     return s;
 }
 
+/* One element of a local brace initialiser: 1-D `int a[N]`, 2-D
+ * `int a[R][C] = { {..}, {..} }`, or scalar `int x = { 5 }` (C89 allows
+ * the braces).  `off` is the byte offset from ebp, `unit` the element
+ * size, `ptr` non-zero when the slot holds a pointer (string literals
+ * then store their reloc'd data address).
+ * Note: the old inline copy emitted e_mov_eax() BEFORE negating, so
+ * `{ -5 }` stored +5; here the value is negated first. */
+static int init_elem(sym_t *s, int off, uint32_t unit, int ptr) {
+    int neg = 0, v = 0;
+    if (accept_op(OP_MINUS)) neg = 1;
+    if (cur()->kind == TK_NUM || cur()->kind == TK_CHR) {
+        v = cur()->num; g_ti++;
+        if (neg) v = -v;
+        e_mov_eax(v);
+    } else if (cur()->kind == TK_STR && ptr) {
+        token_t *st;
+        int o, w;
+        if (neg) { err_set("bad local array initialiser"); return 0; }
+        st = cur();
+        if (g_dlen + (uint32_t)st->len + 1 > g_data_cap) { err_set("data section full"); return 0; }
+        o = (int)g_dlen;
+        w = str_decode((char *)&g_data[g_dlen], (int)g_data_cap - 1 - (int)g_dlen,
+                       st->sp, st->len);
+        g_dlen += (uint32_t)w;
+        if (g_dlen < g_data_cap) g_data[g_dlen++] = 0;
+        e_data_addr(o);
+        g_ti++;
+    } else { err_set("bad local array initialiser"); return 0; }
+    e_push_eax();
+    e_lea_eax_ebp(s->off + off);
+    e_pop_ecx();
+    if (unit == 1) e_st8_eax_ptr(); else e_st_eax_ptr();
+    return 1;
+}
+
 static void gen_local_decl(int need_semi) {
     int sz, ptr, st = -1, uns = 0, is_const = 0;
     int is_arr = 0, arr_sz = 0, arr_inner = 0;
@@ -2146,42 +2181,49 @@ static void gen_local_decl(int need_semi) {
         }
         if (accept_op(OP_ASG)) {
             if (at_op(OP_LB)) {
-                /* local array brace init: int a[4] = { 0, 0, 0, 0 }; */
+                /* Brace initialiser, one element at a time via init_elem():
+                 *   1-D   int a[4]   = { 0, 0, 0, 0 };
+                 *   2-D   int a[2][3] = { {1,2,3}, {4,5,6} };  (rows may also
+                 *         be written flat: { 1,2,3,4,5,6 })
+                 *   scalar int x = { 5 };
+                 */
                 g_ti++;
                 uint32_t unit = ptr ? 4 : sz;
-                int idx = 0;
-                while (!at_op(OP_RB) && cur()->kind != TK_EOF) {
-                    int neg = 0;
-                    if (accept_op(OP_MINUS)) neg = 1;
-                    int v = 0;
-                    if (cur()->kind == TK_NUM || cur()->kind == TK_CHR) {
-                        v = cur()->num; g_ti++; e_mov_eax(v);
-                    } else if (cur()->kind == TK_STR && ptr) {
-                        /* local pointer array from string literals: append the
-                         * string to data and store its reloc'd address in slot */
-                        token_t *st = cur();
-                        if (g_dlen + (uint32_t)st->len + 1 > g_data_cap) {
-                            err_set("data section full"); return;
-                        }
-                        int o = (int)g_dlen;
-                        int w = str_decode((char *)&g_data[g_dlen],
-                                           (int)g_data_cap - 1 - (int)g_dlen,
-                                           st->sp, st->len);
-                        g_dlen += (uint32_t)w;
-                        if (g_dlen < g_data_cap) g_data[g_dlen++] = 0;
-                        e_data_addr(o);
+                int cols = (is_arr && arr_inner > 0) ? arr_inner : 1;
+                int rows = is_arr ? arr_sz : 1;
+                int ridx = 0, cidx = 0, n = 0;
+                if (rows < 1) rows = 1;
+                for (;;) {
+                    if (at_op(OP_RB) || cur()->kind == TK_EOF) break;
+                    if (is_arr && cols > 1 && at_op(OP_LB)) {
+                        /* nested row: { a, b, ... } */
+                        if (ridx >= rows) { err_set("too many initialisers"); return; }
                         g_ti++;
-                    } else { err_set("bad local array initialiser"); return; }
-                    if (neg) v = -v;
-                    e_push_eax();
-                    e_lea_eax_ebp(s->off + idx * (int)unit);
-                    e_pop_ecx();
-                    if (unit == 1) e_st8_eax_ptr(); else e_st_eax_ptr();
-                    idx++;
-                    accept_op(OP_COMMA);
+                        cidx = 0;
+                        while (!at_op(OP_RB) && cur()->kind != TK_EOF) {
+                            if (cidx >= cols) { err_set("too many row initialisers"); return; }
+                            if (!init_elem(s, (int)((ridx * cols + cidx) * (int)unit), unit, ptr)) return;
+                            cidx++; n++;
+                            if (accept_op(OP_COMMA)) continue;
+                            break;
+                        }
+                        if (!accept_op(OP_RB)) { err_set("expected }"); return; }
+                        ridx++;
+                    } else {
+                        int slot;
+                        if (!is_arr) slot = 0;
+                        else if (arr_inner > 0) slot = ridx * cols + cidx;
+                        else slot = n;
+                        if (is_arr && slot >= rows * cols) { err_set("too many initialisers"); return; }
+                        if (!init_elem(s, (int)(slot * (int)unit), unit, ptr)) return;
+                        n++;
+                        if (is_arr && arr_inner > 0) { cidx++; if (cidx >= cols) { cidx = 0; ridx++; } }
+                    }
+                    if (accept_op(OP_COMMA)) continue;
+                    break;
                 }
-                g_ti++;
-                if (!is_arr) err_set("brace init on scalar");
+                if (!accept_op(OP_RB)) { err_set("expected }"); return; }
+                if (n == 0) { err_set("empty initialiser"); return; }
             } else {
             /* zero the array, or store the scalar */
             gen_assign_expr();

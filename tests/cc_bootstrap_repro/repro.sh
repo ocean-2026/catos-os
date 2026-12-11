@@ -27,6 +27,17 @@ else
     say "P1 RED:"; grep -m1 '^cc:' "$TMP/p1.log"; red=1
 fi
 
+# P5: init-list class (040/041) -- scalar brace init and nested 2-D rows
+p5=0
+for c in case-init-scalar case-init-nested; do
+    if "$TMP/cc_host" "$HERE/$c.c" "$TMP/$c.ce" >"$TMP/$c.log" 2>&1 && [ -s "$TMP/$c.ce" ]; then
+        p5=$((p5+1))
+    else
+        say "P5 RED ($c): $(grep -m1 '^cc:' "$TMP/$c.log")"; red=1
+    fi
+done
+[ "$p5" = 2 ] && say "P5 PASS: init-list 2/2 compile (scalar brace + nested 2-D rows)"
+
 # P4: the bracketed token must be the offender (SRC_MAX), never the next token ('y')
 if "$TMP/cc_host" "$HERE/case-bad-token.c" "$TMP/p4.ce" >"$TMP/p4.log" 2>&1; then
     say "P4 RED: bad-token case unexpectedly compiled"; red=1
@@ -72,5 +83,5 @@ if [ -n "$OLD_CC2" ] && [ -f "$OLD_CC2" ]; then
     fi
 fi
 
-[ "$red" = 0 ] && { say "RESULT = GREEN (P1/P2/P3/P4)"; exit 0; }
+[ "$red" = 0 ] && { say "RESULT = GREEN (P1/P2/P3/P4/P5)"; exit 0; }
 say "RESULT = RED"; exit 1
