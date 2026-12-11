@@ -137,6 +137,8 @@ uint8_t   icon_for_entry(const char *name, int is_dir);   /* v2.83 共用条目�
 /* sb.c：标准滚动条（track + thumb + 滚轮 + 拖 thumb） */
 int       sb_visible(block *b);
 void      sb_paint(block *b);
+void      sb_trace_set(int on);
+void      sb_trace_diag(block *b, const char *path);
 int       sb_wheel(block *b, int dy);
 /* phase: 0=press 1=drag 2=release；返回 1 表示事件被滚动条吃掉 */
 int       sb_mouse(block *b, int x, int y, uint8_t phase);
@@ -216,6 +218,7 @@ int       gui_menu_accel(int code);   /* v2.83 Alt+字母：开菜单 / 直达�
 
 /* inputbox.c BLK_INPUT 单行输入框（v1 单实例） */
 void      ib_attach(block_id id, void (*on_submit)(block_id id, const char *text));
+void      ib_set_change(void (*cb)(block_id id, const char *text));
 void      ib_activate(block_id id);
 void      ib_reset(void);
 void      ib_reset_if_owner(int tid);
@@ -267,6 +270,10 @@ void      gui_probe_settings_accent(int idx);   /* I2: headless accent swatch pr
 void      gui_probe_settings_mouse(int speed, int style); /* GM-1204: headless mouse cfg probe */
 void      gui_probe_settings_ui(void);       /* B: readback persisted appearance values */
 void      gui_probe_settings_b(int grp, int i); /* B: apply group option then readback */
+void      gui_probe_settings_page(int n, int expand); /* 取证：切到指定页/展开高级 */
+void      gui_settings_select_page(int n, int expand); /* 持久桌面内切页（截图链路） */
+void      gui_probe_settings_scroll(void); /* 取证：视口滚轮/拖动回读 scroll_y */
+void      gui_probe_settings_search(const char *q);   /* 取证：侧栏搜索过滤态 */
 
 /* registry.c 通用实例登记表（04-C2 / P4-a）。描述符表 16 槽走堆，不进 .bss。 */
 /* registry 容量唯一常量：任务栏投影容量与之对齐，避免 n<cap 静默截断 */

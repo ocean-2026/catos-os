@@ -2521,8 +2521,10 @@ static void audit_walk(block *b) {
             ser_write(" txt="); ser_write(c->text ? c->text : "(null)");
             ser_write("\n");
         }
+        /* 父级 OVF_SCROLL 视口：子块按设计可越出可见框（滚动由内核滚动条
+         * 承担），不计入未声明溢出。 */
         int declared = (c->overflow == OVF_VISIBLE || c->moved || c->bleed ||
-                        c->layer > b->layer);
+                        c->layer > b->layer || b->overflow == OVF_SCROLL);
         if (!declared) {
             int px = b->x, py = b->y, pw = b->w, ph = b->h;
             if (!c->bleed) {
@@ -5988,6 +5990,28 @@ void gui_shell_cmd(const char *arg) {
                 gui_probe_settings_b(grp, opt);
                 return;
             }
+            if (!strcmp_probe(swa, "setpanel-page")) {
+                int pg = 0, exp = 0;
+                if (sra) {
+                    char pw[8], ew[8]; const char *r1 = 0, *r2 = 0;
+                    split_word(sra, pw, sizeof(pw), &r1);
+                    pg = 0;
+                    for (const char *p = pw; *p; p++) pg = pg * 10 + (*p - '0');
+                    if (r1) { while (*r1 == ' ') r1++;
+                              split_word(r1, ew, sizeof(ew), &r2);
+                              exp = ew[0] == '1' ? 1 : 0; }
+                }
+                gui_probe_settings_page(pg, exp);
+                return;
+            }
+            if (!strcmp_probe(swa, "setpanel-search")) {
+                gui_probe_settings_search(sra ? sra : "");
+                return;
+            }
+            if (!strcmp_probe(swa, "setpanel-scroll")) {
+                gui_probe_settings_scroll();
+                return;
+            }
         }
         if (!strcmp_probe(arg, "tbar")) { gui_probe_tbar(); return; }
         if (!strcmp_probe(arg, "deskicons")) { gui_probe_deskicons(); return; }
@@ -6171,6 +6195,7 @@ void gui_shell_cmd(const char *arg) {
     int app_open = APP_NONE;
     char app_path[160]; app_path[0] = 0;
     const char *rest = 0;
+    int set_page = -1, set_expand = 0;   /* shot-settings <页> <展开>：持久桌面内切页 */
     const char *sr_mode = 0;   /* P3b 滚动残影探针：bottom|up，空=未启用 */
     char word[24];
     split_word(arg, word, sizeof(word), &rest);
@@ -6225,7 +6250,16 @@ void gui_shell_cmd(const char *arg) {
     else if (!strcmp_probe(word, "fm2-rects"))   { app_open = APP_FILEMGR; fm_p_rects = 1; }
     else if (!strcmp_probe(word, "shot-images"))  { app_open = APP_IMAGES; app_path[0] = 0; }
     else if (!strcmp_probe(word, "shot-browser")) { app_open = APP_BROWSER; app_path[0] = 0; probe_no_sample = 1; }
-    else if (!strcmp_probe(word, "shot-settings")) { app_open = APP_SETTINGS; probe_no_sample = 1; }
+    else if (!strcmp_probe(word, "shot-settings")) {
+        app_open = APP_SETTINGS; probe_no_sample = 1;
+        if (rest) {
+            const char *p = rest;
+            if (*p >= '0' && *p <= '9') set_page = *p - '0';
+            while (*p && *p != ' ') p++;
+            if (*p == ' ') p++;
+            if (*p >= '0' && *p <= '9') set_expand = *p - '0';
+        }
+    }
     else if (!strcmp_probe(word, "shot-term"))     { shot_term = 1; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "np-save-loop")) { np_loop = 30; app_open = APP_NOTEPAD; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "np-save-loop2")) { np_loop = 30; np_double = 1; app_open = APP_NOTEPAD; probe_no_sample = 1; }
@@ -6405,6 +6439,7 @@ void gui_shell_cmd(const char *arg) {
     if (shot_term) gui_term_open();
     if (app_open == APP_SETTINGS) {
         gui_settings_open();
+        if (set_page >= 0) gui_settings_select_page(set_page, set_expand);
         int rx, ry, rw, rh; st_layout_rects(-1, &rx, &ry, &rw, &rh);
         ser_write("GUI:settings-rows root ");
         ser_dec(rx); ser_write(","); ser_dec(ry); ser_write(",");

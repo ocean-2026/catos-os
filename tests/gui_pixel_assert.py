@@ -255,16 +255,16 @@ CORNER_CHECKS = [
      "min_ratio": 0.98, "inset": 2},
 ]
 
-# 2026-12-09 T-2026-12-06-05（settings 双层嵌套）：拉高窗口后三条几何判据。
-# 全部读串口 `GUI:stgeom body .. cat .. opts .. last ..`（拉高后状态），数值断言，不吃肉眼。
-#   st-row-grow     —— row 主轴 grow 生效：opts.w == body.w - 96 - 8（左栏 96 + gap 8）
-#   st-cross-stretch—— 交叉轴 STRETCH 生效：cat.h == opts.h == body.h
-#   st-anchor-bottom—— opts 内 ANC_B 末行贴 body 底：last.y+last.h == body.y+body.h
+# 2026-12-11 settings 侧栏导航重构：body = 侧栏 220 + 内容视口（gap 8）。
+# 全部读串口 `GUI:stgeom body .. cat .. opts .. last ..`（拉高后状态），数值断言。
+#   st-row-grow      —— row 主轴 grow 生效：opts.w == body.w - 220 - 8（侧栏 220 + gap 8）
+#   st-cross-stretch —— 交叉轴 STRETCH 生效：cat.h == opts.h == body.h
+#   st-sidebar-width —— 侧栏宽固定 220（原型尺寸）
 ST_GROW_CHECKS = [
     {"kind": "stgeom", "what": "row-grow",      "tag": "st-row-grow",
-     "cat_w": 96, "gap": 8, "tol_px": 2, "min_grow_h": 480},
+     "cat_w": 220, "gap": 8, "tol_px": 2, "min_grow_h": 480},
     {"kind": "stgeom", "what": "cross-stretch", "tag": "st-cross-stretch", "tol_px": 2},
-    {"kind": "stgeom", "what": "anchor-bottom", "tag": "st-anchor-bottom", "tol_px": 2},
+    {"kind": "stgeom", "what": "sidebar-width", "tag": "st-sidebar-width", "tol_px": 2},
 ]
 
 # 2026-12-09 T-2026-12-06-03（images 视口）：窗口压到自然高以下时，视口必须按
@@ -673,12 +673,10 @@ def _st_check(ppm, ch, bg, tol):
         ok = abs(chh - bh) <= tl and abs(oh - bh) <= tl
         return ok, "body.h=%d cat.h=%d opts.h=%d（期望三者相等 ±%d）" % (bh, chh, oh, tl)
 
-    if what == "anchor-bottom":
-        bottom_last = ly + lh
-        bottom_body = by + bh
-        ok = abs(bottom_last - bottom_body) <= tl
-        return ok, "last.y+h=%d body 底=%d（差 %d，期望 <=%d）" % (
-            bottom_last, bottom_body, bottom_last - bottom_body, tl)
+    if what == "sidebar-width":
+        want = int(ch.get("cat_w", 220))
+        ok = abs(cw - want) <= tl
+        return ok, "侧栏宽=%d 期望=%d（±%d）" % (cw, want, tl)
 
     return False, "unknown stgeom what=%r" % what
 
