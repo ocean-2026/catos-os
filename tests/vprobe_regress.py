@@ -26,7 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from qemu_driver import (boot as _qemu_boot, cmd, find_qemu,  # noqa: E402
                          force_text, kill_qemu, screen_text, sendkey,
-                         type_text, wait_for_prompt)
+                         type_text, wait_for_prompt, reach_text_shell)
 
 REPO = os.path.dirname(HERE)
 MONITOR_PORT = 4461                 # this driver's own port; never 4444
@@ -97,7 +97,10 @@ def main():
         with open(disk, "wb") as fh:
             fh.truncate(64 * 1024 * 1024)
 
-    proc, s = _qemu_boot(qemu, iso, MONITOR_PORT, disk=disk)
+    serial = os.path.join(HERE, "vprobe_boot.serial.txt")
+    if os.path.exists(serial):
+        os.remove(serial)
+    proc, s = _qemu_boot(qemu, iso, MONITOR_PORT, disk=disk, serial=serial)
     # Boot default is gfx24, whose back-end does not mirror 0xB8000; switch
     # back to the text console before the legacy screen-text probes run.
     force_text(s)
@@ -115,7 +118,7 @@ def main():
         do("clear", 0.6)
 
     try:
-        if not wait_for_prompt(s, timeout=120.0):
+        if not reach_text_shell(s, serial_path=serial, timeout=120.0):
             print("FATAL: shell prompt never appeared")
             return 3
 

@@ -25,7 +25,8 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from qemu_driver import (boot, find_qemu, force_text, kill_qemu,  # noqa: E402
-                         screen_text, sendkey, type_text, wait_for_prompt, cmd)
+                         reach_text_shell, screen_text, sendkey, type_text,
+                         wait_for_prompt, cmd)
 
 REPO = os.path.dirname(HERE)
 MONITOR_PORT = 4462
@@ -100,7 +101,10 @@ def main():
         with open(disk, "wb") as fh:
             fh.truncate(64 * 1024 * 1024)
 
-    proc, s = boot(qemu, iso, MONITOR_PORT, disk=disk)
+    serial = os.path.join(HERE, "e3_boot.serial.txt")
+    if os.path.exists(serial):
+        os.remove(serial)
+    proc, s = boot(qemu, iso, MONITOR_PORT, disk=disk, serial=serial)
     force_text(s)
     results = []
 
@@ -113,7 +117,7 @@ def main():
         sendkey(s, "ret", wait)
 
     try:
-        if not wait_for_prompt(s, timeout=120.0):
+        if not reach_text_shell(s, serial_path=serial, timeout=120.0):
             print("FATAL: shell prompt never appeared")
             return 3
 

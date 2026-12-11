@@ -151,7 +151,9 @@ if [ "$FINALIZE" != "1" ] && [ -z "$SUBSET" ]; then FULLSET_RUN=1; fi
 # ce 门 = 单源检查 + J8 N2/N4(A11 管道 24s + A16 坏 PE 124s)
 #         + J8 N5(坏 FAT 链全卷 fsck，约 100s)
 want ce      && run ce     600  python3 tests/ce_gate.py "$ISO" "$OUT/ce-j8"
-want e3 && run e3      120 python3 tests/e3_regress.py "$ISO"
+# v2.83.19：ISO 默认条目改成安装向导后，文本门禁要先等 IB:ui-open 再 Esc+Enter
+# 退出向导回 shell（约 +35 s 墙钟），120 s 会把正常流程判成超时，故放宽到 260 s。
+want e3 && run e3      260 python3 tests/e3_regress.py "$ISO"
 # v2.83 R16 P1：1024x768 下引导+format+10 例比 800x600 更慢，240s 会误报超时；
 # 实测手动 10/10 用时 >240s，故放宽到 420s（判据不变，只放宽墙钟）。
 want vprobe && run vprobe  420 python3 tests/vprobe_regress.py "$ISO"

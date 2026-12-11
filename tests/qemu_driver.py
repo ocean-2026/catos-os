@@ -355,6 +355,41 @@ def force_text(s, settle=16.0):
             time.sleep(2.0)
 
 
+def reach_text_shell(s, serial_path=None, timeout=120.0, wizard_wait=45.0):
+    """落到文本 shell 提示符；若本次引导拉起安装向导，先退出向导。
+
+    v2.83.19 起 ISO 默认 GRUB 条目是「安装 full」：光盘启动 + 目标盘未成型时
+    内核走 wizard-first 分支，自动进 GUI 并 `IB:ui-open` 弹向导（shell.c:9315-9321），
+    文本 shell 提示符这时根本不存在。向导按键表见 instwiz.c:323-355：
+    Esc 弹「确认取消安装」→ Enter = `iw_quit("cancel to=shell")` 回文本 shell。
+
+    GUI 画面读不到文本，所以判"向导是否已起"用串口行 `IB:ui-open`
+    （serial_path 必须与 boot(serial=...) 指向同一文件）；没给串口就退化成
+    等满 wizard_wait 秒再按键。
+    """
+    if wait_for_prompt(s, timeout=6.0):
+        return True
+    saw_open = False
+    if serial_path:
+        deadline = time.time() + wizard_wait
+        while time.time() < deadline:
+            try:
+                if "IB:ui-open" in open(serial_path, errors="ignore").read():
+                    saw_open = True
+                    break
+            except OSError:
+                pass
+            time.sleep(0.5)
+    else:
+        time.sleep(wizard_wait)
+        saw_open = True
+    if saw_open:
+        sendkey(s, "esc", 1.2)      # 弹确认框（串口留 IB:ui-confirm cancel）
+        sendkey(s, "ret", 1.2)      # 确认取消 -> cancel to=shell
+        sendkey(s, "ret", 1.0)      # 兜底：个别路径多一次
+    return wait_for_prompt(s, timeout=timeout)
+
+
 def wait_for_prompt(s, timeout=90.0, poll=2.0):
     """Wait until the CatOS shell prompt is on screen; return True/False.
 
