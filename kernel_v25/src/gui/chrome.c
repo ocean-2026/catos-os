@@ -4062,10 +4062,15 @@ static void gui_probe_g1204_term(void) {
     ser_write(" dy="); ser_dec(dy);
     ser_write(" moved="); ser_dec(w->moved ? 1 : 0);
 
-    /* 关闭按钮：取标题栏最右可点击子块，点击须命中按钮本身（不被标题拖动吞掉），点后实例关闭。 */
+    /* 关闭按钮：取标题栏最右可点击子块，点击须命中按钮本身（不被标题拖动吞掉），点后实例关闭。
+     * 三色圆点挂在标题条下的圆点组行内（gui_tbar_dots 先建组 b_row，再建 min/full/close），
+     * 命中遍历要下钻一层，否则组行本身无 on_click、探针取不到关闭钮。 */
     block *btn = 0;
-    for (block *c = bar ? bar->first_child : 0; c; c = c->next_sibling)
+    for (block *c = bar ? bar->first_child : 0; c; c = c->next_sibling) {
         if (c->on_click) btn = c;
+        for (block *d = c->first_child; d; d = d->next_sibling)
+            if (d->on_click) btn = d;
+    }
     int btn_ok = 0, btn_closed = 0;
     if (btn) {
         int bx = btn->x + btn->w / 2, by = btn->y + btn->h / 2;
