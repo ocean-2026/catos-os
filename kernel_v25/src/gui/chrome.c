@@ -2838,31 +2838,40 @@ static int glab_lum(uint32_t c) {
  * F1 条纹在下面；F2 条纹统一改中灰。同一局部坐标读 g_a 采样 / g_c 模糊 / 最终帧
  * 缓冲与左右边缘带像素，输出 GL:sample / GL:blur / GL:hl / GL:final 行。 */
 void gui_probe_glab(void) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("GL:mode fail\n"); con_set_gui_mode(0); return;
+    }
     gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
 
-    blk_spec fa = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
-    fa.role_bg = ROLE_NONE; fa.bg = 0x202020;
-    block_id Aid = b_free(0, &fa);
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
+    fr.role_bg = ROLE_NONE; fr.bg = 0x202020;
+    block_id Fid = b_free(0, &fr);
 
     int stripe_w = disp_w() / 8;
     block_id stripes[8];
     for (int i = 0; i < 8; i++) {
         blk_spec ss = spec_panel(LAYER_WORK, stripe_w, disp_h(), 0);
         ss.role_bg = ROLE_NONE;
+        ss.anchor = ANC_L | ANC_T;
+        ss.px_x = i * stripe_w; ss.px_y = 0;
         ss.bg = (i & 1) ? 0xFFFFFFu : 0x000000u;
-        stripes[i] = b_rect(Aid, &ss);
-        block *s = btable_get(stripes[i]);
-        if (s) { s->x = i * stripe_w; s->y = 0; s->moved = 1; }
+        stripes[i] = b_rect(Fid, &ss);
     }
+    layout_run();
+
+    /* 预热帧：先把下层条纹提交进影子/前台，避免首帧影子仍是文本控制台底色。 */
+    gui_force_next_frame(); gui_frame();
 
     blk_spec fb = spec_panel(LAYER_WORK, 180, 140, 1);
     fb.role_bg = ROLE_NONE; fb.bg = 0x808080u;
+    fb.anchor = ANC_L | ANC_T; fb.px_x = 260; fb.px_y = 120;
     block_id Bid = b_free(0, &fb);
     block *ob = btable_get(Bid);
-    if (ob) { ob->x = 260; ob->y = 120; ob->moved = 1; }
+    if (ob) gui_set_pos(ob, 260, 120);
 
-    layout_run();
-    gui_frame();
+    layout_run(); gui_force_next_frame(); gui_frame();
 
     int cx = ob ? ob->w / 2 : 90;
     int cy = ob ? ob->h / 2 : 70;
@@ -2880,8 +2889,7 @@ void gui_probe_glab(void) {
         if (s) s->st.bg = 0x404040u;
     }
     gui_mark_dirty(gui_root_block()->id);
-    layout_run();
-    gui_frame();
+    layout_run(); gui_force_next_frame(); gui_frame();
 
     uint32_t s1 = glass_probe_capture(cx, cy);
     uint32_t b1 = glass_probe_blur(cx, cy);
@@ -2915,7 +2923,7 @@ void gui_probe_glab(void) {
     ser_write("GL:final x="); ser_dec(cx); ser_write(" y="); ser_dec(cy);
     ser_write(" f0="); glab_hex(f0); ser_write(" f1="); glab_hex(f1); ser_write("\n");
 
-    gui_end();
+    /* 会话留活供宿主 screendump，不回退文本模式。 */
 }
 
 /* 作用域取证：开一个终端窗，逐块打角色 / 保留区命中，供 §8 口径核对。 */
@@ -2933,14 +2941,18 @@ static void glab_scope_walk(block *b, int depth) {
 }
 
 void gui_probe_glscope(void) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("GL:mode fail\n"); con_set_gui_mode(0); return;
+    }
     gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
     gui_term_open();
-    layout_run();
-    gui_frame();
+    layout_run(); gui_force_next_frame(); gui_frame();
     block *root = btable_get(gui_term_root(0));
     ser_write("GL:scope term_root="); ser_dec(root ? root->id : 0); ser_write("\n");
     if (root) glab_scope_walk(root, 0);
-    gui_end();
+    /* 会话留活，不回退文本模式。 */
 }
 
 static void geom_walk(block *b) {

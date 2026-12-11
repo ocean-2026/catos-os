@@ -1,0 +1,46 @@
+render-1211 A/B 玻璃取证摘要（第二轮实测回填）
+========================================
+显示模式：GFX:mode=1280x1024x32 src=svga
+取帧方式：sh tools/qemu_window.sh run glass 8 -- python3 artifacts/render-1211/collect_ab.py
+原始串口：work/serial-ab-glab.txt（glab 场景）、work/serial-ab-scope.txt（作用域树）
+帧图：ab-frame1.png
+
+[判据1 背景采样随动] 不通过
+  GL:sample x=90 y=70 c0=0x1E1E26 c1=0x1E1E26 lum0=30 lum1=30 diff=0
+  判据：diff≥20 采样随动生效；diff=0 背景采样未生效。本帧同一坐标两帧采样值完全相同，
+  下层内容变化未进入 g_a。
+  夹具局限：本夹具下层黑白竖条未成功落帧（见 perf.md §8.4），读数 0x1E1E26 为主题面板
+  底色，此“未随动”结论受夹具局限，不等同真实桌面下采样必然失效，需高对比背景复测。
+
+[判据2a 可分离模糊] 不通过（证据不足）
+  GL:blur x=90 y=70 raw0=0x1E1E26 blur0=0x1E1E26 raw1=0x1E1E26 blur1=0x1E1E26
+  判据：blur0 相对 raw0 邻域对比度应下降、条纹边界被摊平。采样输入为均匀底色，
+  模糊前后一致，无对比度差异可比较，无法印证盒式模糊摊平边界；需高对比输入复测。
+
+[判据2b 边缘高光] 部分通过（有向性成立）
+  GL:hl side=l bg=striped c=0x6C6C6E bg=flat c=0x6C6C6E
+  GL:hl side=r bg=striped c=0x838385 bg=flat c=0x838385
+  判定：右边缘（朝光边）0x838385 亮于左边缘（背光边）0x6C6C6E，方向不对称，
+  与 |N·L| 有向点积一致；但亮/暗背景下两侧读数相同，未观测到“亮背景侧更亮、
+  背光侧不变”随背景明暗翻转的对照。
+
+[判据3 高对比背景下取帧] 不通过
+  证据：ab-frame1.png。帧内背景为均匀深色，黑白竖条未落入帧内（夹具自由子块未按
+  预期落位），玻璃区看不到下层条纹透出或模糊摊平。需在真实高对比壁纸 / 白底窗复测。
+
+[判据4 玻璃作用域] 通过（口径明确）
+  GL:scope root=10 w=180 h=140 keep_center=0 cap=180x140
+  受控空白玻璃窗 keep_center=0（整身进玻璃，非保留区）。终端作用域树：
+  GL:scope term_root=1
+  GL:scope id=1  kind=1 role=PANEL x=8   y=8  w=384 h=448 keep=1 depth=0
+  GL:scope id=2  kind=2 role=NONE  x=12  y=12 w=376 h=24  keep=1 depth=1
+  GL:scope id=3  kind=4 role=NONE  x=12  y=12 w=48  h=20  keep=1 depth=2
+  GL:scope id=4  kind=2 role=NONE  x=328 y=12 w=56  h=24  keep=1 depth=2
+  GL:scope id=5  kind=12 role=NONE x=328 y=16 w=16  h=16  keep=1 depth=3
+  GL:scope id=6  kind=12 role=NONE x=348 y=16 w=16  h=16  keep=1 depth=3
+  GL:scope id=7  kind=12 role=NONE x=368 y=16 w=16  h=16  keep=1 depth=3
+  GL:scope id=8  kind=5 role=PANEL x=12  y=40 w=376 h=392 keep=1 depth=1
+  GL:scope id=9  kind=4 role=PANEL x=12  y=436 w=376 h=16 keep=1 depth=1
+  口径：玻璃只作用于非保留区；终端根与内容面板为 ROLE_PANEL 保留区、keep=1 不透明。
+
+未决复测：判据 1 / 2a / 3 需在真实 dots 高对比壁纸或白底设置窗下重跑 collect_ab.py。
