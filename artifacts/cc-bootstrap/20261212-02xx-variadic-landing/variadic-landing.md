@@ -114,8 +114,8 @@ git checkout -- kernel_v25/extapp/cc.c
 
 - 草案：`artifacts/cc-bootstrap/20261211-1240-diag/int64-fix-draft.md` §6。
 - **本轮只做了解析段最小原型**：`parse_type` 二次 `long` → `sz=8`，去掉 `long long` 拒绝。实测 code **129,977（Δ +55 B）**；data 89,279；源码 149,123；tokens 30,046。
-- **+55 B 仅是解析段下界**：8 字节槽对齐、`gen_lvalue` 8 B load/store、表达式宽度通道、`gen_binop` sz==8 前置拒绝**均未实现、未实测**；不得用 +55 B 代表完整 S1。完整 S1 仍须 scratch 原型读真实 Δcode；1.5–2.5 KiB 粗估暂保留为未证实区间。
-- 落地门槛：code 余量 ≥ 实测完整 S1 Δcode 才动；token 非瓶颈。S2（64 位算术 / 传参返回 `edx:eax` / guest 回读）须固定点 + 14 门绿后另起。
+- **2026-12-12 深夜补测（替换 +55 下界）**：完整 S1 分层原型在 scratch 实测 **code 下界 +661 B**（解析 +55 / 8 B load/store + edx 助手 +454 / 宽度通道 + binop 拒绝 +152）；补完对齐/全局存根/有符号截断后外推 **约 +700 ~ +850 B**。旧 1.5–2.5 KiB 粗估废弃。详见 `../20261212-03xx-s1-bitfield-gate/int64-s1-measure.md` 与判据稿 §6.1。
+- 落地门槛：code 余量 **≥ 约 850 B** 才动 S1；开 S1 前须先定 variadic 包去向。token 非瓶颈。S2（64 位算术 / 传参返回 `edx:eax` / guest 回读）估 510–760 B，须固定点 + 14 门绿后另起。
 
 ## 7. NOT RUN（本窗无 QEMU）
 
