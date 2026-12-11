@@ -1,0 +1,72 @@
+SHA256 eff0248f20a3865833857eddcb3df690e54d26806cc103586986f7fe45dcd252  pixel  00:26:30
+--- pixel group=dark
+hmp: s[K[Dsc[K[D[Dscr[K[D[D[Dscre[K[D[D[D[Dscree[K[D[D[D[D[Dscreen[K[D[D[D[D[D[Dscreend[K[D[D[D[D[D[D[Dscreendu[K[D[D[D[D[D[D[D[Dscreendum[K[D[D[D[D[D[D[
+frame=1280x1024 group=dark bg=(30, 30, 38)
+  ok  [0] pt=(65, 65) got=(58, 58, 72) want != bg(30, 30, 38)
+  ok  [1] pt=(150, 70) got=(58, 58, 72) want != bg(30, 30, 38)
+  ok  [2] pt=(200, 120) got=(42, 42, 52) want != bg(30, 30, 38)
+  ok  [3] pts=[(150, 70), (200, 120)] got=((58, 58, 72),(42, 42, 52)) want differ
+  ok  [4] pt=(640, 1009) got=(58, 58, 72) want != bg(30, 30, 38)
+  ok  [5] pt=(20, 1009) got=(42, 42, 52) want != bg(30, 30, 38)
+== 6/6 checks passed ==
+RESULT=PASS
+--- pixel group=dots
+hmp: s[K[Dsc[K[D[Dscr[K[D[D[Dscre[K[D[D[D[Dscree[K[D[D[D[D[Dscreen[K[D[D[D[D[D[Dscreend[K[D[D[D[D[D[D[Dscreendu[K[D[D[D[D[D[D[D[Dscreendum[K[D[D[D[D[D[D[
+frame=1280x1024 group=dots bg=(30, 30, 38)
+  ok  [0] dots dia/dx=[(16, 16, 208), (16, 16, 208), (16, 16, 208)] bar=(144, 68, 512, 24) 
+== 1/1 checks passed ==
+RESULT=PASS
+--- pixel group=dots-hc
+hmp: s[K[Dsc[K[D[Dscr[K[D[D[Dscre[K[D[D[D[Dscree[K[D[D[D[D[Dscreen[K[D[D[D[D[D[Dscreend[K[D[D[D[D[D[D[Dscreendu[K[D[D[D[D[D[D[D[Dscreendum[K[D[D[D[D[D[D[
+frame=1280x1024 group=dots-hc bg=(0, 0, 0)
+  ok  [0] dots_hc bar=(144, 68, 512, 24) 
+== 1/1 checks passed ==
+RESULT=PASS
+--- pixel group=dots-term
+hmp: s[K[Dsc[K[D[Dscr[K[D[D[Dscre[K[D[D[D[Dscree[K[D[D[D[D[Dscreen[K[D[D[D[D[D[Dscreend[K[D[D[D[D[D[D[Dscreendu[K[D[D[D[D[D[D[D[Dscreendum[K[D[D[D[D[D[D[
+frame=1280x1024 group=dots-term bg=(30, 30, 38)
+  ok  [0] dots dia/dx=[(16, 16, 208), (16, 16, 208), (16, 16, 208)] bar=(12, 12, 376, 24) 
+== 1/1 checks passed ==
+RESULT=PASS
+--- pixel group=tbar-keys
+hmp: s[K[Dsc[K[D[Dscr[K[D[D[Dscre[K[D[D[D[Dscree[K[D[D[D[D[Dscreen[K[D[D[D[D[D[Dscreend[K[D[D[D[D[D[D[Dscreendu[K[D[D[D[D[D[D[D[Dscreendum[K[D[D[D[D[D[D[
+frame=1280x1024 group=tbar-keys bg=(30, 30, 38)
+  ok  [0] dots dia/dx=[(16, 16, 208), (16, 16, 208), (16, 16, 208)] bar=(144, 68, 512, 24) 
+== 1/1 checks passed ==
+RESULT=PASS
+--- pixel group=dlg
+hmp: s[K[Dsc[K[D[Dscr[K[D[D[Dscre[K[D[D[D[Dscree[K[D[D[D[D[Dscreen[K[D[D[D[D[D[Dscreend[K[D[D[D[D[D[D[Dscreendu[K[D[D[D[D[D[D[D[Dscreendum[K[D[D[D[D[D[D[
+frame=1280x1024 group=dlg bg=(30, 30, 38)
+  ok  [0] b0 fill=(232, 232, 236) 直角像素=0; b1 fill=(42, 42, 52) 直角像素=0; b2 fill=(42, 42, 52) 直角像素=0
+  ok  [1] x=173 面板色段数=1（期望 1：只有一层背景）
+  ok  [2] r=8 四角外切点=[(172, 116), (495, 116), (172, 175), (495, 175)] 落在面板内=0
+  ok  [3] panel=[170, 114, 328, 64] btns=[[178, 146, 88, 24], [282, 146, 88, 24], [386, 146, 88, 24]] need>=8 
+== 4/4 checks passed ==
+RESULT=PASS
+--- pixel group=corner
+hmp: s[K[Dsc[K[D[Dscr[K[D[D[Dscre[K[D[D[D[Dscree[K[D[D[D[D[Dscreen[K[D[D[D[D[D[Dscreend[K[D[D[D[D[D[D[Dscreendu[K[D[D[D[D[D[D[D[Dscreendum[K[D[D[D[D[D[D[
+frame=1280x1024 group=corner bg=(30, 30, 38)
+  ok  [0] panel[170,114,328,64]r8 fill=(58, 58, 72) top:1.000,1,0/bot:1.000,1,0/lft:1.000,1,0/rgt:1.000,1,0 OK | b0[178,146,88,24]r8 fill=(232, 232, 236) top:1.000,1,0/bot:1.000,1,0/lft:1.000,1,0/rgt:1.000,1,0 OK | b1[282,146,88,24]r8 fill=(42, 42, 52) top:1.000,1,0/bot:1.000,1,0/lft:1.000,1,0/rgt:1.000,1,0 OK | b2[386,146,88,24]r8 fill=(42, 42, 52) top:1.000,1,0/bot:1.000,1,0/lft:1.000,1,0/rgt:1.000,1,0 OK
+== 1/1 checks passed ==
+RESULT=PASS
+--- pixel group=st-grow
+hmp: s[K[Dsc[K[D[Dscr[K[D[D[Dscre[K[D[D[D[Dscree[K[D[D[D[D[Dscreen[K[D[D[D[D[D[Dscreend[K[D[D[D[D[D[D[Dscreendu[K[D[D[D[D[D[D[D[Dscreendum[K[D[D[D[D[D[D[
+frame=1280x1024 group=st-grow bg=(30, 30, 38)
+  ok  [0] body.w=980 期望 opts.w=752(=980-220-8) 实测=752 x=468 右缘=1220/body右缘=1220
+  ok  [1] body.h=868 cat.h=868 opts.h=868（期望三者相等 ±2）
+  ok  [2] 侧栏宽=220 期望=220（±2）
+== 3/3 checks passed ==
+RESULT=PASS
+--- pixel group=im-grow
+hmp: s[K[Dsc[K[D[Dscr[K[D[D[Dscre[K[D[D[D[Dscree[K[D[D[D[D[Dscreen[K[D[D[D[D[D[Dscreend[K[D[D[D[D[D[D[Dscreendu[K[D[D[D[D[D[D[D[Dscreendum[K[D[D[D[D[D[D[
+frame=1280x1024 group=im-grow bg=(30, 30, 38)
+  ok  [0] root.h=338 vp.h=278 vp底=374 status顶=378; 状态行内 vp 主色像素=0(上限 4)
+== 1/1 checks passed ==
+RESULT=PASS
+--- pixel group=br-grow
+hmp: s[K[Dsc[K[D[Dscr[K[D[D[Dscre[K[D[D[D[Dscree[K[D[D[D[D[Dscreen[K[D[D[D[D[D[Dscreend[K[D[D[D[D[D[D[Dscreendu[K[D[D[D[D[D[D[D[Dscreendum[K[D[D[D[D[D[D[
+frame=1280x1024 group=br-grow bg=(30, 30, 38)
+  ok  [0] root.h=686 期望 vp.h=600 实测=600；期望 vp.w=680 实测=680
+  ok  [1] status 底=726 根内容底=726（差 0，期望 <=2）
+== 2/2 checks passed ==
+RESULT=PASS
