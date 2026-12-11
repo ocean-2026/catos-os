@@ -1,55 +1,13 @@
-# Single source of truth for CE applications.
+# apps.list -- CE apps seeded into the ISO /bin (single source shared with gen_builtin.py).
 #
-# build.sh compiles <name>.c -> extapp/bin/<name>.ce for every line here.
-# build/gen_builtin.py embeds extapp/bin/<name>.ce as /bin/<name>.ce.
-# Adding an app now takes ONE edit instead of two hard-coded lists.
+# 2026-12-11 瘦身规则：ISO 只保留 GUI 应用 + 最小运行支撑。GUI 应用由内核态
+# gui/ 子系统承担（不在此列表）；下列 CE 全部是 CLI 调试/示例/历史探针，除仍被
+# 14 门禁直接从 /bin 拉起的两个探针外，一律不再打进 ISO。源码保留在 extapp/，
+# 未删除；需要时可经 build.sh / extapp/build_ce.sh 单独编译。
 #
-# node.ce lives in kernel_v25/node/ and is built separately in build.sh;
-# it is listed as an OPTIONAL extra in gen_builtin.py.
-hello
-calc
-sysinfo
-demo
-curl
-netinfo
-spinner
-crash
-stackovf
-perms
-hw
-gfxdemo
-zhdemo
-mmaptest
-mmap
-allocprobe
-heaptest
-go
-cc
-sndtest
+# 门禁取证（gate_all.sh 14 门）：
+#   e3 门    -> /bin/e3probe.ce  (tests/e3_regress.py)
+#   vprobe 门 -> /bin/vprobe.ce  (tests/vprobe_regress.py)
+# 其余门禁为 GUI / 布局 / 链接静态检查，不依赖 /bin CE。
 vprobe
 e3probe
-sink_ce
-captest
-dektest
-cap2test
-ocntools
-adofai
-punctest
-memlog
-benchrt
-blkgen
-fpu
-dltest
-share_a
-share_b
-share_parent
-rel8test
-t1
-threads
-preempt
-locale
-heap
-fwprobe
-pecho0
-pecho7
-posixtest
