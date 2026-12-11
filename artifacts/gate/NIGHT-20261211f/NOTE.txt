@@ -1,0 +1,8 @@
+NIGHT-20261211f —— T-32 账户类预览文案
+门禁在提交前跑，故 SUMMARY 记 work tree=DIRTY(4)；那 4 项恰是本次提交内容
+（kernel_v25/include/ro_mode.h、src/ro_mode.c、src/shell.c、tests/preview_account_note_probe.py），
+提交 86a482f 与之一一对应，无其他未提交改动。
+分片跑法：--no-build 分 5 片（ce e3 vprobe pixel / drag dedup kinds stack-stack /
+stack-region stack-flip stack-ztwo / stack-window stack-menu link），补 build 门后 --finalize。
+payload 28213b80e48f391a529476db7040a2ff37eaa4773701054ba0e7db96ece31748
+交付 catos-v2.83.16.iso（12,775,424 B，md5 ae77e3553a467770c0ced6cf0bc5fe64）。
