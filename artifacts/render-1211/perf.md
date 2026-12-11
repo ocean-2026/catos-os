@@ -197,7 +197,50 @@ sh tools/gate_all.sh --subset "pixel drag dedup kinds stack-stack stack-region \
 - `gui mw ovlterm`：两终端部分重叠（第二窗 +120,+80），供重叠截图复核。
 - `gui mw occl`：两终端同矩形完全重叠，帧末 `surf_report()` 打 `occl_win` 串口行。
 - `gui mw draghold`：按住标题栏拖动一步后保持按下，供截“位移途中”帧。
+- `gui glab` / `gui glscope`：第二轮 A/B 取证只读探针，见 §8。
 
 构建记录：`work/build-1280.log` / `work/build-800.log` / `work/build-restore.log`；
 取证用临时 ISO（`work/catos-1280.iso`、`work/catos-800.iso`）不入库。取证结束后
 `kernel_v25/catos.iso` 已用默认配置重建（无 `GFX_MODE`），串口首行回到 `1280x1024x32`。
+
+## 8. A/B 玻璃四件套取证（第二轮，判据 1/2/3/4）
+
+上一轮三张截图背景为均匀深色、终端主体落在保留区，目检判不出采样 / 模糊 / 折射 /
+高光是否在跑。本轮加只读探针与采集脚本，**不改玻璃算法**；待父代理全量 14 门跑完、
+QEMU 空闲后再重建内核 ISO 取帧。数值回填前本节不标 PASS。
+
+### 8.1 探针与脚本（已落代码，未取帧）
+
+- `gui glab`（`chrome.c` `gui_probe_glab`）：受控双层场景——A 整屏黑白竖条背景，
+  B 180×140 中灰玻璃窗压在条纹上。F1 条纹在下面；F2 条纹统一改中灰。同一局部坐标读
+  `g_a` 原始采样 / `g_c` 两趟模糊后背景 / 最终帧缓冲 / 左右边缘带像素。
+- `gui glscope`：开一个终端窗，逐块打 `role` / `keep` 命中，供作用域口径核对。
+- `glass.c` 只读访问器：`glass_probe_capture / glass_probe_blur / glass_probe_keep /
+  glass_probe_size`，只读取内部缓冲与保留区判定，不写缓冲、不改合成顺序。
+- 采集脚本：`collect_ab.py`（`gui glab` → `ab-frame1.png`；`gui glscope` → 作用域树；
+  解析结果 `ab-summary.txt`，原始串口 `work/serial-ab.txt`）。
+
+### 8.2 判据与证据落点
+
+| 判据 | 串口行 | 生效判据 | 证据路径 |
+|------|--------|----------|----------|
+| 1 背景采样随动 | `GL:sample x= y= c0= c1= lum0= lum1= diff=` | `diff≥20`：同一坐标下层内容变化被采样到；`diff=0`：背景采样未生效 | `ab-summary.txt` [判据1]、`work/serial-ab.txt` `GL:sample` 行 |
+| 2a 可分离模糊 | `GL:blur x= y= raw0= blur0= raw1= blur1=` | `blur0` 相对 `raw0` 邻域对比度下降、条纹边界被摊平（盒式模糊均值） | `ab-summary.txt` [判据2]、`work/serial-ab.txt` `GL:blur` 行 |
+| 2b 边缘高光 | `GL:hl side=l\|r bg=striped c= … bg=flat c=` | 有向点积：朝光边（右/上）在亮背景下提亮，背光边（左/下）不变；两侧不应被同时等量提亮 | `ab-summary.txt` [判据2b]、`work/serial-ab.txt` `GL:hl` 行 |
+| 3 高对比背景下取帧 | — | 玻璃窗下垫黑白竖条，玻璃区应透出下层条纹并被模糊摊平，而非平色黑板 | `ab-frame1.png` |
+| 4 玻璃作用域 | `GL:scope root= … keep_center=… cap=…`；`GL:scope id=… role=… keep=…` | 受控空白玻璃窗 `keep_center=0`（整身进玻璃）；终端树逐块角色见 `GL:scope` 列表 | `ab-summary.txt` [判据4]、`work/serial-ab.txt` `GL:scope` 行 |
+
+### 8.3 作用域口径（对照实现）
+
+`glass.c` 保留区收集子树内 `ROLE_PANEL / ROLE_BG / ROLE_BAR` 块（外扩 1px），这些区域
+底色不参与背景采样 / 折射 / 高光；玻璃只作用于窗体外框、标题条与留白。终端窗主体多为
+`ROLE_PANEL` 保留区，因此在终端截图上玻璃主要落在标题条 / 边框 / 留白，窗体内容不透明。
+对外“全窗口液态玻璃”的口径需按此实现表述：**玻璃覆盖所有可见窗的非保留区，内容面板
+保留不透明**，不是整块窗体都做折射。`glscope` 输出用于逐窗核对该口径是否一致。
+
+### 8.4 待办（门禁跑完后）
+
+1. 默认配置重建内核 ISO（使 `glab` / `glscope` 探针进入镜像）。
+2. 经 `sh tools/qemu_window.sh run glass <分钟> -- python3 artifacts/render-1211/collect_ab.py` 取帧。
+3. 按 §8.2 表回填 `ab-summary.txt` 实测值；判据 1/2/3/4 逐条写通过 / 不通过 + 串口行，
+   不允许只写 PASS。

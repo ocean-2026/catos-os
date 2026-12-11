@@ -2811,6 +2811,138 @@ void gui_probe_idle3(void) {
     gui_end();
 }
 
+/* ---- render-1211 A/B 玻璃取证夹具（只读探针，非运行期路径） ------------------ */
+
+static const char *glab_role_name(uint8_t role) {
+    switch (role) {
+    case ROLE_BG:     return "BG";
+    case ROLE_PANEL:  return "PANEL";
+    case ROLE_BAR:    return "BAR";
+    default:          return "NONE";
+    }
+}
+
+static void glab_hex(uint32_t c) {
+    static const char hx[] = "0123456789ABCDEF";
+    ser_putc('0'); ser_putc('x');
+    ser_putc(hx[(c >> 20) & 15]); ser_putc(hx[(c >> 16) & 15]);
+    ser_putc(hx[(c >> 12) & 15]); ser_putc(hx[(c >> 8) & 15]);
+    ser_putc(hx[(c >> 4) & 15]);  ser_putc(hx[c & 15]);
+}
+
+static int glab_lum(uint32_t c) {
+    return (((c >> 16) & 255) * 30 + ((c >> 8) & 255) * 59 + (c & 255) * 11) / 100;
+}
+
+/* 受控双层场景：A 整屏黑白竖条背景，B 180x140 中灰玻璃窗压在条纹上。
+ * F1 条纹在下面；F2 条纹统一改中灰。同一局部坐标读 g_a 采样 / g_c 模糊 / 最终帧
+ * 缓冲与左右边缘带像素，输出 GL:sample / GL:blur / GL:hl / GL:final 行。 */
+void gui_probe_glab(void) {
+    gui_begin();
+
+    blk_spec fa = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
+    fa.role_bg = ROLE_NONE; fa.bg = 0x202020;
+    block_id Aid = b_free(0, &fa);
+
+    int stripe_w = disp_w() / 8;
+    block_id stripes[8];
+    for (int i = 0; i < 8; i++) {
+        blk_spec ss = spec_panel(LAYER_WORK, stripe_w, disp_h(), 0);
+        ss.role_bg = ROLE_NONE;
+        ss.bg = (i & 1) ? 0xFFFFFFu : 0x000000u;
+        stripes[i] = b_rect(Aid, &ss);
+        block *s = btable_get(stripes[i]);
+        if (s) { s->x = i * stripe_w; s->y = 0; s->moved = 1; }
+    }
+
+    blk_spec fb = spec_panel(LAYER_WORK, 180, 140, 1);
+    fb.role_bg = ROLE_NONE; fb.bg = 0x808080u;
+    block_id Bid = b_free(0, &fb);
+    block *ob = btable_get(Bid);
+    if (ob) { ob->x = 260; ob->y = 120; ob->moved = 1; }
+
+    layout_run();
+    gui_frame();
+
+    int cx = ob ? ob->w / 2 : 90;
+    int cy = ob ? ob->h / 2 : 70;
+    uint32_t s0 = glass_probe_capture(cx, cy);
+    uint32_t b0 = glass_probe_blur(cx, cy);
+    uint32_t f0 = gfx24_getpx(ob->x + cx, ob->y + cy);
+    uint32_t hl_l0 = gfx24_getpx(ob->x + 2, ob->y + cy);
+    uint32_t hl_r0 = gfx24_getpx(ob->x + ob->w - 3, ob->y + cy);
+    int keep_c = glass_probe_keep(ob->x + cx, ob->y + cy);
+    uint32_t gw = 0, gh = 0; glass_probe_size(&gw, &gh);
+
+    /* F2：背景条纹统一改中灰，重画一帧。 */
+    for (int i = 0; i < 8; i++) {
+        block *s = btable_get(stripes[i]);
+        if (s) s->st.bg = 0x404040u;
+    }
+    gui_mark_dirty(gui_root_block()->id);
+    layout_run();
+    gui_frame();
+
+    uint32_t s1 = glass_probe_capture(cx, cy);
+    uint32_t b1 = glass_probe_blur(cx, cy);
+    uint32_t f1 = gfx24_getpx(ob->x + cx, ob->y + cy);
+    uint32_t hl_l1 = gfx24_getpx(ob->x + 2, ob->y + cy);
+    uint32_t hl_r1 = gfx24_getpx(ob->x + ob->w - 3, ob->y + cy);
+
+    int l0 = glab_lum(s0), l1 = glab_lum(s1);
+    int lumdiff = l0 >= l1 ? l0 - l1 : l1 - l0;
+
+    ser_write("GL:scope root="); ser_dec(Bid);
+    ser_write(" w="); ser_dec(ob ? ob->w : 0);
+    ser_write(" h="); ser_dec(ob ? ob->h : 0);
+    ser_write(" keep_center="); ser_dec(keep_c);
+    ser_write(" cap="); ser_dec(gw); ser_write("x"); ser_dec(gh); ser_write("\n");
+
+    ser_write("GL:sample x="); ser_dec(cx); ser_write(" y="); ser_dec(cy);
+    ser_write(" c0="); glab_hex(s0); ser_write(" c1="); glab_hex(s1);
+    ser_write(" lum0="); ser_dec(l0); ser_write(" lum1="); ser_dec(l1);
+    ser_write(" diff="); ser_dec(lumdiff); ser_write("\n");
+
+    ser_write("GL:blur x="); ser_dec(cx); ser_write(" y="); ser_dec(cy);
+    ser_write(" raw0="); glab_hex(s0); ser_write(" blur0="); glab_hex(b0);
+    ser_write(" raw1="); glab_hex(s1); ser_write(" blur1="); glab_hex(b1); ser_write("\n");
+
+    ser_write("GL:hl side=l bg=striped c="); glab_hex(hl_l0);
+    ser_write(" bg=flat c="); glab_hex(hl_l1); ser_write("\n");
+    ser_write("GL:hl side=r bg=striped c="); glab_hex(hl_r0);
+    ser_write(" bg=flat c="); glab_hex(hl_r1); ser_write("\n");
+
+    ser_write("GL:final x="); ser_dec(cx); ser_write(" y="); ser_dec(cy);
+    ser_write(" f0="); glab_hex(f0); ser_write(" f1="); glab_hex(f1); ser_write("\n");
+
+    gui_end();
+}
+
+/* 作用域取证：开一个终端窗，逐块打角色 / 保留区命中，供 §8 口径核对。 */
+static void glab_scope_walk(block *b, int depth) {
+    if (!b) return;
+    ser_write("GL:scope id="); ser_dec(b->id);
+    ser_write(" kind="); ser_dec((uint32_t)b->kind);
+    ser_write(" role="); ser_write(glab_role_name(b->st.role_bg));
+    ser_write(" x="); ser_dec(b->x); ser_write(" y="); ser_dec(b->y);
+    ser_write(" w="); ser_dec(b->w); ser_write(" h="); ser_dec(b->h);
+    ser_write(" keep="); ser_dec(glass_probe_keep(b->x + b->w / 2, b->y + b->h / 2));
+    ser_write(" depth="); ser_dec(depth); ser_write("\n");
+    for (block *c = b->first_child; c; c = c->next_sibling)
+        glab_scope_walk(c, depth + 1);
+}
+
+void gui_probe_glscope(void) {
+    gui_begin();
+    gui_term_open();
+    layout_run();
+    gui_frame();
+    block *root = btable_get(gui_term_root(0));
+    ser_write("GL:scope term_root="); ser_dec(root ? root->id : 0); ser_write("\n");
+    if (root) glab_scope_walk(root, 0);
+    gui_end();
+}
+
 static void geom_walk(block *b) {
     ser_write("GUI:geom id="); ser_dec(b->id);
     ser_write(" kind="); ser_dec((uint32_t)b->kind);
@@ -6511,6 +6643,8 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "rate"))  { gui_probe_rate(); return; }
         if (!strcmp_probe(arg, "idle"))  { gui_probe_idle(); return; }
         if (!strcmp_probe(arg, "idle3")) { gui_probe_idle3(); return; }
+        if (!strcmp_probe(arg, "glab"))  { gui_probe_glab(); return; }
+        if (!strcmp_probe(arg, "glscope")) { gui_probe_glscope(); return; }
         if (!strcmp_probe(arg, "home"))  { gui_probe_home(); return; }
         if (!strcmp_probe(arg, "setpanel")) { gui_probe_settings(); return; }
         if (!strcmp_probe(arg, "stackclick")) { gui_probe_stackclick(); return; }

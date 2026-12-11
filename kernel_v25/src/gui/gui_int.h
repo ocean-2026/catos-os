@@ -366,5 +366,10 @@ int       glass_enabled(void);
 int       glass_capture(block *root);
 void      glass_apply(block *root);
 void      glass_report(void);
+/* render-1211 A/B 取证只读访问器：不改动任何玻璃算法。 */
+uint32_t  glass_probe_capture(int x, int y);  /* g_a 原始采样背景（局部坐标） */
+uint32_t  glass_probe_blur(int x, int y);     /* g_c 两趟模糊后背景（局部坐标） */
+int       glass_probe_keep(int x, int y);     /* 保留区命中（屏幕坐标） */
+void      glass_probe_size(uint32_t *w, uint32_t *h);
 
 #endif /* CATOS_GUI_INT_H */

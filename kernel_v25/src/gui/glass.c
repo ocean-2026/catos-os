@@ -268,3 +268,25 @@ void glass_report(void) {
     glass_dec_u(g_cap_h);
     ser_write("\n");
 }
+
+/* ---- render-1211 A/B 取证只读访问器（非运行期路径） -------------------------
+ * 只读取内部缓冲 / 保留区判定结果，不写缓冲、不改合成顺序。局部坐标对应最近一次
+ * 被 capture/apply 的玻璃窗根块；越界返回 0。 */
+uint32_t glass_probe_capture(int x, int y) {
+    if (!g_a || x < 0 || y < 0 || (uint32_t)x >= g_cap_w || (uint32_t)y >= g_cap_h) return 0;
+    return g_a[y * g_cap_w + x];
+}
+
+uint32_t glass_probe_blur(int x, int y) {
+    if (!g_c || x < 0 || y < 0 || (uint32_t)x >= g_cap_w || (uint32_t)y >= g_cap_h) return 0;
+    return g_c[y * g_cap_w + x];
+}
+
+int glass_probe_keep(int x, int y) {
+    return keep_hit(x, y);
+}
+
+void glass_probe_size(uint32_t *w, uint32_t *h) {
+    if (w) *w = g_cap_w;
+    if (h) *h = g_cap_h;
+}
