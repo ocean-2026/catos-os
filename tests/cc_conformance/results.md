@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-11 17:10:21
+- 运行时间: 2026-12-11 21:20:26
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
 - 用例总数: **80**
-- 实际 PASS: **58**；实际 FAIL: **22**
+- 实际 PASS: **60**；实际 FAIL: **20**
 
 > 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，未做美化。
 
@@ -56,8 +56,8 @@
 | 44 | `044-brace-zero.c` | init-list | PASS | **PASS** | 121 | - |
 | 45 | `045-array-2d-decl.c` | multi-array | PASS | **PASS** | 56 | - |
 | 46 | `046-array-2d-index.c` | multi-array | PASS | **PASS** | 93 | - |
-| 47 | `047-array-2d-param.c` | multi-array | FAIL | **FAIL** | 0 | cc: line 6: expected ) [token: punct [] |
-| 48 | `048-array-3d.c` | multi-array | FAIL | **FAIL** | 0 | cc: line 7: expected ; [token: punct [] |
+| 47 | `047-array-2d-param.c` | multi-array | FAIL | **PASS** | 134 | - |
+| 48 | `048-array-3d.c` | multi-array | FAIL | **PASS** | 110 | - |
 | 49 | `049-array-pass.c` | array-decay | PASS | **PASS** | 221 | - |
 | 50 | `050-array-index.c` | array-decay | PASS | **PASS** | 184 | - |
 | 51 | `051-array-to-pointer.c` | array-decay | PASS | **PASS** | 130 | - |

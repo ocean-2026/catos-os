@@ -48,30 +48,32 @@ enum {
      * (cc_alloc() below).  B1 (2026-12-11) raises the heap to 2 MiB
      * (USER_HEAP_MAX = 0x200000); usable arena payload is
      * USER_HEAP_MAX - heap reservation = 2,092,000 B.  i386
-     * struct sizes: token_t 24 B, sym_t 76 B, stdef_t 1952 B:
+     * struct sizes: token_t 24 B, sym_t 84 B, stdef_t 1952 B:
      *
      *   OB_MAX                        131,072
-     *   SRC_MAX                        172,032  (168 KiB; B1: self-host source
-     *                                  137,893 B measured, +34,139 B margin)
+     *   SRC_MAX                        172,032  (168 KiB; self-host source
+     *                                  143,275 B measured, +28,757 B margin)
      *   g_pp scratch (SRC_MAX)         172,032  (ninth set, R8)
-     *   TOK_HEAP * sizeof(token_t)    780,000   (32,500 * 24; peak 28,412,
-     *                                  +4,088 token margin)
+     *   TOK_HEAP * sizeof(token_t)    780,000   (32,500 * 24; peak 29,337,
+     *                                  +3,163 token margin)
      *   DATA_MAX                      131,072  (128 KiB, R9)
-     *   SYM_MAX * sizeof(sym_t)        77,824   (1,024 * 76)
+     *   SYM_MAX * sizeof(sym_t)        86,016   (1,024 * 84)
      *   STRUCT_MAX * sizeof(stdef_t)   31,232   (16 * 1,952)
      *   2 * REL_MAX * sizeof(int)      12,288   (1,536 * 2 * 4)
      *   2 * CALLMAX * sizeof(int)      12,288   (1,536 * 2 * 4)
      *                                  ---------
-     *                                 1,519,840  <= 2,092,000 (slack 572,160 B)
+     *                                 1,528,032  <= 2,092,000 (slack 563,968 B)
      *
      * TOK_HEAP equals the TOK_MAX compile-time ceiling; the self-hosting
-     * source draws ~28.4K tokens (measured 28,412), which fits the heap
+     * source draws ~29.3K tokens (measured 29,337), which fits the heap
      * instead of falling back to the 512-token static buffer.
      */
     TOK_HEAP = 32500,
     SYM_MAX = 1024, LOC_MAX = 128, REL_MAX = 1536,
     CALLMAX = 1536, APIREF_MAX = 256, DREL_MAX = 64, STRUCT_MAX = 16,
     SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 24, CONST_MAX = 96,
+    MAXDIM = 3,               /* array dimensions carried per symbol */
+    MAXSTRIDE = 4,            /* MAXDIM+1: decayed-parameter stride chain */
     BRK_MAX = 64, LBL_MAX = 48, IMG_MAX = 262144,
     DATA_MAX = 131072
 };
@@ -854,11 +856,13 @@ enum { SY_FUNC = 1, SY_GVAR, SY_LVAR, SY_FPTR };
 
 typedef struct {
     char name[28];
-    int  kind, off, sz, is_ptr, is_arr, arr_sz;
+    int  kind, off, sz, is_ptr, is_arr, ndim;
     int  addr, nparams, stidx;   /* stidx: index into g_st when typed over a struct */
     int  uns;                    /* 1 = unsigned type (drives byte load movzx/movsx) */
     int  is_const;               /* 1 = const-qualified: assignment must be diagnosed */
-    int  arr_inner;              /* 2-D array: inner dimension size (0 = 1-D) */
+    int  dim[MAXDIM];            /* array dims, dim[0] outermost; on a pointer
+                                  * (ndim>0) it is a decayed array parameter,
+                                  * i.e. `int m[2][3]` -> int (*m)[3] */
 } sym_t;
 
 static sym_t   g_sym_static[64];
@@ -1085,13 +1089,21 @@ static void do_incdec(int kind, int prefix);
 static void gen_unary(void);           /* forward: cast in gen_postfix calls it */
 static int is_type_kw_at(token_t *t);  /* forward: sizeof type-keyword check */
 
+/* product of d[from .. from+n-1]; 1 when n<=0.  (No &array[i] in this
+ * compiler's own dialect, so pass the base pointer and a start index.) */
+static int dimprod(int *d, int from, int n) {
+    int p = 1;
+    for (int i = 0; i < n; i++) p *= d[from + i];
+    return p;
+}
+
 static sym_t *local_new(const char *n, int len, int sz, int is_ptr, int is_arr,
-                        int arr_sz, int stidx, int uns, int is_const, int arr_inner) {
+                        int *dim, int ndim, int stidx, int uns, int is_const) {
     if (g_nloc >= LOC_MAX) { err_set("too many locals"); return 0; }
     sym_t *s = sym_new(n, len, SY_LVAR);
     if (!s) return 0;
     int unit = is_ptr ? 4 : sz;
-    int bytes = is_arr ? arr_sz * (arr_inner ? arr_inner * unit : unit)
+    int bytes = is_arr ? unit * dimprod(dim, 0, ndim)
                        : (is_ptr ? 4 : (sz > 4 ? sz : 4));
     if (bytes < 4) bytes = 4;
     g_frame += bytes;
@@ -1099,11 +1111,11 @@ static sym_t *local_new(const char *n, int len, int sz, int is_ptr, int is_arr,
     s->sz = sz;
     s->is_ptr = is_ptr;
     s->is_arr = is_arr;
-    s->arr_sz = arr_sz;
+    s->ndim = ndim;
+    for (int i = 0; i < ndim; i++) s->dim[i] = dim[i];
     s->stidx = stidx;
     s->uns = uns;
     s->is_const = is_const;
-    s->arr_inner = arr_inner;
     g_loc[g_nloc++] = s;
     return s;
 }
@@ -1213,15 +1225,32 @@ static void gen_lvalue(sym_t *s, int do_load) {
     int pdepth = 0;      /* pointer depth of the current object */
     int ptreis = 0;      /* indexing the current object yields a pointer */
     int base_sz = s->sz; /* ultimate base size (char=1, struct=sizeof) */
+    /* Index stride chain for a symbol-level array (chain=1) or a decayed
+     * array parameter `t m[a][b]` -> pointer to t[b] (chain=2, whose first
+     * index steps a whole row).  strides[k] is the byte step of the k-th
+     * '['; chain==1 means one stride per dimension. */
+    int strides[MAXSTRIDE], nst = 0, stk = 0, chain = 0;
     obj_uns = s->uns;
     if (s->kind == SY_LVAR) e_lea_eax_ebp(s->off);
     else                    e_data_addr(s->addr);
 
+    {
+        int unit = s->is_ptr ? 4 : s->sz;
+        if (s->is_arr && !s->is_ptr) {
+            for (int k = 0; k < s->ndim; k++)
+                strides[nst++] = unit * dimprod(s->dim, k + 1, s->ndim - k - 1);
+            chain = 1;
+        } else if (s->is_ptr && !s->is_arr && s->ndim > 0) {
+            for (int k = 0; k <= s->ndim; k++)
+                strides[nst++] = unit * dimprod(s->dim, k, s->ndim - k);
+            chain = 2;
+        }
+    }
+
     if (s->is_arr) {
         obj_arr = 1;
         int unit = s->is_ptr ? 4 : s->sz;
-        if (s->arr_inner > 0) esize = s->arr_inner * unit;   /* 2-D: row stride */
-        else esize = unit;
+        esize = chain ? strides[0] : unit;
         if (s->is_ptr)            { obj_ptr = 0; obj_st = s->stidx; esize = 4; pdepth = 1; ptreis = 1; obj_sz = 4; }
         else if (s->stidx >= 0)   { obj_ptr = 0; obj_st = s->stidx; obj_sz = s->sz; }
         else                      { obj_ptr = 0; obj_st = -1;        obj_sz = s->sz; }
@@ -1230,6 +1259,7 @@ static void gen_lvalue(sym_t *s, int do_load) {
         pdepth = s->is_ptr;
         ptreis = (pdepth >= 2) ? 1 : 0;
         esize = (pdepth >= 2) ? 4 : base_sz;
+        if (chain == 2) { esize = strides[0]; ptreis = 0; }
     } else {
         obj_ptr = 0; obj_st = s->stidx; obj_arr = 0; obj_sz = s->sz; esize = s->sz;
     }
@@ -1242,6 +1272,7 @@ static void gen_lvalue(sym_t *s, int do_load) {
              * first.  An ARRAY base (or a just-computed address) is already
              * the base -- eax stays.  (argv[0] with argv a char** param.) */
             if (obj_ptr && !obj_arr) e_ld_eax_ptr();
+            if (chain == 2) chain = 1;         /* needle is now an array row */
             e_push_eax();
             gen_expr();
             if (esize != 1) { ob8(0x69); ob8(0xC0); ob32((uint32_t)esize); }
@@ -1249,7 +1280,9 @@ static void gen_lvalue(sym_t *s, int do_load) {
             ob8(0x01); ob8(0xC1);              /* add ecx,eax */
             e_mov_eax_ecx();
             if (!accept_op(OP_RSB)) { err_set("expected ]"); return; }
-            if (ptreis)           { obj_ptr = 1; obj_st = s->stidx; obj_sz = 4; pdepth -= 1; ptreis = (pdepth >= 2) ? 1 : 0; esize = (pdepth >= 2) ? 4 : base_sz; }
+            if (chain)            { obj_ptr = 0; obj_st = s->stidx; obj_sz = esize; stk++;
+                                    esize = (stk < nst) ? strides[stk] : base_sz; pdepth = 0; ptreis = 0; }
+            else if (ptreis)      { obj_ptr = 1; obj_st = s->stidx; obj_sz = 4; pdepth -= 1; ptreis = (pdepth >= 2) ? 1 : 0; esize = (pdepth >= 2) ? 4 : base_sz; }
             else                  { obj_ptr = 0; obj_st = s->stidx; obj_sz = esize; esize = base_sz; pdepth = 0; }
             obj_arr = 0;
             continue;
@@ -1553,7 +1586,7 @@ static void gen_unary(void) {
             } else if (vs) {
                 g_ti++;
                 if (deref)      sz = (vs->stidx >= 0) ? g_st[vs->stidx].size : (vs->sz == 1 ? 1 : 4);
-                else if (vs->is_arr) sz = vs->arr_sz * (vs->is_ptr ? 4 : vs->sz);
+                else if (vs->is_arr) sz = dimprod(vs->dim, 0, vs->ndim) * (vs->is_ptr ? 4 : vs->sz);
                 else            sz = vs->sz;
             } else { err_set("sizeof expects type"); return; }
         } else {
@@ -2110,7 +2143,7 @@ static sym_t *parse_fptr_local(int rsz, int rptr, int rst, int uns, int is_const
             g_ti++;
         }
     }
-    sym_t *s = local_new(nm->sp, nm->len, 4, 1, 0, 0, rst, uns, is_const, 0);
+    sym_t *s = local_new(nm->sp, nm->len, 4, 1, 0, 0, 0, rst, uns, is_const);
     if (s) { s->kind = SY_FPTR; s->sz = rsz; s->is_ptr = rptr ? rptr : 1; }
     return s;
 }
@@ -2152,11 +2185,11 @@ static int init_elem(sym_t *s, int off, uint32_t unit, int ptr) {
 
 static void gen_local_decl(int need_semi) {
     int sz, ptr, st = -1, uns = 0, is_const = 0;
-    int is_arr = 0, arr_sz = 0, arr_inner = 0;
+    int is_arr = 0, ndim = 0, dim[MAXDIM];
     if (!parse_type(&sz, &ptr, &st, &uns, &is_const)) { err_set("type expected"); return; }
     for (;;) {
         sym_t *s;
-        is_arr = 0; arr_sz = 0; arr_inner = 0;
+        is_arr = 0; ndim = 0;
         if (at_op(OP_LP)) {
             s = parse_fptr_local(sz, ptr, st, uns, is_const);
             if (!s) return;
@@ -2164,38 +2197,41 @@ static void gen_local_decl(int need_semi) {
             token_t *nm = cur();
             if (nm->kind != TK_ID) { err_set("name expected"); return; }
             g_ti++;
-            if (accept_op(OP_LSB)) {
-                arr_sz = const_size();
-                if (!arr_sz) arr_sz = 16;
-                if (!accept_op(OP_RSB)) err_set("expected ]");
-                is_arr = 1;
-                if (accept_op(OP_LSB)) {           /* second dimension: int a[2][3] */
-                    arr_inner = const_size();
-                    if (!arr_inner) arr_inner = 16;
+            if (accept_op(OP_LSB)) {                 /* up to MAXDIM dimensions */
+                for (;;) {
+                    int d = const_size();
+                    if (!d) d = 16;
                     if (!accept_op(OP_RSB)) err_set("expected ]");
+                    if (ndim >= MAXDIM) { err_set("too many array dimensions"); return; }
+                    dim[ndim++] = d;
+                    if (!at_op(OP_LSB)) break;
+                    g_ti++;
                 }
+                is_arr = 1;
+                if (ptr && ndim > 1) { err_set("array of pointers: only 1 dimension"); return; }
             }
-            s = local_new(nm->sp, nm->len, sz, ptr, is_arr, arr_sz, st,
-                                 uns, is_const, arr_inner);
+            s = local_new(nm->sp, nm->len, sz, ptr, is_arr, dim, ndim, st,
+                                 uns, is_const);
             if (!s) return;
         }
         if (accept_op(OP_ASG)) {
             if (at_op(OP_LB)) {
                 /* Brace initialiser, one element at a time via init_elem():
-                 *   1-D   int a[4]   = { 0, 0, 0, 0 };
-                 *   2-D   int a[2][3] = { {1,2,3}, {4,5,6} };  (rows may also
-                 *         be written flat: { 1,2,3,4,5,6 })
                  *   scalar int x = { 5 };
+                 *   1-D    int a[4]     = { 0, 0, 0, 0 };
+                 *   2-D    int a[2][3]  = { {1,2,3}, {4,5,6} };  (or flat)
+                 *   3-D    int a[2][2][2] = { 1,2,3,4,5,6,7,8 }; (flat only)
                  */
                 g_ti++;
                 uint32_t unit = ptr ? 4 : sz;
-                int cols = (is_arr && arr_inner > 0) ? arr_inner : 1;
-                int rows = is_arr ? arr_sz : 1;
+                int total = is_arr ? dimprod(s->dim, 0, s->ndim) : 1;
+                int cols = (s->ndim > 1) ? s->dim[s->ndim - 1] : 1;
+                int rows = (s->ndim > 1 && cols > 0) ? total / cols : 1;
                 int ridx = 0, cidx = 0, n = 0;
                 if (rows < 1) rows = 1;
                 for (;;) {
                     if (at_op(OP_RB) || cur()->kind == TK_EOF) break;
-                    if (is_arr && cols > 1 && at_op(OP_LB)) {
+                    if (is_arr && s->ndim == 2 && at_op(OP_LB)) {
                         /* nested row: { a, b, ... } */
                         if (ridx >= rows) { err_set("too many initialisers"); return; }
                         g_ti++;
@@ -2210,14 +2246,10 @@ static void gen_local_decl(int need_semi) {
                         if (!accept_op(OP_RB)) { err_set("expected }"); return; }
                         ridx++;
                     } else {
-                        int slot;
-                        if (!is_arr) slot = 0;
-                        else if (arr_inner > 0) slot = ridx * cols + cidx;
-                        else slot = n;
-                        if (is_arr && slot >= rows * cols) { err_set("too many initialisers"); return; }
-                        if (!init_elem(s, (int)(slot * (int)unit), unit, ptr)) return;
+                        if (at_op(OP_LB)) { err_set("nested initialiser: >2 dimensions unsupported"); return; }
+                        if (n >= total) { err_set("too many initialisers"); return; }
+                        if (!init_elem(s, (int)(n * (int)unit), unit, ptr)) return;
                         n++;
-                        if (is_arr && arr_inner > 0) { cidx++; if (cidx >= cols) { cidx = 0; ridx++; } }
                     }
                     if (accept_op(OP_COMMA)) continue;
                     break;
@@ -2490,14 +2522,29 @@ static void parse_func(int rsz, int rptr, int rst) {
     if (!at_op(OP_RP)) {
         for (;;) {
             int psz = 4, pp = 0, pst = -1, puns = 0, pconst = 0;
+            int pdim[MAXDIM], pnd = 0;
             if (!parse_type(&psz, &pp, &pst, &puns, &pconst)) {
                 err_set("unsupported parameter type"); return;
             }
             token_t *pn = cur();
             if (pn->kind != TK_ID) { err_set("parameter expected"); return; }
             g_ti++;
-            sym_t *ps = local_new(pn->sp, pn->len, psz, pp, 0, 0, pst,
-                                  puns, pconst, 0);
+            while (at_op(OP_LSB)) {          /* `int m[2][3]` decays to int (*m)[3] */
+                g_ti++;
+                int d = const_size();
+                if (!d) d = 16;
+                if (!accept_op(OP_RSB)) err_set("expected ]");
+                if (pnd >= MAXDIM) { err_set("too many array dimensions"); return; }
+                pdim[pnd++] = d;
+            }
+            if (pnd >= 1) {                  /* first bracket is dropped by decay */
+                if (pp) { err_set("array of pointers: only 1 dimension"); return; }
+                for (int k = 1; k < pnd; k++) pdim[k - 1] = pdim[k];
+                pnd--;
+                pp = 1;
+            }
+            sym_t *ps = local_new(pn->sp, pn->len, psz, pp, 0, pdim, pnd, pst,
+                                  puns, pconst);
             if (ps) ps->off = 8 + np * 4;
             np++;
             if (accept_op(OP_COMMA)) continue;
@@ -2688,7 +2735,7 @@ static void parse_program(void) {
             }
             /* otherwise: `struct tag v;` falls through as a normal decl */
         }
-        int sz, ptr, st = -1, uns = 0, is_const = 0, arr_inner = 0;
+        int sz, ptr, st = -1, uns = 0, is_const = 0;
         int is_func = 0;
         if (!parse_type(&sz, &ptr, &st, &uns, &is_const)) {
             token_t *t = cur();
@@ -2736,10 +2783,10 @@ static void parse_program(void) {
             token_t *nm = cur();
             if (nm->kind != TK_ID) { err_set("name expected"); return; }
             g_ti++;
-            int is_arr = 0, arr_sz = 0;
+            int is_arr = 0, ndim = 0, dim[MAXDIM];
             if (accept_op(OP_LSB)) {
-                arr_sz = const_size();
-                if (!arr_sz) {
+                int d0 = const_size();
+                if (!d0) {
                     /* unsized array: derive the size from the initialiser */
                     if (peek(0)->kind == TK_PUNCT && peek(0)->op == OP_ASG) {
                         if (peek(1)->kind == TK_STR) {
@@ -2747,7 +2794,7 @@ static void parse_program(void) {
                             char scratch[256];
                             int w = str_decode(scratch, (int)sizeof(scratch) - 1,
                                                stt->sp, stt->len);
-                            arr_sz = w + 1;
+                            d0 = w + 1;
                         } else if (peek(1)->kind == TK_PUNCT && peek(1)->op == OP_LB) {
                             int j = 2, cnt = 0;
                             for (;;) {
@@ -2757,18 +2804,23 @@ static void parse_program(void) {
                                 j++;
                                 if (j > 128) break;
                             }
-                            arr_sz = cnt > 0 ? cnt : 1;
+                            d0 = cnt > 0 ? cnt : 1;
                         }
                     }
                 }
-                if (!arr_sz) arr_sz = 16;
+                if (!d0) d0 = 16;
                 if (!accept_op(OP_RSB)) err_set("expected ]");
+                dim[ndim++] = d0;
                 is_arr = 1;
-                if (accept_op(OP_LSB)) {       /* second dimension: int a[2][3] */
-                    arr_inner = const_size();
-                    if (!arr_inner) arr_inner = 16;
+                while (at_op(OP_LSB)) {        /* up to MAXDIM dimensions */
+                    g_ti++;
+                    int d = const_size();
+                    if (!d) d = 16;
                     if (!accept_op(OP_RSB)) err_set("expected ]");
+                    if (ndim >= MAXDIM) { err_set("too many array dimensions"); return; }
+                    dim[ndim++] = d;
                 }
+                if (ptr && ndim > 1) { err_set("array of pointers: only 1 dimension"); return; }
             }
             if (at_op(OP_LP) && !is_arr) {
                 /* remember ce_main: the kernel jumps to the header entry */
@@ -2783,12 +2835,13 @@ static void parse_program(void) {
                 break;                        /* function: no comma list */
             }            sym_t *g = sym_new(nm->sp, nm->len, SY_GVAR);
             if (!g) return;
-            g->sz = sz; g->is_ptr = ptr; g->is_arr = is_arr; g->arr_sz = arr_sz;
-            g->stidx = st; g->uns = uns; g->is_const = is_const; g->arr_inner = arr_inner;
+            g->sz = sz; g->is_ptr = ptr; g->is_arr = is_arr; g->ndim = ndim;
+            for (int k = 0; k < ndim; k++) g->dim[k] = dim[k];
+            g->stidx = st; g->uns = uns; g->is_const = is_const;
             g->addr = (int)g_dlen;
             {
                 int unit = ptr ? 4 : sz;
-                int bytes = is_arr ? arr_sz * (arr_inner ? arr_inner * unit : unit)
+                int bytes = is_arr ? unit * dimprod(dim, 0, ndim)
                                    : (ptr ? 4 : (sz > 4 ? sz : 4));
                 if (bytes < 4) bytes = 4;
                 if (g_dlen + (uint32_t)bytes > g_data_cap) {
@@ -2804,7 +2857,7 @@ static void parse_program(void) {
                          * string inlines the decoded bytes into its own
                          * reserved slot (NUL-terminated when it fits); the
                          * old pointer-style init left garbage in the array. */
-                        int cap = arr_sz * (ptr ? 4 : sz);
+                        int cap = dimprod(dim, 0, ndim) * (ptr ? 4 : sz);
                         if (cap < 4) cap = 4;
                         int w = str_decode((char *)&g_data[g->addr], cap,
                                            st->sp, st->len);
