@@ -1176,26 +1176,6 @@ static int push_args(void) {
     return n;
 }
 
-/* the size of the element an [index] expression yields */
-static int elem_sz(sym_t *s) {
-    /* a pointer occupies 4 bytes; an array element occupies sizeof(*p) */
-    if (s->is_ptr) return 4;
-    if (s->is_arr) return s->sz;
-    return s->sz;
-}
-
-/* emit `base + index*esize` into EAX */
-static void gen_addr_indexed(sym_t *s) {
-    gen_load(s, 1);                    /* base address */
-    e_push_eax();
-    gen_expr();
-    int es = elem_sz(s);
-    if (es != 1) { ob8(0x69); ob8(0xC0); ob32((uint32_t)es); }  /* imul eax,eax,es */
-    e_pop_ecx();
-    ob8(0x01); ob8(0xC1);              /* add ecx,eax */
-    e_mov_eax_ecx();
-}
-
 /* decode a string literal's raw source text (sp[0..len)) into dst, up to
  * max bytes; returns bytes written (no NUL appended -- callers terminate).
  * Shared by the local and the global string-initialiser paths so escapes
