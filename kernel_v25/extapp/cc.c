@@ -293,6 +293,14 @@ static int at_kw(const char *kw) {
 }
 static int accept_kw(const char *kw) { if (at_kw(kw)) { g_ti++; return 1; } return 0; }
 
+/* iso646.h alternative spellings -> standard punct op, resolved at the lexer
+ * (the header can't rely on macro expansion in this first cut).  `and`/`or`/
+ * `not` are not otherwise reserved.  Returns -1 when not an alias. */
+static int iso_alias_op(const char *s, int len) {
+    if (name_eqn("and", s, len)) return OP_ANDAND;
+    return -1;
+}
+
 static int g_cond_depth, g_cond_skip;   /* #ifdef state for the lexer */
 
 static int tokenize(void) {
@@ -351,6 +359,8 @@ static int tokenize(void) {
             uint32_t s = i;
             while (i < g_slen && is_alnum(g_src[i])) i++;
             t->kind = TK_ID; t->sp = &g_src[s]; t->len = (int)(i - s);
+            int ao = iso_alias_op(g_src + s, t->len);
+            if (ao >= 0) { t->kind = TK_PUNCT; t->op = ao; }
             g_ntok++; continue;
         }
         if (is_digit(c)) {
@@ -370,9 +380,19 @@ static int tokenize(void) {
                 while (i < g_slen && is_digit((unsigned char)g_src[i]))
                     v = v * 10 + (g_src[i++] - '0');
             }
-            /* integer suffixes: 15u, 0x2000000u, 100L ... */
+            /* floating literal placeholder: tolerate `.frac` and f/F suffix;
+             * the fraction is folded away, `num` keeps the integer part.
+             * Exponent (e/E) literals are NOT swallowed yet (M1b).  Real FP
+             * codegen is M1b, this only keeps the token stream intact for
+             * declarations/initializers. */
+            if (g_src[i] == '.') {
+                i++;
+                while (i < g_slen && is_digit((unsigned char)g_src[i])) i++;
+            }
+            /* integer/float suffixes: 15u, 100L, 1.0f ... */
             while (i < g_slen && (g_src[i] == 'u' || g_src[i] == 'U' ||
-                                  g_src[i] == 'l' || g_src[i] == 'L')) i++;
+                                  g_src[i] == 'l' || g_src[i] == 'L' ||
+                                  g_src[i] == 'f' || g_src[i] == 'F')) i++;
             t->kind = TK_NUM; t->num = v; g_ntok++; continue;
         }
         if (c == '\'') {
@@ -1962,8 +1982,11 @@ static void do_incdec(int kind, int prefix) {
 
 static int is_type_kw(void) {
     if (at_kw("static") || at_kw("const") || at_kw("signed") || at_kw("unsigned")) return 1;
+    if (at_kw("noreturn") || at_kw("_Noreturn")) return 1;
+    if (at_kw("alignas") || at_kw("_Alignas")) return 1;
     if (at_kw("int") || at_kw("char") || at_kw("void") || at_kw("short") ||
-        at_kw("long") || at_kw("struct") || at_kw("union")) return 1;
+        at_kw("long") || at_kw("struct") || at_kw("union") ||
+        at_kw("float") || at_kw("double")) return 1;
     token_t *t = cur();
     if (t->kind == TK_ID) {
         for (int i = 0; i < g_nalias; i++)
@@ -2008,6 +2031,7 @@ static int parse_type(int *sz, int *is_ptr, int *stidx, int *uns, int *is_const)
     for (;;) {
         if (accept_kw("static")) continue;                 /* storage class: accepted, ignored */
         if (accept_kw("const"))  { if (is_const) *is_const = 1; continue; }
+        if (accept_kw("noreturn") || accept_kw("_Noreturn")) continue;
         if (accept_kw("signed"))  { if (uns) *uns = 0; seen_signed = 1; continue; }
         if (accept_kw("unsigned")) { if (uns) *uns = 1; continue; }
         if (accept_kw("short"))  { seen_short = 1; continue; }
@@ -2021,6 +2045,9 @@ static int parse_type(int *sz, int *is_ptr, int *stidx, int *uns, int *is_const)
     if (accept_kw("char")) *sz = 1;
     else if (accept_kw("int")) *sz = 4;
     else if (accept_kw("void")) *sz = 4;
+    else if (accept_kw("float") || accept_kw("double")) *sz = 4;
+    /* float/double: 4-B placeholder only (no FP codegen, M1b); declarations
+     * and folded initializers parse, arithmetic through them is unverified. */
     else if (at_kw("struct") || at_kw("union")) {
         /* `struct/union tag v` (tag lookup) or an inline body
          * `union u { ... } v` / `union { ... } v` (parsed here so a local
@@ -2225,9 +2252,22 @@ static int init_elem(sym_t *s, int off, uint32_t unit, int ptr) {
     return 1;
 }
 
+/* swallow an `alignas ( constant )` / `_Alignas ( constant )` attribute
+ * prefix; alignment enforcement is not implemented yet (M1b), the slot
+ * keeps the default 4-B alignment.  Only a single constant operand is
+ * skipped; nested parens are not expected in this placeholder cut. */
+static void skip_alignas(void) {
+    if (!(at_kw("alignas") || at_kw("_Alignas"))) return;
+    g_ti++;
+    accept_op(OP_LP);
+    if (cur()->kind == TK_NUM) g_ti++;
+    accept_op(OP_RP);
+}
+
 static void gen_local_decl(int need_semi) {
     int sz, ptr, st = -1, uns = 0, is_const = 0;
     int is_arr = 0, ndim = 0, dim[MAXDIM];
+    skip_alignas();
     if (!parse_type(&sz, &ptr, &st, &uns, &is_const)) { err_set("type expected"); return; }
     for (;;) {
         sym_t *s;
@@ -2827,6 +2867,7 @@ static void parse_program(void) {
         }
         int sz, ptr, st = -1, uns = 0, is_const = 0;
         int is_func = 0;
+        skip_alignas();
         if (!parse_type(&sz, &ptr, &st, &uns, &is_const)) {
             token_t *t = cur();
             if (t->kind == TK_EOF) break;
