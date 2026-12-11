@@ -1,0 +1,13 @@
+# runtime truth via ce_native32 --exitval (no QEMU)
+040-brace-scalar rc=5 expect=5 ok
+041-brace-nested-2d rc=4 expect=4 ok
+038-brace-local-array rc=6 expect=6 ok
+044-brace-zero rc=0 expect=0 ok
+069-array-2d-write rc=9 expect=9 ok
+052-array-sizeof rc=16 expect=16 ok
+073-string-array-index rc=100 expect=100 ok
+049-array-pass rc=7 expect=7 ok
+072-ptr-array-strinit rc=1 expect=1 ok
+050-array-index rc=3 expect=3 ok
+probe-047-rowstride rc=42 expect=42 ok
+probe-048-3d rc=42 expect=42 ok
