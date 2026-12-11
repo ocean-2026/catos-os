@@ -1,0 +1,19 @@
+SHA256 28213b80e48f391a529476db7040a2ff37eaa4773701054ba0e7db96ece31748  stack-region  08:24:54
+# 批次 C 像素门禁（gui_stack_gate.py）
+# 证据输出：artifacts/gate/20261211-082454
+# 本批预期：层叠组 STACK_BUTTON = RED（红即修复前证据）；
+#           区域组 REGION_CLOSE = GREEN（对照基线）。
+# VGA: vmware（与 gui_pixel_regress.capture 对齐）；帧 >=800x600。
+== REGION_CLOSE 区域组（本批预期 GREEN：关窗后矩形回到底层） ==
+POS:term(serial, pre-layout stale)={0: (0, 0), 1: (0, 0)} close=['TERM:close idx=0']
+DMG quiet={'rects': 0, 'area': 0, 'rs': []}
+DMG close={'rects': 1, 'area': 1310720, 'rs': [(0, 0, 1280, 1024)]}
+rect=(8, 8, 384, 448) total=172032 non-baseline=0 max_bad=50
+center after=(30, 30, 38) base=(30, 30, 38)
+DMG union coverage=1.00 outside_changed=0 window_changed=43008/43008
+  PASS :: close frame rects>=1
+  PASS :: union covers window interior >=85%
+  PASS :: changed pixels outside union = 0 (<=50)
+  PASS :: window interior changed >=40% vs pre-close
+REGION_CLOSE result=GREEN
+== SUMMARY: STACK_BUTTON=SKIP REGION_CLOSE=GREEN RAISE_FLIP=SKIP ZORDER_TERM=SKIP WINDOW_INK=SKIP MENU_SEL_ROW=SKIP ==

@@ -1,0 +1,13 @@
+gate_all NIGHT-20261211f
+booted payload sha256 = 28213b80e48f391a529476db7040a2ff37eaa4773701054ba0e7db96ece31748
+logs verified   = 14/14
+log content     = OK
+pixel groups    = all groups PASS
+install-boot    = NOT_RUN  (第15门，默认不计入 14/14；连续两轮稳定绿后再议并入)
+source HEAD     = 5837ce95da5c6bee18751aec75cac0b5e3877c29
+work tree       = DIRTY (4 uncommitted entry/entries)
+  |  M kernel_v25/include/ro_mode.h
+  |  M kernel_v25/src/ro_mode.c
+  |  M kernel_v25/src/shell.c
+  | ?? tests/preview_account_note_probe.py
+RESULT = GREEN

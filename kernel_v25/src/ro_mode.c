@@ -60,6 +60,22 @@ void ro_mode_notice(const char *what) {
     ser_write("\n");
 }
 
+void ro_mode_notice_account(const char *what) {
+    /* 账户库 /etc/passwd 只存在于已安装卷上。这里不能说"关掉预览再试"：
+     * ISO 会话无论怎么切都不会把账户留下，正确答案是"装到硬盘后再来"。
+     * 与 ro_mode_block 分开，避免把"没写"说成"写被拦"。 */
+    vga_write("preview mode: the account database lives on the installed system\n");
+    vga_write("  预览模式：账户只在硬盘安装态保存，本次体验不会创建或修改用户\n");
+    vga_write("  （安装到硬盘后，在完整系统里执行同样的命令即可生效）\n");
+    ser_write("ROMODE:note account ");
+    ser_write(what ? what : "account");
+    ser_write("\n");
+    /* 串口留一条机器可判的行：VGA 文案人读、这条给回归/探针读。
+     * ISO 会话的 /etc 在内存盘上，事后搜 ATA 镜像搜不到任何东西，
+     * 所以"确实没建"只能由内核自己声明。 */
+    ser_write("ACCT:preview-block\n");
+}
+
 void ro_mode_block(const char *what) {
     vga_write("preview mode: write blocked -- ");
     vga_write(what ? what : "write");

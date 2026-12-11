@@ -1,0 +1,29 @@
+SHA256 28213b80e48f391a529476db7040a2ff37eaa4773701054ba0e7db96ece31748  ce  08:05:29
++ /opt/python3.12/bin/python3 /home/user/work/catos-merge/tests/ce_single_source_gate.py
+counts: gfx_rect_t=1 gfx_blit_t=1 ce_canvas_t=1 cv_present_t=1 ce_blk_rec_t=1 ce_blk_event_t=1 ce_blk_rec2_t=1 ce_blk_event2_t=1
+RESULT=PASS
++ /opt/python3.12/bin/python3 /home/user/work/catos-merge/tests/crash_attack.py --only A11,A16 --iso /home/user/work/catos-merge/kernel_v25/catos.iso --logs /home/user/work/catos-merge/artifacts/gate/NIGHT-20261211f/ce-j8
+ISO   : /home/user/work/catos-merge/kernel_v25/catos.iso  sha256=3114c298b4081c2b
+F2    : False   logs=/home/user/work/catos-merge/artifacts/gate/NIGHT-20261211f/ce-j8
+A11 pipe-abuse   -> OK       attack completed (ATK-DONE)
+A16 ce-loader    -> OK       all 10 crafted headers rejected
+
+2 attacks, 0 not-OK, 184.9 s -> /home/user/work/catos-merge/artifacts/gate/NIGHT-20261211f/ce-j8/summary.json
++ /opt/python3.12/bin/python3 /home/user/work/catos-merge/tests/fsck_volume_regress.py /home/user/work/catos-merge/kernel_v25/catos.iso --port 4571
+injected: lost=650 cross=651 loop=652<->653 bad=654->out-of-vol
+pass1 uptime.ms=24700
+pass1 attempt 1: 7.3 s
+  summary-line-present               PASS
+  lost==1                            PASS
+  cross==1                           PASS
+  bad==1                             PASS
+  loop==1                            PASS
+pass2 uptime.ms=43860
+pass2 attempt 1: 7.3 s
+  second-pass-stable-lost            PASS
+  second-pass-stable-cross           PASS
+  second-pass-stable-bad             PASS
+  second-pass-stable-loop            PASS
+  second-pass-is-later               PASS
+  no-fatal-fault                     PASS
+fsck_volume_regress: 11/11 PASS

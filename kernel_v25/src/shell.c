@@ -5303,6 +5303,7 @@ static void cmd_login(char *arg, int as_su) {
 /* v2.53: groupadd G [MEMBER...] -- create /etc/group entry, append members */
 static void cmd_groupadd(char *arg) {
     if (!session_is_admin()) { vga_write(trs("groupadd: permission denied\n", "groupadd: 权限不足\n")); return; }
+    if (ro_mode_active()) { ro_mode_notice_account("修改用户组 / group edit"); return; }
     /* #186: count tokens before split_words mutates the line; words beyond
      * the argv capacity used to be silently dropped. */
     int words = 0;
@@ -5392,7 +5393,7 @@ static void cmd_useradd(char *arg) {
     if (!session_is_admin()) { vga_write(trs("useradd: permission denied\n", "useradd: 权限不足\n")); return; }
     /* preview mode: the user database lives on the volume */
     if (ro_mode_active()) {
-        ro_mode_block("创建用户 / create user");
+        ro_mode_notice_account("创建用户 / create user");
         vga_write(trs("useradd: preview mode -- user was not created\n",
                       "useradd：预览模式，未创建用户\n"));
         return;
@@ -5477,7 +5478,17 @@ static void cmd_useradd(char *arg) {
     if (r == -5) { vga_write(trs("useradd: name or uid already exists\n", "useradd: 用户名或 uid 已存在\n")); return; }
     if (r != 0)  { vga_write(trs("useradd: failed (table full?)\n", "useradd: 失败 (table full?)\n")); return; }
     if (user_save() != 0) vga_write(trs("useradd: WARNING: could not persist /etc/passwd\n", "useradd: 警告： could not persist /etc/passwd\n"));
-    else vga_write(trs("user added (persisted to /etc/passwd)\n", "用户已添加（已写入 /etc/passwd）\n"));
+    else {
+        vga_write(trs("user added (persisted to /etc/passwd)\n", "用户已添加（已写入 /etc/passwd）\n"));
+        ser_write("ACCT:created uid=");
+        { char b[12]; int n = 0, v = uid; char t[12]; int tn = 0;
+          if (v == 0) t[tn++] = '0';
+          while (v > 0 && tn < 11) { t[tn++] = (char)('0' + v % 10); v /= 10; }
+          while (tn > 0) b[n++] = t[--tn];
+          b[n] = 0;
+          ser_write(b[0] ? b : "0"); }
+        ser_write("\n");
+    }
     /* T-02: record the delegation lineage, if any caps were conferred. */
     user_rec_t *issuer = user_by_uid(g_uid);
     if (caps != 0 && issuer) {
@@ -5489,6 +5500,7 @@ static void cmd_useradd(char *arg) {
 
 static void cmd_userdel(char *arg) {
     if (!session_is_admin()) { vga_write(trs("userdel: permission denied\n", "userdel: 权限不足\n")); return; }
+    if (ro_mode_active()) { ro_mode_notice_account("删除用户 / delete user"); return; }
     char *argv[2];
     if (split_words(arg, argv, 2) < 1) { vga_write(trs("usage: userdel NAME\n", "用法：userdel NAME\n")); return; }
     if (!strcmp_(argv[0], "root")) { vga_write("userdel: root is undeletable\n"); return; }
@@ -5513,6 +5525,7 @@ static void cmd_userdel(char *arg) {
 }
 
 static void cmd_passwd(char *arg) {
+    if (ro_mode_active()) { ro_mode_notice_account("修改口令 / change password"); return; }
     char *argv[3];
     int argc = split_words(arg, argv, 3);
     const char *name = argc >= 1 ? argv[0] : (user_by_uid(g_uid) ? user_by_uid(g_uid)->name : 0);
@@ -5544,6 +5557,7 @@ static void cmd_passwd(char *arg) {
 
 static void cmd_chcaps(char *arg) {
     if (!session_is_admin()) { vga_write(trs("chcaps: permission denied\n", "chcaps: 权限不足\n")); return; }
+    if (ro_mode_active()) { ro_mode_notice_account("修改权限位 / change caps"); return; }
     char *argv[3];
     if (split_words(arg, argv, 3) < 2) { vga_write(trs("usage: chcaps CAPS_HEX NAME\n", "用法：chcaps CAPS_HEX NAME\n")); return; }
     uint32_t want = hex32_(argv[0]);

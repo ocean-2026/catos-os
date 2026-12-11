@@ -1216,3 +1216,19 @@ RESULT = GREEN
 **取证**：`artifacts/preview-20261211-lfn/{ls-pkg.png,ls-pkg-blank.png,serial.log}`；探针 `tests/lfn_pkg_list_probe.py`（`--blank` 即空盘对照）。
 
 **范围与代价**：内核二进制**未变**（payload `20fb9d35…`、`kernel.bin` md5 `18f2edf8…` 与 `NIGHT-20261211e` 台账逐字节相同）→ 14/14 证据继续有效，本轮不重跑门禁，理由是“被验证的对象字节没变”，不是省事。`kernel_v25/catos_disk.img` 同时从索引移除（纯构建产物，每次重建都往历史塞 64 MB，push 时 GitHub 已告警），并在 `.gitignore` 写清重建命令。
+
+## §45 账户类命令的预览文案：别把“不落盘”说成“写被拦”（2026-12-11 08:00–08:35）
+
+**问题**：`useradd` 在预览态走的是通用 `ro_mode_block()`，文案是「已拦截，未写入磁盘；关闭预览（preview off）后重试」。这对账户是错的——`/etc/passwd` 只存在于已安装卷，ISO 会话里 preview off 之后写入落在内存盘，重启即失。用户按提示操作会白忙一场。`userdel`/`passwd`/`chcaps`/`groupadd` 更差：根本没有预览分支，只有 fs 层的「写入文件 / write raw」。
+
+**改法**：新增 `ro_mode_notice_account()`（`include/ro_mode.h`、`src/ro_mode.c`），三条 VGA 文案说清「账户只在硬盘安装态保存，本次体验不会创建或修改用户，装到硬盘后再执行同样的命令」。接入五处：`cmd_useradd`（替换原 block）、`cmd_groupadd`、`cmd_userdel`、`cmd_passwd`、`cmd_chcaps`。串口打 `ROMODE:note account <动作>`。
+
+**为什么另加 `ACCT:` 行**：第一版探针想在跑完后搜 ATA 镜像里有没有用户名，结果全功能态对照也 FAIL——因为 ISO 会话的 `/etc` 在内存盘，**写成功也不会落到挂载的数据盘**。这条判据对两个方向都没有分辨力，等于用一个恒真/恒假的条件自欺。改为内核自述：预览 `ACCT:preview-block` 且无 `ACCT:created`；全功能 `ACCT:created uid=150`。
+
+**真机**：`tests/preview_account_note_probe.py`（走单实例闸门 `acct-preview` / `acct-full`），双向 4/4：
+- preview：`PREVIEW:mode=preview`、`ROMODE:note account 创建用户`、无 `ROMODE:block`、`ACCT:preview-block` 且无 `ACCT:created`
+- full：`PREVIEW:mode=full`、无 `ROMODE:note account`、`ACCT:created uid=150`
+
+**门禁**：`NIGHT-20261211f`，14/14 GREEN，payload `28213b80…`，`RESULT=GREEN`（`--no-build` 分片跑完后补 `build` 门再 `--finalize`，否则汇总会报 `missing:build`）。交付 `catos-v2.83.16.iso`（12,775,424 B，md5 `ae77e355…`，blob `28213b80` MATCH）。编号跳过 15：上一轮的 `v2.83.15` 与 14 功能等价、已删除未交付，不占用版本号会让台账误读为“连续两版”。
+
+**留给下轮**：设置面板“仅本次会话”常驻状态、首次提示跨引导记忆、`.lnk` 目标为安装器时的文案。

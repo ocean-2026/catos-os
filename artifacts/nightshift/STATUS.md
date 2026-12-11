@@ -832,3 +832,14 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - **交付口径的自纠**：新构建的 ISO 与 v2.83.14 功能等价（内核 payload `20fb9d35` 未变），已删除该 ISO，**不拿它当新版本**。v2.83.14 仍是有效交付。
 - 顺带清掉 push 大文件告警根因：`kernel_v25/catos_disk.img`（64 MB）移出索引，`.gitignore` 写明重建命令。
 - 未重跑 14 门的理由：内核二进制与 `NIGHT-20261211e` 台账逐字节相同（`18f2edf8…`），被验证对象没变；新证据是 `tests/lfn_pkg_list_probe.py` 双向真机。
+
+## 2026-12-11 08:00–08:35 巡检（08:00 轮）：T-32 用户管理预览文案 + v2.83.16
+
+- 开轮状态：`main`/`feat/install-line` = `5837ce9`（与 origin 同步）、工作树 CLEAN、QEMU FREE、0 僵尸。四条线无存活线程（同全晚结论：不派等回执，主代理当轮推进）。
+- 本小时实事：**账户类命令专用预览文案**。原 `useradd` 走通用 `ro_mode_block()`，说「关掉预览后重试」——账户库只在安装卷，ISO 会话关预览也留不下用户；`userdel/passwd/chcaps/groupadd` 连预览分支都没有，只剩 fs 层的「写入文件」。
+  - 新增 `ro_mode_notice_account()`，接五处命令，串口 `ROMODE:note account <动作>`。
+  - 探针 `tests/preview_account_note_probe.py`：预览 `ACCT:preview-block`、全功能 `ACCT:created uid=150`。
+- **判据自纠**：初版想“跑完搜 ATA 镜像有没有用户名”，结果全功能对照同样 FAIL——ISO 会话 `/etc` 在内存盘，写成功也不落数据盘，这条判据两向都无分辨力。已改为内核自述串口行并写进 §45。
+- 门禁 `artifacts/gate/NIGHT-20261211f`：14/14 GREEN、`log content OK`、`pixel groups all PASS`、`install-boot NOT_RUN`、payload `28213b80…`、`RESULT=GREEN`。教训：`--no-build` 分片跑完必须补 `build` 门再 finalize，否则汇总 `missing:build` 判 RED。
+- 交付件：`catos-v2.83.16.iso` 12,775,424 B，md5 `ae77e355…`，payload MATCH。跳过 15 号（上轮 15 与 14 等价、已删除未交付）。
+- 红线复核：无未验证项被标完成（14 门真跑完成才写候选）；未新建定时任务；凭据未落盘。

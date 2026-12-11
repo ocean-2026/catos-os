@@ -37,6 +37,13 @@ void ro_mode_block(const char *what);
  * system).  Serial tag: `ROMODE:note <what>`. */
 void ro_mode_notice(const char *what);
 
+/* Account-family variant of ro_mode_notice(): useradd/userdel/passwd/chcaps
+ * edit /etc/passwd, which only exists on the installed volume.  Saying
+ * "write blocked, turn preview off and retry" would be wrong -- an ISO
+ * session cannot keep accounts at all.  Serial tag:
+ * `ROMODE:note account <what>`. */
+void ro_mode_notice_account(const char *what);
+
 /* Short text for status lines / banners (GUI). */
 const char *ro_mode_banner(void);
 
