@@ -103,6 +103,22 @@ enum gui_role {
     ROLE_LINE
 };
 
+/* 内置应用图标槽位（append-only，16×16 单色字形，icons.c ICON_GLYPH）。
+ * 0..11 为通用符号；12 起为 shell 内置 GUI 应用专用，菜单/任务栏/桌面快捷方式
+ * 三处复用同一套字形索引。 */
+enum gui_app_icon {
+    ICON_APP_NOTEPAD = 12,
+    ICON_APP_FILES,
+    ICON_APP_BROWSER,
+    ICON_APP_TERM,
+    ICON_APP_CALC,
+    ICON_APP_TASKMGR,
+    ICON_APP_CANVAS,
+    ICON_APP_INSTALLER,
+    /* 图片复用通用画框字形 9；设置复用通用齿轮字形 2，直接在应用表内映射。 */
+    ICON_APP_MAX
+};
+
 const struct style *gui_token_style(enum gui_token t);
 const struct style *gui_active_style(void);
 void      gui_set_token(enum gui_token t);

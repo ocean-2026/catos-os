@@ -24,6 +24,7 @@
 #include "power.h"      /* R17: sys_shutdown() unified entry */
 #include "boot_mode.h"  /* T-32: preview badge / first-entry notice */
 #include "ro_mode.h"    /* T-31/T-32: read-only session state (delegates) */
+#include "cfg.h"        /* 固定列表持久化：/etc/taskbar.cfg key=value 原子写 */
 
 static void geom_walk(block *b);
 static void gui_menu_toggle(block_id id, int32_t lx, int32_t ly);
@@ -157,42 +158,31 @@ static int      np_dlg_shot = 0;   /* 探针 T-06-07-06：小窗 + 保存询问�
 static int      np_min_hold = 0;  /* 探针：最小化后保持，供像素取证 */ /* 探针 T-06-17：点黄点最小化 + 逐帧看 vis/mined */
 static int      probe_menu_tall = 0;
 
+/* 任务栏固定列表持久化（cfg.c key=value，/etc/taskbar.cfg）；只读会话
+ * （preview/ISO）降级为内存态，不写盘、不假报成功，并给出串口/控制台提示。 */
+#define PIN_PATH  "/etc/taskbar.cfg"
+#define PIN_CFGKEY "pins"
+#define PIN_MAX  12
+
 /* C1：任务栏运行实例按钮注册表。每个在跑实例一个按钮（标题沿用实例池
  * 现有编号，不重排）；点击 = 聚焦 + raise + 键盘路由回该实例 hook；活动项
  * 高亮口径与点窗口聚焦一致。开始菜单只做启动器，不再列运行实例。 */
 typedef struct {
     int       kind;
-
+    inst_kind kindk;        /* registry 实例类型（运行条目）；0 = 固定项 */
     uint32_t  inst_id;      /* registry 句柄；0 = 尚未迁 registry 的遗留私有池条目 */
     block_id  btn;
     char      label[24];
+    int       act;          /* 内置应用动作码（固定项与运行条目共用图标映射） */
+    uint8_t   pinned;
+    uint8_t   running;     /* 固定项：对应应用当前有在跑实例（运行态指示） */
 } tb_entry_t;
 /* 与 registry 容量对齐：tb_collect 用 n<cap 截断，容量小于 REG 会静默丢按钮 */
-#define TB_MAX GUI_REG_CAP
+#define TB_MAX (PIN_MAX + GUI_REG_CAP)
 static tb_entry_t tb_ent[TB_MAX];
 static int        tb_n;
 static block_id   tb_slot;            /* 任务栏实例按钮容器行 */
 static uint32_t   tb_sig;
-
-/* 菜单键盘选择：可点行按显示顺序常驻索引。 */
-static block_id menu_row_ids[32];
-/* 行身份显式 tag：kind 区分动作 / 示例块 / 待 raise 块；arg 语义随 kind 解释，
- * 不再用负值/0/正值同一 int32 编三义（#229 同源的符号编码联合体）。 */
-#define MENU_ROW_NONE   0
-#define MENU_ROW_ACTION 1   /* arg = 动作码 ACT_* */
-#define MENU_ROW_DEMO   2
-#define MENU_ROW_RAISE  3   /* arg = 目标 block id */
-static uint8_t  menu_row_kind[32];
-static int32_t  menu_row_arg[32];
-static int      menu_row_n   = 0;
-static int      menu_sel     = -1;
-/* B12: 菜单动作项文案对提升到文件作用域，语言同步时按当前 g_lang 重解析。 */
-static const char *menu_app_en[8] = { "&Notepad", "&Canvas demo", "&Files", "&Images", "&Browser", "&Settings", "&Terminal", "Calculator (&K)" };
-static const char *menu_app_zh[8] = { "记事本(&N)", "画布演示(&C)", "文件(&F)", "图片(&I)", "浏览器(&B)", "设置(&S)", "终端(&T)", "计算器(&K)" };
-/* R17: shutdown row (after the demo row, behind a separator). */
-static const char *menu_off_en = "Shut&down";
-static const char *menu_off_zh = "关机(&Q)";
-static void     menu_scroll_bottom(void);
 
 /* 应用动作码（菜单 ACTION 行 arg）。 */
 #define ACT_NONE        0
@@ -205,6 +195,72 @@ static void     menu_scroll_bottom(void);
 #define ACT_TERM        7
 #define ACT_CALC        8
 #define ACT_SHUTDOWN    9
+#define ACT_TASKMGR     10
+#define ACT_INSTALLER   11
+#define ACT_REBOOT      12
+
+/* 内置 GUI 应用注册表（开始菜单 / 任务栏 / 桌面快捷方式复用同一套图标与动作码）。 */
+typedef struct {
+    int act;
+    const char *en;
+    const char *zh;
+    uint8_t icon;
+    uint8_t visible;   /* 1 出现在菜单/任务栏候选；0 仅图标预留（安装器走 shell） */
+} shell_app_t;
+
+static const shell_app_t shell_apps[] = {
+    { ACT_NOTEPAD,    "&Notepad",       "记事本(&N)",   ICON_APP_NOTEPAD,  1 },
+    { ACT_FILES,      "&Files",         "文件(&F)",     ICON_APP_FILES,    1 },
+    { ACT_IMAGES,     "&Images",        "图片(&I)",     9,                  1 },
+    { ACT_BROWSER,    "&Browser",       "浏览器(&B)",   ICON_APP_BROWSER, 1 },
+    { ACT_SETTINGS,   "&Settings",      "设置(&S)",     2,                  1 },
+    { ACT_TERM,       "&Terminal",      "终端(&T)",     ICON_APP_TERM,    1 },
+    { ACT_CALC,       "Calculator (&K)","计算器(&K)",  ICON_APP_CALC,   1 },
+    { ACT_CANVAS_DEMO,"&Canvas demo",   "画布演示(&C)", ICON_APP_CANVAS, 1 },
+    { ACT_TASKMGR,    "&Task manager",  "任务管理器(&M)",ICON_APP_TASKMGR,1 },
+    { ACT_INSTALLER,  "&Installer",    "安装器(&I)",   ICON_APP_INSTALLER, 0 },
+};
+#define SHELL_APP_N (sizeof(shell_apps) / sizeof(shell_apps[0]))
+
+static const shell_app_t *app_by_act(int act);
+static const char *app_label(const shell_app_t *a);
+static void pins_load(void);
+static void menu_refresh(void);
+static void shell_focus_or_launch(int act);
+static inst_kind app_inst_kind(int act);
+static int  app_act_from_kind(inst_kind k);
+static int  menu_nth_active(int from);
+
+/* 菜单键盘选择：可点行按显示顺序常驻索引。 */
+#define MENU_MAX 40
+static block_id menu_row_ids[MENU_MAX];
+/* 行身份显式 tag：kind 区分动作 / 示例块 / 待 raise 块；arg 语义随 kind 解释，
+ * 不再用负值/0/正值同一 int32 编三义（#229 同源的符号编码联合体）。 */
+#define MENU_ROW_NONE   0
+#define MENU_ROW_ACTION 1   /* arg = 动作码 ACT_* */
+#define MENU_ROW_DEMO   2
+#define MENU_ROW_RAISE  3   /* arg = 目标 block id */
+#define MENU_ROW_PIN    4   /* 固定项：调度同 ACTION，右键切换固定 */
+static uint8_t  menu_row_kind[MENU_MAX];
+static int32_t  menu_row_arg[MENU_MAX];
+static int      menu_row_n   = 0;
+static int      menu_sel     = -1;
+
+/* B12: 菜单动作项文案对（兼容别名，语言同步按动作码回查文案）。 */
+static const char *menu_app_en[8] = { "&Notepad", "&Canvas demo", "&Files", "&Images", "&Browser", "&Settings", "&Terminal", "Calculator (&K)" };
+static const char *menu_app_zh[8] = { "记事本(&N)", "画布演示(&C)", "文件(&F)", "图片(&I)", "浏览器(&B)", "设置(&S)", "终端(&T)", "计算器(&K)" };
+/* R17: shutdown row (after the demo row, behind a separator). */
+static const char *menu_off_en = "Shut&down";
+static const char *menu_off_zh = "关机(&Q)";
+static const char *menu_reb_en = "&Restart";
+static const char *menu_reb_zh = "重启(&R)";
+static void     menu_scroll_bottom(void);
+
+static int pin_list[PIN_MAX];
+static int pin_n = 0;
+static int pin_ro = 0;
+static char menu_search[24];
+static block_id menu_search_text = 0;
 
 #define DEMO_ICON_W 16
 #define DEMO_ICON_H 16
@@ -1338,13 +1394,21 @@ static const char *tb_kind_name(int kind) {
 
 /* 汇总当前在跑实例：主源 = registry inst_iterate() 投影（04-C4.1）。
  * P4-c 遗留兜底：BR 尚未登记 registry，暂保留私有池扫描；term/NP/IM/FM 已全量走 registry。 */
-static int tb_collect(int *kind, uint32_t *inst_id, char (*labels)[24], int cap) {
+static int tb_icon_for_act(int act) {
+    const shell_app_t *a = app_by_act(act);
+    return a ? a->icon : 3;
+}
+
+/* 采集在跑实例：tb_kind、registry 实例类型、inst_id、标题。 */
+static int tb_collect(int *kind, inst_kind *kindk, uint32_t *inst_id,
+                      char (*labels)[24], int cap) {
     int n = 0;
     inst_rec_t recs[TB_MAX];
     int nr = inst_iterate(recs, TB_MAX);
     /* 主源已是唯一来源：所有组件（含 browser）都在 registry 登记，不再有私有兜底扫描。 */
     for (int i = 0; i < nr && n < cap; i++) {
         kind[n]    = tb_kind_from_reg(recs[i].kind);
+        kindk[n]   = recs[i].kind;
         inst_id[n] = recs[i].inst_id;
         xcopy_local(labels[n], 24, recs[i].title ? recs[i].title : "?");
         n++;
@@ -1352,13 +1416,41 @@ static int tb_collect(int *kind, uint32_t *inst_id, char (*labels)[24], int cap)
     return n;
 }
 
+/* 该动作码当前是否有在跑实例（固定项运行态指示）。 */
+static int tb_app_running(int act) {
+    inst_kind k = app_inst_kind(act);
+    if (!k) return 0;
+    inst_rec_t recs[GUI_REG_CAP];
+    int nr = inst_iterate(recs, GUI_REG_CAP);
+    for (int i = 0; i < nr; i++)
+        if (recs[i].kind == k && recs[i].inst_id) return 1;
+    return 0;
+}
+
 static void tb_btn_click(block_id id, int32_t lx, int32_t ly) {
     (void)lx; (void)ly;
     block *bl = btable_get(id);
     tb_entry_t *e = bl ? (tb_entry_t *)bl->usr : 0;
     if (!e) return;
-    /* 唯一路径：所有组件都在 registry 登记，按钮恒有 inst_id；legacy 分支已删。 */
-    if (e->inst_id) gui_focus_set(e->inst_id);
+    if (e->pinned) { shell_focus_or_launch(e->act); return; }
+    if (!e->inst_id) return;
+    /* 已激活且未最小化 → 再点最小化；否则聚焦 / 还原（gui_focus_set 负责 unmin）。 */
+    const inst_rec_t *a = inst_active();
+    block *w = 0;
+    inst_rec_t recs[GUI_REG_CAP];
+    int nr = inst_iterate(recs, GUI_REG_CAP);
+    for (int i = 0; i < nr; i++)
+        if (recs[i].inst_id == e->inst_id) { w = btable_get(recs[i].root); break; }
+    if (a && a->inst_id == e->inst_id && w && !w->mined) {
+        w->mined = 1; w->visible = 0;
+        w->dirty_layout = 1; w->dirty_paint = 1;
+        gui_focus_set(0);
+        gui_mark_dirty(gui_root_block()->id);
+        gui_force_next_frame();
+        ser_write("TBAR:min click inst="); ser_dec(e->inst_id); ser_write("\n");
+    } else {
+        gui_focus_set(e->inst_id);
+    }
 }
 
 static void tb_rebuild(void) {
@@ -1368,25 +1460,54 @@ static void tb_rebuild(void) {
         while (slot->first_child) b_remove(slot->first_child->id);
     }
     tb_n = 0;
-    int kind[TB_MAX];
-    uint32_t inst_id[TB_MAX];
-    char labels[TB_MAX][24];
-    int n = tb_collect(kind, inst_id, labels, TB_MAX);
-    for (int i = 0; i < n; i++) {
+    /* 固定应用按钮（左侧）：图标 + 标签；点击聚焦在跑实例或启动。 */
+    for (int i = 0; i < pin_n && tb_n < TB_MAX; i++) {
+        const shell_app_t *a = app_by_act(pin_list[i]);
+        if (!a) continue;
+        tb_entry_t *e = &tb_ent[tb_n];
+        e->kind = 0; e->kindk = 0; e->inst_id = 0;
+        e->act = a->act; e->pinned = 1;
+        e->running = tb_app_running(a->act);
+        xcopy_local(e->label, 24, app_label(a));
         blk_spec b = spec_panel(LAYER_CHROME, 0, 24, 1);
-        b.role_bg = ROLE_PANEL;   /* 按钮面板底，与任务栏 bar 底拉开层次 */
-        b.pad_l = 6; b.pad_r = 6;
+        /* 在跑固定项用面板底（运行态指示）；未运行回落到任务栏 bar 底。 */
+        b.role_bg = e->running ? ROLE_PANEL : ROLE_BAR;
+        b.pad_l = 6; b.pad_r = 6; b.gap = 6;
         b.align_cross = XALN_CENTER;
         b.on_click = tb_btn_click;
-        tb_ent[tb_n].kind = kind[i];
-        tb_ent[tb_n].inst_id = inst_id[i];
-        xcopy_local(tb_ent[tb_n].label, 24, labels[i]);
-        b.usr = &tb_ent[tb_n];
-        /* BLK_BUTTON 单块承载底色/描边/聚焦反色/居中文本（同浏览器 Back/Reload）。
-         * 按钮 z 取规格默认 0；与父 slot 同 z，排序平局按 id 升序：父先创建 id 更小，
-         * 父先画底、按钮后画，按钮底/文字不会被父底色盖住（02-C2.1 / 02-C4.5）。 */
-        block_id bid = b_button(tb_slot, &b, tb_ent[tb_n].label);
-        tb_ent[tb_n].btn = bid;
+        block_id bid = b_row(tb_slot, &b);
+        b.usr = e;
+        blk_spec ic = spec_panel(LAYER_CHROME, 16, 16, 0);
+        ic.tint_role = 3;
+        b_icon(bid, &ic, a->icon);
+        b_text(bid, 0, e->label);
+        e->btn = bid;
+        tb_n++;
+    }
+    int kind[TB_MAX];
+    inst_kind kindk[TB_MAX];
+    uint32_t inst_id[TB_MAX];
+    char labels[TB_MAX][24];
+    int n = tb_collect(kind, kindk, inst_id, labels, TB_MAX);
+    for (int i = 0; i < n; i++) {
+        int act = app_act_from_kind(kindk[i]);
+        tb_entry_t *e = &tb_ent[tb_n];
+        e->kind = kind[i]; e->kindk = kindk[i];
+        e->inst_id = inst_id[i]; e->act = act;
+        e->pinned = 0; e->running = 1;
+        xcopy_local(e->label, 24, labels[i]);
+        blk_spec b = spec_panel(LAYER_CHROME, 0, 24, 1);
+        b.role_bg = ROLE_PANEL;
+        b.pad_l = 6; b.pad_r = 6; b.gap = 6;
+        b.align_cross = XALN_CENTER;
+        b.on_click = tb_btn_click;
+        block_id bid = b_row(tb_slot, &b);
+        b.usr = e;
+        blk_spec ic = spec_panel(LAYER_CHROME, 16, 16, 0);
+        ic.tint_role = 3;
+        b_icon(bid, &ic, tb_icon_for_act(act));
+        b_text(bid, 0, e->label);
+        e->btn = bid;
         tb_n++;
     }
     layout_run();
@@ -1400,9 +1521,10 @@ static void tb_rebuild(void) {
 static void tb_poll(void) {
     if (!taskbar_id) return;
     int kind[TB_MAX];
+    inst_kind kindk[TB_MAX];
     uint32_t inst_id[TB_MAX];
     char labels[TB_MAX][24];
-    int n = tb_collect(kind, inst_id, labels, TB_MAX);
+    int n = tb_collect(kind, kindk, inst_id, labels, TB_MAX);
     uint32_t sig = 2166136261u;
     for (int i = 0; i < n; i++) {
         sig = sig * 31u + (uint32_t)kind[i];
@@ -1587,6 +1709,7 @@ void gui_demo_build(void) {
         ser_write("PREVIEW:notice=1\n");
     }
 
+    pins_load();
     build_desktop_icons(root_id);
 
     /* T-32 判据：预览模式角标。只读会话在桌面右上角常驻一条可读标识，
@@ -1662,12 +1785,13 @@ static void menu_lang_sync(void) {
         block *row = btable_get(menu_row_ids[i]);
         if (!row) continue;
         const char *label = 0;
-        if (menu_row_kind[i] == MENU_ROW_ACTION) {
+        if (menu_row_kind[i] == MENU_ROW_ACTION ||
+            menu_row_kind[i] == MENU_ROW_PIN) {
             if (menu_row_arg[i] == ACT_SHUTDOWN) {
                 label = trs(menu_off_en, menu_off_zh);
             } else {
-                int a = menu_row_arg[i] - ACT_NOTEPAD;
-                if (a >= 0 && a < 8) label = trs(menu_app_en[a], menu_app_zh[a]);
+                const shell_app_t *a = app_by_act(menu_row_arg[i]);
+                if (a) label = trs(a->en, a->zh);
             }
         } else if (menu_row_kind[i] == MENU_ROW_DEMO) {
             label = trs("Launch &demo", "启动示例(&D)");
@@ -1710,7 +1834,8 @@ static int menu_collect(block_id *out, int cap) {
 static const char *row_label(block *r) {
     if (!r) return 0;
     if (r->text) return r->text;
-    if (r->first_child) return r->first_child->text;
+    for (block *c = r->first_child; c; c = c->next_sibling)
+        if (c->text) return c->text;
     return 0;
 }
 
@@ -1719,6 +1844,137 @@ static int menu_row_find(uint8_t kind, int32_t arg) {
     for (int i = 0; i < menu_row_n; i++)
         if (menu_row_kind[i] == kind && menu_row_arg[i] == arg) return i;
     return -1;
+}
+
+/* ---- 应用注册表 / 固定列表（任务 A/B 共用） -------------------------------- */
+
+static const shell_app_t *app_by_act(int act) {
+    for (unsigned i = 0; i < SHELL_APP_N; i++)
+        if (shell_apps[i].act == act) return &shell_apps[i];
+    return 0;
+}
+
+static const char *app_label(const shell_app_t *a) {
+    return a ? trs(a->en, a->zh) : "?";
+}
+
+/* 动作码 → 注册表实例类型（0 = 不在 registry 登记，只能启动）。 */
+static inst_kind app_inst_kind(int act) {
+    switch (act) {
+    case ACT_NOTEPAD: return INST_KIND_NP;
+    case ACT_FILES:   return INST_KIND_FM;
+    case ACT_IMAGES:  return INST_KIND_IM;
+    case ACT_BROWSER: return INST_KIND_BR;
+    case ACT_SETTINGS:return INST_KIND_SET;
+    case ACT_TERM:    return INST_KIND_TERM;
+    default:          return 0;
+    }
+}
+
+static int pin_index(int act) {
+    for (int i = 0; i < pin_n; i++) if (pin_list[i] == act) return i;
+    return -1;
+}
+static int pin_is_pinned(int act) { return pin_index(act) >= 0; }
+
+/* 注册表实例类型 → 内置应用动作码（任务栏运行按钮取同一套图标）。 */
+static int app_act_from_kind(inst_kind k) {
+    switch (k) {
+    case INST_KIND_NP:  return ACT_NOTEPAD;
+    case INST_KIND_FM:  return ACT_FILES;
+    case INST_KIND_IM:  return ACT_IMAGES;
+    case INST_KIND_BR:  return ACT_BROWSER;
+    case INST_KIND_SET: return ACT_SETTINGS;
+    case INST_KIND_TERM:return ACT_TERM;
+    default:            return 0;
+    }
+}
+
+/* 只读会话（preview/ISO）：固定列表只留内存，不写盘、不假报成功。 */
+static void pins_load(void) {
+    pin_n = 0;
+    pin_ro = (boot_mode_is_preview() || ro_mode_active()) ? 1 : 0;
+    if (pin_ro) { ser_write("PIN:read-only session, memory-only\n"); return; }
+    char buf[128]; buf[0] = 0;
+    if (cfg_get(PIN_PATH, PIN_CFGKEY, buf, (int)sizeof(buf) - 1) <= 0) return;
+    char *q = buf;
+    while (*q) {
+        char *p = q;
+        while (*q && *q != ',' && *q != ' ' && *q != '\n') q++;
+        if (*q) *q++ = 0;
+        while (*p == ' ') p++;
+        int act = 0, any = 0;
+        while (*p >= '0' && *p <= '9') { act = act * 10 + (*p - '0'); p++; any = 1; }
+        if (any && pin_n < PIN_MAX && app_by_act(act) && pin_index(act) < 0)
+            pin_list[pin_n++] = act;
+    }
+}
+
+static void pins_save(void) {
+    if (pin_ro) {
+        ser_write("PIN:read-only, not persisted\n");
+        con_write("taskbar: read-only session, pins not saved\n");
+        return;
+    }
+    if (pin_n == 0) { fs_delete(PIN_PATH); return; }  /* 全部取消固定：清配置 */
+    char buf[128]; int o = 0;
+    for (int i = 0; i < pin_n; i++) {
+        char num[8]; int k = 0, v = pin_list[i];
+        if (!v) num[k++] = '0';
+        while (v) { num[k++] = (char)('0' + v % 10); v /= 10; }
+        while (k) buf[o++] = num[--k];
+        if (i < pin_n - 1) buf[o++] = ',';
+    }
+    buf[o] = 0;
+    if (cfg_set(PIN_PATH, PIN_CFGKEY, buf) != 0) {
+        ser_write("PIN:cfg-set failed (read-only or busy)\n");
+        con_write("taskbar: could not save pins\n");
+    }
+}
+
+static void pin_toggle(int act) {
+    int ix = pin_index(act);
+    if (ix >= 0) {
+        for (int i = ix; i < pin_n - 1; i++) pin_list[i] = pin_list[i + 1];
+        pin_n--;
+    } else if (pin_n < PIN_MAX) {
+        pin_list[pin_n++] = act;
+    }
+    pins_save();
+}
+
+/* 启动一个内置应用（菜单/固定按钮共用）。关机/重启不走这里，统一在
+ * on_menu_row 经 dirty 保护后调 sys_shutdown()。 */
+static void shell_app_launch(int act) {
+    switch (act) {
+    case ACT_NOTEPAD:     gui_notepad_open(0); break;
+    case ACT_CANVAS_DEMO: gui_canvas_demo();   break;
+    case ACT_FILES:       gui_filemgr_open(0); break;
+    case ACT_IMAGES:      gui_images_open(0);  break;
+    case ACT_BROWSER:     gui_browser_open(0); break;
+    case ACT_SETTINGS:    gui_settings_open(); break;
+    case ACT_TERM:        gui_term_open();     break;
+    case ACT_CALC:        gui_calc_open();     break;
+    case ACT_TASKMGR:     gui_taskmgr_open(0); break;
+    case ACT_INSTALLER:   /* 安装器走 shell/TUI，菜单不直接开窗 */ break;
+    default: break;
+    }
+}
+
+/* 固定按钮：已有在跑实例则聚焦，否则启动。 */
+static void shell_focus_or_launch(int act) {
+    inst_kind k = app_inst_kind(act);
+    if (k) {
+        inst_rec_t recs[GUI_REG_CAP];
+        int nr = inst_iterate(recs, GUI_REG_CAP);
+        for (int i = 0; i < nr; i++) {
+            if (recs[i].kind == k && recs[i].inst_id) {
+                gui_focus_set(recs[i].inst_id);
+                return;
+            }
+        }
+    }
+    shell_app_launch(act);
 }
 
 static void on_menu_row(block_id id, int32_t lx, int32_t ly) {
@@ -1742,35 +1998,44 @@ static void on_menu_row(block_id id, int32_t lx, int32_t ly) {
         demo_add_sample();
         break;
     case MENU_ROW_ACTION:
-        switch (arg) {
-        case ACT_NOTEPAD:     gui_notepad_open(0); break;
-        case ACT_CANVAS_DEMO: gui_canvas_demo();   break;
-        case ACT_FILES:       gui_filemgr_open(0); break;
-        case ACT_IMAGES:      gui_images_open(0);  break;
-        case ACT_BROWSER:     gui_browser_open(0); break;
-        case ACT_SETTINGS:    gui_settings_open(); break;
-        case ACT_TERM:        gui_term_open();     break;
-        case ACT_CALC:        gui_calc_open();     break;
-        case ACT_SHUTDOWN: {
+    case MENU_ROW_PIN:
+        if (arg == ACT_SHUTDOWN || arg == ACT_REBOOT) {
             /* R17: dirty-notepad guard, same rule as the terminal path.  Only
              * a live notepad window can be dirty; a closed one must not block. */
+            int mode = (arg == ACT_REBOOT) ? 1 : 0;
             if (gui_notepad_active() && gui_notepad_dirty()) {
                 const char *np = gui_notepad_path();
-                ser_write("SHUTDOWN: result=refused reason=notepad-dirty action=shutdown path=");
-                ser_write(np ? np : "?");
+                ser_write("SHUTDOWN: result=refused reason=notepad-dirty action=");
+                ser_write(mode ? "reboot" : "shutdown");
+                ser_write(" path="); ser_write(np ? np : "?");
                 ser_write("\n");
-                con_write("shutdown: refused -- unsaved notepad (");
+                con_write("power: refused -- unsaved notepad (");
                 con_write(np ? np : "?");
                 con_write(")\n");
                 break;
             }
-            sys_shutdown(0);
-            break;
-        }
+            sys_shutdown(mode);
+        } else {
+            shell_app_launch((int)arg);
         }
         break;
     default:
         break;
+    }
+}
+
+/* 右键：固定 / 取消固定到任务栏。菜单保持打开；固定列表变更后重建菜单。 */
+static void on_menu_row_rclick(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    for (int i = 0; i < menu_row_n; i++) {
+        if (menu_row_ids[i] != id) continue;
+        if (menu_row_kind[i] != MENU_ROW_ACTION &&
+            menu_row_kind[i] != MENU_ROW_PIN) return;
+        if (menu_row_arg[i] == ACT_SHUTDOWN || menu_row_arg[i] == ACT_REBOOT) return;
+        pin_toggle((int)menu_row_arg[i]);
+        if (menu_open) { gui_menu_close(); gui_menu_open(); }
+        tb_rebuild();
+        return;
     }
 }
 
@@ -1789,26 +2054,48 @@ static int menu_place_above = 1;   /* 1=above 任务栏之上；0=below（翻转
 static int menu_flip        = 0;
 static int menu_natural_h   = 0;
 
-static void menu_paint_sel(void) {
-    for (int i = 0; i < menu_row_n; i++) {
-        block *r = btable_get(menu_row_ids[i]);
-        if (!r) continue;
-        r->focused = (i == menu_sel) ? 1 : 0;
-        gui_mark_dirty(r->id);
-    }
-}
-
 /* A row that accepts focus/activation: separator (MENU_ROW_NONE) rows are
  * skipped by keyboard navigation and ignored by Enter/mouse click. */
 static int row_is_active(int i) {
     return i >= 0 && i < menu_row_n && menu_row_kind[i] != MENU_ROW_NONE;
 }
 
+/* 从 from 起（含）找第一个可激活行；没有则回绕到开头。-1 = 一个都没有。 */
+static int menu_nth_active(int from) {
+    for (int step = 0; step < menu_row_n; step++) {
+        int i = from + step;
+        if (i >= menu_row_n) i -= menu_row_n;
+        if (row_is_active(i)) return i;
+    }
+    return -1;
+}
+
+/* 焦点态：选中行用选中底/选中文字反色（可见焦点环），失焦回落到角色底色。 */
+static void menu_paint_sel(void) {
+    const struct style *tok = gui_active_style();
+    for (int i = 0; i < menu_row_n; i++) {
+        block *r = btable_get(menu_row_ids[i]);
+        if (!r) continue;
+        int on = (i == menu_sel);
+        r->focused = on;
+        if (on) {
+            r->st.bg = tok->sel_bg;
+            r->st.fg = tok->sel_fg;
+            r->st.role_bg = 0;
+        } else {
+            r->st.bg = 0; r->st.fg = 0;   /* 回落到角色色，不固化白色哨兵 */
+            r->st.role_bg = ROLE_BAR;
+        }
+        gui_mark_dirty(r->id);
+    }
+}
+
 static int menu_key(int code, void *ud) {
     (void)ud;
-    if (!menu_open || menu_row_n <= 0) return 0;
+    if (!menu_open) return 0;
     switch (code) {
     case KB_UP: {
+        if (menu_row_n <= 0) return 1;
         int cur = row_is_active(menu_sel) ? menu_sel : -1;
         int next = cur;
         for (int step = 0; step < menu_row_n; step++) {
@@ -1819,6 +2106,7 @@ static int menu_key(int code, void *ud) {
         return 1;
     }
     case KB_DOWN: {
+        if (menu_row_n <= 0) return 1;
         int cur = row_is_active(menu_sel) ? menu_sel : -1;
         int next = cur;
         for (int step = 0; step < menu_row_n; step++) {
@@ -1828,26 +2116,30 @@ static int menu_key(int code, void *ud) {
         if (row_is_active(next)) { menu_sel = next; menu_paint_sel(); }
         return 1;
     }
-    case 10: {  /* Enter：执行当前选中项；分隔行 no-op，菜单保持打开 */
-        if (!row_is_active(menu_sel)) return 1;
-        block *r = btable_get(menu_row_ids[menu_sel]);
+    case 10: {  /* Enter：执行选中项；未选中时启动第一个命中项；分隔行 no-op */
+        int i = row_is_active(menu_sel) ? menu_sel : menu_nth_active(0);
+        if (i < 0) return 1;
+        menu_sel = i;
+        block *r = btable_get(menu_row_ids[i]);
         if (r && r->on_click) r->on_click(r->id, 0, 0);
         return 1;
     }
     case 27:   /* Esc：关闭菜单（与全局 Esc 路径一致，钩子消费） */
         gui_menu_close(); return 1;
+    case 8: {  /* Backspace：删除搜索词末位，重建列表 */
+        int n = 0; while (menu_search[n]) n++;
+        if (n > 0) { menu_search[n - 1] = 0; menu_refresh(); }
+        return 1;
+    }
     default: {
-        /* 字母直达：按行标签 `&X` 加速键匹配；菜单打开期间未匹配的字母
-         * 一律吞键，不得漏进背后的输入框。 */
+        /* 可打印字母进入搜索框过滤；菜单打开期间未匹配的键一律吞掉，
+         * 不得漏进背后的输入框。 */
         int c = code;
         if (c >= 'A' && c <= 'Z') c += 32;
         if (c >= 'a' && c <= 'z') {
-            for (int i = 0; i < menu_row_n; i++) {
-                block *r = btable_get(menu_row_ids[i]);
-                if (r && txt_accel_char(row_label(r)) == c) {
-                    menu_sel = i; menu_paint_sel(); return 1;
-                }
-            }
+            int n = 0; while (menu_search[n]) n++;
+            if (n < 23) { menu_search[n] = (char)c; menu_search[n + 1] = 0; }
+            menu_refresh();
             return 1;
         }
         return 0;
@@ -1855,75 +2147,196 @@ static int menu_key(int code, void *ud) {
     }
 }
 
+static int menu_match(const char *label, const char *needle) {
+    if (!needle[0]) return 1;
+    char n[24]; int k = 0;
+    for (const char *p = needle; *p && k < 23; p++) {
+        char c = *p; if (c >= 'A' && c <= 'Z') c += 32; n[k++] = c;
+    }
+    n[k] = 0;
+    for (const char *p = label; *p; p++) {
+        int q = 0;
+        while (n[q] && p[q]) {
+            char d = p[q]; if (d >= 'A' && d <= 'Z') d += 32;
+            if (d != n[q]) break;
+            q++;
+        }
+        if (!n[q]) return 1;
+    }
+    return 0;
+}
+
+static void menu_refresh(void) {
+    if (menu_open) gui_menu_close();
+    gui_menu_open();
+}
+
+static void menu_register(uint8_t kind, int32_t arg, block_id id) {
+    if (menu_row_n >= MENU_MAX) return;
+    menu_row_ids[menu_row_n] = id;
+    menu_row_kind[menu_row_n] = kind;
+    menu_row_arg[menu_row_n] = arg;
+    menu_row_n++;
+}
+
+/* 去掉加速键 &，大小写不敏感比较：x 排在 y 前返回 1。 */
+static int app_ci_less(const char *x, const char *y) {
+    char a[24], b[24]; int n = 0;
+    for (const char *p = x; *p && n < 23; p++) { if (*p != '&') a[n++] = *p; }
+    a[n] = 0; n = 0;
+    for (const char *p = y; *p && n < 23; p++) { if (*p != '&') b[n++] = *p; }
+    b[n] = 0;
+    int i = 0;
+    while (a[i] && b[i]) {
+        char ca = (char)(a[i] | 32), cb = (char)(b[i] | 32);
+        if (ca != cb) return ca < cb;
+        i++;
+    }
+    return !a[i] && b[i];
+}
+
+/* 一行应用条目：图标 + 标签；pinned=1 登记为固定项（右键切换固定）。 */
+static block_id menu_app_row(block_id parent, const shell_app_t *a, int pinned) {
+    blk_spec row = spec_panel(LAYER_OVERLAY, 252, 24, 0);
+    row.pad_l = 8; row.gap = 6;
+    row.align_cross = XALN_CENTER;
+    row.on_click = on_menu_row;
+    row.on_rclick = on_menu_row_rclick;
+    block_id rid = b_row(parent, &row);
+    { block *r = btable_get(rid); if (r) r->click_on_up = 1; }
+    blk_spec ic = spec_panel(LAYER_OVERLAY, 16, 16, 0);
+    ic.tint_role = 3;
+    b_icon(rid, &ic, a->icon);
+    b_text(rid, 0, app_label(a));
+    menu_register(pinned ? MENU_ROW_PIN : MENU_ROW_ACTION, a->act, rid);
+    return rid;
+}
+
 void gui_menu_open(void) {
     if (menu_open) return;
     block_id root_id = gui_root_block()->id;
 
-    blk_spec menu = spec_panel(LAYER_OVERLAY, 180, 0, 2);
+    blk_spec menu = spec_panel(LAYER_OVERLAY, 260, 0, 2);
     menu.pad_l = 4; menu.pad_r = 4; menu.pad_t = 4; menu.pad_b = 4; menu.gap = 2;
     menu_root = b_column(root_id, &menu);
     block *mr = btable_get(menu_root);
     mr->moved = 1;   /* 浮层固定锚点，根 STACK 布局不得改写其绝对位置 */
     mr->st.corner_radius = 16;   /* §16.1 菜单外框 r16 */
 
-    /* C1：开始菜单只做启动器，不再列运行实例（运行态归任务栏按钮承载）。 */
     menu_row_n = 0;
 
-    for (int a = 0; a < 8; a++) {
-        blk_spec app = spec_panel(LAYER_OVERLAY, 172, 24, 0);  /* 行不描边：双线分隔改由项高承担 */
-        app.pad_l = 8;
-        app.on_click = on_menu_row;
-        block_id aid = b_row(menu_root, &app);
-        { block *ab = btable_get(aid); if (ab) ab->click_on_up = 1; }
-        if (menu_row_n < 32) {
-            menu_row_ids[menu_row_n] = aid;
-            menu_row_kind[menu_row_n] = MENU_ROW_ACTION;
-            menu_row_arg[menu_row_n] = ACT_NOTEPAD + a;   /* 动作码 1..8 */
-            menu_row_n++;
+    /* 搜索行：放大镜图标 + 搜索框文本（占位提示）。 */
+    blk_spec sr = spec_panel(LAYER_OVERLAY, 252, 24, 1);
+    sr.pad_l = 6; sr.pad_r = 6; sr.gap = 6; sr.align_cross = XALN_CENTER;
+    block_id sr_id = b_row(menu_root, &sr);
+    blk_spec sic = spec_panel(LAYER_OVERLAY, 16, 16, 0);
+    sic.tint_role = 3;
+    b_icon(sr_id, &sic, 1);
+    blk_spec stx = spec_panel(LAYER_OVERLAY, 200, 16, 0);
+    menu_search_text = b_text(sr_id, &stx,
+        menu_search[0] ? menu_search : trs("Search apps", "搜索应用"));
+
+    int searching = menu_search[0] != 0;
+
+    /* 固定网格（无搜索词时展示；固定项右键可取消）。3 列瓷砖布局。 */
+    if (!searching && pin_n > 0) {
+        blk_spec ph = spec_panel(LAYER_OVERLAY, 252, 14, 0);
+        b_text(menu_root, &ph, trs("Pinned", "固定"));
+        const shell_app_t *pins[PIN_MAX]; int pn = 0;
+        for (int i = 0; i < pin_n && pn < PIN_MAX; i++) {
+            const shell_app_t *a = app_by_act(pin_list[i]);
+            if (a) pins[pn++] = a;
         }
-        b_text(aid, 0, trs(menu_app_en[a], menu_app_zh[a]));
+        for (int r0 = 0; r0 < pn; r0 += 3) {
+            blk_spec prow = spec_panel(LAYER_OVERLAY, 252, 0, 0);
+            prow.gap = 4; prow.align_cross = XALN_CENTER;
+            block_id pid = b_row(menu_root, &prow);
+            for (int c = 0; c < 3 && r0 + c < pn; c++) {
+                const shell_app_t *a = pins[r0 + c];
+                blk_spec tile = spec_panel(LAYER_OVERLAY, 76, 52, 0);
+                tile.align_cross = XALN_CENTER; tile.gap = 2;
+                tile.on_click = on_menu_row;
+                tile.on_rclick = on_menu_row_rclick;
+                block_id t = b_column(pid, &tile);
+                menu_register(MENU_ROW_PIN, a->act, t);
+                blk_spec tic = spec_panel(LAYER_OVERLAY, 28, 28, 0);
+                tic.tint_role = 3;
+                b_icon(t, &tic, a->icon);
+                b_text(t, 0, app_label(a));
+            }
+        }
     }
 
-    blk_spec launch = spec_panel(LAYER_OVERLAY, 172, 24, 0);
-    launch.pad_l = 8;
-    launch.on_click = on_menu_row;
-    block_id lid = b_row(menu_root, &launch);
-    { block *lb = btable_get(lid); if (lb) lb->click_on_up = 1; }
-    if (menu_row_n < 32) { menu_row_ids[menu_row_n] = lid; menu_row_kind[menu_row_n] = MENU_ROW_DEMO; menu_row_arg[menu_row_n] = 0; menu_row_n++; }
-    b_text(lid, 0, trs("Launch &demo", "启动示例(&D)"));
+    /* 所有应用：过滤词命中标签即显示；先按英文名（忽略 & 与大小写）排序，
+     * 再按首字母分组，列表超高由菜单 OVF_SCROLL 内部滚动。 */
+    blk_spec ah = spec_panel(LAYER_OVERLAY, 252, 14, 0);
+    b_text(menu_root, &ah, trs("All apps", "所有应用"));
+    blk_spec ac = spec_panel(LAYER_OVERLAY, 252, 0, 0);
+    block_id apps_col = b_column(menu_root, &ac);
 
-    /* R17: separator + Shut&down row, after the demo row. */
-    blk_spec sep = spec_panel(LAYER_OVERLAY, 172, 1, 0);
-    block_id sid = b_row(menu_root, &sep);
-    if (menu_row_n < 32) {
-        menu_row_ids[menu_row_n]  = sid;
-        menu_row_kind[menu_row_n]  = MENU_ROW_NONE;
-        menu_row_arg[menu_row_n]   = 0;
-        menu_row_n++;
+    const shell_app_t *sorted[SHELL_APP_N];
+    int sn = 0;
+    for (unsigned i = 0; i < SHELL_APP_N; i++) {
+        const shell_app_t *a = &shell_apps[i];
+        if (!a->visible) continue;
+        if (!menu_match(app_label(a), menu_search) &&
+            !menu_match(a->en, menu_search)) continue;
+        sorted[sn++] = a;
+    }
+    for (int i = 1; i < sn; i++) {
+        const shell_app_t *t = sorted[i]; int j = i - 1;
+        while (j >= 0 && app_ci_less(t->en, sorted[j]->en)) {
+            sorted[j + 1] = sorted[j]; j--;
+        }
+        sorted[j + 1] = t;
+    }
+    char last_grp = 0;
+    for (int i = 0; i < sn; i++) {
+        const shell_app_t *a = sorted[i];
+        char grp = '#';
+        for (const char *p = a->en; *p; p++) {
+            if ((*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z')) {
+                grp = (*p >= 'a' && *p <= 'z') ? (char)(*p - 32) : *p;
+                break;
+            }
+        }
+        if (grp != last_grp) {
+            char g[2] = { grp, 0 };
+            blk_spec gh = spec_panel(LAYER_OVERLAY, 252, 14, 0);
+            b_text(apps_col, &gh, g);
+            last_grp = grp;
+        }
+        menu_app_row(apps_col, a, 0);
     }
 
-    blk_spec off = spec_panel(LAYER_OVERLAY, 172, 24, 0);
-    off.pad_l = 8;
-    off.on_click = on_menu_row;
-    block_id oid = b_row(menu_root, &off);
-    { block *ob = btable_get(oid); if (ob) ob->click_on_up = 1; }
-    if (menu_row_n < 32) {
-        menu_row_ids[menu_row_n]  = oid;
-        menu_row_kind[menu_row_n]  = MENU_ROW_ACTION;
-        menu_row_arg[menu_row_n]   = ACT_SHUTDOWN;
-        menu_row_n++;
-    }
-    b_text(oid, 0, trs(menu_off_en, menu_off_zh));
+    /* 页脚：用户卡 + 重启 / 关机（均走既有 sys_shutdown dirty 保护路径）。 */
+    blk_spec fr = spec_panel(LAYER_OVERLAY, 252, 24, 0);
+    fr.align_main = ALN_SPACE_BETWEEN; fr.pad_l = 6; fr.pad_r = 6;
+    block_id fr_id = b_row(menu_root, &fr);
+    b_text(fr_id, 0, trs("User", "用户"));
+    blk_spec rbox = spec_panel(LAYER_OVERLAY, 0, 20, 0);
+    rbox.gap = 6; rbox.align_cross = XALN_CENTER;
+    block_id rbox_id = b_row(fr_id, &rbox);
+    blk_spec reb = spec_panel(LAYER_OVERLAY, 96, 20, 1);
+    reb.align_cross = XALN_CENTER; reb.role_bg = ROLE_PANEL;
+    reb.on_click = on_menu_row;
+    block_id reb_id = b_button(rbox_id, &reb, trs(menu_reb_en, menu_reb_zh));
+    menu_register(MENU_ROW_ACTION, ACT_REBOOT, reb_id);
+    blk_spec power = spec_panel(LAYER_OVERLAY, 96, 20, 1);
+    power.align_cross = XALN_CENTER; power.role_bg = ROLE_PANEL;
+    power.on_click = on_menu_row;
+    block_id pow_id = b_button(rbox_id, &power, trs(menu_off_en, menu_off_zh));
+    menu_register(MENU_ROW_ACTION, ACT_SHUTDOWN, pow_id);
 
     /* 探针超高例：追加若干合成行，强制内容高度超过 max_h，走内部滚动。 */
     if (probe_menu_tall) {
         static char tall_labels[16][16];
-        for (int t = 0; t < 16 && menu_row_n < 32; t++) {
-            blk_spec row = spec_panel(LAYER_OVERLAY, 172, 24, 0);
+        for (int t = 0; t < 16 && menu_row_n < MENU_MAX; t++) {
+            blk_spec row = spec_panel(LAYER_OVERLAY, 252, 24, 0);
             row.pad_l = 8;
             row.on_click = on_menu_row;
-            block_id tid = b_row(menu_root, &row);
-            if (menu_row_n < 32) { menu_row_ids[menu_row_n] = tid; menu_row_kind[menu_row_n] = MENU_ROW_DEMO; menu_row_arg[menu_row_n] = 0; menu_row_n++; }
+            block_id tid = b_row(apps_col, &row);
+            menu_register(MENU_ROW_DEMO, 0, tid);
             int o = 0; const char *pre = "Item ";
             while (*pre) tall_labels[t][o++] = *pre++;
             tall_labels[t][o++] = (char)('1' + t); tall_labels[t][o] = 0;
@@ -1989,6 +2402,7 @@ void gui_menu_close(void) {
     menu_clear_inert();
     gui_set_key_hook(0, 0);
     menu_row_n = 0; menu_sel = -1;
+    menu_search[0] = 0; menu_search_text = 0;
     menu_open = 0;
 }
 
@@ -5927,6 +6341,46 @@ static void fm_probe_tour(void) {
     ser_write("GUI:fm-tour step=wheel\n");
 }
 
+/* 固定列表取证（由主帧构建流调用；仅证据脚本路径）。 */
+static void pins_apply(const char *mode) {
+    if (strcmp_probe(mode, "seed") == 0) {
+        int seed[] = { ACT_NOTEPAD, ACT_FILES, ACT_BROWSER, ACT_SETTINGS };
+        pin_n = 0;
+        for (int i = 0; i < 4; i++) pin_list[pin_n++] = seed[i];
+        pins_save(); tb_rebuild();
+    } else if (strcmp_probe(mode, "clear") == 0) {
+        pin_n = 0; pins_save(); tb_rebuild();
+    }
+    ser_write("GUI:pins n="); ser_dec(pin_n); ser_write(" ro="); ser_dec(pin_ro);
+    ser_write(" list=");
+    for (int i = 0; i < pin_n; i++) {
+        ser_dec(pin_list[i]);
+        ser_write(i == pin_n - 1 ? "\n" : " ");
+    }
+    if (!pin_n) ser_write("\n");
+}
+
+/* 内置应用图标 32px 拼图帧（由主帧构建流调用；仅证据脚本路径）。 */
+static void gui_probe_app_icons(void) {
+    blk_spec fr = spec_panel(LAYER_WORK, disp_w(), disp_h(), 0);
+    block_id F = b_free(0, &fr);
+    for (unsigned i = 0; i < SHELL_APP_N; i++) {
+        const shell_app_t *a = &shell_apps[i];
+        int col = i % 5, row = i / 5;
+        int px = 24 + col * 150, py = 56 + row * 160;
+        blk_spec tile = spec_panel(LAYER_WORK, 130, 130, 1);
+        tile.anchor = ANC_L | ANC_T; tile.px_x = px; tile.px_y = py;
+        b_rect(F, &tile);
+        blk_spec ic = spec_panel(LAYER_WORK, 32, 32, 0);
+        ic.anchor = ANC_L | ANC_T; ic.px_x = px + 49; ic.px_y = py + 24;
+        ic.tint_role = 3;
+        b_icon(F, &ic, a->icon);
+        blk_spec t = spec_panel(LAYER_WORK, 120, 16, 0);
+        t.anchor = ANC_L | ANC_T; t.px_x = px + 5; t.px_y = py + 72;
+        b_text(F, &t, app_label(a));
+    }
+}
+
 void gui_shell_cmd(const char *arg) {
     if (arg && *arg) {
         if (!strcmp_probe(arg, "idem"))  { gui_probe_idempotent(); return; }
@@ -6146,6 +6600,10 @@ void gui_shell_cmd(const char *arg) {
     int shot_hov = 0, shot_sel = 0;   /* P1-1：截图态——悬停 / 选中桌面条目 */
     int shot_icons = 0, shot_icons_bad = 0, shot_icons_hover = 0;   /* v3：按钮图片资源截图 */
     int shot_decl_img = 0;   /* v3：声明语法 img=/icon= 按钮截图 */
+    int shot_appicons = 0;   /* 内置应用图标 32px 拼图帧 */
+    const char *pins_mode = 0;  /* pins seed|clear|dump 取证 */
+    char probe_search[24]; probe_search[0] = 0;  /* 探针预置搜索词 */
+    int probe_nav = 0;        /* 菜单键盘导航串口取证 */
     int shot_hov_gap = 0;              /* P1-1 小修：悬停条目留白（命中容器本身） */
     int shot_style = -1;   /* -1 保持档位；0 app；1 calm */
     /* 2026-12-09 UI-G2：资源管理器探针参数 */
@@ -6194,6 +6652,10 @@ void gui_shell_cmd(const char *arg) {
     else if (!strcmp_probe(word, "shot-icons-bad")) { shot_icons_bad = 1; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-icons-hover")) { shot_icons_hover = 1; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-decl-img"))  { shot_decl_img = 1; probe_no_sample = 1; }
+    else if (!strcmp_probe(word, "appicons")) { shot_appicons = 1; probe_no_sample = 1; }
+    else if (!strcmp_probe(word, "pins")) { pins_mode = rest ? rest : "dump"; }
+    else if (!strcmp_probe(word, "menu-pins")) { shot_menu = 1; pins_mode = "seed"; probe_no_sample = 1; }
+    else if (!strcmp_probe(word, "tb-run")) { pins_mode = "seed"; app_open = APP_NOTEPAD; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-style-calm")) shot_style = 1;
     else if (!strcmp_probe(word, "shot-style-app"))  shot_style = 0;
     else if (!strcmp_probe(word, "shot-notepad")) { app_open = APP_NOTEPAD; app_path[0] = 0; probe_no_sample = 1; }
@@ -6256,6 +6718,16 @@ void gui_shell_cmd(const char *arg) {
         if (probe_grow && app_open != APP_SETTINGS)
             ser_write("GUI:stgeom skip reason=app-not-settings\n");
         if (style_contains(rest, "tall")) probe_menu_tall = 1;
+        /* `gui shot-menu-geo search=n nav`：预置搜索词 + 键盘导航取证 */
+        {
+            const char *sp = rest;
+            while (*sp && !(sp[0]=='s'&&sp[1]=='e'&&sp[2]=='a'&&sp[3]=='r'&&
+                            sp[4]=='c'&&sp[5]=='h'&&sp[6]=='=')) sp++;
+            if (*sp) { sp += 7; int n = 0;
+                while (*sp && *sp != ' ' && n < 23) probe_search[n++] = *sp++;
+                probe_search[n] = 0; }
+            if (style_contains(rest, "nav")) probe_nav = 1;
+        }
     }
 
     /* v2.80 hotfix: 进桌面先清空控制台文本并冻结控制台侧绘制/选中，
@@ -6280,13 +6752,29 @@ void gui_shell_cmd(const char *arg) {
                       probe_flush_vgroup || probe_flush_bleed;
     gui_begin();
     if (!free_sample && !flush_probe) gui_demo_build();
+    if (pins_mode) pins_apply(pins_mode);
+    if (shot_appicons) gui_probe_app_icons();
     if (shot_reset) { gui_reset(); if (!free_sample && !flush_probe) gui_demo_build(); }
     if (shot_tok != TOK_DARK) gui_theme_set(shot_tok);
     if (shot_style >= 0) gui_style_set(shot_style);
     if (shot_menu) {
+        if (probe_search[0]) xcopy_local(menu_search, sizeof(menu_search), probe_search);
         gui_menu_open();
         if (probe_menu_tall) gui_frame();
         menu_report_rects();
+        if (probe_nav) {
+            ser_write("MENU:nav rows="); ser_dec(menu_row_n); ser_write("\n");
+            for (int i = 0; i < menu_row_n; i++) {
+                if (!row_is_active(i)) continue;
+                block *r = btable_get(menu_row_ids[i]);
+                ser_write("MENU:row "); ser_dec(i);
+                ser_write(" sel="); ser_dec(i == menu_sel);
+                ser_write(" label="); ser_write(row_label(r) ? row_label(r) : "?");
+                ser_write("\n");
+            }
+            menu_key(KB_DOWN, 0);   /* 方向键下移一格，取证焦点迁移 */
+            ser_write("MENU:nav after-down sel="); ser_dec(menu_sel); ser_write("\n");
+        }
     }
     if (shot_controls) { shot_controls_build(); gui_frame(); }
     if (e1_btn)       { shot_e1_btn_build(e1_state); gui_frame(); }
