@@ -1074,6 +1074,7 @@ static void e_test_setcc(int cc) { e_test_eax(); e_setcc(cc); }
 static void e_add_esp(int n) { if (n) { ob8(0x81); ob8(0xC4); ob32((uint32_t)n); } }
 static void e_bin_eax_ecx(int op) { ob8(op); ob8(0xC8); }   /* op eax, ecx */
 static void e_bin_ecx(int op) { ob8(op); ob8(0xC1); e_mov_eax_ecx(); }  /* op ecx, eax */
+static void e_imul_ecx(void) { ob8(0x0F); ob8(0xAF); ob8(0xC1); }
 static void e_cmp_eax_ecx(void) { ob8(0x39); ob8(0xC1); }   /* cmp ecx,eax */
 
 /* forward jumps */
@@ -1461,7 +1462,7 @@ static void gen_postfix(void) {
                     switch (outer) {
                     case OP_PLUSASG:  e_bin_eax_ecx(0x01); break;
                     case OP_MINUSASG: e_bin_ecx(0x29); break;
-                    case OP_MULASG:   ob8(0x0F); ob8(0xAF); ob8(0xC1); break;
+                    case OP_MULASG:   e_imul_ecx(); break;
                     case OP_ANDASG:   e_bin_ecx(0x21); break;
                     case OP_ORASG:    e_bin_ecx(0x09); break;
                     case OP_XORASG:   e_bin_ecx(0x31); break;
@@ -1725,7 +1726,7 @@ static void gen_binary(int minprec) {
                 ob8(0xF7); ob8(0xF9);                     /* idiv ecx */
             }
             break;
-        case OP_STAR:    ob8(0x0F); ob8(0xAF); ob8(0xC1); break;  /* imul eax,ecx */
+        case OP_STAR:    e_imul_ecx(); break;  /* imul eax,ecx */
         /* left is in ecx, right in eax: xchg puts the right side in ecx */
         case OP_SLASH:   ob8(0x87); ob8(0xC8); ob8(0x99); ob8(0xF7); ob8(0xF9); break;
         case OP_PERCENT: ob8(0x87); ob8(0xC8); ob8(0x99); ob8(0xF7); ob8(0xF9);
@@ -1795,7 +1796,7 @@ static void gen_assign_expr(void) {
             switch (o) {
             case OP_PLUSASG:  e_bin_eax_ecx(0x01); break;
             case OP_MINUSASG: e_bin_ecx(0x29); break;
-            case OP_MULASG:   ob8(0x0F); ob8(0xAF); ob8(0xC1); break;
+            case OP_MULASG:   e_imul_ecx(); break;
             case OP_ANDASG:   e_bin_ecx(0x21); break;
             case OP_ORASG:    e_bin_ecx(0x09); break;
             case OP_XORASG:   e_bin_ecx(0x31); break;
@@ -1862,7 +1863,7 @@ static void gen_assign_expr(void) {
                     switch (o) {
                     case OP_PLUSASG:  e_bin_eax_ecx(0x01); break;
                     case OP_MINUSASG: e_bin_ecx(0x29); break;
-                    case OP_MULASG:   ob8(0x0F); ob8(0xAF); ob8(0xC1); break;
+                    case OP_MULASG:   e_imul_ecx(); break;
                     case OP_DIVASG:   ob8(0x87); ob8(0xC8); ob8(0x99); ob8(0xF7); ob8(0xF9); break;
                     case OP_MODASG:   ob8(0x87); ob8(0xC8); ob8(0x99); ob8(0xF7); ob8(0xF9);
                                       ob8(0x89); ob8(0xD0); break;
