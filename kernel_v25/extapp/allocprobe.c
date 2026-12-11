@@ -26,12 +26,15 @@
 
 catos_api_t *__ce_api __attribute__((section(".ce_api"))) = (catos_api_t *)0;
 
-/* USER_HEAP_BASE / USER_HEAP_MAX as of the P0-3 constants (512 KiB).
+/* USER_HEAP_BASE / USER_HEAP_MAX mirrored from paging.h:104
+ * (`USER_HEAP_MAX 0x200000u`, 2 MiB, B1 2026-12-11).
  * Duplicated here on purpose: a CE program may not include paging.h
  * (that header is kernel-internal), and the probe must fail loudly if
- * the kernel's window ever moves. */
+ * the kernel's window ever moves.
+ * NOTE: 2026-12-12 同步由旧 P0-3 512 KiB (`0x00080000u`) 改为 2 MiB；
+ *       本窗未在 guest 内复测堆窗口地址区间，探针运行时值待门禁/QEMU 窗口回测。 */
 #define PROBE_HEAP_BASE 0x02100000u
-#define PROBE_HEAP_MAX  0x00080000u
+#define PROBE_HEAP_MAX  0x00200000u
 
 static void putline(const char *s) { __ce_api->write(s); }
 
