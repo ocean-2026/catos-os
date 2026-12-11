@@ -1261,3 +1261,13 @@ RESULT = GREEN
 `ls /pkg` 已证明内核 `fat_list_dir_view()` 返回长名，但列表项绘制用的是 `f->names[]`，仍是另一条消费路径，必须单独取证。新增 `tests/filemgr_lfn_view_probe.py`：`/` 过滤 `pkg` → 回车进目录 → 再回车打开首项，读它自报的 `FM:open-entry name=`。6/6 GREEN，`bc.catpkg` 原样，无 `bc.cat`。
 
 **顺手记下的外观事实**：图标视图会把长名省略成 `bc.cat...`（任何长名都这样，与 8.3 无关），右侧信息栏是完整名。列表视图按钮的命中区随窗口几何漂移，串口打印坐标不可信，试了三轮点不中，故不把"切列表视图"写成判据。
+
+### §47 补记：`vga_write` 在 GUI 里根本看不见（本轮截图复核抓到）
+
+第一版"安装器文案"只调了 `ro_mode_notice_install()`，它写的是控制台。GUI 起来后控制台被窗口盖住，用户点快捷方式看到的仍是"没反应"——串口全绿、界面全无，这就是"判据绿了但体验没修"。
+
+第二层坑：文件管理器的 `f->status` **也从来不会被画出来**。`fm_status_render()` 自己拼 "N items / N selected / Free / Name ^ / Icon view"，根本不读 `f->status`。也就是说 §43 那笔 `.catpkg` "状态栏提示"其实一直没显示；同类问题还有 `Unsupported type`。而且状态栏字体只支持 8px ASCII，写中文会回落成 `?`。
+
+修法：`fm_inst_t` 加 ASCII 字段 `notice[72]`，`fm_status_render()` 在 `notice` 非空时用它在状态栏中段绘制并提前返回；`fm_nav_to()` 清空。`.catpkg`、安装器 `.lnk`、不支持类型三处都改成写 `notice`。截图举证：`artifacts/preview-20261211-lnk-install/note-preview.png` 状态栏显示 `Installer needs reboot: pick "Install CatOS"`。
+
+**教训**：只要产物是 GUI，串口判据必须配一张人眼截图，并且要问一句"这句话在界面上哪一行出现"。否则修的是日志，不是产品。

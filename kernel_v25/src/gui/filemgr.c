@@ -124,6 +124,7 @@ typedef struct fm_inst {
     char      edit_buf[FM_NAME_LEN];
 
     char      status[160];
+    char      notice[72];                     /* 状态栏可见提示（ASCII，见 fm_status_render） */
     char      title_buf[40];
     char      hist[FM_HIST_MAX][FS_PATH_MAX];
     int       hn, hi;
@@ -494,6 +495,7 @@ static void fm_hist_push(fm_inst_t *f, const char *path) {
 
 static void fm_nav_to(fm_inst_t *f, const char *path) {
     if (!path || !path[0] || fm_streq(path, f->cwd)) return;
+    f->notice[0] = 0;
     char old[FS_PATH_MAX];
     xcopy(old, sizeof(old), f->cwd);
     xcopy(f->cwd, sizeof(f->cwd), path);
@@ -595,7 +597,26 @@ static void fm_open_entry(fm_inst_t *f, int d) {
     if (lnk_is_path(f->names[i])) {
         char tgt[FS_PATH_MAX]; int dep = 0;
         int rc = lnk_resolve(path, tgt, sizeof(tgt), &dep);
-        if (rc == LNK_OK) lnk_dispatch(tgt);
+        if (rc == LNK_OK) {
+            /* 指向安装器的快捷方式：ro_mode_notice_install() 只写控制台，
+             * 而 GUI 起来后控制台不可见 —— 必须同时落到状态栏，否则用户
+             * 看到的还是"点了没反应"（本轮截图复核发现的）。
+             * 注意不能走 fm_repaint()：它会调 fm_update_status() 把 N items
+             * 写回去，刚设的说明立刻被覆盖。参照 .catpkg 分支只标脏。 */
+            if (lnk_is_installer(tgt)) {
+                xcopy(f->notice, sizeof(f->notice),
+                      ro_mode_active()
+                          ? "Installer needs reboot: pick \"Install CatOS\""
+                          : "Installer runs from the install boot entry");
+                block *stb = btable_get(f->status_blk);
+                if (stb) gui_mark_dirty(stb->id);
+                ser_write("FM:romode-note kind=install name=");
+                ser_write(f->names[i]); ser_write("\n");
+                lnk_dispatch(tgt);
+                return;
+            }
+            lnk_dispatch(tgt);
+        }
         fm_repaint(f);
         return;
     }
@@ -620,6 +641,10 @@ static void fm_open_entry(fm_inst_t *f, int d) {
             if (m2) m = 1;
         }
         if (m && ro_mode_active()) {
+            /* 状态栏只画 f->notice（ASCII），不画 f->status —— 之前只写 status，
+             * 用户点了应用包界面毫无变化。中文在 8px 字模下会回落成 '?'。 */
+            xcopy(f->notice, sizeof(f->notice),
+                  "Package install needs the installed system");
             xcopy(f->status, sizeof(f->status),
                   trs("Preview: package is read-only; installing needs the installed system",
                       "预览模式：应用包只读，安装只在硬盘安装态可用"));
@@ -631,6 +656,7 @@ static void fm_open_entry(fm_inst_t *f, int d) {
     }
     if (is_txt) gui_notepad_open(path);
     else {
+        xcopy(f->notice, sizeof(f->notice), "Cannot open this file type");
         xcopy(f->status, sizeof(f->status), trs("Unsupported type", "不支持的类型"));
         block *st = btable_get(f->status_blk);
         if (st) gui_mark_dirty(st->id);
@@ -1350,6 +1376,16 @@ static void fm_status_render(block_id id) {
     xcat(s, sizeof(s), " selected");
     fm_draw(s, sx, y, nsel ? tok->fg : tok->muted);
     gui_fill_rect(sx - 12, y - 2, 1, 20, tok->line);
+
+    if (f->notice[0]) {
+        /* 状态栏字体只支持 8px ASCII：中文会渲染成 '?'，所以提示串必须是
+         * ASCII。占中段位置，比在控制台打印更靠谱（GUI 下控制台不可见）。 */
+        fm_draw(f->notice, b->x + 240, y, tok->fg);
+        xcopy(s, sizeof(s), f->view == FM_VIEW_ICON ? "Icon view" : "List view");
+        int nw = gui_text_width_utf8(s);
+        fm_draw(s, b->x + b->w - 12 - nw, y, tok->muted);
+        return;
+    }
 
     uint32_t fb = fm_free_bytes();
     int fx = b->x + 240;

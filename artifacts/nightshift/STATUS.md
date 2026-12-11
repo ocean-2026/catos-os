@@ -863,3 +863,12 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - 门禁 `NIGHT-20261211g`：14/14 GREEN，payload `56f57d06`。分片跑中途遇一次 `ABORTED`（跑完 pixel 后中断，环境抖动，非门失败），按 3~4 门重切后全部 GREEN 并 finalize。
 - 交付 `catos-v2.83.17.iso`：12,779,520 B，md5 `e4657de8…`，payload MATCH；内核 md5 `0d446528…`。
 - 红线：无未验证项标完成；未落凭证；未新建定时任务；10:xx 已过 06:00 解禁，推送合规。
+
+## 2026-12-11 10:45–11:45 巡检（10:45 轮追加）
+
+- **截图复核抓到判据绿、体验没修**：`ro_mode_notice_install()` 只写控制台，GUI 下不可见；进一步查出 `fm_status_render()` 从不画 `f->status`——§43 的 `.catpkg` 状态栏提示其实也一直没显示。
+- 修：`fm_inst_t.notice[72]`（ASCII）+ 状态栏绘制分支；`.catpkg`、安装器 `.lnk`、不支持类型三处接入。截图 `artifacts/preview-20261211-lnk-install/note-preview.png` 可见 `Installer needs reboot: pick "Install CatOS"`。
+- 探针 `lnk_install_note_probe` 加 `FM:romode-note kind=install` 判据，预览 6/6、完整 4/4；`filemgr_lfn_view_probe` 6/6。
+- 门禁 `NIGHT-20261211i`：见 SUMMARY。分片方式跑（`--subset` 分批 + `--finalize`），中途两次 `ABORTED` 是后台进程被杀，重切后逐片 GREEN。
+- **门禁结果**：`NIGHT-20261211i` 14/14 GREEN，payload `13eb5a8e`；`install-boot` 仍 NOT_RUN 不计入。
+- **交付**：`catos-v2.83.18.iso` 12,779,520 B，md5 `b1884c37…`；内核 md5 `4cc8bc15…`（v2.83.17 作废，未交付前端已重建）。

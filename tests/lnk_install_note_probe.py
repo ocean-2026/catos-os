@@ -119,6 +119,9 @@ def main():
 
         text = read_text(serial)[base:]
         hit = re.search(r"^ROMODE:note install", text, re.M)
+        fms = re.search(r"^FM:romode-note kind=install name=(\S+)", text, re.M)
+        checks.append(("filemgr status tag", bool(fms),
+                       fms.group(0) if fms else "MISSING"))
         checks.append(("installer note", bool(hit), hit.group(0) if hit else "MISSING"))
         if args.mode == "preview":
             checks.append(("preview-block tag", "INSTALL:preview-block" in text,
