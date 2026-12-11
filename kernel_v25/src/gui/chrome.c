@@ -3957,8 +3957,8 @@ static void gui_probe_br(void) {
 /* C2 浏览器取证探针族：edit 地址栏编辑 / hist 后退前进 / error 错误页 /
  * two 双实例历史独立。串口打点见 BROWSER:open/nav/hist 与 BR:* 行。 */
 static void gui_probe_brcase(const char *mode) {
-    int tail = !strcmp_probe(mode, "tail");
-    /* tail 帧差取证需留在 VBE24 GUI 帧里供主机截屏（同 mw 探针口径）；
+    int tail = !strcmp_probe(mode, "tail") || !strcmp_probe(mode, "animshot");
+    /* tail/animshot 取证需留在 VBE24 GUI 帧里供主机截屏（同 mw 探针口径）；
      * 其余 brcase 为串口探针，跑完经 gui_end 退回控制台。 */
     if (tail) {
         con_set_gui_mode(1);
@@ -4009,6 +4009,26 @@ static void gui_probe_brcase(const char *mode) {
             ser_write(" active="); ser_dec(tb_is_active(gui_br_inst_id(i)) ? 1 : 0);
             ser_write("\n");
         }
+    } else if (!strcmp_probe(mode, "anim") || !strcmp_probe(mode, "animshot")) {
+        /* browser-gap-1211：rAF 演示页。anim 走 24 步短探针；animshot 走 400 步
+         * （≈8s）保持动画在屏，供主机两次 screendump 比对位移/缩放。每帧后睡
+         * 2 tick 让 PIT 节拍推进，回调随提交帧执行。 */
+        gui_browser_probe_anim();
+        int steps = !strcmp_probe(mode, "animshot") ? 400 : 24;
+        for (int i = 0; i < steps; i++) {
+            gui_frame();
+            task_sleep_ticks(2);
+        }
+        uint32_t fr = 0, dr = 0;
+        int ax = 0, ay = 0, aw = 0, ah = 0;
+        const char *cnt = "";
+        gui_browser_anim_stats(0, &fr, &dr, &ax, &ay, &aw, &ah, &cnt);
+        ser_write("BR:anim frames="); ser_dec(fr);
+        ser_write(" drops="); ser_dec(dr);
+        ser_write(" box="); ser_dec((uint32_t)ax); ser_write(","); ser_dec((uint32_t)ay);
+        ser_write(","); ser_dec((uint32_t)aw); ser_write(","); ser_dec((uint32_t)ah);
+        ser_write(" counter="); ser_write(cnt ? cnt : "");
+        ser_write("\n");
     } else if (!strcmp_probe(mode, "tail")) {
         /* 夹具，非运行期路径：长文本 -> 短文本帧差，核验旧长文本尾部零残留。 */
         gui_browser_probe_sample();

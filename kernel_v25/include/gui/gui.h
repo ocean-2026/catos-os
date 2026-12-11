@@ -43,6 +43,14 @@ void      b_remove(block_id id);           /* 两阶段销毁 */
 
 /* ---- 帧与投影 ---- */
 void      gui_frame(void);                 /* 一帧：measure→layout→paint→flush */
+
+/* rAF 等价物：合成帧回调注册表（browser-gap-1211）。
+ * gui_frame_cb_add 返回槽位（≥0），失败 -1；remove 按 usr 注销（usr=0 清全部）。
+ * stats 导出某槽 frames/drops；回调签名 (usr, frame_no, dt_ms)。 */
+int       gui_frame_cb_add(void (*cb)(void *, uint32_t, uint32_t), void *usr);
+void      gui_frame_cb_remove(void *usr);
+void      gui_frame_cb_reset(void);
+void      gui_frame_cb_stats(int slot, uint32_t *frames, uint32_t *drops);
 void      gui_commit_desc(const blk_desc *d, int n);  /* 按 id diff 提交 */
 void      gui_rebuild(const blk_desc *d, int n);      /* 全量重建 */
 
@@ -155,6 +163,10 @@ int       gui_preview_active(void);
 void      gui_browser_open(const char *url);
 void      gui_browser_close(void);
 void      gui_browser_probe_sample(void);
+void      gui_browser_probe_anim(void);
+void      gui_browser_anim_stats(int slot, uint32_t *frames, uint32_t *drops,
+                                  int *ax, int *ay, int *aw, int *ah,
+                                  const char **counter);
 int       gui_browser_active(void);
 int       gui_browser_ok(void);
 int       gui_browser_bytes(void);
