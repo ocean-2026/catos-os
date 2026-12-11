@@ -398,6 +398,7 @@ static void cmd_help(void) {
     help_row("clear",       "clear the screen");
     help_row("desktop",     "enter the block desktop (Esc returns to console)");
     help_row("gui",         "alias of desktop (kept for scripts)");
+    help_row("installwiz",  "open the GUI installer wizard (manual re-install)");
     help_row("perf [on|off|reset]", "GUI frame timing / damage perf stats");
     help_row("lang [en|zh]","show/set UI language (default en, /etc/lang)");
     help_note("Up/Down history | Left/Right/Home/End edit the line");
@@ -8204,7 +8205,7 @@ static const char *sh_cmds[] = {
     "fpu",
     "setenv","rain","sl","sndinfo","sndtest","snddiag","sndcaps","hdadbg","pcspkchk","es1370gr","cs4231dbg","cs4231code","cs4231set","opl2dbg","opl2chk","stop","style","su","sudo","text","top",
     "head","tail","wc","tree","touch","udp","uname","unalias","unset","uptime","usb","useradd","userdel","useredit",
-    "users","vdiag","whoami","yes","shutdown","poweroff","theme","accent","round","lnk","open","hive","reg","colors","preview",  /* v2.72 / T-32 */
+    "users","vdiag","whoami","yes","shutdown","poweroff","theme","accent","round","lnk","open","hive","reg","colors","preview","installwiz",  /* v2.72 / T-32 / install-firstboot-1211 */
 };
 #define SH_NCMDS ((int)(sizeof(sh_cmds) / sizeof(sh_cmds[0])))
 
@@ -8781,6 +8782,7 @@ static void shell_exec(char *cmd, char *arg) {
                  !strcmp_(cmd, "cls"))      vga_clear();   /* NIGHT-P3: cls alias */
         else if (!strcmp_(cmd, "gfx"))        cmd_gfx(arg);
         else if (!strcmp_(cmd, "desktop") || !strcmp_(cmd, "gui")) cmd_gui(arg);
+        else if (!strcmp_(cmd, "installwiz")) cmd_gui((char *)"installwiz");
         else if (!strcmp_(cmd, "perf"))       cmd_perf(arg);
         else if (!strcmp_(cmd, "text"))       cmd_text();
         else if (!strcmp_(cmd, "style"))      cmd_style(arg);

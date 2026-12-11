@@ -6152,7 +6152,7 @@ void gui_shell_cmd(const char *arg) {
     int fm_p_view = -1, fm_p_sort = -1, fm_p_asc = -1, fm_p_sidebar = -1;
     int fm_p_menu = 0, fm_p_info = 0, fm_p_tour = 0, fm_p_rects = 0;
     enum gui_token shot_tok = TOK_DARK;
-    enum { APP_NONE, APP_NOTEPAD, APP_CANVAS, APP_FILEMGR, APP_IMAGES, APP_BROWSER, APP_SETTINGS, APP_TM, APP_PREVIEW, APP_CALC };
+    enum { APP_NONE, APP_NOTEPAD, APP_CANVAS, APP_FILEMGR, APP_IMAGES, APP_BROWSER, APP_SETTINGS, APP_TM, APP_PREVIEW, APP_CALC, APP_INSTWIZ };
 #define APP_BLKGEN 99   /* 追加：blkgen 内置页；不改动既有枚举成员 */
     int app_open = APP_NONE;
     char app_path[160]; app_path[0] = 0;
@@ -6234,6 +6234,7 @@ void gui_shell_cmd(const char *arg) {
     else if (!strcmp_probe(word, "images"))    { app_open = APP_IMAGES; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
     else if (!strcmp_probe(word, "browser"))   { app_open = APP_BROWSER; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
     else if (!strcmp_probe(word, "taskmgr") || !strcmp_probe(word, "tm")) { app_open = APP_TM; }
+    else if (!strcmp_probe(word, "installwiz")) { app_open = APP_INSTWIZ; }
     else if (!strcmp_probe(word, "preview") || !strcmp_probe(word, "ql")) { app_open = APP_PREVIEW; if (rest) xcopy_local(app_path, sizeof(app_path), rest); }
     else if (!strcmp_probe(word, "calc")) { app_open = APP_CALC; }
     else if (!strcmp_probe(word, "shot-blkgen")) { app_open = APP_BLKGEN; }
@@ -6385,6 +6386,13 @@ void gui_shell_cmd(const char *arg) {
         }
     }
     if (app_open == APP_TM) gui_taskmgr_open(0);
+    /* install-firstboot-1211：full 引导态且未安装时，桌面起来后自动弹安装向导；
+     * preview 只读会话不弹；已安装系统（install.ok 存在）直接进桌面。判据与
+     * shell.c 的 IB:installed= 打点一致（instwiz_not_installed()）。 */
+    if (app_open == APP_INSTWIZ ||
+        (app_open == APP_NONE && !boot_mode_is_preview() && instwiz_not_installed())) {
+        gui_instwiz_open();
+    }
     if (app_open == APP_CALC) gui_calc_open();
     if (app_open == APP_PREVIEW) gui_preview_open(app_path[0] ? app_path : 0);
     if (app_open == APP_BLKGEN) blkgen_build();

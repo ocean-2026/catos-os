@@ -166,6 +166,13 @@ void      gui_taskmgr_open(const char *path);
 void      gui_taskmgr_close_all(void);
 int       gui_taskmgr_active(void);
 
+/* 首启 GUI 安装向导（install-firstboot-1211） */
+void      gui_instwiz_open(void);
+void      gui_instwiz_close_all(void);
+int       gui_instwiz_active(void);
+/* 与 IB:installed= 同一判据：1 = 未安装（/etc/install.ok 不存在） */
+int       instwiz_not_installed(void);
+
 /* 内置计算器（T-2026-12-10-22） */
 void      gui_calc_open(void);
 void      gui_calc_close_all(void);
