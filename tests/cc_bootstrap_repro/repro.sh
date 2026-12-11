@@ -4,6 +4,9 @@
 #   P2  CC2 parses the same file                               -> rc=0
 #   P3  CC2 self-compiles cc.c, image md5 == CC2               (fixed point)
 #   P4  diagnostic names the FAILING token, not the next one   (T-2026-12-11 diagnostic fix)
+#   P5  init-list class: scalar brace + nested 2-D rows          (040/041)
+#   P6  multi-array: 2-D param row stride + 3-D layout, RUN and
+#       value-checked via ce_native32 --exitval (047/048, no QEMU)
 #   N1  (optional) OLD_CC2 must fail -> the harness can see a broken compiler
 # Exit: 0 GREEN, 1 RED, 2 NOT RUN (no CC2 artifact; never a pass).
 set -u
@@ -38,6 +41,25 @@ for c in case-init-scalar case-init-nested; do
 done
 [ "$p5" = 2 ] && say "P5 PASS: init-list 2/2 compile (scalar brace + nested 2-D rows)"
 
+# P6: multi-array class -- compile BOTH shapes and read the value back.
+# 2-D parameter decay (047) and 3-D layout (048) are semantic bugs that a
+# compile-only PASS would hide; both probes return 42 when correct.
+if [ ! -x "$ROOT/tests/ce_native32" ]; then
+    sh "$ROOT/tests/build_ce_native32.sh" >"$TMP/runner.log" 2>&1 || { say "NOT RUN: runner build failed"; exit 2; }
+fi
+p6=0
+for c in case-multiarray-2d-param case-multiarray-3d; do
+    if "$TMP/cc_host" "$HERE/$c.c" "$TMP/$c.ce" >"$TMP/$c.log" 2>&1 && [ -s "$TMP/$c.ce" ]; then
+        "$ROOT/tests/ce_native32" --root "$TMP" --exitval "$TMP/$c.ce"
+        rc=$?
+        if [ "$rc" = 42 ]; then p6=$((p6+1))
+        else say "P6 RED ($c): runtime returned $rc, expected 42"; red=1; fi
+    else
+        say "P6 RED ($c): $(grep -m1 '^cc:' "$TMP/$c.log")"; red=1
+    fi
+done
+[ "$p6" = 2 ] && say "P6 PASS: multi-array 2/2 compile + runtime 42 (2-D param stride, 3-D layout)"
+
 # P4: the bracketed token must be the offender (SRC_MAX), never the next token ('y')
 if "$TMP/cc_host" "$HERE/case-bad-token.c" "$TMP/p4.ce" >"$TMP/p4.log" 2>&1; then
     say "P4 RED: bad-token case unexpectedly compiled"; red=1
@@ -55,10 +77,6 @@ if [ -z "$CC2" ] || [ ! -f "$CC2" ]; then
     exit 2
 fi
 say "CC2 = $CC2 ($(stat -c%s "$CC2") B, md5 $(md5sum "$CC2" | cut -c1-12))"
-
-if [ ! -x "$ROOT/tests/ce_native32" ]; then
-    sh "$ROOT/tests/build_ce_native32.sh" >"$TMP/runner.log" 2>&1 || { say "NOT RUN: runner build failed"; exit 2; }
-fi
 
 cp "$HERE/case-enum-typedef.c" "$TMP/CASE.C"; cp "$CC_SRC" "$TMP/CC.C"
 if "$ROOT/tests/ce_native32" --root "$TMP" "$CC2" /CASE.C /P2.CE >"$TMP/p2.log" 2>&1 && [ -s "$TMP/P2.CE" ]; then
@@ -83,5 +101,5 @@ if [ -n "$OLD_CC2" ] && [ -f "$OLD_CC2" ]; then
     fi
 fi
 
-[ "$red" = 0 ] && { say "RESULT = GREEN (P1/P2/P3/P4/P5)"; exit 0; }
+[ "$red" = 0 ] && { say "RESULT = GREEN (P1/P2/P3/P4/P5/P6)"; exit 0; }
 say "RESULT = RED"; exit 1
