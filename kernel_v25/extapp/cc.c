@@ -2311,6 +2311,31 @@ static void gen_local_decl(int need_semi) {
                 }
                 if (!accept_op(OP_RB)) { err_set("expected }"); return; }
                 if (n == 0) { err_set("empty initialiser"); return; }
+            } else if (is_arr && sz == 1 && !ptr && cur()->kind == TK_STR) {
+            /* local char array = "str": copy decoded bytes onto the stack
+             * slot.  The old path stored the data-section address as a 4-B
+             * word, so the char bytes read back were garbage (mirrors the
+             * global FIND-03 fix). */
+            token_t *st = cur();
+            char scratch[256];
+            int cap = dimprod(s->dim, 0, s->ndim);
+            if (cap > 255) cap = 255;
+            int w = str_decode(scratch, cap, st->sp, st->len);
+            for (int i = 0; i < w; i++) {
+                e_mov_eax((uint8_t)scratch[i]);
+                e_push_eax();
+                e_lea_eax_ebp(s->off + i);
+                e_pop_ecx();
+                e_st8_eax_ptr();
+            }
+            if (w < cap) {
+                e_mov_eax(0);
+                e_push_eax();
+                e_lea_eax_ebp(s->off + w);
+                e_pop_ecx();
+                e_st8_eax_ptr();
+            }
+            g_ti++;
             } else {
             /* zero the array, or store the scalar */
             gen_assign_expr();
