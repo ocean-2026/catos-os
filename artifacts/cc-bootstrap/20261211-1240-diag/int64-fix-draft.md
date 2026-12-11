@@ -1,13 +1,13 @@
 # int64（016/017）修法草案 —— 未应用，判据 NOT RUN
 
-## 1. 现状（读码）
+## 1. 现状（读码，2026-12-12 对 HEAD `e8eed53` 刷新行号）
 
-- 类型入口 `parse_type()`（`cc.c:1953`）只产出 `sz`（字节数）+ `is_ptr`；
-- `long` 固定 4 字节（`cc.c:1993`），`long long` 直接拒绝：
-  `cc.c:1966  err_set("long long (64-bit) not supported yet"); return 0;`
+- 类型入口 `parse_type()`（`cc.c:2032`）只产出 `sz`（字节数）+ `is_ptr`；
+- `long` 固定 4 字节（`cc.c:2093` `else if (seen_long) *sz = 4;`，i386 ILP32）；
+  `long long` 直接拒绝：`cc.c:2041  err_set("long long (64-bit) not supported yet"); return 0;`
+  （`accept_kw("long")` 二次命中分支，`cc.c:2040-2042`）
 - 没有任何表达式类型表：`grep -n "g_expr_sz\|expr_sz\|g_lsz"` **零命中**；
-- 宽度只有两档：`sz==1` 走 8 位，其余一律 32 位
-  （`cc.c:1124/1132/1305/1414/1439/2191`），没有 8 字节的 load/store 序列。
+- 宽度只有两档：`sz==1` 走 8 位，其余一律 32 位，没有 8 字节 load/store 序列。
 
 所以“接受 long long”不是改一个常量，而是给编译器补一套 64 位表示。
 
@@ -51,3 +51,18 @@
 
 int64 行为 **NOT RUN**：没有任何 64 位代码被生成或验证。关闭 016/017 需要：
 S1 落地 + 宿主编译通过 + cc2/cc3 字节一致 + QEMU 内实际算对一个大整数回读。
+
+## 6. 2026-12-12 刷新：预算口径与可执行判据（未实现）
+
+**预算墙（HEAD `e8eed53` 实测）**：code 130,961/131,072（余 **111 B**）；tokens 30,367/32,500（余 2,133）；源码 150,383/172,032。S1 估算 180–260 行，code 增量必然远超 111 B 余量——**int64 不能在当前 code 池内落地**，须先抬池（连带 B1 堆审计 + `--strict` + 14 门复核）或砍出对应死代码。token 不是瓶颈。
+
+**S1 可执行判据（逐条可勾）**：
+1. `parse_type`：二次 `long` 命中置 `seen_llong=1`，末端 `*sz=8`；不进现有 `seen_long` 4 B 分支。
+2. 局部槽分配：8 字节槽 + 8 字节对齐；`sym_t.sz` 沿用，frame 偏移按 8 对齐。
+3. `gen_lvalue` load/store 增 8 B 路径：`mov eax,[p]` + `mov edx,[p+4]`；存回 `mov [p],eax` + `mov [p+4],edx`。
+4. 截断 `(int)v`：sz==8 时只取 eax，显式不清/不依赖 edx。
+5. **硬约束**：`gen_binop` 任一操作数 sz==8 → `err_set("int64 arithmetic not supported yet")`；禁止生成“只算低 32 位”的静默错码。
+6. 验收：016/017 宿主编译 rc=0 非空镜像；两遍 conformance 仅这两例翻绿、无回退；`verify_bootstrap.sh --host` CC2==CC3；S1 下算术仍显式红，不得伪装成算对。
+7. NOT RUN：64 位加减/乘除/比较、函数传参返回 `edx:eax`、guest 大整数回读——属 S2，门禁窗口内补。
+
+**S2 前置条件**：S1 固定点成立 + 14 门绿；栈传参 8 字节会改参数偏移全表，须与 vprobe/stack 组一起复跑。
