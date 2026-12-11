@@ -1,0 +1,65 @@
+PREVIEW:mode=full reason=cmdline:catos.mode=full
+IB:boot=iso-grub magic=0x2badb002
+BOOTDEV:iso-grub magic=0x2badb002 cmdline="catos.mode=full"
+ROMODE:off
+[btime] 0ms K0 kernel_main enter
+ISO:iso-unknown
+[btime] 0ms K1 vga+kbd init
+[btime] 0ms K2 paging
+[intr] serial breadcrumb channel up
+[fpu] caps=0000000f  cr4=00000610  cr0=80000019 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=01a28000  pid=00000000 
+[guard] static-slot guard rejected=1 intact=1 result=1
+kvheap selftest: PASS total=13 free=0 bytes=0
+SB:heap ok 8000000 B
+[btime] 10ms K3 intr+tasks+sti
+[acpi] rsdp=000f59e0 fadt=0ffe17b2 madt=0ffe1826 cpus=1
+[smp] fw_cpus=1 bsp_apic=0 lapic=fee00000 
+[btime] 110ms K4 mem+cpu calibrate
+[btime] 110ms K5 snd_init
+[btime] 110ms K6 usb_start
+
+[net] init begin
+[net] FAIL: no PCnet; PCI bus has 5 dev(s): 0x00008086:0x00001237:0x00060000 0x00008086:0x00007000:0x00060100 0x00008086:0x00007010:0x00010180 0x00008086:0x00007113:0x00068000 0x000015AD:0x00000405:0x00030000
+[btime] 110ms K7 net_init
+ahci: no AHCI controller (ATA PIO remains the disk path)
+[btime] 110ms K7c ahci_probe
+[btime] 110ms K7b mouse_init
+[btime] 110ms S0 shell_run enter
+[btime] 110ms F0 fs_init enter
+[btime] 110ms F1 before fat_probe
+[btime] 110ms A0 ata_scan 4 slots
+[btime] 110ms A10 0
+[btime] 110ms A11 0
+[btime] 110ms A12 0
+[btime] 110ms A13 0
+[btime] 110ms A2 ata_scan done
+[btime] 110ms F2 fat_probe done
+[btime] 110ms F3 part_scan done
+IB:installed=no
+IB:boot-branch=bare-shell
+[btime] 110ms S1 fs_init done
+IB:cfg accent=none
+MOUSE:cfg speed=1 style=default
+[btime] 120ms S2 lang_init
+[btime] 120ms S3 env_init
+GFX:mode=1280x1024x32 src=svga
+[btime] 150ms S4 ce_init
+[btime] 150ms S5 user/acl/session
+[btime] 150ms S8 autostart done
+[btime] 150ms S9 shell prompt ready
+GUI:shadow init free_frames=54787 need_full=961
+GUI:shadow mode=1 w=1280 h=1024 bytes=3932160 heap_before=8003584 heap_after=11939840
+RTC:tz=+08 loc=02:07:13 date=2026-12-12
+PREVIEW:badge=0
+DESK:empty n=0
+GUI:desk items=0
+GUI:frame first=1 us=54435 rects=1 area=1310720 frame_us=54435
+GUI:idle3 frames0=1
+RENDER: alloc_ok=0 alloc_fail=1 surf_win=0 deg_win=1 occl_win=1 bg_hit=0 bg_miss=1 bg_inval=1 ev_total=0 ev_coalesced=0 present_retrace=1 present_fallback=0 drop=0 idle=0
+RENDER: stage_us: sample=avg6952/p95=6952 blur=avg7889/p95=7889 refract=avg35/p95=35 highlight=avg823/p95=823 composite=avg11761/p95=11761 present=avg155/p95=155
+GUI:frame n=31 us=9114
+GUI:frame n=61 us=9525
+RENDER: alloc_ok=0 alloc_fail=77 surf_win=0 deg_win=1 occl_win=77 bg_hit=4 bg_miss=1 bg_inval=1 ev_total=0 ev_coalesced=0 present_retrace=77 present_fallback=0 drop=0 idle=72
+RENDER: stage_us: sample=avg1830/p95=2831 blur=avg7002/p95=7671 refract=avg0/p95=0 highlight=avg657/p95=861 composite=avg30/p95=399 present=avg4/p95=20
+GUI:idle3 frames1=77 ticks=300 dmg_rects=0 dmg_area=0 double_commit=0

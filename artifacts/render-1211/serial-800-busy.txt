@@ -1,0 +1,633 @@
+PREVIEW:mode=full reason=cmdline:catos.mode=full
+IB:boot=iso-grub magic=0x2badb002
+BOOTDEV:iso-grub magic=0x2badb002 cmdline="catos.mode=full"
+ROMODE:off
+[btime] 0ms K0 kernel_main enter
+ISO:iso-unknown
+[btime] 0ms K1 vga+kbd init
+[btime] 0ms K2 paging
+[intr] serial breadcrumb channel up
+[fpu] caps=0000000f  cr4=00000610  cr0=80000019 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=01a28000  pid=00000000 
+[guard] static-slot guard rejected=1 intact=1 result=1
+kvheap selftest: PASS total=13 free=0 bytes=0
+SB:heap ok 8000000 B
+[btime] 10ms K3 intr+tasks+sti
+[acpi] rsdp=000f59e0 fadt=0ffe17b2 madt=0ffe1826 cpus=1
+[smp] fw_cpus=1 bsp_apic=0 lapic=fee00000 
+[btime] 110ms K4 mem+cpu calibrate
+[btime] 110ms K5 snd_init
+[btime] 110ms K6 usb_start
+
+[net] init begin
+[net] FAIL: no PCnet; PCI bus has 5 dev(s): 0x00008086:0x00001237:0x00060000 0x00008086:0x00007000:0x00060100 0x00008086:0x00007010:0x00010180 0x00008086:0x00007113:0x00068000 0x000015AD:0x00000405:0x00030000
+[btime] 110ms K7 net_init
+ahci: no AHCI controller (ATA PIO remains the disk path)
+[btime] 110ms K7c ahci_probe
+[btime] 110ms K7b mouse_init
+[btime] 110ms S0 shell_run enter
+[btime] 110ms F0 fs_init enter
+[btime] 110ms F1 before fat_probe
+[btime] 110ms A0 ata_scan 4 slots
+[btime] 110ms A10 0
+[btime] 110ms A11 0
+[btime] 110ms A12 0
+[btime] 110ms A13 0
+[btime] 110ms A2 ata_scan done
+[btime] 110ms F2 fat_probe done
+[btime] 110ms F3 part_scan done
+IB:installed=no
+IB:boot-branch=bare-shell
+[btime] 110ms S1 fs_init done
+IB:cfg accent=none
+MOUSE:cfg speed=1 style=default
+[btime] 120ms S2 lang_init
+[btime] 120ms S3 env_init
+GFX:mode=800x600x32 src=svga
+[btime] 140ms S4 ce_init
+[btime] 140ms S5 user/acl/session
+[btime] 140ms S8 autostart done
+[btime] 140ms S9 shell prompt ready
+FRAME:log on
+GFX:mode=800x600x32 src=svga
+GUI:shadow init free_frames=54788 need_full=352
+GUI:shadow mode=1 w=800 h=600 bytes=1440000 heap_before=8003584 heap_after=9445376
+RTC:tz=+08 loc=02:05:06 date=2026-12-12
+PREVIEW:badge=0
+DESK:empty n=0
+GUI:desk items=0
+FRAME t=1 n=1 px=513344 dmg=1:0,0,800,600 z=0,0 clip=1:0,0,800,600 
+GUI:frame first=1 us=48997 rects=1 area=480000 frame_us=48997
+POS:term idx=0 x=0 y=0
+TBAR:dots bar=8 close=13 min=11 full=12 bar_h=24
+TERM:open idx=0 cwd=/
+TERM:heap bytes=77824 inuse=12648448/12726272
+POS:term idx=1 x=0 y=0
+TBAR:dots bar=17 close=22 min=20 full=21 bar_h=24
+TERM:open idx=1 cwd=/
+TERM:heap bytes=0 inuse=12726784/12726784
+TR:render id=14 w=376 h=392 show_limit=23
+TR:render id=23 w=376 h=392 show_limit=23
+DMG: rects=1 rect0 x=0 y=0 w=800 h=600 area=480000
+FRAME t=2 n=1 px=1994650 dmg=1:0,0,800,600 z=0,0 clip=1:0,0,800,600 
+DMG: rects=0 area=0
+FRAME t=3 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+MW:open2 count=2
+DMG: rects=0 area=0
+FRAME t=4 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+GUI:perf n=4 us_avg=39476 us_median=48997 us_p95=69505 px_avg=240000 rects_avg=0
+RENDER: alloc_ok=1 alloc_fail=0 surf_win=1 deg_win=0 occl_win=10 bg_hit=1 bg_miss=1 bg_inval=1 ev_total=0 ev_coalesced=0 present_retrace=4 present_fallback=0 drop=0 idle=2
+RENDER: stage_us: sample=avg6826/p95=26336 blur=avg4229/p95=4402 refract=avg6/p95=20 highlight=avg452/p95=596 composite=avg8458/p95=18386 present=avg5410/p95=11011
+GLASS: on=1 windows=4 applied=4 skip=10 res=800x32
+IB:desktop-up mode=vbe24
+PREVIEW:badge=0
+DESK:empty n=0
+GUI:desk items=0
+TBAR:dots root=25 bar=26 close=31 min=29 full=30 bar_h=20 pad_r=4
+DMG: rects=1 rect0 x=0 y=0 w=800 h=600 area=480000
+FRAME t=1 n=1 px=1946051 dmg=1:0,0,800,600 z=0,0 clip=1:0,0,800,600 
+GUI:frame first=1 us=61807 rects=1 area=480000 frame_us=61807
+DMG: rects=1 rect0 x=295 y=562 w=108 h=38 area=4104
+FRAME t=2 n=1 px=7832 dmg=1:295,562,108,38 z=0,0 clip=1:295,562,108,38 
+DMG: rects=0 area=0
+FRAME t=3 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=4 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=1 rect0 x=718 y=566 w=82 h=34 area=2788
+FRAME t=5 n=1 px=5652 dmg=1:718,566,82,34 z=0,0 clip=1:718,566,82,34 
+DMG: rects=0 area=0
+FRAME t=6 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=7 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=8 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=9 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=10 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=11 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=12 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=13 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=14 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=15 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=16 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=17 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=18 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=19 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=20 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=21 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=22 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=23 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=24 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=25 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=26 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=27 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=28 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=29 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=30 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=31 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+GUI:frame n=31 us=12239
+DMG: rects=0 area=0
+FRAME t=32 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=33 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=34 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=35 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=36 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=37 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=38 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=1 rect0 x=718 y=566 w=82 h=34 area=2788
+FRAME t=39 n=1 px=5654 dmg=1:718,566,82,34 z=0,0 clip=1:718,566,82,34 
+DMG: rects=0 area=0
+FRAME t=40 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=41 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=42 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=43 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=44 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=45 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=46 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=47 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=48 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=49 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=50 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=51 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=52 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=53 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=54 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=55 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=56 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=57 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=58 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=59 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=60 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=61 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+GUI:frame n=61 us=12427
+DMG: rects=0 area=0
+FRAME t=62 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=63 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=64 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=65 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=66 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=67 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=68 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=69 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=70 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=71 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=1 rect0 x=718 y=566 w=82 h=34 area=2788
+FRAME t=72 n=1 px=5645 dmg=1:718,566,82,34 z=0,0 clip=1:718,566,82,34 
+DMG: rects=0 area=0
+FRAME t=73 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=74 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=75 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=76 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=77 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=78 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=79 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=80 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=81 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=82 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=83 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=84 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=85 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=86 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=87 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=88 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=89 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=90 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=91 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+GUI:frame n=91 us=12449
+DMG: rects=0 area=0
+FRAME t=92 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=93 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=94 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=95 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=96 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=97 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=98 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=99 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=100 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=101 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=102 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=103 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=104 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=1 rect0 x=718 y=566 w=82 h=34 area=2788
+FRAME t=105 n=1 px=5661 dmg=1:718,566,82,34 z=0,0 clip=1:718,566,82,34 
+DMG: rects=0 area=0
+FRAME t=106 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=107 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=108 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=109 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=110 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=111 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=112 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=113 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=114 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=115 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=116 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=117 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=118 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=119 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=120 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=121 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+GUI:frame n=121 us=12732
+DMG: rects=0 area=0
+FRAME t=122 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=123 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=124 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=125 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=126 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=127 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=128 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=129 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=130 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=131 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=132 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=133 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=134 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=135 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=136 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=137 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=1 rect0 x=718 y=566 w=82 h=34 area=2788
+FRAME t=138 n=1 px=5653 dmg=1:718,566,82,34 z=0,0 clip=1:718,566,82,34 
+DMG: rects=0 area=0
+FRAME t=139 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=140 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=141 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=142 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=143 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=144 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=145 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=146 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=147 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=148 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=149 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=150 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=151 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+GUI:frame n=151 us=12610
+DMG: rects=0 area=0
+FRAME t=152 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=153 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=154 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=155 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=156 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=157 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=158 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=159 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=160 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=161 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=162 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=163 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=164 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=165 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=166 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=167 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=168 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=169 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=170 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=1 rect0 x=718 y=566 w=82 h=34 area=2788
+FRAME t=171 n=1 px=5658 dmg=1:718,566,82,34 z=0,0 clip=1:718,566,82,34 
+DMG: rects=0 area=0
+FRAME t=172 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=173 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=174 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=175 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=176 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=177 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=178 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=179 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=180 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=181 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+GUI:frame n=181 us=12629
+DMG: rects=0 area=0
+FRAME t=182 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=183 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=184 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=185 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=186 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=187 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=188 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=189 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=190 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=191 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=192 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=193 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=194 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=195 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=196 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=197 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=198 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=199 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=200 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=201 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=202 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=203 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=1 rect0 x=718 y=566 w=82 h=34 area=2788
+FRAME t=204 n=1 px=5645 dmg=1:718,566,82,34 z=0,0 clip=1:718,566,82,34 
+DMG: rects=0 area=0
+FRAME t=205 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=206 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=207 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=208 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=209 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=210 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=211 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+GUI:frame n=211 us=12483
+DMG: rects=0 area=0
+FRAME t=212 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=213 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=214 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=215 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=216 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=217 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=218 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=219 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=220 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=221 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=222 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=223 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=224 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=225 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=226 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=227 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=228 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=229 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=230 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=231 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=232 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=233 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=234 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=235 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=236 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=1 rect0 x=718 y=566 w=82 h=34 area=2788
+FRAME t=237 n=1 px=5650 dmg=1:718,566,82,34 z=0,0 clip=1:718,566,82,34 
+DMG: rects=0 area=0
+FRAME t=238 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=239 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=240 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=241 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+GUI:frame n=241 us=12504
+DMG: rects=0 area=0
+FRAME t=242 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=243 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=244 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=245 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=246 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=247 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=248 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=249 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=250 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=251 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=252 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=253 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=254 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=255 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=256 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=257 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=258 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=259 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=260 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=261 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=262 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=263 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=264 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=265 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=266 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=267 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=268 n=0 px=0 dmg=0:- z=0,0 clip=0:- 
+DMG: rects=0 area=0
+FRAME t=269 n=0 px=0 dmg=0:- z=0,0 clip=0:- 

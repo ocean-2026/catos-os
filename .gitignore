@@ -153,3 +153,6 @@ artifacts/preview-20261210/*.ppm
 artifacts/preview-20261210/*.iso
 artifacts/gate/**/*.img
 tests/*_boot.serial.txt
+
+# render-1211 取证中间产物：临时 ISO / PPM / 构建日志 / 副本串口不入库
+artifacts/render-1211/work/
