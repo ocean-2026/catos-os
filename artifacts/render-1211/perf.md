@@ -101,10 +101,15 @@ sh tools/gate_all.sh --subset "pixel drag dedup kinds stack-stack stack-region \
 
 ## 6. NOT DONE / 偏差
 
-1. **corner 门禁未过**：待槽位复跑；若复跑仍红，需进一步定位是 surface 合成还是
-   玻璃后处理造成边缘像素偏移。
-2. 规定的三张证据截图、静止零重绘串口读数、拖动帧间隔实测、阶段 avg/p95 占比表
-   均未取齐。
+1. **corner 门禁**：首轮 RED（面板四边内缘 1px 缺墨）。已按口径修作用域——
+   玻璃后处理收集子树内 `ROLE_PANEL` 内容面板矩形，该区域像素整体保留不透明
+   填充，不参与背景采样/折射/高光；玻璃只作用于外框 / 标题条(ROLE_BAR) / 留白。
+   未改 `tests/gui_pixel_assert.py` 判据。修复后 pixel 复跑被预算截断，corner 复验
+   未完成（NOT DONE）。
+2. 规定的三张证据截图、静止 ≥3s 零重绘串口读数、拖动 ≥20 帧间隔 p95、六阶段
+   avg/p95 占比表（800×600 与 1280×1024 两组）、两窗完全重叠 occl_win 实测值
+   均未取齐（NOT DONE）。
+3. 其余子集（dedup kinds stack-* link e3 vprobe）NOT RUN：QEMU 槽位被其他线持续占用。
 3. 遮挡跳过当前只做“被已合成（靠后）矩形完全覆盖”的保守判定，未做两遍前向覆盖
    分析；`occl_win` 计数已落地，真实前向遮挡跳过率待取证。
 4. 背景缓存首帧快照时机为整帧合成后，规格要求“窗口之下已合成结果”；当前近似为

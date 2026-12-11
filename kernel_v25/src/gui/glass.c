@@ -172,6 +172,29 @@ static uint32_t blend(uint32_t a, uint32_t b, int wa, int wb) {
     return ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)bl;
 }
 
+/* 内容面板（ROLE_PANEL）不透明保留区：玻璃只作用于外框 / 标题条 / 留白，
+ * 面板自身底色不被背景采样/折射/高光替换，保证文字对比度与 pixel 基线成立。 */
+#define KEEP_MAX 16
+static int keep_n;
+static struct { int x, y, w, h; } keep[KEEP_MAX];
+
+static void keep_collect(block *b) {
+    if (!b) return;
+    if (b->st.role_bg == ROLE_PANEL && keep_n < KEEP_MAX) {
+        keep[keep_n].x = b->x; keep[keep_n].y = b->y;
+        keep[keep_n].w = b->w; keep[keep_n].h = b->h;
+        keep_n++;
+    }
+    for (block *c = b->first_child; c; c = c->next_sibling) keep_collect(c);
+}
+
+static int keep_hit(int x, int y) {
+    for (int i = 0; i < keep_n; i++)
+        if (x >= keep[i].x && x < keep[i].x + keep[i].w &&
+            y >= keep[i].y && y < keep[i].y + keep[i].h) return 1;
+    return 0;
+}
+
 void glass_apply(block *root) {
     if (!g_on || !root) return;
     int w = root->w, h = root->h;
@@ -192,8 +215,13 @@ void glass_apply(block *root) {
     const int Lx = 64, Ly = -111;
     uint64_t t2 = perf_now();
 
+    keep_n = 0;
+    keep_collect(root);
+
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
+            /* 内容面板底色保留不透明：不参与背景混合/折射/高光。 */
+            if (keep_hit(root->x + x, root->y + y)) continue;
             int nx, ny, band;
             rounded_normal(x, y, w, h, r, &nx, &ny, &band);
             /* 折射位移：按法线偏移采样模糊背景（全分辨率，最近邻）。 */
