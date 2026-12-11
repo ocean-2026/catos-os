@@ -894,3 +894,9 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - ✅ 取舍：`install-boot` 第 15 门仍 NOT_RUN 不计入 14/14；`v2.83.18` 仍为唯一有效交付。
 - ⛔ `D:\CatOs` 同步未执行：无 Windows 挂载（环境阻塞）。
 - 自举线：已再派 init-list / multi-array（零 QEMU、本地 commit、回填 §50）。
+
+## 19:30 GUI 三处修复（未过门禁）
+- ✅ 预览提示浮层从 y=72 移到任务栏上方（原来整条盖住窗口工具条/地址栏）。
+- ✅ 浏览器地址栏改单一绘制（RECT+grow，render 自绘），预览态与盘装态均完整显示 URL。
+- ✅ 设置选项栏套 OVF_SCROLL 视口：审计 896 内容 / 472 视口，纵条生效路径就位；`Calm & soft`→`Calm soft`。
+- ⬜ 未跑 14 门；未出新 ISO 交付件；设置窗滚动条缺可视帧取证。
