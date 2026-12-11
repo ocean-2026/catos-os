@@ -158,9 +158,12 @@ static int name_eqn(const char *a, const char *b, int nb);
 
 static int  g_err;
 static char g_msg[64];
+static int  g_ti;            /* current token index; declared here because err_set snapshots it */
+static int  g_err_ti = -1;   /* token index at the moment the first error fired */
 static void err_set(const char *m) {
     if (g_err) return;
     g_err = 1;
+    g_err_ti = g_ti;
     sncpy(g_msg, m, (int)sizeof(g_msg) - 1);
 }
 
@@ -250,7 +253,18 @@ typedef struct { int kind, num, op, len, line; const char *sp; } token_t;
 static token_t  g_tok_static[512];
 static token_t *g_tok;            /* set to the fallback in ce_main */
 static int      g_tok_cap = 512;
-static int g_ntok, g_ti;
+static int g_ntok;
+
+/* The diagnostic used to print g_tok[g_ti] *after* the failing site had
+ * already advanced g_ti (cc_program's "unsupported type" path does g_ti++
+ * before returning), so the bracketed token was the one AFTER the real
+ * offender -- e.g. "SRC_MAX [token: id 'typedef']" pointed at a typedef
+ * that had nothing to do with the failure.  g_err_ti pins the true one. */
+static token_t *err_tok(void) {
+    int i = g_err_ti;
+    if (i < 0 || i > g_ntok) i = g_ti;
+    return &g_tok[i];
+}
 
 /* g_punct moved to the runtime-initialised g_punct[] above */
 /* token op == index into g_punct; stable names for code */
@@ -3138,23 +3152,24 @@ int ce_main(int argc, char **argv) {
 
     parse_program();
     if (g_err) {
-        api->write("cc: line "); api->print_int(g_tok[g_ti].line);
+        token_t *et = err_tok();
+        api->write("cc: line "); api->print_int(et->line);
         api->write(": "); api->write(g_msg);
         api->write(" [token: ");
-        if (g_tok[g_ti].kind == TK_ID) {
+        if (et->kind == TK_ID) {
             char tmp[32];
-            int n = g_tok[g_ti].len; if (n > 30) n = 30;
-            for (int q = 0; q < n; q++) tmp[q] = g_tok[g_ti].sp[q];
+            int n = et->len; if (n > 30) n = 30;
+            for (int q = 0; q < n; q++) tmp[q] = et->sp[q];
             tmp[n] = 0;
             api->write("id '");
             api->write(tmp);
             api->write("'");
-        } else if (g_tok[g_ti].kind == TK_PUNCT) {
+        } else if (et->kind == TK_PUNCT) {
             api->write("punct ");
-            api->write(g_punct[g_tok[g_ti].op]);
+            api->write(g_punct[et->op]);
         } else {
             api->write("kind ");
-            api->print_int(g_tok[g_ti].kind);
+            api->print_int(et->kind);
         }
         api->write("]\n");
         /* R9 probe: dump data-section usage at failure (diagnostic only) */
