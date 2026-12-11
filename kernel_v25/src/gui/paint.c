@@ -1446,7 +1446,10 @@ static void paint_node_r(block *b, clip_rect_t parent) {
     }
     if (b->overflow == OVF_SCROLL) paint_trans_pop();
     /* cap2：标准滚动条在平移栈之外画（track/thumb 固定，不随内容滚动）。 */
-    if (b->overflow == OVF_SCROLL && sb_visible(b)) sb_paint(b);
+    if (b->overflow == OVF_SCROLL) {
+        sb_trace_diag(b, "node_r");
+        if (sb_visible(b)) sb_paint(b);
+    }
 
     g_clip = saved;
     /* 角外像素由覆盖率合成保留父表面原值，不再用全局桌面底色覆写（漏底根因）。 */
@@ -1502,6 +1505,13 @@ void paint_node_body_clipped(block *b) {
     clip_rect_t saved = g_clip;
     g_clip = c;
     paint_node_body(b);
+    /* 损伤矩形重合成路径：与递归路径 paint_node_r 同口径补画标准滚动条。
+     * 此前这里只画 body，sb_paint 只挂在 paint_node_r 尾部，而真实帧路径
+     * （compose.c 第二遍）只走 paint_node_body_clipped → 滚动条从不上屏。 */
+    if (b->overflow == OVF_SCROLL) {
+        sb_trace_diag(b, "body_clipped");
+        if (sb_visible(b)) sb_paint(b);
+    }
     g_clip = saved;
     while (tr_depth > tdepth0)
         paint_trans_pop();

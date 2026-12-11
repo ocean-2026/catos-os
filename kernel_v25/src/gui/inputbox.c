@@ -24,6 +24,9 @@ static block_id ib_root;
 static int      ib_active;
 static uint8_t  ib_owner;        /* 激活时记录归属 tid；块被替换/回收后仍可对账 */
 static void   (*ib_submit)(block_id id, const char *text);
+static void   (*ib_change)(block_id id, const char *text);  /* 每次编辑实时回调（搜索过滤） */
+
+void ib_set_change(void (*cb)(block_id id, const char *text)) { ib_change = cb; }
 
 void ib_render(block_id id);
 
@@ -130,8 +133,14 @@ int ib_key(int code, void *ud) {
         if (live->owner != 0) decl_post_input(live, ib_buf);
         return 1;
     case 27:
-        /* legacy 输入框（owner==0）继续吞 Esc；CE 归属块放行，交给桌面
-         * 默认路径退出空闲循环。 */
+        /* 挂了实时变更钩子（设置搜索框）：Esc 清空并回调过滤；否则 legacy
+         * 输入框（owner==0）继续吞 Esc；CE 归属块放行，交给默认路径。 */
+        if (ib_change) {
+            ib_len = 0; ib_pos = 0; ib_buf[0] = 0;
+            ib_change(ib_root, ib_buf);
+            gui_mark_dirty(live->id);
+            return 1;
+        }
         if (ib_owner != 0) return 0;
         return 1;
     default:
@@ -140,5 +149,6 @@ int ib_key(int code, void *ud) {
     }
     /* 文本/光标变更：输入框根块为固定规格控件，整块重绘（口径同原单块标脏）。 */
     gui_mark_dirty(live->id);
+    if (ib_change) ib_change(ib_root, ib_buf);
     return 1;
 }

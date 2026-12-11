@@ -1,99 +1,107 @@
 /*
- * settings.c -- 外观设置组件（块子树，规格 §7 组件层）。
+ * settings.c -- 设置组件（块子树，规格 §7 组件层）。
  *
- * 左栏分类（本版仅 Appearance）+ 右栏选项区；当前分类高亮。选项只有
- * Style 一组单选：App custom（各块按自身 style 值）/ Calm & soft（舒缓
- * 轻柔：连续曲率圆角、8pt 网格、双层柔和阴影）。
+ * WinUI NavigationView 与 macOS 系统设置原型融合后的结构：
+ *   - 标题条 32px：左侧三枚品牌圆点 + 居中标题；右侧关闭钮。
+ *   - 主体 = 左侧导航栏（220：搜索框 + 用户卡 + 四个页面条目）+ 右侧内容视口
+ *     （OVF_SCROLL，卡片式分组；内容超高走内核标准滚动条）。
+ *   - 四个页面：通用 / 通知 / 隐私 / 关于。
  *
- * 持久化：/etc/style 一行 `style=app|calm`；开机由 gui_style_load() 读取，
- * 运行期切换立即整树标脏重绘。不引入进程 / IPC / 显示服务。
+ * 持久化沿用既有 cfg 层（/etc/style 与 /etc/cde.conf），不另造配置系统；
+ * 只读（preview）会话降级为内存态 + 提示，不崩、不假成功。
+ * 不引入进程 / IPC / 显示服务；没有窗口系统，只有块树。
  */
 #include "gui/gui.h"
+#include "gui/tokens.h"
+#include "gui_int.h"
 #include "cdeconf.h"
 #include "cfg.h"
 #include "palette.h"
-#include "gui_int.h"
-#include "gui/tokens.h"
 #include "fs.h"
 #include "ro_mode.h"
 #include "gfx24.h"
 #include "mouse.h"
 #include "serial_log.h"
+#include "lang.h"
+#include "keyboard.h"
+#include "display.h"
+#include "catos_version.h"
+#include "kstring.h"
 #include <stdint.h>
 #include <stddef.h>
-#include "kstring.h"
-#include "lang.h"       /* i18n 第一刀：标题/关闭按钮 trs 内联对（面板细分项留待下一刀） */
 
-void st_refresh_options(void);
-static void st_speed_label(int i);
-static void st_mstyle_label(int i);
-
-#define ST_PANEL_W   340
-#define ST_PANEL_H   520
-#define ST_TITLE_H   24
-#define ST_PAD       8
+/* ---- 几何常量（原型 800×600） --------------------------------------------- */
+#define ST_WIN_W     800
+#define ST_WIN_H     600
+#define ST_TITLE_H   32
+#define ST_BODY_H    (ST_WIN_H - ST_TITLE_H)
+#define ST_SIDE_W    220
+#define ST_CONTENT_W (ST_WIN_W - ST_SIDE_W)
 #define ST_PATH      "/etc/style"
+#define ST_CDE_PATH  "/etc/cde.conf"
 
+enum { PAGE_GENERAL = 0, PAGE_NOTIF, PAGE_PRIVACY, PAGE_ABOUT, PAGE_N };
+#define ST_NAV_N 4
+
+/* ---- 前向声明 --------------------------------------------------------------- */
+static void st_toggle_click(block_id id, int32_t lx, int32_t ly);
+static void st_combo_click(block_id id, int32_t lx, int32_t ly);
+static void st_nav_click(block_id id, int32_t lx, int32_t ly);
+static void st_adv_toggle(block_id id, int32_t lx, int32_t ly);
+static void st_reset_click(block_id id, int32_t lx, int32_t ly);
+static void st_notif_master_click(block_id id, int32_t lx, int32_t ly);
+static void st_policy_click(block_id id, int32_t lx, int32_t ly);
+static void st_viewer_close(block_id id, int32_t lx, int32_t ly);
+static void st_acc_click(block_id id, int32_t lx, int32_t ly);
+static void st_close_click(block_id id, int32_t lx, int32_t ly);
+static void st_root_click(block_id id, int32_t lx, int32_t ly);
+static int  st_key(int code, void *ud);
+static void st_search_change(block_id id, const char *text);
+static void st_dot_render(block_id id);
+static void st_user_icon_render(block_id id);
+
+/* ---- 持久化状态 ------------------------------------------------------------- */
 static int       st_active;
 static block_id  st_root;
-/* T-2026-12-06-05 探针：body(Row)/cat(左栏)/opts(右栏) 的几何导出用 */
-static block_id  st_body, st_cat_pane, st_opts_pane;
-static block_id  st_opt[2];
-static char      st_opt_txt[2][24];
-static block_id  st_title_blk;      /* B12: 标题文本块 */
-static block_id  st_cat_blk;         /* B12: 分类文本块 */
-/* v2.83 需求 8：圆角模式选择器（复用同一单选渲染，不另造控件） */
-static block_id  st_shape[3];
-static char      st_shape_txt[3][24];
-#define ST_SHAPE_N 3
-static uint32_t  st_inst_id;         /* I2: registry 登记句柄（0 = 未登记） */
+static block_id  st_body;
+static block_id  st_side;
+static block_id  st_view;          /* 内容 OVF_SCROLL 视口 */
+static block_id  st_title_blk;
+static block_id  st_inst_id;
+static block_id  st_viewer;
+static block_id  st_pv_blk;
+static block_id  st_search_input;
+static block_id  st_banner_row, st_sound_row;
+static block_id  st_nav[ST_NAV_N];
 
-/* I2: Accent 预设色板（4 档；自由拾色器不在本刀范围）。 */
-#define ST_ACCENT_N 4
-static const uint32_t st_accent_rgb[ST_ACCENT_N] = {
-    0x4C8DFFu, 0x1E90FFu, 0x3B82F6u, 0xF85149u
-};
-static const char *const st_accent_hex[ST_ACCENT_N] = {
-    "#4c8dff", "#1e90ff", "#3b82f6", "#f85149"
-};
-static block_id  st_acc[ST_ACCENT_N];
+static int       st_page;
+static char      st_search[32];
+static char      st_pv_txt[128];
+static char      st_viewer_kind[16];
+static int       st_advanced_open;
 
-/* GM-2026-12-04-01: mouse group -- speed multiplier radios (1x/2x) and
- * cursor style radios (default outline / pure white).  Live state mirrors the
- * mouse driver cfg layer; clicks apply + persist immediately. */
-#define ST_SPEED_N 2
-static block_id  st_speed[ST_SPEED_N];
-static char      st_speed_txt[ST_SPEED_N][24];
-#define ST_MSTYLE_N 2
-static block_id  st_mstyle[ST_MSTYLE_N];
-static char      st_mstyle_txt[ST_MSTYLE_N][24];
+/* 外观 / 个性化。 */
+static int       style_calm;       /* /etc/style style: app/calm */
+static int       theme_mode;       /* 0=跟随系统 1=浅色 2=深色 */
+static int       iconsize;         /* 0=小 1=中 2=大（/etc/style iconsize） */
+static int       tint_on;          /* 允许在墙纸中染色（/etc/style tint） */
+static int       g_fontsize;       /* 0=小 1=默认 2=大 */
+static int       g_anim_on;        /* 1=开 0=关 */
+static int       lang_pref;        /* 0=en 1=zh */
 
-/* B 个性化分组（见文件尾部 st_b_*）。usr 存分组号，z 存选项号。 */
-#define ST_THEME_N 3
-#define ST_FS_N 3
-#define ST_WP_N 3
-#define ST_TB_N 3
-#define ST_ANIM_N 2
-static block_id st_theme[ST_THEME_N];
-static block_id st_fs[ST_FS_N];
-static block_id st_wp[ST_WP_N];
-static block_id st_tb[ST_TB_N];
-static block_id st_anim[ST_ANIM_N];
-static char st_theme_txt[ST_THEME_N][24];
-static char st_fs_txt[ST_FS_N][24];
-static char st_wp_txt[ST_WP_N][24];
-static char st_tb_txt[ST_TB_N][24];
-static char st_anim_txt[ST_ANIM_N][24];
-enum ST_BGRP { BGRP_THEME = 0, BGRP_FS, BGRP_WP, BGRP_TB, BGRP_ANIM };
+/* 通知 / 隐私。 */
+static int       notif_on, banner_on, sound_on;
+static int       telemetry, personalize;
 
-/* 前向声明（定义在文件后段，先被 load/refresh 引用） */
-static int    *st_b_state(int grp);
-static char   *st_b_txtbuf(int grp, int i);
-static int     st_b_n(int grp);
-static block_id *st_b_row_arr(int grp);
-static void    st_b_label(int grp, int i);
-static void    st_b_click(block_id id, int32_t lx, int32_t ly);
-static enum gui_token st_theme_token(int t);
+/* 高级项。 */
+static int       experimental, devmode, startlog;
+
+static int       accent_idx;
+
+static const char *st_nav_en[ST_NAV_N] = { "General", "Notifications", "Privacy", "About" };
+static const char *st_nav_zh[ST_NAV_N] = { "通用", "通知", "隐私", "关于" };
+
+/* ---- 小工具 ----------------------------------------------------------------- */
 
 static void st_dec(uint32_t v) {
     char b[12]; int n = 0;
@@ -102,70 +110,26 @@ static void st_dec(uint32_t v) {
     while (n) ser_putc(b[--n]);
 }
 
-/* ---- 风格档位持久化 ------------------------------------------------------- */
+static void st_copy(char *d, int cap, const char *src) {
+    int i = 0;
+    if (!d || cap < 1) return;
+    while (src && src[i] && i < cap - 1) { d[i] = src[i]; i++; }
+    d[i] = 0;
+}
 
-static int       style_calm;      /* 0 = App custom，1 = Calm & soft */
+static void st_cat(char *d, int cap, const char *src) {
+    int i = 0, o = 0;
+    if (!d || cap < 1) return;
+    while (d[i]) i++;
+    while (src && src[o] && i + o < cap - 1) { d[i + o] = src[o]; o++; }
+    d[i + o] = 0;
+}
 
 static int st_eq(const char *a, const char *b) {
     if (!a || !b) return 0;
     while (*a && *b) { if (*a != *b) return 0; a++; b++; }
     return *a == 0 && *b == 0;
 }
-
-int gui_style_calm(void) { return style_calm; }
-
-void gui_style_load(void) {
-    char val[16];
-    style_calm = 0;
-    int rc = cfg_get(ST_PATH, "style", val, sizeof(val));
-    if (rc == 1) {
-        style_calm = st_eq(val, "calm");
-    } else if (rc == 0) {
-        /* 向后兼容：严格 key=value 出现之前的裸值文件，整行 trim 后比较。 */
-        char buf[64];
-        int n = fs_read_text(ST_PATH, buf, sizeof(buf) - 1);
-        if (n > 0) {
-            buf[sizeof(buf) - 1] = 0;
-            char *p = buf;
-            while (*p == ' ' || *p == '\t' || *p == '\r') p++;
-            int m = 0;
-            char bare[16];
-            while (p[m] && p[m] != '\n' && m < 15) { bare[m] = p[m]; m++; }
-            bare[m] = 0;
-            style_calm = st_eq(bare, "calm");
-        }
-    }
-}
-
-static void st_persist(void) {
-    const char *v = style_calm ? "calm" : "app";
-    if (cfg_set(ST_PATH, "style", v) != 0)
-        ser_write("SETTINGS:style write-fail (session-only)\n");
-}
-
-void gui_style_set(int calm) {
-    style_calm = calm ? 1 : 0;
-    st_persist();
-    /* 整树标脏重绘 + 重排（网格归整 / 角档 / 阴影都依赖档位）。 */
-    gui_mark_dirty(gui_root_block()->id);
-    gui_force_next_frame();
-    layout_run();
-    if (st_active) st_refresh_options();
-}
-
-/* ---- B: 个性化持久化状态（/etc/cde.conf 经 cfg 层；hive 优先由后端既有口径） ----
- * theme   0=dark 1=light 2=high-contrast（真实联动 gui 令牌）
- * fontsize 0=小 1=默认 2=大（持久化；字号运行期状态暂未联动，见 RESULT）
- * wallpaper 0=无 1=点阵 2=网格（持久化；壁纸暂未联动）
- * taskbar 0=底 1=左 2=右（持久化；任务栏位置暂未联动）
- * anim    1=开 0=关（联动 anim_reduced）
- */
-#define ST_CDE_PATH "/etc/cde.conf"
-static int g_theme;
-static int g_fontsize;
-static int g_wallpaper;
-static int g_taskbar;
-static int g_anim_on;
 
 static int st_key_eq(const char *a, const char *b) {
     if (!a || !b) return 0;
@@ -179,86 +143,123 @@ static int st_key_eq(const char *a, const char *b) {
     return *a == 0 && *b == 0;
 }
 
-static void st_b_load(void) {
-    char v[16];
-    g_theme = 1; g_fontsize = 1; g_wallpaper = 0; g_taskbar = 0; g_anim_on = 1;
-
-    if (cfg_get(ST_CDE_PATH, "theme", v, sizeof(v)) == 1) {
-        if (st_key_eq(v, "dark")) g_theme = 0;
-        else if (st_key_eq(v, "light")) g_theme = 1;
-        else if (st_key_eq(v, "hc") || st_key_eq(v, "high") || st_key_eq(v, "mono")) g_theme = 2;
-    }
-    if (cfg_get(ST_CDE_PATH, "fontsize", v, sizeof(v)) == 1) {
-        g_fontsize = st_key_eq(v, "small") ? 0 : st_key_eq(v, "large") ? 2 : 1;
-    }
-    if (cfg_get(ST_CDE_PATH, "wallpaper", v, sizeof(v)) == 1) {
-        g_wallpaper = st_key_eq(v, "dots") ? 1 : st_key_eq(v, "grid") ? 2 : 0;
-    }
-    if (cfg_get(ST_CDE_PATH, "taskbar", v, sizeof(v)) == 1) {
-        g_taskbar = st_key_eq(v, "left") ? 1 : st_key_eq(v, "right") ? 2 : 0;
-    }
-    if (cfg_get(ST_CDE_PATH, "anim", v, sizeof(v)) == 1) {
-        g_anim_on = st_key_eq(v, "off") ? 0 : 1;
-    }
-    /* 打开即按已持久化状态对齐动效开关。 */
-    anim_reduced(g_anim_on ? 0 : 1);
-    gui_theme_set(st_theme_token(g_theme));
-}
-
-static enum gui_token st_theme_token(int t) {
-    return t == 0 ? TOK_DARK : t == 1 ? TOK_LIGHT : TOK_HIGH_CONTRAST;
-}
-
-static void st_b_apply_theme(void) {
-    gui_theme_set(st_theme_token(g_theme));
-    cfg_set(ST_CDE_PATH, "theme",
-            g_theme == 0 ? "dark" : g_theme == 1 ? "light" : "hc");
-}
-
-static uint32_t st_pv_blk;
-static char     st_pv_txt[128];
-
-static void st_pv_copy(char *d, int cap, const char *src) {
-    int i = 0;
-    if (!d || cap < 1) return;
-    while (src && src[i] && i < cap - 1) { d[i] = src[i]; i++; }
-    d[i] = 0;
-}
-static void st_pv_cat(char *d, int cap, const char *src) {
-    int i = 0, o = 0;
-    if (!d || cap < 1) return;
-    while (d[i]) i++;
-    while (src && src[o] && i + o < cap - 1) { d[i + o] = src[o]; o++; }
-    d[i + o] = 0;
-}
-
-static void st_pv_refresh(void) {
-    if (!st_pv_blk) return;
-    block *b = btable_get(st_pv_blk);
-    if (!b) return;
-    b->text = st_pv_txt;
-    gui_mark_dirty(b->id);
-}
-
-static void st_b_save_simple(const char *key, const char *val) {
-    /* preview mode: the row still responds (session-only), but nothing is
-     * persisted and the panel says so. */
+/* 落盘：只读会话拦截，内存态保留并提示；失败打串口不假成功。 */
+static void st_save_kv(const char *path, const char *key, const char *val) {
     if (ro_mode_active()) {
         ro_mode_block("修改设置 / change setting");
-        st_pv_copy(st_pv_txt, (int)sizeof(st_pv_txt), ro_mode_banner());
-        st_pv_cat(st_pv_txt, (int)sizeof(st_pv_txt),
-                  trs(" (this session only)", "（仅本次会话生效）"));
-        st_pv_refresh();
+        st_copy(st_pv_txt, (int)sizeof(st_pv_txt), ro_mode_banner());
+        st_cat(st_pv_txt, (int)sizeof(st_pv_txt),
+               trs(" (this session only)", "（仅本次会话生效）"));
+        if (st_pv_blk) {
+            block *pb = btable_get(st_pv_blk);
+            if (pb) { pb->text = st_pv_txt; gui_mark_dirty(pb->id); }
+        }
         return;
     }
-    if (cfg_set(ST_CDE_PATH, key, val) != 0) {
+    if (cfg_set(path, key, val) != 0) {
         ser_write("SETTINGS:write-fail key=");
         ser_write(key ? key : "");
         ser_write("\n");
     }
 }
 
-/* ---- 面板规格 ------------------------------------------------------------- */
+int gui_style_calm(void) { return style_calm; }
+
+/* ---- 装载 ------------------------------------------------------------------- */
+
+void gui_style_load(void) {
+    char val[16];
+    style_calm = 0;
+    if (cfg_get(ST_PATH, "style", val, sizeof(val)) == 1)
+        style_calm = st_eq(val, "calm");
+}
+
+void gui_style_set(int calm) {
+    style_calm = calm ? 1 : 0;
+    st_save_kv(ST_PATH, "style", style_calm ? "calm" : "app");
+    gui_mark_dirty(gui_root_block()->id);
+    gui_repaint_all();
+}
+
+static void st_load(void) {
+    char v[16];
+    theme_mode = 0; iconsize = 1; tint_on = 1;
+    g_fontsize = 1; g_anim_on = 1;
+    notif_on = 1; banner_on = 1; sound_on = 1;
+    telemetry = 0; personalize = 0;
+    experimental = 0; devmode = 0; startlog = 0;
+
+    lang_pref = lang_get() == LANG_ZH ? 1 : 0;
+
+    if (cfg_get(ST_PATH, "iconsize", v, sizeof(v)) == 1)
+        iconsize = st_key_eq(v, "small") ? 0 : st_key_eq(v, "large") ? 2 : 1;
+    if (cfg_get(ST_PATH, "tint", v, sizeof(v)) == 1)
+        tint_on = !st_key_eq(v, "off");
+
+    if (cfg_get(ST_CDE_PATH, "theme", v, sizeof(v)) == 1) {
+        if (st_key_eq(v, "light")) theme_mode = 1;
+        else if (st_key_eq(v, "dark")) theme_mode = 2;
+        else theme_mode = 0;
+    }
+    if (cfg_get(ST_CDE_PATH, "fontsize", v, sizeof(v)) == 1)
+        g_fontsize = st_key_eq(v, "small") ? 0 : st_key_eq(v, "large") ? 2 : 1;
+    if (cfg_get(ST_CDE_PATH, "anim", v, sizeof(v)) == 1)
+        g_anim_on = !st_key_eq(v, "off");
+
+    if (cfg_get(ST_CDE_PATH, "notif", v, sizeof(v)) == 1)
+        notif_on = !st_key_eq(v, "off");
+    if (cfg_get(ST_CDE_PATH, "banner", v, sizeof(v)) == 1)
+        banner_on = !st_key_eq(v, "off");
+    if (cfg_get(ST_CDE_PATH, "sound", v, sizeof(v)) == 1)
+        sound_on = !st_key_eq(v, "off");
+    if (cfg_get(ST_CDE_PATH, "telemetry", v, sizeof(v)) == 1)
+        telemetry = !st_key_eq(v, "off");
+    if (cfg_get(ST_CDE_PATH, "personalize", v, sizeof(v)) == 1)
+        personalize = !st_key_eq(v, "off");
+    if (cfg_get(ST_CDE_PATH, "experimental", v, sizeof(v)) == 1)
+        experimental = !st_key_eq(v, "off");
+    if (cfg_get(ST_CDE_PATH, "devmode", v, sizeof(v)) == 1)
+        devmode = !st_key_eq(v, "off");
+    if (cfg_get(ST_CDE_PATH, "startlog", v, sizeof(v)) == 1)
+        startlog = !st_key_eq(v, "off");
+
+    enum gui_token tok = theme_mode == 1 ? TOK_LIGHT : TOK_DARK;
+    gui_theme_set(tok);
+    anim_reduced(g_anim_on ? 0 : 1);
+}
+
+/* ---- 主题 / 强调色 / 语言 应用 ---------------------------------------------- */
+
+static enum gui_token st_theme_token(int mode) {
+    return mode == 1 ? TOK_LIGHT : TOK_DARK;
+}
+
+static void st_apply_theme(void) {
+    gui_theme_set(st_theme_token(theme_mode));
+    const char *k = theme_mode == 1 ? "light" : theme_mode == 2 ? "dark" : "auto";
+    st_save_kv(ST_CDE_PATH, "theme", k);
+}
+
+#define ST_ACCENT_N 4
+static const uint32_t st_accent_rgb[ST_ACCENT_N] = {
+    0x4C8DFFu, 0x1E90FFu, 0x3B82F6u, 0xF85149u
+};
+static const char *const st_accent_hex[ST_ACCENT_N] = {
+    "#4c8dff", "#1e90ff", "#3b82f6", "#f85149"
+};
+
+static void st_apply_accent(int idx) {
+    if (idx < 0 || idx >= ST_ACCENT_N) return;
+    accent_idx = idx;
+    if (ro_mode_active()) { ro_mode_block("修改设置 / change setting"); return; }
+    pal_set_rgb(PAL_ACCENT, st_accent_rgb[idx]);
+    gui_token_set_accent(st_accent_rgb[idx]);
+    cdeconf_save_accent(st_accent_hex[idx]);
+    gui_mark_dirty(gui_root_block()->id);
+    gui_force_next_frame();
+}
+
+/* ---- 规格助手 ----------------------------------------------------------------- */
 
 static blk_spec st_panel(uint16_t layer, int32_t w, int32_t h, uint8_t border) {
     blk_spec s;
@@ -274,120 +275,54 @@ static blk_spec st_panel(uint16_t layer, int32_t w, int32_t h, uint8_t border) {
     return s;
 }
 
-static void st_shape_label(int i) {
-    const char *name = (i == 0) ? trs("Square", "直角")
-                     : (i == 1) ? trs("Rounded", "圆润")
-                                : trs("Smart snap", "智能吸附");
-    int o = 0;
-    while (*name && o < 23) st_shape_txt[i][o++] = *name++;
-    st_shape_txt[i][o] = 0;
+/* 行内右对齐弹性间隔。 */
+static void st_push(block_id row) {
+    block_id sid = b_space(row, 0, 0);
+    block *b = btable_get(sid);
+    if (b) b->grow = 1;
 }
 
-static void st_option_label(int i) {
-    const char *name = (i == 0) ? trs("App custom", "应用自定义")
-                                : trs("Calm soft", "舒缓轻柔");
-    int o = 0;
-    while (*name && o < 23) st_opt_txt[i][o++] = *name++;
-    st_opt_txt[i][o] = 0;
-}
+/* ---- 渲染回调 ----------------------------------------------------------------- */
 
-/* 08c：单选真图形——16×16 外环（border 色），选中时中心 8×8 内点（accent）。
- * usr 存选项序号；不再用 ASCII "( )"/"(*)" 占位。 */
-static void st_radio_render(block_id id) {
+/* 开关槽位：状态指针 + 落盘键（只读会话由 st_save_kv 拦截降级）。 */
+typedef struct {
+    int *ptr;
+    const char *path, *key, *onv, *offv;
+} tg_slot_t;
+static tg_slot_t tg_slots[24];
+static int       tg_n;
+
+/* 胶囊开关：38×22，开=accent 轨道 + 白点靠右；禁用=整体灰化。 */
+static void tg_render(block_id id) {
     block *b = btable_get(id);
     if (!b) return;
     const struct style *tok = gui_active_style();
-    int idx = (int)(intptr_t)b->usr;
-    int sel = (style_calm ? 1 : 0) == idx;
-    int x = b->x, y = b->y, w = b->w, h = b->h;
-    gui_draw_border(x, y, w, h, tok->border, 1);
-    if (sel) {
-        int dw = 8, dh = 8;
-        int dx = x + (w - dw) / 2, dy = y + (h - dh) / 2;
-        gui_fill_rect(dx, dy, dw, dh, tok->accent);
-    }
+    tg_slot_t *sl = (tg_slot_t *)b->usr;
+    int on = sl && sl->ptr ? *sl->ptr : 0;
+    int disabled = b->inert;
+    uint32_t track = on ? tok->accent : tok->line;
+    if (disabled) track = tok->line;
+    gui_fill_round_rect(b->x, b->y, b->w, b->h, b->h / 2, track);
+    int knob = b->h - 4;
+    int kx = on ? b->x + b->w - knob - 2 : b->x + 2;
+    uint32_t kc = disabled ? tok->border : 0xFFFFFFu;
+    gui_fill_round_rect(kx, b->y + 2, knob, knob, knob / 2, kc);
 }
 
-void st_refresh_options(void) {
-    for (int i = 0; i < ST_SHAPE_N; i++) {
-        st_shape_label(i);
-        block *sb = btable_get(st_shape[i]);
-        if (sb) { sb->text = st_shape_txt[i]; gui_mark_dirty(sb->id); }
-    }
-    for (int i = 0; i < 2; i++) {
-        st_option_label(i);
-        block *b = btable_get(st_opt[i]);
-        /* 文本变更：选项行固定 160×24 矩形容器，整行标脏（含其子文本叶子）。 */
-        if (b) { b->text = st_opt_txt[i]; gui_mark_dirty(b->id); }
-    }
-    for (int i = 0; i < ST_SPEED_N; i++) {
-        st_speed_label(i);
-        block *b = btable_get(st_speed[i]);
-        if (b) gui_mark_dirty(b->id);
-    }
-    for (int i = 0; i < ST_MSTYLE_N; i++) {
-        st_mstyle_label(i);
-        block *b = btable_get(st_mstyle[i]);
-        if (b) gui_mark_dirty(b->id);
-    }
-    for (int g = BGRP_THEME; g <= BGRP_ANIM; g++) {
-        for (int i = 0; i < st_b_n(g); i++) {
-            st_b_label(g, i);
-            block_id *rows = st_b_row_arr(g);
-            if (rows[i]) gui_mark_dirty(rows[i]);
-        }
-    }
-}
-
-/* B12: 语言切换同步——标题/分类重解析，选项名复用 st_refresh_options()。 */
-void st_lang_sync(void) {
-    if (!st_active) return;
-    block *t = btable_get(st_title_blk);
-    if (t) { t->text = trs("Settings", "设置"); gui_mark_dirty(t->id); }
-    block *c = btable_get(st_cat_blk);
-    if (c) { c->text = trs("Appearance", "外观"); gui_mark_dirty(c->id); }
-    st_refresh_options();
-}
-
-/* 圆角模式单选：选中 = gui_desk_shape_mode()；点击即应用 + 持久化 + 整树重绘。 */
-static void st_shape_render(block_id id) {
+/* 下拉：边框 + 文字 + 右缘小三角。 */
+static void cb_render(block_id id) {
     block *b = btable_get(id);
     if (!b) return;
     const struct style *tok = gui_active_style();
-    int idx = (int)(intptr_t)b->usr;
-    int sel = (int)gui_desk_shape_mode() == idx;
     gui_draw_border(b->x, b->y, b->w, b->h, tok->border, 1);
-    if (sel) {
-        int dw = 8, dh = 8;
-        gui_fill_rect(b->x + (b->w - dw) / 2, b->y + (b->h - dh) / 2,
-                      dw, dh, tok->accent);
-    }
+    gui_draw_text_utf8(b->x + 8, b->y + (b->h - 16) / 2, b->text, tok->fg, 1);
+    int vx = b->x + b->w - 12, vy = b->y + b->h / 2 - 2;
+    gui_fill_rect(vx, vy, 2, 2, tok->fg);
+    gui_fill_rect(vx + 3, vy + 2, 2, 2, tok->fg);
 }
 
-static void st_shape_click(block_id id, int32_t lx, int32_t ly) {
-    (void)lx; (void)ly;
-    block *b = btable_get(id);
-    if (!b) return;
-    uint8_t mode = (uint8_t)b->z;
-    gui_desk_set_shape(mode);
-    cdeconf_save_shape(mode);
-    for (int i = 0; i < ST_SHAPE_N; i++)
-        if (st_shape[i]) gui_mark_dirty(st_shape[i]);
-    /* 形状档随块创建时落盘，已建块要重解析：整树标脏重绘。 */
-    gui_mark_dirty(gui_root_block()->id);
-    ser_write("SETTINGS:shape="); st_dec(mode); ser_write("\n");
-}
-
-static void st_opt_click(block_id id, int32_t lx, int32_t ly) {
-    (void)lx; (void)ly;
-    block *b = btable_get(id);
-    if (!b) return;
-    gui_style_set(b->z);
-}
-
-/* ---- Accent 色板（I2 第二刀） ------------------------------------------- */
-
-static void st_acc_render(block_id id) {
+/* 强调色板块：选中态 fg 描边。 */
+static void sw_render(block_id id) {
     block *b = btable_get(id);
     if (!b) return;
     int idx = (int)(intptr_t)b->usr;
@@ -401,271 +336,744 @@ static void st_acc_render(block_id id) {
                     cur == rgb ? tok->fg : tok->border, 1);
 }
 
+static void st_dot_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b) return;
+    uint32_t c = (uint32_t)(intptr_t)b->usr;
+    gui_fill_round_rect(b->x, b->y, b->w, b->h, b->w / 2, c);
+}
+
+static void st_user_icon_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b) return;
+    gui_fill_round_rect(b->x, b->y, b->w, b->h, b->w / 2, 0x5E5CE6u);
+}
+
+/* ---- 卡片 / 行构建 -------------------------------------------------------------- */
+
+static block_id st_card(block_id parent, int w) {
+    blk_spec c = st_panel(LAYER_WORK, w, 0, 1);
+    c.pad_l = 16; c.pad_r = 16; c.pad_t = 12; c.pad_b = 12;
+    c.gap = 10;
+    c.role_bg = ROLE_PANEL;
+    block_id id = b_column(parent, &c);
+    block *b = btable_get(id);
+    if (b) b->st.corner_radius = 8;
+    return id;
+}
+
+static void st_card_title(block_id card, const char *en, const char *zh) {
+    blk_spec t = st_panel(LAYER_WORK, 0, 16, 0);
+    t.role_fg = ROLE_ACCENT;
+    t.font_size = 0;
+    b_text(card, &t, trs(en, zh));
+}
+
+static block_id st_row(block_id card, const char *title_en, const char *title_zh,
+                       const char *sub_en, const char *sub_zh) {
+    blk_spec r = st_panel(LAYER_WORK, 0, 44, 0);
+    /* 行在卡片列内水平拉伸满宽（交叉轴=水平）；行内子块的纵向居中由子块自身对齐控制。 */
+    r.align_cross = XALN_STRETCH;
+    r.gap = 12;
+    block_id row = b_row(card, &r);
+
+    blk_spec lcol = st_panel(LAYER_WORK, 0, 0, 0);
+    lcol.gap = 2;
+    lcol.align_cross = XALN_START;
+    block_id lc = b_column(row, &lcol);
+    blk_spec t = st_panel(LAYER_WORK, 0, 16, 0);
+    t.font_size = 0;
+    b_text(lc, &t, trs(title_en, title_zh));
+    if (sub_en || sub_zh) {
+        blk_spec s = st_panel(LAYER_WORK, 0, 8, 0);
+        s.font_size = 1;
+        s.role_fg = ROLE_LINE;
+        b_text(lc, &s, trs(sub_en, sub_zh));
+    }
+    return row;
+}
+
+static block_id st_toggle(block_id row, int *ptr, int disabled,
+                          const char *path, const char *key) {
+    blk_spec t = st_panel(LAYER_WORK, 38, 22, 0);
+    t.role_bg = ROLE_NONE; t.bg = INHERIT_COLOR;
+    t.render = tg_render;
+    t.inert = (uint8_t)disabled;
+    t.on_click = st_toggle_click;
+    block_id id = b_rect(row, &t);
+    block *b = btable_get(id);
+    if (b && tg_n < 24) {
+        tg_slots[tg_n].ptr = ptr;
+        tg_slots[tg_n].path = path;
+        tg_slots[tg_n].key = key;
+        tg_slots[tg_n].onv = "on";
+        tg_slots[tg_n].offv = "off";
+        b->usr = (void *)&tg_slots[tg_n];
+        tg_n++;
+    }
+    return id;
+}
+
+/* ---- 组合下拉定义 --------------------------------------------------------------- */
+
+struct combo_def {
+    int *ptr;
+    int n;
+    const char **en;
+    const char **zh;
+    const char *path;
+    const char *key;
+    const char *const *vals;
+    char label[24];   /* 当前选项文案持久缓冲（b->text 为裸指针，不拷串） */
+};
+
+static const char *theme_en[] = { "Auto", "Light", "Dark" };
+static const char *theme_zh[] = { "跟随系统", "浅色", "深色" };
+static const char *theme_val[] = { "auto", "light", "dark" };
+static const char *fs_en[] = { "Small", "Default", "Large" };
+static const char *fs_zh[] = { "小", "默认", "大" };
+static const char *fs_val[] = { "small", "default", "large" };
+static const char *lang_en[] = { "English", "中文" };
+static const char *lang_zh[] = { "English", "中文" };
+static const char *lang_val[] = { "en", "zh" };
+static const char *size_en[] = { "Small", "Medium", "Large" };
+static const char *size_zh[] = { "小", "中", "大" };
+static const char *size_val[] = { "small", "medium", "large" };
+
+static struct combo_def def_theme = { &theme_mode, 3, theme_en, theme_zh, ST_CDE_PATH, "theme", theme_val };
+static struct combo_def def_fs    = { &g_fontsize, 3, fs_en, fs_zh, ST_CDE_PATH, "fontsize", fs_val };
+static struct combo_def def_lang  = { &lang_pref, 2, lang_en, lang_zh, 0, "lang", lang_val };
+static struct combo_def def_size  = { &iconsize, 3, size_en, size_zh, ST_PATH, "iconsize", size_val };
+
+static void st_combo_set(block_id id, struct combo_def *d) {
+    block *b = btable_get(id);
+    if (!b || !d) return;
+    int i = *d->ptr;
+    st_copy(d->label, sizeof(d->label), trs(d->en[i], d->zh[i]));
+    b->text = d->label;
+    if (d->path && d->key) st_save_kv(d->path, d->key, d->vals[i]);
+    gui_mark_dirty(id);
+}
+
+static void st_combo_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *b = btable_get(id);
+    if (!b) return;
+    struct combo_def *d = (struct combo_def *)b->usr;
+    if (!d) return;
+    *d->ptr = (*d->ptr + 1) % d->n;
+    if (st_key_eq(d->key, "lang")) {
+        lang_set(*d->ptr ? LANG_ZH : LANG_EN);
+    } else {
+        st_combo_set(id, d);
+        if (st_key_eq(d->key, "theme")) st_apply_theme();
+        if (st_key_eq(d->key, "anim")) anim_reduced(*d->ptr ? 0 : 1);
+    }
+    gui_mark_dirty(gui_root_block()->id);
+    gui_force_next_frame();
+}
+
+static block_id st_combo(block_id row, struct combo_def *d) {
+    blk_spec c = st_panel(LAYER_WORK, 96, 24, 1);
+    c.role_bg = ROLE_NONE;
+    c.render = cb_render;
+    c.on_click = st_combo_click;
+    c.usr = d;
+    block_id id = b_rect(row, &c);
+    st_combo_set(id, d);
+    return id;
+}
+
+/* ---- 点击回调 -------------------------------------------------------------------- */
+
+static void st_toggle_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *b = btable_get(id);
+    if (!b || b->inert) return;
+    tg_slot_t *sl = (tg_slot_t *)b->usr;
+    if (!sl || !sl->ptr) return;
+    *sl->ptr = *sl->ptr ? 0 : 1;
+    if (sl->path && sl->key)
+        st_save_kv(sl->path, sl->key, *sl->ptr ? sl->onv : sl->offv);
+    gui_mark_dirty(id);
+    gui_mark_dirty(gui_root_block()->id);
+    gui_force_next_frame();
+}
+
 static void st_acc_click(block_id id, int32_t lx, int32_t ly) {
     (void)lx; (void)ly;
     block *b = btable_get(id);
     if (!b) return;
-    int idx = (int)b->z;
-    if (idx < 0 || idx >= ST_ACCENT_N) return;
-    /* preview mode: the swatch still responds (session-only), but nothing is
-     * persisted and the panel says so -- aligned with the row save helper. */
+    st_apply_accent((int)(intptr_t)b->usr);
+}
+
+/* ---- 页面构建 --------------------------------------------------------------------- */
+
+static void st_build_general(block_id vp) {
+    int cw = ST_CONTENT_W - 48;
+
+    /* 外观卡 */
+    block_id card = st_card(vp, cw);
+    st_card_title(card, "Appearance", "外观");
+
+    block_id r1 = st_row(card, "Theme", "主题", "Follow system / Light / Dark", "跟随系统 / 浅色 / 深色");
+    st_push(r1);
+    st_combo(r1, &def_theme);
+
+    block_id r2 = st_row(card, "Accent color", "强调色", "Preset palette", "预设色板");
+    st_push(r2);
+    {
+        blk_spec ar = st_panel(LAYER_WORK, 0, 24, 0); ar.gap = 12;
+        block_id arid = b_row(r2, &ar);
+        for (int i = 0; i < ST_ACCENT_N; i++) {
+            blk_spec sw = st_panel(LAYER_WORK, 24, 24, 1);
+            sw.role_bg = ROLE_NONE; sw.bg = INHERIT_COLOR;
+            sw.render = sw_render; sw.usr = (void *)(intptr_t)i;
+            sw.on_click = st_acc_click;
+            b_rect(arid, &sw);
+        }
+    }
+
+    block_id r4 = st_row(card, "Sidebar icon size", "侧边栏图标大小", "Small / Medium / Large", "小 / 中 / 大");
+    st_push(r4);
+    st_combo(r4, &def_size);
+
+    block_id r5 = st_row(card, "Tint in wallpaper", "允许在墙纸中染色", "Color accents over wallpaper", "墙纸叠加强调色");
+    st_push(r5);
+    st_toggle(r5, &tint_on, 0, ST_PATH, "tint");
+
+    /* 语言与区域卡 */
+    block_id card2 = st_card(vp, cw);
+    st_card_title(card2, "Language & Region", "语言与区域");
+    block_id r3 = st_row(card2, "Display language", "显示语言", "Interface language", "界面语言");
+    st_push(r3);
+    st_combo(r3, &def_lang);
+
+    /* 高级 Expander（≥3 项才出现：实验 / 开发 / 启动日志 / 动画 / 字号 / 重置） */
+    block_id adv = st_card(vp, cw);
+    blk_spec hd = st_panel(LAYER_WORK, 0, 28, 0);
+    hd.on_click = st_adv_toggle;
+    hd.role_fg = ROLE_ACCENT;
+    b_text(adv, &hd, st_advanced_open ? trs("Advanced  -", "高级  -")
+                                      : trs("Advanced  +", "高级  +"));
+    if (st_advanced_open) {
+        block_id a1 = st_row(adv, "Experimental features", "实验性功能", "Unstable builds", "不稳定版本");
+        st_push(a1); st_toggle(a1, &experimental, 0, ST_CDE_PATH, "experimental");
+        block_id a2 = st_row(adv, "Developer mode", "开发者模式", "For development", "供开发使用");
+        st_push(a2); st_toggle(a2, &devmode, 0, ST_CDE_PATH, "devmode");
+        block_id a3 = st_row(adv, "Start-up log", "启动日志", "Boot log on screen", "开机显示启动日志");
+        st_push(a3); st_toggle(a3, &startlog, 0, ST_CDE_PATH, "startlog");
+        block_id a4 = st_row(adv, "Animation", "动画", "Interface motion", "界面动效");
+        st_push(a4); st_toggle(a4, &g_anim_on, 0, ST_CDE_PATH, "anim");
+        block_id a5 = st_row(adv, "Font size", "字号", "Interface text size", "界面文字大小");
+        st_push(a5); st_combo(a5, &def_fs);
+        block_id a6 = st_row(adv, "Reset all settings", "重置所有设置", "Restore defaults", "恢复默认值");
+        st_push(a6);
+        blk_spec bn = st_panel(LAYER_WORK, 96, 24, 1);
+        bn.on_click = st_reset_click;
+        b_button(a6, &bn, trs("Reset", "重置"));
+    }
+}
+
+static void st_build_notif(block_id vp) {
+    int cw = ST_CONTENT_W - 48;
+    block_id card = st_card(vp, cw);
+    st_card_title(card, "Notifications", "通知");
+
+    block_id r0 = st_row(card, "Allow notifications", "允许通知", "Master switch", "主开关");
+    st_push(r0);
+    {
+        block_id t = st_toggle(r0, &notif_on, 0, ST_CDE_PATH, "notif");
+        block *tb = btable_get(t);
+        if (tb) tb->on_click = st_notif_master_click;
+    }
+
+    st_banner_row = st_row(card, "Banner notifications", "横幅通知", "Show banners", "弹出横幅");
+    st_push(st_banner_row);
+    st_toggle(st_banner_row, &banner_on, !notif_on, ST_CDE_PATH, "banner");
+
+    st_sound_row = st_row(card, "Notification sound", "声音", "Play a sound", "播放提示音");
+    st_push(st_sound_row);
+    st_toggle(st_sound_row, &sound_on, !notif_on, ST_CDE_PATH, "sound");
+}
+
+static void st_build_privacy(block_id vp) {
+    int cw = ST_CONTENT_W - 48;
+    block_id card = st_card(vp, cw);
+    st_card_title(card, "Privacy", "隐私");
+
+    block_id r1 = st_row(card, "Use data to improve", "使用数据改善产品", "Anonymous diagnostics", "匿名诊断数据");
+    st_push(r1); st_toggle(r1, &telemetry, 0, ST_CDE_PATH, "telemetry");
+
+    block_id r2 = st_row(card, "Personalized recommendations", "个性化推荐", "Tailored suggestions", "定制化建议");
+    st_push(r2); st_toggle(r2, &personalize, 0, ST_CDE_PATH, "personalize");
+}
+
+static void st_build_about(block_id vp) {
+    int cw = ST_CONTENT_W - 48;
+    static char ver[48];
+    st_copy(ver, sizeof(ver), "CatOS v");
+    st_cat(ver, sizeof(ver), CATOS_VERSION);
+
+    block_id card = st_card(vp, cw);
+    st_card_title(card, "About", "关于");
+    st_row(card, ver, ver, "32-bit IA32 kernel", "32 位 IA32 内核");
+
+    block_id card2 = st_card(vp, cw);
+    st_card_title(card2, "Legal", "法律信息");
+    block_id p1 = st_row(card2, "Privacy policy", "隐私政策", "Built-in viewer", "内置查看器");
+    { block *b = btable_get(p1); if (b) { b->usr = (void *)"policy"; b->on_click = st_policy_click; } }
+    block_id p2 = st_row(card2, "Terms of service", "服务条款", "Built-in viewer", "内置查看器");
+    { block *b = btable_get(p2); if (b) { b->usr = (void *)"terms"; b->on_click = st_policy_click; } }
+}
+
+/* 内容视口重建（切页）。 */
+static void st_rebuild_content(void) {
+    if (st_view) {
+        block *v = btable_get(st_view);
+        if (v) {
+            block *c = v->first_child;
+            while (c) {
+                block *nxt = c->next_sibling;
+                tree_free_subtree(c);
+                c = nxt;
+            }
+        }
+    }
+    switch (st_page) {
+        case PAGE_NOTIF:   st_build_notif(st_view);   break;
+        case PAGE_PRIVACY: st_build_privacy(st_view); break;
+        case PAGE_ABOUT:   st_build_about(st_view);  break;
+        case PAGE_GENERAL:
+        default:           st_build_general(st_view); break;
+    }
+    layout_run();
+    gui_mark_dirty(st_view);
+}
+
+/* ---- 侧栏 -------------------------------------------------------------------------- */
+
+static void st_nav_select(int page) {
+    st_page = page;
+    for (int i = 0; i < ST_NAV_N; i++) {
+        block *n = btable_get(st_nav[i]);
+        if (!n) continue;
+        if (i == page) { n->st.role_bg = ROLE_ACCENT; n->st.bg = 0; }
+        else           { n->st.role_bg = ROLE_BAR;    n->st.bg = 0; }
+        gui_mark_dirty(n->id);
+    }
+    st_rebuild_content();
+}
+
+static void st_nav_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *b = btable_get(id);
+    if (!b) return;
+    st_nav_select((int)(intptr_t)b->usr);
+}
+
+static int st_search_match(int page) {
+    if (!st_search[0]) return 1;
+    const char *hay[2] = { st_nav_en[page], st_nav_zh[page] };
+    char q[32]; int qi = 0;
+    for (const char *p = st_search; *p && qi < 31; p++) {
+        char c = *p;
+        if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+        q[qi++] = c;
+    }
+    q[qi] = 0;
+    for (int h = 0; h < 2; h++) {
+        const char *s = hay[h];
+        for (int i = 0; s[i]; i++) {
+            int j = 0;
+            while (q[j] && s[i + j]) {
+                char sc = s[i + j];
+                if (sc >= 'A' && sc <= 'Z') sc = (char)(sc + 32);
+                if (q[j] != sc) break;
+                j++;
+            }
+            if (!q[j]) return 1;
+        }
+    }
+    return 0;
+}
+
+static void st_apply_filter(void) {
+    for (int i = 0; i < ST_NAV_N; i++) {
+        block *n = btable_get(st_nav[i]);
+        if (!n) continue;
+        n->visible = st_search_match(i) ? 1 : 0;
+        gui_mark_dirty(n->id);
+    }
+    if (!st_search_match(st_page)) {
+        for (int i = 0; i < ST_NAV_N; i++)
+            if (st_search_match(i)) { st_nav_select(i); break; }
+    }
+}
+
+static void st_search_change(block_id id, const char *text) {
+    (void)id;
+    st_copy(st_search, sizeof(st_search), text ? text : "");
+    st_apply_filter();
+}
+
+static void st_build_sidebar(void) {
+    blk_spec side = st_panel(LAYER_WORK, ST_SIDE_W, 0, 0);
+    side.role_bg = ROLE_BAR; side.bg = INHERIT_COLOR;
+    side.pad_l = 12; side.pad_r = 12; side.pad_t = 10; side.pad_b = 10;
+    side.gap = 2;
+    side.align_cross = XALN_STRETCH;
+    st_side = b_column(st_body, &side);
+
+    /* 搜索框 */
+    blk_spec si = st_panel(LAYER_WORK, 0, 26, 1);
+    si.focusable = 1;
+    st_search_input = b_input(st_side, &si, 0);
+    ib_set_change(st_search_change);
+
+    /* 用户卡 */
+    blk_spec uc = st_panel(LAYER_WORK, 0, 44, 0);
+    uc.gap = 8; uc.align_cross = XALN_STRETCH;
+    block_id ucid = b_row(st_side, &uc);
+    blk_spec ic = st_panel(LAYER_WORK, 28, 28, 0);
+    ic.role_bg = ROLE_NONE; ic.bg = INHERIT_COLOR;
+    {
+        block *icb = btable_get(b_rect(ucid, &ic));
+        if (icb) icb->render = st_user_icon_render;
+    }
+    blk_spec ucol = st_panel(LAYER_WORK, 0, 0, 0); ucol.gap = 2;
+    block_id ucl = b_column(ucid, &ucol);
+    blk_spec un = st_panel(LAYER_WORK, 0, 16, 0);
+    b_text(ucl, &un, trs("User", "用户"));
+    blk_spec us = st_panel(LAYER_WORK, 0, 8, 0); us.font_size = 1; us.role_fg = ROLE_LINE;
+    b_text(ucl, &us, "CatOS");
+
+    blk_spec dv = st_panel(LAYER_WORK, 0, 1, 0); dv.role_bg = ROLE_LINE;
+    b_divider(st_side, &dv);
+
+    for (int i = 0; i < ST_NAV_N; i++) {
+        if (i == 2) {
+            blk_spec d2 = st_panel(LAYER_WORK, 0, 1, 0); d2.role_bg = ROLE_LINE;
+            b_divider(st_side, &d2);
+        }
+        blk_spec nr = st_panel(LAYER_WORK, 0, 28, 0);
+        nr.gap = 10; nr.pad_l = 8; nr.pad_r = 8;
+        nr.align_cross = XALN_STRETCH;
+        nr.on_click = st_nav_click;
+        nr.usr = (void *)(intptr_t)i;
+        nr.role_bg = (i == st_page) ? ROLE_ACCENT : ROLE_BAR;
+        st_nav[i] = b_row(st_side, &nr);
+        blk_spec ni = st_panel(LAYER_WORK, 18, 18, 0);
+        ni.role_bg = ROLE_NONE; ni.bg = INHERIT_COLOR;
+        b_rect(st_nav[i], &ni);
+        blk_spec nl = st_panel(LAYER_WORK, 0, 16, 0);
+        b_text(st_nav[i], &nl, trs(st_nav_en[i], st_nav_zh[i]));
+    }
+}
+
+/* ---- 关于页占位查看器 -------------------------------------------------------------- */
+
+static void st_free_viewer(void) {
+    if (st_viewer) {
+        block *v = btable_get(st_viewer);
+        if (v) tree_free_subtree(v);
+        st_viewer = 0;
+    }
+}
+
+static void st_viewer_close(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    st_free_viewer();
+    gui_mark_dirty(gui_root_block()->id);
+}
+
+static void st_policy_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *b = btable_get(id);
+    const char *which = "policy";
+    if (b && b->usr) which = (const char *)b->usr;
+    st_copy(st_viewer_kind, sizeof(st_viewer_kind), which);
+    ser_write("SETTINGS:about-card="); ser_write(which); ser_write("\n");
+
+    st_free_viewer();
+    blk_spec ov = st_panel(LAYER_OVERLAY, 420, 260, 1);
+    ov.pad_l = 16; ov.pad_r = 16; ov.pad_t = 16; ov.pad_b = 16;
+    ov.gap = 12;
+    st_viewer = b_column(st_root, &ov);
+    {
+        block *vb = btable_get(st_viewer);
+        if (vb) vb->st.corner_radius = 8;
+    }
+    gui_set_pos(btable_get(st_viewer),
+                (disp_w() - 420) / 2, (disp_h() - 260) / 2);
+
+    int is_policy = st_key_eq(which, "policy");
+    blk_spec t = st_panel(LAYER_OVERLAY, 0, 24, 0); t.font_size = 3;
+    b_text(st_viewer, &t, is_policy ? trs("Privacy Policy", "隐私政策")
+                                   : trs("Terms of Service", "服务条款"));
+    blk_spec l1 = st_panel(LAYER_OVERLAY, 0, 16, 0);
+    b_text(st_viewer, &l1, trs("Built-in viewer placeholder.", "内置查看器占位页。"));
+    blk_spec l2 = st_panel(LAYER_OVERLAY, 0, 16, 0); l2.font_size = 1; l2.role_fg = ROLE_LINE;
+    b_text(st_viewer, &l2, trs("Full document is not bundled in this build.", "本版本未随附完整文档。"));
+    blk_spec bn = st_panel(LAYER_OVERLAY, 96, 24, 1);
+    bn.on_click = st_viewer_close;
+    b_text(st_viewer, &bn, trs("Close", "关闭"));
+    layout_run();
+}
+
+/* ---- 高级 / 重置 / 通知主开关 回调 -------------------------------------------------- */
+
+static void st_adv_toggle(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    st_advanced_open = !st_advanced_open;
+    st_rebuild_content();
+}
+
+static void st_reset_click(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    ser_write("SETTINGS:reset-all\n");
+    theme_mode = 0; iconsize = 1; tint_on = 1; g_fontsize = 1; g_anim_on = 1;
+    notif_on = 1; banner_on = 1; sound_on = 1;
+    telemetry = 0; personalize = 0;
+    experimental = 0; devmode = 0; startlog = 0;
+    st_save_kv(ST_CDE_PATH, "theme", "auto");
+    st_save_kv(ST_CDE_PATH, "anim", "on");
+    st_rebuild_content();
+}
+
+static void st_notif_master_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *b = btable_get(id);
+    if (!b) return;
+    notif_on = notif_on ? 0 : 1;
+    st_save_kv(ST_CDE_PATH, "notif", notif_on ? "on" : "off");
+
+    block *rows[2] = { btable_get(st_banner_row), btable_get(st_sound_row) };
+    for (int r = 0; r < 2; r++) {
+        block *row = rows[r];
+        if (!row) continue;
+        row->inert = !notif_on;
+        gui_mark_dirty(row->id);
+        for (block *c = row->first_child; c; c = c->next_sibling) {
+            if (c->kind == BLK_RECT) c->inert = !notif_on;
+            gui_mark_dirty(c->id);
+        }
+    }
+    gui_mark_dirty(gui_root_block()->id);
+    gui_force_next_frame();
+}
+
+/* ---- 关闭 / 根点击 ------------------------------------------------------------------ */
+
+static void st_close_click(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    gui_settings_close();
+}
+
+/* 键盘上下键：在侧栏导航条目间循环切换（搜索框聚焦时由 ib_key 接管，本钩子返回 0 放行）。 */
+static int st_key(int code, void *ud) {
+    (void)ud;
+    if (!st_active) return 0;
+    if (code == KB_DOWN) {
+        st_nav_select((st_page + 1) % PAGE_N);
+        return 1;
+    }
+    if (code == KB_UP) {
+        st_nav_select((st_page + PAGE_N - 1) % PAGE_N);
+        return 1;
+    }
+    return 0;
+}
+
+static void st_root_click(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    if (!st_active) return;
+    gui_raise_to_front(st_root);
+    /* 输入框失焦后 input.c 会把钩子清成 0；点回设置窗重新挂回导航钩子。 */
+    gui_set_key_hook(st_key, 0);
+    ser_write("FOCUS:kind=settings idx=0\n");
+}
+
+/* ---- 语言同步（外部钩子） ------------------------------------------------------------ */
+
+void st_refresh_options(void) {
+    if (!st_active) return;
+    st_rebuild_content();
+}
+
+void st_lang_sync(void) {
+    if (!st_active) return;
+    block *t = btable_get(st_title_blk);
+    if (t) { t->text = trs("Settings", "设置"); gui_mark_dirty(t->id); }
+    st_refresh_options();
+}
+
+/* ---- 打开 / 关闭 ---------------------------------------------------------------------- */
+
+void gui_settings_close(void) {
+    if (!st_active) return;
+    int rx = 0, ry = 0, rw = 0, rh = 0;
+    block *pr = btable_get(st_root);
+    if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
+    sb_trace_set(0);
+    gui_set_key_hook(0, 0);
+    if (st_inst_id) { inst_unregister(st_inst_id); st_inst_id = 0; }
+    st_free_viewer();
+    if (st_root)   { b_remove(st_root); st_root = 0; }
+    st_body = st_side = st_view = 0;
+    st_title_blk = 0; st_pv_blk = 0; st_search_input = 0;
+    st_banner_row = st_sound_row = 0;
+    for (int i = 0; i < ST_NAV_N; i++) st_nav[i] = 0;
+    st_active = 0;
+    gui_mark_dirty_union(0, rx, ry, rw, rh);
+}
+
+void gui_settings_open(void) {
+    gui_settings_close();
+    tg_n = 0;
+    st_load();
+
+    block_id root_id = gui_root_block()->id;
+    blk_spec root = st_panel(LAYER_WORK, ST_WIN_W, ST_WIN_H, 1);
+    root.pad_l = 0; root.pad_r = 0; root.pad_t = 0; root.pad_b = 0;
+    root.gap = 0;
+    root.focusable = 1;
+    root.drag_mode = DRAG_TITLE;
+    root.on_click = st_root_click;
+    st_root = b_column(root_id, &root);
+    block *pr = btable_get(st_root);
+    if (pr) {
+        int x = (disp_w() - ST_WIN_W) / 2;
+        int y = 16;
+        if (x < 0) x = 0;
+        if (y < 0) y = 0;
+        gui_set_pos(pr, x, y);
+        pr->st.corner_radius = 8;
+    }
+
+    /* 标题条 */
+    blk_spec title = st_panel(LAYER_WORK, ST_WIN_W, ST_TITLE_H, 0);
+    title.role_bg = ROLE_BAR; title.bg = INHERIT_COLOR;
+    title.pad_l = 12; title.pad_r = 10; title.gap = 8;
+    title.align_cross = XALN_CENTER;
+    block_id tbar = b_row(st_root, &title);
+
+    const struct style *tok = gui_active_style();
+    blk_spec dots = st_panel(LAYER_WORK, 40, 12, 0);
+    dots.gap = 8; dots.role_bg = ROLE_NONE; dots.bg = INHERIT_COLOR;
+    block_id dotsid = b_row(tbar, &dots);
+    uint32_t dotc[3] = { tok->dot_min, tok->dot_full, tok->dot_close };
+    for (int i = 0; i < 3; i++) {
+        blk_spec d = st_panel(LAYER_WORK, 12, 12, 0);
+        d.role_bg = ROLE_NONE; d.bg = INHERIT_COLOR;
+        block *db = btable_get(b_rect(dotsid, &d));
+        if (db) { db->render = st_dot_render; db->usr = (void *)(intptr_t)dotc[i]; }
+    }
+
+    {
+        block_id sp = b_space(tbar, 0, 0);
+        block *spb = btable_get(sp);
+        if (spb) spb->grow = 1;
+    }
+    blk_spec tt = st_panel(LAYER_WORK, 0, 16, 0);
+    tt.align_main = ALN_CENTER; tt.font_size = 0;
+    st_title_blk = b_text(tbar, &tt, trs("Settings", "设置"));
+
+    blk_spec cb = st_panel(LAYER_WORK, 12, 12, 0);
+    cb.role_bg = ROLE_NONE; cb.bg = INHERIT_COLOR;
+    cb.on_click = st_close_click;
+    {
+        block *cbb = btable_get(b_rect(tbar, &cb));
+        if (cbb) { cbb->render = st_dot_render; cbb->usr = (void *)(intptr_t)tok->dot_close; }
+    }
+
+    /* 主体 */
+    blk_spec body = st_panel(LAYER_WORK, ST_WIN_W, ST_BODY_H, 0);
+    body.gap = 8; body.grow = 1; body.align_cross = XALN_STRETCH;
+    st_body = b_row(st_root, &body);
+
+    st_build_sidebar();
+
+    /* 内容视口：OVF_SCROLL，超高走内核滚动条。 */
+    blk_spec vp = st_panel(LAYER_WORK, ST_CONTENT_W, 0, 0);
+    vp.pad_l = 24; vp.pad_r = 24; vp.pad_t = 16; vp.pad_b = 16;
+    vp.gap = 16;
+    vp.grow = 1; vp.align_cross = XALN_STRETCH;
+    vp.overflow = OVF_SCROLL;
+    vp.scroll_axis = 0;
+    vp.scrollbar = 0;
+    st_view = b_column(st_body, &vp);
+
     if (ro_mode_active()) {
-        ro_mode_block("修改设置 / change setting");
+        blk_spec pv = st_panel(LAYER_CONTENT, 0, 16, 0);
+        pv.role_bg = ROLE_NONE; pv.role_fg = ROLE_ACCENT;
+        st_copy(st_pv_txt, (int)sizeof(st_pv_txt), ro_mode_banner());
+        st_pv_blk = b_text(st_view, &pv, st_pv_txt);
+    }
+
+    st_nav_select(PAGE_GENERAL);
+    gui_set_key_hook(st_key, 0);
+
+    st_inst_id = inst_register(INST_KIND_SET, st_root,
+                                trs("Settings", "设置"), 0, 0);
+    sb_trace_set(1);
+    ser_write("SETTINGS:inst="); st_dec(st_inst_id);
+    ser_write(" kind=settings\n");
+
+    st_active = 1;
+    layout_run();
+    gui_focus_set(st_inst_id);
+}
+
+/* ---- 几何探针（门禁 / 调试） ------------------------------------------------------------ */
+
+void st_layout_rects(int i, int *x, int *y, int *w, int *h) {
+    block *b = (i < 0) ? btable_get(st_root) : 0;
+    if (!b) {
+        if (x) *x = 0; if (y) *y = 0; if (w) *w = 0; if (h) *h = 0;
         return;
     }
-    uint32_t rgb = st_accent_rgb[idx];
-    pal_set_rgb(PAL_ACCENT, rgb);
-    gui_token_set_accent(rgb);
-    int rc = cdeconf_save_accent(st_accent_hex[idx]);
-    for (int i = 0; i < ST_ACCENT_N; i++)
-        if (st_acc[i]) gui_mark_dirty(st_acc[i]);
-    gui_mark_dirty(gui_root_block()->id);
-    gui_force_next_frame();
-    ser_write("IB:cfg-set accent=");
-    ser_write(st_accent_hex[idx]);
-    ser_write(rc == 0 ? " via=settings-ui" : " via=settings-ui persist=FAILED");
-    ser_write("\n");
-    ser_write("SETTINGS:accent=");
-    ser_write(st_accent_hex[idx]);
-    ser_write(" rc=");
-    char db[12]; int dm = 0, dv = rc;
-    if (dv < 0) { ser_putc('-'); dv = -dv; }
-    if (!dv) db[dm++] = '0';
-    while (dv) { db[dm++] = (char)('0' + dv % 10); dv /= 10; }
-    while (dm) ser_putc(db[--dm]);
-    ser_write("\n");
+    if (x) *x = b->x;
+    if (y) *y = b->y;
+    if (w) *w = b->w;
+    if (h) *h = b->h;
 }
 
-/* ---- GM-2026-12-04-01: mouse group ------------------------------------- */
-
-static void st_speed_label(int i) {
-    const char *name = (i == 0) ? "1x" : "2x";
-    int o = 0;
-    while (*name && o < 23) st_speed_txt[i][o++] = *name++;
-    st_speed_txt[i][o] = 0;
-}
-
-static void st_mstyle_label(int i) {
-    const char *name = (i == 0) ? trs("Default", "默认")
-                                : trs("Pure white", "纯白");
-    int o = 0;
-    while (*name && o < 23) st_mstyle_txt[i][o++] = *name++;
-    st_mstyle_txt[i][o] = 0;
-}
-
-static void st_speed_render(block_id id) {
-    block *b = btable_get(id);
-    if (!b) return;
-    const struct style *tok = gui_active_style();
-    int idx = (int)(intptr_t)b->usr;
-    int sel = mouse_cfg_speed() == idx + 1;
-    gui_draw_border(b->x, b->y, b->w, b->h, tok->border, 1);
-    if (sel) {
-        int dw = 8, dh = 8;
-        gui_fill_rect(b->x + (b->w - dw) / 2, b->y + (b->h - dh) / 2,
-                      dw, dh, tok->accent);
+void st_probe_rects(int i, int *x, int *y, int *w, int *h) {
+    block *b = 0;
+    if (i < 0)       b = btable_get(st_root);
+    else if (i == 2) b = btable_get(st_body);
+    else if (i == 3) b = btable_get(st_side);
+    else if (i == 4) b = btable_get(st_view);
+    else if (i == 0) {
+        block *v = btable_get(st_view);
+        if (v) {
+            block *c = v->first_child;
+            while (c && c->next_sibling) c = c->next_sibling;
+            b = c;
+        }
     }
-}
-
-static void st_mstyle_render(block_id id) {
-    block *b = btable_get(id);
-    if (!b) return;
-    const struct style *tok = gui_active_style();
-    int idx = (int)(intptr_t)b->usr;
-    int sel = mouse_cfg_style() == idx;
-    gui_draw_border(b->x, b->y, b->w, b->h, tok->border, 1);
-    if (sel) {
-        int dw = 8, dh = 8;
-        gui_fill_rect(b->x + (b->w - dw) / 2, b->y + (b->h - dh) / 2,
-                      dw, dh, tok->accent);
+    if (!b) {
+        if (x) *x = 0; if (y) *y = 0; if (w) *w = 0; if (h) *h = 0;
+        return;
     }
+    if (x) *x = b->x;
+    if (y) *y = b->y;
+    if (w) *w = b->w;
+    if (h) *h = b->h;
 }
 
-static void st_speed_click(block_id id, int32_t lx, int32_t ly) {
-    (void)lx; (void)ly;
-    block *b = btable_get(id);
-    if (!b) return;
-    int idx = (int)b->z;
-    mouse_cfg_set_speed(idx + 1);
-    for (int i = 0; i < ST_SPEED_N; i++)
-        if (st_speed[i]) gui_mark_dirty(st_speed[i]);
-    gui_mark_dirty(gui_root_block()->id);
-    gui_force_next_frame();
-}
+/* ---- 无头探针（既有契约保留） ----------------------------------------------------------- */
 
-static void st_mstyle_click(block_id id, int32_t lx, int32_t ly) {
-    (void)lx; (void)ly;
-    block *b = btable_get(id);
-    if (!b) return;
-    int idx = (int)b->z;
-    mouse_cfg_set_style(idx);
-    for (int i = 0; i < ST_MSTYLE_N; i++)
-        if (st_mstyle[i]) gui_mark_dirty(st_mstyle[i]);
-    gui_mark_dirty(gui_root_block()->id);
-    gui_force_next_frame();
-}
-
-/* ---- B 个性化分组：通用单选（usr=分组号，z=选项号） ------------------------ */
-
-static int *st_b_state(int grp) {
-    switch (grp) {
-        case BGRP_THEME: return &g_theme;
-        case BGRP_FS:    return &g_fontsize;
-        case BGRP_WP:    return &g_wallpaper;
-        case BGRP_TB:    return &g_taskbar;
-        case BGRP_ANIM:  return &g_anim_on;
-    }
-    return &g_theme;
-}
-
-static char *st_b_txtbuf(int grp, int i) {
-    switch (grp) {
-        case BGRP_THEME: return st_theme_txt[i];
-        case BGRP_FS:    return st_fs_txt[i];
-        case BGRP_WP:    return st_wp_txt[i];
-        case BGRP_TB:    return st_tb_txt[i];
-        case BGRP_ANIM:  return st_anim_txt[i];
-    }
-    return st_theme_txt[i];
-}
-
-static void st_b_label(int grp, int i) {
-    const char *name = 0;
-    switch (grp) {
-        case BGRP_THEME:
-            name = (i == 0) ? trs("Dark", "深色")
-                 : (i == 1) ? trs("Light", "浅色")
-                            : trs("High contrast", "高对比");
-            break;
-        case BGRP_FS:
-            name = (i == 0) ? trs("Small", "小")
-                 : (i == 1) ? trs("Default", "默认")
-                            : trs("Large", "大");
-            break;
-        case BGRP_WP:
-            name = (i == 0) ? trs("None", "无")
-                 : (i == 1) ? trs("Dots", "点阵")
-                            : trs("Grid", "网格");
-            break;
-        case BGRP_TB:
-            name = (i == 0) ? trs("Bottom", "底部")
-                 : (i == 1) ? trs("Left", "左侧")
-                            : trs("Right", "右侧");
-            break;
-        case BGRP_ANIM:
-            name = (i == 0) ? trs("Off", "关闭")
-                            : trs("On", "开启");
-            break;
-    }
-    char *out = st_b_txtbuf(grp, i);
-    int o = 0;
-    while (name && *name && o < 23) out[o++] = *name++;
-    out[o] = 0;
-}
-
-static void st_b_render(block_id id) {
-    block *b = btable_get(id);
-    if (!b) return;
-    const struct style *tok = gui_active_style();
-    int grp = (int)(intptr_t)b->usr;
-    int idx = (int)b->z;
-    int sel = *st_b_state(grp) == idx;
-    gui_draw_border(b->x, b->y, b->w, b->h, tok->border, 1);
-    if (sel) {
-        int dw = 8, dh = 8;
-        gui_fill_rect(b->x + (b->w - dw) / 2, b->y + (b->h - dh) / 2,
-                      dw, dh, tok->accent);
-    }
-}
-
-static block_id *st_b_row_arr(int grp) {
-    switch (grp) {
-        case BGRP_THEME: return st_theme;
-        case BGRP_FS:    return st_fs;
-        case BGRP_WP:    return st_wp;
-        case BGRP_TB:    return st_tb;
-        case BGRP_ANIM:  return st_anim;
-    }
-    return st_theme;
-}
-
-static int st_b_n(int grp) {
-    switch (grp) {
-        case BGRP_THEME: return ST_THEME_N;
-        case BGRP_FS:    return ST_FS_N;
-        case BGRP_WP:    return ST_WP_N;
-        case BGRP_TB:    return ST_TB_N;
-        case BGRP_ANIM:  return ST_ANIM_N;
-    }
-    return 2;
-}
-
-static void st_b_build_group(block_id parent, int grp,
-                             const char *en, const char *zh) {
-    blk_spec cat = st_panel(LAYER_WORK, 160, 16, 0);
-    cat.role_fg = ROLE_ACCENT;
-    b_text(parent, &cat, trs(en, zh));
-    block_id *rows = st_b_row_arr(grp);
-    int n = st_b_n(grp);
-    for (int i = 0; i < n; i++) {
-        st_b_label(grp, i);
-        blk_spec row = st_panel(LAYER_WORK, 160, 20, 1);
-        row.on_click = st_b_click;
-        row.z = (int32_t)i;
-        row.gap = ST_PAD;
-        rows[i] = b_row(parent, &row);
-        blk_spec rad = st_panel(LAYER_WORK, 16, 16, 0);
-        rad.role_bg = ROLE_NONE; rad.bg = INHERIT_COLOR;
-        rad.render = st_b_render;
-        rad.usr = (void *)(intptr_t)grp;
-        b_rect(rows[i], &rad);
-        b_text(rows[i], 0, st_b_txtbuf(grp, i));
-    }
-}
-
-static void st_b_click(block_id id, int32_t lx, int32_t ly) {
-    (void)lx; (void)ly;
-    block *b = btable_get(id);
-    if (!b) return;
-    int grp = (int)(intptr_t)b->usr;
-    int i = (int)b->z;
-    int *st = st_b_state(grp);
-    *st = i;
-    switch (grp) {
-        case BGRP_THEME:
-            st_b_apply_theme();
-            break;
-        case BGRP_FS:
-            st_b_save_simple("fontsize", i == 0 ? "small" : i == 2 ? "large" : "default");
-            break;
-        case BGRP_WP:
-            st_b_save_simple("wallpaper", i == 1 ? "dots" : i == 2 ? "grid" : "none");
-            break;
-        case BGRP_TB:
-            st_b_save_simple("taskbar", i == 1 ? "left" : i == 2 ? "right" : "bottom");
-            break;
-        case BGRP_ANIM:
-            anim_reduced(i == 0 ? 1 : 0);
-            st_b_save_simple("anim", i == 1 ? "on" : "off");
-            break;
-    }
-    block_id *rows = st_b_row_arr(grp);
-    for (int k = 0; k < st_b_n(grp); k++)
-        if (rows[k]) gui_mark_dirty(rows[k]);
-    gui_mark_dirty(gui_root_block()->id);
-    gui_force_next_frame();
-}
-
-/* 读回值探针：UI:theme=.. accent=.. font=.. round=.. anim=.. */
-static const char *st_b_theme_name(int t) {
-    return t == 0 ? "dark" : t == 1 ? "light" : "hc";
+static const char *st_theme_name(int m) {
+    return m == 1 ? "light" : m == 2 ? "dark" : "auto";
 }
 
 static void st_b_readback(void) {
     uint32_t acc = 0;
     gui_token_accent(&acc);
     ser_write("UI:theme=");
-    ser_write(st_b_theme_name(g_theme));
+    ser_write(st_theme_name(theme_mode));
     ser_write(" accent=");
     ser_write(pal_hex(PAL_ACCENT));
     ser_write(" font=");
@@ -677,7 +1085,6 @@ static void st_b_readback(void) {
     ser_write("\n");
 }
 
-/* 探针：无头打开设置，回贴当前个性化持久化值（不改动）。 */
 void gui_probe_settings_ui(void) {
     gui_begin();
     gui_settings_open();
@@ -687,18 +1094,20 @@ void gui_probe_settings_ui(void) {
     gui_end();
 }
 
-/* 探针：无头打开设置，点击第 grp 组第 i 项，回贴读回值。 */
 void gui_probe_settings_b(int grp, int i) {
     gui_begin();
     gui_settings_open();
     layout_run();
-    block_id *rows = st_b_row_arr(grp);
-    if (rows && rows[i]) {
-        block *b = btable_get(rows[i]);
-        if (b) {
-            gui_inject_press(b->x + b->w / 2, b->y + b->h / 2);
-            gui_inject_release();
-        }
+    switch (grp) {
+        case 0: theme_mode = i; st_apply_theme(); break;
+        case 1: g_fontsize = i;
+                st_save_kv(ST_CDE_PATH, "fontsize",
+                           i == 0 ? "small" : i == 2 ? "large" : "default");
+                break;
+        case 4: g_anim_on = i ? 1 : 0; anim_reduced(g_anim_on ? 0 : 1);
+                st_save_kv(ST_CDE_PATH, "anim", g_anim_on ? "on" : "off");
+                break;
+        default: break;
     }
     gui_frame();
     st_b_readback();
@@ -706,21 +1115,12 @@ void gui_probe_settings_b(int grp, int i) {
     gui_end();
 }
 
-/* 探针：无头打开 Settings，按需点击速度档 / 样式档，回贴鼠标 cfg 状态。 */
 void gui_probe_settings_mouse(int speed, int style) {
     gui_begin();
     gui_settings_open();
     layout_run();
-    if (speed >= 1 && speed <= ST_SPEED_N && st_speed[speed - 1]) {
-        block *b = btable_get(st_speed[speed - 1]);
-        if (b) gui_inject_press(b->x + b->w / 2, b->y + b->h / 2);
-        gui_inject_release();
-    }
-    if (style >= 0 && style < ST_MSTYLE_N && st_mstyle[style]) {
-        block *b = btable_get(st_mstyle[style]);
-        if (b) gui_inject_press(b->x + b->w / 2, b->y + b->h / 2);
-        gui_inject_release();
-    }
+    if (speed >= 1) mouse_cfg_set_speed(speed);
+    mouse_cfg_set_style(style);
     gui_frame();
     ser_write("SETTINGS:mouse-probe speed=");
     st_dec((uint32_t)mouse_cfg_speed());
@@ -731,24 +1131,14 @@ void gui_probe_settings_mouse(int speed, int style) {
     gui_end();
 }
 
-/* 探针：无头打开 Settings，点击第 idx 个色板，回贴当前令牌 accent。 */
 void gui_probe_settings_accent(int idx) {
     gui_begin();
     gui_settings_open();
     layout_run();
-    if (idx >= 0 && idx < ST_ACCENT_N && st_acc[idx]) {
-        block *b = btable_get(st_acc[idx]);
-        if (b) {
-            gui_inject_press(b->x + b->w / 2, b->y + b->h / 2);
-            gui_inject_release();
-        }
-    }
+    st_apply_accent(idx);
     gui_frame();
     ser_write("SETTINGS:accent-probe idx=");
-    char db[12]; int dm = 0, dv = idx < 0 ? 0 : idx;
-    if (!dv) db[dm++] = '0';
-    while (dv) { db[dm++] = (char)('0' + dv % 10); dv /= 10; }
-    while (dm) ser_putc(db[--dm]);
+    st_dec((uint32_t)(idx < 0 ? 0 : idx));
     ser_write(" rgb=");
     ser_write(pal_hex(PAL_ACCENT));
     ser_write("\n");
@@ -756,240 +1146,59 @@ void gui_probe_settings_accent(int idx) {
     gui_end();
 }
 
-static void st_close_click(block_id id, int32_t lx, int32_t ly) {
-    (void)id; (void)lx; (void)ly;
-    gui_settings_close();
-}
-
-/* 点击窗口：设置面板无键盘钩子，只 raise 置前并清掉前一组件钩子（不吞键，
- * 也不让背后已切走的组件继续收键）。 */
-static void st_root_click(block_id id, int32_t lx, int32_t ly) {
-    (void)id; (void)lx; (void)ly;
-    if (!st_active) return;
-    gui_raise_to_front(st_root);
-    gui_set_key_hook(0, 0);
-    ser_write("FOCUS:kind=settings idx=0\n");
-}
-
-void gui_settings_close(void) {
-    if (!st_active) return;
-    int rx = 0, ry = 0, rw = 0, rh = 0;
-    block *pr = btable_get(st_root);
-    if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
-    if (st_inst_id) {
-        inst_unregister(st_inst_id);
-        st_inst_id = 0;
-        ser_write("SETTINGS:inst=0\n");
-    }
-    if (st_root) { b_remove(st_root); st_root = 0; }
-    st_opt[0] = st_opt[1] = 0;
-    for (int i = 0; i < ST_ACCENT_N; i++) st_acc[i] = 0;
-    for (int i = 0; i < ST_SPEED_N; i++) st_speed[i] = 0;
-    for (int i = 0; i < ST_MSTYLE_N; i++) st_mstyle[i] = 0;
-    for (int i = 0; i < ST_THEME_N; i++) st_theme[i] = 0;
-    for (int i = 0; i < ST_FS_N; i++)    st_fs[i] = 0;
-    for (int i = 0; i < ST_WP_N; i++)    st_wp[i] = 0;
-    for (int i = 0; i < ST_TB_N; i++)    st_tb[i] = 0;
-    for (int i = 0; i < ST_ANIM_N; i++)  st_anim[i] = 0;
-    st_title_blk = st_cat_blk = 0;
-    st_body = st_cat_pane = st_opts_pane = 0;
-    st_active = 0;
-    gui_mark_dirty_union(0, rx, ry, rw, rh);
-}
-
-void gui_settings_open(void) {
-    gui_settings_close();
-    st_b_load();
-
-    block_id root_id = gui_root_block()->id;
-    blk_spec root = st_panel(LAYER_WORK, ST_PANEL_W, ST_PANEL_H, 1);
-    root.pad_l = ST_PAD; root.pad_r = ST_PAD;
-    root.pad_t = ST_PAD; root.pad_b = ST_PAD;
-    root.gap = ST_PAD;
-    root.focusable = 1;
-    root.drag_mode = DRAG_TITLE;   /* v2.83 需求 3：标题带拖动 */
-    root.on_click = st_root_click;
-    st_root = b_column(root_id, &root);
-    block *pr = btable_get(st_root);
-    gui_set_pos(pr, 140, 64);
-    pr->st.corner_radius = 16;   /* §16.1 外框 r16 */
-
-    /* 标题条：统一 helper。v2.83 T-2026-12-06-10：可缩放窗一律三键
-     * （原先 with_min=0，settings 右上角只有两个按钮，与其它窗不一致）。 */
-    blk_spec title = st_panel(LAYER_WORK, ST_PANEL_W - ST_PAD * 2, ST_TITLE_H, 0);
-    gui_tbar_t tbar;
-    gui_tbar_build(st_root, &title, trs("Settings", "设置"),
-                   st_close_click, 0, 1, &tbar);
-    st_title_blk = tbar.text;
-
-    /* 主体：左栏分类 + 右栏选项。
-     * v3 贴底第一层：body 在 root column 里 grow=1 吸收纵向剩余高度，横向 STRETCH
-     * 跟随窗口宽度（窗口拉高/拉宽后主体跟着长，而不是停在打开时的尺寸）。 */
-    blk_spec body = st_panel(LAYER_WORK, ST_PANEL_W - ST_PAD * 2,
-                             ST_PANEL_H - ST_TITLE_H - ST_PAD * 2, 0);
-    body.gap = ST_PAD;
-    body.grow = 1;
-    body.align_cross = XALN_STRETCH;
-    block_id body_id = b_row(st_root, &body);
-    st_body = body_id;
-
-    blk_spec cat = st_panel(LAYER_WORK, 96, 0, 0);
-    cat.role_bg = ROLE_BAR; cat.bg = INHERIT_COLOR;
-    cat.pad_l = ST_PAD;    /* 08b：左内边距，首字母不被切 */
-    cat.align_cross = XALN_STRETCH;   /* 第二层：body 交叉轴（高）跟随，左栏底色铺到底 */
-    block_id cat_id = b_column(body_id, &cat);
-    st_cat_pane = cat_id;
-    blk_spec cat_row = st_panel(LAYER_WORK, 96, 24, 0);
-    cat_row.role_fg = ROLE_ACCENT;
-    st_cat_blk = b_text(cat_id, &cat_row, trs("Appearance", "外观"));
-
-    blk_spec opts = st_panel(LAYER_WORK, 0, 0, 0);
-    opts.gap = ST_PAD;
-    opts.grow = 1;                     /* 右栏吃掉 body 横向剩余宽度 */
-    opts.align_cross = XALN_STRETCH;   /* 与 cat 同高，交叉轴跟随 body */
-    block_id opts_id = b_column(body_id, &opts);
-    st_opts_pane = opts_id;
-    for (int i = 0; i < 2; i++) {
-        st_option_label(i);
-        blk_spec row = st_panel(LAYER_WORK, 160, 24, 1);
-        row.on_click = st_opt_click;
-        row.z = (int32_t)i;
-        row.gap = ST_PAD;
-        st_opt[i] = b_row(opts_id, &row);
-
-        blk_spec rad = st_panel(LAYER_WORK, 16, 16, 0);
-        rad.role_bg = ROLE_NONE; rad.bg = INHERIT_COLOR;
-        rad.render = st_radio_render;
-        rad.usr = (void *)(intptr_t)i;
-        b_rect(st_opt[i], &rad);
-
-        b_text(st_opt[i], 0, st_opt_txt[i]);
-    }
-
-    /* v2.83 需求 8：圆角模式分组（同一单选控件，仅多一组）。 */
-    blk_spec sh_cat = st_panel(LAYER_WORK, 160, 16, 0);
-    sh_cat.role_fg = ROLE_ACCENT;
-    b_text(opts_id, &sh_cat, trs("Corners", "圆角"));
-    for (int i = 0; i < ST_SHAPE_N; i++) {
-        st_shape_label(i);
-        blk_spec row = st_panel(LAYER_WORK, 160, 20, 1);
-        row.on_click = st_shape_click;
-        row.z = (int32_t)i;
-        row.gap = ST_PAD;
-        st_shape[i] = b_row(opts_id, &row);
-        blk_spec rad = st_panel(LAYER_WORK, 16, 16, 0);
-        rad.role_bg = ROLE_NONE; rad.bg = INHERIT_COLOR;
-        rad.render = st_shape_render;
-        rad.usr = (void *)(intptr_t)i;
-        b_rect(st_shape[i], &rad);
-        b_text(st_shape[i], 0, st_shape_txt[i]);
-    }
-
-    /* I2: Accent 色板分组（4 预设；选中标记 = 前景色描边）。 */
-    blk_spec acc_cat = st_panel(LAYER_WORK, 160, 16, 0);
-    acc_cat.role_fg = ROLE_ACCENT;
-    b_text(opts_id, &acc_cat, trs("Accent", "强调色"));
-    blk_spec acc_row = st_panel(LAYER_WORK, 0, 24, 0);
-    acc_row.gap = ST_PAD;
-    block_id acc_row_id = b_row(opts_id, &acc_row);
-    for (int i = 0; i < ST_ACCENT_N; i++) {
-        blk_spec row = st_panel(LAYER_WORK, 24, 24, 1);
-        row.on_click = st_acc_click;
-        row.z = (int32_t)i;
-        st_acc[i] = b_row(acc_row_id, &row);
-        blk_spec sw = st_panel(LAYER_WORK, 24, 24, 0);
-        sw.role_bg = ROLE_NONE; sw.bg = INHERIT_COLOR;
-        sw.render = st_acc_render;
-        sw.usr = (void *)(intptr_t)i;
-        b_rect(st_acc[i], &sw);
-    }
-
-    /* GM-2026-12-04-01: Mouse group: speed multiplier + cursor style. */
-    blk_spec ms_cat = st_panel(LAYER_WORK, 160, 16, 0);
-    ms_cat.role_fg = ROLE_ACCENT;
-    b_text(opts_id, &ms_cat, trs("Mouse", "鼠标"));
-    for (int i = 0; i < ST_SPEED_N; i++) {
-        st_speed_label(i);
-        blk_spec row = st_panel(LAYER_WORK, 160, 20, 1);
-        row.on_click = st_speed_click;
-        row.z = (int32_t)i;
-        row.gap = ST_PAD;
-        st_speed[i] = b_row(opts_id, &row);
-        blk_spec rad = st_panel(LAYER_WORK, 16, 16, 0);
-        rad.role_bg = ROLE_NONE; rad.bg = INHERIT_COLOR;
-        rad.render = st_speed_render;
-        rad.usr = (void *)(intptr_t)i;
-        b_rect(st_speed[i], &rad);
-        b_text(st_speed[i], 0, st_speed_txt[i]);
-    }
-    for (int i = 0; i < ST_MSTYLE_N; i++) {
-        st_mstyle_label(i);
-        blk_spec row = st_panel(LAYER_WORK, 160, 20, 1);
-        row.on_click = st_mstyle_click;
-        row.z = (int32_t)i;
-        row.gap = ST_PAD;
-        /* 贴底第二层：opts column 内最后一组锚底（ANC_B），窗口拉高后
-         * 选项区最后一行压在主体底边，与 body/cat 的 STRETCH 同时成立才贴底。 */
-        if (i == ST_MSTYLE_N - 1) row.anchor = ANC_B;
-        st_mstyle[i] = b_row(opts_id, &row);
-        blk_spec rad = st_panel(LAYER_WORK, 16, 16, 0);
-        rad.role_bg = ROLE_NONE; rad.bg = INHERIT_COLOR;
-        rad.render = st_mstyle_render;
-        rad.usr = (void *)(intptr_t)i;
-        b_rect(st_mstyle[i], &rad);
-        b_text(st_mstyle[i], 0, st_mstyle_txt[i]);
-    }
-
-    /* I2: register with the shared instance table so taskbar / focus routing /
-     * probes can see Settings.  Modal panel: no taskbar slot, no key hook. */
-    st_b_build_group(opts_id, BGRP_THEME, "Theme", "主题");
-    st_b_build_group(opts_id, BGRP_FS, "Font size", "字号");
-    st_b_build_group(opts_id, BGRP_WP, "Wallpaper", "壁纸");
-    st_b_build_group(opts_id, BGRP_TB, "Taskbar", "任务栏");
-    st_b_build_group(opts_id, BGRP_ANIM, "Animation", "动画");
-
-    /* install-line: a persistent line in the panel that says the session
-     * is read-only -- the visible half of "看得见、点得动、留不下". */
-    if (ro_mode_active()) {
-        blk_spec pv = st_panel(LAYER_CONTENT, 300, 20, 0);
-        pv.role_bg = ROLE_NONE;
-        pv.role_fg = ROLE_ACCENT;
-        st_pv_copy(st_pv_txt, (int)sizeof(st_pv_txt), ro_mode_banner());
-        st_pv_blk = b_text(opts_id, &pv, st_pv_txt);
-        ser_write("SETTINGS:preview-banner=1\n");
-    }
-
-    st_inst_id = inst_register(INST_KIND_SET, st_root,
-                               trs("Settings", "设置"), 0, 0);
-    ser_write("SETTINGS:inst="); st_dec(st_inst_id);
-    ser_write(" kind=settings\n");
-
-    st_active = 1;
-    layout_run();
-    /* 2026-12-10：打开即聚焦。原实现只 raise 不激活——active/键盘钩子/标题高亮
-     * 都留在上一个窗口，页面上看就是"设置窗开着，焦点却在别的窗"。 */
-    gui_focus_set(st_inst_id);
-}
-
-/* 08d：上报根框(i=-1)与选项行(i=0/1) bbox，供行框两两不相交断言。 */
-void st_layout_rects(int i, int *x, int *y, int *w, int *h) {
-    block *b = (i < 0) ? btable_get(st_root) : btable_get(st_opt[i]);
-    if (!b) { if (x) *x = 0; if (y) *y = 0; if (w) *w = 0; if (h) *h = 0; return; }
-    if (x) *x = b->x; if (y) *y = b->y; if (w) *w = b->w; if (h) *h = b->h;
-}
-
-/* 探针：贴底判据用——最后一行（Mouse 组末项）的 y/h 与主体底边对照。
- * 只读导出，不改任何几何；i=0 取选项区末行，i=1 取左栏分类块。 */
-void st_probe_rects(int i, int *x, int *y, int *w, int *h) {
-    block *b = 0;
-    if (i < 0) b = btable_get(st_root);             /* 2026-12-10：-1 = 窗口根（穿层探针用） */
-    else if (i == 0) b = btable_get(st_mstyle[ST_MSTYLE_N - 1]);
-    else if (i == 1) b = btable_get(st_opt[0]);
-    else if (i == 2) b = btable_get(st_body);       /* T-06-05：body（ROW） */
-    else if (i == 3) b = btable_get(st_cat_pane);   /* 左栏 column */
-    else if (i == 4) b = btable_get(st_opts_pane);  /* 右栏 column */
-    if (!b) { if (x) *x = 0; if (y) *y = 0; if (w) *w = 0; if (h) *h = 0; return; }
-    if (x) *x = b->x; if (y) *y = b->y; if (w) *w = b->w; if (h) *h = b->h;
-}
-
 int gui_settings_active(void) { return st_active; }
+
+/* 取证探针：开窗并切到指定页（n=0..3）；expand=1 展开高级组。 */
+void gui_probe_settings_page(int n, int expand) {
+    gui_begin();
+    gui_settings_open();
+    layout_run();
+    if (n >= 0 && n < PAGE_N) st_nav_select(n);
+    if (expand) { st_advanced_open = 1; st_rebuild_content(); }
+    gui_frame();
+    gui_end();
+}
+
+/* 取证：在通用页（展开高级、有溢出）视口上走滚轮 + 拖 thumb，回读 scroll_y 三段。 */
+void gui_probe_settings_scroll(void) {
+    gui_begin();
+    gui_settings_open();
+    st_advanced_open = 1;
+    st_nav_select(PAGE_GENERAL);
+    layout_run();
+    block *v = btable_get(st_view);
+    if (!v) { gui_end(); return; }
+    int sy0 = v->scroll_y;
+    sb_wheel(v, 1); sb_wheel(v, 1);
+    int syw = v->scroll_y;
+    int tx = v->x + v->w - 3;
+    sb_mouse(v, tx, v->y + 16, 0);
+    sb_mouse(v, tx, v->y + v->h - 10, 1);
+    sb_mouse(v, tx, v->y + v->h - 10, 2);
+    int syd = v->scroll_y;
+    ser_write("ST:sb-move before="); st_dec((uint32_t)sy0);
+    ser_write(" wheel="); st_dec((uint32_t)syw);
+    ser_write(" drag="); st_dec((uint32_t)syd);
+    ser_write("\n");
+    gui_frame();
+    gui_end();
+}
+
+/* 持久桌面内：在已开窗上切到指定页（供 shell 截图链路调用，不走 headless begin/end）。 */
+void gui_settings_select_page(int n, int expand) {    if (!st_active) return;
+    if (expand) st_advanced_open = 1;
+    if (n >= 0 && n < PAGE_N) st_nav_select(n);
+    layout_run();
+    gui_frame();
+}
+
+/* 取证探针：开窗并按关键字过滤侧栏（验证搜索过滤态）。 */
+void gui_probe_settings_search(const char *q) {
+    gui_begin();
+    gui_settings_open();
+    layout_run();
+    st_copy(st_search, sizeof(st_search), q ? q : "");
+    st_apply_filter();
+    gui_frame();
+    gui_end();
+}

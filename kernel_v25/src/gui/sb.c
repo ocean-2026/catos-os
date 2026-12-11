@@ -9,9 +9,41 @@
 #include "gui/tokens.h"
 #include "gui_int.h"
 #include "gfx24.h"
+#include "serial_log.h"
 
 #define SB_W 6
 #define SB_LINE 16
+
+/* 滚动条打点开关（默认关）：设置窗打开期间置 1，定位"判定 → 绘制"断在哪一环。 */
+static int sb_tr_on;
+static void content_extent(block *b, int *cw, int *ch);
+static int  need_x(block *b);
+static int  need_y(block *b);
+
+void sb_trace_set(int on) { sb_tr_on = on ? 1 : 0; }
+
+static void sb_dig(uint32_t v) {
+    char b[12]; int n = 0;
+    if (!v) { ser_putc('0'); return; }
+    while (v) { b[n++] = (char)('0' + v % 10); v /= 10; }
+    while (n) ser_putc(b[--n]);
+}
+
+/* 路径诊断： vis/need/axis/视口/内容尺寸 全量回贴串口，供定位断点。 */
+void sb_trace_diag(block *b, const char *path) {
+    int cw, ch;
+    if (!sb_tr_on || !b || b->overflow != OVF_SCROLL) return;
+    content_extent(b, &cw, &ch);
+    ser_write("ST:sb path="); ser_write(path);
+    ser_write(" vis="); sb_dig((uint32_t)sb_visible(b));
+    ser_write(" needx="); sb_dig((uint32_t)need_x(b));
+    ser_write(" needy="); sb_dig((uint32_t)need_y(b));
+    ser_write(" axis="); sb_dig(b->scroll_axis);
+    ser_write(" vp="); sb_dig((uint32_t)b->w); ser_putc('x'); sb_dig((uint32_t)b->h);
+    ser_write(" content="); sb_dig((uint32_t)cw); ser_putc('x'); sb_dig((uint32_t)ch);
+    ser_write(" sy="); sb_dig((uint32_t)b->scroll_y);
+    ser_write("\n");
+}
 
 static void content_extent(block *b, int *cw, int *ch) {
     int maxx = b->w, maxy = b->h;
