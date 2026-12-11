@@ -1,13 +1,17 @@
 # apps.list -- CE apps seeded into the ISO /bin (single source shared with gen_builtin.py).
 #
-# 2026-12-11 瘦身规则：ISO 只保留 GUI 应用 + 最小运行支撑。GUI 应用由内核态
-# gui/ 子系统承担（不在此列表）；下列 CE 全部是 CLI 调试/示例/历史探针，除仍被
-# 14 门禁直接从 /bin 拉起的两个探针外，一律不再打进 ISO。源码保留在 extapp/，
-# 未删除；需要时可经 build.sh / extapp/build_ce.sh 单独编译。
+# 2026-12-12 瘦身规则（用户早前要求，白名单制）：
+#   ISO 只保留「GUI 必要 + 门禁必要」的 CE；其余 CLI 调试/示例/历史探针一律不再
+#   打进 ISO。源码全部保留在 extapp/，未删除，需要时用 extapp/build_ce.sh 单独编译。
 #
-# 门禁取证（gate_all.sh 14 门）：
-#   e3 门    -> /bin/e3probe.ce  (tests/e3_regress.py)
-#   vprobe 门 -> /bin/vprobe.ce  (tests/vprobe_regress.py)
-# 其余门禁为 GUI / 布局 / 链接静态检查，不依赖 /bin CE。
+# 白名单（改动前必须核对 14 门与 install-boot 的 /bin 依赖）：
+#   vprobe   -- vprobe 门（tests/vprobe_regress.py）十例直接从 /bin 拉起
+#   e3probe  -- e3 门（tests/e3_regress.py）badptr / conc 两例从 /bin 拉起
+#   cc       -- 自举线 C89 合规与端内自编译验证需要 /bin/cc.ce，缺失会让自举链证据失效
+#   ce 门 —— tests/ce_gate.py 的 attack CE 在门禁内按需编译（不依赖 ISO /bin），
+#            单源一致性检查读 apps.list 与 extapp/bin，裁剪后仍一致
+#   GUI 应用（终端/文件/设置/浏览器/记事本/计算器/任务管理器/图片）由内核态
+#   gui/ 子系统承担，不在此列表
 vprobe
 e3probe
+cc
