@@ -531,6 +531,7 @@ static void on_right_press(int x, int y) {
 void gui_pump_input(void) {
     mouse_event_t e;
     while (mouse_poll_event(&e)) {
+        surf_note_event();
         if (e.dz) {
             on_wheel(e.x, e.y, e.dz);
             continue;
@@ -576,6 +577,7 @@ void gui_pump_input(void) {
     }
     int k = kb_getkey_timed(1);
     if (k >= 0) {
+        surf_note_event();
         int alt_held = kb_alt();
         int alpha = (k >= 'a' && k <= 'z') || (k >= 'A' && k <= 'Z');
         if (alt_held && alpha) {

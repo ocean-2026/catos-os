@@ -6035,8 +6035,22 @@ void gui_shell_cmd(const char *arg) {
                 return;
             }
         }
-        if (!strcmp_probe(arg, "diff"))   { gui_probe_diff(); return; }
-        if (!strcmp_probe(arg, "theme"))  { gui_probe_theme(); return; }
+        if (!strcmp_probe(arg, "renderstat")) { surf_report(); glass_report(); return; }
+        {
+            char gw[16]; const char *gr = 0;
+            split_word(arg, gw, sizeof(gw), &gr);
+            if (!strcmp_probe(gw, "glass")) {
+                glass_set(gr && !strcmp_probe(gr, "on"));
+                glass_report();
+                return;
+            }
+            if (!strcmp_probe(gw, "surf")) {
+                surf_set(gr && !strcmp_probe(gr, "on"));
+                surf_report();
+                return;
+            }
+        }
+        if (!strcmp_probe(arg, "diff"))   { gui_probe_diff(); return; }        if (!strcmp_probe(arg, "theme"))  { gui_probe_theme(); return; }
         if (!strcmp_probe(arg, "reset"))  { gui_probe_reset(); return; }
         if (!strcmp_probe(arg, "gesture")) { gui_probe_gesture(); return; }
         if (!strcmp_probe(arg, "resize"))  { gui_probe_resize(); return; }

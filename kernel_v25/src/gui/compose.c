@@ -23,6 +23,14 @@ extern int  vbe24_shadow_init(void);
 extern void vbe24_shadow_sink(int on);
 extern void vbe24_shadow_blit_rect(int x, int y, int w, int h);
 extern int  vbe24_shadow_mode(void);
+extern void vbe24_surf_target(const uint8_t *buf, uint32_t pitch,
+                              int ox, int oy, int w, int h);
+extern void vbe24_surf_off(void);
+extern void vbe24_surf_blit_to_back(int sx, int sy, int sw, int sh,
+                                    int dx, int dy);
+extern int  vbe24_wait_retrace(void);
+extern uint8_t *vbe24_shadow_ptr(void);
+extern uint32_t vbe24_shadow_pitch_get(void);
 static int s_shadow_ready;
 
 #define DMG_MAX 16
@@ -201,6 +209,38 @@ static int block_is_ancestor(block *a, block *b) {
     for (block *p = b->parent; p; p = p->parent)
         if (p == a) return 1;
     return 0;
+}
+
+/* ---- A.1211 顶层窗口根 / 遮挡合成 ---------------------------------------- */
+
+static block *top_root_of(block *b) {
+    block *root = gui_root_block();
+    while (b && b->parent && b->parent != root) b = b->parent;
+    return b;
+}
+
+#define OCCL_MAX 16
+static struct { int x, y, w, h; } occ[OCCL_MAX];
+static int occ_n;
+
+static int rect_covers(int ax, int ay, int aw, int ah,
+                       int bx, int by, int bw, int bh) {
+    return bx >= ax && by >= ay && bx + bw <= ax + aw && by + bh <= ay + ah;
+}
+
+static int occ_covers(int x, int y, int w, int h) {
+    for (int i = 0; i < occ_n; i++)
+        if (rect_covers(occ[i].x, occ[i].y, occ[i].w, occ[i].h, x, y, w, h))
+            return 1;
+    return 0;
+}
+
+static void occ_add(int x, int y, int w, int h) {
+    if (occ_n < OCCL_MAX) {
+        occ[occ_n].x = x; occ[occ_n].y = y;
+        occ[occ_n].w = w; occ[occ_n].h = h;
+        occ_n++;
+    }
 }
 
 /* 绘制先后判据（02-§9）：结构序优先——祖先先于后代；互不为祖先（兄弟/跨子树
@@ -494,34 +534,131 @@ void gui_frame(void) {
     int shadow = s_shadow_ready;
     if (shadow) vbe24_shadow_sink(1);
 
-    /* 第二遍：按 damage 矩形重合成。对每条损伤矩形，重置裁剪栈后以该矩形
-     * 为裁剪口，按结构序 → layer→z→id（paint_list 已排好）逐节点重画 body；
-     * 矩形内的背景节点先画，旧窗口像素被真背景覆盖补齐。dirty/snap 只用于
-     * 算损伤矩形，不在矩形循环内跳过或清节点；脏位统一在帧末清理。 */
+    /* A.4 输入合帧：本帧待提交事件合并计数（同 tick 多次输入只一次提交）。 */
+    surf_frame_counters_reset();
+    surf_frame_commit_events();
+    if (dmg_n == 0) surf_note_idle_frame();
+
+    /* 顶层窗口根（root 直接子层），有序去重，供离屏 surface 合成与遮挡跳过。 */
+    block *roots[GUI_PAINT_MAX]; int rn = 0;
+    int root_dirty[GUI_PAINT_MAX];
+    for (int i = 0; i < paint_count; i++) {
+        block *r = top_root_of(paint_list[i]);
+        if (!r || r == gui_root_block()) continue;
+        int dup = -1;
+        for (int k = 0; k < rn; k++) if (roots[k] == r) { dup = k; break; }
+        if (dup < 0) {
+            dup = rn++;
+            roots[dup] = r;
+            root_dirty[dup] = 0;
+        }
+        if (paint_list[i]->snap) root_dirty[dup] = 1;
+    }
+
+    /* A.5 背景缓存：命中则先把缓存背景恢复进各损伤矩形；未命中用主题底色兜底。 */
+    int bg_ok = bgcache_valid();
+    if (!bg_ok) surf_note_bg_miss();
+    for (int r = 0; r < dmg_n; r++) {
+        if (bg_ok) bgcache_restore(vbe24_shadow_ptr(), vbe24_shadow_pitch_get(),
+                                   dmg[r].x, dmg[r].y, dmg[r].w, dmg[r].h);
+        else gui_fill_rect(dmg[r].x, dmg[r].y, dmg[r].w, dmg[r].h,
+                           gui_active_style()->bg);
+    }
+
+    /* B 玻璃：body 绘制前先快照每窗背景（全分辨率，不降级采样）。 */
+    block *glass_roots[GUI_PAINT_MAX]; int gn = 0;
+    if (glass_enabled()) {
+        for (int ri = 0; ri < rn; ri++)
+            if (glass_capture(roots[ri])) glass_roots[gn++] = roots[ri];
+    }
+
+    uint64_t tc0 = perf_now();
+
+    /* A.1 合成器：脏窗口先画进自己的离屏 surface，再按 layer/z 合成进后台缓冲；
+     * 干净窗口直接复用上帧 surface 合成。surface 分配失败降级 legacy 直画。
+     * A.3 被更高层不透明窗口完全覆盖的窗口跳过合成（计数 occl）。 */
+    occ_n = 0;
+    block *surf_roots[GUI_PAINT_MAX]; int sr_n = 0;
+    for (int ri = 0; ri < rn; ri++) {
+        block *r = roots[ri];
+        if (!r->visible) continue;
+        if (occ_covers(r->x, r->y, r->w, r->h)) {
+            surf_note_occl_window();
+            continue;
+        }
+        uint32_t pitch = 0;
+        uint8_t *buf = surf_enabled() ?
+            surf_acquire(r->id, r->w, r->h, &pitch) : 0;
+        if (buf) {
+            surf_note_surf();
+            if (root_dirty[ri]) {
+                vbe24_surf_target(buf, pitch, r->x, r->y, r->w, r->h);
+                paint_begin_frame();
+                gui_fill_rect(r->x, r->y, r->w, r->h,
+                              gui_active_style()->panel);
+                paint_node(r);
+                vbe24_surf_off();
+            }
+            surf_roots[sr_n++] = r;
+            /* 按 damage 矩形把 surface 合成进后台缓冲。 */
+            for (int rc = 0; rc < dmg_n; rc++) {
+                int cx0 = dmg[rc].x, cy0 = dmg[rc].y;
+                int cx1 = cx0 + dmg[rc].w, cy1 = cy0 + dmg[rc].h;
+                int sx = cx0 > r->x ? cx0 - r->x : 0;
+                int sy = cy0 > r->y ? cy0 - r->y : 0;
+                int ex = cx1 < r->x + r->w ? cx1 - r->x : (int)r->w;
+                int ey = cy1 < r->y + r->h ? cy1 - r->y : (int)r->h;
+                if (ex <= sx || ey <= sy) continue;
+                vbe24_surf_blit_to_back(sx, sy, ex - sx, ey - sy,
+                                        r->x + sx, r->y + sy);
+            }
+        } else {
+            surf_note_deg();
+        }
+        occ_add(r->x, r->y, r->w, r->h);
+    }
+
+    /* surface 已合成的根不再走 legacy 直画；其余根按 damage 矩形逐节点重合成。 */
     for (int r = 0; r < dmg_n; r++) {
         int rx0 = dmg[r].x, ry0 = dmg[r].y;
         int rx1 = rx0 + dmg[r].w, ry1 = ry0 + dmg[r].h;
         paint_begin_frame();
         paint_clip_push_rect(rx0, ry0, dmg[r].w, dmg[r].h);
-        /* 覆盖兜底：重合成前先以 bg 角色色填实整条损伤矩形；即使某块
-         * 生命周期出错、某片无人画，屏上也只剩纯底色，不烙上一帧残影。
-         * 矩形面积 ≤0 时预填被跳过，是唯一需要告警的覆盖缺口点。 */
         if (dmg[r].w <= 0 || dmg[r].h <= 0) {
             ser_write("GUI:warn coveredskip rect=");
             ser_dec_u(rx0); ser_write(","); ser_dec_u(ry0);
             ser_write(","); ser_dec_u(dmg[r].w);
             ser_write(","); ser_dec_u(dmg[r].h); ser_write("\n");
+            paint_begin_frame();
             continue;
         }
-        gui_fill_rect(rx0, ry0, dmg[r].w, dmg[r].h, gui_active_style()->bg);
         for (int i = 0; i < paint_count; i++) {
             block *b = paint_list[i];
             if (b->x >= rx1 || b->x + b->w <= rx0 ||
                 b->y >= ry1 || b->y + b->h <= ry0) continue;
+            block *br = top_root_of(b);
+            int in_surf = 0;
+            for (int k = 0; k < sr_n; k++)
+                if (surf_roots[k] == br) { in_surf = 1; break; }
+            if (in_surf) continue;
             paint_node_body_clipped(b);
         }
         paint_begin_frame();
     }
+
+    uint64_t tc1 = perf_now();
+    {
+        uint32_t mhz = perf_mhz();
+        surf_stage_record(4, mhz ? (uint32_t)((uint32_t)(tc1 - tc0) / mhz) : 0);
+    }
+
+    /* B 玻璃后处理：折射 / 模糊 / 高光 / 合成回窗口（全窗口、全分辨率）。 */
+    if (glass_enabled())
+        for (int k = 0; k < gn; k++) glass_apply(glass_roots[k]);
+
+    /* 背景缓存快照：本帧背景层已合成，供下一帧命中。 */
+    if (shadow && bgcache_valid() == 0)
+        bgcache_snapshot(vbe24_shadow_ptr(), vbe24_shadow_pitch_get());
 
     /* 帧末统一清本帧绘制过节点的脏位；矩形循环内不清，避免后续矩形/节点
      * 被自己的过滤条件误跳过。 */
@@ -530,11 +667,18 @@ void gui_frame(void) {
         paint_list[i]->snap = 0;
     }
 
-    /* 影子 → LFB：只回拷本帧损伤矩形，不整屏拷贝。 */
+    /* 影子 → LFB：只回拷本帧损伤矩形，不整屏拷贝。换页前等垂直回扫窗口；
+     * 端口状态读不到（无 VGA 回扫寄存器）则走固定节拍降级。 */
     if (shadow) {
         vbe24_shadow_sink(0);
+        uint64_t tp0 = perf_now();
+        if (vbe24_wait_retrace()) surf_note_present_retrace();
+        else                      surf_note_present_fallback();
         for (int r = 0; r < dmg_n; r++)
             vbe24_shadow_blit_rect(dmg[r].x, dmg[r].y, dmg[r].w, dmg[r].h);
+        uint64_t tp1 = perf_now();
+        uint32_t mhz = perf_mhz();
+        surf_stage_record(5, mhz ? (uint32_t)((uint32_t)(tp1 - tp0) / mhz) : 0);
     }
 
     /* 帧后 show：dmg 矩形已先到 LFB，再重采影子底色、画箭头、仅回拷箭头矩形，
@@ -679,6 +823,7 @@ void gui_force_next_frame(void) { s_last_tick = 0; }
 /* 切主题：换活动令牌后整树标脏重绘（不做局部配色残留）。 */
 void gui_theme_set(enum gui_token t) {
     gui_set_token(t);
+    bgcache_invalidate();
     mark_all_paint(gui_root_block());
 }
 
@@ -695,6 +840,7 @@ void gui_presence_sweep(void) {
         block *b = btable_get(id);
         if (!b || !b->leaving) continue;
         if (b->leaving >= 2) {
+            surf_invalidate(b->id);
             b->parent = b->first_child = b->next_sibling = 0;
             btable_free(b);
         } else {
@@ -742,6 +888,9 @@ void gui_begin(void) {
      * 后 s_shadow_ready=0，回退 legacy 直写 LFB，行为同基线。 */
     vbe24_shadow_init();
     s_shadow_ready = vbe24_shadow_mode() != 0;
+    surf_session_reset();
+    bgcache_init();
+    glass_session_reset();
     block *root = gui_root_block();
     root->x = 0; root->y = 0;
     root->w = disp_w(); root->h = disp_h();
