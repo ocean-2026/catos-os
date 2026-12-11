@@ -1,0 +1,54 @@
+diff --git a/kernel_v25/extapp/cc.c b/kernel_v25/extapp/cc.c
+index 8a723c4..86208c4 100644
+--- a/kernel_v25/extapp/cc.c
++++ b/kernel_v25/extapp/cc.c
+@@ -1501,6 +1501,21 @@ static void gen_postfix(void) {
+         return;
+     }
+ 
++    /* variadic builtins: compile-time placeholder.  va_start/va_end/va_arg are
++     * not real codegen yet (real stack arg walk is M1b); swallow the argument
++     * list by token skip and yield 0.  va_arg's second argument is a type
++     * name, skipped rather than parsed as an expression. */
++    if (t->kind == TK_ID && t->len >= 3 &&
++        t->sp[0] == 'v' && t->sp[1] == 'a' && t->sp[2] == '_' &&
++        peek(1)->op == OP_LP) {
++        g_ti++;                             /* name */
++        g_ti++;                             /* '(' */
++        while (cur()->kind != TK_EOF && !at_op(OP_RP)) g_ti++;
++        if (at_op(OP_RP)) g_ti++;
++        e_mov_eax(0);
++        return;
++    }
++
+     sym_t *s = lfind(t->sp, t->len);
+     if (!s) s = gfind(t->sp, t->len);
+     if (!s) {
+@@ -1954,7 +1969,7 @@ static int is_type_kw(void) {
+     if (at_kw("alignas") || at_kw("_Alignas")) return 1;
+     if (at_kw("int") || at_kw("char") || at_kw("void") || at_kw("short") ||
+         at_kw("long") || at_kw("struct") || at_kw("union") ||
+-        at_kw("float") || at_kw("double")) return 1;
++        at_kw("float") || at_kw("double") || at_kw("va_list")) return 1;
+     token_t *t = cur();
+     if (t->kind == TK_ID) {
+         for (int i = 0; i < g_nalias; i++)
+@@ -2014,6 +2029,7 @@ static int parse_type(int *sz, int *is_ptr, int *stidx, int *uns, int *is_const)
+     else if (accept_kw("int")) *sz = 4;
+     else if (accept_kw("void")) *sz = 4;
+     else if (accept_kw("float") || accept_kw("double")) *sz = 4;
++    else if (accept_kw("va_list")) { *sz = 4; *is_ptr = 1; }
+     /* float/double: 4-B placeholder only (no FP codegen, M1b); declarations
+      * and folded initializers parse, arithmetic through them is unverified. */
+     else if (at_kw("struct") || at_kw("union")) {
+@@ -2573,6 +2589,10 @@ static void parse_func(int rsz, int rptr, int rst) {
+         for (;;) {
+             int psz = 4, pp = 0, pst = -1, puns = 0, pconst = 0;
+             int pdim[MAXDIM], pnd = 0;
++            if (at_op(OP_DOT) && peek(1)->op == OP_DOT && peek(2)->op == OP_DOT) {
++                g_ti += 3;                       /* `...` varargs: no slot registered */
++                break;
++            }
+             if (!parse_type(&psz, &pp, &pst, &puns, &pconst)) {
+                 err_set("unsupported parameter type"); return;
+             }
