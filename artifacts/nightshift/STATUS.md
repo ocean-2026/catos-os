@@ -843,3 +843,14 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - 门禁 `artifacts/gate/NIGHT-20261211f`：14/14 GREEN、`log content OK`、`pixel groups all PASS`、`install-boot NOT_RUN`、payload `28213b80…`、`RESULT=GREEN`。教训：`--no-build` 分片跑完必须补 `build` 门再 finalize，否则汇总 `missing:build` 判 RED。
 - 交付件：`catos-v2.83.16.iso` 12,775,424 B，md5 `ae77e355…`，payload MATCH。跳过 15 号（上轮 15 与 14 等价、已删除未交付）。
 - 红线复核：无未验证项被标完成（14 门真跑完成才写候选）；未新建定时任务；凭据未落盘。
+
+## 2026-12-11 09:00–09:15 巡检（09:00 轮）：T-23 盘装态复核
+
+- 开轮：`d4a1074` 双分支同步、工作树 CLEAN、QEMU FREE、0 僵尸；四线无存活线程，主代理当轮推进。
+- 本小时实事：T-23 盘装态复核（此前一直“等 T-31 装盘链路同构建”的挂账项）。
+  - `sh build.sh disk`（`bda0facf`）→ 无 ISO 冷启动：`BOOTDEV:disk-stage1 magic=0x43415431`、`ROMODE:off`、`PREVIEW:mode=full`、`GFX:mode=1280x1024x32`。
+  - H1 帧级审计 **10/10 PASS**，与 ISO 修复基线逐项同值（w=167/mass=1365/aa=467/hole=0/dup=0.287/正文 diff=0）。
+  - 新探针 `tests/disk_account_persist_probe.py` **6/6 GREEN**：盘上建账户 → 镜像内可见 → 二次冷启动账户已存在（不再打 created）。
+- **判据自纠**：初版搜种子盘 → D3/D5 双 FAIL。`qemu_driver._stage_image()` 改挂 `/tmp/catos_qemu_stage_<pid>/` 副本，回读须用 `boot.staged_disk`。这是本轮第二次“判据假、内核真”（第一次在 §45 的 ATA 镜像搜索）。已写进 §46，后续所有回读型探针统一走 staged 路径。
+- 交付：内核字节未变（payload `28213b80`），`v2.83.16` 仍是有效交付，本轮不产新 ISO。
+- 红线：无未验证项标完成；未落凭证；未新建定时任务。

@@ -1232,3 +1232,15 @@ RESULT = GREEN
 **门禁**：`NIGHT-20261211f`，14/14 GREEN，payload `28213b80…`，`RESULT=GREEN`（`--no-build` 分片跑完后补 `build` 门再 `--finalize`，否则汇总会报 `missing:build`）。交付 `catos-v2.83.16.iso`（12,775,424 B，md5 `ae77e355…`，blob `28213b80` MATCH）。编号跳过 15：上一轮的 `v2.83.15` 与 14 功能等价、已删除未交付，不占用版本号会让台账误读为“连续两版”。
 
 **留给下轮**：设置面板“仅本次会话”常驻状态、首次提示跨引导记忆、`.lnk` 目标为安装器时的文案。
+
+## §46 T-23 盘装态复核：H1 与 ISO 逐字节同源，账户跨重启仍在（2026-12-11 09:00–09:15）
+
+**做法**：`sh build.sh disk` 用当前内核（`bda0facf`）建可引导盘 → `tests/h1_diskboot_frame_probe.py` 无 ISO 冷启动（`-boot order=c`）取帧 → `tests/h1_disk_state_audit.py` 与 ISO 修复基线比对。
+
+**引导自证**：`BOOTDEV:disk-stage1 magic=0x43415431 stage1_param=ok`、`ROMODE:off`、`PREVIEW:mode=full reason=no-mb-info`、`GFX:mode=1280x1024x32 src=svga`。即“盘装 = full”不是靠推断，是串口自己说的。
+
+**H1 审计 10/10 PASS，且与 ISO 基线逐项相同**：`bbox=(124,118,290,135) w=167 hole_rows=0 dup_ratio=0.287 mass=1365 aa_px=467`，正文区 `diff_pixels=0`。两份帧在这些指标上完全一致，说明盘装态没有引入任何渲染回退。
+
+**账户持久化**：新增 `tests/disk_account_persist_probe.py`（`disk-persist` 闸门，6/6 GREEN）——盘引导下 `useradd zk9q` → `ACCT:created uid=150`，**QEMU 实际打开的镜像里出现 `zk9q`**；把该盘拷回种子再做第二次冷启动，再执行同一命令**不再出现 `ACCT:created`**（账户已存在），证明写入真的跨重启存活。这条与 §45 的“预览态不落盘”正好构成交付红线的两侧证据。
+
+**又是判据错、不是内核错**：初版探针搜的是调用方传入的种子盘，D3/D5 双 FAIL。原因是 `tests/qemu_driver.py` 的 `_stage_image()` 会把镜像拷到 `/tmp/catos_qemu_stage_<pid>/` 再挂载（为绕开网络文件系统的 OFD 锁），写入落在 staged 副本上；函数 docstring 已经写了“read-back MUST use `boot.staged_disk`”。改用它之后一次通过。凡“跑完回读镜像”的探针都要走这个路径，否则结论恒为“没写”。

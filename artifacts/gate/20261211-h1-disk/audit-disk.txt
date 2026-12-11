@@ -1,0 +1,14 @@
+T-2026-12-10-23 硬盘安装态审计
+FRAME artifacts/gate/20261211-h1-disk/md-welcome-disk.png
+BASELINE /home/user/work/catos-ui/artifacts/gate/20261210-h1-slot3/md-welcome-fix.png
+PASS :: 帧尺寸 == 1280x1024 actual=1280x1024
+PASS :: 帧与基线同尺寸 base=(1280, 1024)
+PASS :: 硬盘态 H1 字带存在 band=(118, 135)
+PASS :: 基线 H1 字带存在 band=(118, 135)
+PASS :: H1 行洞 == 0 hole_rows=0
+PASS :: 无横向重影：半覆盖像素 aa_px >= 200 aa_px=467
+PASS :: 无横向重影：dup_ratio 不高于旧实现 0.296 dup_ratio=0.287
+PASS :: 墨量与 ISO 态同量级（1365 ±15%: 1160..1570） mass=1365 (基线 1365, 比 1.00)
+PASS :: 单字形宽 150..180 w=167
+PASS :: 16px/8px 正文区相对基线零回退 (diff == 0) diff_pixels=0
+VERDICT PASS

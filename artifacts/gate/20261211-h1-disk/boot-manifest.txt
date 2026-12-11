@@ -1,0 +1,6 @@
+time: 2026-12-11 09:02:29
+disk: /home/user/work/catos-merge/kernel_v25/catos_disk.img
+disk_md5: 11c9c6866d92cbb09dccc6d6a5ad3411
+qemu_cmdline:
+  /home/user/.local/bin/qemu-system-i386 -m 256 -no-reboot -net none -display none -monitor tcp:127.0.0.1:4712,server,nowait -boot order=c -smp 1 -cpu qemu32 -vga vmware -serial file:/home/user/work/catos-merge/artifacts/gate/20261211-h1-disk/serial-disk.log -drive file=/tmp/catos_qemu_stage_2869/catos_disk.img,format=raw,if=ide
+has_cdrom: False

@@ -1,0 +1,94 @@
+{
+  "frame": "/home/user/work/catos-merge/artifacts/gate/20261211-h1-disk/md-welcome-disk.png",
+  "baseline": "/home/user/work/catos-ui/artifacts/gate/20261210-h1-slot3/md-welcome-fix.png",
+  "baseline_mass": 1365,
+  "mass_bounds": [
+    1160.2,
+    1569.7
+  ],
+  "disk_metrics": {
+    "bbox": [
+      124,
+      118,
+      290,
+      135
+    ],
+    "w": 167,
+    "ink_rows": 18,
+    "ink_cols": 136,
+    "hole_rows": 0,
+    "dup_cols": 39,
+    "dup_ratio": 0.287,
+    "mass": 1365,
+    "aa": 467
+  },
+  "base_metrics": {
+    "bbox": [
+      124,
+      118,
+      290,
+      135
+    ],
+    "w": 167,
+    "ink_rows": 18,
+    "ink_cols": 136,
+    "hole_rows": 0,
+    "dup_cols": 39,
+    "dup_ratio": 0.287,
+    "mass": 1365,
+    "aa": 467
+  },
+  "checks": [
+    {
+      "name": "帧尺寸 == 1280x1024",
+      "pass": true,
+      "detail": "actual=1280x1024"
+    },
+    {
+      "name": "帧与基线同尺寸",
+      "pass": true,
+      "detail": "base=(1280, 1024)"
+    },
+    {
+      "name": "硬盘态 H1 字带存在",
+      "pass": true,
+      "detail": "band=(118, 135)"
+    },
+    {
+      "name": "基线 H1 字带存在",
+      "pass": true,
+      "detail": "band=(118, 135)"
+    },
+    {
+      "name": "H1 行洞 == 0",
+      "pass": true,
+      "detail": "hole_rows=0"
+    },
+    {
+      "name": "无横向重影：半覆盖像素 aa_px >= 200",
+      "pass": true,
+      "detail": "aa_px=467"
+    },
+    {
+      "name": "无横向重影：dup_ratio 不高于旧实现 0.296",
+      "pass": true,
+      "detail": "dup_ratio=0.287"
+    },
+    {
+      "name": "墨量与 ISO 态同量级（1365 ±15%: 1160..1570）",
+      "pass": true,
+      "detail": "mass=1365 (基线 1365, 比 1.00)"
+    },
+    {
+      "name": "单字形宽 150..180",
+      "pass": true,
+      "detail": "w=167"
+    },
+    {
+      "name": "16px/8px 正文区相对基线零回退 (diff == 0)",
+      "pass": true,
+      "detail": "diff_pixels=0"
+    }
+  ],
+  "verdict": "PASS"
+}
