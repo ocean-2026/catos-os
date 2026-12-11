@@ -919,3 +919,10 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - 自举线：B1 判定 1 MiB 装不下（缺 484,672 B），保留 2 MiB；B2 固定点脚本 `run-fixedpoint.sh` + `fp_judge.py` 成型（三路自测过，客人态 G5 仍红）；conformance 67/13。
 - 遗留：e3/vprobe 修复路线待拍板；ISO 预览态桌面快捷方式播种（根 FS 只读）仍开；`allocprobe.c` 堆常量待同步。
 
+## 2026-12-12 03:2x 清零轮收口（最终）
+
+- **14/14 门禁 GREEN**，`gate_all --finalize` 打 `RESULT = GREEN`（`artifacts/gate/NIGHT-20261212a/`，含 build.log / strict.log / 14 份日志 / SUMMARY.txt）。
+- e3 / vprobe 当日收口：不是内核回归，是 install-first 启动口径；门禁侧按串口 `IB:ui-open` 判向导已起 → Esc（`IB:ui-confirm cancel`）→ Enter（`IB:ui-cancel to=shell`）回文本 shell（`6aaa6e3`，e3 墙钟 120→260 s）。实跑 e3 2/2、vprobe 10/10。
+- **交付件 `artifacts/delivery/catos-v2.83.19.iso`**（12,814,336 B，整镜像 `c087c1b9…`，payload `eff0248f…`）；`main` / `feat/install-line` 快进到 `a1f6a26`；**禁推窗口内未 push、未同步 `D:\CatOs`**。
+- 遗留（未开）：ISO 预览态桌面快捷方式播种（根 FS 只读，需 RAM 覆盖写）；B1 堆口径 1 MiB vs 2 MiB 待拍板；`allocprobe.c:29-30` 堆常量待同步；`feat/ui-shell-1211`（开始菜单/任务栏 WIP）未并与未过门禁。
+
