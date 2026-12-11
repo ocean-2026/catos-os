@@ -872,3 +872,10 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - 门禁 `NIGHT-20261211i`：见 SUMMARY。分片方式跑（`--subset` 分批 + `--finalize`），中途两次 `ABORTED` 是后台进程被杀，重切后逐片 GREEN。
 - **门禁结果**：`NIGHT-20261211i` 14/14 GREEN，payload `13eb5a8e`；`install-boot` 仍 NOT_RUN 不计入。
 - **交付**：`catos-v2.83.18.iso` 12,779,520 B，md5 `b1884c37…`；内核 md5 `4cc8bc15…`（v2.83.17 作废，未交付前端已重建）。
+
+## 11:50 轮（12:00 交付确认）
+- ✅ 交付件复核：`catos-v2.83.18.iso` payload `13eb5a8e` MATCH，md5 `b1884c37…`，大小 12,779,520 B。
+- ✅ 工作树归零（`b0584c5` 收录预览取证目录），双分支推送，远端 tip `b0584c5`。
+- ✅ QEMU FREE、0 僵尸、无锁残留；单实例闸门无冲突。
+- 四条线无存活线程；主代理亲自收口，本轮无空转线。
+- ⬜ 未完成：T-32 两项、T-34 取证、B5 八类缺口；19 条实验分支维持不并。
