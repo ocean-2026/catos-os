@@ -7,6 +7,7 @@
 #   P5  init-list class: scalar brace + nested 2-D rows          (040/041)
 #   P6  multi-array: 2-D param row stride + 3-D layout, RUN and
 #       value-checked via ce_native32 --exitval (047/048, no QEMU)
+#   P7  union: sizeof/offset layout probe + local/global union, value-checked
 #   N1  (optional) OLD_CC2 must fail -> the harness can see a broken compiler
 # Exit: 0 GREEN, 1 RED, 2 NOT RUN (no CC2 artifact; never a pass).
 set -u
@@ -60,6 +61,31 @@ for c in case-multiarray-2d-param case-multiarray-3d; do
 done
 [ "$p6" = 2 ] && say "P6 PASS: multi-array 2/2 compile + runtime 42 (2-D param stride, 3-D layout)"
 
+# P7: union class -- compile AND read the layout back.  A compile-only PASS
+# would not notice members at the wrong offset or a size of "sum of members".
+# case-union-layout checks sizeof(union u)==4, sizeof(union big)==16, both
+# members at offset 0 and char/int aliasing; it returns 42 when correct.
+p7=0
+if "$TMP/cc_host" "$HERE/case-union-layout.c" "$TMP/u.ce" >"$TMP/u.log" 2>&1 && [ -s "$TMP/u.ce" ]; then
+    "$ROOT/tests/ce_native32" --root "$TMP" --exitval "$TMP/u.ce"
+    rc=$?
+    if [ "$rc" = 42 ]; then p7=$((p7+1))
+    else say "P7 RED (layout): runtime returned $rc, expected 42"; red=1; fi
+else
+    say "P7 RED (layout): $(grep -m1 '^cc:' "$TMP/u.log")"; red=1
+fi
+for c in case-union-var case-union-global; do
+    if "$TMP/cc_host" "$HERE/$c.c" "$TMP/$c.ce" >"$TMP/$c.log" 2>&1 && [ -s "$TMP/$c.ce" ]; then
+        "$ROOT/tests/ce_native32" --root "$TMP" --exitval "$TMP/$c.ce"
+        rc=$?
+        if [ "$rc" = 1 ]; then p7=$((p7+1))
+        else say "P7 RED ($c): runtime returned $rc, expected 1"; red=1; fi
+    else
+        say "P7 RED ($c): $(grep -m1 '^cc:' "$TMP/$c.log")"; red=1
+    fi
+done
+[ "$p7" = 3 ] && say "P7 PASS: union 3/3 compile + runtime (sizeof/offset, local, global)"
+
 # P4: the bracketed token must be the offender (SRC_MAX), never the next token ('y')
 if "$TMP/cc_host" "$HERE/case-bad-token.c" "$TMP/p4.ce" >"$TMP/p4.log" 2>&1; then
     say "P4 RED: bad-token case unexpectedly compiled"; red=1
@@ -101,5 +127,5 @@ if [ -n "$OLD_CC2" ] && [ -f "$OLD_CC2" ]; then
     fi
 fi
 
-[ "$red" = 0 ] && { say "RESULT = GREEN (P1/P2/P3/P4/P5/P6)"; exit 0; }
+[ "$red" = 0 ] && { say "RESULT = GREEN (P1/P2/P3/P4/P5/P6/P7)"; exit 0; }
 say "RESULT = RED"; exit 1
