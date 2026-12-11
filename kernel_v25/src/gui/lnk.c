@@ -87,8 +87,43 @@ const char *lnk_err_name(int rc) {
     return "?";
 }
 
+int lnk_is_installer(const char *target) {
+    /* 只认基名：install / installer / catos-install（大小写不敏感，可带扩展名）。
+     * 不看目录，因为安装器可能以 /bin/install、/Apps/catos-install.ce 等形式出现。 */
+    if (!target || target[0] != '/') return 0;
+    const char *b = target;
+    for (const char *p = target; *p; p++) if (*p == '/') b = p + 1;
+    int n = lnk_slen(b);
+    int dot = -1;
+    for (int i = 0; i < n; i++) if (b[i] == '.') dot = i;
+    int stem = (dot >= 0) ? dot : n;
+    static const char *const k_names[] = { "install", "installer", "catos-install" };
+    for (unsigned k = 0; k < sizeof(k_names) / sizeof(k_names[0]); k++) {
+        const char *want = k_names[k];
+        int wl = lnk_slen(want);
+        if (wl != stem) continue;
+        int same = 1;
+        for (int i = 0; i < wl; i++)
+            if (lnk_lower(b[i]) != want[i]) { same = 0; break; }
+        if (same) return 1;
+    }
+    return 0;
+}
+
 int lnk_dispatch(const char *target) {
     if (!target || target[0] != '/') return LNK_BAD_PATH;
+    /* 安装器目标优先：它通常不是普通文件，落到后面的存在性判断只会变成
+     * "什么都没发生"，用户不知道该怎么办。 */
+    if (lnk_is_installer(target)) {
+        static char label[FS_PATH_MAX + 8];
+        int o = 0;
+        const char *r = "installer ";
+        while (*r && o < (int)sizeof(label) - 1) label[o++] = *r++;
+        for (int i = 0; target[i] && o < (int)sizeof(label) - 1; i++) label[o++] = target[i];
+        label[o] = 0;
+        ro_mode_notice_install(label);
+        return 0;
+    }
     if (fs_is_dir(target)) { gui_filemgr_open(target); return 0; }
     int n = lnk_slen(target);
     int dot = -1;

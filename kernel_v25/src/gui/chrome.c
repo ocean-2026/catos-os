@@ -1043,6 +1043,9 @@ static void desk_open_entry(int i) {
         if (rc2 == LNK_OK) { ser_write(" tgt="); ser_write(tgt); }
         ser_write("\n");
         if (rc2 == LNK_OK) {
+            /* 安装器目标一般不是真实文件（shell 内建），先交给分派器给说明，
+             * 否则这里会打一条 LNK:dangling 然后静默返回，用户点了没反应。 */
+            if (lnk_is_installer(tgt)) { lnk_dispatch(tgt); return; }
             if (!fs_is_dir(tgt)) {
                 uint32_t cl = 0, sz = 0;
                 if (fs_resolve_file(tgt, &cl, &sz) != 0) {

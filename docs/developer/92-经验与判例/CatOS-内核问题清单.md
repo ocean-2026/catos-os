@@ -1244,3 +1244,20 @@ RESULT = GREEN
 **账户持久化**：新增 `tests/disk_account_persist_probe.py`（`disk-persist` 闸门，6/6 GREEN）——盘引导下 `useradd zk9q` → `ACCT:created uid=150`，**QEMU 实际打开的镜像里出现 `zk9q`**；把该盘拷回种子再做第二次冷启动，再执行同一命令**不再出现 `ACCT:created`**（账户已存在），证明写入真的跨重启存活。这条与 §45 的“预览态不落盘”正好构成交付红线的两侧证据。
 
 **又是判据错、不是内核错**：初版探针搜的是调用方传入的种子盘，D3/D5 双 FAIL。原因是 `tests/qemu_driver.py` 的 `_stage_image()` 会把镜像拷到 `/tmp/catos_qemu_stage_<pid>/` 再挂载（为绕开网络文件系统的 OFD 锁），写入落在 staged 副本上；函数 docstring 已经写了“read-back MUST use `boot.staged_disk`”。改用它之后一次通过。凡“跑完回读镜像”的探针都要走这个路径，否则结论恒为“没写”。
+
+## §47 `.lnk` 指向安装器时不能"点了没反应"（2026-12-11 10:00–10:45）
+
+**现象**：快捷方式内容若是 `/bin/install`（install 是 shell 内建，不是真实文件），桌面/文件管理器点击后什么都不发生。原因有两层：GUI 入口先做 `fs_resolve_file()` 存在性检查，失败只打 `LNK:dangling` 就 `return`；即使交给 `lnk_dispatch()`，目标无扩展名也会落到末尾的 `LNK_DANGLING`。
+
+**修法**：新增 `lnk_is_installer()`（只看基名：install / installer / catos-install，大小写不敏感、可带扩展名），三处接入：
+- `chrome.c` 桌面入口：安装器目标在存在性检查**之前**就交给分派器；
+- `lnk_dispatch()` 首位：安装器目标直接给说明，不再往下探；
+- `ro_mode_notice_install()`：预览态打 `ROMODE:note install …` + `INSTALL:preview-block`，并明确"要安装请重启选「安装 CatOS」"；完整态打 `INSTALL:full`，用条件式措辞（ISO 的「安装(full)」条目也是 full，直接说"已安装"是错的）。
+
+**判据**：新增 `tests/lnk_install_note_probe.py`，`mkdisk.py --seed-lnk /bin/install` 预置 `/install.lnk`，文件管理器 `/` 过滤 `install` 后回车打开。预览态 5/5、完整态 4/4；预览态同时断言 `ROMODE:block` **不出现**——这不是"写入被拦"，说成拦截就是口径错。
+
+## §48 文件管理器窗口内的 LFN 复验（不是 shell 对了 GUI 就对）
+
+`ls /pkg` 已证明内核 `fat_list_dir_view()` 返回长名，但列表项绘制用的是 `f->names[]`，仍是另一条消费路径，必须单独取证。新增 `tests/filemgr_lfn_view_probe.py`：`/` 过滤 `pkg` → 回车进目录 → 再回车打开首项，读它自报的 `FM:open-entry name=`。6/6 GREEN，`bc.catpkg` 原样，无 `bc.cat`。
+
+**顺手记下的外观事实**：图标视图会把长名省略成 `bc.cat...`（任何长名都这样，与 8.3 无关），右侧信息栏是完整名。列表视图按钮的命中区随窗口几何漂移，串口打印坐标不可信，试了三轮点不中，故不把"切列表视图"写成判据。

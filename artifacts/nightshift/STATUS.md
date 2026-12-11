@@ -854,3 +854,12 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - **判据自纠**：初版搜种子盘 → D3/D5 双 FAIL。`qemu_driver._stage_image()` 改挂 `/tmp/catos_qemu_stage_<pid>/` 副本，回读须用 `boot.staged_disk`。这是本轮第二次“判据假、内核真”（第一次在 §45 的 ATA 镜像搜索）。已写进 §46，后续所有回读型探针统一走 staged 路径。
 - 交付：内核字节未变（payload `28213b80`），`v2.83.16` 仍是有效交付，本轮不产新 ISO。
 - 红线：无未验证项标完成；未落凭证；未新建定时任务。
+
+## 2026-12-11 10:00–10:45 巡检（10:00 轮）
+
+- 开轮：`38f99be` 双分支同步、工作树 CLEAN、QEMU FREE、0 僵尸；四线仍无存活线程，主代理当轮推进两件实事。
+- **实事一 · GUI 侧 LFN 复验**：`tests/filemgr_lfn_view_probe.py` 6/6 GREEN——文件管理器进 `/pkg` 打开首项，`FM:open-entry name=bc.catpkg`，无 `bc.cat`。补上了此前"只有 shell 证据"的缺口。附带事实：图标视图长名省略成 `bc.cat...`（任何长名皆然），信息栏完整；列表视图按钮命中区点不中，故不列判据。
+- **实事二 · `.lnk`→安装器专用文案**（T-32 第三项）：新增 `lnk_is_installer()` + `ro_mode_notice_install()`，`chrome.c` 在存在性检查前放行、`lnk_dispatch()` 首位拦截。预览态 `INSTALL:preview-block` 5/5、完整态 `INSTALL:full` 4/4，且预览态断言 `ROMODE:block` 不出现（不是写入拦截）。
+- 门禁 `NIGHT-20261211g`：14/14 GREEN，payload `56f57d06`。分片跑中途遇一次 `ABORTED`（跑完 pixel 后中断，环境抖动，非门失败），按 3~4 门重切后全部 GREEN 并 finalize。
+- 交付 `catos-v2.83.17.iso`：12,779,520 B，md5 `e4657de8…`，payload MATCH；内核 md5 `0d446528…`。
+- 红线：无未验证项标完成；未落凭证；未新建定时任务；10:xx 已过 06:00 解禁，推送合规。

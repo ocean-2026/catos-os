@@ -609,7 +609,7 @@ def seed_autostart_image(path):
 
 
 def build(out_path, miB, with_files=True, stage1=None, stage2=None,
-          kernel=None):
+          kernel=None, seed_lnk=None):
     g = _load_gen_builtin()
     img = FatImage(miB)
     if stage1 and os.path.exists(stage1):
@@ -672,6 +672,13 @@ def build(out_path, miB, with_files=True, stage1=None, stage2=None,
             kclus = img.write_file(kdata)
             img.dir_add(dirs["boot"], "KERNEL.BIN", 0x20, kclus, len(kdata))
             img._file_index.append(("/boot/KERNEL.BIN", kclus, len(kdata)))
+        # tests: 预置一个指向安装器的 .lnk（8.3 名字 install.lnk），用来验证
+        # 「.lnk -> 安装器」的专用文案。只在测试显式传 --seed-lnk 时写入。
+        if seed_lnk:
+            ldata = (seed_lnk + "\n").encode("utf-8")
+            lclus = img.write_file(ldata)
+            img.dir_add(root, "install.lnk", 0x20, lclus, len(ldata))
+            img._file_index.append(("/install.lnk", lclus, len(ldata)))
         # LFN round-trip self-check: every build-time name that 8.3 cannot
         # hold must come back byte-exact from the directory just written.
         # This guards the defect that shipped files as BC.CAT / DESKTOP.CAT:
@@ -715,6 +722,7 @@ def main():
     miB = 64
     with_files = True
     stage1 = stage2 = kernel = None
+    seed_lnk = None
     i = 0
     while i < len(args):
         a = args[i]
@@ -736,11 +744,14 @@ def main():
         elif a == "--no-files":
             with_files = False
             i += 1
+        elif a == "--seed-lnk":
+            seed_lnk = args[i + 1]
+            i += 2
         else:
             print("usage: mkdisk.py -o catos_disk.img [-m 64] [--no-files] "
-                  "[--stage1 FILE --stage2 FILE --kernel FILE]")
+                  "[--stage1 FILE --stage2 FILE --kernel FILE] [--seed-lnk TARGET]")
             return 2
-    return build(out, miB, with_files, stage1, stage2, kernel)
+    return build(out, miB, with_files, stage1, stage2, kernel, seed_lnk)
 
 
 if __name__ == "__main__":

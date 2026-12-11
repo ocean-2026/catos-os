@@ -76,8 +76,30 @@ void ro_mode_notice_account(const char *what) {
     ser_write("ACCT:preview-block\n");
 }
 
-void ro_mode_block(const char *what) {
-    vga_write("preview mode: write blocked -- ");
+void ro_mode_notice_install(const char *what) {
+    /* 安装器不是"写一个文件"，是整个盘重写：预览态不能跑，也不能说"关掉预览
+     * 再试"——关掉预览的 ISO 会话仍会重写目标盘。正确动作是从启动菜单选
+     * 「安装 CatOS」。已装盘上再点它则应说明"无需安装"。 */
+    if (ro_mode_active()) {
+        vga_write("preview mode: the installer rewrites a whole disk, so it does not run here\n");
+        vga_write("  预览模式：安装器会重写目标硬盘，试用态不执行\n");
+        vga_write("  要安装请重启，在启动菜单选择「安装 CatOS」\n");
+        ser_write("ROMODE:note install ");
+        ser_write(what ? what : "install");
+        ser_write("\n");
+        ser_write("INSTALL:preview-block\n");
+        return;
+    }
+    /* 完整态下不要武断说"已安装"：ISO 的「安装(full)」条目也是 full，
+     * 只是盘上还没系统。所以给条件式说明，两种情形都成立。 */
+    vga_write("full mode: the installer runs from the install boot entry\n");
+    vga_write("  完整态：安装器由启动菜单的「安装 CatOS」条目执行\n");
+    vga_write("  已是硬盘安装态则无需再装；要重装请从安装介质启动\n");
+    ser_write("ROMODE:note install full\n");
+    ser_write("INSTALL:full\n");
+}
+
+void ro_mode_block(const char *what) {    vga_write("preview mode: write blocked -- ");
     vga_write(what ? what : "write");
     vga_write("\n  预览模式：已拦截，未写入磁盘；关闭预览（preview off）后重试\n");
     ser_write("ROMODE:block ");

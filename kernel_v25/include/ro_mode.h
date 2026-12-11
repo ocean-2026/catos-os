@@ -44,6 +44,13 @@ void ro_mode_notice(const char *what);
  * `ROMODE:note account <what>`. */
 void ro_mode_notice_account(const char *what);
 
+/* Installer variant: a `.lnk` that points at the installer.  In preview the
+ * installer must not run (it writes a whole disk, not one file), so the text
+ * sends the user to the "安装 CatOS" boot entry instead of saying "blocked".
+ * On an installed disk it says there is nothing to install.  Serial tags:
+ * `ROMODE:note install <what>` + `INSTALL:preview-block` / `INSTALL:already`. */
+void ro_mode_notice_install(const char *what);
+
 /* Short text for status lines / banners (GUI). */
 const char *ro_mode_banner(void);
 

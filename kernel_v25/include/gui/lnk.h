@@ -21,6 +21,7 @@ int  lnk_is_path(const char *name);                 /* 扩展名 .lnk（大小�
 int  lnk_target(const char *path, char *out, int cap);
 int  lnk_resolve(const char *path, char *out, int cap, int *depth_out);
 /* 按目标类型分派（目录→filemgr、txt→notepad、bmp/ppm→images、.ce/.sh→run）。0=已分派 */
+int  lnk_is_installer(const char *target);       /* 基名 install/installer/catos-install */
 int  lnk_dispatch(const char *target);
 const char *lnk_err_name(int rc);
 
