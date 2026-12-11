@@ -174,15 +174,17 @@ static uint32_t blend(uint32_t a, uint32_t b, int wa, int wb) {
 
 /* 内容面板（ROLE_PANEL）不透明保留区：玻璃只作用于外框 / 标题条 / 留白，
  * 面板自身底色不被背景采样/折射/高光替换，保证文字对比度与 pixel 基线成立。 */
-#define KEEP_MAX 16
+#define KEEP_MAX 64   /* pixel corner 组面板多于 16 个时，超出者没有保留区 → 被玻璃吃掉 */
 static int keep_n;
 static struct { int x, y, w, h; } keep[KEEP_MAX];
 
 static void keep_collect(block *b) {
     if (!b) return;
-    if (b->st.role_bg == ROLE_PANEL && keep_n < KEEP_MAX) {
-        keep[keep_n].x = b->x; keep[keep_n].y = b->y;
-        keep[keep_n].w = b->w; keep[keep_n].h = b->h;
+    if ((b->st.role_bg == ROLE_PANEL || b->st.role_bg == ROLE_BG || b->st.role_bg == ROLE_BAR) && keep_n < KEEP_MAX) {
+        /* 外扩 1px：面板与父框之间的 1px 接缝由父底色构成，
+         * 不扩会被玻璃吃掉——pixel corner 组左边/右边 46px 缺墨就是这个。 */
+        keep[keep_n].x = b->x - 1; keep[keep_n].y = b->y - 1;
+        keep[keep_n].w = b->w + 2; keep[keep_n].h = b->h + 2;
         keep_n++;
     }
     for (block *c = b->first_child; c; c = c->next_sibling) keep_collect(c);
@@ -231,8 +233,9 @@ void glass_apply(block *root) {
             uint32_t back = g_c[sy * w + sx];
 
             /* 镜面高光：|N·L| 定点近似，仅边缘带。 */
+            /* 有向点积：只有朝向光源（右上）的边缘才有镜面，背光边不画。
+             * 旧实现取绝对值 ⇒ 左/下边也被提亮，pixel corner 的左右 1px 列因此变色。 */
             int dot = (nx * Lx + ny * Ly) / 127;
-            if (dot < 0) dot = -dot;
             uint32_t body = gfx24_getpx(root->x + x, root->y + y);
             uint32_t out = blend(body, back, 8, 2);
             if (band && dot > 40) {
