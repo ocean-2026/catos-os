@@ -86,6 +86,17 @@ for c in case-union-var case-union-global; do
 done
 [ "$p7" = 3 ] && say "P7 PASS: union 3/3 compile + runtime (sizeof/offset, local, global)"
 
+# P8: function-pointer dereference call `(*fp)(args)`: assign the function
+# address, then call through the parenthesized dereference; must return 3.
+if "$TMP/cc_host" "$HERE/case-fptr-deref-call.c" "$TMP/p8.ce" >"$TMP/p8.log" 2>&1 && [ -s "$TMP/p8.ce" ]; then
+    "$ROOT/tests/ce_native32" --root "$TMP" --exitval "$TMP/p8.ce"
+    rc=$?
+    if [ "$rc" = 3 ]; then say "P8 PASS: (*fp)(1,2) indirect call returns 3"
+    else say "P8 RED (deref-call): runtime returned $rc, expected 3"; red=1; fi
+else
+    say "P8 RED (deref-call): $(grep -m1 '^cc:' "$TMP/p8.log")"; red=1
+fi
+
 # P4: the bracketed token must be the offender (SRC_MAX), never the next token ('y')
 if "$TMP/cc_host" "$HERE/case-bad-token.c" "$TMP/p4.ce" >"$TMP/p4.log" 2>&1; then
     say "P4 RED: bad-token case unexpectedly compiled"; red=1
@@ -127,5 +138,5 @@ if [ -n "$OLD_CC2" ] && [ -f "$OLD_CC2" ]; then
     fi
 fi
 
-[ "$red" = 0 ] && { say "RESULT = GREEN (P1/P2/P3/P4/P5/P6/P7)"; exit 0; }
+[ "$red" = 0 ] && { say "RESULT = GREEN (P1/P2/P3/P4/P5/P6/P7/P8)"; exit 0; }
 say "RESULT = RED"; exit 1

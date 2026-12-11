@@ -1431,6 +1431,18 @@ static void gen_postfix(void) {
                 g_lv_sz = (s->stidx >= 0) ? g_st[s->stidx].size : s->sz;
                 if (g_lv_sz < 1) g_lv_sz = 4;
                 g_lv_step = 1;
+                if (s->kind == SY_FPTR && outer == OP_LP) {
+                    /* (*fp)(args): parenthesized dereference of a function
+                     * pointer is the indirect-call form of `fp(args)`; the
+                     * slot value itself is the call target — do NOT load the
+                     * pointee through it. */
+                    g_ti++;                 /* outer '(' */
+                    int n = push_args();
+                    gen_lvalue(s, 1);
+                    ob8(0xFF); ob8(0xD0);       /* call eax */
+                    e_add_esp(n * 4);
+                    return;
+                }
                 gen_load(s, 0);             /* eax = pointer value = pointee address */
                 if (outer == OP_INC || outer == OP_DEC) {
                     g_ti++;
@@ -2146,13 +2158,23 @@ static int cexpr_value(void) { return cexpr_eq(); }
 
 /* parse a function-pointer declarator `(*name)(params)` after the return type
  * has been consumed; returns 0 if the cursor is not at `(*`.  The parameters
- * are skipped (arity is not checked in this first cut). */
+ * are skipped (arity is not checked in this first cut).  An optional `[N]`
+ * between the name and `)` declares an array of function pointers,
+ * `(*name[N])(params)`; each slot is one 4-byte pointer. */
 static sym_t *parse_fptr_local(int rsz, int rptr, int rst, int uns, int is_const) {
     if (!accept_op(OP_LP)) return 0;
     if (!accept_op(OP_STAR)) { err_set("function pointer: expected *"); return 0; }
     token_t *nm = cur();
     if (nm->kind != TK_ID) { err_set("function pointer name expected"); return 0; }
     g_ti++;
+    int is_arr = 0, ndim = 0, dim[MAXDIM];
+    if (accept_op(OP_LSB)) {
+        int d = const_size();
+        if (!d) d = 16;
+        if (!accept_op(OP_RSB)) err_set("expected ]");
+        dim[ndim++] = d;
+        is_arr = 1;
+    }
     if (!accept_op(OP_RP)) { err_set("function pointer: expected )"); return 0; }
     if (accept_op(OP_LP)) {
         int depth = 1;
@@ -2162,7 +2184,8 @@ static sym_t *parse_fptr_local(int rsz, int rptr, int rst, int uns, int is_const
             g_ti++;
         }
     }
-    sym_t *s = local_new(nm->sp, nm->len, 4, 1, 0, 0, 0, rst, uns, is_const);
+    sym_t *s = local_new(nm->sp, nm->len, 4, 1, is_arr, dim, ndim, rst,
+                         uns, is_const);
     if (s) { s->kind = SY_FPTR; s->sz = rsz; s->is_ptr = rptr ? rptr : 1; }
     return s;
 }
@@ -2703,6 +2726,27 @@ static void parse_typedef(void) {
     }
     int sz = 4, ptr = 0, st = -1, tuns = 0, tconst = 0;
     if (!parse_type(&sz, &ptr, &st, &tuns, &tconst)) { err_set("typedef type expected"); return; }
+    /* typedef function pointer: `typedef ret (*name)(params);` — the alias
+     * is a 4-byte pointer; parameter types are skipped like the local case. */
+    if (at_op(OP_LP)) {
+        g_ti++;
+        if (!accept_op(OP_STAR)) { err_set("function pointer: expected *"); return; }
+        token_t *nm = cur();
+        if (nm->kind != TK_ID) { err_set("function pointer name expected"); return; }
+        g_ti++;
+        if (!accept_op(OP_RP)) { err_set("function pointer: expected )"); return; }
+        if (accept_op(OP_LP)) {
+            int depth = 1;
+            while (depth > 0 && cur()->kind != TK_EOF) {
+                if (at_op(OP_LP)) depth++;
+                else if (at_op(OP_RP)) depth--;
+                g_ti++;
+            }
+        }
+        add_alias(nm->sp, nm->len, 4, 1, st);
+        if (!accept_op(OP_SEMI)) err_set("expected ;");
+        return;
+    }
     token_t *nm = cur();
     if (nm->kind != TK_ID) { err_set("typedef name expected"); return; }
     g_ti++;

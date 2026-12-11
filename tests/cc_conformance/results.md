@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-11 21:29:21
+- 运行时间: 2026-12-12 00:12:11
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
 - 用例总数: **80**
-- 实际 PASS: **64**；实际 FAIL: **16**
+- 实际 PASS: **67**；实际 FAIL: **13**
 
 > 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，未做美化。
 
@@ -38,10 +38,10 @@
 | 26 | `026-bitfield-assign.c` | bitfield | FAIL | **FAIL** | 0 | cc: line 7: expected ; in struct [token: punct :] |
 | 27 | `027-bitfield-mixed.c` | bitfield | FAIL | **FAIL** | 0 | cc: line 6: expected ; in struct [token: punct :] |
 | 28 | `028-fptr-decl.c` | func-pointer | PASS | **PASS** | 98 | - |
-| 29 | `029-fptr-call.c` | func-pointer | FAIL | **FAIL** | 0 | cc: line 9: expected ; [token: punct (] |
+| 29 | `029-fptr-call.c` | func-pointer | FAIL | **PASS** | 136 | - |
 | 30 | `030-fptr-assign.c` | func-pointer | PASS | **PASS** | 116 | - |
-| 31 | `031-fptr-typedef.c` | func-pointer | FAIL | **FAIL** | 0 | cc: line 6: typedef name expected [token: punct (] |
-| 32 | `032-fptr-array.c` | func-pointer | FAIL | **FAIL** | 0 | cc: line 7: function pointer: expected ) [token: punct [] |
+| 31 | `031-fptr-typedef.c` | func-pointer | FAIL | **PASS** | 56 | - |
+| 32 | `032-fptr-array.c` | func-pointer | FAIL | **PASS** | 56 | - |
 | 33 | `033-va-list.c` | variadic | PASS | **PASS** | 116 | - |
 | 34 | `034-ellipsis-param.c` | variadic | FAIL | **FAIL** | 0 | cc: line 6: unsupported parameter type [token: punct .] |
 | 35 | `035-va-start.c` | variadic | FAIL | **FAIL** | 0 | cc: line 6: unsupported parameter type [token: punct .] |

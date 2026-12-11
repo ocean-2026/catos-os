@@ -1,0 +1,17 @@
+timestamp: 2026-12-12T00:12:32+08:00
+mode: host shim chain (no QEMU, no ISO)
+host gcc: gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+python: Python 3.12.11
+source: kernel_v25/extapp/cc.c
+stage1 log: artifacts/cc-bootstrap/20261212-0010-b1b2/b2-host-post/host-stage1.log
+stage2 log: artifacts/cc-bootstrap/20261212-0010-b1b2/b2-host-post/host-stage2.log
+source bytes: 147895 (stage2 147895)
+tokens: 30063 (stage2 30063)
+code/data: 129444/89214 (stage2 129444/89214)
+CC2: artifacts/cc-bootstrap/20261212-0010-b1b2/b2-host-post/host/bin/CC2.CE
+  size=218682 md5=93a926994f08c6adecc6433ccb4cb3e0 sha256=3924e86cf2dd8d731230ea6db0b16df1c3cfb2afee5f1c71df1ab865c152aaea
+CC3: artifacts/cc-bootstrap/20261212-0010-b1b2/b2-host-post/host/bin/CC3.CE
+  size=218682 md5=93a926994f08c6adecc6433ccb4cb3e0 sha256=3924e86cf2dd8d731230ea6db0b16df1c3cfb2afee5f1c71df1ab865c152aaea
+verdict: PASS
+reference baseline (2026-12-11-2128-union, 仅对照不判据):
+  md5=7fa0e08f00041f60d869ba71499a8009 size=217350
