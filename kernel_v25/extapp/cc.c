@@ -1056,6 +1056,7 @@ static void e_ldsx_eax_ptr(void) { ob8(0x0F); ob8(0xBE); ob8(0x00); }
 static void e_ldzx_eax_ptr(void) { ob8(0x0F); ob8(0xB6); ob8(0x00); }
 static void e_st_eax_ptr(void) { ob8(0x89); ob8(0x08); }     /* mov [eax],ecx */
 static void e_st8_eax_ptr(void) { ob8(0x88); ob8(0x08); }    /* mov [eax],cl  */
+static void e_store_sz(int sz) { if (sz == 1) e_st8_eax_ptr(); else e_st_eax_ptr(); }
 static void e_push_eax(void) { ob8(0x50); }
 static void e_push_ecx(void) { ob8(0x51); }
 static void e_pop_eax(void) { ob8(0x58); }
@@ -1444,7 +1445,7 @@ static void gen_postfix(void) {
                         gen_assign_expr();
                         e_mov_ecx_eax();
                         e_pop_eax();
-                        if (g_lv_sz == 1) e_st8_eax_ptr(); else e_st_eax_ptr();
+                        e_store_sz(g_lv_sz);
                         e_mov_eax_ecx();
                         return;
                     }
@@ -1469,7 +1470,7 @@ static void gen_postfix(void) {
                     e_push_eax();               /* result */
                     e_mov_eax_ecx();            /* eax = address */
                     ob8(0x8B); ob8(0x0C); ob8(0x24); /* ecx=[esp]=result */
-                    if (g_lv_sz == 1) e_st8_eax_ptr(); else e_st_eax_ptr();
+                    e_store_sz(g_lv_sz);
                     e_pop_eax();
                     return;
                 }
@@ -1845,7 +1846,7 @@ static void gen_assign_expr(void) {
                         gen_assign_expr();        /* rhs -> eax */
                         e_mov_ecx_eax();          /* ecx = value */
                         e_pop_eax();              /* eax = address */
-                        if (es == 1) e_st8_eax_ptr(); else e_st_eax_ptr();
+                        e_store_sz(es);
                         e_mov_eax_ecx();          /* result = value */
                         return;
                     }
@@ -1874,7 +1875,7 @@ static void gen_assign_expr(void) {
                     e_push_eax();                    /* result */
                     e_mov_eax_ecx();                 /* eax = address */
                     ob8(0x8B); ob8(0x0C); ob8(0x24); /* mov ecx,[esp] : result */
-                    if (es == 1) e_st8_eax_ptr(); else e_st_eax_ptr();
+                    e_store_sz(es);
                     e_pop_eax();                     /* result */
                     return;
                 }
@@ -2216,7 +2217,7 @@ static int init_elem(sym_t *s, int off, uint32_t unit, int ptr) {
     e_push_eax();
     e_lea_eax_ebp(s->off + off);
     e_pop_ecx();
-    if (unit == 1) e_st8_eax_ptr(); else e_st_eax_ptr();
+    e_store_sz(unit);
     return 1;
 }
 
