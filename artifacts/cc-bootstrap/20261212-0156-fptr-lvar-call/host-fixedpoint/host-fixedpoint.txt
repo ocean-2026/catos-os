@@ -1,0 +1,17 @@
+timestamp: 2026-12-12T01:56:21+08:00
+mode: host shim chain (no QEMU, no ISO)
+host gcc: gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+python: Python 3.12.11
+source: kernel_v25/extapp/cc.c
+stage1 log: artifacts/cc-bootstrap/20261212-0156-fptr-lvar-call/host-fixedpoint/host-stage1.log
+stage2 log: artifacts/cc-bootstrap/20261212-0156-fptr-lvar-call/host-fixedpoint/host-stage2.log
+source bytes: 150383 (stage2 150383)
+tokens: 30367 (stage2 30367)
+code/data: 130961/89316 (stage2 130961/89316)
+CC2: artifacts/cc-bootstrap/20261212-0156-fptr-lvar-call/host-fixedpoint/host/bin/CC2.CE
+  size=220301 md5=b5b38501d130fc649c549464c02ed0af sha256=ba592b0828b649c76afadc71e4390eda4eabf5898eb08111f6328f28de34d83a
+CC3: artifacts/cc-bootstrap/20261212-0156-fptr-lvar-call/host-fixedpoint/host/bin/CC3.CE
+  size=220301 md5=b5b38501d130fc649c549464c02ed0af sha256=ba592b0828b649c76afadc71e4390eda4eabf5898eb08111f6328f28de34d83a
+verdict: PASS
+reference baseline (2026-12-11-2128-union, 仅对照不判据):
+  md5=7fa0e08f00041f60d869ba71499a8009 size=217350
