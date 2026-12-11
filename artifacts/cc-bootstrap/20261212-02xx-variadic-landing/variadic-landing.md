@@ -4,20 +4,20 @@
 
 ## 1. 基线
 
-- 基线 commit `ce76d0f`（代码 HEAD `f721138`）。
-- 基线实测（真实池 OB_MAX=131072）：**code 129,922 / 131,072（余 1,150 B）**；tokens 30,034 / 32,500（余 2,466）；源码 149,106 / 172,032；data 89,316；conformance **75/5**；固定点 `c7ed5324…`/219,262 B；repro P1–P9 GREEN。
+- **当前基线（R1–R4 等价重构落地后）**：HEAD 见 §5；实测（真实池 OB_MAX=131072）：**code 129,239 / 131,072（余 1,833 B）**；tokens 29,840 / 32,500；源码 148,794 / 172,032；data 89,316；conformance **75/5**；固定点 **218,579 B** md5 `79251a83067a941b4b97125e62ee9d6b`；repro P1–P9 GREEN。
+- 历史旧基线（重构前，仅留档）：code 129,922 / 余 1,150 B；固定点 `c7ed5324…`/219,262 B。R1–R4 为行为等同抽取，74 个出镜像用例 `.ce` 逐字节一致、5 条拒绝路径 rc+stderr 全对齐。
 - 测量法：scratch 副本临时抬 `OB_MAX 131072→262144` 只读 code 体积；落地补丁**不含** OB_MAX 改动，仓库常量全程 131072。
 
 ## 2. 变体实测（对基线 129,922）
 
 | 变体 | 改动 | code B | Δcode | data B | 源码 B | tokens | 真实池能否落 | conformance |
 |---|---|---:|---:|---:|---:|---:|---|---|
-| 基线 | — | 129,922 | — | 89,316 | 149,106 | 30,034 | 余 1,150 B | 75/5 |
-| **A** 仅省略号形参 | 只 `parse_func` 吞 `...` | 130,236 | **+314** | 89,316 | 149,389 | 30,085 | **能落，余 836 B** | **76/4**（仅 034 翻绿） |
-| **全量 slim** A+B+C | 省略号 + `va_list` 类型 + 内置占位（减重版） | **130,865** | **+943** | 89,332 | 150,082 | 30,186 | **能落，余 207 B** | **78/2**（仅 016/017） |
-| 全量 overpool（归档） | 原始参考实现，含独立 `skip_paren` 函数 + 三次全串比较 + 深度计数 | 131,181 | +1,259 | 89,366 | 150,490 | 30,263 | **不可落：超池 109 B** | 78/2（抬池 scratch） |
+| 新基线（R1–R4 后） | — | 129,239 | — | 89,316 | 148,794 | 29,840 | 余 1,833 B | 75/5 |
+| **A** 仅省略号形参 | 只 `parse_func` 吞 `...` | 129,553 | **+314** | 89,316 | 149,077 | 29,891 | **能落，余 1,519 B** | **76/4**（仅 034 翻绿） |
+| **全量 slim** A+B+C | 省略号 + `va_list` 类型 + 内置占位（减重版） | **130,182** | **+943** | 89,332 | 149,770 | 29,992 | **能落，余 890 B** | **78/2**（仅 016/017） |
+| 全量 overpool（归档，旧基线） | 原始参考实现，含独立 `skip_paren` 函数 + 三次全串比较 + 深度计数 | 131,181 | +1,259（旧基线） | 89,366 | 150,490 | 30,263 | **不可落，已归档勿落** | 78/2（抬池 scratch） |
 
-- token 不绑：slim +152，余 2,314；先触顶的仍是 code 池。
+- token 不绑：slim +152，余 2,508；先触顶的仍是 code 池。
 - 减重明细、逐版 Δcode 与组件账单见 `../20261212-03xx-variadic-slim/slim-audit.md`。
 
 ## 3. 补丁清单
@@ -43,20 +43,19 @@
 
 ## 4. 预期落地值（scratch 实测，真实池）
 
-### 全量 slim 包（推荐，真实池验证）
+### 全量 slim 包（推荐，新基线 scratch 实测）
 
-- 落完 code **130,865 / 131,072，余 207 B**；tokens 30,186；源码 150,082；data 89,332。
+- 落完 code **130,182 / 131,072，余 890 B**；tokens 29,992；源码 149,770；data 89,332。
 - conformance **78 PASS / 2 FAIL**（仅 016/017）；两遍剥离时间戳逐字节一致；对基线仅 034/035/036 FAIL→PASS，**无 PASS 回退**。
-- 宿主固定点 CC2==CC3：**220,221 B**，md5 `ec2129a749f434784ae20ac2033de36a`，sha256 `9cd45182f9c5729c95436d41b15fc2ea6635c16962a01aa5ec9f7e0dba7a6c49`。
-- repro **P1–P9 GREEN**（P9 局部槽 fptr 返回 3，P3 自举复现 `ec2129a7…`，无回退）。
-- 证据：`../20261212-03xx-variadic-slim/logs/slim-conformance-run{1,2}.md`、`fp/host-fixedpoint.txt`、`repro/slim.log`。
+- 宿主固定点 CC2==CC3：**219,538 B**，md5 `83fc024b2063e93fbd2b21a81f55e8e1`，sha256 `4751603c7251e446e24ad71603fdaa28eb57cfa8bcede43123b8dc19814c5371`。
+- repro **P1–P9 GREEN**（P9 局部槽 fptr 返回 3，P3 自举复现 `83fc024b…`，无回退）。
 
-### A 兜底包（只落 034）
+### A 兜底包（只落 034，新基线 scratch 实测）
 
-- 落完 code **130,236 / 131,072，余 836 B**；tokens 30,085；源码 149,389；data 89,316。
+- 落完 code **129,553 / 131,072，余 1,519 B**；tokens 29,891；源码 149,077；data 89,316。
 - conformance **76 PASS / 4 FAIL**（016/017/035/036）；两遍逐字节一致；仅 034 翻绿。
-- 宿主固定点 CC2==CC3：**219,576 B**，md5 `b1a25a80afc78fcff89607a5aec867d0`，sha256 `1fcd822dc0255ed84cd1a86db6e933066034815caf2d3beda439fbf259fc02fd`。
-- repro **P1–P9 GREEN**。证据：`logs/A-conformance-run{1,2}.md`、`fixedpoint/A/host-fixedpoint.txt`、`repro/A.log`。
+- 宿主固定点 CC2==CC3：**218,893 B**，md5 `dd2b6120432bd0acdd20a32f345ddc2b`，sha256 `42da0baccdcc61b579fe28d6ec3d4f9ce9ed797163fde4f8c4ac2685be1d4978`。
+- repro **P1–P9 GREEN**。
 
 ## 5. 落地与回滚步骤
 
@@ -69,7 +68,7 @@ cd /home/user/work/catos-cc-boot
 git apply artifacts/cc-bootstrap/20261212-02xx-variadic-landing/variadic-full-slim.patch
 ```
 
-预期：code 130,865（余 207 B）；78/2；固定点 220,221 B `ec2129a7…`；repro GREEN。
+预期：code 130,182（余 890 B）；78/2；固定点 219,538 B `83fc024b…`；repro GREEN。
 
 ### 5.2 兜底：A 只落 034
 
@@ -78,7 +77,7 @@ cd /home/user/work/catos-cc-boot
 git apply artifacts/cc-bootstrap/20261212-02xx-variadic-landing/variadic-034-only.patch
 ```
 
-预期：code 130,236（余 836 B）；76/4；固定点 219,576 B `b1a25a80…`；repro GREEN。
+预期：code 129,553（余 1,519 B）；76/4；固定点 218,893 B `dd2b6120…`；repro GREEN。
 
 ### 5.3 一条式验收链（落地后一遍跑完，直接打印 conformance 数 / 固定点 md5 / code 余量 / repro）
 
@@ -99,8 +98,8 @@ grep -E "CC2:|verdict" /tmp/fp_landing/host-fixedpoint.txt
 CC2=/tmp/fp_landing/host/bin/CC2.CE sh tests/cc_bootstrap_repro/repro.sh | tee /tmp/repro.log | grep -E "RESULT|P3"
 ```
 
-- 全量 slim 预期：`CODE_USED=130865 FREE_CODE=207 B`；`78 PASS / 2 FAIL`；`size=220221 md5=ec2129a749f434784ae20ac2033de36a`、`verdict: PASS`；`RESULT = GREEN`。
-- A 兜底预期：`CODE_USED=130236 FREE_CODE=836 B`；`76 PASS / 4 FAIL`；`size=219576 md5=b1a25a80afc78fcff89607a5aec867d0`；`RESULT = GREEN`。
+- 全量 slim 预期：`CODE_USED=130182 FREE_CODE=890 B`；`78 PASS / 2 FAIL`；`size=219538 md5=83fc024b2063e93fbd2b21a81f55e8e1`、`verdict: PASS`；`RESULT = GREEN`。
+- A 兜底预期：`CODE_USED=129553 FREE_CODE=1519 B`；`76 PASS / 4 FAIL`；`size=218893 md5=dd2b6120432bd0acdd20a32f345ddc2b`；`RESULT = GREEN`。
 
 ### 5.4 回滚（任一门红）
 
