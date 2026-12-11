@@ -140,10 +140,6 @@ static void memzero(char *p, int n) {
  * helpers
  * ================================================================== */
 static int slen(const char *s) { int n = 0; while (s[n]) n++; return n; }
-static int scmp(const char *a, const char *b) {
-    while (*a && *a == *b) { a++; b++; }
-    return (char)*a - (char)*b;
-}
 static void sncpy(char *d, const char *s, int n) {
     /* indexed form: the generic *p = v path has no type info and stores
      * dwords, which corrupts char buffers */
@@ -155,7 +151,6 @@ static int is_digit(int c) { return c >= '0' && c <= '9'; }
 static int is_alpha(int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
 static int is_alnum(int c) { return is_alpha(c) || is_digit(c); }
 static int is_space(int c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
-static int is_upper(int c) { return c >= 'A' && c <= 'Z'; }
 static int name_eqn(const char *a, const char *b, int nb);
 
 static int  g_err;
@@ -216,8 +211,6 @@ static void *cc_alloc(catos_api_t *api, uint32_t n, void *fallback,
 
 /* ---- code output buffer (heap-backed, see cc_alloc) ---- */
 static uint32_t g_olen;
-
-static uint8_t *ob_buf(void) { return g_ob; }
 
 static int g_ob_ovf;   /* R16: ob8 hit g_ob_cap (was silent) */
 static void ob8(uint32_t v) {
