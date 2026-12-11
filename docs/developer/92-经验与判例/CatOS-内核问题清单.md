@@ -1271,3 +1271,27 @@ RESULT = GREEN
 修法：`fm_inst_t` 加 ASCII 字段 `notice[72]`，`fm_status_render()` 在 `notice` 非空时用它在状态栏中段绘制并提前返回；`fm_nav_to()` 清空。`.catpkg`、安装器 `.lnk`、不支持类型三处都改成写 `notice`。截图举证：`artifacts/preview-20261211-lnk-install/note-preview.png` 状态栏显示 `Installer needs reboot: pick "Install CatOS"`。
 
 **教训**：只要产物是 GUI，串口判据必须配一张人眼截图，并且要问一句"这句话在界面上哪一行出现"。否则修的是日志，不是产品。
+
+### §49 诊断把“下一个 token”当成出错 token（2026-12-11 午间，自举线宿主轮）
+
+**现象**：CC2 自编 `cc.c` 报 `SRC_MAX [token: id 'typedef']`，看上去像解析器停在 `typedef` 上，据此一度怀疑 `parse_enum()` 提前收尾。
+
+**根因**（读码，`kernel_v25/extapp/cc.c`）：`parse_program()` 的 “unsupported type or qualifier” 分支
+先 `err_set()` 并把当前 token 名字拼进 `g_msg`，**然后** `g_ti++`；打印处（`cc.c:3139-3146`）用的却是
+`g_tok[g_ti]`。于是 `g_msg` 尾部的符号才是真凶，方括号里的 token 是它的**下一个**。
+最小形态：`SRC_MAX y;` 改前印 `[token: id 'y']`。
+
+**修法**：`err_set()` 内快照 `g_err_ti = g_ti`（`g_ti` 声明上移），新增 `err_tok()` 统一取“出错时那个 token”，
+打印块全改走它。`fix(cc)` commit `923fc98`（+23/−8 行）。
+
+**证据**：改后源码 138,679 B / 28,447 tokens，仍在预算内（SRC_MAX 172,032、TOK_HEAP 32,500）。
+宿主字节级固定点：旧 cc2 编新 `cc.c` → `f566c095bb8d98cca1a047fdd4a33ab6`（209,733 B）；该产物再编同一源码 → **同一 md5**。
+`tests/cc_bootstrap_repro/repro.sh` P1/P2/P3/P4 + N1（旧代 CC2 仍失败）全绿，零 QEMU。
+
+**顺带纠正**：`parse_enum()`（`cc.c:2581-2615`）没有静默 early-return，`break` 是正常出口；
+`SRC_MAX...` 那条是 #57/#58 同族 codegen 缺陷的下游症状，已随三刀消失，不是 enum 语义问题。
+
+**int64（016/017）结论：NOT RUN**。`cc.c` 无任何表达式类型跟踪，宽度只有 `sz==1` 与 `else 4` 两档，
+`long long` 在 `cc.c:1966` 显式拒绝。S1（存储+截断，约 180–260 行）+ S2（运算/调用，约 +250 行）见
+`artifacts/cc-bootstrap/20261211-1240-diag/int64-fix-draft.md`；本轮未改生产代码，不得记作通过。
+建议下一批最小类改挑 init-list（040/041）或 multi-array（047/048），二者不碰类型系统。
