@@ -2697,6 +2697,9 @@ static stdef_t *parse_struct_def(void) {
             if (!accept_op(OP_RSB)) err_set("expected ]");
             is_arr = 1;
         }
+        /* bitfield width `: N`: placeholder cut — width skipped, the slot
+         * keeps the member's full width; real bit packing is M1b. */
+        if (accept_op(OP_COLON)) { if (cur()->kind == TK_NUM) g_ti++; }
         int align = mptr ? 4 : msz;
         if (align > 4) align = 4;
         if (!is_union && align != 1) off = (off + align - 1) & ~(align - 1);
@@ -2725,6 +2728,7 @@ static stdef_t *parse_struct_def(void) {
                 if (!accept_op(OP_RSB)) err_set("expected ]");
                 a2 = 1;
             }
+            if (accept_op(OP_COLON)) { if (cur()->kind == TK_NUM) g_ti++; }
             int al2 = mptr ? 4 : msz;
             if (al2 > 4) al2 = 4;
             if (!is_union && al2 != 1) off = (off + al2 - 1) & ~(al2 - 1);
