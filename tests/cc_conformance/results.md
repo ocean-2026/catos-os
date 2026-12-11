@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-12 01:45:40
+- 运行时间: 2026-12-12 01:48:56
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
 - 用例总数: **80**
-- 实际 PASS: **71**；实际 FAIL: **9**
+- 实际 PASS: **75**；实际 FAIL: **5**
 
 > 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，未做美化。
 
@@ -33,10 +33,10 @@
 | 21 | `021-union-var.c` | union | FAIL | **PASS** | 78 | - |
 | 22 | `022-union-typedef.c` | union | FAIL | **PASS** | 56 | - |
 | 23 | `023-union-global.c` | union | FAIL | **PASS** | 80 | - |
-| 24 | `024-bitfield-int.c` | bitfield | FAIL | **FAIL** | 0 | cc: line 6: expected ; in struct [token: punct :] |
-| 25 | `025-bitfield-var.c` | bitfield | FAIL | **FAIL** | 0 | cc: line 7: expected ; in struct [token: punct :] |
-| 26 | `026-bitfield-assign.c` | bitfield | FAIL | **FAIL** | 0 | cc: line 7: expected ; in struct [token: punct :] |
-| 27 | `027-bitfield-mixed.c` | bitfield | FAIL | **FAIL** | 0 | cc: line 6: expected ; in struct [token: punct :] |
+| 24 | `024-bitfield-int.c` | bitfield | FAIL | **PASS** | 56 | - |
+| 25 | `025-bitfield-var.c` | bitfield | FAIL | **PASS** | 59 | - |
+| 26 | `026-bitfield-assign.c` | bitfield | FAIL | **PASS** | 78 | - |
+| 27 | `027-bitfield-mixed.c` | bitfield | FAIL | **PASS** | 56 | - |
 | 28 | `028-fptr-decl.c` | func-pointer | PASS | **PASS** | 98 | - |
 | 29 | `029-fptr-call.c` | func-pointer | FAIL | **PASS** | 136 | - |
 | 30 | `030-fptr-assign.c` | func-pointer | PASS | **PASS** | 116 | - |
