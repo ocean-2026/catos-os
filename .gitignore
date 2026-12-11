@@ -152,3 +152,4 @@ artifacts/preview-20261210/*.png
 artifacts/preview-20261210/*.ppm
 artifacts/preview-20261210/*.iso
 artifacts/gate/**/*.img
+tests/*_boot.serial.txt

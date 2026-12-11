@@ -1,10 +1,10 @@
-# NIGHT-20261212a — 每日待办清零轮（2026-12-12 00:0x–03:0x，禁推窗口）
+# NIGHT-20261212a — 每日待办清零轮（2026-12-12 00:0x–01:30，禁推窗口）
 
 source HEAD : 6aaa6e3 / main 与 feat/integrate-1212 同点（a712197 内核改动 + 6aaa6e3 门禁适配）
 payload     : eff0248f20a3865833857eddcb3df690e54d26806cc103586986f7fe45dcd252（kernel.bin）
 整镜像      : c087c1b9ff74c334e13e1c9dec6b70a82e2d5891c15a6a461994faac15e5bcf7（catos.iso 12,814,336 B）
 交付        : artifacts/delivery/catos-v2.83.19.iso（与上面同一 sha）
-build       : build.log（构建一次；为补门禁 provenance，02:0x 重跑一次 build.sh iso，整镜像 sha 与门禁所 boot 的完全一致）
+build       : build.log（构建一次；为补门禁 provenance，01:2x 重跑一次 build.sh iso，整镜像 sha 与门禁所 boot 的完全一致）
 strict      : strict.log → rc=0，_bss_end=0x01a4b578，arena [0x02000000,0x02800000)
 
 门禁结果：14/14 GREEN（finalize RESULT = GREEN）

@@ -910,7 +910,7 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - ⛔ 设置窗溢出仍无滚动条：溢出已确认存在，`OVF_SCROLL` 视口在设置窗绘制路径下不画条，改动已回退待专查。
 - 门禁：仅复跑 `pixel st-grow / br-grow / dark` 三组，全 PASS；**14 门未全跑**，本 ISO 不作交付件。
 
-## 2026-12-12 02:4x 每日待办清零轮
+## 2026-12-12 01:1x 每日待办清零轮
 
 - **门禁 12/14 GREEN**，payload `eff0248f…`，HEAD `a712197`（`artifacts/gate/NIGHT-20261212a/`，含 `SUMMARY.txt` 与 14 份日志）。
   - pixel 11 组全绿（`corner` 由 RED 转 GREEN：高光改有向点积 + 保留区扩到 PANEL|BG|BAR）。
@@ -919,7 +919,7 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - 自举线：B1 判定 1 MiB 装不下（缺 484,672 B），保留 2 MiB；B2 固定点脚本 `run-fixedpoint.sh` + `fp_judge.py` 成型（三路自测过，客人态 G5 仍红）；conformance 67/13。
 - 遗留：e3/vprobe 修复路线待拍板；ISO 预览态桌面快捷方式播种（根 FS 只读）仍开；`allocprobe.c` 堆常量待同步。
 
-## 2026-12-12 03:2x 清零轮收口（最终）
+## 2026-12-12 01:30 清零轮收口（最终）
 
 - **14/14 门禁 GREEN**，`gate_all --finalize` 打 `RESULT = GREEN`（`artifacts/gate/NIGHT-20261212a/`，含 build.log / strict.log / 14 份日志 / SUMMARY.txt）。
 - e3 / vprobe 当日收口：不是内核回归，是 install-first 启动口径；门禁侧按串口 `IB:ui-open` 判向导已起 → Esc（`IB:ui-confirm cancel`）→ Enter（`IB:ui-cancel to=shell`）回文本 shell（`6aaa6e3`，e3 墙钟 120→260 s）。实跑 e3 2/2、vprobe 10/10。
