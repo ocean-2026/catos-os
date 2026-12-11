@@ -236,6 +236,14 @@ typedef struct br_inst {
     int       accent;
     block_id  cur_row;
     struct br_css css_cur;
+
+    /* ---- browser-gap-1211：rAF 演示页（sample://anim）帧驱动状态 ---- */
+    int       anim_demo;                     /* 1 = 当前页是帧驱动演示 */
+    block_id  anim_blk;                      /* 位移/缩放演示方块 */
+    block_id  counter_blk;                    /* 逐帧计数器文本 */
+    char      counter_buf[24];                /* 计数器文本持久缓冲 */
+    uint32_t  anim_phase;                    /* 帧相位（三角波源） */
+    int       cb_slot;                        /* 帧回调注册表槽位，-1 未注册 */
 } br_inst_t;
 
 static br_inst_t *pool[BR_MAX] = { 0 };
@@ -1400,6 +1408,9 @@ static void br_close_subtree(br_inst_t *b) {
     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
     if (b->root) { b_remove(b->root); b->root = 0; }
     b->addr_blk = b->content = b->status_blk = 0;
+    /* 帧驱动演示页：注销合成帧回调，避免野 usr 指到已释放实例。 */
+    gui_frame_cb_remove(b);
+    b->anim_demo = 0; b->anim_blk = 0; b->counter_blk = 0; b->cb_slot = -1;
     br_free_img(b);
     gui_mark_dirty_union(0, rx, ry, rw, rh);
 }
@@ -2177,6 +2188,83 @@ static int br_is_sample_url(const char *u) {
            u[4] == 'l' && u[5] == 'e' && u[6] == ':';
 }
 
+/* 精确串比较（kstring 未导出 strcmp；浏览器层自用）。 */
+static int br_url_is(const char *u, const char *tag) {
+    if (!u) return 0;
+    while (*tag) { if (*u != *tag) return 0; u++; tag++; }
+    return *u == 0;
+}
+
+/* ---- browser-gap-1211：rAF 演示页 ---------------------------------------- */
+
+/* 计数器文本写入持久缓冲："frame 0012"（4 位零填充，便于截图/串口比对）。 */
+static void br_anim_set_counter(br_inst_t *b, uint32_t frame_no) {
+    char *p = b->counter_buf;
+    static const char dig[] = "0123456789";
+    p[0] = 'f'; p[1] = 'r'; p[2] = 'a'; p[3] = 'm'; p[4] = 'e'; p[5] = ' ';
+    uint32_t v = frame_no;
+    for (int i = 9; i >= 6; i--) { p[i] = dig[v % 10]; v /= 10; }
+    p[10] = 0;
+}
+
+/* 帧回调：translate 三角波往返（dx 0..80px）+ scale 宽高脉冲（48..79 / 40..71）。
+ * 几何直接写回块 x/y/w/h，命中测试（input.c inside）随同一几何，不存在看得见点不到。 */
+static void br_anim_frame_cb(void *usr, uint32_t frame_no, uint32_t dt_ms) {
+    (void)dt_ms;
+    br_inst_t *b = (br_inst_t *)usr;
+    if (!b || !b->in_use || !b->anim_demo) return;
+    block *ab = btable_get(b->anim_blk);
+    if (!ab) return;
+
+    b->anim_phase++;
+    uint32_t cycle = b->anim_phase % 64;
+    int tri = cycle < 32 ? (int)cycle : 64 - (int)cycle;   /* 0..31..0 */
+    int dx  = tri * 80 / 32;                                /* 0..80 px 位移 */
+    int scl = tri;                                          /* 0..31 脉冲量 */
+
+    /* 旧矩形先并入损伤区，防位移/缩放后旧位置留残影。 */
+    int ox = ab->x, oy = ab->y, ow = ab->w, oh = ab->h;
+    ab->x = ab->parent->x + ab->parent->pad_l + dx;
+    ab->y = ab->parent->y + 24;
+    ab->w = 48 + scl;
+    ab->h = 40 + scl;
+    gui_mark_dirty(ab->id);
+    gui_mark_dirty_union(0, ox, oy, ow, oh);
+
+    block *cb = btable_get(b->counter_blk);
+    if (cb) {
+        br_anim_set_counter(b, frame_no);
+        cb->text = b->counter_buf;
+        gui_mark_dirty(cb->id);
+    }
+}
+
+/* 构建演示页：标题 + 位移/缩放方块 + 帧计数器；注册合成帧回调。 */
+static void br_build_anim_demo(br_inst_t *b) {
+    b->anim_demo = 1;
+    b->anim_phase = 0;
+    b->cb_slot = -1;
+
+    blk_spec title = br_panel(LAYER_WORK, -1, -1, 0);
+    title.role_fg = ROLE_ACCENT;
+    b_text(b->content, &title, trs("rAF demo: translate + scale", "rAF 演示：位移 + 缩放"));
+    b->blocks++;
+
+    blk_spec box = br_panel(LAYER_WORK, 48, 40, 1);
+    box.role_bg = ROLE_PANEL;
+    box.role_accent = ROLE_ACCENT;
+    b->anim_blk = b_rect(b->content, &box);
+    b->blocks++;
+
+    blk_spec cnt = br_panel(LAYER_WORK, -1, -1, 0);
+    cnt.font_tabular = 1;
+    br_anim_set_counter(b, 0);
+    b->counter_blk = b_text(b->content, &cnt, b->counter_buf);
+    b->blocks++;
+
+    b->cb_slot = gui_frame_cb_add(br_anim_frame_cb, b);
+}
+
 /* 错误页：文字说明 + 返回入口（有历史走 Back，否则 Reload）。 */
 static void br_build_error_page(br_inst_t *b) {
     br_add_text_block(b, trs("Navigation failed", "导航失败"), 1, 0);
@@ -2208,7 +2296,11 @@ static void br_navigate(br_inst_t *b, const char *url, int push_hist) {
     br_build_ui(b);
 
     int rc;
-    if (br_is_sample_url(b->url)) {
+    if (br_url_is(b->url, "sample://anim")) {
+        /* rAF 演示页：不起网络，直接挂帧驱动块树。 */
+        br_build_anim_demo(b);
+        b->ok = 1; b->bytes = 0; b->status_code = 0; b->elapsed_ms = 0; rc = 0;
+    } else if (br_is_sample_url(b->url)) {
         /* 内嵌样本页：不起网络。 */
         if (br_alloc_html(b) < 0) { br_build_error_page(b); xcopy(b->err_msg, sizeof(b->err_msg), trs("out of memory", "内存不足")); br_compose_status(b); return; }
         const char *doc;
@@ -2490,6 +2582,7 @@ static void br_open_instance(const char *url, int push_hist) {
 
 void gui_browser_open(const char *url) {
     if (!url || !*url) { br_open_instance("sample://local", 1); return; }
+    if (br_url_is(url, "sample://anim")) { br_open_instance(url, 1); return; }
     if (br_is_sample_url(url)) { gui_browser_probe_sample(); return; }
     br_open_instance(url, 1);
 }
@@ -2595,6 +2688,30 @@ void gui_br_submit(int slot) {
 /* 探针用：直接开一个离线样本实例（不走 close-all，保证多实例取证独立）。 */
 void gui_br_open_sample(const char *url) {
     br_open_instance(url && *url ? url : "sample://local", 1);
+}
+
+/* rAF 演示页探针：关旧实例后开 sample://anim。 */
+void gui_browser_probe_anim(void) {
+    gui_browser_close();
+    br_open_instance("sample://anim", 1);
+}
+
+/* 演示页探针导出：帧回调 frames/drops + 方块几何 + 计数文本。槽位越界/非演示页归零。 */
+void gui_browser_anim_stats(int slot, uint32_t *frames, uint32_t *drops,
+                            int *ax, int *ay, int *aw, int *ah, const char **counter) {
+    if (frames) *frames = 0;
+    if (drops)  *drops = 0;
+    if (ax) *ax = 0; if (ay) *ay = 0; if (aw) *aw = 0; if (ah) *ah = 0;
+    if (counter) *counter = "";
+    br_inst_t *b = br_slot_inst(slot);
+    if (!b || !b->anim_demo) return;
+    block *ab = btable_get(b->anim_blk);
+    if (ab) {
+        if (ax) *ax = ab->x; if (ay) *ay = ab->y;
+        if (aw) *aw = ab->w; if (ah) *ah = ab->h;
+    }
+    if (counter) *counter = b->counter_buf;
+    gui_frame_cb_stats(b->cb_slot, frames, drops);
 }
 
 void gui_br_back(int slot) {

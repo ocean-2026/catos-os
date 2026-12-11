@@ -52,6 +52,72 @@ static uint64_t s_frame_cycles;
 static uint32_t s_last_us;
 static uint32_t s_last_tick;
 
+/* ---- rAF 等价物：合成帧回调注册表（browser-gap-1211） ---------------------
+ * 与浏览器 requestAnimationFrame 对齐的最小内核等价物：
+ *   - 回调在每一次提交的合成帧上执行（门控之后、损伤收集之前），签名带
+ *     帧号与 dt_ms；
+ *   - 掉帧语义：按 3 tick 帧间隔基线估算错过的帧节拍，错过的帧不补调；
+ *   - 槽位 8 个；同 cb+usr 重复注册幂等返回既有槽；会话复位随 gui_reset_common 清空。
+ * 本轮只暴露内核内 API，CE ABI 槽后置。 */
+#define FRAME_CB_MAX 8
+typedef struct {
+    void     (*cb)(void *usr, uint32_t frame_no, uint32_t dt_ms);
+    void      *usr;
+    uint32_t  frames;        /* 本槽被调用次数 */
+    uint32_t  drops;         /* 距上次调用错过的 tick 累计 */
+    uint32_t  last_tick;
+    int       active;
+} frame_cb_t;
+static frame_cb_t s_frame_cbs[FRAME_CB_MAX];
+
+int gui_frame_cb_add(void (*cb)(void *, uint32_t, uint32_t), void *usr) {
+    if (!cb) return -1;
+    for (int i = 0; i < FRAME_CB_MAX; i++)
+        if (s_frame_cbs[i].active && s_frame_cbs[i].cb == cb &&
+            s_frame_cbs[i].usr == usr) return i;
+    for (int i = 0; i < FRAME_CB_MAX; i++)
+        if (!s_frame_cbs[i].active) {
+            frame_cb_t *s = &s_frame_cbs[i];
+            s->cb = cb; s->usr = usr;
+            s->frames = 0; s->drops = 0;
+            s->last_tick = timer_ticks; s->active = 1;
+            return i;
+        }
+    return -1;
+}
+
+void gui_frame_cb_remove(void *usr) {
+    for (int i = 0; i < FRAME_CB_MAX; i++)
+        if (s_frame_cbs[i].active && (!usr || s_frame_cbs[i].usr == usr))
+            s_frame_cbs[i].active = 0;
+}
+
+static void gui_frame_cb_tick(void) {
+    for (int i = 0; i < FRAME_CB_MAX; i++) {
+        frame_cb_t *s = &s_frame_cbs[i];
+        if (!s->active) continue;
+        uint32_t elapsed = timer_ticks - s->last_tick;   /* 100Hz PIT tick */
+        /* 掉帧口径：帧间隔基线 3 tick（空闲循环节流档）；超出基线每满 3 tick
+         * 计 1 个错过的帧节拍，错过的帧不补调。 */
+        if (elapsed > 3) s->drops += (elapsed - 3) / 3;
+        s->last_tick = timer_ticks;
+        s->frames++;
+        s->cb(s->usr, s->frames, elapsed * 10u);         /* dt_ms = ticks × 10ms */
+    }
+}
+
+void gui_frame_cb_reset(void) {
+    for (int i = 0; i < FRAME_CB_MAX; i++) s_frame_cbs[i].active = 0;
+}
+
+void gui_frame_cb_stats(int slot, uint32_t *frames, uint32_t *drops) {
+    if (frames) *frames = 0;
+    if (drops)  *drops = 0;
+    if (slot < 0 || slot >= FRAME_CB_MAX) return;
+    if (frames) *frames = s_frame_cbs[slot].frames;
+    if (drops)  *drops  = s_frame_cbs[slot].drops;
+}
+
 /* ---- damage 合并 -------------------------------------------------------- */
 
 static int rects_overlap(int ax, int ay, int aw, int ah,
@@ -496,6 +562,10 @@ void gui_frame(void) {
     layout_run();
     anim_apply_walk(gui_root_block());
 
+    /* rAF 等价物：布局/动画帧值落定后、损伤收集前回调；回调写回的几何
+     * 参与本帧损伤收集与重合成（与 anim_apply 同一时机口径）。 */
+    gui_frame_cb_tick();
+
     dmg_reset();
     paint_begin_frame();
     paint_px_reset();
@@ -736,6 +806,9 @@ static void mark_all_paint(block *b) {
 static void mark_subtree_paint(block *b) {
     if (!b) return;
     b->dirty_paint = 1;
+    /* 帧后回调（anim_apply / rAF 槽）在快照之后标脏：同步置 snap，否则本帧
+     * 损伤收集按快照跳过该块，新几何/新文本不进重合成（同 mark_all_paint 口径）。 */
+    b->snap = 1;
     for (block *c = b->first_child; c; c = c->next_sibling)
         mark_subtree_paint(c);
 }
@@ -853,6 +926,7 @@ static void gui_reset_common(int keep_ce) {
     if (keep_ce) tree_reset_keep_ce();
     else         tree_reset();
     anim_reset();
+    gui_frame_cb_reset();
     dmg_reset();
     s_frames = 0; s_layout_nodes = 0; s_double_commit = 0;
     s_damage_rects = 0; s_damage_area = 0;
