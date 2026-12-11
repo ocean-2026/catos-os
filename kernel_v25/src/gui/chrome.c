@@ -2781,6 +2781,36 @@ void gui_probe_idle(void) {
     gui_end();
 }
 
+/* 取证夹具（render-1211，非运行期路径）：进桌面后静置 3 秒（300 tick），
+ * 前后各打一次 surf_report() 快照，并记录 stat_frames 差分与末帧损伤面积。
+ * 纯只读诊断：不改动合成 / 玻璃算法。零重绘判据见 perf.md §3。 */
+void gui_probe_idle3(void) {
+    gui_begin();
+    gui_demo_build();
+    layout_run();
+    gui_frame();
+
+    uint32_t f0 = stat_frames();
+    ser_write("GUI:idle3 frames0="); ser_dec(f0); ser_write("\n");
+    surf_report();
+
+    s_idle_frame_tick = timer_ticks - 3;
+    uint32_t t0 = timer_ticks;
+    while (timer_ticks - t0 < 300) {
+        gui_idle_step();
+        task_sleep_ticks(1);
+    }
+    uint32_t f1 = stat_frames();
+    surf_report();
+    ser_write("GUI:idle3 frames1="); ser_dec(f1);
+    ser_write(" ticks="); ser_dec(timer_ticks - t0);
+    ser_write(" dmg_rects="); ser_dec(stat_damage_rects());
+    ser_write(" dmg_area="); ser_dec(stat_damage_area());
+    ser_write(" double_commit="); ser_dec(stat_double_commit());
+    ser_write("\n");
+    gui_end();
+}
+
 static void geom_walk(block *b) {
     ser_write("GUI:geom id="); ser_dec(b->id);
     ser_write(" kind="); ser_dec((uint32_t)b->kind);
@@ -4998,6 +5028,62 @@ static void gui_probe_mw(const char *mode) {
         gui_force_next_frame();
         layout_run(); gui_frame();
         ser_write("MW:open2 count="); ser_dec(gui_term_count()); ser_write("\n");
+    } else if (!strcmp_probe(mode, "ovlterm")) {
+        /* 取证夹具（render-1211，非运行期路径）：两终端部分重叠，第二窗相对
+         * 第一窗 +120,+80，供重叠截图复核两窗各自的背景折射 / 边缘高光。 */
+        gui_term_open();
+        gui_term_open();
+        block *t0 = btable_get(gui_term_root(0));
+        block *t1 = btable_get(gui_term_root(1));
+        if (t0 && t1) {
+            t1->x = t0->x + 120; t1->y = t0->y + 80; t1->moved = 1;
+        }
+        gui_force_next_frame();
+        layout_run(); gui_frame();
+        if (t0) { ser_write("MW:ovlterm A x="); ser_dec(t0->x);
+            ser_write(" y="); ser_dec(t0->y);
+            ser_write(" w="); ser_dec(t0->w);
+            ser_write(" h="); ser_dec(t0->h); ser_write("\n"); }
+        if (t1) { ser_write("MW:ovlterm B x="); ser_dec(t1->x);
+            ser_write(" y="); ser_dec(t1->y);
+            ser_write(" w="); ser_dec(t1->w);
+            ser_write(" h="); ser_dec(t1->h); ser_write("\n"); }
+    } else if (!strcmp_probe(mode, "occl")) {
+        /* 取证夹具（render-1211，非运行期路径）：第二窗与第一窗完全同矩形
+         * （完全重叠），后合成窗被遮挡跳过合成；帧末 surf_report() 打
+         * RENDER: occl_win= 串口行。 */
+        gui_term_open();
+        gui_term_open();
+        block *t0 = btable_get(gui_term_root(0));
+        block *t1 = btable_get(gui_term_root(1));
+        if (t0 && t1) {
+            t1->x = t0->x; t1->y = t0->y; t1->moved = 1;
+        }
+        gui_force_next_frame();
+        layout_run(); gui_frame();
+        if (t0) { ser_write("MW:occl A x="); ser_dec(t0->x);
+            ser_write(" y="); ser_dec(t0->y);
+            ser_write(" w="); ser_dec(t0->w);
+            ser_write(" h="); ser_dec(t0->h); ser_write("\n"); }
+        if (t1) { ser_write("MW:occl B x="); ser_dec(t1->x);
+            ser_write(" y="); ser_dec(t1->y);
+            ser_write(" w="); ser_dec(t1->w);
+            ser_write(" h="); ser_dec(t1->h); ser_write("\n"); }
+        surf_report();
+    } else if (!strcmp_probe(mode, "draghold")) {
+        /* 取证夹具（render-1211，非运行期路径）：按住标题栏拖动一步后保持
+         * 按下（不 release），供主机截"位移途中"帧。 */
+        gui_term_open();
+        block *w = btable_get(gui_term_root(0));
+        block *bar = (w && w->first_child) ? btable_get(w->first_child->id) : 0;
+        int px = bar ? bar->x + 24 : 20;
+        int py = bar ? bar->y + bar->h / 2 : 20;
+        gui_inject_press(px, py);
+        gui_inject_move(px + 60, py + 40);
+        gui_force_next_frame();
+        layout_run(); gui_frame();
+        if (w) { ser_write("MW:draghold x="); ser_dec(w->x);
+            ser_write(" y="); ser_dec(w->y); ser_write("\n"); }
     } else if (!strcmp_probe(mode, "focusnp")) {
         gui_term_open();
         gui_term_type(0, "xx");
@@ -6424,6 +6510,7 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "hit"))   { gui_probe_hit(); return; }
         if (!strcmp_probe(arg, "rate"))  { gui_probe_rate(); return; }
         if (!strcmp_probe(arg, "idle"))  { gui_probe_idle(); return; }
+        if (!strcmp_probe(arg, "idle3")) { gui_probe_idle3(); return; }
         if (!strcmp_probe(arg, "home"))  { gui_probe_home(); return; }
         if (!strcmp_probe(arg, "setpanel")) { gui_probe_settings(); return; }
         if (!strcmp_probe(arg, "stackclick")) { gui_probe_stackclick(); return; }
