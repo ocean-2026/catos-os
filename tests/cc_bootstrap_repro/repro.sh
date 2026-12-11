@@ -8,6 +8,7 @@
 #   P6  multi-array: 2-D param row stride + 3-D layout, RUN and
 #       value-checked via ce_native32 --exitval (047/048, no QEMU)
 #   P7  union: sizeof/offset layout probe + local/global union, value-checked
+#   P9  typedef fptr in a local slot, direct call `fp(1,2)` -> 3
 #   N1  (optional) OLD_CC2 must fail -> the harness can see a broken compiler
 # Exit: 0 GREEN, 1 RED, 2 NOT RUN (no CC2 artifact; never a pass).
 set -u
@@ -97,6 +98,18 @@ else
     say "P8 RED (deref-call): $(grep -m1 '^cc:' "$TMP/p8.log")"; red=1
 fi
 
+# P9: typedef'd fptr held in a local slot, called through the variable
+# directly (`fp(1,2)`): the SY_LVAR pointer path must emit `call eax`.
+# Must return 3, same arithmetic as P8.
+if "$TMP/cc_host" "$HERE/case-fptr-lvar-call.c" "$TMP/p9.ce" >"$TMP/p9.log" 2>&1 && [ -s "$TMP/p9.ce" ]; then
+    "$ROOT/tests/ce_native32" --root "$TMP" --exitval "$TMP/p9.ce"
+    rc=$?
+    if [ "$rc" = 3 ]; then say "P9 PASS: fptr local-slot indirect call returns 3"
+    else say "P9 RED (lvar-call): runtime returned $rc, expected 3"; red=1; fi
+else
+    say "P9 RED (lvar-call): $(grep -m1 '^cc:' "$TMP/p9.log")"; red=1
+fi
+
 # P4: the bracketed token must be the offender (SRC_MAX), never the next token ('y')
 if "$TMP/cc_host" "$HERE/case-bad-token.c" "$TMP/p4.ce" >"$TMP/p4.log" 2>&1; then
     say "P4 RED: bad-token case unexpectedly compiled"; red=1
@@ -138,5 +151,5 @@ if [ -n "$OLD_CC2" ] && [ -f "$OLD_CC2" ]; then
     fi
 fi
 
-[ "$red" = 0 ] && { say "RESULT = GREEN (P1/P2/P3/P4/P5/P6/P7/P8)"; exit 0; }
+[ "$red" = 0 ] && { say "RESULT = GREEN (P1/P2/P3/P4/P5/P6/P7/P8/P9)"; exit 0; }
 say "RESULT = RED"; exit 1

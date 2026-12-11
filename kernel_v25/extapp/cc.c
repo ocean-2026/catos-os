@@ -1590,7 +1590,9 @@ static void gen_postfix(void) {
         } else err_set("too many function addresses");
         return;
     }
-    if (s->kind == SY_FPTR && at_op(OP_LP)) {
+    /* SY_FPTR slot, or a pointer-typed local/global used directly as a
+     * callee (`fp = add; fp(1,2);`): indirect call through the slot value. */
+    if ((s->kind == SY_FPTR || (s->kind == SY_LVAR && s->is_ptr)) && at_op(OP_LP)) {
         g_ti++;                                   /* ( */
         int n = push_args();
         gen_lvalue(s, 1);                         /* eax = function pointer */
