@@ -1,0 +1,13 @@
+SHA256 f5b3bb57ab202ebfd81d74dfaca3ae87e263b90f660124a537747cc0d1a6a349  ce  22:26:50
++ /opt/python3.12/bin/python3 /home/user/work/wt-shell-1212b/tests/ce_single_source_gate.py
+counts: gfx_rect_t=1 gfx_blit_t=1 ce_canvas_t=1 cv_present_t=1 ce_blk_rec_t=1 ce_blk_event_t=1 ce_blk_rec2_t=1 ce_blk_event2_t=1
+RESULT=PASS
++ sh /home/user/work/wt-shell-1212b/kernel_v25/extapp/build_ce.sh /home/user/work/wt-shell-1212b/kernel_v25/extapp/attacks/atk_pipe.c bin
+== building atk_pipe.ce ==
+  [build_ce] atk_pipe self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/work/wt-shell-1212b/kernel_v25/extapp/bin/atk_pipe.ce: image=1892 bss=0x1068 api_off=0x760
+OK -> bin/atk_pipe.ce
++ /opt/python3.12/bin/python3 /home/user/work/wt-shell-1212b/tests/crash_attack.py --only A11,A16 --iso /home/user/work/wt-shell-1212b/kernel_v25/catos.iso --logs /home/user/work/wt-shell-1212b/artifacts/gate/H5-20261212-2226/ce-j8
+ISO   : /home/user/work/wt-shell-1212b/kernel_v25/catos.iso  sha256=afcf1dd24395f5d1
+F2    : False   logs=/home/user/work/wt-shell-1212b/artifacts/gate/H5-20261212-2226/ce-j8
+A11 pipe-abuse   -> SETUP-FAIL no shell prompt within 120 s

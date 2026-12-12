@@ -8,7 +8,7 @@ ISO:iso-unknown
 [btime] 0ms K2 paging
 [intr] serial breadcrumb channel up
 [fpu] caps=0000000f  cr4=00000610  cr0=80000019 
-[link][RISK] refuse user map onto kernel static frame va=02000000  frame=01a2c000  pid=00000000 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=01a2d000  pid=00000000 
 [guard] static-slot guard rejected=1 intact=1 result=1
 kvheap selftest: PASS total=13 free=0 bytes=0
 SB:heap ok 8000000 B
@@ -44,10 +44,10 @@ MOUSE:cfg speed=1 style=default
 [btime] 120ms S2 lang_init
 [btime] 120ms S3 env_init
 GFX:mode=1280x1024x32 src=svga
-[btime] 130ms S4 ce_init
-[btime] 130ms S5 user/acl/session
-[btime] 130ms S8 autostart done
-[btime] 130ms S9 shell prompt ready
+[btime] 150ms S4 ce_init
+[btime] 150ms S5 user/acl/session
+[btime] 160ms S8 autostart done
+[btime] 160ms S9 shell prompt ready
 GUI:decl leaked=0
 GUI:decl leaked=0
 GUI:decl leaked=0
