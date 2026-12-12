@@ -1014,3 +1014,9 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 5. **萃取**：今日可复用结论已落正式文档——`docs/developer/93-设计规格/kernel/并发原语与丢失唤醒语义.md`（含"非抢占下保护睡眠/唤醒交接点"口径、两个踩坑）、`docs/developer/92-经验与判例/CatOS-内核问题清单.md §49`（#52/#55 结案 + p58 存槽宽度判例）。夜间临时报告仅留索引，不再单列正文。
 6. **截图**：今日两项改动（`cc.c` 存槽宽度、mutex/waitqueue/ISR 唤醒）**均无可见 GUI 变化**，按纪律不以旧图充数；证据为串口原文与门禁日志：`artifacts/gate/LOCK-20261212-1610/locktest.log`（`LK:*` 五行）、`artifacts/lock-1212/serial-locktest{,-gate}.txt`、`artifacts/gate/P58-20261212-1223/SUMMARY.txt`。
 7. **自举线**：本轮唤醒后在宿主层做 B2 固定点脚本固化、B3 余量预算卡、B5 缺口分析（详见其汇报，未起 QEMU、未 push）。
+
+### 17:5x 补：自举线当轮产出入库
+- B2 `artifacts/cc-bootstrap/20261212-1735-b2-selfcheck/`（`verify_bootstrap.sh --host` 产物自持化自测：默认单跑 / `--judge-only` / repro 兼容三口径日志，固定点 `d2fa6f42…`/219,349 B 与 12:10 一致）
+- B3 `artifacts/cc-bootstrap/20261212-1735-budget-gaps/B3-budget.md`（剩余 5 例 conformance 失败的 code/token 预算对照，按"先易后难 + 余量 ≥ 300 B"排序）
+- B5 `artifacts/cc-bootstrap/20261212-1735-budget-gaps/B5-gaps.md`（p32/p47 函数指针数组缺口结论：定位到数组衰减路径，判定需改造、本轮不改代码）
+- 入库方式：三笔 docs-only 提交按 **cherry-pick** 落到 main（`7c9f3a7`/`4fd924e`/`7810002`），不并 `p58/1212` 分支本体（该分支基线早于 J7 锁合并，直接 merge 会把 `task.c` 回退 56 行）。
