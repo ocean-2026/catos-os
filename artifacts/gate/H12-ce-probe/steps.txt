@@ -107,46 +107,19 @@ root@catos:/#
 
 
 
-===== cd / then ls : cd / =====
-  sysinfo.ce
-  vprobe.ce
-  zhdemo.ce
-  --- 32 entries
-root@catos:/# df
-  Filesystem   total    used    free   use%  Mounted on
-  hd0           65388K     2632K    62756K    4%  /
-root@catos:/# bootdev
-  boot device (T-32): iso-grub  loader magic=0x2badb002
-    cmdline: catos.mode=full
-    mbr probe: 0x55AA CATS1-stage1 present
-root@catos:/# cd /
-root@catos:/#
+===== run absolute /bin/ATKPIPE.CE : run /bin/ATKPIPE.CE =====
+
+  h=-1
+
+  STEP 4: -- read() with poison buffers on a live pipe
 
 
+  STEP 5: -- close all, then channel storm (create/close x50)
 
+  storm ok
 
-
-
-
-
-
-
-
-
-
-===== ls after cd / : ls =====
-  mnt
-  pkg
-  proc
-  root
-  samples
-  sbin
-  sys
-  tmp
-  usr
-  var
-  bootlog.bin
-  --- 19 entries
+  ATK-DONE
+  [task 1 'ATKPIPE' exit(0)]
 root@catos:/#
 
 
@@ -174,33 +147,6 @@ root@catos:/#
 
   ATK-DONE
   [task 1 'ATKPIPE' exit(0)]
-root@catos:/#
-
-
-
-
-
-
-
-
-
-
-
-
-
-===== run absolute root : run /ATKPIPE.CE =====
-
-  STEP 4: -- read() with poison buffers on a live pipe
-
-
-  STEP 5: -- close all, then channel storm (create/close x50)
-
-  storm ok
-
-  ATK-DONE
-  [task 1 'ATKPIPE' exit(0)]
-root@catos:/# run /ATKPIPE.CE
-  run: cannot load '/ATKPIPE.CE' (err -2)
 root@catos:/#
 
 

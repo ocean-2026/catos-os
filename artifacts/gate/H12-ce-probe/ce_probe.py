@@ -42,10 +42,8 @@ try:
     step("ls /bin", "ls /bin", 3.0)
     step("df", "df", 3.0)
     step("bootdev", "bootdev", 3.0)
-    step("cd / then ls", "cd /", 1.5)
-    step("ls after cd /", "ls", 3.0)
+    step("run absolute /bin/ATKPIPE.CE", "run /bin/ATKPIPE.CE", 4.0)
     step("bare name lookup", "ATKPIPE.CE", 4.0)
-    step("run absolute root", "run /ATKPIPE.CE", 4.0)
 finally:
     kill_qemu(p)
     with open(OUT + "/steps.txt", "w") as f:

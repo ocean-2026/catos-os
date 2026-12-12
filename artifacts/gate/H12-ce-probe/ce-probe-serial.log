@@ -34,23 +34,23 @@ ahci: no AHCI controller (ATA PIO remains the disk path)
 [btime] 110ms A12 0
 [btime] 110ms A13 0
 [btime] 110ms A2 ata_scan done
-[btime] 110ms V0 probe_volume enter
+[btime] 120ms V0 probe_volume enter
 [btime] 120ms V1 FAT cache loaded
-[btime] 120ms V2 mirror verify done
-[btime] 120ms F2 fat_probe done
-[btime] 120ms F3 part_scan done
-RTC:tz=+08 loc=02:19:49 date=2026-12-13
+[btime] 130ms V2 mirror verify done
+[btime] 130ms F2 fat_probe done
+[btime] 130ms F3 part_scan done
+RTC:tz=+08 loc=02:36:53 date=2026-12-13
 IB:installed=no
 IB:boot-branch=wizard-first
-[btime] 170ms S1 fs_init done
+[btime] 140ms S1 fs_init done
 IB:cfg accent=none
 MOUSE:cfg speed=1 style=default
-[btime] 200ms S2 lang_init
-[btime] 200ms S3 env_init
+[btime] 180ms S2 lang_init
+[btime] 180ms S3 env_init
 GFX:mode=1280x1024x32 src=svga
-[btime] 230ms S4 ce_init
-[btime] 260ms S5 user/acl/session
-[btime] 260ms B0 builtins resolve+seed
+[btime] 210ms S4 ce_init
+[btime] 250ms S5 user/acl/session
+[btime] 250ms B0 builtins resolve+seed
 builtin: kept user-modified /bin/vprobe.ce
 builtin: kept user-modified /bin/e3probe.ce
 builtin: kept user-modified /bin/cc.ce
@@ -77,10 +77,10 @@ builtin: kept user-modified /bin/TEST.GO
 builtin: kept user-modified /bin/MINI_GO.GO
 builtin: kept user-modified /bin/MINI_IN.GO
 builtin: kept user-modified /bin/SYN.GO
-[btime] 400ms B1 builtins done
-[btime] 400ms S6 builtins installed
-[btime] 400ms P0 pkg repo resolve+seed
-[btime] 410ms S7 pkg repo seeded
+[btime] 420ms B1 builtins done
+[btime] 420ms S6 builtins installed
+[btime] 420ms P0 pkg repo resolve+seed
+[btime] 420ms S7 pkg repo seeded
 BOOT:autostart wizard-first
 IB:desktop-up mode=vbe24
 GUI:shadow init free_frames=54782 need_full=961
@@ -92,359 +92,21 @@ IB:ui-step=lang
 [corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
 [corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
 [corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-GUI:frame first=1 us=116957 rects=1 area=201492 frame_us=116957
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-GUI:frame n=31 us=53640
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-GUI:frame n=61 us=53279
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+GUI:frame first=1 us=133595 rects=1 area=201492 frame_us=133595
+GUI:frame n=31 us=59368
 IB:ui-confirm cancel
 [corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
 [corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
 [corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
 [corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
-[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+GUI:frame n=61 us=59840
 IB:ui-cancel to=shell
-[btime] 6030ms S8 autostart done
-[btime] 6030ms S9 shell prompt ready
+[btime] 5790ms S8 autostart done
+[btime] 5790ms S9 shell prompt ready
 0x2badb002BOOTDEV:probe iso cmdline-present mbr=stage1
 [CE] spawn pid=1 /bin/ATKPIPE.CE
 GUI:decl leaked=0
 [CE] exited pid=1 code=0 name=ATKPIPE
-[CE] spawn fail=-2 /ATKPIPE.CE
+[CE] spawn pid=1 /bin/ATKPIPE.CE
+GUI:decl leaked=0
+[CE] exited pid=1 code=0 name=ATKPIPE

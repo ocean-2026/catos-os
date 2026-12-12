@@ -635,12 +635,9 @@ void gui_frame(void) {
                            gui_active_style()->bg);
     }
 
-    /* B 玻璃：body 绘制前先快照每窗背景（全分辨率，不降级采样）。 */
+    /* B 玻璃：按窗槽位快照背景。时机下移到本窗自己上屏之前、下层（前序窗）
+     * 已 blit 进后台缓冲之后——在合成循环里逐窗 capture，避免读到本窗自身面板。 */
     block *glass_roots[GUI_PAINT_MAX]; int gn = 0;
-    if (glass_enabled()) {
-        for (int ri = 0; ri < rn; ri++)
-            if (glass_capture(roots[ri])) glass_roots[gn++] = roots[ri];
-    }
 
     uint64_t tc0 = perf_now();
 
@@ -656,6 +653,8 @@ void gui_frame(void) {
             surf_note_occl_window();
             continue;
         }
+        /* 本窗上屏前快照背景：前序窗已合成进后台，本窗面板尚未写入。 */
+        if (glass_enabled() && glass_capture(r)) glass_roots[gn++] = r;
         uint32_t pitch = 0;
         uint8_t *buf = surf_enabled() ?
             surf_acquire(r->id, r->w, r->h, &pitch) : 0;

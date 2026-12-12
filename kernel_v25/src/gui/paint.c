@@ -622,7 +622,7 @@ static int corner_ri(int base_ri, int flush) { (void)flush; return base_ri; }
 
 static int calm_on(void) {
     if (!gui_style_calm()) return 0;
-    return gui_active_style() != gui_token_style(TOK_HIGH_CONTRAST);
+    return gui_active_token() != TOK_HIGH_CONTRAST;
 }
 
 /* full-bleed / 根块 / chrome / 桌面底：不圆角、不加外扩边距、不画阴影。 */
