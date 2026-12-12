@@ -15,58 +15,48 @@ SB:heap ok 8000000 B
 [btime] 10ms K3 intr+tasks+sti
 [acpi] rsdp=000f59e0 fadt=0ffe17b2 madt=0ffe1826 cpus=1
 [smp] fw_cpus=1 bsp_apic=0 lapic=fee00000 
-[btime] 110ms K4 mem+cpu calibrate
-[btime] 110ms K5 snd_init
-[btime] 110ms K6 usb_start
+[btime] 120ms K4 mem+cpu calibrate
+[btime] 120ms K5 snd_init
+[btime] 120ms K6 usb_start
 
 [net] init begin
 [net] FAIL: no PCnet; PCI bus has 5 dev(s): 0x00008086:0x00001237:0x00060000 0x00008086:0x00007000:0x00060100 0x00008086:0x00007010:0x00010180 0x00008086:0x00007113:0x00068000 0x000015AD:0x00000405:0x00030000
-[btime] 110ms K7 net_init
+[btime] 120ms K7 net_init
 ahci: no AHCI controller (ATA PIO remains the disk path)
-[btime] 110ms K7c ahci_probe
-[btime] 110ms K7b mouse_init
-[btime] 110ms S0 shell_run enter
-[btime] 110ms F0 fs_init enter
-[btime] 110ms F1 before fat_probe
-[btime] 110ms A0 ata_scan 4 slots
-[btime] 110ms A10 0
-[btime] 110ms A11 0
-[btime] 110ms A12 0
-[btime] 110ms A13 0
-[btime] 110ms A2 ata_scan done
-[btime] 110ms F2 fat_probe done
-[btime] 110ms F3 part_scan done
+[btime] 120ms K7c ahci_probe
+[btime] 120ms K7b mouse_init
+[btime] 120ms S0 shell_run enter
+[btime] 130ms F0 fs_init enter
+[btime] 130ms F1 before fat_probe
+[btime] 130ms A0 ata_scan 4 slots
+[btime] 130ms A10 0
+[btime] 130ms A11 0
+[btime] 130ms A12 0
+[btime] 130ms A13 0
+[btime] 130ms A2 ata_scan done
+[btime] 130ms F2 fat_probe done
+[btime] 130ms F3 part_scan done
 IB:installed=no
 IB:boot-branch=bare-shell
-[btime] 110ms S1 fs_init done
+[btime] 130ms S1 fs_init done
 IB:cfg accent=none
 MOUSE:cfg speed=1 style=default
-[btime] 120ms S2 lang_init
-[btime] 120ms S3 env_init
+[btime] 140ms S2 lang_init
+[btime] 140ms S3 env_init
 GFX:mode=1280x1024x32 src=svga
-[btime] 140ms S4 ce_init
-[btime] 140ms S5 user/acl/session
-[btime] 140ms S8 autostart done
-[btime] 140ms S9 shell prompt ready
+[btime] 170ms S4 ce_init
+[btime] 180ms S5 user/acl/session
+[btime] 180ms S8 autostart done
+[btime] 180ms S9 shell prompt ready
 GFX:mode=1280x1024x32 src=svga
 GUI:shadow init free_frames=54782 need_full=961
 GUI:shadow mode=1 w=1280 h=1024 bytes=3932160 heap_before=8003584 heap_after=11939840
-GL:root id=1 vis=1 w=360 h=260
-GL:cap id=1 w=360 h=260 ensure=1
-GUI:frame first=1 us=77231 rects=1 area=110396 frame_us=77231
-GL:root id=1 vis=1 w=360 h=260
-GL:cap id=1 w=360 h=260 ensure=1
-GL:root id=2 vis=1 w=180 h=140
-GL:occ id=2 x=260120 w=180140
-GL:tgt id=2 w_id=1 matched=0
-GL:root id=1 vis=1 w=360 h=260
-GL:cap id=1 w=360 h=260 ensure=1
-GL:root id=2 vis=1 w=180 h=140
-GL:cap id=2 w=180 h=140 ensure=1
-GL:scope root=2 w=180 h=140 keep_center=0 cap=0x0
-GL:sample x=90 y=70 c0=0x000000 c1=0xD2D2D3 lum0=0 lum1=210 diff=210
-GL:blur x=90 y=70 raw0=0x000000 blur0=0x000000 raw1=0xD2D2D3 blur1=0xD2D2D3
-GL:hl-in bg=0xD9D9DA ndotl=64 band=1 base=0xD9D9DA
+GUI:frame first=1 us=84504 rects=1 area=110396 frame_us=84504
+GL:tgt id=2 w_id=1 matched=1
+GL:scope root=2 w=180 h=140 keep_center=0 cap=180x140
+GL:sample x=90 y=70 c0=0xFFFFFF c1=0xD2D2D3 lum0=255 lum1=210 diff=45
+GL:blur x=90 y=70 raw0=0xFFFFFF blur0=0xFFFFFF raw1=0xD2D2D3 blur1=0xD2D2D3
+GL:hl-in bg=0xFFFFFF ndotl=64 band=1 base=0x909090
 GL:hl-in2 bg=0xD2D2D3 ndotl=64 band=1 base=0x808080
-GL:hl side=l bg=white c=0x909090 side=r bg=white c=0x909090
-GL:final x=90 y=70 f0=0x909090 f1=0x909090
+GL:hl side=l bg=white c=0xA6A6A6 side=r bg=white c=0xB4B4B4
+GL:final x=90 y=70 f0=0xA6A6A6 f1=0x909090
