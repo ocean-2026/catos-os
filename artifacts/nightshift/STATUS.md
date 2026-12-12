@@ -1032,3 +1032,41 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - strict RC=0，`_bss_end=0x01a2cbe8`。
 - **Part2 Win10 开始菜单（左栏头像/电源/设置、搜索、字母分组、滚动条、1/3 宽、四角圆角、键盘导航、外部点击关闭）本轮未实施**；未提交菜单布局改动。15 门门禁未跑，截图证据未采。
 - 用时：18:12 → 18:17（Part1 调研+清理+strict）。
+
+---
+
+## 2026-12-13 跨夜收口（外壳线 feat/shell-1212b，06:45）
+
+### 当晚 12 条改动账（commit | 判据 | 证据路径 | 状态）
+
+| commit | 内容 | 判据 | 证据 | 状态 |
+|---|---|---|---|---|
+| `024a479` | 向导触发定位：门槛误用 `!fs_fs_ready()`、判据 `n==0` 对 -1 判假 | 串口 `IB:installed` / `IB:boot-branch` | `artifacts/install-1212/H1-repro.md` | 定位成立 |
+| `d72aa49` | 向导判据修复：`instwiz_not_installed() && ata_drive_count()>0`、`n<=0` | 空盘/成型未装盘→`wizard-first`，无盘→`bare-shell` | `artifacts/install-1212/H2-fix.md` | 绿 |
+| `62c07a1` | surface 池 1.8→8MB + 单面 4MB 上限 | `alloc_fail=0`、3.93MB 面落池内 | `artifacts/install-1212/H3-budget.md` | 绿 |
+| `403a024` | 降级直画按窗口根矩形裁剪（不再整屏覆盖） | 1280×1024 真实序列无整屏覆盖 | `artifacts/install-1212/H4*` | 绿 |
+| `0faddf3` | `vbe24_surf_off()` 移到 blit 之后 + 干净窗重设 target | 改前窗体只有边框；改后 body 落屏，`surf_win=2 deg_win=0` | `artifacts/render-1212/surf-on/` | 绿（第①步） |
+| `a76a71a` | A.3 遮挡方向修正（下层不得覆盖上层；玻璃根不被遮） | `GL:occ id=2` 不再误判；9 绿门复跑全 GREEN | `artifacts/gate/H15-occl/` | 绿 |
+| `2905d03` | blur 边缘采样点（不改模糊参数） | `raw=0x1E1E26 blur=0x7E7E83 diff=96` | `artifacts/render-1212/glwhite/before-after/` | 绿 |
+| `01967d2` | HC accent 守卫（`reg_title_accent()` HC 下 return） | 三圆心由黄 `(255,255,0)` 回落 `(32,32,32)` | `artifacts/install-1212/H17-report.md` | 绿 |
+| `ec6ad23` | Win10 两栏菜单骨架（左窄栏+搜索+A–Z+滚动条，1/3 宽贴满） | `crashed=False`、开/点/关通、strict RC=0 | `artifacts/install-1212/H7-menu.md` | 骨架绿（观感/收尾另记） |
+| `569da32` | dlg/corner 定性 **A（断言基线陈旧）** + 断言口径更新 | `dlgprobe`：环带九点 = notepad 本体 `0x2A2A34` 一字节不差 | `artifacts/render-1212/corner-regression/H21-dlg-A.png` | 定性成立；`dlg` 4/4 PASS |
+| `5d11d31e` | corner 统计剔除标题 fg 白字形与 AA 边缘 | top/lft/rgt 1.000、bot 0.974 | `artifacts/render-1212/corner-regression/H22-corner.png` | **FAIL**（bot 1px AA 缝 `(267,169)`） |
+| `5ad4b3d4` | ce 夹具实证：种子盘缺 `/etc/install.ok` 致向导重放、`/bin` 被重建抹掉注入 CE | `spawn fail=-2`、A16 10/10 fail、N5 未跑 | `artifacts/gate/H22-ce/ce-gate.log` | **NOT RUN(夹具)** |
+
+### 三个数（如实）
+
+1. **15 门 = 13/15**：13 GREEN（e3、vprobe、locktest、drag、dedup、kinds、stack-stack/region/flip/ztwo/window/menu、link）；`corner` FAIL（`bot` 边界 AA 缝 1px）；`dark` NOT RUN(夹具)；`ce` NOT RUN(夹具)。
+2. **`install-boot` 第 16 门 = GREEN（新 payload 上重跑）**：stepA `iso-grub → IB:install-ok bytes=1867704`、stepB 盘启 `installed-shell`、stepC 重启后 accent `#f85149` 持久化；证据 `artifacts/gate/H21-install-boot/`、`H20-install-boot/`。
+3. **交付件 `.24`**：`artifacts/delivery/catos-v2.83.24.iso`，**12,691,456 B**，整镜像 sha256 `c04024653110c0f46a20919cdecb506345fe1dfb6f1bb78cc1e6a496d0cbd4dc`，payload `ef52ca8daa40200b454baa410649a8159fbe2f31f7ac643507a98564f3265687`，`verify_iso_payload=MATCH`。（早先 `32314212…` 为 H21 重建前旧件，作废）
+
+### 两条口径（今晚学到，供后人）
+
+- **玻璃"采样不上"是三处独立缺陷叠加**：① 离屏 surface 合成从未落像素（`vbe24_surf_off()` 早于 blit，置 `g_surf=0` 使 blit 空转）② A.3 遮挡方向反了（下层窗误判覆盖上层玻璃窗，capture/composite 被跳过）③ 采样槽位读错（单缓冲被后捕获窗覆写）。不是时序玄学，也不是单点 bug。
+- **"路径没通所以断言恒真"的假绿要单独标记**：H9 那次 `dlg`/`corner` PASS 是 surface 不落像素时的假绿（legacy 直画把弹窗画在桌面上，角区自然取到桌面色）。以后遇到"某路径刚接通就出现大批 pixel 红"，先判"旧基线是否建立在路径未通的前提上"，再判回归。
+
+### 合并状态
+
+- 远端 main 已由上级合并推送：`61f54107..cdf37e2b`；合并后 `--strict` `_bss_end=0x01a2dc68`、`layout OK`、RC=0。
+- 分支 `feat/shell-1212b` 本地 tip `5ad4b3d4`（远端先推到 `569da32`，后续两笔未再推）。
+- 本夜未动 `D:\CatOs`、未重建/覆盖 `.24` 之外的交付件。
