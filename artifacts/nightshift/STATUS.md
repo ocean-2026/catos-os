@@ -964,3 +964,11 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - 文档：新增 `docs/developer/94-差距评估/CatOS-与先进OS-差距评估-2026-12-12.md`（成熟度分档 + 三个结构性差距 + 32 位天花板边界）；§18.5 余量墙更新为 code 129,967/131,072（余 1,105）；§17 新增 `T-2026-12-12-05`（p58 局部 `char *p="ab"` 下标段错误，既存真 bug，12-14 截止）。
 - 推送（06:00 解禁后）：`main` 6402d0d→`217cbd2`（118 条）、`feat/install-line` 同步、`feat/integrate-1212`（新分支）、`feat/cc-bootstrap2` e4f9b49→`11402fb`（58 条）、`merge-verify-1212`（新分支）。
 - 未完成：`T-2026-12-12-03` 玻璃背景采样未接通（三候选接缝已定位）；`T-2026-12-12-02` 菜单字母头裁切；拖动 p95 41 ms；1280 下 surface 池降级；variadic/int64 待预算决议；p58 未修。
+
+## 2026-12-12 12:5x p58 指针槽修复后全量门禁 + v2.83.22 收口
+
+- 基线 HEAD `956786d`（其上 `47e8353` 修 `cc.c:2345` 局部指针槽双字存储；`956786d` 证据提交）；工作区干净、guest 起跑前空闲。
+- **全量 14 门 finalize GREEN**（`artifacts/gate/P58-20261212-1223/`，payload `23f7302f…c61a`）：ce 端内自编译 second-pass stable lost/cross/bad/loop 全 PASS、second-pass-is-later PASS、fsck_volume_regress 11/11；vprobe 10/10（无 `IB:install-begin`）；e3 2/2；pixel 10 组全 PASS；drag/dedup/kinds/link + 6 组 stack 全 GREEN；`check_link_layout --strict` RC=0，`_bss_end=0x01a2a918`。install-boot 第 15 门 NOT_RUN，不计入 14/14。
+- **交付件 `artifacts/delivery/catos-v2.83.22.iso`**：12,679,168 B，整镜像 `c81ea027…8e691`，payload `23f7302f…c61a`，verify_iso_payload=MATCH（offset 10725376 / size 1911504）；v2.83.21 / v2.83.20 原样保留。
+- 本轮未 push、未同步 `D:\CatOs`；T-2026-12-12-03 玻璃采样、T-2026-12-12-02 菜单字母头裁切仍未修，与本件无关。
+- menu-alpha：本轮 pixel 门禁 10 组无 menu 组，dlg 静帧仅 Notepad 对话框、开始菜单未展开，无 A-Z 字母头可裁，按口径跳过（未新增探针、未改断言）。

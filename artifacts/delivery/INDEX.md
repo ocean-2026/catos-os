@@ -1,5 +1,14 @@
 # 交付索引
 
+## catos-v2.83.22.iso（2026-12-12 12:5x，feat/integrate-1212 @ 956786d，p58 指针槽修复后，14/14 GREEN）
+- 文件 `artifacts/delivery/catos-v2.83.22.iso`，12,679,168 B
+- 整镜像 sha256 `c81ea0274f53a39ba8fbe32706ebaeb3317e41cd9a510fd1fec6302a6458e691`
+- payload (kernel.bin) sha256 `23f7302f82adecba01826dd42dad4e2c02ccc4bc5a3d4c7e06b1bffba78ac61a`
+- 门禁 `artifacts/gate/P58-20261212-1223/`：`gate_all --finalize` → logs verified 14/14、RESULT = GREEN；`check_link_layout --strict` RC=0，`_bss_end=0x01a2a918`（arena `[0x02000000,0x02800000)` 内）
+- verify_iso_payload = MATCH（offset 10725376 / size 1911504）
+- 变化：`47e8353` 修 `cc.c:2345` 局部指针槽双字存储（指针槽恒 4 B 存，非指针 char 槽仍字节存；Δcode +42 B，code 130,009/131,072）；ce 端内自编译 second-pass stable + fsck 11/11；vprobe 10/10；e3 2/2；install-boot 第 15 门 NOT_RUN，不计入 14/14
+- 上一件 `catos-v2.83.21.iso` 原样保留未覆盖
+
 ## catos-v2.83.21.iso（2026-12-12 10:2x，feat/integrate-1212 @ 85ac0d7，自举线 cc-bootstrap2 合并后，14/14 GREEN）
 - 文件 `artifacts/delivery/catos-v2.83.21.iso`，12,679,168 B
 - 整镜像 sha256 `2e8d616255d8df4386e18a7fcdcc93aaae551452c9665971ec3345252fc08f4b`
