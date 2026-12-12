@@ -1,0 +1,27 @@
+REACH= True
+=== screen ===
+net: no usable NIC (no 1022:2000); PCI bus 0: vend=8086 dev=1237 vend=8086 dev=7
+000 vend=8086 dev=7010 vend=8086 dev=7113 vend=15AD dev=405
+net: VMware guest -> set the VM NIC to Intel E1000
+     (PCnet path works only when the adapter is 'AMD PCnet')
+
+root@catos:/#
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
