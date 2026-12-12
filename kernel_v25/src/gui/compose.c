@@ -661,13 +661,14 @@ void gui_frame(void) {
             surf_acquire(r->id, r->w, r->h, &pitch) : 0;
         if (buf) {
             surf_note_surf();
+            /* 先把离屏目标指到本窗持久 buf：脏窗随后重画；干净窗复用上帧 buf，
+             * blit 前重新 target，避免 g_surf=0 拷空（T-03 第①步）。 */
+            vbe24_surf_target(buf, pitch, r->x, r->y, r->w, r->h);
             if (root_dirty[ri]) {
-                vbe24_surf_target(buf, pitch, r->x, r->y, r->w, r->h);
                 paint_begin_frame();
                 gui_fill_rect(r->x, r->y, r->w, r->h,
                               gui_active_style()->panel);
                 paint_node(r);
-                vbe24_surf_off();
             }
             surf_roots[sr_n++] = r;
             /* 按 damage 矩形把 surface 合成进后台缓冲。 */
@@ -682,6 +683,7 @@ void gui_frame(void) {
                 vbe24_surf_blit_to_back(sx, sy, ex - sx, ey - sy,
                                         r->x + sx, r->y + sy);
             }
+            vbe24_surf_off();   /* 必须在 blit 循环之后：off 会清 g_surf，提前清则拷空 */
         } else {
             surf_note_deg();
         }
