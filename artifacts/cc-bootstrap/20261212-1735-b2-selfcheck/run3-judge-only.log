@@ -1,0 +1,6 @@
+
+== host fixed-point comparison ==
+stage1 (NEW2): artifacts/cc-bootstrap/20261212-fp/CC2.CE  size=219349  md5=d2fa6f42961484b1df1d80e23f742da7  sha256=50740de93a48225a3e6cd8698675674870a834ed9e4ae3eaad5e77205af2b533
+stage2 (NEW3): artifacts/cc-bootstrap/20261212-fp/CC3.CE  size=219349  md5=d2fa6f42961484b1df1d80e23f742da7  sha256=50740de93a48225a3e6cd8698675674870a834ed9e4ae3eaad5e77205af2b533
+PASS: CC2 == CC3（大小 / md5 / sha256 / 字节级全一致，宿主固定点成立）
+evidence: artifacts/cc-bootstrap/20261212-fp/host-fixedpoint.txt
