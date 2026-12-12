@@ -39,3 +39,32 @@
 - pixel 首轮 gate 在 `corner` 组挂起被 120s 超时截断，corner/st-grow/im-grow/br-grow 已按同驱动手动补跑，结果并入同一 `pixel.log`。
 - ce A11/A16 的 `spawn fail=-2` 需下轮核对：CE 二进制是否被注入到 attack 盘 FAT /bin 根目录、8.3 文件名映射是否与 loader 一致。
 - 本块未跑 e3/vprobe/locktest/drag/dedup/kinds/stack×6/link；H10 分片补跑。
+
+---
+
+## 追加：H10 ce `spawn fail=-2` 岔口判定（01:10 看板插队，优先于 pixel/九门/观感）
+
+### errno 语义（file:line）
+- **-2 = ENOENT（路径解析/目录项找不到）**，不是 ELF/PE 校验拒：
+  - spawn 路径：`kernel_v25/src/task.c:3837-3841` — `if (!path || fs_resolve_file(path, &clus, &size) != 0) { ...; return -2; }`（TRACE 行 `[SPAWN] ret -2 resolve`）。
+  - PE 加载路径：`kernel_v25/src/task.c:3366-3367` — `fs_resolve_file(pe_path, ...) != 0` → `pe_ce_err(...,"source file not found"); return -2;`。
+- PE/头/段/符号校验拒绝返回 **-5**（`task.c:3370 not a PE32 file`；`:2905/:2923/:2926/:2936/:2937` 段/符号）；读盘错 -4；任务态错 -3。**fail=-2 与“坏头被拒”不是一回事**。
+
+### 判据执行（同一张 gate 准备的攻击盘，手动起机对照）
+1. 复现 gate 准备流程：`crash_attack.prepare_disk(A11)` 拷贝 `kernel_v25/catos_disk.img` → `strip_autostart` → 注入 `ATKPIPE.CE`（源 `kernel_v25/extapp/bin/atk_pipe.ce`，1912B）。
+   - 盘上 FAT `/BIN` 条目实测存在：`ATKPIPE.CE sz=1912 cl=650`，内置 `CC.CE sz=60740 cl=42`（读取脚本与盘见 `artifacts/gate/H10-ce-fork/`）。
+2. 手动起机（`artifacts/gate/H10-ce-fork/fork_probe.py`，ISO 同 `bc4e3189…`）：
+   - 内置 `run /bin/CC.CE` → **跑通**：打印 cc 用法、`[task 1 'CC' exit(1)]`（用法退出，属正常）。
+   - 注入 `run /bin/ATKPIPE.CE` → **跑通**：`STEP 4/5`、`storm ok`、`ATK-DONE`、`[task 1 'ATKPIPE' exit(0)]`。
+   - 屏幕记录：`artifacts/gate/H10-ce-fork/fork-screen.txt`；串口：`fork-serial.log`。
+
+### 岔口结论：**(a) 夹具/起机会话侧，非产品 loader/exec/FAT 回归**
+- 内置 CE 与注入 CE 在 gate 准备的同一张盘上都能被 `fs_resolve_file` 解析并加载 ⇒ 产品 loader/exec/FAT 路径无回归，**不做 `.23` 对照与 git bisect**（`d72aa49`/`62c07a1`/`403a024`/`0faddf3` 暂不回滚）。
+- 注入落点与 8.3 名在镜像侧正确（readback match，目录项 cl=650），**不是**名字被截成 `ATKPIP~1.CE`。
+- gate 内 A11 仍 `fail=-2`、手动起机却通过，差异落在 **起机会话**：gate 串口显示 GUI 自启跑了 1471 帧后 `IB:ui-cancel to=shell`（`S8 autostart done 89780ms`），而手动直 shell；下轮核对 ① `strip_autostart` 是否真正摘除 `/ETC/AUTOSTAR`（GUI 仍自启）；② 退向导/退 GUI 后根卷与 cwd 是否仍指向攻击盘而非 cdrom。
+- A16 本轮 **OK**（10 个坏头全被拒，`H10-ce-fork/ce.log`）；上轮 `#PF` 本轮未复现。A11 仍 C5，留作夹具/时序项，不在本块改产品。
+
+### H10-2 dots-hc 单组定位（一句话 + 证据，不改 golden）
+- 现象：HC 下三圆点被实心黄填充（中心不空）、方/菱/圆外角错。
+- 判定：**不是 surface 前后画布尺寸差**。HC 空心分支判据是 `gui_active_style()==gui_token_style(TOK_HIGH_CONTRAST)`（`titlebar.c:146-148` `tbar_hc_lights()`；命中走 `:200-204` 空心描边环，未命中走 `:206` 实心、且形状恒为圆）。探针 `shot-hc` 在 `chrome.c:7255` 置 `shot_tok=TOK_HIGH_CONTRAST`，`:7391` 调 `gui_theme_set(shot_tok)`。
+- 疑点：画圆点时活动令牌仍是默认主题——疑似标题栏圆点块在切主题前已创建、或干净窗持久 buf 沿用旧主题配色（与 T-03 干净窗复用 buf 同源）；留 H12 主题切换/重画复核，本块不改产品、不改 golden。
