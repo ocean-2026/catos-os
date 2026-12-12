@@ -1861,6 +1861,7 @@ static void gen_assign_expr(void) {
                     g_ti++;                       /* consume the NAME */
                     gen_lvalue(s, 0);            /* eax = lvalue address */
                     int es = g_lv_sz;
+                    int pstep = g_ex_psz;       /* B-2: lhs pointee size (0 = not a pointer) */
                     e_push_eax();                 /* keep lvalue address */
                     if (o == OP_ASG) {
                         g_ti++;
@@ -1879,6 +1880,11 @@ static void gen_assign_expr(void) {
                     g_ti++;
                     gen_assign_expr();               /* eax = rhs */
                     e_pop_ecx();                     /* ecx = old */
+                    /* B-2: pointer compound +=/-= scales the index by the
+                     * pointee size, same as plain `p = p + n`. */
+                    if ((o == OP_PLUSASG || o == OP_MINUSASG) && pstep > 1) {
+                        ob8(0x69); ob8(0xC0); ob32((uint32_t)pstep);
+                    }
                     e_compound(o);
                     e_pop_ecx();                     /* ecx = address */
                     e_push_eax();                    /* result */
