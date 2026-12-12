@@ -122,6 +122,10 @@ def main():
     try:
         serial_path = os.path.join(args.out, "serial.txt")
         proc, sock = qemu_driver.boot(qemu, args.iso, args.port, disk=disk, serial=serial_path)
+        # wizard-first 会话先 Esc+Enter 退向导回文本 shell（T-2026-12-12-04），
+        # 盲打 Ret 会被向导推进成真实安装；与 e3_regress / vprobe_regress 同序。
+        if not qemu_driver.reach_text_shell(sock, serial_path=serial_path, timeout=120.0):
+            raise RuntimeError("guest shell prompt never appeared (wizard escape failed)")
         qemu_driver.force_text(sock)
         if not qemu_driver.wait_for_prompt(sock, 90):
             raise RuntimeError("guest shell prompt never appeared")

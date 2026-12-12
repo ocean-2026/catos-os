@@ -81,13 +81,14 @@
 | `474ec99` | 文档/交接件 | 无代码改动 | — | — | — | 本交接件；波3 报告 d62 标已闭 |
 | `91f7f63` | 代码 cc.c | 78/2 | PASS `a88492d5` | GREEN | 139/0/5 | **T-05 / d59**：双解引用赋值目标 `**pp op= v`；查找串跳过内层 `*`（不停在首个深度0标点），内层 `*` 照常解引用一层。Δcode **+123**（130,057→130,180），余 **892 B**（≥400、自举余 ≥300）；d59 转绿，差分 **63/68** |
 | （无 commit） | 证据 NOT RUN | 无代码改动 | NOT RUN | NOT RUN | — | **T-04 / d44** `(*pp)[1]=8`：括号解引用左值接下标链。窄路径补丁实测自举 **code 撞池溢出 ≥131,072 B（余 <0）**，Δcode **≥+892**，破 615/400/300 三门槛，**整刀回退未留半截**；cc.c 仍为 `91f7f63`，d44 保持红 |
+| （guest 实测） | 客人态 QEMU | 沿用宿主 78/2 | **PASS** `a88492d5` | — | — | **2026-12-13 `.24` guest 固定点成立**：`run-fixedpoint.sh --mode all` 独占 QEMU 一轮；G3 det1/det2 cc2 一致、G5/G6 cc2==cc3，双 judge rc=0，汇总 rc=0。ISO `catos-v2.83.24.iso` 12,691,456 B（md5 `eaac29b3…`）；产物 size **219,513** / md5 `a88492d55324adc08574ee36367ff81b` / sha256 `3d031154…b3cf`，与宿主冻结基线逐字节对齐。证据 `../20261213-guest-fixture/run24b/` |
 
 ## 2. 合并后必跑口径（三条，缺一不可；早晨在合并 HEAD 上跑）
 1. **宿主自举固定点**：`sh tools/verify_bootstrap.sh --host --out <dir>`，再 `--judge --out <dir>`；必须 **CC2==CC3**（大小 / md5 / sha256 / 字节级全一致）。
 2. **conformance 双跑**：`python3 tests/cc_conformance/run.py`；必须 **78/2**，两遍逐字节一致，035/036 维持 FAIL。
 3. **repro + 红线**：`CC2=<绝对路径 CC2.CE> sh tests/cc_bootstrap_repro/repro.sh`，**P1–P9 GREEN**；红线 029=139 / 030=0 / 070=5；p32 探针 pa=3 / pb=7。
 
-> **guest 固定点 NOT RUN**：缺 ISO、不起 QEMU，等用户开口；本条不计入门禁通过项，合主干时在表里保持 NOT RUN，不许写绿。
+> **guest 固定点已于 2026-12-13 `.24` 实测关闭**（独占 QEMU 一轮 `--mode all`，双 judge rc=0，产物 `a88492d5…`，见四态表末行与 `../20261213-guest-fixture/run24b/`）；早期缺 ISO/NOT RUN 阶段见 h7 报告。
 
 ## 3. 差分定性（终态 63/68）
 
@@ -111,7 +112,7 @@
 | **variadic 全量**（va_start/va_arg） | **占位语义禁落地**：scratch +749 B、编译级 78/2→80/0，但 `va_arg` 返占位 0 静默错值；不计绿、不入合并清单。 | `artifacts/cc-bootstrap/20261212-h16-varfull/variadic-full-landing.md`、`.patch` |
 | **d44** 括号解引用下标链 | **本轮回退 NOT RUN**：窄路径补丁单探针可过，但自举 code 撞池溢出（≥131,072、余 <0），Δcode ≥+892 破 615/400/300 三门槛；整刀回退，cc.c 无残留。留待独立窗口做 postfix 链复用重构。 | 探针 `tests/cc_diff_probes/d44-double-star-idx.c`；回退前 stage1 日志 `code buffer overflow` |
 | **char\* 普通指针算术** | 既存独立缺口：char\* `p=p+1` 也失败（与 B-2 复合步进不同根），非本轮范围。 | B-2 待办 T-2026-12-13-01 备注 |
-| **guest 固定点** | NOT RUN：缺 ISO、无 QEMU 实例，等用户开口。 | `artifacts/cc-bootstrap/20261212-h7-guest/h7-report.md` |
+| **guest 固定点** | ✅ **已关闭·实测成立**（2026-12-13 `.24`）：独占 QEMU 一轮 `--mode all`，G3 + G5/G6 双 judge rc=0，产物 219,513 B / md5 `a88492d5…`；早期 NOT RUN 记录见 `artifacts/cc-bootstrap/20261212-h7-guest/h7-report.md`。 | 证据 `artifacts/cc-bootstrap/20261213-guest-fixture/run24b/` |
 
 ## 5. 已关闭项
-- B-1 `bb9f991`；B-2 `8a4f9c0`；B-3 `926cb48`；d62 `8518982`；**T-05 / d59 `91f7f63`**。待办 §17 T-2026-12-13-01/02/03/05 已标 🟢；T-04（d44）仍开。
+- B-1 `bb9f991`；B-2 `8a4f9c0`；B-3 `926cb48`；d62 `8518982`；**T-05 / d59 `91f7f63`**；**guest 内双段自举 `.24` 实测成立**（2026-12-13，judge rc=0）。待办 §17 T-2026-12-13-01/02/03/05 已标 🟢；T-04（d44）仍开。
