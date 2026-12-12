@@ -1,0 +1,16 @@
+diff --git a/kernel_v25/extapp/cc.c b/kernel_v25/extapp/cc.c
+index 8a723c4..3d90606 100644
+--- a/kernel_v25/extapp/cc.c
++++ b/kernel_v25/extapp/cc.c
+@@ -2573,6 +2573,11 @@ static void parse_func(int rsz, int rptr, int rst) {
+         for (;;) {
+             int psz = 4, pp = 0, pst = -1, puns = 0, pconst = 0;
+             int pdim[MAXDIM], pnd = 0;
++            if (at_op(OP_DOT) && peek(1)->kind == TK_PUNCT && peek(1)->op == OP_DOT &&
++                peek(2)->kind == TK_PUNCT && peek(2)->op == OP_DOT) {
++                g_ti += 3;                       /* `...` varargs: no slot registered */
++                break;
++            }
+             if (!parse_type(&psz, &pp, &pst, &puns, &pconst)) {
+                 err_set("unsupported parameter type"); return;
+             }

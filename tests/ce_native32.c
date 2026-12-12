@@ -423,8 +423,16 @@ void common_dispatch(void) {
     );
 }
 
-/* guest returned to the fake return address: finish with rc=0 */
-static void back_to_host(void) { sc_exit(0); }
+/* guest returned to the fake return address: finish with rc=0.  With
+ * --exitval the guest's eax (ce_main's return value) becomes the host exit
+ * status, so a runtime probe can read the value back without QEMU. */
+static int g_exitval;
+static void back_to_host(void) {
+    int r;
+    __asm__ __volatile__("movl %%eax,%0" : "=r"(r));
+    if (g_exitval) sc_exit(r & 0xff);
+    sc_exit(0);
+}
 
 /* ---- header load ---- */
 static uint32_t rd32(const uint8_t *p) {
@@ -455,6 +463,8 @@ int main_entry(uint32_t h_argc, char **h_argv) {
                 int k = 0; while (gk[k] && k < 67) { b_key[nbinds][k] = xtoupper(gk[k]); k++; }
                 b_key[nbinds][k] = 0;
                 nbinds++;
+            } else if (xstreq(a, "--exitval")) {
+                g_exitval = 1;
             } else {
                 fail("ce_native32: unknown option\n");
             }

@@ -1,0 +1,17 @@
+timestamp: 2026-12-12T03:12:05+08:00
+mode: host shim chain (no QEMU, no ISO)
+host gcc: gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+python: Python 3.12.11
+source: kernel_v25/extapp/cc.c
+stage1 log: /home/user/work/diff/scratch/fpm/host-stage1.log
+stage2 log: /home/user/work/diff/scratch/fpm/host-stage2.log
+source bytes: 149817 (stage2 149817)
+tokens: 30005 (stage2 30005)
+code/data: 129967/89316 (stage2 129967/89316)
+CC2: /home/user/work/diff/scratch/fpm/host/bin/CC2.CE
+  size=219307 md5=7a6bd0b3afd152fcfaa889432be4ec5c sha256=11dfa39b50c002e18ecdef97cda952e720043466df904bb4fbf3421d252f9d8f
+CC3: /home/user/work/diff/scratch/fpm/host/bin/CC3.CE
+  size=219307 md5=7a6bd0b3afd152fcfaa889432be4ec5c sha256=11dfa39b50c002e18ecdef97cda952e720043466df904bb4fbf3421d252f9d8f
+verdict: PASS
+reference baseline (2026-12-11-2128-union, 仅对照不判据):
+  md5=7fa0e08f00041f60d869ba71499a8009 size=217350

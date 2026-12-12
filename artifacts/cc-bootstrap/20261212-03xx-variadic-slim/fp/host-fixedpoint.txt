@@ -1,0 +1,17 @@
+timestamp: 2026-12-12T02:41:37+08:00
+mode: host shim chain (no QEMU, no ISO)
+host gcc: gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+python: Python 3.12.11
+source: kernel_v25/extapp/cc.c
+stage1 log: /home/user/work/r19v2/evidence/fp/v5/host-stage1.log
+stage2 log: /home/user/work/r19v2/evidence/fp/v5/host-stage2.log
+source bytes: 150082 (stage2 150082)
+tokens: 30186 (stage2 30186)
+code/data: 130865/89332 (stage2 130865/89332)
+CC2: /home/user/work/r19v2/evidence/fp/v5/host/bin/CC2.CE
+  size=220221 md5=ec2129a749f434784ae20ac2033de36a sha256=9cd45182f9c5729c95436d41b15fc2ea6635c16962a01aa5ec9f7e0dba7a6c49
+CC3: /home/user/work/r19v2/evidence/fp/v5/host/bin/CC3.CE
+  size=220221 md5=ec2129a749f434784ae20ac2033de36a sha256=9cd45182f9c5729c95436d41b15fc2ea6635c16962a01aa5ec9f7e0dba7a6c49
+verdict: PASS
+reference baseline (2026-12-11-2128-union, 仅对照不判据):
+  md5=7fa0e08f00041f60d869ba71499a8009 size=217350

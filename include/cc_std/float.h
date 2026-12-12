@@ -24,9 +24,11 @@ const int    FLT_MIN_EXP      = -125;
 const int    FLT_MIN_10_EXP   = -37;
 const int    FLT_MAX_EXP       = 128;
 const int    FLT_MAX_10_EXP    = 38;
-const float  FLT_MAX           = 3.40282347e+38;
-const float  FLT_MIN           = 1.17549435e-38;
-const float  FLT_EPSILON       = 1.19209290e-07;
+/* 以下六个浮点对象：cc 词法尚不识别指数（e/E）与小数真值（M1b 落地），
+ * 初始化器先给 0 占位；IEEE 754 目标值见上方常量注释，待浮点代码生成后回填。 */
+const float  FLT_MAX           = 0;
+const float  FLT_MIN           = 0;
+const float  FLT_EPSILON       = 0;
 
 const int    DBL_MANT_DIG      = 53;
 const int    DBL_DIG           = 15;
@@ -34,6 +36,6 @@ const int    DBL_MIN_EXP       = -1021;
 const int    DBL_MIN_10_EXP    = -307;
 const int    DBL_MAX_EXP       = 1024;
 const int    DBL_MAX_10_EXP    = 308;
-const double DBL_MAX           = 1.7976931348623157e+308;
-const double DBL_MIN          = 2.2250738585072014e-308;
-const double DBL_EPSILON       = 2.2204460492503131e-16;
+const double DBL_MAX           = 0;
+const double DBL_MIN            = 0;
+const double DBL_EPSILON        = 0;

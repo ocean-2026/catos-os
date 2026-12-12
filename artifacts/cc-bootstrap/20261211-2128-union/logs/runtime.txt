@@ -1,0 +1,7 @@
+# runtime truth via ce_native32 --exitval (no QEMU)
+021-union-var rc=1 expect=1 ok
+023-union-global rc=1 expect=1 ok
+042-brace-string rc=97 expect=97 ok
+073-string-array-index rc=100 expect=100 ok
+041-brace-nested-2d rc=4 expect=4 ok
+probe-union-layout rc=42 expect=42 ok

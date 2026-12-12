@@ -1,0 +1,11 @@
+[repro] P1 PASS: host cc parses enum-body + typedef
+[repro] P5 PASS: init-list 2/2 compile (scalar brace + nested 2-D rows)
+[repro] P6 PASS: multi-array 2/2 compile + runtime 42 (2-D param stride, 3-D layout)
+[repro] P7 PASS: union 3/3 compile + runtime (sizeof/offset, local, global)
+[repro] P8 PASS: (*fp)(1,2) indirect call returns 3
+[repro] P9 PASS: fptr local-slot indirect call returns 3
+[repro] P4 PASS: diagnostic names the failing token (cc: line 3: unsupported type or qualifier SRC_MAX [token: id 'SRC_MAX'])
+[repro] CC2 = /home/user/work/r19-reclaim2/evidence/fp/full/host/bin/CC2.CE (220571 B, md5 6ffffc57c406)
+[repro] P2 PASS: CC2 parses enum-body + typedef
+[repro] P3 PASS: CC2 reproduces itself byte-for-byte (6ffffc57c40619187dc4b2b6ddba6ce7)
+[repro] RESULT = GREEN (P1/P2/P3/P4/P5/P6/P7/P8/P9)

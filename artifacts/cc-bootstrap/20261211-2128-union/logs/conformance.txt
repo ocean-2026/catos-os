@@ -1,0 +1,27 @@
+# full conformance (host, 80 cases)
+# cc_conformance 宿主基线结果（B5/M1a）
+
+- 运行时间: 2026-12-11 21:29:21
+- 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
+- 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
+- 用例总数: **80**
+- 实际 PASS: **64**；实际 FAIL: **16**
+
+
+# FAIL list
+ 016-long-long.c 
+ 017-unsigned-long-long.c 
+ 024-bitfield-int.c 
+ 025-bitfield-var.c 
+ 026-bitfield-assign.c 
+ 027-bitfield-mixed.c 
+ 029-fptr-call.c 
+ 031-fptr-typedef.c 
+ 032-fptr-array.c 
+ 034-ellipsis-param.c 
+ 035-va-start.c 
+ 036-va-arg.c 
+ 057-include-float.c 
+ 058-include-iso646.c 
+ 060-include-stdalign.c 
+ 065-include-stdnoreturn.c 

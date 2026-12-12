@@ -1,0 +1,17 @@
+timestamp: 2026-12-12T02:19:59+08:00
+mode: host shim chain (no QEMU, no ISO)
+host gcc: gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+python: Python 3.12.11
+source: kernel_v25/extapp/cc.c
+stage1 log: scratch/full-fp/host-stage1.log
+stage2 log: scratch/full-fp/host-stage2.log
+source bytes: 150490 (stage2 150490)
+tokens: 30263 (stage2 30263)
+code/data: 131181/89366 (stage2 131181/89366)
+CC2: scratch/full-fp/host/bin/CC2.CE
+  size=220571 md5=6ffffc57c40619187dc4b2b6ddba6ce7 sha256=5f37732cb8c74d7746dc639f56e3ed1ced6aba36edbfe887826dfe16f93d8843
+CC3: scratch/full-fp/host/bin/CC3.CE
+  size=220571 md5=6ffffc57c40619187dc4b2b6ddba6ce7 sha256=5f37732cb8c74d7746dc639f56e3ed1ced6aba36edbfe887826dfe16f93d8843
+verdict: PASS
+reference baseline (2026-12-11-2128-union, 仅对照不判据):
+  md5=7fa0e08f00041f60d869ba71499a8009 size=217350
