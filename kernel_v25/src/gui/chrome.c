@@ -3005,6 +3005,12 @@ void gui_probe_glwhite(void) {
 
     int cx = ob ? ob->w / 2 : 90;
     int cy = ob ? ob->h / 2 : 70;
+    /* 探针显式锁定目标窗 B 的槽（按 block id）；未命中不拿后捕获窗兜底。 */
+    glass_probe_target(Bid);
+    ser_write("GL:tgt id="); ser_dec(Bid);
+    ser_write(" w_id="); ser_dec(Wid);
+    ser_write(" matched="); ser_dec(glass_probe_target_matched() ? 1 : 0);
+    ser_write("\n");
     uint32_t s0 = glass_probe_capture(cx, cy);
     uint32_t b0 = glass_probe_blur(cx, cy);
     uint32_t f0 = gfx24_getpx(ob->x + cx, ob->y + cy);

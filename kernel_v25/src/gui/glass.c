@@ -317,6 +317,11 @@ static struct glass_slot *probe_slot(void) {
     return slot_find(g_probe_owner, 0);
 }
 
+/* 探针显式指定目标窗槽（按 block id）；未命中由调用方打重试/缺槽，
+ * 不再拿最近一次捕获窗兜底。 */
+void glass_probe_target(block_id id) { g_probe_owner = id; }
+int  glass_probe_target_matched(void) { return probe_slot() != 0; }
+
 uint32_t glass_probe_capture(int x, int y) {
     struct glass_slot *s = probe_slot();
     if (!s || !s->a || x < 0 || y < 0 ||

@@ -373,6 +373,8 @@ int       glass_capture(block *root);
 void      glass_apply(block *root);
 void      glass_report(void);
 /* render-1211 A/B 取证只读访问器：不改动任何玻璃算法。 */
+void      glass_probe_target(block_id id);
+int       glass_probe_target_matched(void);
 uint32_t  glass_probe_capture(int x, int y);  /* g_a 原始采样背景（局部坐标） */
 uint32_t  glass_probe_blur(int x, int y);     /* g_c 两趟模糊后背景（局部坐标） */
 int       glass_probe_keep(int x, int y);     /* 保留区命中（屏幕坐标） */
