@@ -1,0 +1,9 @@
+gate_all H10-out
+booted payload sha256 = 1b4ed5f6cdee6fd15c19f063e432e18b6f681c14af2e0c25d69022eff1c73f39
+logs verified   = 10/15
+log content     = pixel:log-missing 
+pixel groups    = RED（点名见 logcontent）
+install-boot    = NOT_RUN  (第15门，默认不计入 10/15；连续两轮稳定绿后再议并入)
+source HEAD     = d800214789edc6f7791ccb70d907ce961e7fb784
+work tree       = CLEAN
+RESULT = RED: missing:ce missing:e3 missing:vprobe missing:locktest missing:pixel missing-log(10/15) logcontent:[pixel:log-missing ] missing:build

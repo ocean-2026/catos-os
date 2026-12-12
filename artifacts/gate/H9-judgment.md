@@ -68,3 +68,23 @@
 - 现象：HC 下三圆点被实心黄填充（中心不空）、方/菱/圆外角错。
 - 判定：**不是 surface 前后画布尺寸差**。HC 空心分支判据是 `gui_active_style()==gui_token_style(TOK_HIGH_CONTRAST)`（`titlebar.c:146-148` `tbar_hc_lights()`；命中走 `:200-204` 空心描边环，未命中走 `:206` 实心、且形状恒为圆）。探针 `shot-hc` 在 `chrome.c:7255` 置 `shot_tok=TOK_HIGH_CONTRAST`，`:7391` 调 `gui_theme_set(shot_tok)`。
 - 疑点：画圆点时活动令牌仍是默认主题——疑似标题栏圆点块在切主题前已创建、或干净窗持久 buf 沿用旧主题配色（与 T-03 干净窗复用 buf 同源）；留 H12 主题切换/重画复核，本块不改产品、不改 golden。
+
+---
+
+## 追加：H10 九门分片结果（同一 `--out` `artifacts/gate/H10-out/`，payload `1b4ed5f6…`）
+
+| 门 | 结果 | 一句结论 | 证据 |
+|---|---|---|---|
+| drag | GREEN | 拖拽 deny/drag 2/2 PASS，budget_ok=0（无分配失败）。 | `drag.log` SUMMARY 2/2 PASS |
+| dedup | GREEN | 任务栏去重 PASS。 | `dedup.log` RESULT=PASS |
+| kinds | GREEN | 图标种类 n=7 新 schema PASS。 | `kinds.log` RESULT=PASS |
+| stack-stack | GREEN | STACK_BUTTON 层叠组 GREEN。 | `stack-stack.log` SUMMARY |
+| stack-region | GREEN | REGION_CLOSE 区域组 GREEN。 | `stack-region.log` SUMMARY |
+| stack-flip | GREEN | RAISE_FLIP 翻转组 GREEN。 | `stack-flip.log` SUMMARY |
+| stack-ztwo | GREEN | ZORDER_TERM 双终端叠序 GREEN（t1 z>t0，later on top）。 | `stack-ztwo.log` SUMMARY |
+| stack-window | GREEN | WINDOW_INK 窗口墨色 GREEN。 | `stack-window.log` SUMMARY |
+| stack-menu | **RED** | MENU_SEL_ROW 「行序 first above last」失败：first `(16,451,56,28)` y=451 在 last `(127,328,252,24)` y=328 之下。系 H7 两栏菜单（左窄栏 + 右主列）把行分到两栏，探针仍按单列 y 序断言；非 surface/clip 回归。断言口径需随两栏更新，不在本块改断言迁就。 | `stack-menu.log` FAIL :: row order first above last |
+| link | GREEN | strict layout OK，`_bss_end=0x01a2dca8`，BSS 未增。 | `link.log` |
+
+- finalize：**logs verified = 10/15**；缺 `ce e3 vprobe locktest pixel`（分片未在本 out，H13 收口并入）；`install-boot = NOT_RUN`。
+- 已评 10 门中 9 GREEN、1 RED（stack-menu，H7 两栏结构所致）。
