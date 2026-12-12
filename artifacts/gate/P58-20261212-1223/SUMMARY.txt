@@ -1,0 +1,9 @@
+gate_all P58-20261212-1223
+booted payload sha256 = 23f7302f82adecba01826dd42dad4e2c02ccc4bc5a3d4c7e06b1bffba78ac61a
+logs verified   = 14/14
+log content     = OK
+pixel groups    = all groups PASS
+install-boot    = NOT_RUN  (第15门，默认不计入 14/14；连续两轮稳定绿后再议并入)
+source HEAD     = 956786dc022585ad9ee6af6666dc3e58d7305a16
+work tree       = CLEAN
+RESULT = GREEN
