@@ -1826,8 +1826,8 @@ static void gen_assign_expr(void) {
             if (x->kind == TK_PUNCT && x->op == OP_LSB) {
                 int depth = 1; la++;
                 while (peek(la)->kind != TK_EOF && depth) {
-                    if (peek(la)->kind == TK_PUNCT && peek(la)->op == OP_LSB) depth++;
-                    else if (peek(la)->kind == TK_PUNCT && peek(la)->op == OP_RSB) depth--;
+                    if (peek_op(la, OP_LSB)) depth++;
+                    else if (peek_op(la, OP_RSB)) depth--;
                     la++;
                 }
             } else if (x->kind == TK_PUNCT && (x->op == OP_DOT || x->op == OP_ARROW)) {
@@ -2853,15 +2853,15 @@ static void parse_program(void) {
         if (at_kw("struct") || at_kw("union")) {
             int li = 1;
             if (peek(li)->kind == TK_ID) li++;
-            if (peek(li)->kind == TK_PUNCT && peek(li)->op == OP_LB) {
+            if (peek_op(li, OP_LB)) {
                 /* body present: `struct s { ... };` is a definition-only
                  * statement, `struct s { ... } v;` is a declaration whose
                  * type parse_type() consumes inline.  Look past the matching
                  * '}' to tell the two apart. */
                 int depth = 0, k = li;
                 while (peek(k)->kind != TK_EOF) {
-                    if (peek(k)->kind == TK_PUNCT && peek(k)->op == OP_LB) depth++;
-                    else if (peek(k)->kind == TK_PUNCT && peek(k)->op == OP_RB) {
+                    if (peek_op(k, OP_LB)) depth++;
+                    else if (peek_op(k, OP_RB)) {
                         depth--;
                         if (depth == 0) break;
                     }
