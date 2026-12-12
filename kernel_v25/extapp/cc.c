@@ -945,6 +945,12 @@ static sym_t *lfind(const char *n, int len) {
         if (name_eqn(g_loc[i]->name, n, len)) return g_loc[i];
     return 0;
 }
+/* local-first lookup, then globals; shared by all identifier sites. */
+static sym_t *sym_lookup(const char *n, int len) {
+    sym_t *s = lfind(n, len);
+    if (!s) s = gfind(n, len);
+    return s;
+}
 static sym_t *sym_new(const char *n, int len, int kind) {
     if (g_nsym >= (int)g_sym_cap) { err_set("too many symbols"); return 0; }
     sym_t *s = &g_sym[g_nsym++];
@@ -1432,8 +1438,7 @@ static void gen_postfix(void) {
             peek(1)->kind == TK_ID &&
             peek(2)->kind == TK_PUNCT && peek(2)->op == OP_RP) {
             token_t *id = peek(1);
-            sym_t *s = lfind(id->sp, id->len);
-            if (!s) s = gfind(id->sp, id->len);
+            sym_t *s = sym_lookup(id->sp, id->len);
             if (s && s->kind != SY_FUNC) {
                 token_t *ox = peek(3);
                 int outer = (ox->kind == TK_PUNCT) ? ox->op : 0;
@@ -1517,8 +1522,7 @@ static void gen_postfix(void) {
         return;
     }
 
-    sym_t *s = lfind(t->sp, t->len);
-    if (!s) s = gfind(t->sp, t->len);
+    sym_t *s = sym_lookup(t->sp, t->len);
     if (!s) {
         const_t *c = c_find(t->sp, t->len);
         if (c) { e_mov_eax(c->val); g_ti++; return; }
@@ -1595,8 +1599,7 @@ static void gen_unary(void) {
         token_t *tt = cur();
         if (tt->kind == TK_ID && !is_type_kw_at(tt)) {
             alias_t *a = al_find(tt->sp, tt->len);
-            sym_t *vs = lfind(tt->sp, tt->len);
-            if (!vs) vs = gfind(tt->sp, tt->len);
+            sym_t *vs = sym_lookup(tt->sp, tt->len);
             if (a) {
                 g_ti++;
                 sz = (a->stidx >= 0) ? g_st[a->stidx].size : a->sz;
@@ -1627,8 +1630,7 @@ static void gen_unary(void) {
             g_ti++;
             token_t *a = cur();
             if (a->kind == TK_ID) {
-                sym_t *as = lfind(a->sp, a->len);
-                if (!as) as = gfind(a->sp, a->len);
+                sym_t *as = sym_lookup(a->sp, a->len);
                 if (as && as->kind != SY_FUNC) {
                     g_ti++;
                     gen_lvalue(as, 0);
@@ -1653,8 +1655,7 @@ static void gen_unary(void) {
             g_ti++;
             token_t *op = cur();
             if (op->kind == TK_ID) {
-                sym_t *vs = lfind(op->sp, op->len);
-                if (!vs) vs = gfind(op->sp, op->len);
+                sym_t *vs = sym_lookup(op->sp, op->len);
                 if (vs && vs->kind != SY_FUNC) {
                     g_ti++;
                     gen_lvalue(vs, 0);
@@ -1840,8 +1841,7 @@ static void gen_assign_expr(void) {
                 o == OP_MULASG || o == OP_DIVASG || o == OP_MODASG ||
                 o == OP_ANDASG || o == OP_ORASG || o == OP_XORASG ||
                 o == OP_SHLASG || o == OP_SHRASG) {
-                sym_t *s = lfind(t->sp, t->len);
-                if (!s) s = gfind(t->sp, t->len);
+                sym_t *s = sym_lookup(t->sp, t->len);
                 if (s && s->kind != SY_FUNC) {
                     if (s->is_const) { err_set("assignment to const object"); return; }
                     g_ti++;                       /* consume the NAME */
