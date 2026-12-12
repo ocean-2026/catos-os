@@ -4,34 +4,45 @@
 # 口径（见 docs/developer/90-待办/全局待办总表.md §18.1 B2、§18.3 第 5 条）:
 #   stage 1: 阶段-1 编译器把 cc.c 编成 cc2.ce
 #   stage 2: cc2.ce 再把同一份 cc.c 编成 cc3.ce
-#   固定点成立  <=>  cc2.ce 与 cc3.ce 字节级一致（大小相等 且 md5 相等）
+#   固定点成立  <=>  cc2.ce 与 cc3.ce 字节级一致（大小 + md5 + sha256 + 逐字节全一致）
 #   只比 cc2 与 cc3；不拿历史产物（HOSTCC2_REF.CE / simout2/CC2.CE）当基准。
 #
-# 隔离硬边界（本轮，2026-12-05 自举线第一刀）:
-#   * 真实模式通过 tests/cc_bootstrap_driver.py 编排一次性、可清理的 QEMU 实例，
-#     双段编译在 guest 内完成；宿主侧只做产物大小/md5 比对。
-#   * --dry-run 只打印将执行的命令，不起 QEMU、不写产物。
-#   * 本脚本不构建 .ce；ISO/PE 由 build.sh 或门禁流先行产出。
+# 隔离硬边界:
+#   * 本脚本默认走宿主 shim 链路（--host）：不起 QEMU、不依赖 ISO。
+#   * 真实模式（无 --host）由 tests/cc_bootstrap_driver.py 编排一次性 QEMU 实例，
+#     宿主侧只做产物大小/md5 比对；--dry-run 只打印将执行的命令。
 #
-# 用法:
-#   sh tools/verify_bootstrap.sh --src kernel_v25/extapp/cc.c --out artifacts/cc-bootstrap/stage \
-#        [--port 5555] [--iso catos-v2.83.iso] [--no-build] [--dry-run]
-#   宿主 shim 链路（不起 QEMU、不依赖 ISO；B2 2026-12-12）:
-#   sh tools/verify_bootstrap.sh --host --src kernel_v25/extapp/cc.c --out <dir>
-#     stage 1: 宿主 gcc 编出的 cc_host 把新源码编成 CC2.CE（旧编译器 -> NEW2）
-#     stage 2: ce_native32 跑 CC2.CE 再编同一份源码 -> CC3.CE（NEW2 -> NEW3）
-#     固定点成立 <=> CC2 与 CC3 大小 + md5 + sha256 + 字节级全一致；
-#     不一致时 ce_diff.py 给出首个差异偏移与区段（header/api-slot/code/data）。
+# 退出码语义（宿主链路与判定通用）:
+#   0  固定点成立（CC2 == CC3，size/md5/sha256/逐字节全一致）
+#   1  两侧不一致 / 产物缺失 / 阶段未跑；不一致时附首个差异偏移与区段（ce_diff.py）
+#   2  参数错误或宿主环境缺工具（gcc / python3 / 源码不可读 / 目录建不出来）
 #
-# 退出码: 0 = 固定点成立（cc2==cc3）; 1 = 比对失败/产物缺失/阶段未跑;
-#         2 = 参数错误或宿主环境缺工具。
+# 三条常用命令（--host 宿主链路）:
+#   1) 单跑（默认产物目录 artifacts/cc-bootstrap/<YYYYMMDD>-fp/，不指定 --src/--out）:
+#      sh tools/verify_bootstrap.sh --host
+#   2) 指定源码 / 产物目录:
+#      sh tools/verify_bootstrap.sh --host --src kernel_v25/extapp/cc.c \
+#           --out artifacts/cc-bootstrap/20261212-fp
+#   3) 只判定不重编：对已有 CC2.CE / CC3.CE 复判（跳过 gcc 构建与双段编译）:
+#      sh tools/verify_bootstrap.sh --host --judge --out artifacts/cc-bootstrap/20261212-fp
+#
+# 产物自持（默认目录内，不依赖 /tmp、不指向已删目录）:
+#   CC2.CE / CC3.CE        两侧镜像（保留不剪，供复判与 P3 对照）
+#   host-stage0-build.log  宿主 cc_host 构建日志
+#   host-stage1.log        stage1 旧编译器 -> NEW2 日志
+#   host-stage2.log         stage2 NEW2 -> NEW3 日志
+#   host-fixedpoint.txt     固定点判定记录（大小/md5/sha256/verdict）
+#   host/                   绑定目录（CC.C、cc_host、bin/ 下 CC2.CE/CC3.CE 工作副本）
+#
+# 其他参数（真实模式 / 诊断用）:
+#   --port 5555 --iso catos-v2.83.iso --no-build --dry-run --determinism
 
 set -u
 
-SRC=""; OUT=""; PORT=""; ISO=""; NO_BUILD=0; DRY_RUN=0; DET=0; HOST=0
+SRC=""; OUT=""; PORT=""; ISO=""; NO_BUILD=0; DRY_RUN=0; DET=0; HOST=0; JUDGE=0
 
 usage() {
-    sed -n '2,28p' "$0"
+    sed -n '2,40p' "$0"
     exit 2
 }
 
@@ -44,18 +55,32 @@ while [ $# -gt 0 ]; do
         --no-build)  NO_BUILD=1; shift ;;
         --dry-run)   DRY_RUN=1; shift ;;
         --host)      HOST=1; shift ;;
+        --judge)     JUDGE=1; shift ;;
         --determinism) DET=1; shift ;;
         -h|--help)   usage ;;
         *) echo "verify_bootstrap: 未知参数 '$1'"; usage ;;
     esac
 done
 
-# ---- 宿主侧参数校验 ----------------------------------------------------------
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+SRC_DEFAULT="$REPO/kernel_v25/extapp/cc.c"
+SRC="${SRC:-$SRC_DEFAULT}"
 
-if [ -z "$SRC" ]; then echo "FAIL: --src 未指定（编译器源码 cc.c）"; exit 2; fi
-if [ -z "$OUT" ]; then echo "FAIL: --out 未指定（cc2.ce/cc3.ce 产物目录）"; exit 2; fi
-if [ ! -f "$SRC" ]; then echo "FAIL: 源码不存在: $SRC"; exit 2; fi
-if [ ! -r "$SRC" ]; then echo "FAIL: 源码不可读: $SRC"; exit 2; fi
+# 默认产物目录：artifacts/cc-bootstrap/<YYYYMMDD>-fp（可被 --out 覆盖）
+if [ -z "$OUT" ]; then
+    OUT="$REPO/artifacts/cc-bootstrap/$(date +%Y%m%d)-fp"
+fi
+
+# ---- 参数 / 环境校验 ----------------------------------------------------------
+
+if [ "$JUDGE" -eq 1 ]; then
+    # 只判定：不需要源码与编译器工具链，只看已有两侧镜像是否齐备；
+    # 目录/镜像缺失归 exit 1（产物缺失），参数与环境错误才归 exit 2。
+    :
+else
+    if [ ! -f "$SRC" ]; then echo "FAIL: 源码不存在: $SRC"; exit 2; fi
+    if [ ! -r "$SRC" ]; then echo "FAIL: 源码不可读: $SRC"; exit 2; fi
+fi
 
 if [ -n "$PORT" ] && ! printf '%s' "$PORT" | grep -Eq '^[0-9]+$'; then
     echo "FAIL: --port 必须是数字（dry-run 仅用于打印命令）"; exit 2
@@ -81,16 +106,69 @@ mkdir -p "$OUT" 2>/dev/null || { echo "FAIL: 无法创建产物目录: $OUT"; ex
 CC2="$OUT/cc2.ce"
 CC3="$OUT/cc3.ce"
 
-# ---- host shim 链路（B2 2026-12-12）：host gcc -> cc_host -> CC2；ce_native32 -> CC3 ----
+# ---- 宿主比对公共函数：两侧 size/md5/sha256/逐字节 + 首差定位 ------------------
+
+size_of()  { wc -c < "$1" | tr -d ' '; }
+md5_of()   { md5sum "$1" | awk '{print $1}'; }
+sha_of()   { sha256sum "$1" | awk '{print $1}'; }
+
+compare_pair() {
+    # $1=CC2 $2=CC3 $3=code2 $4=data2 $5=code3 $6=data3 $7=PY ; 写证据到 $OUT/host-fixedpoint.txt
+    _H2="$1"; _H3="$2"; _co1="$3"; _da1="$4"; _co2="$5"; _da2="$6"; _PY="$7"
+    EVID="$OUT/host-fixedpoint.txt"
+
+    S2=$(size_of "$_H2"); M2=$(md5_of "$_H2"); H2S=$(sha_of "$_H2")
+    S3=$(size_of "$_H3"); M3=$(md5_of "$_H3"); H3S=$(sha_of "$_H3")
+
+    echo
+    echo "== host fixed-point comparison =="
+    echo "stage1 (NEW2): $_H2  size=$S2  md5=$M2  sha256=$H2S"
+    echo "stage2 (NEW3): $_H3  size=$S3  md5=$M3  sha256=$H3S"
+    [ -n "$_co1" ] && echo "source: code ${_co1:-?} / data ${_da1:-?} B"
+
+    FAIL=0
+    [ "$S2" = "$S3" ] || { echo "FAIL: 大小不一致 ($S2 != $S3)"; FAIL=1; }
+    [ "$M2" = "$M3" ] || { echo "FAIL: md5 不一致 ($M2 != $M3)"; FAIL=1; }
+    [ "$H2S" = "$H3S" ] || { echo "FAIL: sha256 不一致"; FAIL=1; }
+    if ! cmp -s "$_H2" "$_H3"; then echo "FAIL: 字节级比对不一致"; FAIL=1; fi
+
+    if [ "$FAIL" -ne 0 ]; then
+        echo
+        "$_PY" "$REPO/tools/ce_diff.py" "$_H2" "$_H3" \
+            --code-a "${_co1:-0}" --code-b "${_co2:-0}" \
+            | tee "$OUT/host-diff.txt"
+        echo "FAIL: 宿主链路固定点不成立（CC2 != CC3，定位见 $OUT/host-diff.txt）"
+        VERDICT="FAIL"
+    else
+        VERDICT="PASS"
+        echo "PASS: CC2 == CC3（大小 / md5 / sha256 / 字节级全一致，宿主固定点成立）"
+    fi
+
+    {
+        echo "timestamp: $(date -Is)"
+        echo "mode: host shim chain (no QEMU, no ISO)${JUDGE:+; judge-only recheck}"
+        echo "host gcc: $GCC_VER"
+        echo "python: $($_PY -V 2>&1)"
+        echo "source: $SRC"
+        echo "stage1 log: $OUT/host-stage1.log"
+        echo "stage2 log: $OUT/host-stage2.log"
+        [ -n "$_co1" ] && echo "code/data: $_co1/$_da1 (stage2 $_co2/$_da2)"
+        echo "CC2: $_H2"
+        echo "  size=$S2 md5=$M2 sha256=$H2S"
+        echo "CC3: $_H3"
+        echo "  size=$S3 md5=$M3 sha256=$H3S"
+        echo "verdict: $VERDICT"
+    } >"$EVID"
+    echo "evidence: $EVID"
+    return "$FAIL"
+}
+
+# ---- host shim 链路：host gcc -> cc_host -> CC2；ce_native32 -> CC3 ----
 # 不起 QEMU、不读 ISO；stage1 = 旧编译器（宿主 gcc 编出的 cc_host）编新源码 NEW2，
 # stage2 = NEW2 在 ce_native32 里再编同一份源码 NEW3。判据：两侧 size + md5 +
 # sha256 + 字节级全一致；不一致交给 ce_diff.py 定位首个差异偏移与区段。
-# 对照基线（2026-12-11-2128-union 轮，源码变更后必然不同，只作记录不参与判据）:
-REF_MD5="7fa0e08f00041f60d869ba71499a8009"
-REF_SIZE="217350"
 
 if [ "$HOST" -eq 1 ]; then
-    REPO=$(cd "$(dirname "$0")/.." && pwd)
     SHIM="$REPO/tests/host_shim.c"
     RUNNER="$REPO/tests/ce_native32"
     EXTINC="$REPO/kernel_v25/extapp"
@@ -98,23 +176,36 @@ if [ "$HOST" -eq 1 ]; then
     BIND="$OUT/host"
     mkdir -p "$BIND/bin" || { echo "FAIL: 无法创建产物目录: $BIND"; exit 2; }
 
-    [ -f "$SHIM" ] || { echo "FAIL: 宿主 shim 缺失: $SHIM"; exit 2; }
-    if [ ! -x "$RUNNER" ]; then
-        sh "$REPO/tests/build_ce_native32.sh" >"$OUT/host-runner-build.log" 2>&1 \
-            || { echo "FAIL: ce_native32 构建失败（见 $OUT/host-runner-build.log）"; exit 2; }
-    fi
     PY=""
     for c in python3 py python; do
         if command -v "$c" >/dev/null 2>&1; then PY="$c"; break; fi
     done
     [ -n "$PY" ] || { echo "FAIL: 宿主缺少 python3（ce_diff 需要）"; exit 2; }
 
+    H2="$OUT/CC2.CE"
+    H3="$OUT/CC3.CE"
+
+    # judge-only：跳过构建与双段编译，直接复判目录内已持久化的两侧镜像。
+    if [ "$JUDGE" -eq 1 ]; then
+        [ -s "$H2" ] || { echo "FAIL: --judge 缺少 CC2.CE: $H2"; exit 1; }
+        [ -s "$H3" ] || { echo "FAIL: --judge 缺少 CC3.CE: $H3"; exit 1; }
+        compare_pair "$H2" "$H3" "" "" "" "" "$PY"
+        exit "$?"
+    fi
+
     HOSTCC="$BIND/cc_host"
-    EVID="$OUT/host-fixedpoint.txt"
+
+    [ -f "$SHIM" ] || { echo "FAIL: 宿主 shim 缺失: $SHIM"; exit 2; }
+    if [ ! -x "$RUNNER" ]; then
+        sh "$REPO/tests/build_ce_native32.sh" >"$OUT/host-runner-build.log" 2>&1 \
+            || { echo "FAIL: ce_native32 构建失败（见 $OUT/host-runner-build.log）"; exit 2; }
+    fi
+
     echo "== host shim 固定点链（不起 QEMU、不依赖 ISO）=="
     echo "host gcc : $GCC_VER"
     echo "python   : $($PY -V 2>&1)"
     echo "src      : $SRC"
+    echo "out      : $OUT"
 
     # stage 0: 宿主 gcc 把 cc.c 编成宿主版编译器（阶段-0）
     gcc -DCC_HOST -I "$EXTINC" -I "$KINC" "$SHIM" "$SRC" \
@@ -124,21 +215,23 @@ if [ "$HOST" -eq 1 ]; then
 
     cp "$SRC" "$BIND/CC.C" || { echo "FAIL: 拷贝源码到 bind 目录失败"; exit 2; }
 
-    # stage 1: 旧编译器编新源码 -> NEW2
-    H2="$BIND/bin/CC2.CE"
-    "$HOSTCC" "$BIND/CC.C" "$H2" >"$OUT/host-stage1.log" 2>&1
+    # stage 1: 旧编译器编新源码 -> NEW2（工作副本落 BIND/bin，持久副本落 OUT 根）
+    H2W="$BIND/bin/CC2.CE"
+    "$HOSTCC" "$BIND/CC.C" "$H2W" >"$OUT/host-stage1.log" 2>&1
     s1rc=$?
-    if [ "$s1rc" -ne 0 ] || [ ! -s "$H2" ]; then
+    if [ "$s1rc" -ne 0 ] || [ ! -s "$H2W" ]; then
         echo "FAIL: stage1 未产出 CC2.CE（rc=$s1rc，见 $OUT/host-stage1.log）"; exit 1
     fi
+    cp "$H2W" "$H2"
 
     # stage 2: NEW2 再编同一份源码 -> NEW3（ce_native32，客人态 32 位镜像）
-    H3="$BIND/bin/CC3.CE"
-    "$RUNNER" --root "$BIND" "$H2" /CC.C /BIN/CC3.CE >"$OUT/host-stage2.log" 2>&1
+    H3W="$BIND/bin/CC3.CE"
+    "$RUNNER" --root "$BIND" "$H2W" /CC.C /BIN/CC3.CE >"$OUT/host-stage2.log" 2>&1
     s2rc=$?
-    if [ "$s2rc" -ne 0 ] || [ ! -s "$H3" ]; then
+    if [ "$s2rc" -ne 0 ] || [ ! -s "$H3W" ]; then
         echo "FAIL: stage2 未产出 CC3.CE（rc=$s2rc，见 $OUT/host-stage2.log）"; exit 1
     fi
+    cp "$H3W" "$H3"
 
     # 日志解析：源码字节 / tokens / code / data（两侧各一份）
     log_field() { awk -v pat="$2" -v f="$3" '$0 ~ pat {print $f}' "$1" | head -1; }
@@ -151,59 +244,10 @@ if [ "$HOST" -eq 1 ]; then
     co2=$(log_field "$OUT/host-stage2.log" "code .* B, data" 2)
     da2=$(log_field "$OUT/host-stage2.log" "code .* B, data" 5)
 
-    size_of()  { wc -c < "$1" | tr -d ' '; }
-    md5_of()   { md5sum "$1" | awk '{print $1}'; }
-    sha_of()   { sha256sum "$1" | awk '{print $1}'; }
-    S2=$(size_of "$H2"); M2=$(md5_of "$H2"); H2S=$(sha_of "$H2")
-    S3=$(size_of "$H3"); M3=$(md5_of "$H3"); H3S=$(sha_of "$H3")
-
-    echo
-    echo "== host fixed-point comparison =="
-    echo "stage1 (NEW2): $H2  size=$S2  md5=$M2  sha256=$H2S"
-    echo "stage2 (NEW3): $H3  size=$S3  md5=$M3  sha256=$H3S"
+    compare_pair "$H2" "$H3" "$co1" "$da1" "$co2" "$da2" "$PY"
+    rc=$?
     echo "source: ${sb1:-?} B / ${tk1:-?} tokens; code ${co1:-?} / data ${da1:-?} B"
-
-    FAIL=0
-    [ "$S2" = "$S3" ] || { echo "FAIL: 大小不一致 ($S2 != $S3)"; FAIL=1; }
-    [ "$M2" = "$M3" ] || { echo "FAIL: md5 不一致 ($M2 != $M3)"; FAIL=1; }
-    [ "$H2S" = "$H3S" ] || { echo "FAIL: sha256 不一致"; FAIL=1; }
-    if ! cmp -s "$H2" "$H3"; then echo "FAIL: 字节级比对不一致"; FAIL=1; fi
-
-    if [ "$FAIL" -ne 0 ]; then
-        echo
-        "$PY" "$REPO/tools/ce_diff.py" "$H2" "$H3" \
-            --code-a "${co1:-0}" --code-b "${co2:-0}" \
-            | tee "$OUT/host-diff.txt"
-        echo "FAIL: 宿主链路固定点不成立（CC2 != CC3，定位见 $OUT/host-diff.txt）"
-        VERDICT="FAIL"
-    else
-        VERDICT="PASS"
-        echo "PASS: CC2 == CC3（大小 / md5 / sha256 / 字节级全一致，宿主固定点成立）"
-    fi
-
-    {
-        echo "timestamp: $(date -Is)"
-        echo "mode: host shim chain (no QEMU, no ISO)"
-        echo "host gcc: $GCC_VER"
-        echo "python: $($PY -V 2>&1)"
-        echo "source: $SRC"
-        echo "stage1 log: $OUT/host-stage1.log"
-        echo "stage2 log: $OUT/host-stage2.log"
-        echo "source bytes: $sb1 (stage2 $sb2)"
-        echo "tokens: $tk1 (stage2 $tk2)"
-        echo "code/data: $co1/$da1 (stage2 $co2/$da2)"
-        echo "CC2: $H2"
-        echo "  size=$S2 md5=$M2 sha256=$H2S"
-        echo "CC3: $H3"
-        echo "  size=$S3 md5=$M3 sha256=$H3S"
-        echo "verdict: $VERDICT"
-        echo "reference baseline (2026-12-11-2128-union, 仅对照不判据):"
-        echo "  md5=$REF_MD5 size=$REF_SIZE"
-    } >"$EVID"
-    echo "evidence: $EVID"
-
-    [ "$FAIL" -eq 0 ] && exit 0
-    exit 1
+    exit "$rc"
 fi
 
 # ---- dry-run: 只打印将执行的命令，不产生任何副作用、不调 qemu ----------------
@@ -223,7 +267,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
         echo
         echo "[qemu] 门禁放行环境下才允许启动（本轮隔离，绝不真调）:"
         echo "    qemu-system-i386 -m 256 -cdrom \"$ISO\" \\"
-        echo "        -serial telnet:127.0.0.1:$QPORT,server,nowait"
+        echo "        -serial telnet:127.0.0.1:$QPORT"
     fi
     echo
     echo "[compare] 宿主侧比对 cc2.ce 与 cc3.ce 的大小 + md5:"
@@ -235,7 +279,6 @@ fi
 # ---- 确定性复跑模式（--determinism）：同一输入连跑两次 stage1，比两次 cc2 ----
 # B1 的前置判据：如果同一份源码两次编出的 cc2 都不同，cc2==cc3 不可能成立。
 if [ "$DET" -eq 1 ]; then
-    REPO=$(cd "$(dirname "$0")/.." && pwd)
     ISO="${ISO:-$REPO/kernel_v25/catos.iso}"
     DRIVER="$REPO/tests/cc_bootstrap_driver.py"
     PY=""
@@ -275,8 +318,6 @@ fi
 
 # ---- 真实模式：QEMU 双段编译由 cc_bootstrap_driver.py 编排，宿主侧只做比对 ----
 
-REPO=$(cd "$(dirname "$0")/.." && pwd)
-SRC="${SRC:-$REPO/kernel_v25/extapp/cc.c}"
 ISO="${ISO:-$REPO/kernel_v25/catos.iso}"
 DRIVER="$REPO/tests/cc_bootstrap_driver.py"
 
@@ -316,15 +357,6 @@ for c in md5sum md5; do
     if command -v "$c" >/dev/null 2>&1; then MD5_BIN="$c"; break; fi
 done
 if [ -z "$MD5_BIN" ]; then echo "FAIL: 宿主缺少 md5sum/md5"; exit 2; fi
-
-size_of() { wc -c < "$1" | tr -d ' '; }
-md5_of() {
-    if [ "$MD5_BIN" = "md5sum" ]; then
-        md5sum "$1" | awk '{print $1}'
-    else
-        md5 -q "$1"
-    fi
-}
 
 S2=$(size_of "$CC2"); S3=$(size_of "$CC3")
 M2=$(md5_of "$CC2");  M3=$(md5_of "$CC3")
