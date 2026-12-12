@@ -1,6 +1,6 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-12 23:52:11
+- 运行时间: 2026-12-13 01:09:10
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
 - 用例总数: **80**
@@ -38,8 +38,8 @@
 | 26 | `026-bitfield-assign.c` | bitfield | FAIL | **PASS** | 78 | - |
 | 27 | `027-bitfield-mixed.c` | bitfield | FAIL | **PASS** | 56 | - |
 | 28 | `028-fptr-decl.c` | func-pointer | PASS | **PASS** | 98 | - |
-| 29 | `029-fptr-call.c` | func-pointer | FAIL | **PASS** | 136 | - |
-| 30 | `030-fptr-assign.c` | func-pointer | PASS | **PASS** | 116 | - |
+| 29 | `029-fptr-call.c` | func-pointer | FAIL | **PASS** | 137 | - |
+| 30 | `030-fptr-assign.c` | func-pointer | PASS | **PASS** | 117 | - |
 | 31 | `031-fptr-typedef.c` | func-pointer | FAIL | **PASS** | 56 | - |
 | 32 | `032-fptr-array.c` | func-pointer | FAIL | **PASS** | 56 | - |
 | 33 | `033-va-list.c` | variadic | PASS | **PASS** | 116 | - |
@@ -79,7 +79,7 @@
 | 67 | `067-signed-char-load.c` | char-signedness | PASS | **PASS** | 95 | - |
 | 68 | `068-int-widths.c` | int-width | PASS | **PASS** | 157 | - |
 | 69 | `069-array-2d-write.c` | multi-array | PASS | **PASS** | 164 | - |
-| 70 | `070-fptr-indirect-call.c` | func-pointer | PASS | **PASS** | 154 | - |
+| 70 | `070-fptr-indirect-call.c` | func-pointer | PASS | **PASS** | 156 | - |
 | 71 | `071-unsigned-char-const.c` | char-signedness | PASS | **PASS** | 103 | - |
 | 72 | `072-ptr-array-strinit.c` | init-list | PASS | **PASS** | 213 | - |
 | 73 | `073-string-array-index.c` | init-list | PASS | **PASS** | 147 | - |
