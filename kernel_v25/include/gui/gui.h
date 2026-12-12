@@ -180,6 +180,7 @@ void      gui_taskmgr_open(const char *path);
 void      gui_taskmgr_close_all(void);
 int       gui_taskmgr_active(void);
 void      tm_probe_rects(int *x, int *y, int *w, int *h);
+int  (*gui_tm_key_fn(void))(int code, void *ud);
 
 /* 首启 GUI 安装向导（install-firstboot-1211） */
 void      gui_instwiz_open(void);

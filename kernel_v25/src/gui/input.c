@@ -362,14 +362,8 @@ static void on_press(int x, int y) {
         block *win = hit_window_of(b);
         uint32_t wid = win ? inst_id_of_root(win->id) : 0;
         const inst_rec_t *act_inst = inst_active();
-        if (wid && (!act_inst || act_inst->inst_id != wid)) {
+        if (wid && (!act_inst || act_inst->inst_id != wid))
             gui_focus_set(wid);
-        } else if (!wid && win) {
-            /* 未注册实例（任务管理器 v1 不上 registry 投影）：点窗仍须置前。
-             * 只抬块到最前 + 置 focus，不进实例表；注册表 active/标题高亮/任务栏
-             * 投影维持其 v1 不登记语义（见 taskmgr.c 头注）。 */
-            gui_focus_raise(win->id);
-        }
     }
 
     /* 点击冒泡：命中的通常是最里层的标签/文本块，而 on_click 声明在

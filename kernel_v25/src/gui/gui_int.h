@@ -283,6 +283,7 @@ typedef enum {
     INST_KIND_TERM = 1, INST_KIND_FM = 2,
     INST_KIND_BR   = 3, INST_KIND_NP = 4, INST_KIND_IM = 5,
     INST_KIND_SET  = 6,                 /* I2: Settings 模态面板（不上任务栏） */
+    INST_KIND_TM   = 7,                 /* 任务管理器（不上任务栏，仅注册表焦点/置前） */
     INST_KIND_MAX                       /* 哨兵：合法 kind < INST_KIND_MAX */
 } inst_kind;
 

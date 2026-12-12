@@ -1864,6 +1864,7 @@ static inst_kind app_inst_kind(int act) {
     case ACT_IMAGES:  return INST_KIND_IM;
     case ACT_BROWSER: return INST_KIND_BR;
     case ACT_SETTINGS:return INST_KIND_SET;
+    case ACT_TASKMGR: return INST_KIND_TM;
     case ACT_TERM:    return INST_KIND_TERM;
     default:          return 0;
     }
@@ -1883,6 +1884,7 @@ static int app_act_from_kind(inst_kind k) {
     case INST_KIND_IM:  return ACT_IMAGES;
     case INST_KIND_BR:  return ACT_BROWSER;
     case INST_KIND_SET: return ACT_SETTINGS;
+    case INST_KIND_TM:  return ACT_TASKMGR;
     case INST_KIND_TERM:return ACT_TERM;
     default:            return 0;
     }

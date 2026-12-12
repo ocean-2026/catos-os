@@ -40,6 +40,7 @@ typedef struct {
 
 static int        tm_active;
 static block_id   tm_root, tm_strip, tm_body, tm_status;
+static uint32_t   tm_inst_id;       /* registry 句柄（0 = 未登记）；注册只为焦点/置前 */
 static tm_row_t   rows[TM_MAX_ROWS], prev[TM_MAX_ROWS];
 static int        nr, sel;
 static char       tm_status_buf[140];
@@ -287,6 +288,7 @@ static void tm_close_click(block_id id, int32_t lx, int32_t ly) {
 /* ---- 打开 / 关闭 --------------------------------------------------------- */
 
 void gui_taskmgr_close_all(void) {
+    if (tm_inst_id) { inst_unregister(tm_inst_id); tm_inst_id = 0; }
     if (tm_root) { b_remove(tm_root); tm_root = 0; }
     tm_active = 0;
     tm_body = tm_strip = tm_status = 0;
@@ -357,6 +359,13 @@ void gui_taskmgr_open(const char *path) {
     layout_run();
     tm_active = 1;
     gui_set_key_hook(tm_key, 0);
+    tm_inst_id = inst_register(INST_KIND_TM, tm_root,
+                               trs("Task Manager", "任务管理器"), 0, 0);
+    {
+        char ibuf[12]; ibuf[0] = 0;
+        xnum(ibuf, sizeof(ibuf), tm_inst_id);
+        ser_write("TM:inst="); ser_write(ibuf); ser_write("\n");
+    }
     {
         char nbuf[12], sbuf[12]; nbuf[0] = sbuf[0] = 0;
         xnum(nbuf, sizeof(nbuf), (uint32_t)nr);
@@ -368,6 +377,7 @@ void gui_taskmgr_open(const char *path) {
 }
 
 int gui_taskmgr_active(void) { return tm_active; }
+int  (*gui_tm_key_fn(void))(int code, void *ud) { return tm_key; }
 
 /* 只读探针：返回任务管理器根块几何（z 序/拖拽取证用，不置 z、不排序）。 */
 void tm_probe_rects(int *x, int *y, int *w, int *h) {
