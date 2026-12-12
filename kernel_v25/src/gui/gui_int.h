@@ -360,6 +360,9 @@ void      bgcache_snapshot(const uint8_t *back, uint32_t pitch);
 void      bgcache_restore(uint8_t *back, uint32_t pitch, int x, int y, int w, int h);
 void      surf_stage_record(int stage, uint32_t us);
 void      surf_report(void);
+uint32_t  surf_surf_win(void);
+uint32_t  surf_deg_win(void);
+uint32_t  surf_alloc_fail(void);
 /* glass.c */
 void      glass_session_reset(void);
 void      glass_set(int on);

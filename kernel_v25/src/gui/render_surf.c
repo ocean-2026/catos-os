@@ -267,3 +267,8 @@ void surf_report(void) {
     for (int i = 0; i < STAGE_N; i++) stage_dump(i);
     ser_write("\n");
 }
+
+/* 自测入口只读取当前帧 surface 计数（BUG-B T-2026-12-12-07）。 */
+uint32_t surf_surf_win(void)   { return c_surf_frame; }
+uint32_t surf_deg_win(void)    { return c_deg_frame; }
+uint32_t surf_alloc_fail(void) { return c_alloc_fail; }

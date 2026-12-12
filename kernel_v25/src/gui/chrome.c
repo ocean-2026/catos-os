@@ -32,6 +32,9 @@ static void gui_menu_toggle(block_id id, int32_t lx, int32_t ly);
 
 static uint32_t s_idle_frame_tick;
 static int gui_idle_step(void);
+#ifdef SETTINGS_REPRO
+static void rps_frame_tick(void);
+#endif
 
 static int strcmp_probe(const char *a, const char *b) {
     while (*a && *b) {
@@ -5533,6 +5536,9 @@ static int gui_idle_step(void) {
         return 0;
     s_idle_frame_tick = timer_ticks;
     gui_frame();
+#ifdef SETTINGS_REPRO
+    rps_frame_tick();
+#endif
     gui_cvchan_frame_tick();          /* v2.81: 单帧 present 配额按帧重置 */
     gui_canvas_frame_tick();          /* T-2026-12-05-05：演示画布每帧推进 */
     extern void decl_frame_tick(void);
@@ -6410,6 +6416,70 @@ static void gui_probe_batch_close(const char *state) {
 }
 
 static void gui_probe_zorder_dump(const char *tag);
+
+/* BUG-B 编译期自测入口（宏保护，默认不编译）：不经 shell 注入，桌面 idle 帧里
+ * 直接驱动 设置窗 开→等帧→关→重开，循环 SETTINGS_REPRO_ROUNDS 轮。
+ * 崩溃由既有异常分发串口留下 #PF/#GP + EIP/CR2；渲染期 panic 先打标记再寄存器。 */
+#ifdef SETTINGS_REPRO
+#ifndef SETTINGS_REPRO_ROUNDS
+#define SETTINGS_REPRO_ROUNDS 3
+#endif
+static int s_rps_round = 0;
+static int s_rps_hold  = 0;
+static int s_rps_phase = 0;   /* 0=等待首屏 1=open 2=close 3=reopen */
+static int s_rps_done  = 0;
+
+static void rps_log_step(const char *step) {
+    block *rt = gui_root_block();
+    int n = 0, z0 = -1, z1 = -1, z2 = -1;
+    for (block *c = rt ? rt->first_child : 0; c; c = c->next_sibling) {
+        if (c->layer < LAYER_WORK || !c->visible) continue;
+        if (n == 0) z0 = c->z; else if (n == 1) z1 = c->z; else if (n == 2) z2 = c->z;
+        n++;
+    }
+    ser_write("RPS:r="); ser_dec((uint32_t)s_rps_round);
+    ser_write(" step="); ser_write(step);
+    ser_write(" z="); ser_dec((uint32_t)z0); ser_write(",");
+    ser_dec((uint32_t)z1); ser_write(","); ser_dec((uint32_t)z2);
+    ser_write(" render=surf"); ser_dec(surf_surf_win());
+    ser_write("/deg"); ser_dec(surf_deg_win());
+    ser_write("/af"); ser_dec(surf_alloc_fail());
+    ser_write("\n");
+}
+
+static void rps_frame_tick(void) {
+    if (s_rps_done) return;
+    if (s_rps_hold > 0) { s_rps_hold--; return; }
+    switch (s_rps_phase) {
+    case 0:
+        s_rps_hold = 30;            /* 首屏稳定 30 帧再动手 */
+        s_rps_phase = 1;
+        break;
+    case 1:
+        s_rps_round++;
+        gui_settings_open(); layout_run(); gui_frame();
+        rps_log_step("open"); surf_report();
+        s_rps_hold = 3; s_rps_phase = 2;
+        break;
+    case 2:
+        gui_settings_close(); layout_run(); gui_frame();
+        rps_log_step("close"); surf_report();
+        s_rps_hold = 3; s_rps_phase = 3;
+        break;
+    case 3:
+        gui_settings_open(); layout_run(); gui_frame();
+        rps_log_step("reopen"); surf_report();
+        if (s_rps_round >= SETTINGS_REPRO_ROUNDS) {
+            ser_write("RPS:done rounds="); ser_dec((uint32_t)SETTINGS_REPRO_ROUNDS);
+            ser_write("\n");
+            s_rps_done = 1;
+        } else {
+            s_rps_hold = 3; s_rps_phase = 1;
+        }
+        break;
+    }
+}
+#endif
 
 /* BUG-B (T-2026-12-12-07) 临时脚本化复现驱动：设置窗 开→等帧→关→重开，循环 rounds。
  * 每步打 RPS: 行 + RENDER: 计数 + zorder 摘要；崩溃时由异常分发串口留下
