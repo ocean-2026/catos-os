@@ -6409,6 +6409,47 @@ static void gui_probe_batch_close(const char *state) {
     gui_idle_loop();
 }
 
+static void gui_probe_zorder_dump(const char *tag);
+
+/* BUG-B (T-2026-12-12-07) 临时脚本化复现驱动：设置窗 开→等帧→关→重开，循环 rounds。
+ * 每步打 RPS: 行 + RENDER: 计数 + zorder 摘要；崩溃时由异常分发串口留下
+ * 异常号/EIP/CR2/CR3。只读探针，不改排序/置 z 逻辑。 */
+static void gui_probe_repro_settings(int rounds) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("RPS: result=0 reason=mode\n");
+        con_set_gui_mode(0);
+        return;
+    }
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+    gui_demo_build();
+
+    if (rounds < 1) rounds = 3;
+    if (rounds > 10) rounds = 10;
+
+    for (int k = 1; k <= rounds; k++) {
+        gui_settings_open();
+        layout_run(); gui_frame(); gui_frame();
+        ser_write("RPS:open k="); ser_dec((uint32_t)k); ser_write("\n");
+        surf_report();
+        gui_probe_zorder_dump("rps");
+
+        gui_settings_close();
+        layout_run(); gui_frame();
+        ser_write("RPS:close k="); ser_dec((uint32_t)k); ser_write("\n");
+        surf_report();
+
+        gui_settings_open();
+        layout_run(); gui_frame(); gui_frame();
+        ser_write("RPS:reopen k="); ser_dec((uint32_t)k); ser_write("\n");
+        surf_report();
+        gui_probe_zorder_dump("rps");
+    }
+    ser_write("RPS:done rounds="); ser_dec((uint32_t)rounds); ser_write("\n");
+    gui_idle_loop();
+}
+
 /* BUG-A (T-2026-12-12-06) 只读 z 序转储：列出顶层工作窗，不改排序/不置 z。 */
 static void gui_probe_zorder_dump(const char *tag) {
     block *rt = gui_root_block();
@@ -6814,6 +6855,15 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "stackclick")) { gui_probe_stackclick(); return; }
         if (!strcmp_probe(arg, "zorder")) { gui_probe_zorder_dump(0); return; }
         if (!strcmp_probe(arg, "zorder-drag")) { gui_probe_zorder_drag(); return; }
+        if (!strcmp_probe(arg, "repro-settings")) {
+            int rounds = 3;
+            const char *p = arg;
+            while (*p && *p != ' ') p++;
+            if (*p) { p++; while (*p == ' ') p++; rounds = 0;
+                      while (*p >= '0' && *p <= '9') { rounds = rounds * 10 + (*p++ - '0'); } }
+            gui_probe_repro_settings(rounds);
+            return;
+        }
         {
             char swa[32]; const char *sra = 0;
             split_word(arg, swa, sizeof(swa), &sra);
