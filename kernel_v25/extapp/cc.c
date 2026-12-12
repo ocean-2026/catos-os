@@ -1585,6 +1585,7 @@ static void gen_postfix(void) {
         gen_lvalue(s, 1);                         /* eax = function pointer */
         ob8(0xFF); ob8(0xD0);                     /* call eax */
         e_add_esp(n * 4);
+        g_ex_psz = 0;            /* call result is a scalar, not a pointer */
         return;
     }
     gen_lvalue(s, 1);
