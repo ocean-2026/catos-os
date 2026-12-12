@@ -30,9 +30,12 @@ PROBES_DIR = os.environ.get(
     "PROBES_DIR", "/home/user/work/artifacts/gui-blocks/probes")
 sys.path.insert(0, os.path.join(PROBES_DIR, "gates"))
 sys.path.insert(0, PROBES_DIR)
+# 本地 tests/qemu_driver.py 含 reach_text_shell（向导退出序列），优先于 probes 老 fork。
+sys.path.insert(0, HERE)
 
 from qemu_driver import (find_qemu, boot, kill_qemu, force_text,  # noqa: E402
-                         wait_for_prompt, type_text, sendkey, cmd)
+                         wait_for_prompt, reach_text_shell,  # noqa: E402
+                         type_text, sendkey, cmd)
 import gui_pixel_assert as pa  # noqa: E402
 
 ART = os.path.join(REPO, "artifacts", "gui-blocks")
@@ -75,10 +78,12 @@ def capture(iso, shell_cmd, settle, ppm, png, port=PORT):
                                   "-vga", "vmware",
                                   "-serial", "file:" + serial])
     try:
-        force_text(sock)
-        if not wait_for_prompt(sock, timeout=90.0):
+        # wizard-first 会话先 Esc+Enter 退回文本 shell（同 e3/vprobe），
+        # 否则向导占住 GUI，sample 场景落不到屏上，像素断言全取背景色。
+        if not reach_text_shell(sock, serial_path=serial, timeout=90.0):
             print("FAIL: shell prompt never appeared")
             return 3
+        force_text(sock)
         type_text(sock, shell_cmd)
         sendkey(sock, "ret", 1.0)
         time.sleep(settle)

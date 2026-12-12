@@ -47,6 +47,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 from qemu_driver import (boot, find_qemu, kill_qemu, wait_for_prompt,
+                         reach_text_shell,  # noqa: E402
                          type_text, sendkey, read_screen, cmd, force_text)  # noqa: E402
 
 ISO_BASELINE = os.path.join(HERE, "baseline-catos.iso")
@@ -319,19 +320,22 @@ def prepare_disk(a):
 def run_one(qemu, a, log):
     prepare_disk(a)
     disk_before = sha16(DISK_RUN) if F2 else ""
-    p, s = boot(qemu, ISO, PORT, disk=DISK_RUN)
+    ser_path = os.path.join(os.path.dirname(log.name), a["id"] + "-serial.txt")
+    p, s = boot(qemu, ISO, PORT, disk=DISK_RUN, serial=ser_path)
     # v2.56+ boots into gfx24 by default; the shell prompt is not readable
     # from 0xB8000 until the text back-end owns it again.
     # 2026-12-10 合并轮：ISO 的 GRUB 菜单恢复 timeout=5（安装/试用双条目），
     # settle 必须跨过菜单，否则 "text" 会被 GRUB 当成未知命令（grub>），
     # 客人永远不进内核 → SETUP-FAIL。12s = 5s 菜单 + 启动余量。
+    # wizard-first 会话先 Esc+Enter 退回文本 shell（同 e3/vprobe），
+    # 否则向导占住 GUI，crash 探针拿不到 shell 提示符。
     force_text(s, settle=12.0)
     rec = dict(id=a["id"], name=a["name"], vector=a["vector"],
                ce=a["ce"] + (" " + a["args"] if a["args"] else ""),
                expect=a["expect"], result="?", detail="")
     fatal_out = []
     try:
-        if not wait_for_prompt(s, timeout=120):
+        if not reach_text_shell(s, serial_path=ser_path, timeout=120):
             rec["result"] = "SETUP-FAIL"
             rec["detail"] = "no shell prompt within 120 s"
             log.write("SETUP FAILED: no prompt\n")
