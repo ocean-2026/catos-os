@@ -1,6 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
+<<<<<<< HEAD
 - 运行时间: 2026-12-12 01:56:30
+=======
+- 运行时间: 2026-12-12 23:06:52
+>>>>>>> 9eacd96 (H9(reclaim2): 复合赋值三处switch抽 e_compound 助手; code -442 B(余890) image -473 B; 固定点4ead60a8 76/4 P1-P9 GREEN)
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
 - 用例总数: **80**
