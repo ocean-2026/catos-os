@@ -1,0 +1,13 @@
+== host shim 固定点链（不起 QEMU、不依赖 ISO）==
+host gcc : gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+python   : Python 3.12.11
+src      : /home/user/work/cc-p58/kernel_v25/extapp/cc.c
+out      : /home/user/work/cc-p58/artifacts/cc-bootstrap/20261212-fp
+
+== host fixed-point comparison ==
+stage1 (NEW2): /home/user/work/cc-p58/artifacts/cc-bootstrap/20261212-fp/CC2.CE  size=219349  md5=d2fa6f42961484b1df1d80e23f742da7  sha256=50740de93a48225a3e6cd8698675674870a834ed9e4ae3eaad5e77205af2b533
+stage2 (NEW3): /home/user/work/cc-p58/artifacts/cc-bootstrap/20261212-fp/CC3.CE  size=219349  md5=d2fa6f42961484b1df1d80e23f742da7  sha256=50740de93a48225a3e6cd8698675674870a834ed9e4ae3eaad5e77205af2b533
+source: code 130009 / data 89316 B
+PASS: CC2 == CC3（大小 / md5 / sha256 / 字节级全一致，宿主固定点成立）
+evidence: /home/user/work/cc-p58/artifacts/cc-bootstrap/20261212-fp/host-fixedpoint.txt
+source: 149825 B / 30008 tokens; code 130009 / data 89316 B
