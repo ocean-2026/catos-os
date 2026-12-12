@@ -21,6 +21,7 @@
 #include "render.h"
 #include "render_be.h"
 #include "keyboard.h"
+#include "task.h"
 #include "mouse.h"
 #include "clip.h"
 #include "task.h"
@@ -748,7 +749,7 @@ static int con_ask_consent(int origin) {
         con_write("[display] A user program requested TEXT mode.\n");
     con_write("[display] Press Y to allow, any other key to deny: ");
     for (;;) {
-        while (!kb_peek()) task_block(T_WAIT_KB);
+        while (!kb_peek()) kb_wait_block();
         int k = kb_getkey();
         if (k == 'y' || k == 'Y') {
             con_write("Y\n[display] consent granted.\n");
