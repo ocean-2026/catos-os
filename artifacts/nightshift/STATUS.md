@@ -998,3 +998,9 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - 合并：`feat/integrate-1212` ← `feat/lock-1212`，合并提交 `def5ccb`；文档 `docs/developer/93-设计规格/kernel/并发原语与丢失唤醒语义.md`（含"非抢占下 mutex 保护的是睡眠/唤醒交接点，不是 CPU 并行"口径与两个踩坑：静态 `mutex_t` 必须 `mutex_init`、R0 worker 等待点改 `task_yield()`）。
 - 另：`92-经验与判例` §49 关闭 `#52`/`#55`（宿主链依据，guest 双段自举仍 NOT RUN），p58 存槽宽度 bug 记录在案（`47e8353`，Δcode +42 B）。
 - 未做（不在本日范围）：抢占点、AP bring-up/IOAPIC 路由、优先级继承；`T-2026-12-12-03` 玻璃采样仍挂（12-14 截止）。
+
+## 2026-12-12 17:20 全部合并轮：文档分支并入 + D:\CatOs 同步
+
+- 合并（docs/证据 only，不改内核）：`3919089` merge `merge-verify/71ff225`（合并后自举链复核证据）、`4ca97cf` merge `perf/integ`（性能证据文档）。main = `4ca97cf`，`feat/integrate-1212`/`feat/install-line` 同点，已 push。
+- 本地镜像同步：`D:\CatOs` 从 `20786e55` 对齐到 `4ca97cf3`（fetch 后 `reset --hard origin/main`；该目录为镜像用途、只有未跟踪产物，无本地提交损失）。`artifacts/delivery/` 下 v2.83.19–v2.83.23 五个 ISO 齐备，v2.83.23 = 12,687,360 B。注意：该克隆已变浅仓库（`--depth=1`），`--unshallow` 在本机网络下超时，若日后要完整历史需重新 clone。
+- **未合并（有意不并，等各自门禁）**：`probe/cjkwrap-1207`(9)、`gui4-patches`(8, 其中 3 条未吸收且 T-05-07 方案与"各保四角"拍板冲突)、`feat/smp`(5, 只读观测/ahci 未打通)、`feat/hw-1206`(5)、`integration/1210-night`(4, 仅 1 条文档未吸收)、`gui4-night`(3, 全部已等价吸收)、`feat/k6-abi-reg`(2, D1 未闭环、总表标"不合并")、`feat/blkpreview`(2, 11-25 规格样例)、`feat/gui-evidence`(2)、`feat/threads-e12`(3, 纯文档且已部分吸收)。判据：含未过 15 门的内核改动一律不进 main。
