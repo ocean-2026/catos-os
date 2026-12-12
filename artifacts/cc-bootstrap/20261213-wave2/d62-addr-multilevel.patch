@@ -1,0 +1,23 @@
+diff --git a/kernel_v25/extapp/cc.c b/kernel_v25/extapp/cc.c
+index 00e36a3..0540c57 100644
+--- a/kernel_v25/extapp/cc.c
++++ b/kernel_v25/extapp/cc.c
+@@ -1652,14 +1652,12 @@ static void gen_unary(void) {
+                     return;
+                 }
+             }
+-            /* B-3: &*p cancels the address-of / dereference pair: keep the
+-             * pointer value (the pointee address) and do NOT load through it,
+-             * same no-load rule as an assignment-target '*'. */
++            /* B-3/d62: `&*X` cancels one adjacent address-of/deref pair;
++             * the removed '*' is dropped and the remainder X evaluates
++             * normally (so `&**pp` ≡ `*pp`, only the outer pair cancels). */
+             if (at_op(OP_STAR)) {
+-                g_ti++;                       /* inner '*' */
+-                g_star_no_load = 1;
++                g_ti++;                       /* canceling '*' */
+                 gen_unary();
+-                g_star_no_load = 0;
+                 g_ex_psz = g_lv_sz;
+                 return;
+             }
