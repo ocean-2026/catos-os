@@ -89,3 +89,14 @@ sh tools/gate_install_boot.sh --selftest --out artifacts/gate/H6-install-boot-se
   夹具起手先 `cd /` 强制一次根目录查找，再发 `run /bin/...`（crash_attack.py run_one）。
 - 要复现"带任务栏桌面 idle"帧，需用已安装盘（install-boot stepB/C 那条 `installed-shell`
   路径），或先走完向导装盘；wizard-first 空盘会话给不出该帧。
+
+### H22 复核：ce 夹具 `-2` 根因（种子盘缺 `/etc/install.ok`）
+- 现象：crash_attack 注入攻击 CE 到副本 `/bin`，起客后 `run /bin/<ce>` 一律
+  `[CE] spawn fail=-2`；A16 十个 BAD*.CE 也全 -2（文件未找到，不是加载器按坏头拒绝）。
+- 根因：ce 种子盘 `kernel_v25/catos_disk.img` 的 ETC **没有 `/etc/install.ok`**，内核按
+  `wizard-first` 重放安装向导，`ce_install_builtins()` 种子阶段重建 `/bin`，把注入的攻击
+  CE 抹掉。对照 install-boot 的 readback/disk 镜像含 `ETC/INSTALL.OK`，走 `installed-shell`
+  不重放。
+- 一次过：ce `DISK_SRC` 换成含 `install.ok` 的已安装盘，或 `prepare_disk()` 注入后给副本
+  补写 `install.ok` 目录项；起手 `cd /` → `ls /bin` 确认注入 CE 在列 → 再 `run`。
+  换已安装盘后仍 -2，再查 FS 目录项缓存是否需显式 rescan/重挂卷。

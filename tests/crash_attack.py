@@ -371,6 +371,13 @@ def run_one(qemu, a, log):
         # H21-2：退向导/auto-gui 后会话 cwd 与目录项缓存可能陈旧（裸名/绝对路径
         # resolve 曾 -2）。起手先回根目录，强制一次根目录查找，再发 run 命令。
         cmd(s, "cd /", wait=0.6)
+        # H22：起手 `ls /bin` 核对目录项是否新鲜（resolve -2 夹具坑留证）。
+        # 只落日志、不作判据；若此处就报找不到 /bin 条目，说明目录项缓存仍陈旧，
+        # 下一轮需在内核 FS 侧补显式 rescan/重挂卷（见 install-boot-run.md 第七节）。
+        cmd(s, "ls /bin", wait=0.8)
+        ls_txt = read_screen(s)
+        log.write("--- after `cd /`; `ls /bin` freshness ---\n%s\n" %
+                  tail(ls_txt, 12))
         before = read_screen(s)
         last, live_txt = "", ""
         dead = False
