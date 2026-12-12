@@ -105,7 +105,8 @@ def main():
     if os.path.exists(serial):
         os.remove(serial)
     proc, s = boot(qemu, iso, MONITOR_PORT, disk=disk, serial=serial)
-    force_text(s)
+    # force_text 盲打排在 reach_text_shell 退出向导之后（T-2026-12-12-04）：
+    # wizard-first 会话里盲打 Ret 会被向导推进成真实安装，必须先 Esc+Enter 退 Shell。
     results = []
 
     def step(name, ok, note):
@@ -120,6 +121,7 @@ def main():
         if not reach_text_shell(s, serial_path=serial, timeout=120.0):
             print("FATAL: shell prompt never appeared")
             return 3
+        force_text(s)
 
         type_text(s, "format")
         sendkey(s, "ret", 1.0)

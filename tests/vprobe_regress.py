@@ -103,7 +103,9 @@ def main():
     proc, s = _qemu_boot(qemu, iso, MONITOR_PORT, disk=disk, serial=serial)
     # Boot default is gfx24, whose back-end does not mirror 0xB8000; switch
     # back to the text console before the legacy screen-text probes run.
-    force_text(s)
+    # 注意：force_text 的盲打（text/ret/y/ret）必须排在 reach_text_shell
+    # 退出向导之后——wizard-first 会话里这些键会被向导钩子吞掉并一步步推进成
+    # 真实安装（T-2026-12-12-04）；先 Esc+Enter 退到 Shell 再切文本后端。
     results = []
 
     def step(name, ok, note):
@@ -121,6 +123,7 @@ def main():
         if not reach_text_shell(s, serial_path=serial, timeout=120.0):
             print("FATAL: shell prompt never appeared")
             return 3
+        force_text(s)
 
         # The built-in apps are installed onto the FAT volume by `format`.
         type_text(s, "format")
