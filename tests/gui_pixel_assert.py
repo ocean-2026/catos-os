@@ -886,8 +886,9 @@ def _run_checks(ppm, checks, bg, tol):
         elif kind == "dots_hc":
             # HC：实心圆必须变空心描边 + 形状区分（判据只看形状与空心，不看颜色）。
             bx, by, bw, bh = scale_rect(ch["bar"])
-            # 标题条底色取样点：标题条右端留白处（远离三圆、也避开窗口圆角带）。
-            base = ppm.px(min(bx + bw - 2, ppm.w - 1),
+            # 标题条底色取样点：标题条中部空白（远离三圆、避开窗口圆角带与
+            # 右端 TBAR_DOT_PAD 留白——那条留白是根窗面板底色，不在 bar 上）。
+            base = ppm.px(min(bx + bw // 2, ppm.w - 1),
                           min(by + bh // 2, ppm.h - 1))
             bad = []
             for i, (ex, ey) in enumerate(ch["centers"]):

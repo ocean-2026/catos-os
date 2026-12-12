@@ -31,7 +31,8 @@
    - 影响面：`tokens.c` 各 style 字号字段；`paint.c` 文本排版。
 2. **HC 主题反色对比**
    - 现状：HC fg=白 / bg=黑 / accent=黄；正文对比足够。
-   - 建议：标题条底色应为 bar 深灰，当前被 accent 黄覆盖（见第四节 BUG，dots-hc 红）。
+   - 建议：标题条底色应为 bar 深灰。**H18 已修**：HC 下聚焦标题条不再用 accent 填充，
+     保持 bar `0x202020`；dots-hc 门 PASS。
 
 ## 四、控件边框 / 形态（Border / Shape）
 1. **圆角一致性**
@@ -48,11 +49,15 @@
    - 建议：目录 / 文件 / 图片三类图标字形与尺寸一致性复核（NOT RUN 帧）。
    - 影响面：`tokens.c` icon_*；`svg.c` / `icon_draw`。
 2. **标题栏圆点形状区分**
-   - 现状：min=方 / full=菱 / close=圆，HC 描边环；dots-hc 环形状断言待黄底修好后复评。
+   - 现状：min=方 / full=菱 / close=圆，HC 描边环；H18 dots-hc 环形状 + 空心断言 PASS。
    - 影响面：`titlebar.c tbar_dot_spans`。
 
 ## 六、已知待修观感问题（挂门禁，非本清单新改）
-- **BUG dots-hc**：HC 标题条本体铺 accent 黄，致圆心/外角采样黄（dots-hc 红）。打点定位：黄块 `id=2 BLK_ROW parent=1 role_bg=ROLE_ACCENT`，应走 ROLE_BAR；`tok->bar=0x202020` 正常。见 H16 报告。
+- **BUG dots-hc（H18 已修）**：HC 聚焦标题条被 accent 黄填充盖住圆点内芯；根因
+  `registry.c reg_title_accent` 在 HC 下跳过 ROLE_BAR→ROLE_ACCENT 改写。夹具 base
+  采样点校正到 bar 中部。dots-hc 门 PASS。
+- **dlg / corner（H18 仍红）**：对话框 `r=8` 四角外切点落在面板内=4、角未切/穿模=4；
+  面板色段数=0。与"组件各保四角、子元素留内/外边距防穿模"口径相关，待下一轮核圆角合并与间距。
 - **dark 帧**：`gui sample` 仍落 Installer 向导，桌面 body/任务栏未评（夹具场景，NOT RUN）。
 
 ## 待补证据（NOT RUN）
