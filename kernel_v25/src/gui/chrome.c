@@ -241,7 +241,6 @@ static block_id menu_row_ids[MENU_MAX];
 /* 编号 2 空号（原示例块行已移除；编号不重排，保留空号） */
 #define MENU_ROW_RAISE  3   /* arg = 目标 block id */
 #define MENU_ROW_PIN    4   /* 固定项：调度同 ACTION，右键切换固定 */
-#define MENU_ROW_GROUP  5   /* 字母分组头：不可激活，仅标题行 */
 static uint8_t  menu_row_kind[MENU_MAX];
 static int32_t  menu_row_arg[MENU_MAX];
 static int      menu_row_n   = 0;
@@ -2052,9 +2051,7 @@ static int menu_natural_h   = 0;
 /* A row that accepts focus/activation: separator (MENU_ROW_NONE) rows are
  * skipped by keyboard navigation and ignored by Enter/mouse click. */
 static int row_is_active(int i) {
-    if (i < 0 || i >= menu_row_n) return 0;
-    return menu_row_kind[i] != MENU_ROW_NONE &&
-           menu_row_kind[i] != MENU_ROW_GROUP;
+    return i >= 0 && i < menu_row_n && menu_row_kind[i] != MENU_ROW_NONE;
 }
 
 /* 从 from 起（含）找第一个可激活行；没有则回绕到开头。-1 = 一个都没有。 */
@@ -2209,21 +2206,6 @@ static block_id menu_app_row(block_id parent, const shell_app_t *a, int pinned) 
     return rid;
 }
 
-/* 字母分组头行：单独一类不可激活标题。行高 22px（≥16 字形 + 上下各 3px），
- * 文本在行内垂直居中再下沉 1px，避免上伸/下伸笔画被 14px 固定块裁掉
- * （T-2026-12-12-02）。 */
-static block_id menu_group_row(block_id parent, const char *letter) {
-    blk_spec gr = spec_panel(LAYER_OVERLAY, 0, 22, 0);
-    gr.pad_l = 8; gr.pad_r = 8;
-    gr.align_cross = XALN_CENTER;
-    block_id rid = b_row(parent, &gr);
-    blk_spec gt = spec_panel(LAYER_OVERLAY, 0, 16, 0);
-    gt.font_bold = 1;
-    b_text(rid, &gt, letter);
-    menu_register(MENU_ROW_GROUP, 0, rid);
-    return rid;
-}
-
 void gui_menu_open(void) {
     if (menu_open) return;
     block_id root_id = gui_root_block()->id;
@@ -2314,7 +2296,8 @@ void gui_menu_open(void) {
         }
         if (grp != last_grp) {
             char g[2] = { grp, 0 };
-            menu_group_row(apps_col, g);
+            blk_spec gh = spec_panel(LAYER_OVERLAY, 252, 14, 0);
+            b_text(apps_col, &gh, g);
             last_grp = grp;
         }
         menu_app_row(apps_col, a, 0);
