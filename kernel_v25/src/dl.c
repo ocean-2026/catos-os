@@ -27,6 +27,7 @@
 #include "fs.h"
 #include "vga.h"
 #include "serial_log.h"
+#include "lock.h"
 
 /* One descriptor table, fixed size.  The kernel is non-preemptive inside a
  * syscall, so no locking is needed.  There is NO large static staging
@@ -35,6 +36,14 @@
 static dl_module_t dl_mods[MAX_DL_MODULES];
 static dl_shared_t dl_sh[MAX_DL_MODULES];
 static int dl_next_handle = 1;
+
+/* J7: 桩保留（preempt_disable/enable 仍在），这把 mutex 是真保护。
+ * 非抢占下保护的是睡眠/唤醒交接点，不是 CPU 并行。 */
+static mutex_t g_dl_lock;
+static int     g_dl_lock_ready;
+static void dl_lock_ensure(void) {
+    if (!g_dl_lock_ready) { mutex_init(&g_dl_lock); g_dl_lock_ready = 1; }
+}
 
 static int dl_streq(const char *a, const char *b) {
     while (*a && *a == *b) { a++; b++; }
@@ -503,6 +512,8 @@ int dl_open(struct task *t, const char *path) {
         }
     }
 
+    dl_lock_ensure();
+    mutex_lock(&g_dl_lock, t->tid);
     preempt_disable();
     dl_module_t *m = &dl_mods[slot];
     m->used        = 1;
@@ -514,6 +525,7 @@ int dl_open(struct task *t, const char *path) {
     m->export_cnt  = h.export_cnt;
     m->sh          = sh;
     preempt_enable();
+    mutex_unlock(&g_dl_lock, t->tid);
 
     /* Run constructors in order after relocations are applied. */
     dl_call_array(t, sh, sh->init_off, sh->init_cnt, "init_array");
@@ -591,20 +603,26 @@ static void dl_detach(struct task *t, dl_module_t *m) {
 
 int dl_close(struct task *t, int handle) {
     if (!t) return DL_ERR_BADH;
+    dl_lock_ensure();
+    mutex_lock(&g_dl_lock, t->tid);
     preempt_disable();
     dl_module_t *m = dl_find(handle, t->tid);
-    if (!m) { preempt_enable(); return DL_ERR_BADH; }
+    if (!m) { preempt_enable(); mutex_unlock(&g_dl_lock, t->tid); return DL_ERR_BADH; }
     dl_detach(t, m);
     preempt_enable();
+    mutex_unlock(&g_dl_lock, t->tid);
     return DL_OK;
 }
 
 void dl_close_all(struct task *t) {
     if (!t) return;
+    dl_lock_ensure();
+    mutex_lock(&g_dl_lock, t->tid);
     preempt_disable();
     for (int i = 0; i < MAX_DL_MODULES; i++) {
         if (!dl_mods[i].used || dl_mods[i].owner_tid != t->tid) continue;
         dl_detach(t, &dl_mods[i]);
     }
     preempt_enable();
+    mutex_unlock(&g_dl_lock, t->tid);
 }
