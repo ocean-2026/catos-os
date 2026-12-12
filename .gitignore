@@ -157,3 +157,9 @@ tests/*_boot.serial.txt
 # render-1211 取证中间产物：临时 ISO / PPM / 构建日志 / 副本串口不入库
 artifacts/render-1211/work/
 artifacts/delivery/*.bundle
+
+# v2.83.23: 固定点宿主产物（.CE 为 219 KB 二进制、host/ 为构建副本，可由一条命令重生）
+artifacts/cc-bootstrap/*-fp/*.CE
+artifacts/cc-bootstrap/*-fp/host/
+artifacts/cc-bootstrap/*-fp-main/*.CE
+artifacts/cc-bootstrap/*-fp-main/host/
