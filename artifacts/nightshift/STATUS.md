@@ -1004,3 +1004,13 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - 合并（docs/证据 only，不改内核）：`3919089` merge `merge-verify/71ff225`（合并后自举链复核证据）、`4ca97cf` merge `perf/integ`（性能证据文档）。main = `4ca97cf`，`feat/integrate-1212`/`feat/install-line` 同点，已 push。
 - 本地镜像同步：`D:\CatOs` 从 `20786e55` 对齐到 `4ca97cf3`（fetch 后 `reset --hard origin/main`；该目录为镜像用途、只有未跟踪产物，无本地提交损失）。`artifacts/delivery/` 下 v2.83.19–v2.83.23 五个 ISO 齐备，v2.83.23 = 12,687,360 B。注意：该克隆已变浅仓库（`--depth=1`），`--unshallow` 在本机网络下超时，若日后要完整历史需重新 clone。
 - **未合并（有意不并，等各自门禁）**：`probe/cjkwrap-1207`(9)、`gui4-patches`(8, 其中 3 条未吸收且 T-05-07 方案与"各保四角"拍板冲突)、`feat/smp`(5, 只读观测/ahci 未打通)、`feat/hw-1206`(5)、`integration/1210-night`(4, 仅 1 条文档未吸收)、`gui4-night`(3, 全部已等价吸收)、`feat/k6-abi-reg`(2, D1 未闭环、总表标"不合并")、`feat/blkpreview`(2, 11-25 规格样例)、`feat/gui-evidence`(2)、`feat/threads-e12`(3, 纯文档且已部分吸收)。判据：含未过 15 门的内核改动一律不进 main。
+
+## 2026-12-12 17:4x 每日收束（七项）
+
+1. **上游**：`Nothing-Left2024/CatOS-Next` `master` 仍 `c55c84b8`，与 12-11 记录一致 ⇒ 无新增可学点，不新增条目、不抄代码（记录 `docs/developer/91-上游学习/上游复核-2026-12-12-无新增.md`）。
+2. **项目梳理**：`T-2026-12-12-05`（p58 局部 `char *p` 下标段错误）由"☐ 未修"改为"🟢 已修复并合入 main"，带 commit/判据/门禁路径；`T-2026-12-12-04`（向导 Esc 取消）本日已闭环、`T-2026-12-12-01` 当日关闭；仍开：`-02`（菜单字母头裁切，非阻断）、`-03`（玻璃背景采样，12-14 截止）。
+3. **目录整理**：仓库根散落的 15 个 `catos-v2.83.*.iso`（共 182 MB，均被 `*.iso` 忽略）移入 `artifacts/iso-scratch/`；根目录不再有 `.log/.png/.bundle/临时脚本`；门禁产物仍由 `artifacts/gate/`（自身忽略）+ `*.iso`/`kernel_v25/build/*.bin` 规则覆盖。未动 `D:\CatOs` 中历史 ISO。
+4. **提交与推送**：今日新增提交见本节后附 `git log`；`main` 已推到远端（详见下一条"推送"段）。
+5. **萃取**：今日可复用结论已落正式文档——`docs/developer/93-设计规格/kernel/并发原语与丢失唤醒语义.md`（含"非抢占下保护睡眠/唤醒交接点"口径、两个踩坑）、`docs/developer/92-经验与判例/CatOS-内核问题清单.md §49`（#52/#55 结案 + p58 存槽宽度判例）。夜间临时报告仅留索引，不再单列正文。
+6. **截图**：今日两项改动（`cc.c` 存槽宽度、mutex/waitqueue/ISR 唤醒）**均无可见 GUI 变化**，按纪律不以旧图充数；证据为串口原文与门禁日志：`artifacts/gate/LOCK-20261212-1610/locktest.log`（`LK:*` 五行）、`artifacts/lock-1212/serial-locktest{,-gate}.txt`、`artifacts/gate/P58-20261212-1223/SUMMARY.txt`。
+7. **自举线**：本轮唤醒后在宿主层做 B2 固定点脚本固化、B3 余量预算卡、B5 缺口分析（详见其汇报，未起 QEMU、未 push）。
