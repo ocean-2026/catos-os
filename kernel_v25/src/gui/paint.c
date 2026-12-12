@@ -21,6 +21,11 @@
 typedef struct { int x0, y0, x1, y1; int on; } clip_rect_t;
 static clip_rect_t g_clip;          /* 当前帧生效裁剪口（递归帧保存/还原） */
 
+/* 降级直画路径的窗口矩形裁剪栈：damage 口之上再交窗口根矩形，用完弹回。 */
+#define CLIP_STACK_MAX 8
+static clip_rect_t g_clip_stack[CLIP_STACK_MAX];
+static int g_clip_sp;
+
 static clip_rect_t clip_none(void) {
     clip_rect_t c;
     c.x0 = 0; c.y0 = 0; c.x1 = disp_w(); c.y1 = disp_h(); c.on = 0;
@@ -72,6 +77,16 @@ void paint_clip_push(int x, int y, int w, int h) {
 
 void paint_clip_pop(void) {
     /* 单值裁剪无栈可弹；递归帧退出时由 paint_node_r 还原父帧口。 */
+}
+
+/* 降级直画：在当前裁剪口上再交一个窗口根矩形，保存旧口以便弹回。 */
+void paint_clip_push_window(int x, int y, int w, int h) {
+    if (g_clip_sp < CLIP_STACK_MAX) g_clip_stack[g_clip_sp++] = g_clip;
+    g_clip = clip_with(g_clip, x, y, w, h);
+}
+
+void paint_clip_pop_window(void) {
+    if (g_clip_sp > 0) g_clip = g_clip_stack[--g_clip_sp];
 }
 
 static int clip_rect(int *x, int *y, int *w, int *h) {
@@ -1519,6 +1534,7 @@ void paint_node_body_clipped(block *b) {
 
 void paint_begin_frame(void) {
     g_clip = clip_none();
+    g_clip_sp = 0;
     tr_depth = 0;
 }
 

@@ -61,6 +61,8 @@ void      paint_node_body(block *b);
 void      paint_node_clipped(block *b);
 void      paint_node_body_clipped(block *b);
 void      paint_clip_push_rect(int x, int y, int w, int h);
+void      paint_clip_push_window(int x, int y, int w, int h);
+void      paint_clip_pop_window(void);
 /* A7.4 帧日志：本帧写入像素数 + 合成裁剪口记录（只读统计）。 */
 void      paint_px_reset(void);
 uint32_t  paint_px_count(void);

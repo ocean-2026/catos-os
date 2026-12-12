@@ -82,6 +82,24 @@ ZO: tag=after idx=2 id=7 kind=1 act=1 inst=1 x=120 y=60 w=576 h=352 raised=4   #
 - **未完成**：基线 `.22`（d7e30ec 预-J7）同款宏构建未跑成（预算耗尽，临时 worktree 已拆除，未污染 `feat/shell-1212b`）；`.22` 矩阵格仍待补。
 - **仍缺用户条件**：复现分辨率、窗口叠加顺序、开始菜单/设置点击坐标、是否先开过别的窗。本脚本序列（纯设置窗独开/关/重开）未崩，不能排除"多窗叠加 + 特定坐标"路径。
 
+### 4.3 H4 实测（2026-12-12 晚，1280×1024，真实序列：先开记事本 → 开始菜单点设置，3 轮开关）
+
+**降级 clip 改动（只动降级路径，surface 路径未改）**：`compose.c` legacy 二遍在 damage 口之上再交窗口根矩形（`paint_clip_push_window/pop_window`，`paint.c` 新增裁剪栈），避免子块越出本窗溢到邻窗；`paint_begin_frame` 复位裁剪栈。
+
+**三版对照（RPS 3 轮 × open/close/reopen，串口无 PANIC/#PF/#GP/#UD/EIP/CR2/CR3）**：
+
+| 版本 | alloc_ok | alloc_fail（首→末） | surf_win | deg_win | 崩溃 | 备注 |
+|------|---------|----------------------|----------|---------|------|------|
+| `.22` d7e30ec（预-J7，旧 1.8MB 池） | 0 | 34→67 | 0 | 1 | 无 | 整屏面 3.93MiB 被旧池 budget 拒绝，全降级直画 |
+| `.23`/HEAD 修前（旧 1.8MB 池） | 0 | 34→71 | 0 | 1 | 无 | 同上，10 轮累计 alloc_fail 159 |
+| HEAD 修后（8MB 池 + 单面 4MB 上限 + 窗口 clip） | 1 | 0 | 1 | 0 | 无 | 整屏根面 3.93MiB 入池（3.93/8.00MB），无越界 |
+
+**定性（是否 J7 引入）**：surface 分配失败在预-J7 的 `.22` 上**同样 100% 复现**（alloc_ok=0、全降级、alloc_fail 累计 67），与 J7 收口无关——**不是 J7 引入**，是既存的 1.8MB 表面预算装不下整屏离屏面（3.93MiB）的预算缺陷。J7 原语等待点未挂渲染路径，怀疑面 ③ 维持降权。
+
+**仍未拿到**：用户口径的崩溃串口原文（异常号/EIP/CR2/PANIC）；本脚本序列（记事本 + 菜单进设置，3 轮）三版均未崩，不能排除"多窗叠加 + 特定坐标"路径。
+
+**证据**：`artifacts/install-1212/serial/serial-h4-real.log`（HEAD 真实序列）、`serial/serial-22.txt`（.22 基线）、`frames/h4-settings.png`；测量脚本 `artifacts/install-1212/h4_measure.py`、`h4_measure22.py`。
+
 ## 5. 本轮 NOT DONE（明确标注）
 
 - BUG-B 崩溃串口原文（异常号/EIP/CR2/PANIC）：**NOT DONE**（未复现）。

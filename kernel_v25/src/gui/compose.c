@@ -711,7 +711,10 @@ void gui_frame(void) {
             for (int k = 0; k < sr_n; k++)
                 if (surf_roots[k] == br) { in_surf = 1; break; }
             if (in_surf) continue;
+            /* 降级直画：damage 口再交窗口根矩形，避免子块越出本窗溢到邻窗。 */
+            paint_clip_push_window(br->x, br->y, br->w, br->h);
             paint_node_body_clipped(b);
+            paint_clip_pop_window();
         }
         paint_begin_frame();
     }

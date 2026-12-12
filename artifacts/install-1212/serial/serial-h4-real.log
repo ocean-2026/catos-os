@@ -1,0 +1,129 @@
+PREVIEW:mode=full reason=cmdline:catos.mode=full
+IB:boot=iso-grub magic=0x2badb002
+BOOTDEV:iso-grub magic=0x2badb002 cmdline="catos.mode=full"
+ROMODE:off
+[btime] 0ms K0 kernel_main enter
+ISO:catos-h4
+[btime] 0ms K1 vga+kbd init
+[btime] 0ms K2 paging
+[intr] serial breadcrumb channel up
+[fpu] caps=0000000f  cr4=00000610  cr0=80000019 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=01a2d000  pid=00000000 
+[guard] static-slot guard rejected=1 intact=1 result=1
+kvheap selftest: PASS total=13 free=0 bytes=0
+SB:heap ok 8000000 B
+[btime] 10ms K3 intr+tasks+sti
+[acpi] rsdp=000f59e0 fadt=0ffe17b2 madt=0ffe1826 cpus=1
+[smp] fw_cpus=1 bsp_apic=0 lapic=fee00000 
+[btime] 110ms K4 mem+cpu calibrate
+[btime] 110ms K5 snd_init
+[btime] 110ms K6 usb_start
+
+[net] init begin
+[net] FAIL: no PCnet; PCI bus has 5 dev(s): 0x00008086:0x00001237:0x00060000 0x00008086:0x00007000:0x00060100 0x00008086:0x00007010:0x00010180 0x00008086:0x00007113:0x00068000 0x000015AD:0x00000405:0x00030000
+[btime] 110ms K7 net_init
+ahci: no AHCI controller (ATA PIO remains the disk path)
+[btime] 110ms K7c ahci_probe
+[btime] 110ms K7b mouse_init
+[btime] 110ms S0 shell_run enter
+[btime] 110ms F0 fs_init enter
+[btime] 110ms F1 before fat_probe
+[btime] 110ms A0 ata_scan 4 slots
+[btime] 110ms A10 0
+[btime] 110ms A11 0
+[btime] 110ms A12 0
+[btime] 110ms A13 0
+[btime] 110ms A2 ata_scan done
+[btime] 110ms F2 fat_probe done
+[btime] 110ms F3 part_scan done
+IB:installed=no
+IB:boot-branch=bare-shell
+[btime] 110ms S1 fs_init done
+IB:cfg accent=none
+MOUSE:cfg speed=1 style=default
+[btime] 120ms S2 lang_init
+[btime] 120ms S3 env_init
+GFX:mode=1280x1024x32 src=svga
+[btime] 140ms S4 ce_init
+[btime] 140ms S5 user/acl/session
+[btime] 140ms S8 autostart done
+[btime] 150ms S9 shell prompt ready
+GFX:mode=1280x1024x32 src=svga
+IB:desktop-up mode=vbe24
+GUI:shadow init free_frames=54782 need_full=961
+GUI:shadow mode=1 w=1280 h=1024 bytes=3932160 heap_before=8003584 heap_after=11939840
+RTC:tz=+08 loc=22:24:04 date=2026-12-12
+PREVIEW:badge=0
+DESK:empty n=0
+GUI:desk items=0
+GUI:frame first=1 us=115392 rects=1 area=1310720 frame_us=115392
+GUI:frame n=31 us=9328
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=1 kind=settings
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+RPS:r=1 step=open z=0,1,4294967295 render=surf1/deg0/af0
+RENDER: alloc_ok=1 alloc_fail=0 surf_win=1 deg_win=0 occl_win=35 bg_hit=3 bg_miss=2 bg_inval=2 ev_total=0 ev_coalesced=0 present_retrace=34 present_fallback=0 drop=0 idle=29 mem_free_frames=51772/58802 heap_inuse=20316672 surf_pool=3932160/8000000
+RENDER: stage_us: sample=avg1583/p95=1631 blur=avg6210/p95=6589 refract=avg0/p95=0 highlight=avg1527/p95=1545 composite=avg875/p95=282 present=avg835/p95=72
+RPS:r=1 step=close z=0,4294967295,4294967295 render=surf1/deg0/af0
+RENDER: alloc_ok=1 alloc_fail=0 surf_win=1 deg_win=0 occl_win=43 bg_hit=4 bg_miss=2 bg_inval=2 ev_total=0 ev_coalesced=0 present_retrace=38 present_fallback=0 drop=0 idle=32 mem_free_frames=51772/58802 heap_inuse=20316672 surf_pool=3932160/8000000
+RENDER: stage_us: sample=avg1582/p95=1631 blur=avg6226/p95=6589 refract=avg0/p95=0 highlight=avg1541/p95=1577 composite=avg902/p95=914 present=avg837/p95=83
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=2 kind=settings
+RPS:r=1 step=reopen z=0,1,4294967295 render=surf1/deg0/af0
+RENDER: alloc_ok=1 alloc_fail=0 surf_win=1 deg_win=0 occl_win=47 bg_hit=5 bg_miss=2 bg_inval=3 ev_total=0 ev_coalesced=0 present_retrace=42 present_fallback=0 drop=0 idle=35 mem_free_frames=51772/58802 heap_inuse=20316672 surf_pool=3932160/8000000
+RENDER: stage_us: sample=avg1587/p95=1631 blur=avg6241/p95=6592 refract=avg0/p95=0 highlight=avg1544/p95=1578 composite=avg1294/p95=12807 present=avg1653/p95=26172
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=3 kind=settings
+RPS:r=2 step=open z=0,2,4294967295 render=surf1/deg0/af0
+RENDER: alloc_ok=1 alloc_fail=0 surf_win=1 deg_win=0 occl_win=55 bg_hit=5 bg_miss=3 bg_inval=4 ev_total=0 ev_coalesced=0 present_retrace=46 present_fallback=0 drop=0 idle=38 mem_free_frames=51772/58802 heap_inuse=20316672 surf_pool=3932160/8000000
+RENDER: stage_us: sample=avg1589/p95=1631 blur=avg6248/p95=6592 refract=avg0/p95=0 highlight=avg1545/p95=1578 composite=avg2110/p95=26145 present=avg2472/p95=26207
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+RPS:r=2 step=close z=0,4294967295,4294967295 render=surf1/deg0/af0
+RENDER: alloc_ok=1 alloc_fail=0 surf_win=1 deg_win=0 occl_win=63 bg_hit=5 bg_miss=4 bg_inval=4 ev_total=0 ev_coalesced=0 present_retrace=50 present_fallback=0 drop=0 idle=41 mem_free_frames=51772/58802 heap_inuse=20316672 surf_pool=3932160/8000000
+RENDER: stage_us: sample=avg1590/p95=1635 blur=avg6240/p95=6592 refract=avg0/p95=0 highlight=avg1545/p95=1578 composite=avg2919/p95=26145 present=avg3291/p95=26207
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=4 kind=settings
+RPS:r=2 step=reopen z=0,1,4294967295 render=surf1/deg0/af0
+RENDER: alloc_ok=1 alloc_fail=0 surf_win=1 deg_win=0 occl_win=67 bg_hit=7 bg_miss=4 bg_inval=5 ev_total=0 ev_coalesced=0 present_retrace=54 present_fallback=0 drop=0 idle=43 mem_free_frames=51772/58802 heap_inuse=20316672 surf_pool=3932160/8000000
+RENDER: stage_us: sample=avg1593/p95=1637 blur=avg6259/p95=6608 refract=avg0/p95=0 highlight=avg1546/p95=1578 composite=avg3315/p95=26145 present=avg4116/p95=26334
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=5 kind=settings
+RPS:r=3 step=open z=0,2,4294967295 render=surf1/deg0/af0
+RENDER: alloc_ok=1 alloc_fail=0 surf_win=1 deg_win=0 occl_win=75 bg_hit=7 bg_miss=5 bg_inval=6 ev_total=0 ev_coalesced=0 present_retrace=58 present_fallback=0 drop=0 idle=46 mem_free_frames=51772/58802 heap_inuse=20316672 surf_pool=3932160/8000000
+RENDER: stage_us: sample=avg1589/p95=1637 blur=avg6264/p95=6608 refract=avg0/p95=0 highlight=avg1546/p95=1578 composite=avg4126/p95=26145 present=avg4935/p95=26334
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+GUI:frame n=61 us=9608
+RPS:r=3 step=close z=0,4294967295,4294967295 render=surf1/deg0/af0
+RENDER: alloc_ok=1 alloc_fail=0 surf_win=1 deg_win=0 occl_win=83 bg_hit=7 bg_miss=6 bg_inval=6 ev_total=0 ev_coalesced=0 present_retrace=62 present_fallback=0 drop=0 idle=49 mem_free_frames=51772/58802 heap_inuse=20316672 surf_pool=3932160/8000000
+RENDER: stage_us: sample=avg1606/p95=1681 blur=avg6259/p95=6608 refract=avg0/p95=0 highlight=avg1546/p95=1578 composite=avg4919/p95=26145 present=avg5747/p95=26334
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=6 kind=settings
+RPS:r=3 step=reopen z=0,1,4294967295 render=surf1/deg0/af0
+RENDER: alloc_ok=1 alloc_fail=0 surf_win=1 deg_win=0 occl_win=87 bg_hit=8 bg_miss=6 bg_inval=7 ev_total=0 ev_coalesced=0 present_retrace=66 present_fallback=0 drop=0 idle=52 mem_free_frames=51772/58802 heap_inuse=20316672 surf_pool=3932160/8000000
+RENDER: stage_us: sample=avg1606/p95=1681 blur=avg6261/p95=6608 refract=avg0/p95=0 highlight=avg1548/p95=1578 composite=avg4439/p95=25961 present=avg5733/p95=26229
+RPS:done rounds=3
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+GUI:frame n=91 us=9492
+GUI:frame n=121 us=9359
+GUI:frame n=151 us=10349
+GUI:frame n=181 us=9357

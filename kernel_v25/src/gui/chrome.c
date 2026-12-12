@@ -6499,23 +6499,38 @@ static void gui_probe_repro_settings(int rounds) {
     if (rounds > 10) rounds = 10;
 
     for (int k = 1; k <= rounds; k++) {
-        gui_settings_open();
+        /* 真实序列：先开记事本作背景窗，再从开始菜单点设置（走菜单动作链，
+         * 非直调 gui_settings_open）。 */
+        gui_notepad_open(0);
+        layout_run(); gui_frame(); gui_frame();
+
+        gui_menu_open();
+        layout_run(); gui_frame();
+        shell_focus_or_launch(ACT_SETTINGS);
+        gui_menu_close();
         layout_run(); gui_frame(); gui_frame();
         ser_write("RPS:open k="); ser_dec((uint32_t)k); ser_write("\n");
         surf_report();
         gui_probe_zorder_dump("rps");
 
         gui_settings_close();
+        gui_menu_close();
         layout_run(); gui_frame();
         ser_write("RPS:close k="); ser_dec((uint32_t)k); ser_write("\n");
         surf_report();
 
-        gui_settings_open();
+        gui_menu_open();
+        shell_focus_or_launch(ACT_SETTINGS);
+        gui_menu_close();
         layout_run(); gui_frame(); gui_frame();
         ser_write("RPS:reopen k="); ser_dec((uint32_t)k); ser_write("\n");
         surf_report();
         gui_probe_zorder_dump("rps");
     }
+    gui_settings_close();
+    gui_menu_close();
+    gui_notepad_close();
+    layout_run(); gui_frame();
     ser_write("RPS:done rounds="); ser_dec((uint32_t)rounds); ser_write("\n");
     gui_idle_loop();
 }
