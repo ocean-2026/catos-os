@@ -1251,6 +1251,7 @@ static void gen_lvalue(sym_t *s, int do_load) {
     int strides[MAXSTRIDE], nst = 0, stk = 0, chain = 0;
     obj_uns = s->uns;
     if (s->kind == SY_LVAR) e_lea_eax_ebp(s->off);
+    else if (s->kind == SY_FPTR && s->off != 0) e_lea_eax_ebp(s->off);
     else                    e_data_addr(s->addr);
 
     {
@@ -1579,14 +1580,25 @@ static void gen_postfix(void) {
     }
     /* SY_FPTR slot, or a pointer-typed local/global used directly as a
      * callee (`fp = add; fp(1,2);`): indirect call through the slot value. */
-    if ((s->kind == SY_FPTR || (s->kind == SY_LVAR && s->is_ptr)) && at_op(OP_LP)) {
-        g_ti++;                                   /* ( */
-        int n = push_args();
-        gen_lvalue(s, 1);                         /* eax = function pointer */
-        ob8(0xFF); ob8(0xD0);                     /* call eax */
-        e_add_esp(n * 4);
-        g_ex_psz = 0;            /* call result is a scalar, not a pointer */
-        return;
+    if (s->kind == SY_FPTR || (s->kind == SY_LVAR && s->is_ptr)) {
+        int idx = -1;
+        if (s->kind == SY_FPTR && s->off != 0 && at_op(OP_LSB)) {
+            token_t *ix = peek(1);
+            if (ix->kind == TK_NUM && peek_op(2, OP_RSB) && peek_op(3, OP_LP)) {
+                idx = ix->num;
+                g_ti++; g_ti++; g_ti++;
+            }
+        }
+        if (at_op(OP_LP)) {
+            g_ti++;                                   /* ( */
+            int n = push_args();
+            if (idx >= 0) e_mov_eax_ebp(s->off + idx * 4);
+            else gen_lvalue(s, 1);                    /* eax = function pointer */
+            ob8(0xFF); ob8(0xD0);                     /* call eax */
+            e_add_esp(n * 4);
+            g_ex_psz = 0;            /* call result is a scalar, not a pointer */
+            return;
+        }
     }
     gen_lvalue(s, 1);
 }
