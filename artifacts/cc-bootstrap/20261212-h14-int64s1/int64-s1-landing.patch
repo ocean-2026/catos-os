@@ -1,0 +1,24 @@
+diff --git a/kernel_v25/extapp/cc.c b/kernel_v25/extapp/cc.c
+index f4f9e23..2b41507 100644
+--- a/kernel_v25/extapp/cc.c
++++ b/kernel_v25/extapp/cc.c
+@@ -2001,8 +2001,9 @@ static int parse_type(int *sz, int *is_ptr, int *stidx, int *uns, int *is_const)
+         if (accept_kw("unsigned")) { if (uns) *uns = 1; continue; }
+         if (accept_kw("short"))  { seen_short = 1; continue; }
+         if (accept_kw("long")) {
+-            if (accept_kw("long")) { err_set("long long (64-bit) not supported yet"); return 0; }
+-            seen_long = 1; continue;
++            if (accept_kw("long")) seen_long = 2;  /* long long: 8-B slot (S1) */
++            else seen_long = 1;
++            continue;
+         }
+         break;
+     }
+@@ -2053,6 +2054,7 @@ static int parse_type(int *sz, int *is_ptr, int *stidx, int *uns, int *is_const)
+         if (uns) *uns = 0;   /* typedef aliases carry no unsigned flag yet */
+     }
+     if (seen_short) *sz = 2;
++    else if (seen_long == 2) *sz = 8;   /* long long / unsigned long long: 8-B slot */
+     else if (seen_long) *sz = 4;   /* i386 ILP32: long is 32-bit */
+     for (;;) {
+         if (!accept_op(OP_STAR)) break;
