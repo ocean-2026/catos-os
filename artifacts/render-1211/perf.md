@@ -211,11 +211,12 @@ sh tools/gate_all.sh --subset "pixel drag dedup kinds stack-stack stack-region \
 
 | 组件 | 状态 | 实测依据 / 串口行 | 卡点与定位 |
 |------|------|------------------|-----------|
-| 边缘高光有向性 | **已生效** | 左边缘 `0x6C6C6E`、右边缘 `0x838385`；右（朝光边）亮于左（背光边），方向不对称，与 `|N·L|` 有向点积一致 | `glass.c:238` `dot=(nx*Lx+ny*Ly)/127`；`:241` `dot>40` 才提亮；朝光边 `nx>0` |
+| 边缘高光有向性 | **已生效** | 左边缘 `0x6C6C6E`、右边缘 `0x838385`；右（朝光边）亮于左（背光边），方向不对称，与 `|N·L|` 有向点积一致。高光输入项 `GL:hl-in bg=0x1E1E26 ndotl=64 band=1 base=0x808080`、`GL:hl-in2 bg=0x1E1E26 ndotl=64 band=1 base=0x1E1E26`：背景项 `bg` 恒为底色 `0x1E1E26`，高光提亮只落在填充基色与白点上，不随背景明暗翻转 | `glass.c:243` `dot=(nx*Lx+ny*Ly)/127`；`:250` `dot>40` 才提亮；朝光边 `nx>0` |
 | 保留区作用域 | **已生效** | 受控空白玻璃窗 `keep_center=0`（整身进玻璃）；终端根 / 内容面板全部 `keep=1` 不透明 | `glass.c:181` `keep_collect` / `:193` `keep_hit`；`compose.c` 合成时跳过保留区 |
 | 背景采样 | **未接通** | `GL:sample c0=0x1E1E26 c1=0x1E1E26 lum0=30 lum1=30 diff=0`：同一坐标白底窗在下方 / 移开两帧采样值完全相同，下层窗口内容未进入 `g_a`，读到的恒为主题面板底色 | bug **T-2026-12-12-03**；接缝见 §8.2 |
-| 可分离模糊 | **未接通** | `GL:blur raw0=0x1E1E26 blur0=0x1E1E26 raw1=0x1E1E26 blur1=0x1E1E26`：模糊输入恒为底色，`blur0==raw0`，无相邻对比度可摊平；盒式模糊例程本身在跑，缺的是可对比的背景输入 | 随背景采样；`glass.c:208-209` `blur_h` / `blur_v`，输入 `g_a` |
-| 折射位移 | **未接通** | 折射二次采样取 `g_c`，`g_c` 恒为底色；第一轮六阶段 `refract` avg 5µs / p95 21µs，基本空转，无下层位移可折 | `glass.c:230-233` `sx/sy=clamp(x+nx*K/127, …)`，`back=g_c[sy*w+sx]` |
+| 可分离模糊 | **未接通** | `GL:blur raw0=0x1E1E26 blur0=0x1E1E26 raw1=0x1E1E26 blur1=0x1E1E26`：模糊输入恒为底色，`blur0==raw0`，无相邻对比度可摊平；盒式模糊例程本身在跑，缺的是可对比的背景输入 | 随背景采样；`glass.c:213-214` `blur_h(g_a,g_b)` / `blur_v(g_b,g_c)`，输入 `g_a` |
+| 折射位移 | **未接通** | 折射二次采样取 `g_c`，`g_c` 恒为底色；无下层位移可折 | `glass.c:235-238` `sx/sy=clamp(x+nx*K/127, …)`，`back=g_c[sy*w+sx]` |
+| 高对比背景取帧（判据 3） | **不通过** | `ab-frame1.png` 帧内只有窗体外框线，下层白底窗与玻璃窗填充未落入帧内，玻璃区看不到下层高对比内容透出或摊平 | 夹具填充未随自由布局落位；与采样未接通同源（背景项恒底色） |
 
 ### 8.2 背景采样未接通 — bug T-2026-12-12-03
 
@@ -232,7 +233,8 @@ sh tools/gate_all.sh --subset "pixel drag dedup kinds stack-stack stack-region \
     快照时后台缓冲尚未含本帧下层窗口，`g_a` 只拿到上一帧残留 / 背景底色。
 - **影响面**：所有走玻璃路径的窗口，背景项（混合底、模糊源、折射源）恒为底色；
   高光之外的“透出下层”观感不成立。
-- **状态**：🔶 已定位可疑接缝，待白底窗探针（`gui glwhite`）取帧复核；未改产品算法。
+- **状态**：🔶 2026-12-12 实测确认未接通（`diff=0`）；未改产品算法，采样实现修复须单独
+  过 14 门复核。
 
 ### 8.3 探针与脚本
 
@@ -269,10 +271,11 @@ GL:scope id=8  kind=5 role=PANEL x=12  y=40 w=376 h=392 keep=1 depth=1
 GL:scope id=9  kind=4 role=PANEL x=12  y=436 w=376 h=16 keep=1 depth=1
 ```
 
-### 8.5 待办（QEMU 空闲后取帧）
+### 8.5 实测结论与未决项
 
-1. 默认配置 `sh build.sh iso` 重建 ISO（使 `glwhite` / `glscope` 探针进入镜像）。
-2. 经 `sh tools/qemu_window.sh run glass <分钟> -- python3 artifacts/render-1211/collect_ab.py`
-   取白底窗 A/B 帧与作用域树。
-3. 按 §8.1 表回填 `ab-summary.txt` 实测值；若 `GL:sample diff≥20` 则把背景采样 / 模糊 /
-   折射改判接通并附 `GL:blur` 边界摊平行；否则维持未接通并挂 T-2026-12-12-03。
+- 本轮默认配置 `sh build.sh iso` 重建，串口首行 `GFX:mode=1280x1024x32 src=svga`；
+  经 `sh tools/qemu_window.sh run glass 8 -- python3 artifacts/render-1211/collect_ab.py`
+  取白底窗 A/B 两帧与作用域树。
+- **当前实际生效**：边缘高光有向性、保留区作用域。
+- **未接通**：背景采样、可分离模糊、折射位移（背景项恒为底色 `0x1E1E26`），挂
+  T-2026-12-12-03；采样入口修复属算法改动，另走 14 门复核，不在本取证轮次落地。

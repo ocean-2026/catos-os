@@ -1,46 +1,61 @@
-render-1211 A/B 玻璃取证摘要（第二轮实测回填）
-========================================
+render-1211 A/B 玻璃取证摘要（白底窗 A/B 实测回填）
+====================================================
+
 显示模式：GFX:mode=1280x1024x32 src=svga
 取帧方式：sh tools/qemu_window.sh run glass 8 -- python3 artifacts/render-1211/collect_ab.py
-原始串口：work/serial-ab-glab.txt（glab 场景）、work/serial-ab-scope.txt（作用域树）
+原始串口：work/serial-ab-white.txt（白底 A/B）、work/serial-ab-scope.txt（作用域树）
 帧图：ab-frame1.png
+未接通 bug：T-2026-12-12-03（发现 2026-12-12，截止 2026-12-14）
 
-[判据1 背景采样随动] 不通过
-  GL:sample x=90 y=70 c0=0x1E1E26 c1=0x1E1E26 lum0=30 lum1=30 diff=0
-  判据：diff≥20 采样随动生效；diff=0 背景采样未生效。本帧同一坐标两帧采样值完全相同，
-  下层内容变化未进入 g_a。
-  夹具局限：本夹具下层黑白竖条未成功落帧（见 perf.md §8.4），读数 0x1E1E26 为主题面板
-  底色，此“未随动”结论受夹具局限，不等同真实桌面下采样必然失效，需高对比背景复测。
+------------------------------------------------------------
+判据 1 背景采样随动 —— 不通过（未接通）
+  串口行：GL:sample x=90 y=70 c0=0x1E1E26 c1=0x1E1E26 lum0=30 lum1=30 diff=0
+  判定：diff=0，同一坐标白底窗在下方 / 移开两帧采样值完全相同，下层窗口内容未进入
+        g_a；读到的恒为主题面板底色 0x1E1E26。判据 diff>=20 才算接通。
+  卡点行号链：glass.c:78 glass_capture() → glass.c:86 g_a[y*w+x]=vbe24_back_getpx(...)
+              → be_vbe24.c:682-691（g_shadow :683-687 / 回读 LFB :689-691）
+              → compose.c:642 快照在下层窗口合成进后台缓冲（:652-689）之前，
+                compose.c:727 glass_apply 在其后。
+  影响面：所有窗口玻璃的背景项（混合底 / 模糊源 / 折射源）恒为 0（底色）。
+  证据路径：ab-summary.txt（本文件）、work/serial-ab-white.txt 第 56 行、perf.md §8.2。
 
-[判据2a 可分离模糊] 不通过（证据不足）
-  GL:blur x=90 y=70 raw0=0x1E1E26 blur0=0x1E1E26 raw1=0x1E1E26 blur1=0x1E1E26
-  判据：blur0 相对 raw0 邻域对比度应下降、条纹边界被摊平。采样输入为均匀底色，
-  模糊前后一致，无对比度差异可比较，无法印证盒式模糊摊平边界；需高对比输入复测。
+判据 2a 可分离模糊 —— 不通过（未接通）
+  串口行：GL:blur x=90 y=70 raw0=0x1E1E26 blur0=0x1E1E26 raw1=0x1E1E26 blur1=0x1E1E26
+  判定：blur0==raw0、blur1==raw1，模糊前后邻域对比度无差；盒式模糊例程在跑，
+        但输入 g_a 恒为底色，没有相邻对比度可摊平。随判据 1 未接通。
+  证据路径：work/serial-ab-white.txt 第 57 行、perf.md §8.1。
 
-[判据2b 边缘高光] 部分通过（有向性成立）
-  GL:hl side=l bg=striped c=0x6C6C6E bg=flat c=0x6C6C6E
-  GL:hl side=r bg=striped c=0x838385 bg=flat c=0x838385
+判据 2b 边缘高光有向性 —— 通过（有向性成立；背景项不随背景翻转）
+  串口行：GL:hl side=l bg=white c=0x6C6C6E side=r bg=white c=0x838385
+  输入项：GL:hl-in  bg=0x1E1E26 ndotl=64 band=1 base=0x808080
+          GL:hl-in2 bg=0x1E1E26 ndotl=64 band=1 base=0x1E1E26
   判定：右边缘（朝光边）0x838385 亮于左边缘（背光边）0x6C6C6E，方向不对称，
-  与 |N·L| 有向点积一致；但亮/暗背景下两侧读数相同，未观测到“亮背景侧更亮、
-  背光侧不变”随背景明暗翻转的对照。
+        与 |N·L| 有向点积一致；但背景项 bg 恒为 0x1E1E26 底色，高光不随下层背景
+        明暗翻转（只落在填充基色与白点上）。
+  证据路径：work/serial-ab-white.txt 第 58-60 行、perf.md §8.1。
 
-[判据3 高对比背景下取帧] 不通过
-  证据：ab-frame1.png。帧内背景为均匀深色，黑白竖条未落入帧内（夹具自由子块未按
-  预期落位），玻璃区看不到下层条纹透出或模糊摊平。需在真实高对比壁纸 / 白底窗复测。
+判据 3 高对比背景下取帧 —— 不通过
+  串口行：GL:final x=90 y=70 f0=0x6C6C6E f1=0x1E1E26
+  证据路径：ab-frame1.png。帧内只有窗体外框线，下层白底窗与玻璃窗填充未落入帧内，
+            玻璃区看不到下层高对比内容透出或模糊摊平；与采样未接通同源。
 
-[判据4 玻璃作用域] 通过（口径明确）
-  GL:scope root=10 w=180 h=140 keep_center=0 cap=180x140
-  受控空白玻璃窗 keep_center=0（整身进玻璃，非保留区）。终端作用域树：
-  GL:scope term_root=1
-  GL:scope id=1  kind=1 role=PANEL x=8   y=8  w=384 h=448 keep=1 depth=0
-  GL:scope id=2  kind=2 role=NONE  x=12  y=12 w=376 h=24  keep=1 depth=1
-  GL:scope id=3  kind=4 role=NONE  x=12  y=12 w=48  h=20  keep=1 depth=2
-  GL:scope id=4  kind=2 role=NONE  x=328 y=12 w=56  h=24  keep=1 depth=2
-  GL:scope id=5  kind=12 role=NONE x=328 y=16 w=16  h=16  keep=1 depth=3
-  GL:scope id=6  kind=12 role=NONE x=348 y=16 w=16  h=16  keep=1 depth=3
-  GL:scope id=7  kind=12 role=NONE x=368 y=16 w=16  h=16  keep=1 depth=3
-  GL:scope id=8  kind=5 role=PANEL x=12  y=40 w=376 h=392 keep=1 depth=1
-  GL:scope id=9  kind=4 role=PANEL x=12  y=436 w=376 h=16 keep=1 depth=1
-  口径：玻璃只作用于非保留区；终端根与内容面板为 ROLE_PANEL 保留区、keep=1 不透明。
+判据 4 玻璃作用域 —— 通过（口径明确）
+  串口行：GL:scope root=2 w=180 h=140 keep_center=0 cap=180x140
+  受控空白玻璃窗 keep_center=0（整身进玻璃，非保留区）。终端作用域树
+  （work/serial-ab-scope.txt）：
+    GL:scope term_root=1
+    GL:scope id=1 kind=1 role=PANEL x=8   y=8   w=384 h=448 keep=1 depth=0
+    GL:scope id=2 kind=2 role=NONE  x=12  y=12  w=376 h=24  keep=1 depth=1
+    GL:scope id=3 kind=4 role=NONE  x=12  y=12  w=48  h=20  keep=1 depth=2
+    GL:scope id=4 kind=2 role=NONE  x=328 y=12  w=56  h=24  keep=1 depth=2
+    GL:scope id=5 kind=12 role=NONE x=328 y=16  w=16  h=16  keep=1 depth=3
+    GL:scope id=6 kind=12 role=NONE x=348 y=16  w=16  h=16  keep=1 depth=3
+    GL:scope id=7 kind=12 role=NONE x=368 y=16  w=16  h=16  keep=1 depth=3
+    GL:scope id=8 kind=5 role=PANEL x=12  y=40  w=376 h=392 keep=1 depth=1
+    GL:scope id=9 kind=4 role=PANEL x=12  y=436 w=376 h=16  keep=1 depth=1
+  口径：玻璃覆盖所有可见窗的非保留区；ROLE_PANEL/ROLE_BG/ROLE_BAR 内容面板
+        保留不透明，不是整块窗体都做折射。
 
-未决复测：判据 1 / 2a / 3 需在真实 dots 高对比壁纸或白底设置窗下重跑 collect_ab.py。
+------------------------------------------------------------
+当前实际生效：边缘高光有向性 + 保留区作用域。
+未接通：背景采样、可分离模糊、折射位移（挂 T-2026-12-12-03；采样实现修复另走 14 门复核）。
