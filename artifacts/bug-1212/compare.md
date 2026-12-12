@@ -75,6 +75,13 @@ ZO: tag=after idx=2 id=7 kind=1 act=1 inst=1 x=120 y=60 w=576 h=352 raised=4   #
 - **尚未覆盖的操作序列**（3 轮 open/close/reopen，未真正执行到）；**还缺的条件**：用户复现时的分辨率（1024×768 / 1280×1024）、窗口叠加顺序、点开始菜单/设置的实际坐标，以及是否伴随其他窗口（记事本/终端/任务管理器）同时存在。
 - 若后续把命令送达：先跑 3 轮，不崩则加到 10 轮；仍不崩即定性"在本构建+本脚本序列下未复现"，并按上表 ①②③ 顺序核 surface/clip/锁等待栈。
 
+### 4.2 编译期自测入口（绕开 shell 竞态）实测结果（HEAD = .23 线）
+- 新增宏保护自测段 `#ifdef SETTINGS_REPRO`（默认不编译，正式构建不纳入）：桌面 autostart 后，idle 帧里 `rps_frame_tick` 自动驱动 设置窗 开→等 3 帧→关→等 3 帧→再开，循环 `SETTINGS_REPRO_ROUNDS` 轮；每步打 `RPS:r=… step=… z=… render=surf/deg/af` + `RENDER:` 行；异常分发补打 `cr3=`。构建开关 `REPRO=1 REPRO_ROUNDS=n GUI_AUTOSTART=1 GFX_MODE=1280x1024`。
+- **HEAD 10 轮结果（`serial-23.txt`）**：`RPS:done rounds=10`，**无崩溃**——串口无 `[intr] exc`/`PANIC`/`#PF`/`#GP`/`#UD`，无 eip/cr2/cr3 异常行。
+- **关键计数（1280×1024，每步一致）**：`alloc_ok=0`、`surf_win=0`、`deg_win=1`，`alloc_fail` 累计爬到 159。即设置窗每帧都走 legacy 降级直画，surface 分配在该分辨率下 100% 失败（怀疑面 ① 已命中现象：1280×1024 单窗帧缓冲 ≈3.93MB 超 1.8MB 表面预算），但**未触发崩溃**。
+- **未完成**：基线 `.22`（d7e30ec 预-J7）同款宏构建未跑成（预算耗尽，临时 worktree 已拆除，未污染 `feat/shell-1212b`）；`.22` 矩阵格仍待补。
+- **仍缺用户条件**：复现分辨率、窗口叠加顺序、开始菜单/设置点击坐标、是否先开过别的窗。本脚本序列（纯设置窗独开/关/重开）未崩，不能排除"多窗叠加 + 特定坐标"路径。
+
 ## 5. 本轮 NOT DONE（明确标注）
 
 - BUG-B 崩溃串口原文（异常号/EIP/CR2/PANIC）：**NOT DONE**（未复现）。

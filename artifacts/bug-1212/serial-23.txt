@@ -8,7 +8,7 @@ ISO:iso-unknown
 [btime] 0ms K2 paging
 [intr] serial breadcrumb channel up
 [fpu] caps=0000000f  cr4=00000610  cr0=80000019 
-[link][RISK] refuse user map onto kernel static frame va=02000000  frame=01a2c000  pid=00000000 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=01a2d000  pid=00000000 
 [guard] static-slot guard rejected=1 intact=1 result=1
 kvheap selftest: PASS total=13 free=0 bytes=0
 SB:heap ok 8000000 B
@@ -44,38 +44,254 @@ MOUSE:cfg speed=1 style=default
 [btime] 120ms S2 lang_init
 [btime] 120ms S3 env_init
 GFX:mode=1280x1024x32 src=svga
-[btime] 150ms S4 ce_init
-[btime] 150ms S5 user/acl/session
-[btime] 150ms S8 autostart done
-[btime] 150ms S9 shell prompt ready
-GFX:mode=1280x1024x32 src=svga
+[btime] 130ms S4 ce_init
+[btime] 130ms S5 user/acl/session
+BOOT:autostart gui
 IB:desktop-up mode=vbe24
-GUI:shadow init free_frames=54783 need_full=961
+GUI:shadow init free_frames=54782 need_full=961
 GUI:shadow mode=1 w=1280 h=1024 bytes=3932160 heap_before=8003584 heap_after=11939840
-RTC:tz=+08 loc=18:45:58 date=2026-12-12
+RTC:tz=+08 loc=19:51:51 date=2026-12-12
 PREVIEW:badge=0
 DESK:empty n=0
 GUI:desk items=0
+GUI:frame first=1 us=71495 rects=1 area=1310720 frame_us=71495
+GUI:frame n=31 us=10269
 CFG:write-fail path=/etc/cde.conf stage=not-ready
 SETTINGS:write-fail key=theme
 CFG:write-fail path=/etc/style stage=not-ready
 SETTINGS:write-fail key=iconsize
 SETTINGS:inst=1 kind=settings
-GUI:settings-rows root 240,16,800,600 opt 0,0,0,0 opt 0,0,0,0
 ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
-GUI:frame first=1 us=97713 rects=1 area=1310720 frame_us=97713
-GUI:frame n=31 us=9413
-GUI:frame n=61 us=9624
-GUI:frame n=91 us=9704
-GUI:frame n=121 us=9703
-GUI:frame n=151 us=9615
-GUI:frame n=181 us=9963
-GUI:frame n=211 us=10374
-GUI:frame n=241 us=9680
-GUI:frame n=271 us=10461
-GUI:frame n=301 us=9638
-GUI:frame n=331 us=9626
-GUI:frame n=361 us=9809
-GUI:frame n=391 us=9634
-GUI:frame n=421 us=10497
-GUI:frame n=451 us=9891
+RPS:r=1 step=open z=0,1,4294967295 render=surf0/deg1/af34
+RENDER: alloc_ok=0 alloc_fail=34 surf_win=0 deg_win=1 occl_win=35 bg_hit=3 bg_miss=2 bg_inval=2 ev_total=0 ev_coalesced=0 present_retrace=34 present_fallback=0 drop=0 idle=30
+RENDER: stage_us: sample=avg1552/p95=1568 blur=avg7136/p95=7546 refract=avg0/p95=0 highlight=avg1540/p95=1548 composite=avg672/p95=286 present=avg812/p95=70
+RPS:r=1 step=close z=0,4294967295,4294967295 render=surf0/deg1/af38
+RENDER: alloc_ok=0 alloc_fail=38 surf_win=0 deg_win=1 occl_win=43 bg_hit=4 bg_miss=2 bg_inval=2 ev_total=0 ev_coalesced=0 present_retrace=38 present_fallback=0 drop=0 idle=33
+RENDER: stage_us: sample=avg1551/p95=1568 blur=avg7134/p95=7546 refract=avg0/p95=0 highlight=avg1540/p95=1555 composite=avg699/p95=851 present=avg815/p95=92
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=2 kind=settings
+RPS:r=1 step=reopen z=0,1,4294967295 render=surf0/deg1/af42
+RENDER: alloc_ok=0 alloc_fail=42 surf_win=0 deg_win=1 occl_win=47 bg_hit=5 bg_miss=2 bg_inval=3 ev_total=0 ev_coalesced=0 present_retrace=42 present_fallback=0 drop=0 idle=36
+RENDER: stage_us: sample=avg1561/p95=1794 blur=avg7154/p95=7561 refract=avg0/p95=0 highlight=avg1541/p95=1555 composite=avg903/p95=6544 present=avg1621/p95=25773
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=3 kind=settings
+RPS:r=2 step=open z=0,2,4294967295 render=surf0/deg1/af46
+RENDER: alloc_ok=0 alloc_fail=46 surf_win=0 deg_win=1 occl_win=55 bg_hit=5 bg_miss=3 bg_inval=4 ev_total=0 ev_coalesced=0 present_retrace=46 present_fallback=0 drop=0 idle=39
+RENDER: stage_us: sample=avg1560/p95=1794 blur=avg7156/p95=7561 refract=avg0/p95=0 highlight=avg1542/p95=1563 composite=avg1521/p95=19774 present=avg2423/p95=25773
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+RPS:r=2 step=close z=0,4294967295,4294967295 render=surf0/deg1/af50
+RENDER: alloc_ok=0 alloc_fail=50 surf_win=0 deg_win=1 occl_win=63 bg_hit=5 bg_miss=4 bg_inval=4 ev_total=0 ev_coalesced=0 present_retrace=50 present_fallback=0 drop=0 idle=42
+RENDER: stage_us: sample=avg1561/p95=1794 blur=avg7144/p95=7561 refract=avg0/p95=0 highlight=avg1529/p95=1555 composite=avg2135/p95=19774 present=avg3226/p95=25773
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=4 kind=settings
+RPS:r=2 step=reopen z=0,1,4294967295 render=surf0/deg1/af54
+RENDER: alloc_ok=0 alloc_fail=54 surf_win=0 deg_win=1 occl_win=67 bg_hit=6 bg_miss=4 bg_inval=5 ev_total=0 ev_coalesced=0 present_retrace=54 present_fallback=0 drop=0 idle=45
+RENDER: stage_us: sample=avg1560/p95=1794 blur=avg7143/p95=7561 refract=avg0/p95=0 highlight=avg1530/p95=1555 composite=avg2339/p95=19774 present=avg4033/p95=25826
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=5 kind=settings
+RPS:r=3 step=open z=0,2,4294967295 render=surf0/deg1/af58
+RENDER: alloc_ok=0 alloc_fail=58 surf_win=0 deg_win=1 occl_win=75 bg_hit=6 bg_miss=5 bg_inval=6 ev_total=0 ev_coalesced=0 present_retrace=58 present_fallback=0 drop=0 idle=48
+RENDER: stage_us: sample=avg1560/p95=1794 blur=avg7138/p95=7561 refract=avg0/p95=0 highlight=avg1529/p95=1555 composite=avg2953/p95=19774 present=avg4831/p95=25826
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+GUI:frame n=61 us=10218
+RPS:r=3 step=close z=0,4294967295,4294967295 render=surf0/deg1/af62
+RENDER: alloc_ok=0 alloc_fail=62 surf_win=0 deg_win=1 occl_win=83 bg_hit=6 bg_miss=6 bg_inval=6 ev_total=0 ev_coalesced=0 present_retrace=62 present_fallback=0 drop=0 idle=51
+RENDER: stage_us: sample=avg1552/p95=1568 blur=avg7102/p95=7164 refract=avg0/p95=0 highlight=avg1528/p95=1555 composite=avg3557/p95=19774 present=avg5638/p95=25855
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=6 kind=settings
+RPS:r=3 step=reopen z=0,1,4294967295 render=surf0/deg1/af66
+RENDER: alloc_ok=0 alloc_fail=66 surf_win=0 deg_win=1 occl_win=87 bg_hit=7 bg_miss=6 bg_inval=7 ev_total=0 ev_coalesced=0 present_retrace=66 present_fallback=0 drop=0 idle=54
+RENDER: stage_us: sample=avg1561/p95=1769 blur=avg7113/p95=7517 refract=avg0/p95=0 highlight=avg1528/p95=1555 composite=avg3099/p95=19659 present=avg5660/p95=25890
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=7 kind=settings
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+RPS:r=4 step=open z=0,2,4294967295 render=surf0/deg1/af71
+RENDER: alloc_ok=0 alloc_fail=71 surf_win=0 deg_win=1 occl_win=97 bg_hit=7 bg_miss=8 bg_inval=8 ev_total=0 ev_coalesced=0 present_retrace=71 present_fallback=0 drop=0 idle=57
+RENDER: stage_us: sample=avg1561/p95=1769 blur=avg7120/p95=7517 refract=avg0/p95=0 highlight=avg1530/p95=1555 composite=avg4125/p95=19774 present=avg6625/p95=26559
+RPS:r=4 step=close z=0,4294967295,4294967295 render=surf0/deg1/af75
+RENDER: alloc_ok=0 alloc_fail=75 surf_win=0 deg_win=1 occl_win=105 bg_hit=9 bg_miss=8 bg_inval=8 ev_total=0 ev_coalesced=0 present_retrace=75 present_fallback=0 drop=0 idle=60
+RENDER: stage_us: sample=avg1551/p95=1570 blur=avg7100/p95=7161 refract=avg0/p95=0 highlight=avg1530/p95=1552 composite=avg3525/p95=19743 present=avg5827/p95=26559
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=8 kind=settings
+RPS:r=4 step=reopen z=0,1,4294967295 render=surf0/deg1/af79
+RENDER: alloc_ok=0 alloc_fail=79 surf_win=0 deg_win=1 occl_win=109 bg_hit=10 bg_miss=8 bg_inval=9 ev_total=0 ev_coalesced=0 present_retrace=79 present_fallback=0 drop=0 idle=63
+RENDER: stage_us: sample=avg1553/p95=1582 blur=avg7102/p95=7186 refract=avg0/p95=0 highlight=avg1531/p95=1552 composite=avg3114/p95=19743 present=avg5839/p95=26559
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=9 kind=settings
+RPS:r=5 step=open z=0,2,4294967295 render=surf0/deg1/af83
+RENDER: alloc_ok=0 alloc_fail=83 surf_win=0 deg_win=1 occl_win=117 bg_hit=10 bg_miss=9 bg_inval=10 ev_total=0 ev_coalesced=0 present_retrace=83 present_fallback=0 drop=0 idle=66
+RENDER: stage_us: sample=avg1553/p95=1582 blur=avg7104/p95=7186 refract=avg0/p95=0 highlight=avg1532/p95=1552 composite=avg3523/p95=19743 present=avg5835/p95=26559
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+RPS:r=5 step=close z=0,4294967295,4294967295 render=surf0/deg1/af87
+RENDER: alloc_ok=0 alloc_fail=87 surf_win=0 deg_win=1 occl_win=125 bg_hit=10 bg_miss=10 bg_inval=10 ev_total=0 ev_coalesced=0 present_retrace=87 present_fallback=0 drop=0 idle=69
+RENDER: stage_us: sample=avg1553/p95=1582 blur=avg7106/p95=7186 refract=avg0/p95=0 highlight=avg1532/p95=1552 composite=avg3523/p95=19743 present=avg5837/p95=26559
+GUI:frame n=91 us=10212
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=10 kind=settings
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+RPS:r=5 step=reopen z=0,1,4294967295 render=surf0/deg1/af92
+RENDER: alloc_ok=0 alloc_fail=92 surf_win=0 deg_win=1 occl_win=131 bg_hit=11 bg_miss=11 bg_inval=11 ev_total=0 ev_coalesced=0 present_retrace=92 present_fallback=0 drop=0 idle=72
+RENDER: stage_us: sample=avg1555/p95=1582 blur=avg7112/p95=7186 refract=avg0/p95=0 highlight=avg1533/p95=1552 composite=avg3718/p95=19743 present=avg6643/p95=26559
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=11 kind=settings
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+RPS:r=6 step=open z=0,2,4294967295 render=surf0/deg1/af97
+RENDER: alloc_ok=0 alloc_fail=97 surf_win=0 deg_win=1 occl_win=141 bg_hit=13 bg_miss=12 bg_inval=12 ev_total=0 ev_coalesced=0 present_retrace=97 present_fallback=0 drop=0 idle=74
+RENDER: stage_us: sample=avg1547/p95=1570 blur=avg7133/p95=7186 refract=avg0/p95=0 highlight=avg1535/p95=1555 composite=avg4183/p95=20479 present=avg6699/p95=28200
+RPS:r=6 step=close z=0,4294967295,4294967295 render=surf0/deg1/af101
+RENDER: alloc_ok=0 alloc_fail=101 surf_win=0 deg_win=1 occl_win=149 bg_hit=14 bg_miss=12 bg_inval=12 ev_total=0 ev_coalesced=0 present_retrace=101 present_fallback=0 drop=0 idle=77
+RENDER: stage_us: sample=avg1547/p95=1570 blur=avg7133/p95=7190 refract=avg0/p95=0 highlight=avg1534/p95=1552 composite=avg3577/p95=20479 present=avg5899/p95=28200
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=12 kind=settings
+RPS:r=6 step=reopen z=0,1,4294967295 render=surf0/deg1/af105
+RENDER: alloc_ok=0 alloc_fail=105 surf_win=0 deg_win=1 occl_win=153 bg_hit=15 bg_miss=12 bg_inval=13 ev_total=0 ev_coalesced=0 present_retrace=105 present_fallback=0 drop=0 idle=80
+RENDER: stage_us: sample=avg1548/p95=1570 blur=avg7137/p95=7190 refract=avg0/p95=0 highlight=avg1533/p95=1550 composite=avg3122/p95=19637 present=avg5760/p95=26765
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=13 kind=settings
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+RPS:r=7 step=open z=0,2,4294967295 render=surf0/deg1/af110
+RENDER: alloc_ok=0 alloc_fail=110 surf_win=0 deg_win=1 occl_win=163 bg_hit=15 bg_miss=14 bg_inval=14 ev_total=0 ev_coalesced=0 present_retrace=110 present_fallback=0 drop=0 idle=83
+RENDER: stage_us: sample=avg1548/p95=1564 blur=avg7155/p95=7281 refract=avg0/p95=0 highlight=avg1533/p95=1555 composite=avg4156/p95=19833 present=avg6564/p95=26765
+RPS:r=7 step=close z=0,4294967295,4294967295 render=surf0/deg1/af114
+RENDER: alloc_ok=0 alloc_fail=114 surf_win=0 deg_win=1 occl_win=171 bg_hit=16 bg_miss=14 bg_inval=14 ev_total=0 ev_coalesced=0 present_retrace=114 present_fallback=0 drop=0 idle=86
+RENDER: stage_us: sample=avg1556/p95=1661 blur=avg7169/p95=7286 refract=avg0/p95=0 highlight=avg1536/p95=1559 composite=avg3555/p95=19833 present=avg5764/p95=26765
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=14 kind=settings
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+RPS:r=7 step=reopen z=0,1,4294967295 render=surf0/deg1/af119
+RENDER: alloc_ok=0 alloc_fail=119 surf_win=0 deg_win=1 occl_win=177 bg_hit=18 bg_miss=15 bg_inval=15 ev_total=0 ev_coalesced=0 present_retrace=119 present_fallback=0 drop=0 idle=88
+RENDER: stage_us: sample=avg1562/p95=1705 blur=avg7177/p95=7286 refract=avg0/p95=0 highlight=avg1540/p95=1613 composite=avg3774/p95=19833 present=avg6602/p95=26765
+GUI:frame n=121 us=10696
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=15 kind=settings
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+RPS:r=8 step=open z=0,2,4294967295 render=surf0/deg1/af124
+RENDER: alloc_ok=0 alloc_fail=124 surf_win=0 deg_win=1 occl_win=187 bg_hit=19 bg_miss=16 bg_inval=16 ev_total=0 ev_coalesced=0 present_retrace=124 present_fallback=0 drop=0 idle=91
+RENDER: stage_us: sample=avg1569/p95=1705 blur=avg7191/p95=7337 refract=avg0/p95=0 highlight=avg1541/p95=1613 composite=avg3595/p95=19833 present=avg5805/p95=26765
+RPS:r=8 step=close z=0,4294967295,4294967295 render=surf0/deg1/af128
+RENDER: alloc_ok=0 alloc_fail=128 surf_win=0 deg_win=1 occl_win=195 bg_hit=20 bg_miss=16 bg_inval=16 ev_total=0 ev_coalesced=0 present_retrace=128 present_fallback=0 drop=0 idle=94
+RENDER: stage_us: sample=avg1570/p95=1705 blur=avg7160/p95=7286 refract=avg0/p95=0 highlight=avg1541/p95=1613 composite=avg3585/p95=19833 present=avg5802/p95=26765
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=16 kind=settings
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+RPS:r=8 step=reopen z=0,1,4294967295 render=surf0/deg1/af133
+RENDER: alloc_ok=0 alloc_fail=133 surf_win=0 deg_win=1 occl_win=201 bg_hit=21 bg_miss=17 bg_inval=17 ev_total=0 ev_coalesced=0 present_retrace=133 present_fallback=0 drop=0 idle=97
+RENDER: stage_us: sample=avg1573/p95=1705 blur=avg7161/p95=7286 refract=avg0/p95=0 highlight=avg1546/p95=1637 composite=avg3749/p95=19765 present=avg6586/p95=26765
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=17 kind=settings
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+RPS:r=9 step=open z=0,2,4294967295 render=surf0/deg1/af138
+RENDER: alloc_ok=0 alloc_fail=138 surf_win=0 deg_win=1 occl_win=211 bg_hit=22 bg_miss=18 bg_inval=18 ev_total=0 ev_coalesced=0 present_retrace=138 present_fallback=0 drop=0 idle=100
+RENDER: stage_us: sample=avg1573/p95=1705 blur=avg7169/p95=7337 refract=avg0/p95=0 highlight=avg1547/p95=1637 composite=avg3558/p95=19765 present=avg5769/p95=26464
+RPS:r=9 step=close z=0,4294967295,4294967295 render=surf0/deg1/af142
+RENDER: alloc_ok=0 alloc_fail=142 surf_win=0 deg_win=1 occl_win=219 bg_hit=24 bg_miss=18 bg_inval=18 ev_total=0 ev_coalesced=0 present_retrace=142 present_fallback=0 drop=0 idle=102
+RENDER: stage_us: sample=avg1574/p95=1705 blur=avg7157/p95=7337 refract=avg0/p95=0 highlight=avg1548/p95=1637 composite=avg2960/p95=19764 present=avg4963/p95=26464
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=18 kind=settings
+RPS:r=9 step=reopen z=0,1,4294967295 render=surf0/deg1/af146
+RENDER: alloc_ok=0 alloc_fail=146 surf_win=0 deg_win=1 occl_win=223 bg_hit=25 bg_miss=18 bg_inval=19 ev_total=0 ev_coalesced=0 present_retrace=146 present_fallback=0 drop=0 idle=105
+RENDER: stage_us: sample=avg1570/p95=1698 blur=avg7148/p95=7337 refract=avg0/p95=0 highlight=avg1555/p95=1697 composite=avg3153/p95=19764 present=avg5774/p95=26464
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=19 kind=settings
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+GUI:frame n=151 us=80257
+RPS:r=10 step=open z=0,2,4294967295 render=surf0/deg1/af151
+RENDER: alloc_ok=0 alloc_fail=151 surf_win=0 deg_win=1 occl_win=233 bg_hit=25 bg_miss=20 bg_inval=20 ev_total=0 ev_coalesced=0 present_retrace=151 present_fallback=0 drop=0 idle=108
+RENDER: stage_us: sample=avg1566/p95=1598 blur=avg7244/p95=7487 refract=avg0/p95=0 highlight=avg1573/p95=1833 composite=avg3573/p95=19856 present=avg5763/p95=26464
+RPS:r=10 step=close z=0,4294967295,4294967295 render=surf0/deg1/af155
+RENDER: alloc_ok=0 alloc_fail=155 surf_win=0 deg_win=1 occl_win=241 bg_hit=26 bg_miss=20 bg_inval=20 ev_total=0 ev_coalesced=0 present_retrace=155 present_fallback=0 drop=0 idle=111
+RENDER: stage_us: sample=avg1561/p95=1597 blur=avg7229/p95=7487 refract=avg0/p95=0 highlight=avg1575/p95=1833 composite=avg3573/p95=19856 present=avg5763/p95=26464
+CFG:write-fail path=/etc/cde.conf stage=not-ready
+SETTINGS:write-fail key=theme
+CFG:write-fail path=/etc/style stage=not-ready
+SETTINGS:write-fail key=iconsize
+SETTINGS:inst=20 kind=settings
+RPS:r=10 step=reopen z=0,1,4294967295 render=surf0/deg1/af159
+RENDER: alloc_ok=0 alloc_fail=159 surf_win=0 deg_win=1 occl_win=245 bg_hit=27 bg_miss=20 bg_inval=21 ev_total=0 ev_coalesced=0 present_retrace=159 present_fallback=0 drop=0 idle=114
+RENDER: stage_us: sample=avg1561/p95=1597 blur=avg7227/p95=7487 refract=avg0/p95=0 highlight=avg1575/p95=1833 composite=avg3150/p95=19856 present=avg5761/p95=26464
+RPS:done rounds=10
+ST:sb path=body_clipped vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+GUI:frame n=181 us=10293
+GUI:frame n=211 us=10310
+GUI:frame n=241 us=10742
+GUI:frame n=271 us=10809
+GUI:frame n=301 us=10274
+GUI:frame n=331 us=10250
+GUI:frame n=361 us=10283
+GUI:frame n=391 us=10298
+GUI:frame n=421 us=10934
+GUI:frame n=451 us=10256
+GUI:frame n=481 us=10195
+GUI:frame n=511 us=10244
+GUI:frame n=541 us=10275
+GUI:frame n=571 us=10279
+GUI:frame n=601 us=10284
+GUI:frame n=631 us=10265
+GUI:frame n=661 us=10297
+GUI:frame n=691 us=10283
+GUI:frame n=721 us=11079
+GUI:frame n=751 us=10292
+GUI:frame n=781 us=10233
+GUI:frame n=811 us=10274
+GUI:frame n=841 us=10224
+GUI:frame n=871 us=10317
