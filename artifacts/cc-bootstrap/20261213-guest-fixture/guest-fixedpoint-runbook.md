@@ -41,12 +41,22 @@
 驱动参数：`--iso`（必填）、`--src`（必填，自举源码 cc.c）、`--out`（产物目录）、`--port`（默认 4611）、`--stage-wait`（默认 12s，脚本固定点传 20s）、`--keep-stage`（保留临时盘用于排查）。
 
 ## 4. 判据字符串与产物位置
-### 4.1 串口/屏幕关键行（`--out/serial.txt`、`--out/bootstrap-screen.txt`）
-- stage1 成功：屏幕出现 `OK -> /BIN/CC2.CE`，且 `[task 1 'cc' exit(0)]`。
+### 4.1 屏幕 / 串口关键行（`.23` 实跑逐字核对）
+**屏幕回读（`--out/bootstrap-screen.txt`，经 monitor 回读）：**
+- stage1 成功：`OK -> /BIN/CC2.CE`，且 `[task 1 'cc' exit(0)]`。
 - stage2 成功：`OK -> /BIN/CC3.CE`，且 `[task 1 'CC2' exit(0)]`。
-- 回读行：`readback: CC2.CE size=<n> md5=<hex>`；缺失则 `readback: CC2.CE missing`。
+
+**串口日志（`--out/serial.txt`，内核/任务侧另一份退出记录，与屏幕行互为佐证）：**
+- `[CE] spawn pid=1 //bin/cc.ce` → `[CE] exited pid=1 code=0 name=cc`
+- `[CE] spawn pid=1 //BIN/CC2.CE` → `[CE] exited pid=1 code=0 name=CC2`
+
+**回读行（驱动 stdout，落进 `<out>/driver.log`）：**
+- 成功：`readback: CC2.CE size=<n> md5=<hex>`（CC3 同形）。
+- 缺失：`readback: CC2.CE missing`（驱动源码 `cc_bootstrap_driver.py` 第 156 行）。
+
 ### 4.2 产物（宿主侧回读到 `--out/`，小写名）
 - `cc2.ce`、`cc3.ce`（fixed 模式）；`det1/cc2.ce`、`det2/cc2.ce`（det 模式）。
+
 ### 4.3 比对逻辑（`fp_judge.py`，离线零 QEMU）
 - F1 存在性：两侧都在、size > 20，否则 **NOT RUN(2)**。
 - F2 头合法性：`CE01` 魔数、entry==0、`image_size+20==size`，否则 FAIL(bad-header/truncated)。
@@ -57,6 +67,11 @@
   python3 artifacts/cc-bootstrap/fixedpoint/fp_judge.py \
     --a <out>/cc2.ce --b <out>/cc3.ce --label 'G5/G6 cc2 vs cc3'
   ```
+
+### 4.4 rc 判定层次（别把两个退出码混为一谈）
+- **driver 退出码**：`cc_bootstrap_driver.py` 无论产物是否回读齐全，`main()` 都 `return 0`（源码第 172 行）。所以 **driver rc=0 只表示编排流程跑完，不代表产物齐全**；缺产物看 `readback: … missing` 行 + judge F1。
+- **judge 退出码**：`fp_judge.py` 的 rc 才是固定点结论：**0=PASS（cc2==cc3）/ 1=FAIL / 2=NOT RUN**。
+- **固定点成立** 的充要条件：两侧 readback 齐全（无 `missing`）**且** judge rc=0。只看到 driver rc=0 不能写 PASS。
 
 ## 5. 本次 `.23` 全流程实测（2026-12-13 03:1x，流程验证）
 
@@ -86,16 +101,19 @@ OK -> /BIN/CC2.CE [task 1 'cc' exit(0)]
 OK -> /BIN/CC3.CE [task 1 'CC2' exit(0)]
 readback: CC2.CE size=219390 md5=ba8b369179c94ce428e57b414707faf9
 readback: CC3.CE size=219390 md5=ba8b369179c94ce428e57b414707faf9
-driver rc=0
 ```
-复判：
+> 注：`driver rc=0` 是外层 shell 记录的驱动进程退出码（非驱动打印行）；驱动即使缺产物也返回 0，本论证据以 judge 为准。
+
+复判（judge stdout 逐字，2026-12-13 重跑留存）：
 ```
-python3 artifacts/cc-bootstrap/fixedpoint/fp_judge.py \
-  --a .../run/cc2.ce --b .../run/cc3.ce --label 'G5/G6 guest .23 cc2 vs cc3'
+== G5/G6 guest .23 cc2 vs cc3 ==
+A: size=219390 entry=0 bss=0 api_off=219366 image_size=219370
+B: size=219390 entry=0 bss=0 api_off=219366 image_size=219370
 A sha256=ec7d209f8449ddbc33c2053e733f7e21a7b0a33117995f2e86c5b4f1bb1747b4
 B sha256=ec7d209f8449ddbc33c2053e733f7e21a7b0a33117995f2e86c5b4f1bb1747b4
-PASS: 字节级一致（size=219390, sha256 相等）   judge rc=0
+PASS: 字节级一致（size=219390, sha256 相等）
 ```
+> `judge rc=0` 为 shell 记录的 `fp_judge.py` 退出码（judge 不自行打印 rc 行）；这一行才是固定点结论。
 - 与宿主固定点同构：size 219,390 / md5 `ba8b3691…` / sha256 `ec7d209f…`，与 `.fp-d62m` 一致。
 - 回收确认：驱动 finally 块只 kill 自己 spawn 的 QEMU；本台结束后端口 4731 无残留；`pgrep qemu-system` 空。他人那台 5865 系其自身回归结束退出，非本次 kill。
 
@@ -110,6 +128,9 @@ PASS: 字节级一致（size=219390, sha256 相等）   judge rc=0
 8. **裸 `--judge` 配 ISO 检查**：宿主复判务必带 `--host`，否则会去找 ISO。
 
 ## 6. 06:00 新 ISO 到位后的一键流程
+
+> **新 ISO 一到，正式判定跑 `sh artifacts/cc-bootstrap/fixedpoint/run-fixedpoint.sh --mode all`（G3 确定性 + G5/G6 双段一致，guest 真起 QEMU）；`verify_bootstrap.sh --host` 是宿主 shim、不起 guest、不依赖 ISO，只用来在宿主侧对账，不能替代 guest 结论。**
+
 1. 确认无他人 QEMU 占用、端口空闲；新 ISO 路径记为 `<NEW.iso>`。
 2. 优先用脚本：把 `<NEW.iso>` 放到/软链到 `kernel_v25/catos.iso`，跑
    ```
@@ -122,7 +143,7 @@ PASS: 字节级一致（size=219390, sha256 相等）   judge rc=0
    python3 artifacts/cc-bootstrap/fixedpoint/fp_judge.py \
      --a <out>/cc2.ce --b <out>/cc3.ce --label 'G5/G6 cc2 vs cc3'
    ```
-3. 结论取 judge rc：0=PASS（cc2==cc3）、1=FAIL（看 F5 差异偏移/区段）、2=NOT RUN（产物没回读，先查 stage1/2 屏幕行）。
+3. 结论取 **judge** rc：0=PASS（cc2==cc3）、1=FAIL（看 F5 差异偏移/区段）、2=NOT RUN（产物没回读，先查 stage1/2 屏幕行）。`--mode all` 汇总：两侧 judge 都 0 → rc=0；任一 NOT RUN → rc=2；其余 → rc=1。
 4. guest 产物 md5/sha256 与宿主 `.fp-*` 对账；不一致先区分是 guest 编译未稳定（G3 没过）还是源码分叉。
 
 ## 7. 已知前提与边界

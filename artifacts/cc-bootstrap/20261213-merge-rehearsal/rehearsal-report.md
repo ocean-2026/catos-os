@@ -84,3 +84,43 @@
 ## 6. 留痕
 - 工作树保留：`/home/user/work/cc-merge-rehearsal`（分支 `rehearsal/merge-1213`），未 push、未合 main。
 - 固定点产物：`.fp-rehearsal/`（CC2.CE / CC3.CE / host-fixedpoint.txt）。
+
+## 7. 13 刀追平（2026-12-13 04:2x，补 T-05 d59）
+
+### 7.1 动作与命令
+- 基底：`61f54107`（main 顶端）；前 12 刀已在 §2 落地（工作树内重挑 hash `c8c6a15…734d05d`）。
+- 补挑代码末刀 `91f7f63`（T-05 / d59）：
+  ```
+  git cherry-pick 91f7f63
+  # 冲突：tests/cc_conformance/results.md（产物文档）→ 取 ours（main 侧）
+  git checkout --ours tests/cc_conformance/results.md
+  git add tests/cc_conformance/results.md
+  GIT_EDITOR=true git cherry-pick --continue
+  ```
+- 落地新 hash：`e061b86`（rehearsal 内，非主干）；`cc.c` 与主树 p58 末刀 `91f7f63` **逐字节相同**（`diff` 无输出）。
+- 冲突仅 `results.md`（生成产物）；源码 `cc.c` 自动合并，无一处手工合。
+
+### 7.2 13 刀顺序（旧→新，追平后完整清单）
+`d149ff9 → 0337b9b → 9eacd96 → 56ffbfd → 9886673 → b9f33ae → 34c7d85 → bb9f991 → 93eb740 → 8a4f9c0 → 926cb48 → 8518982 → 91f7f63`。
+
+### 7.3 门禁实测（rehearsal 工作树）
+- **宿主固定点**：`sh tools/verify_bootstrap.sh --host --src kernel_v25/extapp/cc.c --out .fp-rehearsal13` → **退出码 0，PASS**。
+- **conformance**：`python3 tests/cc_conformance/run.py` → **80 例 / 78 PASS / 2 FAIL**（035、036）。
+- **repro**：`CC2=.fp-rehearsal13/CC2.CE sh tests/cc_bootstrap_repro/repro.sh` → **GREEN（P1–P9）**，P3 自举复现 `a88492d5…`。
+- 红线：cc.c 与主干 `91f7f63` 逐字节相同，沿用主干钉住值 **029=139 / 030=0 / 070=5**、pa=3 / pb=7（未在本工作树单跑）。
+- guest 固定点：**NOT RUN**（无 ISO、不起 QEMU）。
+
+### 7.4 底数对账（追平后 vs 目标 `91f7f63`）
+
+| 项 | 目标（91f7f63） | rehearsal 实测 | 一致 |
+|---|---:|---:|:---:|
+| code | 130,180 B | **130,180 B** | ✓ |
+| data | 89,309 B | **89,309 B** | ✓ |
+| image | 219,513 B | **219,513 B** | ✓ |
+| 池余量 | 892 B | **892 B**（131,072 − 130,180） | ✓ |
+| CC2 md5 | `a88492d55324adc08574ee36367ff81b` | **`a88492d55324adc08574ee36367ff81b`** | ✓ |
+| sha256 | `3d031154c7e9a72706962e37f16b2d9874f3b5c2f746916775f043545561b3cf` | **同左** | ✓ |
+| cc.c 文本 | — | 与主树 `91f7f63` 逐字节相同 | ✓ |
+
+> 对账结论：**一致，13 刀清单完整**。T-04 / d44 未落地（窄补丁自举撞池回退，见交接件 §3/§4），不在本清单内。
+
