@@ -35,6 +35,11 @@ static uint32_t g_cap_w, g_cap_h;
 static uint32_t *g_a, *g_b, *g_c;     /* 背景 / 模糊中间 / 折射结果 */
 static uint32_t g_cap_bytes;
 
+/* render-1211 取证只读快照：记录最近一帧右边缘带像素的高光公式输入项，
+ * 不参与合成、不改算法。 */
+static uint32_t g_dbg_bg = 0, g_dbg_base = 0;
+static int      g_dbg_dot = 0, g_dbg_band = 0;
+
 static uint32_t c_applied, c_skip, c_windows;
 
 static void glass_dec_u(uint32_t v) {
@@ -237,6 +242,10 @@ void glass_apply(block *root) {
              * 旧实现取绝对值 ⇒ 左/下边也被提亮，pixel corner 的左右 1px 列因此变色。 */
             int dot = (nx * Lx + ny * Ly) / 127;
             uint32_t body = gfx24_getpx(root->x + x, root->y + y);
+            if (x == w - 3 && y == h / 2) {
+                g_dbg_bg = back; g_dbg_dot = dot;
+                g_dbg_band = band; g_dbg_base = body;
+            }
             uint32_t out = blend(body, back, 8, 2);
             if (band && dot > 40) {
                 int hl = dot > 100 ? 100 : dot;
@@ -289,4 +298,11 @@ int glass_probe_keep(int x, int y) {
 void glass_probe_size(uint32_t *w, uint32_t *h) {
     if (w) *w = g_cap_w;
     if (h) *h = g_cap_h;
+}
+
+void glass_probe_hl_in(uint32_t *bg, int *dot, int *band, uint32_t *base) {
+    if (bg) *bg = g_dbg_bg;
+    if (dot) *dot = g_dbg_dot;
+    if (band) *band = g_dbg_band;
+    if (base) *base = g_dbg_base;
 }

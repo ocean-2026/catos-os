@@ -2955,6 +2955,96 @@ void gui_probe_glscope(void) {
     /* 会话留活，不回退文本模式。 */
 }
 
+/* 白底窗 A/B 判采样（render-1211 第二轮）：下层白底窗 W 压在玻璃窗 B 正下方，
+ * 帧1 W 在下方；帧2 W 移开。同一局部坐标读 g_a 原始采样 / g_c 模糊 / 最终帧缓冲，
+ * 并打高光公式输入项（背景亮度项 / 点积项 / band / 填充基色）。只读夹具，不改算法。 */
+void gui_probe_glwhite(void) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("GL:mode fail\n"); con_set_gui_mode(0); return;
+    }
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+
+    /* 下层白底窗 W：360x260 纯白，落在 B 正下方区域。 */
+    blk_spec fw = spec_panel(LAYER_WORK, 360, 260, 0);
+    fw.role_bg = ROLE_NONE; fw.bg = 0xFFFFFFu;
+    fw.anchor = ANC_L | ANC_T; fw.px_x = 180; fw.px_y = 80;
+    block_id Wid = b_free(0, &fw);
+    block *ow = btable_get(Wid);
+    if (ow) gui_set_pos(ow, 180, 80);
+
+    /* 预热帧：先把 W 提交进影子/前台，避免首帧影子仍是文本控制台底色。 */
+    layout_run(); gui_force_next_frame(); gui_frame();
+
+    /* 玻璃窗 B：180x140 中灰，压在 W 上。 */
+    blk_spec fb = spec_panel(LAYER_WORK, 180, 140, 1);
+    fb.role_bg = ROLE_NONE; fb.bg = 0x808080u;
+    fb.anchor = ANC_L | ANC_T; fb.px_x = 260; fb.px_y = 120;
+    block_id Bid = b_free(0, &fb);
+    block *ob = btable_get(Bid);
+    if (ob) gui_set_pos(ob, 260, 120);
+
+    layout_run(); gui_force_next_frame(); gui_frame();
+
+    int cx = ob ? ob->w / 2 : 90;
+    int cy = ob ? ob->h / 2 : 70;
+    uint32_t s0 = glass_probe_capture(cx, cy);
+    uint32_t b0 = glass_probe_blur(cx, cy);
+    uint32_t f0 = gfx24_getpx(ob->x + cx, ob->y + cy);
+    uint32_t hl_l0 = gfx24_getpx(ob->x + 2, ob->y + cy);
+    uint32_t hl_r0 = gfx24_getpx(ob->x + ob->w - 3, ob->y + cy);
+    int keep_c = glass_probe_keep(ob->x + cx, ob->y + cy);
+    uint32_t gw = 0, gh = 0; glass_probe_size(&gw, &gh);
+    uint32_t bg0 = 0, base0 = 0; int dot0 = 0, band0 = 0;
+    glass_probe_hl_in(&bg0, &dot0, &band0, &base0);
+
+    /* 帧2：把 W 移开 B 下方，重画一帧。 */
+    if (ow) gui_set_pos(ow, 900, 600);
+    gui_mark_dirty(gui_root_block()->id);
+    layout_run(); gui_force_next_frame(); gui_frame();
+
+    uint32_t s1 = glass_probe_capture(cx, cy);
+    uint32_t b1 = glass_probe_blur(cx, cy);
+    uint32_t f1 = gfx24_getpx(ob->x + cx, ob->y + cy);
+    uint32_t bg1 = 0, base1 = 0; int dot1 = 0, band1 = 0;
+    glass_probe_hl_in(&bg1, &dot1, &band1, &base1);
+
+    int l0 = glab_lum(s0), l1 = glab_lum(s1);
+    int lumdiff = l0 >= l1 ? l0 - l1 : l1 - l0;
+
+    ser_write("GL:scope root="); ser_dec(Bid);
+    ser_write(" w="); ser_dec(ob ? ob->w : 0);
+    ser_write(" h="); ser_dec(ob ? ob->h : 0);
+    ser_write(" keep_center="); ser_dec(keep_c);
+    ser_write(" cap="); ser_dec(gw); ser_write("x"); ser_dec(gh); ser_write("\n");
+
+    ser_write("GL:sample x="); ser_dec(cx); ser_write(" y="); ser_dec(cy);
+    ser_write(" c0="); glab_hex(s0); ser_write(" c1="); glab_hex(s1);
+    ser_write(" lum0="); ser_dec(l0); ser_write(" lum1="); ser_dec(l1);
+    ser_write(" diff="); ser_dec(lumdiff); ser_write("\n");
+
+    ser_write("GL:blur x="); ser_dec(cx); ser_write(" y="); ser_dec(cy);
+    ser_write(" raw0="); glab_hex(s0); ser_write(" blur0="); glab_hex(b0);
+    ser_write(" raw1="); glab_hex(s1); ser_write(" blur1="); glab_hex(b1); ser_write("\n");
+
+    ser_write("GL:hl-in bg="); glab_hex(bg0);
+    ser_write(" ndotl="); ser_dec(dot0);
+    ser_write(" band="); ser_dec(band0);
+    ser_write(" base="); glab_hex(base0); ser_write("\n");
+    ser_write("GL:hl-in2 bg="); glab_hex(bg1);
+    ser_write(" ndotl="); ser_dec(dot1);
+    ser_write(" band="); ser_dec(band1);
+    ser_write(" base="); glab_hex(base1); ser_write("\n");
+
+    ser_write("GL:hl side=l bg=white c="); glab_hex(hl_l0);
+    ser_write(" side=r bg=white c="); glab_hex(hl_r0); ser_write("\n");
+
+    ser_write("GL:final x="); ser_dec(cx); ser_write(" y="); ser_dec(cy);
+    ser_write(" f0="); glab_hex(f0); ser_write(" f1="); glab_hex(f1); ser_write("\n");
+    /* 会话留活，不回退文本模式。 */
+}
+
 static void geom_walk(block *b) {
     ser_write("GUI:geom id="); ser_dec(b->id);
     ser_write(" kind="); ser_dec((uint32_t)b->kind);
@@ -6657,6 +6747,7 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "idle3")) { gui_probe_idle3(); return; }
         if (!strcmp_probe(arg, "glab"))  { gui_probe_glab(); return; }
         if (!strcmp_probe(arg, "glscope")) { gui_probe_glscope(); return; }
+        if (!strcmp_probe(arg, "glwhite")) { gui_probe_glwhite(); return; }
         if (!strcmp_probe(arg, "home"))  { gui_probe_home(); return; }
         if (!strcmp_probe(arg, "setpanel")) { gui_probe_settings(); return; }
         if (!strcmp_probe(arg, "stackclick")) { gui_probe_stackclick(); return; }

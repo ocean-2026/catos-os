@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""render-1211 A/B 玻璃取证采集器（配合 `gui glab` / `gui glscope` 只读探针）。
+"""render-1211 A/B 玻璃取证采集器（配合 `gui glwhite` / `gui glscope` 只读探针）。
 
 用法（门禁跑完、QEMU 空闲后再执行）：
   python3 collect_ab.py [mon_port]
 
 场景（各起一次独立 guest，避免 GUI 会话留活后第二条 shell 命令被按键吞掉）：
-  1. `gui glab`：受控双层场景（整屏黑白竖条背景 + 180x140 中灰玻璃窗 B）。
-     F1 条纹在下面；F2 条纹统一改中灰。探针输出 GL:sample / GL:blur / GL:hl /
-     GL:final / GL:scope 行；主机存 F1 帧截图 ab-frame1.png。
+  1. `gui glwhite`：下层白底窗 W 压在玻璃窗 B 正下方；帧1 W 在下方，帧2 W 移开。
+     探针输出 GL:sample / GL:blur / GL:hl-in / GL:hl / GL:final / GL:scope 行；
+     主机存帧截图 ab-frame1.png。
   2. `gui glscope`：开一个终端窗，逐块打 role/keep，供作用域口径核对。
 
-解析结果写 ab-summary.txt；原始串口 work/serial-ab-glab.txt、work/serial-ab-scope.txt。
+解析结果写 ab-summary.txt；原始串口 work/serial-ab-white.txt、work/serial-ab-scope.txt。
 注意：探针在 chrome.c，需先按默认配置重建内核 ISO 才会进入镜像；本脚本不构建、
 不起 QEMU 之外的任何进程。
 """
@@ -26,7 +26,7 @@ ISO = os.environ.get("CATOS_ISO", os.path.join(ROOT, "kernel_v25/catos.iso"))
 QEMU = q.find_qemu("/home/user/.local/bin/qemu-system-i386")
 MON_PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 4621
 
-SERIAL_GLAB = os.path.join(WORK, "serial-ab-glab.txt")
+SERIAL_WHITE = os.path.join(WORK, "serial-ab-white.txt")
 SERIAL_SCOPE = os.path.join(WORK, "serial-ab-scope.txt")
 
 
@@ -65,11 +65,11 @@ def boot_guest(serial):
 
 
 def main():
-    # 场景 1：受控 A/B 双层场景
-    proc, sock = boot_guest(SERIAL_GLAB)
+    # 场景 1：白底窗 A/B 判采样
+    proc, sock = boot_guest(SERIAL_WHITE)
     try:
-        q.type_text(sock, "gui glab"); q.sendkey(sock, "ret", 3.0)
-        wait_line(SERIAL_GLAB, "GL:final", 15.0)
+        q.type_text(sock, "gui glwhite"); q.sendkey(sock, "ret", 3.0)
+        wait_line(SERIAL_WHITE, "GL:final", 15.0)
         time.sleep(0.8)
         ppm = os.path.join(WORK, "ab-f1.ppm")
         if screendump(sock, ppm):
@@ -88,16 +88,17 @@ def main():
     finally:
         q.kill_qemu(proc)
 
-    glab = open(SERIAL_GLAB, errors="replace").read() if os.path.exists(SERIAL_GLAB) else ""
+    white = open(SERIAL_WHITE, errors="replace").read() if os.path.exists(SERIAL_WHITE) else ""
     scope = open(SERIAL_SCOPE, errors="replace").read() if os.path.exists(SERIAL_SCOPE) else ""
-    glab_lines = [l for l in glab.splitlines() if l.startswith("GL:")]
+    white_lines = [l for l in white.splitlines() if l.startswith("GL:")]
     scope_lines = [l for l in scope.splitlines() if l.startswith("GL:")]
 
-    sample = [l for l in glab_lines if l.startswith("GL:sample")]
-    blur = [l for l in glab_lines if l.startswith("GL:blur")]
-    hl = [l for l in glab_lines if l.startswith("GL:hl")]
-    scope_gl = [l for l in glab_lines if l.startswith("GL:scope")]
-    mode = [l for l in glab.splitlines() if l.startswith("GFX:mode")]
+    sample = [l for l in white_lines if l.startswith("GL:sample")]
+    blur = [l for l in white_lines if l.startswith("GL:blur")]
+    hlin = [l for l in white_lines if l.startswith("GL:hl-in")]
+    hl = [l for l in white_lines if l.startswith("GL:hl ") or l.startswith("GL:hl side")]
+    scope_gl = [l for l in white_lines if l.startswith("GL:scope")]
+    mode = [l for l in white.splitlines() if l.startswith("GFX:mode")]
 
     summary = ["render-1211 A/B 玻璃取证摘要", "=" * 40, ""]
     if mode:
@@ -107,16 +108,19 @@ def main():
         m = re.search(r"c0=(0x[0-9A-F]+) c1=(0x[0-9A-F]+) lum0=(\d+) lum1=(\d+) diff=(\d+)", sample[0])
         if m:
             c0, c1, l0, l1, diff = m.groups()
+            verdict = "接通（diff≥20）" if int(diff) >= 20 else "未接通（diff=0）"
             summary.append("[判据1 背景采样随动] " + sample[0])
-            summary.append("  lum0=%s lum1=%s diff=%s；diff≥20 判采样随动生效，diff=0 判背景采样未生效。" % (l0, l1, diff))
+            summary.append("  判定：%s；lum0=%s lum1=%s diff=%s。" % (verdict, l0, l1, diff))
     else:
         summary.append("[判据1 背景采样随动] 未取到 GL:sample 行")
     if blur:
         summary.append("[判据2a 可分离模糊] " + blur[0])
-        summary.append("  对照 raw0（原始采样）与 blur0（两趟盒式模糊）：模糊后邻域对比度应下降、"
-                       "色块边界应被摊平。")
+        summary.append("  对照 raw0/raw1（原始采样）与 blur0/blur1（两趟盒式模糊）："
+                       "仅当输入有相邻对比度时，模糊后邻域对比度才应下降。")
     else:
         summary.append("[判据2a 可分离模糊] 未取到 GL:blur 行")
+    for h in hlin:
+        summary.append("[判据2b 高光输入项] " + h)
     for h in hl:
         summary.append("[判据2b 边缘高光] " + h)
     summary.append("[判据4 作用域]")
