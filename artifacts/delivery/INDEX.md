@@ -1,5 +1,14 @@
 # 交付索引
 
+## catos-v2.83.21.iso（2026-12-12 10:2x，feat/integrate-1212 @ 85ac0d7，自举线 cc-bootstrap2 合并后，14/14 GREEN）
+- 文件 `artifacts/delivery/catos-v2.83.21.iso`，12,679,168 B
+- 整镜像 sha256 `2e8d616255d8df4386e18a7fcdcc93aaae551452c9665971ec3345252fc08f4b`
+- payload (kernel.bin) sha256 `ad146fe228b1441eb211c1c19df8b5f4d022c99d6d9ba1a75037ba1bee85b293`
+- 门禁 `artifacts/gate/MERGE-20261212-0955/`：`gate_all --finalize` → logs verified 14/14、RESULT = GREEN；`check_link_layout --strict` RC=0，`_bss_end=0x01a2a918`（arena `[0x02000000,0x02800000)` 内）
+- verify_iso_payload = MATCH（offset 10725376 / size 1911504）
+- 变化：合并自举线 `feat/cc-bootstrap2`（C89 合规 R3–R19、conformance 75/5、固定点、差分自测，cc.c 全部改动）；install-boot 第 15 门 NOT_RUN，不计入 14/14
+- 上一件 `catos-v2.83.20.iso` 原样保留未覆盖
+
 ## catos-v2.83.20.iso（2026-12-12 09:0x，feat/integrate-1212 @ HEAD 含白名单+向导修复，14/14 GREEN）
 - 文件 `artifacts/delivery/catos-v2.83.20.iso`，12,675,072 B
 - 整镜像 sha256 `f3a46b6b083d2323eaeaed61d177f7ed661d6db17b17ea4f950fcb4132996821`

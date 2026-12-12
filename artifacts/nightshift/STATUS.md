@@ -947,3 +947,10 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
   - `GL:hl-in bg=0xD9D9DA ndotl=64 band=1 base=0xD9D9DA`；`GL:hl-in2 bg=0xD2D2D3 … base=0x808080`（bg 未翻到深底 0x1E1E26）
 - 新增候选接缝（下一轮复核，台账 `T-2026-12-12-03` 已记行号）：(a) `vbe24_surf_off()` 早于 `vbe24_surf_blit_to_back`，blit 见 `g_surf=0` 直接 return，surface 体不进影子；(b) `bgcache_snapshot` 帧末快照含窗口，移动窗旧位置被缓存残影恢复；(c) 第二窗 `glass_resize` 疑似堆压力失败、`g_a` 滞留上一窗尺寸（cap=360x260），待读 `GLASS: skip=` 计数核实。
 - 未执行：门2 全量 14 门 + `--strict`、门3 ISO 打包与 INDEX 回填；guest 已确认无 `qemu-system` 残留。
+
+## 2026-12-12 10:2x 自举线合并后全量门禁 + v2.83.21 收口
+
+- 基线 HEAD `71ff225`（merge feat/cc-bootstrap2，自举线 64 条提交含 cc.c 全部改动）；门禁记录 source HEAD `85ac0d7`（其后落一条 docs-only 评估提交，未触源码，payload 不受影响）。
+- **全量 14 门 finalize GREEN**（`artifacts/gate/MERGE-20261212-0955/`，payload `ad146fe2…85b293`）：ce 端内自编译 second-pass stable + fsck 11/11；e3 2/2；vprobe 10/10；pixel 10 组全 PASS；drag/dedup/kinds/link + 6 组 stack 全 GREEN；`check_link_layout --strict` RC=0，`_bss_end=0x01a2a918`。install-boot 第 15 门 NOT_RUN，不计入 14/14。
+- **交付件 `artifacts/delivery/catos-v2.83.21.iso`**：12,679,168 B，整镜像 `2e8d6162…08f4b`，payload `ad146fe2…85b293`，verify_iso_payload=MATCH（offset 10725376 / size 1911504）；v2.83.20 原样保留。
+- 本轮未 push、未同步 `D:\CatOs`；`T-2026-12-12-03` 玻璃采样仍未修（上一轮回退记录在案），与本件无关。
