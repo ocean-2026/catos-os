@@ -1020,3 +1020,8 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - B3 `artifacts/cc-bootstrap/20261212-1735-budget-gaps/B3-budget.md`（剩余 5 例 conformance 失败的 code/token 预算对照，按"先易后难 + 余量 ≥ 300 B"排序）
 - B5 `artifacts/cc-bootstrap/20261212-1735-budget-gaps/B5-gaps.md`（p32/p47 函数指针数组缺口结论：定位到数组衰减路径，判定需改造、本轮不改代码）
 - 入库方式：三笔 docs-only 提交按 **cherry-pick** 落到 main（`7c9f3a7`/`4fd924e`/`7810002`），不并 `p58/1212` 分支本体（该分支基线早于 J7 锁合并，直接 merge 会把 `task.c` 回退 56 行）。
+
+### 18:1x 吸收轮（用户："把有用的东西先吸收一下"）
+- **工具**：`tools/verify_bootstrap.sh` 自持化改造摘入主干（`63ec7be`，源自 `p58/1212` `d588180`，基线同为 `846f3b5`，cherry-pick 无冲突）；主干复跑 PASS rc=0、1.3 s、两侧 219,349 B / `d2fa6f42…`。
+- **文档**：新增 `docs/developer/93-设计规格/cc/自举编译器预算与缺口-2026-12-12.md`（基线表 / 5 例预算账 / p32+p47 落点与红线 / 开刀顺序 / 工具三态与产物口径），总表补 §18.23（`af0d82f`）。
+- **仓库体积**：`.CE` 与 `host/` 构建副本入 `.gitignore`，1.2 MB 产物只留 `host-fixedpoint.txt`。
