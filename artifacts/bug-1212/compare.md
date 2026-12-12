@@ -53,6 +53,15 @@ ZO: tag=after idx=2 id=7 kind=1 act=1 inst=1 x=120 y=60 w=576 h=352 raised=4   #
 - `f5d9d31` probe(gui): 只读 z 序转储与 TM 拖拽取证探针
 - `0a86373` test(kinds): kind 计数期望 6→7
 
+### 3.5 kinds 门禁断言数值改动说明（上报口径）
+`0a86373` 动了 kinds 门的数值判据，**属合法的 schema 同步，不是迁就红灯**：
+- 语义判据两条不变：`miss=0`（每个合法 kind 都在 `k_inst_kinds[]` 登记）、`n == INST_KIND_MAX - 1`（表项数与 kind 空间一致）。
+- 变的只是硬编码常量：新增 `INST_KIND_TM=7` 后 `INST_KIND_MAX` 由 7 变 8，`MAX-1` 由 6 变 7，探针期望 `WANT_N` 必须随之 6→7，否则会把合法新 kind 误判为多出一项。
+- 判据行改动前后：
+  - 改动前（旧 build，6 kind）：`KINDS ok n=6 miss=0 (want n=6)`
+  - 改动后（本 build，7 kind）：`KINDS ok n=7 miss=0 (want n=7)`
+- `miss` 仍必须为 0；若漏填新 kind 表项，门禁照样红（designated initializer 漏项编译不报错，由本门兜底）。
+
 ## 4. BUG-B 设置崩溃（T-2026-12-12-07）——未复现，未修
 
 三个怀疑面（按序排除，待崩溃串口）：
@@ -60,9 +69,15 @@ ZO: tag=after idx=2 id=7 kind=1 act=1 inst=1 x=120 y=60 w=576 h=352 raised=4   #
 2. **全屏重绘 clip 被写成整屏**：核对 `paint_clip_push_rect` 入参与成对 pop（`paint.c`）、`compose.c` damage 与 clip 交集；背景缓存 `bgcache` 恢复是否越出窗口帧。
 3. **J7 等待点持锁**：J7 原语目前只挂键盘等待（`task.c:822`）与管道满睡眠（`task.c:1502/1511`），未见直接挂渲染路径；若串口显示崩溃在渲染期，降权此项，重点查 ①②。
 
+### 4.1 本轮复现尝试与卡点（诚实记录）
+- 已在内核侧加只读探针 `gui repro-settings [rounds]`（`chrome.c`）：open→等两帧→close→reopen 循环，每步打 `RPS:open/close/reopen k=…`、`RENDER:` 计数、`gui zorder` 摘要；崩溃时打异常号/EIP/CR2/CR3/栈顶。不改排序与窗口逻辑，属临时调试命令，收口后保留只读或删除由后续决定。
+- **卡点**：该探针只在本地重建内核内；交付的 `.22`/`.23` ISO 为预编译载荷，不含此命令，无法在其上跑。本地两次前台跑探针，命令未送达 shell——串口停在 `IB:desktop-up` + `GUI:frame n=…`，无 RPS/RENDER/ZO 行。同一份构建上 `kinds`/`locktest` 门禁经 `force_text` 路径 GREEN，证明控制台通路可用，差异在驱动时序竞态（桌面自动起 GUI 占住帧缓冲，`text` 后端切换未生效），非内核缺陷。
+- **尚未覆盖的操作序列**（3 轮 open/close/reopen，未真正执行到）；**还缺的条件**：用户复现时的分辨率（1024×768 / 1280×1024）、窗口叠加顺序、点开始菜单/设置的实际坐标，以及是否伴随其他窗口（记事本/终端/任务管理器）同时存在。
+- 若后续把命令送达：先跑 3 轮，不崩则加到 10 轮；仍不崩即定性"在本构建+本脚本序列下未复现"，并按上表 ①②③ 顺序核 surface/clip/锁等待栈。
+
 ## 5. 本轮 NOT DONE（明确标注）
 
 - BUG-B 崩溃串口原文（异常号/EIP/CR2/PANIC）：**NOT DONE**（未复现）。
 - BUG-B 修复 commit：**NOT DONE**。
-- 全量 15 门收口：**进行中**；已绿：link / drag / kinds / dedup / stack-flip / stack-ztwo / stack-window；pixel 与其余 stack 组、ce/e3/vprobe/locktest 待复跑。
+- 全量 15 门收口：**未 finalize，不算过**。已 GREEN：link / drag / kinds / dedup / stack-stack / stack-region / stack-flip / stack-ztwo / stack-window / stack-menu / locktest（11，locktest 四条 LK PASS）；INCOMPLETE：pixel（dark 组 PASS，dots 组被工具 5 分钟上限 143 中断，余组未跑）；未跑完：ce / e3（e3 被 143 中断）/ vprobe。缺 `build.log` 与 `SUMMARY.txt`，尚无 `logs verified=15/15` 与 `RESULT=GREEN` 尾行。
 - 菜单 Win10 改版（左栏/字母分组/滚动列表）：**NOT DONE**，冻结中；半成品两笔已 revert（`7386d6d`/`ff2dce9`），树回到 Part1 清理后状态。
