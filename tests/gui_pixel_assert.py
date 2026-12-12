@@ -514,9 +514,31 @@ def _is_ink(px, fill, border, tol):
     return False
 
 
-def _edge_profile(px_of, pts):
-    """沿一条边逐像素取墨：返回 (ratio, runs, holes) —— holes=最长连续非墨段。"""
-    ink = [1 if px_of(p) else 0 for p in pts]
+def _is_glyph(px, fill, tol, fg=DARK_FG):
+    """标题字形/按钮标签墨：fg 白本身，或 fill→fg 之间的字形 AA 过渡像素。
+
+    边线扫描只判断"面板本体墨是否连续"，标题白字及其抗锯齿边缘是子控件文字，
+    不是面板边线缺口；统计占比与段数时把这类点整体剔除（既不计墨也不计缺口，
+    不进分母）。纯面板/父窗边界的深色 AA 不在此列，仍按缺口如实上报。
+    """
+    if fill is None:
+        return _close(px, fg, tol)
+    if _close(px, fg, tol):
+        return True
+    # 中间亮度：逐通道落在 fill 与 fg 之间、且明显亮于 fill（AA 过渡），
+    # 又不到 fg 实心（实心已被上一条命中）。
+    between = all(fill[k] - tol <= px[k] <= fg[k] + tol for k in range(3))
+    bright = all(px[k] > fill[k] + 8 for k in range(3))
+    return between and bright
+
+
+def _edge_profile(px_of, pts, neutral_of=None):
+    """沿一条边逐像素取墨：返回 (ratio, runs, holes) —— holes=最长连续非墨段。
+
+    neutral_of 命中的点（字形/字形 AA）整体剔除，不进分母、不参与段数/缺口统计。
+    """
+    kept = [p for p in pts if not (neutral_of and neutral_of(p))]
+    ink = [1 if px_of(p) else 0 for p in kept]
     n = len(ink)
     ratio = (float(sum(ink)) / n) if n else 0.0
     runs = 0
@@ -603,10 +625,12 @@ def _corner_check(ppm, ch, bg, tol):
         }
         edges = {k: [p for p in pts if not _in_excl(p[0], p[1], excl_pts)]
                  for k, pts in raw_edges.items()}
+        neutral_of = lambda p: _is_glyph(ppm.px(*p), fill, tol)
         prof = {}
         for k, pts in edges.items():
             prof[k] = _edge_profile(
-                lambda p: _is_ink(ppm.px(*p), fill, border, tol), pts)
+                lambda p: _is_ink(ppm.px(*p), fill, border, tol), pts,
+                neutral_of)
 
         bad = []
         if cut_bad:
