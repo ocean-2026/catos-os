@@ -1652,6 +1652,17 @@ static void gen_unary(void) {
                     return;
                 }
             }
+            /* B-3: &*p cancels the address-of / dereference pair: keep the
+             * pointer value (the pointee address) and do NOT load through it,
+             * same no-load rule as an assignment-target '*'. */
+            if (at_op(OP_STAR)) {
+                g_ti++;                       /* inner '*' */
+                g_star_no_load = 1;
+                gen_unary();
+                g_star_no_load = 0;
+                g_ex_psz = g_lv_sz;
+                return;
+            }
             gen_unary();
             g_ex_psz = 0;
             return;
