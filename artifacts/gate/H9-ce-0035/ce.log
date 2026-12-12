@@ -1,0 +1,8 @@
+SHA256 f55eba8a77f38d617fcaa252902302263f97565ccd2c458ba12b72d4fea58fd7  ce  00:51:26
++ /opt/python3.12/bin/python3 /home/user/work/wt-shell-1212b/tests/ce_single_source_gate.py
+counts: gfx_rect_t=1 gfx_blit_t=1 ce_canvas_t=1 cv_present_t=1 ce_blk_rec_t=1 ce_blk_event_t=1 ce_blk_rec2_t=1 ce_blk_event2_t=1
+RESULT=PASS
++ /opt/python3.12/bin/python3 /home/user/work/wt-shell-1212b/tests/crash_attack.py --only A11,A16 --iso /home/user/work/wt-shell-1212b/kernel_v25/catos.iso --logs /home/user/work/wt-shell-1212b/artifacts/gate/H9-ce-0035/ce-j8
+ISO   : /home/user/work/wt-shell-1212b/kernel_v25/catos.iso  sha256=d3301912bfa4e732
+F2    : False   logs=/home/user/work/wt-shell-1212b/artifacts/gate/H9-ce-0035/ce-j8
+A11 pipe-abuse   -> C5       shell answers but no ATK-DONE and no task-death banner: attacker wedged or died silently
