@@ -19,10 +19,18 @@
 extern uint64_t perf_now(void);
 extern uint32_t perf_mhz(void);
 
+extern void frame_stats(uint32_t *total, uint32_t *used);
+extern uint32_t kvheap_inuse_bytes(void);
+
 /* ---- surface 池 ---------------------------------------------------------- */
 
 #define SURF_MAX          12
-#define SURF_BUDGET_BYTES 1800000u   /* 全部窗口 surface 合计硬上限 */
+/* 全部窗口 surface 合计硬上限。依据 H3 实测（1280x1024，QEMU -m 256）：
+ * 空闲物理帧 52734/58802（≈206 MiB），kvheap 在用 15.6 MiB；单幅全屏离屏
+ * 缓冲 1280x1024x3 = 3.93 MiB。8 MiB ≈ 两幅全屏帧 + 余量，约占空闲物理 3.7%，
+ * 分配后仍留 >190 MiB。池内单幅超 4 MiB 视为异常大面，直接降级直画。 */
+#define SURF_BUDGET_BYTES 8000000u
+#define SURF_SINGLE_MAX   4000000u
 
 typedef struct {
     block_id  id;
@@ -43,6 +51,10 @@ static uint32_t c_ev_total, c_ev_coalesced;    /* 输入事件总数 / 合并进
 static uint32_t c_present_retrace, c_present_fallback, c_drop_frame;
 static uint32_t c_idle_frame;                  /* 无损伤提交的静止帧 */
 static int      g_surf_on = 1;                 /* 调试开关：离屏 surface 合成器 */
+
+/* 失败取证：最后一次请求几何 + 各类失败计数（H3 预算测算用）。 */
+static uint32_t dbg_last_w, dbg_last_h, dbg_last_bytes;
+static uint32_t dbg_fail_slot, dbg_fail_budget, dbg_fail_nomem;
 
 void surf_set(int on) { g_surf_on = on ? 1 : 0; }
 int  surf_enabled(void) { return g_surf_on; }
@@ -98,6 +110,7 @@ void surf_session_reset(void) {
 uint8_t *surf_acquire(block_id id, int w, int h, uint32_t *pitch) {
     if (w <= 0 || h <= 0) return 0;
     uint32_t bytes = (uint32_t)w * (uint32_t)h * 3u;
+    dbg_last_w = (uint32_t)w; dbg_last_h = (uint32_t)h; dbg_last_bytes = bytes;
     int slot = -1;
     for (int i = 0; i < SURF_MAX; i++) {
         if (pool[i].id == id) { slot = i; break; }
@@ -106,7 +119,7 @@ uint8_t *surf_acquire(block_id id, int w, int h, uint32_t *pitch) {
         for (int i = 0; i < SURF_MAX; i++)
             if (!pool[i].buf) { slot = i; break; }
     }
-    if (slot < 0) { c_alloc_fail++; return 0; }
+    if (slot < 0) { c_alloc_fail++; dbg_fail_slot++; return 0; }
 
     surf_t *e = &pool[slot];
     /* 尺寸变了：释放旧缓冲按新尺寸重建。 */
@@ -114,9 +127,10 @@ uint8_t *surf_acquire(block_id id, int w, int h, uint32_t *pitch) {
         surf_free_entry(e);
 
     if (!e->buf) {
-        if (pool_bytes + bytes > SURF_BUDGET_BYTES) { c_alloc_fail++; return 0; }
+        if (bytes > SURF_SINGLE_MAX) { c_alloc_fail++; dbg_fail_budget++; return 0; }
+        if (pool_bytes + bytes > SURF_BUDGET_BYTES) { c_alloc_fail++; dbg_fail_budget++; return 0; }
         uint8_t *buf = kvmalloc(bytes, 0);
-        if (!buf) { c_alloc_fail++; return 0; }
+        if (!buf) { c_alloc_fail++; dbg_fail_nomem++; return 0; }
         e->buf = buf; e->w = (uint32_t)w; e->h = (uint32_t)h;
         e->pitch = (uint32_t)w * 3u; e->bytes = bytes; e->id = id;
         pool_bytes += bytes;
@@ -263,6 +277,22 @@ void surf_report(void) {
     ser_write(" present_fallback="); surf_dec_u(c_present_fallback);
     ser_write(" drop="); surf_dec_u(c_drop_frame);
     ser_write(" idle="); surf_dec_u(c_idle_frame);
+    {
+        uint32_t ftot = 0, fused = 0;
+        frame_stats(&ftot, &fused);
+        ser_write(" mem_free_frames="); surf_dec_u(ftot - fused);
+        ser_write("/"); surf_dec_u(ftot);
+        ser_write(" heap_inuse="); surf_dec_u(kvheap_inuse_bytes());
+        ser_write(" surf_pool="); surf_dec_u(pool_bytes);
+        ser_write("/"); surf_dec_u(SURF_BUDGET_BYTES);
+        ser_write(" last_req="); surf_dec_u(dbg_last_w);
+        ser_write("x"); surf_dec_u(dbg_last_h);
+        ser_write(" bytes="); surf_dec_u(dbg_last_bytes);
+        ser_write(" fail[slot="); surf_dec_u(dbg_fail_slot);
+        ser_write(",budget="); surf_dec_u(dbg_fail_budget);
+        ser_write(",nomem="); surf_dec_u(dbg_fail_nomem);
+        ser_write("]");
+    }
     ser_write("\nRENDER: stage_us:");
     for (int i = 0; i < STAGE_N; i++) stage_dump(i);
     ser_write("\n");
@@ -272,3 +302,5 @@ void surf_report(void) {
 uint32_t surf_surf_win(void)   { return c_surf_frame; }
 uint32_t surf_deg_win(void)    { return c_deg_frame; }
 uint32_t surf_alloc_fail(void) { return c_alloc_fail; }
+uint32_t surf_pool_bytes(void)  { return pool_bytes; }
+uint32_t surf_budget_bytes(void) { return SURF_BUDGET_BYTES; }
