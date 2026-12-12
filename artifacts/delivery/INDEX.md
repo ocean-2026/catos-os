@@ -1,5 +1,15 @@
 # 交付索引
 
+## catos-v2.83.23.iso（2026-12-12 16:4x，feat/lock-1212 @ 收口 HEAD，J7 并发原语落地，14/14 既有门 + locktest 四条判据 GREEN）
+- 文件 `artifacts/delivery/catos-v2.83.23.iso`，12,687,360 B
+- 整镜像 sha256 `376c7c1fb3ae41dcdb926f416370264cedb8ecd1f7fda7d2c7594da0fece0c7f`
+- payload (kernel.bin) sha256 `6d025144a9cd59a7a5adadb186feac9d4826ced22fcb272e5227f2d4ada56e82`
+- 门禁 `artifacts/gate/LOCK-20261212-1610/`：`gate_all --finalize` → logs verified 15/15（14 既有门 + locktest）、log content OK、pixel 10 组全 PASS、RESULT = GREEN；`check_link_layout --strict` RC=0，`_bss_end=0x01a2cbe8`（arena `[0x02000000,0x02800000)` 内）
+- verify_iso_payload = MATCH（offset 10725376 / size 1920096）
+- locktest 已纳入 `gate_all.sh`（门名 `locktest`，`tools/gate_all.sh:161`）；四条 `LK:` 判据在门禁构建上复现 PASS，串口摘录 `$OUT/locktest.serial.txt`、`artifacts/lock-1212/serial-locktest-gate.txt`
+- 变化：J7 `mutex` + `waitqueue` 原语（`lock.h`/`lock.c`），UDP 收发队列 / DL 模块表 / 键盘等待点三处接线；非抢占单核心，无优先级继承/无抢占/无 SMP（NOT RUN，不在本条范围）；install-boot 第 15 门 NOT_RUN，不计入
+- 上一件 `catos-v2.83.22.iso` 原样保留未覆盖
+
 ## catos-v2.83.22.iso（2026-12-12 12:5x，feat/integrate-1212 @ 956786d，p58 指针槽修复后，14/14 GREEN）
 - 文件 `artifacts/delivery/catos-v2.83.22.iso`，12,679,168 B
 - 整镜像 sha256 `c81ea0274f53a39ba8fbe32706ebaeb3317e41cd9a510fd1fec6302a6458e691`
