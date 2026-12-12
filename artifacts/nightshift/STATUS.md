@@ -987,3 +987,14 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - **交付件 `artifacts/delivery/catos-v2.83.23.iso`**：12,687,360 B，整镜像 `376c7c1f…ce0c7f`，payload `6d025144…ada56e82`，verify MATCH（offset 10725376 / size 1920096）；v2.83.22 及更早原样保留。
 - 口径：非抢占单核心，mutex 保护睡眠/唤醒交接点而非 CPU 并行；抢占/SMP/优先级继承 NOT RUN，不在本条范围。
 - 特殊：ce 首跑红为 fixture 缺失（`catos_disk.img` 未随 worktree 带出，非接线问题），从主树补齐后 GREEN；全程未 push。
+
+## 2026-12-12 16:50 J7 并发原语收口（今日目标：三大结构性差距之"并发模型"）
+
+- 起止：12:53 设计/开工 → 16:50 合并入库（约 4 h；其间 p58 修复门禁轮 12:10–12:55 并行收尾）。
+- 交付：`mutex` + `waitqueue` + 丢失唤醒探针——`kernel_v25/include/lock.h`、`src/lock.c`（`mutex_t{owner_tid,depth,wq}` 重入计数、`wq_sleep/wq_wake_one/wq_wake_all`、ISR 只许 `wq_wake_*`），三处真实接线 `netstack.c`（收发队列）/`dl.c`（open/close 路径，`preempt_disable` 桩保留）/`task.c`（键盘 ISR→shell 等待点，修掉审计指出的"入队后、睡眠前"窗口）。
+- 判据（`artifacts/gate/LOCK-20261212-1610/locktest.log`，串口原文）：`LK:mutex sum=10000 expect=10000 PASS`、`LK:reentry depth=2 held=1 released=1 PASS`、`LK:wq one sleeps=1000 wakes=1000 PASS`、`LK:wq all sleeps=1000 wakes=1000 PASS`、`LK:isr rounds=1000 lost=0 PASS`。
+- **门禁集合自本轮起为 14+1=15**（新增 `locktest` 断言门；`install-boot` 仍单列第 16 门 NOT_RUN 不计入）：`artifacts/gate/LOCK-20261212-1610/` 15/15 GREEN，payload `6d025144…ada56e82`，`--strict` RC=0。
+- 交付件 `catos-v2.83.23.iso`：12,687,360 B，sha256 `376c7c1f…ce0c7f`，verify MATCH；v2.83.19/20/21/22 保留。
+- 合并：`feat/integrate-1212` ← `feat/lock-1212`，合并提交 `def5ccb`；文档 `docs/developer/93-设计规格/kernel/并发原语与丢失唤醒语义.md`（含"非抢占下 mutex 保护的是睡眠/唤醒交接点，不是 CPU 并行"口径与两个踩坑：静态 `mutex_t` 必须 `mutex_init`、R0 worker 等待点改 `task_yield()`）。
+- 另：`92-经验与判例` §49 关闭 `#52`/`#55`（宿主链依据，guest 双段自举仍 NOT RUN），p58 存槽宽度 bug 记录在案（`47e8353`，Δcode +42 B）。
+- 未做（不在本日范围）：抢占点、AP bring-up/IOAPIC 路由、优先级继承；`T-2026-12-12-03` 玻璃采样仍挂（12-14 截止）。
