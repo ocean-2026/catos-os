@@ -2176,17 +2176,28 @@ static sym_t *parse_fptr_local(int rsz, int rptr, int rst, int uns, int is_const
         is_arr = 1;
     }
     if (!accept_op(OP_RP)) { err_set("function pointer: expected )"); return 0; }
+    int np = 0;
     if (accept_op(OP_LP)) {
-        int depth = 1;
-        while (depth > 0 && cur()->kind != TK_EOF) {
-            if (at_op(OP_LP)) depth++;
-            else if (at_op(OP_RP)) depth--;
-            g_ti++;
+        if (!at_op(OP_RP)) {
+            for (;;) {
+                int psz = 4, pp = 0, pst = -1, puns = 0, pconst = 0;
+                if (!parse_type(&psz, &pp, &pst, &puns, &pconst)) {
+                    err_set("unsupported fptr parameter type"); return 0;
+                }
+                if (cur()->kind == TK_ID) g_ti++;   /* param name optional */
+                while (at_op(OP_LSB)) {
+                    g_ti++; const_size(); accept_op(OP_RSB);
+                }
+                np++;
+                if (accept_op(OP_COMMA)) continue;
+                break;
+            }
         }
+        if (!accept_op(OP_RP)) { err_set("function pointer: expected )"); return 0; }
     }
     sym_t *s = local_new(nm->sp, nm->len, 4, 1, is_arr, dim, ndim, rst,
                          uns, is_const);
-    if (s) { s->kind = SY_FPTR; s->sz = rsz; s->is_ptr = rptr ? rptr : 1; }
+    if (s) { s->kind = SY_FPTR; s->sz = rsz; s->is_ptr = rptr ? rptr : 1; s->nparams = np; }
     return s;
 }
 
