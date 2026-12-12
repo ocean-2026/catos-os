@@ -34,20 +34,20 @@ ahci: no AHCI controller (ATA PIO remains the disk path)
 [btime] 110ms A12 0
 [btime] 110ms A13 0
 [btime] 110ms A2 ata_scan done
-[btime] 120ms F2 fat_probe done
-[btime] 120ms F3 part_scan done
+[btime] 110ms F2 fat_probe done
+[btime] 110ms F3 part_scan done
 IB:installed=no
 IB:boot-branch=bare-shell
-[btime] 120ms S1 fs_init done
+[btime] 110ms S1 fs_init done
 IB:cfg accent=none
 MOUSE:cfg speed=1 style=default
 [btime] 120ms S2 lang_init
 [btime] 120ms S3 env_init
 GFX:mode=1280x1024x32 src=svga
-[btime] 150ms S4 ce_init
-[btime] 150ms S5 user/acl/session
-[btime] 160ms S8 autostart done
-[btime] 160ms S9 shell prompt ready
+[btime] 130ms S4 ce_init
+[btime] 130ms S5 user/acl/session
+[btime] 130ms S8 autostart done
+[btime] 130ms S9 shell prompt ready
 GUI:decl leaked=0
 GUI:decl leaked=0
 GUI:decl leaked=0
