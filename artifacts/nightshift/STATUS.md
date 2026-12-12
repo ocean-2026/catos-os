@@ -979,3 +979,11 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - strict RC=0，`_bss_end=0x01a2cbe8`。
 - **未完成**：全量门禁（14 既有 + locktest）`gate_all.sh --finalize` 未跑；新设计页/总表 J7 §526/台账回填未写；ISO 未出（等核对后另行通知 `catos-v2.83.23.iso`）。
 - 用时：约 12:53 → 13:46（含排查 mutex 未 init 死锁、r0 调度让出点）。
+
+## 2026-12-12 J7 并发原语收口（lock-1212，GREEN，v2.83.23 已出）
+- 工作树 `feat/lock-1212`，基线 `d7e30ec`；commit `b4a2747`（原语+探针）、`71a937c`（三处接线+locktest 门+驱动）、`23f062d`（证据/STATUS），收口提交另记。**未 push、未合 main**。
+- **全量门禁 finalize GREEN**（`artifacts/gate/LOCK-20261212-1610/`，payload `6d025144…ada56e82`）：logs verified 15/15（14 既有门 + locktest）、log content OK、pixel 10 组全 PASS；ce fsck 11/11 + second-pass stable 全 PASS；e3 2/2；vprobe 10/10；drag/dedup/kinds/link + 6 组 stack 全 GREEN；`check_link_layout --strict` RC=0，`_bss_end=0x01a2cbe8`。install-boot 第 15 门 NOT_RUN，不计入。
+- **locktest 已纳入 gate_all**（门名 `locktest`，`tools/gate_all.sh:161`）；四条 `LK:` 判据在门禁构建上复现 PASS，串口 `$OUT/locktest.serial.txt`、`artifacts/lock-1212/serial-locktest-gate.txt`。
+- **交付件 `artifacts/delivery/catos-v2.83.23.iso`**：12,687,360 B，整镜像 `376c7c1f…ce0c7f`，payload `6d025144…ada56e82`，verify MATCH（offset 10725376 / size 1920096）；v2.83.22 及更早原样保留。
+- 口径：非抢占单核心，mutex 保护睡眠/唤醒交接点而非 CPU 并行；抢占/SMP/优先级继承 NOT RUN，不在本条范围。
+- 特殊：ce 首跑红为 fixture 缺失（`catos_disk.img` 未随 worktree 带出，非接线问题），从主树补齐后 GREEN；全程未 push。

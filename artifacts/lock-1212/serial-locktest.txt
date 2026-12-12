@@ -32,8 +32,8 @@ ahci: no AHCI controller (ATA PIO remains the disk path)
 [btime] 110ms A10 0
 [btime] 110ms A11 0
 [btime] 110ms A12 0
-[btime] 120ms A13 0
-[btime] 120ms A2 ata_scan done
+[btime] 110ms A13 0
+[btime] 110ms A2 ata_scan done
 [btime] 120ms F2 fat_probe done
 [btime] 120ms F3 part_scan done
 IB:installed=no
