@@ -217,7 +217,6 @@ static const shell_app_t shell_apps[] = {
     { ACT_SETTINGS,   "&Settings",      "设置(&S)",     2,                  1 },
     { ACT_TERM,       "&Terminal",      "终端(&T)",     ICON_APP_TERM,    1 },
     { ACT_CALC,       "Calculator (&K)","计算器(&K)",  ICON_APP_CALC,   1 },
-    { ACT_CANVAS_DEMO,"&Canvas demo",   "画布演示(&C)", ICON_APP_CANVAS, 1 },
     { ACT_TASKMGR,    "&Task manager",  "任务管理器(&M)",ICON_APP_TASKMGR,1 },
     { ACT_INSTALLER,  "&Installer",    "安装器(&I)",   ICON_APP_INSTALLER, 0 },
 };
@@ -1949,7 +1948,6 @@ static void pin_toggle(int act) {
 static void shell_app_launch(int act) {
     switch (act) {
     case ACT_NOTEPAD:     gui_notepad_open(0); break;
-    case ACT_CANVAS_DEMO: gui_canvas_demo();   break;
     case ACT_FILES:       gui_filemgr_open(0); break;
     case ACT_IMAGES:      gui_images_open(0);  break;
     case ACT_BROWSER:     gui_browser_open(0); break;
