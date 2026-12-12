@@ -2342,7 +2342,7 @@ static void gen_local_decl(int need_semi) {
             e_push_eax();
             e_lea_eax_ebp(s->off);
             e_pop_ecx();
-            if (!is_arr && sz == 1) e_st8_eax_ptr(); else e_st_eax_ptr();
+            if (!is_arr && !ptr && sz == 1) e_st8_eax_ptr(); else e_st_eax_ptr();
             }
         }
         if (!accept_op(OP_COMMA)) break;
