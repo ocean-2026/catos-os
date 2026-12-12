@@ -63,3 +63,29 @@ sh tools/gate_install_boot.sh --selftest --out artifacts/gate/H6-install-boot-se
 - H2（`d72aa49`）已把向导触发判据改为「未安装 + 有目标盘」；stepA 的 `wizard-first` / `ui-open` 断言与此一致。
 - 本轮 H6 窗口先跑 e3/vprobe 分片；install-boot 未实跑，记 **NOT_RUN**，下轮按第二节命令驱动一次，
   把结果回填到本文件「本轮状态」与 `SUMMARY.txt` 的 `install-boot =` 行（不混入 15 门计数）。
+
+## 七、wizard-first 会话退到桌面 idle（dark / ce 夹具共用坑）
+
+### 两种引导分支（串口先判 `IB:boot-branch=`）
+- `installed-shell`（已安装盘，`IB:installed=yes`）：不弹向导，直接停文本 shell 提示符；
+  要桌面就手动 `gui`，可拿到带任务栏的桌面 idle。
+- `wizard-first`（未安装 + 有目标盘）：内核 built-in 分支自动 `cmd_gui` 并弹安装向导
+  （`IB:ui-open` → `IB:ui-step=lang`）。**这个分支下夹具退不出稳定桌面 idle**，是 dark
+  组拿不到桌面底帧的根因。
+
+### 退向导到文本 shell 的命令序列（`reach_text_shell`，qemu_driver.py:387）
+1. 先等串口 `_boot_branch` 判定分支；`wait_for_prompt` 4s 兜底。
+2. 仅当分支=wizard 且串口出现 `IB:ui-open` 才发取消键（未自开不盲发）：
+   - `Esc` → 弹确认框（串口 `IB:ui-confirm cancel`）；
+   - `Ret` → 确认取消，cancel to shell；
+   - `Ret` 兜底一次。
+3. 再等 `S9 shell prompt ready` 或屏上提示符（gfx24 后端不镜像 0xB8000，必须 force_text
+   切文本后端后提示符才可读）。
+
+### 已知坑（别再卡）
+- 退到文本 shell 后重进 GUI，未安装态仍按首跑自开向导（`wizard-first`），不是桌面 idle；
+  dark 组 `gui sample` 落回语言选择向导即此因。**dark 判 NOT RUN(夹具)，不计 FAIL**，产品不动。
+- 退向导/auto-gui 后会话 cwd 与目录项缓存可能陈旧（ce 裸名/绝对路径 resolve 曾 -2）：
+  夹具起手先 `cd /` 强制一次根目录查找，再发 `run /bin/...`（crash_attack.py run_one）。
+- 要复现"带任务栏桌面 idle"帧，需用已安装盘（install-boot stepB/C 那条 `installed-shell`
+  路径），或先走完向导装盘；wizard-first 空盘会话给不出该帧。

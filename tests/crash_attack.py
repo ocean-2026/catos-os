@@ -258,17 +258,16 @@ def wait_done(s, p, deadline, fatal_out):
 
 
 def strip_autostart(path):
-    """Remove the boot autostart scripts from a disposable disk copy.
+    """Remove the boot autostart entries from a disposable disk copy.
 
-    Kernel autostart dir is `/etc/autoexec` (8.3 name AUTOEXEC; 8.3 names
-    only, see shell.c:9158 AUTOSTART_DIR). The seeded delivery disk puts a
-    `gui` line there, so a guest with that disk enters the graphical desktop
-    and never exposes a text prompt. A16 only needs /bin, so mark every
-    autostart script entry in AUTOEXEC deleted on the copy; the tracked
-    source image is never modified.
-
-    (Old revision looked for an ETC entry prefixed `AUTOSTAR`, which never
-    matched the kernel's AUTOEXEC dir -- a latent fixture bug.)
+    H21 复核 shell.c 后，内核有两处自启，夹具两处都要剥：
+      1. `/etc/autoexec/` 目录（8.3 AUTOEXEC，AUTOSTART_DIR，shell.c:9158）：
+         里面是一行一条命令的脚本，逐个文件标记删除。
+      2. `/etc/autostart` 单文件（`autostart --install gui` 写入，shell.c:9348）：
+         一行 `gui`，直接把该文件目录项标记删除。8.3 名前缀 AUTOSTAR。
+    种子盘若两者都缺（向导首跑由内核 built-in wizard-first 分支自动进 GUI，
+    不落盘），本函数不再提前 return；目录项剥除是防御性的，缺失不算失败。
+    跟踪的源镜像从不被修改。
     """
     from fat32_list import Fat32
     fs = Fat32(path)
@@ -279,13 +278,6 @@ def strip_autostart(path):
             break
     if etc is None:
         return
-    autoexec = None
-    for name, attr, clus, size in fs.listdir(etc):
-        if name.upper().startswith("AUTOEXEC"):
-            autoexec = clus
-            break
-    if autoexec is None:
-        return
 
     def mark_deleted(c, off):
         abs_off = (fs.data_start + (c - 2) * fs.spc) * 512 + off
@@ -293,15 +285,35 @@ def strip_autostart(path):
             f.seek(abs_off)
             f.write(b"\xE5")
 
-    for c in fs.chain(autoexec):
+    # 先在 ETC 目录项里区分 AUTOEXEC 目录与 autostart 文件（需要簇内偏移）。
+    autoexec = None
+    for c in fs.chain(etc):
         raw = fs.read_cluster(c)
         for off in range(0, len(raw), 32):
             e = raw[off:off + 32]
             if len(e) < 32 or e[0] in (0x00, 0xE5):
                 continue
-            if e[11] == 0x10:   # skip subdirectories
-                continue
-            mark_deleted(c, off)
+            attr = e[11]
+            name = e[0:8].decode("latin-1").rstrip().upper()
+            ext = e[8:11].decode("latin-1").rstrip().upper()
+            full = (name + "." + ext) if ext else name
+            if attr == 0x10 and name.startswith("AUTOEXEC"):
+                autoexec = struct.unpack("<H", e[26:28])[0]
+            elif attr != 0x10 and name.startswith("AUTOSTAR"):
+                # `/etc/autostart` 单文件：删掉目录项即可。
+                mark_deleted(c, off)
+
+    if autoexec is not None:
+        for c in fs.chain(autoexec):
+            raw = fs.read_cluster(c)
+            for off in range(0, len(raw), 32):
+                e = raw[off:off + 32]
+                if len(e) < 32 or e[0] in (0x00, 0xE5):
+                    continue
+                if e[11] == 0x10:   # skip subdirectories
+                    continue
+                mark_deleted(c, off)
+
 
 
 def prepare_disk(a):
@@ -356,6 +368,9 @@ def run_one(qemu, a, log):
             log.write("SETUP FAILED: no prompt\n")
             return rec
         cmd(s, "clear", wait=0.8)
+        # H21-2：退向导/auto-gui 后会话 cwd 与目录项缓存可能陈旧（裸名/绝对路径
+        # resolve 曾 -2）。起手先回根目录，强制一次根目录查找，再发 run 命令。
+        cmd(s, "cd /", wait=0.6)
         before = read_screen(s)
         last, live_txt = "", ""
         dead = False

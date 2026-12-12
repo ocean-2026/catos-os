@@ -85,6 +85,23 @@ static void np_ser_dec(int v) {
     while (n) ser_putc(tmp[--n]);
 }
 
+/* H21 探针：块声明底色解析（与 paint.c resolve_color 同向，仅取本块，不沿父链），
+ * 用来区分弹窗环带 42 是"面板自己铺的 PANEL 色"还是"透明角透出下层本体"。 */
+static uint32_t np_probe_bg(block *b) {
+    const struct style *tok = gui_active_style();
+    if (!b || !tok) return 0;
+    if (b->st.bg && b->st.bg != INHERIT_COLOR && b->st.bg != NO_FILL_COLOR)
+        return b->st.bg;
+    switch (b->st.role_bg) {
+        case ROLE_PANEL: return tok->panel;
+        case ROLE_BAR:   return tok->bar;
+        case ROLE_BG:    return tok->bg;
+        case ROLE_FG:    return tok->fg;
+        case ROLE_ACCENT:return tok->accent;
+        default:         return tok->bg;
+    }
+}
+
 static void xnum(char *d, int cap, int v) {
     char tmp[12]; int n = 0;
     if (v == 0) tmp[n++] = '0';
@@ -512,6 +529,25 @@ static void dlg_build(void) {
             np_ser_dec(bs[i] ? bs[i]->w : 0); ser_putc(',');
             np_ser_dec(bs[i] ? bs[i]->h : 0);
         }
+        ser_write("\n");
+    }
+    /* H21 归属探针：弹窗与 notepad 根的 parent/layer/z/alpha/role_bg/解析底色。 */
+    {
+        block *pd = btable_get(dlg_root);
+        block *pr = btable_get(np_root);
+        ser_write("GUI:dlgprobe dlg id=");
+        np_ser_dec(pd ? pd->id : 0);
+        ser_write(" parent="); np_ser_dec(pd && pd->parent ? pd->parent->id : 0);
+        ser_write(" layer="); np_ser_dec(pd ? pd->layer : 0);
+        ser_write(" z="); np_ser_dec(pd ? pd->z : 0);
+        ser_write(" alpha="); np_ser_dec(pd ? pd->alpha : 0);
+        ser_write(" role_bg="); np_ser_dec(pd ? pd->st.role_bg : 0);
+        ser_hex(" bg=", np_probe_bg(pd));
+        ser_write(" | np id="); np_ser_dec(pr ? pr->id : 0);
+        ser_write(" parent="); np_ser_dec(pr && pr->parent ? pr->parent->id : 0);
+        ser_write(" layer="); np_ser_dec(pr ? pr->layer : 0);
+        ser_write(" role_bg="); np_ser_dec(pr ? pr->st.role_bg : 0);
+        ser_hex(" bg=", np_probe_bg(pr));
         ser_write("\n");
     }
     /* T-2026-12-05-06：建完立刻提交一帧。原来只置脏，呈现交给桌面空闲环的

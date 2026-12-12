@@ -399,6 +399,32 @@ def _mode_color(ppm, rect, step=1):
     return c.most_common(1)[0][0] if c else None
 
 
+def _in_excl(xx, yy, excl):
+    for ex, ey, ew, eh in excl:
+        if ex <= xx < ex + ew and ey <= yy < ey + eh:
+            return True
+    return False
+
+
+def _mode_color_excl(ppm, rect, excl=(), step=1):
+    """众数取色，跳过指定子控件矩形（H21/A）。
+
+    弹窗面板本体是 BAR 底色（探针 role_bg=4 → tok->bar 0x3A3A48），三颗按钮是
+    PANEL 色（0x2A2A34）。surface 合成路径上屏后，面板 8px 透明 pad 透出下层
+    notepad 本体（同为 0x2A2A34）。整面板取众数会被按钮连片的 PANEL 色挤掉面板
+    BAR 底色，故取样面板底色时必须排除按钮矩形。颜色容差与角切判定未改。
+    """
+    from collections import Counter
+    x, y, w, h = rect
+    c = Counter()
+    for yy in range(y + 1, y + h - 1, step):
+        for xx in range(x + 1, x + w - 1, step):
+            if 0 <= xx < ppm.w and 0 <= yy < ppm.h:
+                if not _in_excl(xx, yy, excl):
+                    c[ppm.px(xx, yy)] += 1
+    return c.most_common(1)[0][0] if c else None
+
+
 def _dlg_check(ppm, ch, bg, tol):
     """2026-12-07 用户规范的四条判据（不吃肉眼，全部数值/像素可复核）。"""
     what = ch["what"]
@@ -426,10 +452,14 @@ def _dlg_check(ppm, ch, bg, tol):
         return True, "; ".join(msgs)
 
     if what == "single-panel":
-        # 沿面板左内侧一列（避开标题/按钮文字）扫：面板色只允许 1 段
-        xs = pan[0] + 3
-        y0, y1 = pan[1] + 2, pan[1] + pan[3] - 2
-        ref = _mode_color(ppm, (pan[0] + 1, pan[1] + 1, pan[2] - 2, pan[3] - 2))
+        # H21/A：面板本体是 BAR 色，取样排除按钮；沿面板标题带（上 pad 到首颗按钮
+        # 之上）左内侧一列扫，面板色只允许 1 段。透明 pad 环透出下层本体，不纳入。
+        pad = g.get("pad", 8)
+        b0 = btns[0]
+        xs = pan[0] + pan[2] - pad - 1
+        y0, y1 = pan[1] + pad, b0[1] - 2
+        ref = _mode_color_excl(ppm, (pan[0] + 1, pan[1] + 1,
+                                     pan[2] - 2, pan[3] - 2), btns)
         segs = 0
         inside = False
         for y in range(y0, y1):
@@ -442,12 +472,14 @@ def _dlg_check(ppm, ch, bg, tol):
         return segs == 1, "x=%d 面板色段数=%d（期望 1：只有一层背景）" % (xs, segs)
 
     if what == "no-corner-clip":
-        # 四角各取半径内切圆外的一点：必须是面板外色（桌面底），不能是面板/子控件色
+        # 四角各取半径内切圆外的一点：必须是面板外色（下层合成层/桌面底），
+        # 不能是面板本体/子控件墨。面板本体色取样排除按钮（H21/A）。
         probe_pts = [(pan[0] + 2, pan[1] + 2),
                      (pan[0] + pan[2] - 3, pan[1] + 2),
                      (pan[0] + 2, pan[1] + pan[3] - 3),
                      (pan[0] + pan[2] - 3, pan[1] + pan[3] - 3)]
-        ref = ppm.px(pan[0] + 3, pan[1] + pan[3] // 2)   # 面板自身色
+        ref = _mode_color_excl(ppm, (pan[0] + 1, pan[1] + 1,
+                                     pan[2] - 2, pan[3] - 2), btns)
         bad = [pt for pt in probe_pts if _close(ppm.px(*pt), ref, tol)]
         return not bad, "r=%d 四角外切点=%s 落在面板内=%d" % (r, probe_pts, len(bad))
 
@@ -466,16 +498,20 @@ def _dlg_check(ppm, ch, bg, tol):
     return False, "unknown what=%r" % what
 
 
-def _rect_ink(ppm, rect, tol):
+def _rect_ink(ppm, rect, tol, excl=()):
     """角色色（填充）与 1px 边框色 —— 两者都算"该控件画出来的墨"。"""
-    fill = _mode_color(ppm, rect)
+    fill = _mode_color_excl(ppm, rect, excl)
     x, y, w, h = rect
     border = ppm.px(x, y + h // 2)
     return fill, border
 
 
 def _is_ink(px, fill, border, tol):
-    return _close(px, fill, tol) or _close(px, border, tol)
+    if fill is not None and _close(px, fill, tol):
+        return True
+    if border is not None and _close(px, border, tol):
+        return True
+    return False
 
 
 def _edge_profile(px_of, pts):
@@ -511,6 +547,7 @@ def _corner_check(ppm, ch, bg, tol):
     if not pan or any(b is None for b in btns):
         return False, "dlggeom 缺 panel/b0..b2: %s" % (g,)
     r = g.get("r", 8)
+    pad = g.get("pad", 8)
     inset = int(ch.get("inset", 2))
     min_ratio = float(ch.get("min_ratio", 0.98))
     # 角外点要"明显不是墨"：用 tol/2，避免与边框色贴边擦过
@@ -528,7 +565,13 @@ def _corner_check(ppm, ch, bg, tol):
     for name, rect in rects:
         x0, y0, w, h = rect
         x1, y1 = x0 + w - 1, y0 + h - 1
-        fill, border = _rect_ink(ppm, rect, tol)
+        # H21/A：面板底色取样排除三颗按钮（按钮是 PANEL 色，面板本体是 BAR 色）
+        excl = btns if name == "panel" else []
+        fill, border = _rect_ink(ppm, rect, tol, excl)
+        # 面板左缘描边取样落在 8px 透明 pad 环（透出下层本体），不能把下层色当成
+        # 面板描边墨；面板角区只按本体 BAR 色判墨，按钮仍带描边判据。
+        if name == "panel":
+            border = None
         if fill is None:
             return False, "%s 取不到填充色" % name
 
@@ -546,14 +589,20 @@ def _corner_check(ppm, ch, bg, tol):
                    if _is_ink(ppm.px(*p), fill, border, ctol)]
 
         # --- edges：四边逐像素，两端各让出 r+1（圆角弧段不参与直线段判据）---
-        xa, xb = x0 + r + 1, x1 - r
-        ya, yb = y0 + r + 1, y1 - r
-        edges = {
-            "top": [(x, y0 + inset) for x in range(xa, xb)],
-            "bot": [(x, y1 - inset) for x in range(xa, xb)],
-            "lft": [(x0 + inset, y) for y in range(ya, yb)],
-            "rgt": [(x1 - inset, y) for y in range(ya, yb)],
+        # H21/A：面板本体内缩 8px 透明 pad 环，边线扫描要落在本体上（pad 内缩）；
+        # 按钮占据的像素是子控件自身墨，不计入面板本体连续性，扫描时跳过按钮矩形。
+        p_in = pad if name == "panel" else inset
+        excl_pts = btns if name == "panel" else []
+        xa, xb = x0 + pad + r + 1, x1 - pad - r
+        ya, yb = y0 + pad + r + 1, y1 - pad - r
+        raw_edges = {
+            "top": [(x, y0 + p_in) for x in range(xa, xb)],
+            "bot": [(x, y1 - p_in) for x in range(xa, xb)],
+            "lft": [(x0 + p_in, y) for y in range(ya, yb)],
+            "rgt": [(x1 - p_in, y) for y in range(ya, yb)],
         }
+        edges = {k: [p for p in pts if not _in_excl(p[0], p[1], excl_pts)]
+                 for k, pts in raw_edges.items()}
         prof = {}
         for k, pts in edges.items():
             prof[k] = _edge_profile(
