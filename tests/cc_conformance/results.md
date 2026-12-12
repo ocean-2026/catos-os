@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-12 23:29:46
+- 运行时间: 2026-12-12 23:35:09
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
 - 用例总数: **80**
-- 实际 PASS: **76**；实际 FAIL: **4**
+- 实际 PASS: **78**；实际 FAIL: **2**
 
 > 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，未做美化。
 
@@ -25,8 +25,8 @@
 | 13 | `013-ternary.c` | arith-promotion | PASS | **PASS** | 136 | - |
 | 14 | `014-logical-and.c` | arith-promotion | PASS | **PASS** | 123 | - |
 | 15 | `015-long-type.c` | int64 | PASS | **PASS** | 74 | - |
-| 16 | `016-long-long.c` | int64 | FAIL | **FAIL** | 0 | cc: line 7: long long (64-bit) not supported yet [token: id 'x'] |
-| 17 | `017-unsigned-long-long.c` | int64 | FAIL | **FAIL** | 0 | cc: line 7: long long (64-bit) not supported yet [token: id 'x'] |
+| 16 | `016-long-long.c` | int64 | FAIL | **PASS** | 74 | - |
+| 17 | `017-unsigned-long-long.c` | int64 | FAIL | **PASS** | 74 | - |
 | 18 | `018-long-arith.c` | int64 | PASS | **PASS** | 101 | - |
 | 19 | `019-int64-typedef.c` | int64 | PASS | **PASS** | 165 | - |
 | 20 | `020-union-decl.c` | union | FAIL | **PASS** | 56 | - |
