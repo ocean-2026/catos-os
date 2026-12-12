@@ -1668,8 +1668,11 @@ static void gen_unary(void) {
         if (o == OP_STAR)  {
             g_ti++;
             gen_unary();
-            if (g_star_no_load) g_star_no_load = 0;   /* assignment target: keep address */
-            else e_ld_eax_ptr();
+            /* inner deref of a multi-star assignment target still walks one
+             * level; only the outermost star (consumed by the assign branch)
+             * keeps the address.  The flag is reset there after the walk. */
+            if (g_star_no_load) g_star_no_load = 0;
+            e_ld_eax_ptr();
             g_ex_psz = 0;                 /* #58: deref result is a scalar here */
             return;
         }
@@ -1798,6 +1801,9 @@ static void gen_assign_expr(void) {
             if (x->kind == TK_PUNCT && (x->op == OP_LP || x->op == OP_LSB)) { pl++; j++; continue; }
             if (x->kind == TK_PUNCT && (x->op == OP_RP || x->op == OP_RSB)) { pl--; j++; continue; }
             if (x->kind == TK_PUNCT && (x->op == OP_INC || x->op == OP_DEC)) { j++; continue; }
+            /* inner unary '*' derefs belong to the lvalue (`**pp = ..`); skip
+             * them instead of treating the first depth-0 punct as a stop. */
+            if (x->kind == TK_PUNCT && x->op == OP_STAR) { j++; continue; }
             if (pl == 0 && x->kind == TK_PUNCT) {
                 int o = x->op;
                 if (o == OP_ASG || o == OP_PLUSASG || o == OP_MINUSASG ||
