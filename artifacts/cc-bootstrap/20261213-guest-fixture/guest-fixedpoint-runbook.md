@@ -126,6 +126,7 @@ PASS: 字节级一致（size=219390, sha256 相等）
 6. **临时盘**：`/tmp/catos_qemu_stage_<pid>/disk.img`，默认结束删除；要留盘排查加 `--keep-stage`。
 7. **产物名小写**：回读落盘为 `cc2.ce`/`cc3.ce`，判据脚本认小写；guest 内路径是大写 `CC2.CE`。
 8. **裸 `--judge` 配 ISO 检查**：宿主复判务必带 `--host`，否则会去找 ISO。
+9. **wizard-first 向导必须先退壳（`.24` 实测坑，commit `9bed1b79`）**：`.24` 起 ISO 默认 GRUB 走安装向导（串口 `IB:boot-branch=wizard-first` → `IB:ui-open` → `ui-step=lang/disk/confirm`）。驱动顺序必须是 **先 `reach_text_shell(serial_path=…, timeout=120)`（Esc+Enter 取消安装回文本 shell）→ 再 `force_text` → `wait_for_prompt`**；若像旧固定点驱动那样只 `force_text + wait_for_prompt`，盲打 `Ret/y` 会被向导吃成真实安装，最终报 `guest shell prompt never appeared` 且 `CC2.CE/CC3.CE missing`（NOT RUN，不是编译器缺陷）。`e3_regress.py`/`vprobe_regress.py` 早已是这个序；`cc_bootstrap_driver.py` 已在 `9bed1b79` 对齐，**该 harness 改动需随下一次集成交付进 integrate/main**，否则主线跑 guest 门禁会重犯。
 
 ## 6. 06:00 新 ISO 到位后的一键流程
 
