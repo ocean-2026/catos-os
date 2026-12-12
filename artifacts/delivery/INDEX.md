@@ -1,5 +1,24 @@
 # 交付索引
 
+## catos-v2.83.23.iso（2026-12-12 16:4x，feat/lock-1212 @ 收口 HEAD，J7 并发原语落地，14/14 既有门 + locktest 四条判据 GREEN）
+- 文件 `artifacts/delivery/catos-v2.83.23.iso`，12,687,360 B
+- 整镜像 sha256 `376c7c1fb3ae41dcdb926f416370264cedb8ecd1f7fda7d2c7594da0fece0c7f`
+- payload (kernel.bin) sha256 `6d025144a9cd59a7a5adadb186feac9d4826ced22fcb272e5227f2d4ada56e82`
+- 门禁 `artifacts/gate/LOCK-20261212-1610/`：`gate_all --finalize` → logs verified 15/15（14 既有门 + locktest）、log content OK、pixel 10 组全 PASS、RESULT = GREEN；`check_link_layout --strict` RC=0，`_bss_end=0x01a2cbe8`（arena `[0x02000000,0x02800000)` 内）
+- verify_iso_payload = MATCH（offset 10725376 / size 1920096）
+- locktest 已纳入 `gate_all.sh`（门名 `locktest`，`tools/gate_all.sh:161`）；四条 `LK:` 判据在门禁构建上复现 PASS，串口摘录 `$OUT/locktest.serial.txt`、`artifacts/lock-1212/serial-locktest-gate.txt`
+- 变化：J7 `mutex` + `waitqueue` 原语（`lock.h`/`lock.c`），UDP 收发队列 / DL 模块表 / 键盘等待点三处接线；非抢占单核心，无优先级继承/无抢占/无 SMP（NOT RUN，不在本条范围）；install-boot 第 15 门 NOT_RUN，不计入
+- 上一件 `catos-v2.83.22.iso` 原样保留未覆盖
+
+## catos-v2.83.22.iso（2026-12-12 12:5x，feat/integrate-1212 @ 956786d，p58 指针槽修复后，14/14 GREEN）
+- 文件 `artifacts/delivery/catos-v2.83.22.iso`，12,679,168 B
+- 整镜像 sha256 `c81ea0274f53a39ba8fbe32706ebaeb3317e41cd9a510fd1fec6302a6458e691`
+- payload (kernel.bin) sha256 `23f7302f82adecba01826dd42dad4e2c02ccc4bc5a3d4c7e06b1bffba78ac61a`
+- 门禁 `artifacts/gate/P58-20261212-1223/`：`gate_all --finalize` → logs verified 14/14、RESULT = GREEN；`check_link_layout --strict` RC=0，`_bss_end=0x01a2a918`（arena `[0x02000000,0x02800000)` 内）
+- verify_iso_payload = MATCH（offset 10725376 / size 1911504）
+- 变化：`47e8353` 修 `cc.c:2345` 局部指针槽双字存储（指针槽恒 4 B 存，非指针 char 槽仍字节存；Δcode +42 B，code 130,009/131,072）；ce 端内自编译 second-pass stable + fsck 11/11；vprobe 10/10；e3 2/2；install-boot 第 15 门 NOT_RUN，不计入 14/14
+- 上一件 `catos-v2.83.21.iso` 原样保留未覆盖
+
 ## catos-v2.83.21.iso（2026-12-12 10:2x，feat/integrate-1212 @ 85ac0d7，自举线 cc-bootstrap2 合并后，14/14 GREEN）
 - 文件 `artifacts/delivery/catos-v2.83.21.iso`，12,679,168 B
 - 整镜像 sha256 `2e8d616255d8df4386e18a7fcdcc93aaae551452c9665971ec3345252fc08f4b`

@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 131072 src 172032 tok 32500 data 131072 sym 1024 st 16
+source: /CC.C
+  149817 bytes, 30005 tokens
+  code 129967 B, data 89316 B
+  image 219307 bytes
+OK -> /BIN/CC3.CE

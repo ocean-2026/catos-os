@@ -18,6 +18,7 @@
 #include "install.h"
 #include "net.h"
 #include "task.h"
+#include "lock.h"
 #include "fpu.h"
 #include "hw.h"
 #include "snd.h"
@@ -2513,6 +2514,7 @@ static const char *BUILTIN_NAMES[] = {
     "rm", "cp", "mv", "format", "edit", "run", "sudo",
     "whoami", "id", "lsuser", "users", "caps", "login", "su", "useradd",
     "userdel", "passwd", "chcaps", "grants", "chmod", "chown", "history", "ps",
+    "locktest",
     "top", "jobs", "log", "hwinfo", "acpi", "smp", "sndinfo", "sndtest", "snddiag", "sndcaps", "hdadbg", "pcspkchk", "es1370gr", "cs4231dbg", "cs4231code", "cs4231set", "opl2dbg", "opl2chk", "netcfg",
     "uptime", "kill", "curl", "ping", "dns", "udp", "netdiag", "sshd",
     "faultinfo", "crashlog", "fsck", "color",
@@ -8202,6 +8204,7 @@ static const char *sh_cmds[] = {
     "bsod","blue","panicmode",
     "groupadd","groups","daemon","history","id","jobs","kill","lang","log","login","ls","lsuser","mem","mkdir","mount","mv","umount",
     "netcfg","netdiag","pkg","passwd","ping","ps","reboot","rm","rmdir","run","sshd",
+    "locktest",
     "fpu",
     "setenv","rain","sl","sndinfo","sndtest","snddiag","sndcaps","hdadbg","pcspkchk","es1370gr","cs4231dbg","cs4231code","cs4231set","opl2dbg","opl2chk","stop","style","su","sudo","text","top",
     "head","tail","wc","tree","touch","udp","uname","unalias","unset","uptime","usb","useradd","userdel","useredit",
@@ -8980,6 +8983,7 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "sndinfo"))     cmd_sndinfo(arg);
         else if (!strcmp_(cmd, "sndregs"))     cmd_sndregs();   /* v2.72 */
         else if (!strcmp_(cmd, "fprobe"))      cmd_fprobe();    /* v2.72 */
+        else if (!strcmp_(cmd, "locktest"))   locktest_cmd();  /* J7: mutex/wq 探针 */
         else if (!strcmp_(cmd, "sndmap"))      cmd_sndmap();    /* v2.72 */
         else if (!strcmp_(cmd, "sndtest"))     cmd_sndtest(arg);
         else if (!strcmp_(cmd, "snddiag"))     cmd_snddiag(arg);

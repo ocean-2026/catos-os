@@ -8,6 +8,7 @@
 
 #include "net.h"
 #include "task.h"
+#include "lock.h"
 #include "../include/tls.h"
 #include "../include/kstring.h"
 extern volatile uint32_t timer_ticks;
@@ -595,8 +596,18 @@ static struct {
     uint8_t  pseudo[12 + 8 + 2048];   /* UDP checksum scratch (pseudo hdr + datagram) */
 } udp = { 0xC000, {0}, 0, 0, 0, {0}, {0} };
 
+/* J7: mutex 保护 UDP 收发上下文（rx_data/rx_len/pseudo 共用槽位）。
+ * 非抢占下这把锁保护的是睡眠/唤醒交接点，不是 CPU 并行。 */
+static mutex_t udp_lock;
+static int     udp_lock_ready;
+static void udp_lock_ensure(void) {
+    if (!udp_lock_ready) { mutex_init(&udp_lock); udp_lock_ready = 1; }
+}
+
 static void udp_send_pkt(const uint8_t dst[4], uint16_t dport, uint16_t sport,
                          const uint8_t *payload, uint32_t plen) {
+    udp_lock_ensure();
+    mutex_lock(&udp_lock, task_current()->tid);
     uint8_t seg[8 + 1460];
     wr16(seg + 0, sport);
     wr16(seg + 2, dport);
@@ -618,10 +629,13 @@ static void udp_send_pkt(const uint8_t dst[4], uint16_t dport, uint16_t sport,
     if (ck == 0) ck = 0xFFFF;
     wr16(seg + 6, ck);
     ip_send(dst, 17, seg, 8 + plen);
+    mutex_unlock(&udp_lock, task_current()->tid);
 }
 
 static void udp_handle(const uint8_t *iph, const uint8_t *seg, uint32_t seglen) {
-    if (seglen < 8) return;
+    udp_lock_ensure();
+    mutex_lock(&udp_lock, task_current()->tid);
+    if (seglen < 8) { mutex_unlock(&udp_lock, task_current()->tid); return; }
     uint32_t ulen = rd16(seg + 4);
     if (ulen < 8 || ulen > seglen) ulen = seglen;
     /* verify the UDP checksum when the sender computed one (0 = none):
@@ -636,7 +650,7 @@ static void udp_handle(const uint8_t *iph, const uint8_t *seg, uint32_t seglen) 
         for (uint32_t i = 0; i < ulen && i < 2048; i++) pseudo[o++] = seg[i];
         /* odd trailing byte pads with zero (pseudo[] was not zeroed...) */
         if (ulen & 1) pseudo[o++] = 0;
-        if (ip_checksum(pseudo, o) != 0) return;   /* corrupt: drop */
+        if (ip_checksum(pseudo, o) != 0) { mutex_unlock(&udp_lock, task_current()->tid); return; }
     }
     uint32_t plen = ulen - 8;
     if (plen > sizeof(udp.rx_data)) plen = sizeof(udp.rx_data);
@@ -645,6 +659,7 @@ static void udp_handle(const uint8_t *iph, const uint8_t *seg, uint32_t seglen) 
     udp.rx_dport = rd16(seg + 2);
     udp.rx_len = plen;
     for (uint32_t i = 0; i < plen; i++) udp.rx_data[i] = seg[8+i];
+    mutex_unlock(&udp_lock, task_current()->tid);
 }
 
 /* public (CE API): send a UDP datagram to "ip:port" (ip may be a hostname) */
@@ -664,7 +679,9 @@ int net_udp_send(const char *ip, uint16_t port, const uint8_t *data, uint32_t le
  * -1 on bad args. */
 int net_udp_recv(char *ip_out, int *port_out, uint8_t *buf, int max) {
     if (!net_ready || !buf || max <= 0) return -1;
-    if (udp.rx_len == 0) return 0;
+    udp_lock_ensure();
+    mutex_lock(&udp_lock, task_current()->tid);
+    if (udp.rx_len == 0) { mutex_unlock(&udp_lock, task_current()->tid); return 0; }
     uint32_t n = udp.rx_len;
     if (n > (uint32_t)max) n = (uint32_t)max;
     for (uint32_t i = 0; i < n; i++) buf[i] = udp.rx_data[i];
@@ -682,6 +699,7 @@ int net_udp_recv(char *ip_out, int *port_out, uint8_t *buf, int max) {
     }
     if (port_out) *port_out = (int)udp.rx_sport;
     udp.rx_len = 0;
+    mutex_unlock(&udp_lock, task_current()->tid);
     return (int)n;
 }
 

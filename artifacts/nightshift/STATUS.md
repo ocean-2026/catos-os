@@ -964,3 +964,64 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - 文档：新增 `docs/developer/94-差距评估/CatOS-与先进OS-差距评估-2026-12-12.md`（成熟度分档 + 三个结构性差距 + 32 位天花板边界）；§18.5 余量墙更新为 code 129,967/131,072（余 1,105）；§17 新增 `T-2026-12-12-05`（p58 局部 `char *p="ab"` 下标段错误，既存真 bug，12-14 截止）。
 - 推送（06:00 解禁后）：`main` 6402d0d→`217cbd2`（118 条）、`feat/install-line` 同步、`feat/integrate-1212`（新分支）、`feat/cc-bootstrap2` e4f9b49→`11402fb`（58 条）、`merge-verify-1212`（新分支）。
 - 未完成：`T-2026-12-12-03` 玻璃背景采样未接通（三候选接缝已定位）；`T-2026-12-12-02` 菜单字母头裁切；拖动 p95 41 ms；1280 下 surface 池降级；variadic/int64 待预算决议；p58 未修。
+
+## 2026-12-12 12:5x p58 指针槽修复后全量门禁 + v2.83.22 收口
+
+- 基线 HEAD `956786d`（其上 `47e8353` 修 `cc.c:2345` 局部指针槽双字存储；`956786d` 证据提交）；工作区干净、guest 起跑前空闲。
+- **全量 14 门 finalize GREEN**（`artifacts/gate/P58-20261212-1223/`，payload `23f7302f…c61a`）：ce 端内自编译 second-pass stable lost/cross/bad/loop 全 PASS、second-pass-is-later PASS、fsck_volume_regress 11/11；vprobe 10/10（无 `IB:install-begin`）；e3 2/2；pixel 10 组全 PASS；drag/dedup/kinds/link + 6 组 stack 全 GREEN；`check_link_layout --strict` RC=0，`_bss_end=0x01a2a918`。install-boot 第 15 门 NOT_RUN，不计入 14/14。
+- **交付件 `artifacts/delivery/catos-v2.83.22.iso`**：12,679,168 B，整镜像 `c81ea027…8e691`，payload `23f7302f…c61a`，verify_iso_payload=MATCH（offset 10725376 / size 1911504）；v2.83.21 / v2.83.20 原样保留。
+- 本轮未 push、未同步 `D:\CatOs`；T-2026-12-12-03 玻璃采样、T-2026-12-12-02 菜单字母头裁切仍未修，与本件无关。
+- menu-alpha：本轮 pixel 门禁 10 组无 menu 组，dlg 静帧仅 Notepad 对话框、开始菜单未展开，无 A-Z 字母头可裁，按口径跳过（未新增探针、未改断言）。
+
+## 2026-12-12 J7 并发原语（lock-1212，进行中，未收口）
+- 基线 `d7e30ec`，工作树 `feat/lock-1212`；本地 commit `b4a2747`（原语+探针）、`71a937c`（接线+门+驱动）；**未 push**。
+- 探针四条判据串口全 PASS（`artifacts/lock-1212/serial-locktest.txt`，驱动 `RESULT=PASS rc=0`）：mutex sum=10000 expect=10000；reentry depth=2 held=1 released=1；wq one/all sleeps=1000 wakes=1000；isr rounds=1000 lost=0。
+- strict RC=0，`_bss_end=0x01a2cbe8`。
+- **未完成**：全量门禁（14 既有 + locktest）`gate_all.sh --finalize` 未跑；新设计页/总表 J7 §526/台账回填未写；ISO 未出（等核对后另行通知 `catos-v2.83.23.iso`）。
+- 用时：约 12:53 → 13:46（含排查 mutex 未 init 死锁、r0 调度让出点）。
+
+## 2026-12-12 J7 并发原语收口（lock-1212，GREEN，v2.83.23 已出）
+- 工作树 `feat/lock-1212`，基线 `d7e30ec`；commit `b4a2747`（原语+探针）、`71a937c`（三处接线+locktest 门+驱动）、`23f062d`（证据/STATUS），收口提交另记。**未 push、未合 main**。
+- **全量门禁 finalize GREEN**（`artifacts/gate/LOCK-20261212-1610/`，payload `6d025144…ada56e82`）：logs verified 15/15（14 既有门 + locktest）、log content OK、pixel 10 组全 PASS；ce fsck 11/11 + second-pass stable 全 PASS；e3 2/2；vprobe 10/10；drag/dedup/kinds/link + 6 组 stack 全 GREEN；`check_link_layout --strict` RC=0，`_bss_end=0x01a2cbe8`。install-boot 第 15 门 NOT_RUN，不计入。
+- **locktest 已纳入 gate_all**（门名 `locktest`，`tools/gate_all.sh:161`）；四条 `LK:` 判据在门禁构建上复现 PASS，串口 `$OUT/locktest.serial.txt`、`artifacts/lock-1212/serial-locktest-gate.txt`。
+- **交付件 `artifacts/delivery/catos-v2.83.23.iso`**：12,687,360 B，整镜像 `376c7c1f…ce0c7f`，payload `6d025144…ada56e82`，verify MATCH（offset 10725376 / size 1920096）；v2.83.22 及更早原样保留。
+- 口径：非抢占单核心，mutex 保护睡眠/唤醒交接点而非 CPU 并行；抢占/SMP/优先级继承 NOT RUN，不在本条范围。
+- 特殊：ce 首跑红为 fixture 缺失（`catos_disk.img` 未随 worktree 带出，非接线问题），从主树补齐后 GREEN；全程未 push。
+
+## 2026-12-12 16:50 J7 并发原语收口（今日目标：三大结构性差距之"并发模型"）
+
+- 起止：12:53 设计/开工 → 16:50 合并入库（约 4 h；其间 p58 修复门禁轮 12:10–12:55 并行收尾）。
+- 交付：`mutex` + `waitqueue` + 丢失唤醒探针——`kernel_v25/include/lock.h`、`src/lock.c`（`mutex_t{owner_tid,depth,wq}` 重入计数、`wq_sleep/wq_wake_one/wq_wake_all`、ISR 只许 `wq_wake_*`），三处真实接线 `netstack.c`（收发队列）/`dl.c`（open/close 路径，`preempt_disable` 桩保留）/`task.c`（键盘 ISR→shell 等待点，修掉审计指出的"入队后、睡眠前"窗口）。
+- 判据（`artifacts/gate/LOCK-20261212-1610/locktest.log`，串口原文）：`LK:mutex sum=10000 expect=10000 PASS`、`LK:reentry depth=2 held=1 released=1 PASS`、`LK:wq one sleeps=1000 wakes=1000 PASS`、`LK:wq all sleeps=1000 wakes=1000 PASS`、`LK:isr rounds=1000 lost=0 PASS`。
+- **门禁集合自本轮起为 14+1=15**（新增 `locktest` 断言门；`install-boot` 仍单列第 16 门 NOT_RUN 不计入）：`artifacts/gate/LOCK-20261212-1610/` 15/15 GREEN，payload `6d025144…ada56e82`，`--strict` RC=0。
+- 交付件 `catos-v2.83.23.iso`：12,687,360 B，sha256 `376c7c1f…ce0c7f`，verify MATCH；v2.83.19/20/21/22 保留。
+- 合并：`feat/integrate-1212` ← `feat/lock-1212`，合并提交 `def5ccb`；文档 `docs/developer/93-设计规格/kernel/并发原语与丢失唤醒语义.md`（含"非抢占下 mutex 保护的是睡眠/唤醒交接点，不是 CPU 并行"口径与两个踩坑：静态 `mutex_t` 必须 `mutex_init`、R0 worker 等待点改 `task_yield()`）。
+- 另：`92-经验与判例` §49 关闭 `#52`/`#55`（宿主链依据，guest 双段自举仍 NOT RUN），p58 存槽宽度 bug 记录在案（`47e8353`，Δcode +42 B）。
+- 未做（不在本日范围）：抢占点、AP bring-up/IOAPIC 路由、优先级继承；`T-2026-12-12-03` 玻璃采样仍挂（12-14 截止）。
+
+## 2026-12-12 17:20 全部合并轮：文档分支并入 + D:\CatOs 同步
+
+- 合并（docs/证据 only，不改内核）：`3919089` merge `merge-verify/71ff225`（合并后自举链复核证据）、`4ca97cf` merge `perf/integ`（性能证据文档）。main = `4ca97cf`，`feat/integrate-1212`/`feat/install-line` 同点，已 push。
+- 本地镜像同步：`D:\CatOs` 从 `20786e55` 对齐到 `4ca97cf3`（fetch 后 `reset --hard origin/main`；该目录为镜像用途、只有未跟踪产物，无本地提交损失）。`artifacts/delivery/` 下 v2.83.19–v2.83.23 五个 ISO 齐备，v2.83.23 = 12,687,360 B。注意：该克隆已变浅仓库（`--depth=1`），`--unshallow` 在本机网络下超时，若日后要完整历史需重新 clone。
+- **未合并（有意不并，等各自门禁）**：`probe/cjkwrap-1207`(9)、`gui4-patches`(8, 其中 3 条未吸收且 T-05-07 方案与"各保四角"拍板冲突)、`feat/smp`(5, 只读观测/ahci 未打通)、`feat/hw-1206`(5)、`integration/1210-night`(4, 仅 1 条文档未吸收)、`gui4-night`(3, 全部已等价吸收)、`feat/k6-abi-reg`(2, D1 未闭环、总表标"不合并")、`feat/blkpreview`(2, 11-25 规格样例)、`feat/gui-evidence`(2)、`feat/threads-e12`(3, 纯文档且已部分吸收)。判据：含未过 15 门的内核改动一律不进 main。
+
+## 2026-12-12 17:4x 每日收束（七项）
+
+1. **上游**：`Nothing-Left2024/CatOS-Next` `master` 仍 `c55c84b8`，与 12-11 记录一致 ⇒ 无新增可学点，不新增条目、不抄代码（记录 `docs/developer/91-上游学习/上游复核-2026-12-12-无新增.md`）。
+2. **项目梳理**：`T-2026-12-12-05`（p58 局部 `char *p` 下标段错误）由"☐ 未修"改为"🟢 已修复并合入 main"，带 commit/判据/门禁路径；`T-2026-12-12-04`（向导 Esc 取消）本日已闭环、`T-2026-12-12-01` 当日关闭；仍开：`-02`（菜单字母头裁切，非阻断）、`-03`（玻璃背景采样，12-14 截止）。
+3. **目录整理**：仓库根散落的 15 个 `catos-v2.83.*.iso`（共 182 MB，均被 `*.iso` 忽略）移入 `artifacts/iso-scratch/`；根目录不再有 `.log/.png/.bundle/临时脚本`；门禁产物仍由 `artifacts/gate/`（自身忽略）+ `*.iso`/`kernel_v25/build/*.bin` 规则覆盖。未动 `D:\CatOs` 中历史 ISO。
+4. **提交与推送**：今日新增提交见本节后附 `git log`；`main` 已推到远端（详见下一条"推送"段）。
+5. **萃取**：今日可复用结论已落正式文档——`docs/developer/93-设计规格/kernel/并发原语与丢失唤醒语义.md`（含"非抢占下保护睡眠/唤醒交接点"口径、两个踩坑）、`docs/developer/92-经验与判例/CatOS-内核问题清单.md §49`（#52/#55 结案 + p58 存槽宽度判例）。夜间临时报告仅留索引，不再单列正文。
+6. **截图**：今日两项改动（`cc.c` 存槽宽度、mutex/waitqueue/ISR 唤醒）**均无可见 GUI 变化**，按纪律不以旧图充数；证据为串口原文与门禁日志：`artifacts/gate/LOCK-20261212-1610/locktest.log`（`LK:*` 五行）、`artifacts/lock-1212/serial-locktest{,-gate}.txt`、`artifacts/gate/P58-20261212-1223/SUMMARY.txt`。
+7. **自举线**：本轮唤醒后在宿主层做 B2 固定点脚本固化、B3 余量预算卡、B5 缺口分析（详见其汇报，未起 QEMU、未 push）。
+
+### 17:5x 补：自举线当轮产出入库
+- B2 `artifacts/cc-bootstrap/20261212-1735-b2-selfcheck/`（`verify_bootstrap.sh --host` 产物自持化自测：默认单跑 / `--judge-only` / repro 兼容三口径日志，固定点 `d2fa6f42…`/219,349 B 与 12:10 一致）
+- B3 `artifacts/cc-bootstrap/20261212-1735-budget-gaps/B3-budget.md`（剩余 5 例 conformance 失败的 code/token 预算对照，按"先易后难 + 余量 ≥ 300 B"排序）
+- B5 `artifacts/cc-bootstrap/20261212-1735-budget-gaps/B5-gaps.md`（p32/p47 函数指针数组缺口结论：定位到数组衰减路径，判定需改造、本轮不改代码）
+- 入库方式：三笔 docs-only 提交按 **cherry-pick** 落到 main（`7c9f3a7`/`4fd924e`/`7810002`），不并 `p58/1212` 分支本体（该分支基线早于 J7 锁合并，直接 merge 会把 `task.c` 回退 56 行）。
+
+### 18:1x 吸收轮（用户："把有用的东西先吸收一下"）
+- **工具**：`tools/verify_bootstrap.sh` 自持化改造摘入主干（`63ec7be`，源自 `p58/1212` `d588180`，基线同为 `846f3b5`，cherry-pick 无冲突）；主干复跑 PASS rc=0、1.3 s、两侧 219,349 B / `d2fa6f42…`。
+- **文档**：新增 `docs/developer/93-设计规格/cc/自举编译器预算与缺口-2026-12-12.md`（基线表 / 5 例预算账 / p32+p47 落点与红线 / 开刀顺序 / 工具三态与产物口径），总表补 §18.23（`af0d82f`）。
+- **仓库体积**：`.CE` 与 `host/` 构建副本入 `.gitignore`，1.2 MB 产物只留 `host-fixedpoint.txt`。

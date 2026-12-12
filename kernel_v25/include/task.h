@@ -37,6 +37,7 @@ typedef enum {
                        woken by the peer's write/read/close   */
     T_ZOMBIE,       /* exited, waiting to be reaped          */
     T_STOPPED,      /* v2.52: suspended by SIGTSTP, held by job control */
+    T_WAIT_WQ,      /* J7: blocked on a waitqueue (mutex/wq_sleep) */
 } tstate_e;
 
 /* v2.52 minimal signal abstraction for job control.  This is NOT the full
@@ -171,6 +172,17 @@ int      task_exec_into_current(const char *path, int argc, char **argv,
                                 int uid);
 /* v2.52: minimal signal delivery.  Returns 0 ok, -1 no such task. */
 int      task_signal(int tid, int sig);
+/* ---- J7 wq/mutex helpers --------------------------------------------- */
+/* ISR-safe: if the task waits on a waitqueue/keyboard, flip it to READY
+ * and mark a pending reschedule.  No sleep, no schedule, no alloc. */
+void task_wakeup(int tid);
+/* Reap a zombie r0 task (static per-slot stack): mark slot T_UNUSED.
+ * Returns 0 reaped, -1 not a zombie. */
+int  task_reap_zombie(int tid);
+/* J7: block the current task on the keyboard waitqueue (enqueue + state
+ * under one cli segment).  Used by the render consent gate. */
+void kb_wait_block(void);
+
 /* Wait for a child to either exit (reaped, returns 0) or stop (returns 1). */
 int      task_wait_child_or_stop(task_t *child);
 

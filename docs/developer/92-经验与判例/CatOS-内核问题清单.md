@@ -1295,3 +1295,16 @@ RESULT = GREEN
 `long long` 在 `cc.c:1966` 显式拒绝。S1（存储+截断，约 180–260 行）+ S2（运算/调用，约 +250 行）见
 `artifacts/cc-bootstrap/20261211-1240-diag/int64-fix-draft.md`；本轮未改生产代码，不得记作通过。
 建议下一批最小类改挑 init-list（040/041）或 multi-array（047/048），二者不碰类型系统。
+
+## §49 2026-12-12 16:1x 午间核对轮：#52 / #55 结案关闭 + p58 存槽宽度真 bug 修复
+
+> 本节按固定职责核验"待核对/待验证/未验证/❓"面。**§2 表 #52 / #55 的状态以本节为准**（表格行保留原文以存历史）。
+> 依据全部是**宿主链**（自举固定点 / conformance / repro / 差分探针）；guest 内双段自举仍属 NOT RUN，本节不据此宣称"内核内已验证"。
+
+| 编号 | 本轮裁定 | 依据 |
+|---|---|---|
+| **#52**（`CC2.CE` 固定点未验证） | ✅ **关闭**：`verify_bootstrap --host` 反复成立，CC2==CC3 **219,349 B / md5 `d2fa6f42961484b1df1d80e23f742da7` / sha256 `50740de9…`**，size/md5/sha256/逐字节全一致；合并前后两轮独立复跑（`7a6bd0b3…`/219,307 B 与修 p58 后 `d2fa6f42…`/219,349 B）均为 PASS | `artifacts/cc-bootstrap/20261212-1210-p58/fp/host-fixedpoint.txt`、`artifacts/cc-bootstrap/20261212-0805-differential/fp/host-fixedpoint.txt`、分支 `merge-verify-1212`（`42e6ff8`） |
+| **#55**（CC2 自编译在 `line 31: SRC_MAX [token: id 'typedef']` 失败） | ✅ **关闭（不复现）**：CC2 自编当前 `cc.c` 输出 `149,825 bytes / 30,008 tokens → code 130,009 / data 89,316 / image 219,349 → OK -> /BIN/CC3.CE`，stage2 前 40 行无 `line 31`、无 `SRC_MAX`、无 `typedef` 诊断；旁证：现行 `cc.c:31` 已是 `#include "ce_abi.h"`，当年报错指向的语句已不在原位置 | `artifacts/cc-bootstrap/20261212-1210-p58/fp/host-stage2.log`、`logs/conformance-pass1.md`/`pass2.md`（75/5 两遍逐字节一致） |
+| **p58（新登记 → 已修）** | ✅ **已修**：`char *p="ab"; p[0]+p[1]` 由 rc **139**（段错误）→ **195**（='a'+'b'，与 gcc 一致）。根因**不是**装载基址或下标顺序，而是 `cc.c:2345` 局部标量存槽守卫只判 `sz==1`、漏判指针：`char *p`（`ptr=1, sz=1, is_arr=0`）走了字节存 `88 08`（`mov [eax],cl`），槽高 3 字节为栈残渣 → 野指针。修法：守卫补 `!ptr`，指针槽恒双字存 `89 08`。Δcode **+42 B**（129,967→130,009，余 1,063 B） | 修复 `47e8353`、证据 `956786d`、报告 `artifacts/cc-bootstrap/20261212-1210-p58/REPORT.md`（含旧/新镜像指令对照、三环排除过程、差分探针 64/68 且 p58 翻绿）；门禁 `artifacts/gate/P58-20261212-1223/`（14/14 GREEN，ce 端内自编译无回归，payload `23f7302f…`） |
+
+**扫描结果**：本清单"No new unadjudicated rows"仍成立；`待核对/待验证/未验证/❓` 字样现存位置均已在 §34/§37/§49 结案或写明缺证条件。仍未闭合的只有一条，且缺什么是明确的：**guest 内双段自举（kernel 内 cc2==cc3 真链路）NOT RUN** —— 缺"独占 QEMU 的一轮 `run-fixedpoint.sh --mode all`"，未跑前不得写成通过。

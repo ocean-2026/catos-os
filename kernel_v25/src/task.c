@@ -14,6 +14,7 @@
 #include "task.h"
 #include "locale.h"
 #include <stddef.h>
+#include "lock.h"
 #include "fpu.h"
 #include "usb.h"
 #include "io.h"
@@ -465,6 +466,7 @@ uint32_t sched_timer_tick(int_frame_t *f) {
     svga_tick();
     con_tick();
     usb_poll();                  /* v2.26 UHCI/HID keyboard polling (10ms gate) */
+    locktest_tick_hook();        /* J7: ISR-context wq wake hook (probe only) */
     /* CPU accounting for `top`: every tick is charged to whoever is on
      * the CPU when it fires (the idle pseudo-task absorbs idle time) */
     if (cur_task && cur_task != &idle_task_v) cur_task->cpu_ticks++;
@@ -696,6 +698,29 @@ int task_kill(int tid, int by_uid) {
     return 0;
 }
 
+/* J7: ISR-safe wakeup from a waitqueue / keyboard wait.  Only flips the
+ * state to READY and marks a pending reschedule; never sleeps/schedules/allocs. */
+void task_wakeup(int tid) {
+    task_t *t = task_by_tid(tid);
+    if (!t) return;
+    if (t->state == T_WAIT_WQ || t->state == T_WAIT_KB) {
+        t->state = T_READY;
+        need_resched = 1;
+    }
+}
+
+/* J7: reap a zombie r0 task whose stack is the static per-slot kstack. */
+int task_reap_zombie(int tid) {
+    task_t *t = task_by_tid(tid);
+    if (!t || t->state != T_ZOMBIE) return -1;
+    t->kstack_top = 0;
+    t->ksp = 0;
+    t->resume_frame = 0;
+    t->waiter = 0;
+    t->state = T_UNUSED;
+    return 0;
+}
+
 void task_wait_child(task_t *child) {
 #ifdef CATOS_BENCH
     uint64_t _w0 = perf_now();
@@ -775,7 +800,7 @@ int task_count(void) {
 void task_ps_print(void) {
     static const char *names[] = {
         "UNUSED", "READY ", "RUN   ", "SLEEP ", "KB    ", "CHILD ", "ZOMBIE",
-        "STOP  ",
+        "STOP  ", "WQ    ",
     };
     w("TID  UID   RING  STATE   NAME\n");
     for (int i = 0; i < MAX_TASKS; i++) {
@@ -794,6 +819,21 @@ void task_ps_print(void) {
 
 static volatile int console_owner = TID_SHELL;
 
+/* J7: keyboard waitqueue.  Enqueue + mark T_WAIT_KB happen under the same
+ * cli segment, so a key ISR firing between the two cannot lose the wakeup. */
+static wq_t kb_wait_wq;
+static int  kb_wait_wq_ready;
+
+static void kb_block(void) {
+    uint32_t irq = lock_irq_save();
+    wq_add(&kb_wait_wq, cur_task->tid);
+    cur_task->state = T_WAIT_KB;
+    lock_irq_restore(irq);
+    task_block(T_WAIT_KB);
+}
+
+void kb_wait_block(void) { kb_block(); }
+
 int console_try_own(void) {
     if (console_owner == cur_task->tid) return 1;
     if (console_owner < 0) { console_owner = cur_task->tid; return 1; }
@@ -809,13 +849,9 @@ void console_release(void) {
 int console_owner_tid(void) { return console_owner; }
 
 void console_wake_all(void) {
-    for (int i = 0; i < MAX_TASKS; i++)
-        if (tasks[i].state == T_WAIT_KB) { tasks[i].state = T_READY; need_resched = 1; }
-    /* FIX(2026-10-27): 不能在键盘 ISR 里调用 reschedule()/schedule_to()——
-       schedule_to 注释明确 "never call from an ISR"：ISR 内切换任务会破坏
-       中断帧（ring3 CE 任务被唤醒后无法恢复、getch 永远读不到键）。
-       need_resched 改由安全路径消费：syscall 返回前 preempt_at_syscall_exit，
-       或 idle_main 循环 pick_ready。 */
+    if (!kb_wait_wq_ready) { wq_init(&kb_wait_wq); kb_wait_wq_ready = 1; }
+    /* ISR-safe: wq_wake_all only unlinks + marks READY; no sleep/schedule/alloc. */
+    wq_wake_all(&kb_wait_wq);
 }
 
 void console_wake_release(int tid) {
@@ -1761,7 +1797,7 @@ void isr_syscall(int_frame_t *f) {
             ret = 1;
             break;
         }
-        while (!console_try_own()) task_block(T_WAIT_KB);
+        while (!console_try_own()) kb_block();
         kb_readline(b, max);
         console_release();
         {
@@ -1868,7 +1904,7 @@ void isr_syscall(int_frame_t *f) {
            会把刚唤醒的任务又切走（need_resched 是键盘 ISR 设置的），
            在无抢占路径消费时导致 CE getch 永远读不到键。 */
         while (kb_peek() == 0) {
-            task_block(T_WAIT_KB);
+            kb_block();
         }
         int k = kb_getkey();
         /* v2.52: Ctrl-Z (0x1A) suspends the foreground job, mirroring the

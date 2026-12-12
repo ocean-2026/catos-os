@@ -157,6 +157,8 @@ want e3 && run e3      260 python3 tests/e3_regress.py "$ISO"
 # v2.83 R16 P1：1024x768 下引导+format+10 例比 800x600 更慢，240s 会误报超时；
 # 实测手动 10/10 用时 >240s，故放宽到 420s（判据不变，只放宽墙钟）。
 want vprobe && run vprobe  420 python3 tests/vprobe_regress.py "$ISO"
+# J7: mutex/waitqueue 探针（四条判据 LK: 行，kernel 内置命令 locktest）
+want locktest && run locktest 300 python3 tests/locktest_probe.py "$ISO"
 # pixel 门 = 桌面 golden 断言（dark 组）+ 标题条三色圆点采样断言（dots / dots-hc）。
 # dots 用像素量几何（直径 16±1、圆心距 20±1、右缘留白 8..10、三色落点），不靠 golden；
 # dots-hc 断言 HC 下"中心空 + 描边在 + 圆/方/菱三形状"。任一红则 pixel 门红。
@@ -214,7 +216,7 @@ fi
 # 收尾断言（整轮或 --finalize 才做）：每份门禁日志首行 sha 必须与"镜像里实际被 boot 的载荷"sha 一致
 # 点名核对（不是只数个数）：每个门禁日志必须存在，且首行 sha 与本次载荷一致。
 # 只数总数会放过"e3.log 被换成别的日志"这类偷换。
-GATES="ce e3 vprobe pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link"
+GATES="ce e3 vprobe locktest pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link"
 # 份数由 GATES 列表长度推出：加/删门禁只改 GATES 一处，不再手写 EXPECT
 # build.log 不算门禁日志，单独判存在
 EXPECT=$(echo "$GATES" | wc -w)
