@@ -936,3 +936,14 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - **全量 14 门 finalize GREEN**（`artifacts/gate/NIGHT-20261212d/`，payload `9de7219e…`，`--strict` RC=0，`00e6276`）。
 - **交付件 `artifacts/delivery/catos-v2.83.20.iso`**：12,675,072 B，整镜像 `f3a46b6b…6821`，payload `9de7219e…`，verify_iso_payload=MATCH；v2.83.19 保留不动。
 - 遗留：`T-2026-12-12-03`（玻璃采样未接通，修法已定位到行，需改序 + 重跑 14 门）；`T-2026-12-12-02`（菜单字母头被 14px 块裁切）；拖动帧间隔 p95 41ms 超 33ms（present 等回扫节拍）；1280 下 surface 池 `alloc_fail=4/deg_win=1`。
+
+## 2026-12-12 09:30 T-2026-12-12-03 玻璃采样第 2 轮（门1 红，已回退）
+
+- 任务：修液态玻璃"背景采样未接通"，按 判据→门禁→ISO 三级门串行推进；门1 不过即回退。
+- **结论：未修，工作区已清回 HEAD `d7fc16f`**；无改动 commit、未 push、未出 v2.83.21，交付件仍为 `catos-v2.83.20.iso`（payload `9de7219e…`）。
+- 门1（`gui glwhite` 1280×1024×32）三判据全红，证据 `artifacts/render-1211/attempt-T03/serial-ab-white.txt`：
+  - `GL:sample x=90 y=70 c0=0xD2D2D3 c1=0xD2D2D3 lum0=210 lum1=210 diff=0`（要求 diff≥20）
+  - `GL:blur x=90 y=70 raw0=0xD2D2D3 blur0=0xD2D2D3 raw1=0xD2D2D3 blur1=0xD2D2D3`（要求 blur!=raw）
+  - `GL:hl-in bg=0xD9D9DA ndotl=64 band=1 base=0xD9D9DA`；`GL:hl-in2 bg=0xD2D2D3 … base=0x808080`（bg 未翻到深底 0x1E1E26）
+- 新增候选接缝（下一轮复核，台账 `T-2026-12-12-03` 已记行号）：(a) `vbe24_surf_off()` 早于 `vbe24_surf_blit_to_back`，blit 见 `g_surf=0` 直接 return，surface 体不进影子；(b) `bgcache_snapshot` 帧末快照含窗口，移动窗旧位置被缓存残影恢复；(c) 第二窗 `glass_resize` 疑似堆压力失败、`g_a` 滞留上一窗尺寸（cap=360x260），待读 `GLASS: skip=` 计数核实。
+- 未执行：门2 全量 14 门 + `--strict`、门3 ISO 打包与 INDEX 回填；guest 已确认无 `qemu-system` 残留。
