@@ -1,0 +1,13 @@
+SHA256 ad146fe228b1441eb211c1c19df8b5f4d022c99d6d9ba1a75037ba1bee85b293  vprobe  10:03:17
+PASS format           FAT32 volume ready
+PASS bin-has-vprobe   /bin/vprobe.ce=True
+PASS fr               verdict PASS
+PASS cat              verdict PASS
+PASS hw               verdict PASS
+PASS str              verdict PASS
+PASS strcpy           verdict PASS
+PASS wr               verdict PASS
+PASS fw               verdict PASS
+PASS pw               verdict PASS
+
+steps=10 ok=10 fail=0

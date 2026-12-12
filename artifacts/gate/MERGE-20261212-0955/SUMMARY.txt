@@ -1,0 +1,9 @@
+gate_all MERGE-20261212-0955
+booted payload sha256 = ad146fe228b1441eb211c1c19df8b5f4d022c99d6d9ba1a75037ba1bee85b293
+logs verified   = 14/14
+log content     = OK
+pixel groups    = all groups PASS
+install-boot    = NOT_RUN  (第15门，默认不计入 14/14；连续两轮稳定绿后再议并入)
+source HEAD     = 85ac0d77a3c38e4ae7d76df7b95e4b1211cff78b
+work tree       = CLEAN
+RESULT = GREEN
