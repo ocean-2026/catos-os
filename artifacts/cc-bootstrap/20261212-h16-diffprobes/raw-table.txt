@@ -15,7 +15,7 @@ d12-union-alias                42      42      yes
 d13-union-array-member         42      42      yes
 d14-struct-member              42      42      yes
 d15-fptr-slot                  42      42      yes
-d16-fptr-result-arith          1       42      NO
+d16-fptr-result-arith          42      42      yes
 d17-fptr-ternary-select        42      42      yes
 d18-paren-deref-compound       42      42      yes
 d19-ptr-array-elem             42      42      yes
@@ -24,3 +24,5 @@ d21-schar-negative             42      42      yes
 d22-struct-fptr-member         FAIL    42      NO
 d23-struct-member-compound     42      42      yes
 d24-nested-array-param         42      42      yes
+d25-fptr-rhs-add               42      42      yes
+d26-fptr-lhs-sub               42      42      yes
