@@ -954,3 +954,13 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - **全量 14 门 finalize GREEN**（`artifacts/gate/MERGE-20261212-0955/`，payload `ad146fe2…85b293`）：ce 端内自编译 second-pass stable + fsck 11/11；e3 2/2；vprobe 10/10；pixel 10 组全 PASS；drag/dedup/kinds/link + 6 组 stack 全 GREEN；`check_link_layout --strict` RC=0，`_bss_end=0x01a2a918`。install-boot 第 15 门 NOT_RUN，不计入 14/14。
 - **交付件 `artifacts/delivery/catos-v2.83.21.iso`**：12,679,168 B，整镜像 `2e8d6162…08f4b`，payload `ad146fe2…85b293`，verify_iso_payload=MATCH（offset 10725376 / size 1911504）；v2.83.20 原样保留。
 - 本轮未 push、未同步 `D:\CatOs`；`T-2026-12-12-03` 玻璃采样仍未修（上一轮回退记录在案），与本件无关。
+
+## 2026-12-12 10:35 合并 + 解禁推送（跨夜轮最终收口）
+
+- 起止：01:35 开工 → 10:35 推送完成（约 9 h；其中 07:00–10:35 为按用户"继续、全部完成后合并"追加的合并与复验段）。
+- 合并：`feat/integrate-1212` ← `feat/cc-bootstrap2`，合并提交 `71ff225`；三处冲突按规则裁（`cc.c` 取分支侧最新结构尺寸注释、`repro.sh` 取分支侧 P1–P9 超集、`任务时长台账.md` 双端拼接），`全局待办总表.md` 自动合并。
+- 合并后复验：自举线宿主链在独立工作树 `/home/user/work/merge-cc-verify` 跑通（固定点 `7a6bd0b3…`/219,307 B 与合并前逐字节一致、conformance 75/5 两遍一致、repro P1–P9 GREEN），证据分支 `merge-verify-1212`（`42e6ff8`）。
+- 合并后门禁：**14/14 GREEN**（`artifacts/gate/MERGE-20261212-0955/`，payload `ad146fe2…`，`--strict` RC=0）；交付件 `catos-v2.83.21.iso` 12,679,168 B（`2e8d6162…`），verify_iso_payload MATCH。
+- 文档：新增 `docs/developer/94-差距评估/CatOS-与先进OS-差距评估-2026-12-12.md`（成熟度分档 + 三个结构性差距 + 32 位天花板边界）；§18.5 余量墙更新为 code 129,967/131,072（余 1,105）；§17 新增 `T-2026-12-12-05`（p58 局部 `char *p="ab"` 下标段错误，既存真 bug，12-14 截止）。
+- 推送（06:00 解禁后）：`main` 6402d0d→`217cbd2`（118 条）、`feat/install-line` 同步、`feat/integrate-1212`（新分支）、`feat/cc-bootstrap2` e4f9b49→`11402fb`（58 条）、`merge-verify-1212`（新分支）。
+- 未完成：`T-2026-12-12-03` 玻璃背景采样未接通（三候选接缝已定位）；`T-2026-12-12-02` 菜单字母头裁切；拖动 p95 41 ms；1280 下 surface 池降级；variadic/int64 待预算决议；p58 未修。
