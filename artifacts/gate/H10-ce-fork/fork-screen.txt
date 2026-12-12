@@ -1,0 +1,82 @@
+REACH= True
+
+===== ls /bin : ls /bin =====
+  netinfo.ce
+  ocntools.ce
+  perms.ce
+  punctest.ce
+  sink_ce.ce
+  sndtest.ce
+  spinner.ce
+  stackovf.ce
+  sysinfo.ce
+  vprobe.ce
+  zhdemo.ce
+  --- 32 entries
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== run builtin CC.CE : run /bin/CC.CE =====
+  sndtest.ce
+  spinner.ce
+  stackovf.ce
+  sysinfo.ce
+  vprobe.ce
+  zhdemo.ce
+  --- 32 entries
+root@catos:/# run /bin/CC.CE
+  CatOS cc -- tiny C compiler (target one)
+  --------------------------------------
+  usage: run /bin/cc.ce SRC.C OUT.CE
+  [task 1 'CC' exit(1)]
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== run injected ATKPIPE.CE : run /bin/ATKPIPE.CE =====
+
+  h=-1
+
+  STEP 4: -- read() with poison buffers on a live pipe
+
+
+  STEP 5: -- close all, then channel storm (create/close x50)
+
+  storm ok
+
+  ATK-DONE
+  [task 1 'ATKPIPE' exit(0)]
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+

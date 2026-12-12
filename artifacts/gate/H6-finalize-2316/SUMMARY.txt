@@ -1,0 +1,12 @@
+gate_all H6-finalize-2316
+booted payload sha256 = f5b3bb57ab202ebfd81d74dfaca3ae87e263b90f660124a537747cc0d1a6a349
+logs verified   = 6/15
+log content     = pixel:dark pixel:dots pixel:dots-hc pixel:dots-term pixel:tbar-keys 
+pixel groups    = RED（点名见 logcontent）
+install-boot    = NOT_RUN  (第15门，默认不计入 6/15；连续两轮稳定绿后再议并入)
+source HEAD     = a1c12b7f27e59673d10bff39b89aa79e10bf052a
+work tree       = DIRTY (3 uncommitted entry/entries)
+  |  M artifacts/lock-1212/serial-locktest.txt
+  | ?? artifacts/bug-1212/p01-boot/
+  | ?? artifacts/install-1212/install-boot-run.md
+RESULT = RED: missing:drag missing:dedup missing:kinds missing:stack-stack missing:stack-region missing:stack-flip missing:stack-ztwo missing:stack-window missing:stack-menu missing-log(6/15) logcontent:[pixel:dark pixel:dots pixel:dots-hc pixel:dots-term pixel:tbar-keys ]

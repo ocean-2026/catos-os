@@ -15,6 +15,7 @@
  */
 #include "gui/gui.h"
 #include "gui_int.h"
+#include "gui/tokens.h"
 #include "kvheap.h"
 #include "serial_log.h"
 #include <stdint.h>
@@ -36,6 +37,9 @@ static void reg_ser_dec(uint32_t v);
 
 static void reg_title_accent(block *root, int on) {
     if (!root) return;
+    /* HC 高对比主题不靠 accent 填充标焦点：标题条保持 bar 底色，避免黄底盖住
+     * 空心描边圆点的内芯（dots-hc 判据：圆心须回落到标题条底色）。 */
+    if (gui_active_token() == TOK_HIGH_CONTRAST) return;
     for (block *c = root->first_child; c; c = c->next_sibling) {
         uint8_t want_from = on ? ROLE_BAR : ROLE_ACCENT;
         if (c->st.role_bg == want_from) {
@@ -158,6 +162,7 @@ extern int (*gui_fm_wheel_fn(void))(int dz, void *ud);   /* v2.83 需求 7：文
 extern int  (*gui_im_key_fn(void))(int code, void *ud);
 extern int  (*gui_fm_key_fn(void))(int code, void *ud);
 extern int  (*gui_br_key_fn(void))(int code, void *ud);
+extern int  (*gui_tm_key_fn(void))(int code, void *ud);
 
 typedef int (*hook_key_fn)(int, void *);
 typedef int (*hook_wheel_fn)(int, void *);
@@ -173,6 +178,7 @@ const k_kind_row k_inst_kinds[INST_KIND_MAX] = {
     [INST_KIND_NP]   = { "notepad", TB_KIND_NP,   gui_np_key_fn,   gui_np_wheel_fn   },
     [INST_KIND_IM]   = { "image",   TB_KIND_IM,   gui_im_key_fn,   0                 },
     [INST_KIND_SET]  = { "settings", 0,            0,               0                 },
+    [INST_KIND_TM]   = { "taskmgr",  0,            gui_tm_key_fn,  0                 },
 };
 
 /* 完整性自检：每个合法 kind 必须有 name；顺带打项数供门禁断言 n == INST_KIND_MAX-1。 */

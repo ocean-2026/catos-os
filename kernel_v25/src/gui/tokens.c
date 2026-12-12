@@ -113,9 +113,15 @@ static struct style tok_override;
 static uint32_t accent_override_rgb;
 static int accent_override;
 
+/* 活动令牌枚举 id：override 生效后 active_style 指向 tok_override 副本，
+ * 指针相等判主题会恒假；主题判定一律按此 id 比较，不按 style 指针。 */
+static enum gui_token active_token = TOK_DARK;
+
 const struct style *gui_active_style(void) { return active_style; }
+enum gui_token gui_active_token(void) { return active_token; }
 
 void gui_set_token(enum gui_token t) {
+    active_token = t;
     active_style = gui_token_style(t);
     if (accent_override) {
         tok_override = *active_style;

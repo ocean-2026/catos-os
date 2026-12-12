@@ -144,7 +144,7 @@ static uint32_t tbar_dot_rgb(int kind) {
 }
 
 static int tbar_hc_lights(void) {
-    return gui_active_style() == gui_token_style(TOK_HIGH_CONTRAST);
+    return gui_active_token() == TOK_HIGH_CONTRAST;
 }
 
 /* 在块内按形状画满圆 / 空心环。坐标用 4 倍定点的像素中心，避免浮点。

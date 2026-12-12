@@ -32,6 +32,9 @@ static void gui_menu_toggle(block_id id, int32_t lx, int32_t ly);
 
 static uint32_t s_idle_frame_tick;
 static int gui_idle_step(void);
+#ifdef SETTINGS_REPRO
+static void rps_frame_tick(void);
+#endif
 
 static int strcmp_probe(const char *a, const char *b) {
     while (*a && *b) {
@@ -217,7 +220,6 @@ static const shell_app_t shell_apps[] = {
     { ACT_SETTINGS,   "&Settings",      "设置(&S)",     2,                  1 },
     { ACT_TERM,       "&Terminal",      "终端(&T)",     ICON_APP_TERM,    1 },
     { ACT_CALC,       "Calculator (&K)","计算器(&K)",  ICON_APP_CALC,   1 },
-    { ACT_CANVAS_DEMO,"&Canvas demo",   "画布演示(&C)", ICON_APP_CANVAS, 1 },
     { ACT_TASKMGR,    "&Task manager",  "任务管理器(&M)",ICON_APP_TASKMGR,1 },
     { ACT_INSTALLER,  "&Installer",    "安装器(&I)",   ICON_APP_INSTALLER, 0 },
 };
@@ -239,7 +241,7 @@ static block_id menu_row_ids[MENU_MAX];
  * 不再用负值/0/正值同一 int32 编三义（#229 同源的符号编码联合体）。 */
 #define MENU_ROW_NONE   0
 #define MENU_ROW_ACTION 1   /* arg = 动作码 ACT_* */
-#define MENU_ROW_DEMO   2
+/* 编号 2 空号（原示例块行已移除；编号不重排，保留空号） */
 #define MENU_ROW_RAISE  3   /* arg = 目标 block id */
 #define MENU_ROW_PIN    4   /* 固定项：调度同 ACTION，右键切换固定 */
 static uint8_t  menu_row_kind[MENU_MAX];
@@ -1794,8 +1796,6 @@ static void menu_lang_sync(void) {
                 const shell_app_t *a = app_by_act(menu_row_arg[i]);
                 if (a) label = trs(a->en, a->zh);
             }
-        } else if (menu_row_kind[i] == MENU_ROW_DEMO) {
-            label = trs("Launch &demo", "启动示例(&D)");
         }
         if (!label) continue;
         for (block *c = row->first_child; c; c = c->next_sibling) {
@@ -1867,6 +1867,7 @@ static inst_kind app_inst_kind(int act) {
     case ACT_IMAGES:  return INST_KIND_IM;
     case ACT_BROWSER: return INST_KIND_BR;
     case ACT_SETTINGS:return INST_KIND_SET;
+    case ACT_TASKMGR: return INST_KIND_TM;
     case ACT_TERM:    return INST_KIND_TERM;
     default:          return 0;
     }
@@ -1886,6 +1887,7 @@ static int app_act_from_kind(inst_kind k) {
     case INST_KIND_IM:  return ACT_IMAGES;
     case INST_KIND_BR:  return ACT_BROWSER;
     case INST_KIND_SET: return ACT_SETTINGS;
+    case INST_KIND_TM:  return ACT_TASKMGR;
     case INST_KIND_TERM:return ACT_TERM;
     default:            return 0;
     }
@@ -1949,7 +1951,6 @@ static void pin_toggle(int act) {
 static void shell_app_launch(int act) {
     switch (act) {
     case ACT_NOTEPAD:     gui_notepad_open(0); break;
-    case ACT_CANVAS_DEMO: gui_canvas_demo();   break;
     case ACT_FILES:       gui_filemgr_open(0); break;
     case ACT_IMAGES:      gui_images_open(0);  break;
     case ACT_BROWSER:     gui_browser_open(0); break;
@@ -1994,9 +1995,6 @@ static void on_menu_row(block_id id, int32_t lx, int32_t ly) {
     switch (kind) {
     case MENU_ROW_RAISE:
         gui_focus_raise((block_id)arg);
-        break;
-    case MENU_ROW_DEMO:
-        demo_add_sample();
         break;
     case MENU_ROW_ACTION:
     case MENU_ROW_PIN:
@@ -2217,23 +2215,56 @@ void gui_menu_open(void) {
     if (menu_open) return;
     block_id root_id = gui_root_block()->id;
 
-    blk_spec menu = spec_panel(LAYER_OVERLAY, 260, 0, 2);
-    menu.pad_l = 4; menu.pad_r = 4; menu.pad_t = 4; menu.pad_b = 4; menu.gap = 2;
-    menu_root = b_column(root_id, &menu);
+    blk_spec menu = spec_panel(LAYER_OVERLAY, 0, 0, 2);
+    menu.pad_l = 4; menu.pad_r = 4; menu.pad_t = 4; menu.pad_b = 4; menu.gap = 6;
+    menu.align_cross = XALN_STRETCH;
+    /* Win10 骨架：根为左右两行栏——左窄栏（头像 + 弹簧 + 重启/关机），
+     * 右主列（搜索 + 固定 + A–Z 全部应用）；宽 ≈1/3 屏，高贴满可用区。 */
+    menu_root = b_row(root_id, &menu);
     block *mr = btable_get(menu_root);
     mr->moved = 1;   /* 浮层固定锚点，根 STACK 布局不得改写其绝对位置 */
     mr->st.corner_radius = 16;   /* §16.1 菜单外框 r16 */
 
     menu_row_n = 0;
 
+    /* ---- 左窄栏 ---- */
+    blk_spec rail = spec_panel(LAYER_OVERLAY, 64, 0, 0);
+    rail.gap = 6; rail.align_cross = XALN_CENTER;
+    block_id rail_id = b_column(menu_root, &rail);
+
+    blk_spec av = spec_panel(LAYER_OVERLAY, 40, 40, 0);
+    av.tint_role = 3; av.align_cross = XALN_CENTER;
+    b_icon(rail_id, &av, 8);   /* 头像占位：复用 Start 猫头图标 */
+
+    blk_spec rail_sp = spec_panel(LAYER_OVERLAY, 0, 0, 0);
+    rail_sp.grow = 1;
+    b_column(rail_id, &rail_sp);
+
+    blk_spec reb = spec_panel(LAYER_OVERLAY, 56, 28, 1);
+    reb.align_cross = XALN_CENTER; reb.role_bg = ROLE_PANEL;
+    reb.on_click = on_menu_row;
+    block_id reb_id = b_button(rail_id, &reb, trs(menu_reb_en, menu_reb_zh));
+    menu_register(MENU_ROW_ACTION, ACT_REBOOT, reb_id);
+    blk_spec power = spec_panel(LAYER_OVERLAY, 56, 28, 1);
+    power.align_cross = XALN_CENTER; power.role_bg = ROLE_PANEL;
+    power.on_click = on_menu_row;
+    block_id pow_id = b_button(rail_id, &power, trs(menu_off_en, menu_off_zh));
+    menu_register(MENU_ROW_ACTION, ACT_SHUTDOWN, pow_id);
+
+    /* ---- 右主列 ---- */
+    blk_spec main = spec_panel(LAYER_OVERLAY, 0, 0, 0);
+    main.gap = 6; main.grow = 1; main.align_cross = XALN_STRETCH;
+    block_id main_id = b_column(menu_root, &main);
+
     /* 搜索行：放大镜图标 + 搜索框文本（占位提示）。 */
-    blk_spec sr = spec_panel(LAYER_OVERLAY, 252, 24, 1);
+    blk_spec sr = spec_panel(LAYER_OVERLAY, 0, 24, 1);
     sr.pad_l = 6; sr.pad_r = 6; sr.gap = 6; sr.align_cross = XALN_CENTER;
-    block_id sr_id = b_row(menu_root, &sr);
+    block_id sr_id = b_row(main_id, &sr);
     blk_spec sic = spec_panel(LAYER_OVERLAY, 16, 16, 0);
     sic.tint_role = 3;
     b_icon(sr_id, &sic, 1);
-    blk_spec stx = spec_panel(LAYER_OVERLAY, 200, 16, 0);
+    blk_spec stx = spec_panel(LAYER_OVERLAY, 0, 16, 0);
+    stx.grow = 1;
     menu_search_text = b_text(sr_id, &stx,
         menu_search[0] ? menu_search : trs("Search apps", "搜索应用"));
 
@@ -2241,17 +2272,17 @@ void gui_menu_open(void) {
 
     /* 固定网格（无搜索词时展示；固定项右键可取消）。3 列瓷砖布局。 */
     if (!searching && pin_n > 0) {
-        blk_spec ph = spec_panel(LAYER_OVERLAY, 252, 14, 0);
-        b_text(menu_root, &ph, trs("Pinned", "固定"));
+        blk_spec ph = spec_panel(LAYER_OVERLAY, 0, 14, 0);
+        b_text(main_id, &ph, trs("Pinned", "固定"));
         const shell_app_t *pins[PIN_MAX]; int pn = 0;
         for (int i = 0; i < pin_n && pn < PIN_MAX; i++) {
             const shell_app_t *a = app_by_act(pin_list[i]);
             if (a) pins[pn++] = a;
         }
         for (int r0 = 0; r0 < pn; r0 += 3) {
-            blk_spec prow = spec_panel(LAYER_OVERLAY, 252, 0, 0);
+            blk_spec prow = spec_panel(LAYER_OVERLAY, 0, 0, 0);
             prow.gap = 4; prow.align_cross = XALN_CENTER;
-            block_id pid = b_row(menu_root, &prow);
+            block_id pid = b_row(main_id, &prow);
             for (int c = 0; c < 3 && r0 + c < pn; c++) {
                 const shell_app_t *a = pins[r0 + c];
                 blk_spec tile = spec_panel(LAYER_OVERLAY, 76, 52, 0);
@@ -2269,11 +2300,13 @@ void gui_menu_open(void) {
     }
 
     /* 所有应用：过滤词命中标签即显示；先按英文名（忽略 & 与大小写）排序，
-     * 再按首字母分组，列表超高由菜单 OVF_SCROLL 内部滚动。 */
-    blk_spec ah = spec_panel(LAYER_OVERLAY, 252, 14, 0);
-    b_text(menu_root, &ah, trs("All apps", "所有应用"));
-    blk_spec ac = spec_panel(LAYER_OVERLAY, 252, 0, 0);
-    block_id apps_col = b_column(menu_root, &ac);
+     * 再按首字母分组，列表超高由主列 OVF_SCROLL 内部滚动。 */
+    blk_spec ah = spec_panel(LAYER_OVERLAY, 0, 14, 0);
+    b_text(main_id, &ah, trs("All apps", "所有应用"));
+    blk_spec ac = spec_panel(LAYER_OVERLAY, 0, 0, 0);
+    ac.grow = 1; ac.align_cross = XALN_STRETCH;
+    ac.overflow = OVF_SCROLL;
+    block_id apps_col = b_column(main_id, &ac);
 
     const shell_app_t *sorted[SHELL_APP_N];
     int sn = 0;
@@ -2303,41 +2336,22 @@ void gui_menu_open(void) {
         }
         if (grp != last_grp) {
             char g[2] = { grp, 0 };
-            blk_spec gh = spec_panel(LAYER_OVERLAY, 252, 14, 0);
+            blk_spec gh = spec_panel(LAYER_OVERLAY, 0, 14, 0);
             b_text(apps_col, &gh, g);
             last_grp = grp;
         }
         menu_app_row(apps_col, a, 0);
     }
 
-    /* 页脚：用户卡 + 重启 / 关机（均走既有 sys_shutdown dirty 保护路径）。 */
-    blk_spec fr = spec_panel(LAYER_OVERLAY, 252, 24, 0);
-    fr.align_main = ALN_SPACE_BETWEEN; fr.pad_l = 6; fr.pad_r = 6;
-    block_id fr_id = b_row(menu_root, &fr);
-    b_text(fr_id, 0, trs("User", "用户"));
-    blk_spec rbox = spec_panel(LAYER_OVERLAY, 0, 20, 0);
-    rbox.gap = 6; rbox.align_cross = XALN_CENTER;
-    block_id rbox_id = b_row(fr_id, &rbox);
-    blk_spec reb = spec_panel(LAYER_OVERLAY, 96, 20, 1);
-    reb.align_cross = XALN_CENTER; reb.role_bg = ROLE_PANEL;
-    reb.on_click = on_menu_row;
-    block_id reb_id = b_button(rbox_id, &reb, trs(menu_reb_en, menu_reb_zh));
-    menu_register(MENU_ROW_ACTION, ACT_REBOOT, reb_id);
-    blk_spec power = spec_panel(LAYER_OVERLAY, 96, 20, 1);
-    power.align_cross = XALN_CENTER; power.role_bg = ROLE_PANEL;
-    power.on_click = on_menu_row;
-    block_id pow_id = b_button(rbox_id, &power, trs(menu_off_en, menu_off_zh));
-    menu_register(MENU_ROW_ACTION, ACT_SHUTDOWN, pow_id);
-
     /* 探针超高例：追加若干合成行，强制内容高度超过 max_h，走内部滚动。 */
     if (probe_menu_tall) {
         static char tall_labels[16][16];
         for (int t = 0; t < 16 && menu_row_n < MENU_MAX; t++) {
-            blk_spec row = spec_panel(LAYER_OVERLAY, 252, 24, 0);
+            blk_spec row = spec_panel(LAYER_OVERLAY, 0, 24, 0);
             row.pad_l = 8;
             row.on_click = on_menu_row;
             block_id tid = b_row(apps_col, &row);
-            menu_register(MENU_ROW_DEMO, 0, tid);
+            menu_register(MENU_ROW_NONE, 0, tid);
             int o = 0; const char *pre = "Item ";
             while (*pre) tall_labels[t][o++] = *pre++;
             tall_labels[t][o++] = (char)('1' + t); tall_labels[t][o] = 0;
@@ -2358,15 +2372,17 @@ void gui_menu_open(void) {
     int max_w = avail_r - avail_l;
     int max_h = avail_b - avail_t;
 
-    int mw = mr->w, mh = mr->h;
+    /* 宽 ≈1/3 屏；高贴满可用区；列表超高由内部 OVF_SCROLL 滚动。 */
+    int mw = max_w / 3;
     if (mw > max_w) mw = max_w;
-    int overflow = OVF_CLIP;
-    if (mh > max_h) { mh = max_h; overflow = OVF_SCROLL; mr->scroll_y = 0; }
+    if (mw < 180) mw = 180;   /* 窄屏下限，保证两栏可读 */
+    int mh = max_h;
     mr->max_w = (int16_t)max_w;
     mr->max_h = (int16_t)max_h;
     mr->req_w = mw; mr->req_h = mh;   /* 二次 measure 保留钳制后的视口尺寸 */
     mr->w = mw; mr->h = mh;
-    mr->overflow = (uint8_t)overflow;
+    mr->overflow = OVF_SCROLL;
+    mr->scroll_y = 0;
 
     /* ③ 定锚点 / 方向：锚 Start 左边，默认 above（底边贴任务栏上沿）；
      * 上方空间不足则 flip 到任务栏下方；最后 clamp 回屏内安全区。 */
@@ -2966,8 +2982,9 @@ void gui_probe_glwhite(void) {
     gui_begin();
     gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
 
-    /* 下层白底窗 W：360x260 纯白，落在 B 正下方区域。 */
-    blk_spec fw = spec_panel(LAYER_WORK, 360, 260, 0);
+    /* 下层白底窗 W：200x260 纯白，右缘压在 B 矩形内部，使 B 内出现白/深对比边缘，
+     * 供 blur 边缘采样（纯色平填面上盒式模糊恒等于原值，验不了管线）。 */
+    blk_spec fw = spec_panel(LAYER_WORK, 200, 260, 0);
     fw.role_bg = ROLE_NONE; fw.bg = 0xFFFFFFu;
     fw.anchor = ANC_L | ANC_T; fw.px_x = 180; fw.px_y = 80;
     block_id Wid = b_free(0, &fw);
@@ -2989,8 +3006,20 @@ void gui_probe_glwhite(void) {
 
     int cx = ob ? ob->w / 2 : 90;
     int cy = ob ? ob->h / 2 : 70;
+    /* 探针显式锁定目标窗 B 的槽（按 block id）；未命中不拿后捕获窗兜底。 */
+    glass_probe_target(Bid);
+    ser_write("GL:tgt id="); ser_dec(Bid);
+    ser_write(" w_id="); ser_dec(Wid);
+    ser_write(" matched="); ser_dec(glass_probe_target_matched() ? 1 : 0);
+    ser_write("\n");
     uint32_t s0 = glass_probe_capture(cx, cy);
     uint32_t b0 = glass_probe_blur(cx, cy);
+    /* 对比边缘采样：W 右缘落进 B 矩形内，取边缘带内一点验 blur 是否把邻域平均进来。 */
+    int ex = (ob && ow) ? (ow->x + ow->w - ob->x) : cx;
+    if (ex < 4) ex = 4;
+    if (ob && ex > (int)ob->w - 4) ex = ob->w - 4;
+    uint32_t se0 = glass_probe_capture(ex, cy);
+    uint32_t be0 = glass_probe_blur(ex, cy);
     uint32_t f0 = gfx24_getpx(ob->x + cx, ob->y + cy);
     uint32_t hl_l0 = gfx24_getpx(ob->x + 2, ob->y + cy);
     uint32_t hl_r0 = gfx24_getpx(ob->x + ob->w - 3, ob->y + cy);
@@ -3027,6 +3056,12 @@ void gui_probe_glwhite(void) {
     ser_write("GL:blur x="); ser_dec(cx); ser_write(" y="); ser_dec(cy);
     ser_write(" raw0="); glab_hex(s0); ser_write(" blur0="); glab_hex(b0);
     ser_write(" raw1="); glab_hex(s1); ser_write(" blur1="); glab_hex(b1); ser_write("\n");
+
+    ser_write("GL:blur-edge x="); ser_dec(ex); ser_write(" y="); ser_dec(cy);
+    ser_write(" raw="); glab_hex(se0); ser_write(" blur="); glab_hex(be0);
+    ser_write(" diff="); ser_dec(glab_lum(se0) >= glab_lum(be0) ?
+                                glab_lum(se0) - glab_lum(be0) :
+                                glab_lum(be0) - glab_lum(se0)); ser_write("\n");
 
     ser_write("GL:hl-in bg="); glab_hex(bg0);
     ser_write(" ndotl="); ser_dec(dot0);
@@ -3340,10 +3375,22 @@ void gui_probe_menu(void) {
     block_id menu_ids[32];
     items = menu_collect(menu_ids, 32);
 
-    /* 触发 Launch demo 条目：应新增一个示例块并关闭菜单。 */
+    /* 触发 Launch demo 条目：命中首个可启动应用行（PIN 或非电源类 ACTION），
+     * 点击后关闭菜单。两栏骨架下根首子是左窄栏，且重启/关机按钮也注册为
+     * ACTION，故跳过电源动作，避免探针误触发重启。 */
     block *mr = btable_get(menu_root);
     block *launch = 0;
-    if (mr) for (block *c = mr->first_child; c; c = c->next_sibling) launch = c;
+    if (mr) {
+        int li = -1;
+        for (int i = 0; i < menu_row_n; i++) {
+            int k = menu_row_kind[i], a = menu_row_arg[i];
+            if (k == MENU_ROW_PIN) { li = i; break; }
+            if (k == MENU_ROW_ACTION && a != ACT_REBOOT && a != ACT_SHUTDOWN) {
+                li = i; break;
+            }
+        }
+        if (li >= 0) launch = btable_get(menu_row_ids[li]);
+    }
     if (launch && launch->on_click) launch->on_click(launch->id, 0, 0);
     layout_run();
     int work_after = 0;
@@ -5538,6 +5585,9 @@ static int gui_idle_step(void) {
         return 0;
     s_idle_frame_tick = timer_ticks;
     gui_frame();
+#ifdef SETTINGS_REPRO
+    rps_frame_tick();
+#endif
     gui_cvchan_frame_tick();          /* v2.81: 单帧 present 配额按帧重置 */
     gui_canvas_frame_tick();          /* T-2026-12-05-05：演示画布每帧推进 */
     extern void decl_frame_tick(void);
@@ -6414,6 +6464,192 @@ static void gui_probe_batch_close(const char *state) {
     gui_idle_loop();
 }
 
+static void gui_probe_zorder_dump(const char *tag);
+
+/* BUG-B 编译期自测入口（宏保护，默认不编译）：不经 shell 注入，桌面 idle 帧里
+ * 直接驱动 设置窗 开→等帧→关→重开，循环 SETTINGS_REPRO_ROUNDS 轮。
+ * 崩溃由既有异常分发串口留下 #PF/#GP + EIP/CR2；渲染期 panic 先打标记再寄存器。 */
+#ifdef SETTINGS_REPRO
+#ifndef SETTINGS_REPRO_ROUNDS
+#define SETTINGS_REPRO_ROUNDS 3
+#endif
+static int s_rps_round = 0;
+static int s_rps_hold  = 0;
+static int s_rps_phase = 0;   /* 0=等待首屏 1=open 2=close 3=reopen */
+static int s_rps_done  = 0;
+
+static void rps_log_step(const char *step) {
+    block *rt = gui_root_block();
+    int n = 0, z0 = -1, z1 = -1, z2 = -1;
+    for (block *c = rt ? rt->first_child : 0; c; c = c->next_sibling) {
+        if (c->layer < LAYER_WORK || !c->visible) continue;
+        if (n == 0) z0 = c->z; else if (n == 1) z1 = c->z; else if (n == 2) z2 = c->z;
+        n++;
+    }
+    ser_write("RPS:r="); ser_dec((uint32_t)s_rps_round);
+    ser_write(" step="); ser_write(step);
+    ser_write(" z="); ser_dec((uint32_t)z0); ser_write(",");
+    ser_dec((uint32_t)z1); ser_write(","); ser_dec((uint32_t)z2);
+    ser_write(" render=surf"); ser_dec(surf_surf_win());
+    ser_write("/deg"); ser_dec(surf_deg_win());
+    ser_write("/af"); ser_dec(surf_alloc_fail());
+    ser_write("\n");
+}
+
+static void rps_frame_tick(void) {
+    if (s_rps_done) return;
+    if (s_rps_hold > 0) { s_rps_hold--; return; }
+    switch (s_rps_phase) {
+    case 0:
+        s_rps_hold = 30;            /* 首屏稳定 30 帧再动手 */
+        s_rps_phase = 1;
+        break;
+    case 1:
+        s_rps_round++;
+        gui_settings_open(); layout_run(); gui_frame();
+        rps_log_step("open"); surf_report();
+        s_rps_hold = 3; s_rps_phase = 2;
+        break;
+    case 2:
+        gui_settings_close(); layout_run(); gui_frame();
+        rps_log_step("close"); surf_report();
+        s_rps_hold = 3; s_rps_phase = 3;
+        break;
+    case 3:
+        gui_settings_open(); layout_run(); gui_frame();
+        rps_log_step("reopen"); surf_report();
+        if (s_rps_round >= SETTINGS_REPRO_ROUNDS) {
+            ser_write("RPS:done rounds="); ser_dec((uint32_t)SETTINGS_REPRO_ROUNDS);
+            ser_write("\n");
+            s_rps_done = 1;
+        } else {
+            s_rps_hold = 3; s_rps_phase = 1;
+        }
+        break;
+    }
+}
+#endif
+
+/* BUG-B (T-2026-12-12-07) 临时脚本化复现驱动：设置窗 开→等帧→关→重开，循环 rounds。
+ * 每步打 RPS: 行 + RENDER: 计数 + zorder 摘要；崩溃时由异常分发串口留下
+ * 异常号/EIP/CR2/CR3。只读探针，不改排序/置 z 逻辑。 */
+static void gui_probe_repro_settings(int rounds) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("RPS: result=0 reason=mode\n");
+        con_set_gui_mode(0);
+        return;
+    }
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+    gui_demo_build();
+
+    if (rounds < 1) rounds = 3;
+    if (rounds > 10) rounds = 10;
+
+    for (int k = 1; k <= rounds; k++) {
+        /* 真实序列：先开记事本作背景窗，再从开始菜单点设置（走菜单动作链，
+         * 非直调 gui_settings_open）。 */
+        gui_notepad_open(0);
+        layout_run(); gui_frame(); gui_frame();
+
+        gui_menu_open();
+        layout_run(); gui_frame();
+        shell_focus_or_launch(ACT_SETTINGS);
+        gui_menu_close();
+        layout_run(); gui_frame(); gui_frame();
+        ser_write("RPS:open k="); ser_dec((uint32_t)k); ser_write("\n");
+        surf_report();
+        gui_probe_zorder_dump("rps");
+
+        gui_settings_close();
+        gui_menu_close();
+        layout_run(); gui_frame();
+        ser_write("RPS:close k="); ser_dec((uint32_t)k); ser_write("\n");
+        surf_report();
+
+        gui_menu_open();
+        shell_focus_or_launch(ACT_SETTINGS);
+        gui_menu_close();
+        layout_run(); gui_frame(); gui_frame();
+        ser_write("RPS:reopen k="); ser_dec((uint32_t)k); ser_write("\n");
+        surf_report();
+        gui_probe_zorder_dump("rps");
+    }
+    gui_settings_close();
+    gui_menu_close();
+    gui_notepad_close();
+    layout_run(); gui_frame();
+    ser_write("RPS:done rounds="); ser_dec((uint32_t)rounds); ser_write("\n");
+    gui_idle_loop();
+}
+
+/* BUG-A (T-2026-12-12-06) 只读 z 序转储：列出顶层工作窗，不改排序/不置 z。 */
+static void gui_probe_zorder_dump(const char *tag) {
+    block *rt = gui_root_block();
+    const inst_rec_t *act = inst_active();
+    int idx = 0;
+    for (block *c = rt ? rt->first_child : 0; c; c = c->next_sibling) {
+        if (c->layer < LAYER_WORK || !c->visible) continue;
+        uint32_t iid = inst_id_of_root(c->id);
+        int actf = (act && act->root == c->id) ? 1 : 0;
+        ser_write("ZO:");
+        if (tag) { ser_write(" tag="); ser_write(tag); }
+        ser_write(" idx="); ser_dec((uint32_t)idx);
+        ser_write(" id="); ser_dec((uint32_t)c->id);
+        ser_write(" kind="); ser_dec((uint32_t)c->kind);
+        ser_write(" act="); ser_dec((uint32_t)actf);
+        ser_write(" inst="); ser_dec(iid);
+        ser_write(" x="); ser_dec((uint32_t)c->x);
+        ser_write(" y="); ser_dec((uint32_t)c->y);
+        ser_write(" w="); ser_dec((uint32_t)c->w);
+        ser_write(" h="); ser_dec((uint32_t)c->h);
+        ser_write(" raised="); ser_dec((uint32_t)c->z);
+        ser_write("\n");
+        idx++;
+    }
+}
+
+/* BUG-A 取证：记事本 + 任务管理器，TM 标题栏拖动 40px；拖前/拖后各转储 z 序。 */
+static void gui_probe_zorder_drag(void) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("ZO: result=0 reason=mode\n");
+        con_set_gui_mode(0);
+        return;
+    }
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+    gui_demo_build();
+
+    gui_taskmgr_open(0);
+    layout_run(); gui_frame();
+    gui_notepad_open(0);
+    layout_run(); gui_frame();
+
+    int np[4] = {0, 0, 0, 0}; np_probe_root(np);
+    int tm[4] = {0, 0, 0, 0}; tm_probe_rects(&tm[0], &tm[1], &tm[2], &tm[3]);
+
+    gui_probe_zorder_dump("before");
+
+    /* 按下 TM 标题栏 -> 拖 40px -> 松手（真实 on_press/move/release 路径）。 */
+    int px = tm[0] + 24, py = tm[1] + 8;
+    gui_inject_press(px, py);
+    gui_inject_move(px + 40, py);
+    gui_inject_release();
+    layout_run(); gui_frame();
+
+    gui_probe_zorder_dump("after");
+    ser_write("ZO: np_rect="); ser_dec((uint32_t)np[0]); ser_write(",");
+    ser_dec((uint32_t)np[1]); ser_write(","); ser_dec((uint32_t)np[2]);
+    ser_write(","); ser_dec((uint32_t)np[3]);
+    ser_write(" tm_rect="); ser_dec((uint32_t)tm[0]); ser_write(",");
+    ser_dec((uint32_t)tm[1]); ser_write(","); ser_dec((uint32_t)tm[2]);
+    ser_write(","); ser_dec((uint32_t)tm[3]); ser_write("\n");
+
+    gui_idle_loop();
+}
+
 /* 2026-12-10 穿层回归（用户口径：image 在底层，点上面的 setting 却聚焦 image）。
  * 手工先开图片窗再开设置窗，把 active 压回图片（inst_set_active 不抬窗），
  * 然后在两窗相交区真实注入一次按下/抬起，断言：
@@ -6751,6 +6987,17 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "home"))  { gui_probe_home(); return; }
         if (!strcmp_probe(arg, "setpanel")) { gui_probe_settings(); return; }
         if (!strcmp_probe(arg, "stackclick")) { gui_probe_stackclick(); return; }
+        if (!strcmp_probe(arg, "zorder")) { gui_probe_zorder_dump(0); return; }
+        if (!strcmp_probe(arg, "zorder-drag")) { gui_probe_zorder_drag(); return; }
+        if (!strcmp_probe(arg, "repro-settings")) {
+            int rounds = 3;
+            const char *p = arg;
+            while (*p && *p != ' ') p++;
+            if (*p) { p++; while (*p == ' ') p++; rounds = 0;
+                      while (*p >= '0' && *p <= '9') { rounds = rounds * 10 + (*p++ - '0'); } }
+            gui_probe_repro_settings(rounds);
+            return;
+        }
         {
             char swa[32]; const char *sra = 0;
             split_word(arg, swa, sizeof(swa), &sra);
@@ -7153,7 +7400,7 @@ void gui_shell_cmd(const char *arg) {
     /* install-firstboot-1211：向导优先会话（full + 未安装）不铺 demo 桌面壳
      * （任务栏/侧栏/样本图标），向导是唯一前台窗口；preview 与已安装盘仍走完整桌面。 */
     int wizard_first = !boot_mode_is_preview() && instwiz_not_installed()
-                       && !fs_fs_ready() && ata_drive_count() > 0;
+                       && ata_drive_count() > 0;
     if (!free_sample && !flush_probe && !wizard_first) gui_demo_build();
     /* ui-shell-1211：任务栏固定项套用 + 应用图标取证入口（与向导优先互不干扰，
      * 向导会话下固定项套用无害、图标取证探针不会与向导同时开启）。 */
@@ -7283,7 +7530,7 @@ void gui_shell_cmd(const char *arg) {
      * shell.c 的 IB:installed= 打点一致（instwiz_not_installed()）。 */
     if (app_open == APP_INSTWIZ ||
         (app_open == APP_NONE && !boot_mode_is_preview() && instwiz_not_installed()
-         && !fs_fs_ready() && ata_drive_count() > 0)) {
+         && ata_drive_count() > 0)) {
         gui_instwiz_open();
     }
     if (app_open == APP_CALC) gui_calc_open();

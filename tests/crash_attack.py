@@ -47,6 +47,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 from qemu_driver import (boot, find_qemu, kill_qemu, wait_for_prompt,
+                         reach_text_shell,  # noqa: E402
                          type_text, sendkey, read_screen, cmd, force_text)  # noqa: E402
 
 ISO_BASELINE = os.path.join(HERE, "baseline-catos.iso")
@@ -257,12 +258,16 @@ def wait_done(s, p, deadline, fatal_out):
 
 
 def strip_autostart(path):
-    """Remove /ETC/AUTOSTAR from a disposable disk copy.
+    """Remove the boot autostart entries from a disposable disk copy.
 
-    The delivery disk sets AUTOSTAR=gui, so a guest with that disk enters
-    the graphical desktop and never exposes a text prompt.  A16 only needs
-    /bin, so drop the entry (mark it deleted) on the copy; the tracked
-    source image is never modified.
+    H21 复核 shell.c 后，内核有两处自启，夹具两处都要剥：
+      1. `/etc/autoexec/` 目录（8.3 AUTOEXEC，AUTOSTART_DIR，shell.c:9158）：
+         里面是一行一条命令的脚本，逐个文件标记删除。
+      2. `/etc/autostart` 单文件（`autostart --install gui` 写入，shell.c:9348）：
+         一行 `gui`，直接把该文件目录项标记删除。8.3 名前缀 AUTOSTAR。
+    种子盘若两者都缺（向导首跑由内核 built-in wizard-first 分支自动进 GUI，
+    不落盘），本函数不再提前 return；目录项剥除是防御性的，缺失不算失败。
+    跟踪的源镜像从不被修改。
     """
     from fat32_list import Fat32
     fs = Fat32(path)
@@ -273,19 +278,42 @@ def strip_autostart(path):
             break
     if etc is None:
         return
+
+    def mark_deleted(c, off):
+        abs_off = (fs.data_start + (c - 2) * fs.spc) * 512 + off
+        with open(path, "r+b") as f:
+            f.seek(abs_off)
+            f.write(b"\xE5")
+
+    # 先在 ETC 目录项里区分 AUTOEXEC 目录与 autostart 文件（需要簇内偏移）。
+    autoexec = None
     for c in fs.chain(etc):
         raw = fs.read_cluster(c)
         for off in range(0, len(raw), 32):
             e = raw[off:off + 32]
             if len(e) < 32 or e[0] in (0x00, 0xE5):
                 continue
-            name = e[0:11].decode("latin-1").rstrip().upper()
-            if name.startswith("AUTOSTAR"):
-                abs_off = (fs.data_start + (c - 2) * fs.spc) * 512 + off
-                with open(path, "r+b") as f:
-                    f.seek(abs_off)
-                    f.write(b"\xE5")
-                return
+            attr = e[11]
+            name = e[0:8].decode("latin-1").rstrip().upper()
+            ext = e[8:11].decode("latin-1").rstrip().upper()
+            full = (name + "." + ext) if ext else name
+            if attr == 0x10 and name.startswith("AUTOEXEC"):
+                autoexec = struct.unpack("<H", e[26:28])[0]
+            elif attr != 0x10 and name.startswith("AUTOSTAR"):
+                # `/etc/autostart` 单文件：删掉目录项即可。
+                mark_deleted(c, off)
+
+    if autoexec is not None:
+        for c in fs.chain(autoexec):
+            raw = fs.read_cluster(c)
+            for off in range(0, len(raw), 32):
+                e = raw[off:off + 32]
+                if len(e) < 32 or e[0] in (0x00, 0xE5):
+                    continue
+                if e[11] == 0x10:   # skip subdirectories
+                    continue
+                mark_deleted(c, off)
+
 
 
 def prepare_disk(a):
@@ -319,24 +347,37 @@ def prepare_disk(a):
 def run_one(qemu, a, log):
     prepare_disk(a)
     disk_before = sha16(DISK_RUN) if F2 else ""
-    p, s = boot(qemu, ISO, PORT, disk=DISK_RUN)
+    ser_path = os.path.join(os.path.dirname(log.name), a["id"] + "-serial.txt")
+    p, s = boot(qemu, ISO, PORT, disk=DISK_RUN, serial=ser_path)
     # v2.56+ boots into gfx24 by default; the shell prompt is not readable
     # from 0xB8000 until the text back-end owns it again.
     # 2026-12-10 合并轮：ISO 的 GRUB 菜单恢复 timeout=5（安装/试用双条目），
     # settle 必须跨过菜单，否则 "text" 会被 GRUB 当成未知命令（grub>），
     # 客人永远不进内核 → SETUP-FAIL。12s = 5s 菜单 + 启动余量。
+    # wizard-first 会话先 Esc+Enter 退回文本 shell（同 e3/vprobe），
+    # 否则向导占住 GUI，crash 探针拿不到 shell 提示符。
     force_text(s, settle=12.0)
     rec = dict(id=a["id"], name=a["name"], vector=a["vector"],
                ce=a["ce"] + (" " + a["args"] if a["args"] else ""),
                expect=a["expect"], result="?", detail="")
     fatal_out = []
     try:
-        if not wait_for_prompt(s, timeout=120):
+        if not reach_text_shell(s, serial_path=ser_path, timeout=120):
             rec["result"] = "SETUP-FAIL"
             rec["detail"] = "no shell prompt within 120 s"
             log.write("SETUP FAILED: no prompt\n")
             return rec
         cmd(s, "clear", wait=0.8)
+        # H21-2：退向导/auto-gui 后会话 cwd 与目录项缓存可能陈旧（裸名/绝对路径
+        # resolve 曾 -2）。起手先回根目录，强制一次根目录查找，再发 run 命令。
+        cmd(s, "cd /", wait=0.6)
+        # H22：起手 `ls /bin` 核对目录项是否新鲜（resolve -2 夹具坑留证）。
+        # 只落日志、不作判据；若此处就报找不到 /bin 条目，说明目录项缓存仍陈旧，
+        # 下一轮需在内核 FS 侧补显式 rescan/重挂卷（见 install-boot-run.md 第七节）。
+        cmd(s, "ls /bin", wait=0.8)
+        ls_txt = read_screen(s)
+        log.write("--- after `cd /`; `ls /bin` freshness ---\n%s\n" %
+                  tail(ls_txt, 12))
         before = read_screen(s)
         last, live_txt = "", ""
         dead = False

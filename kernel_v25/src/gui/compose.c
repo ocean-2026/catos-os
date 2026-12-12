@@ -285,28 +285,9 @@ static block *top_root_of(block *b) {
     return b;
 }
 
-#define OCCL_MAX 16
-static struct { int x, y, w, h; } occ[OCCL_MAX];
-static int occ_n;
-
 static int rect_covers(int ax, int ay, int aw, int ah,
                        int bx, int by, int bw, int bh) {
     return bx >= ax && by >= ay && bx + bw <= ax + aw && by + bh <= ay + ah;
-}
-
-static int occ_covers(int x, int y, int w, int h) {
-    for (int i = 0; i < occ_n; i++)
-        if (rect_covers(occ[i].x, occ[i].y, occ[i].w, occ[i].h, x, y, w, h))
-            return 1;
-    return 0;
-}
-
-static void occ_add(int x, int y, int w, int h) {
-    if (occ_n < OCCL_MAX) {
-        occ[occ_n].x = x; occ[occ_n].y = y;
-        occ[occ_n].w = w; occ[occ_n].h = h;
-        occ_n++;
-    }
 }
 
 /* 绘制先后判据（02-§9）：结构序优先——祖先先于后代；互不为祖先（兄弟/跨子树
@@ -318,6 +299,27 @@ static int paint_before(block *p, block *q) {
     if (p->layer != q->layer) return p->layer < q->layer;
     if (p->z != q->z) return p->z < q->z;
     return p->id < q->id;
+}
+
+/* A.3 遮挡判定（方向修正）：只有 **z 更高、本体不透明、声明了底色** 的后续窗，
+ * 才能完全覆盖当前窗；半透明/玻璃根永不被遮挡。roots 为 bottom→top 绘制序，
+ * 因此覆盖体必须排在当前窗之后（paint_before(q,r)==false），下层兄弟不得盖上层。 */
+static int body_declares_bg(block *b) {
+    return (b->st.bg && b->st.bg != NO_FILL_COLOR) || b->st.role_bg;
+}
+
+static int later_opaque_covers(block *r, block *const *roots, int rn) {
+    for (int j = 0; j < rn; j++) {
+        block *q = roots[j];
+        if (q == r || !q->visible) continue;
+        if (q->alpha && q->alpha < 255) continue;          /* 半透明不做覆盖体 */
+        if (!body_declares_bg(q)) continue;                /* 透明底不做覆盖体 */
+        if (paint_before(q, r)) continue;                   /* q 在 r 之下 */
+        if (rect_covers(q->x, q->y, q->w, q->h,
+                        r->x, r->y, r->w, r->h))
+            return 1;
+    }
+    return 0;
 }
 
 static void sort_paint(void) {
@@ -635,39 +637,40 @@ void gui_frame(void) {
                            gui_active_style()->bg);
     }
 
-    /* B 玻璃：body 绘制前先快照每窗背景（全分辨率，不降级采样）。 */
+    /* B 玻璃：按窗槽位快照背景。时机下移到本窗自己上屏之前、下层（前序窗）
+     * 已 blit 进后台缓冲之后——在合成循环里逐窗 capture，避免读到本窗自身面板。 */
     block *glass_roots[GUI_PAINT_MAX]; int gn = 0;
-    if (glass_enabled()) {
-        for (int ri = 0; ri < rn; ri++)
-            if (glass_capture(roots[ri])) glass_roots[gn++] = roots[ri];
-    }
 
     uint64_t tc0 = perf_now();
 
     /* A.1 合成器：脏窗口先画进自己的离屏 surface，再按 layer/z 合成进后台缓冲；
      * 干净窗口直接复用上帧 surface 合成。surface 分配失败降级 legacy 直画。
      * A.3 被更高层不透明窗口完全覆盖的窗口跳过合成（计数 occl）。 */
-    occ_n = 0;
     block *surf_roots[GUI_PAINT_MAX]; int sr_n = 0;
     for (int ri = 0; ri < rn; ri++) {
         block *r = roots[ri];
         if (!r->visible) continue;
-        if (occ_covers(r->x, r->y, r->w, r->h)) {
+        /* 半透明/玻璃根不参与遮挡跳过；仅更高层不透明实底窗可完全覆盖之。 */
+        if (!(r->alpha && r->alpha < 255) &&
+            later_opaque_covers(r, roots, rn)) {
             surf_note_occl_window();
             continue;
         }
+        /* 本窗上屏前快照背景：前序窗已合成进后台，本窗面板尚未写入。 */
+        if (glass_enabled() && glass_capture(r)) glass_roots[gn++] = r;
         uint32_t pitch = 0;
         uint8_t *buf = surf_enabled() ?
             surf_acquire(r->id, r->w, r->h, &pitch) : 0;
         if (buf) {
             surf_note_surf();
+            /* 先把离屏目标指到本窗持久 buf：脏窗随后重画；干净窗复用上帧 buf，
+             * blit 前重新 target，避免 g_surf=0 拷空（T-03 第①步）。 */
+            vbe24_surf_target(buf, pitch, r->x, r->y, r->w, r->h);
             if (root_dirty[ri]) {
-                vbe24_surf_target(buf, pitch, r->x, r->y, r->w, r->h);
                 paint_begin_frame();
                 gui_fill_rect(r->x, r->y, r->w, r->h,
                               gui_active_style()->panel);
                 paint_node(r);
-                vbe24_surf_off();
             }
             surf_roots[sr_n++] = r;
             /* 按 damage 矩形把 surface 合成进后台缓冲。 */
@@ -682,10 +685,10 @@ void gui_frame(void) {
                 vbe24_surf_blit_to_back(sx, sy, ex - sx, ey - sy,
                                         r->x + sx, r->y + sy);
             }
+            vbe24_surf_off();   /* 必须在 blit 循环之后：off 会清 g_surf，提前清则拷空 */
         } else {
             surf_note_deg();
         }
-        occ_add(r->x, r->y, r->w, r->h);
     }
 
     /* surface 已合成的根不再走 legacy 直画；其余根按 damage 矩形逐节点重合成。 */
@@ -711,7 +714,10 @@ void gui_frame(void) {
             for (int k = 0; k < sr_n; k++)
                 if (surf_roots[k] == br) { in_surf = 1; break; }
             if (in_surf) continue;
+            /* 降级直画：damage 口再交窗口根矩形，避免子块越出本窗溢到邻窗。 */
+            paint_clip_push_window(br->x, br->y, br->w, br->h);
             paint_node_body_clipped(b);
+            paint_clip_pop_window();
         }
         paint_begin_frame();
     }

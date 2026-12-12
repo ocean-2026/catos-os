@@ -1,0 +1,10 @@
+SHA256 ab778fe15a772ff0158da1f1dbbfb416ec520fe71987077c393c3c0f7cec13cf  locktest  03:26:13
+=== screen after locktest ===
+ text: back to 80x25 text mode (CJK via dynamic font slots) root@catos:/# root@catos:/# locktest [task 1 'lock-w' exit(0)] [task 2 'lock-w' exit(0)] [task 3 'lock-w' exit(0)] [task 4 'lock-w' exit(0)] [task 5 'lock-w' exit(0)] [task 6 'lock-w' exit(0)] [task 7 'lock-w' exit(0)] [task 8 'lock-w' exit(0)] [task 9 'lock-w' exit(0)] [task 10 'lock-w' exit(0)] [task 11 'lock-w' exit(0)] [task 12 'lock-w' exit(0)] [task 13 'lock-w' exit(0)] [task 14 'lock-w' exit(0)] [task 15 'lock-w' exit(0)] [task 1 'lock-w' exit(0)] [task 1 'lock-re' exit(0)] [task 1 'lock-re' exit(0)] [task 1 'lock-wq' exit(0)] [task 1 'lock-wq' exit(0)] 
+=== LK: serial lines ===
+LK:mutex sum=10000 expect=10000 PASS
+LK:reentry depth=2 held=1 released=1 PASS
+LK:wq one sleeps=1000 wakes=1000 PASS
+LK:wq all sleeps=1000 wakes=1000 PASS
+LK:isr rounds=1000 lost=0 PASS
+RESULT=PASS

@@ -19,10 +19,18 @@
 extern uint64_t perf_now(void);
 extern uint32_t perf_mhz(void);
 
+extern void frame_stats(uint32_t *total, uint32_t *used);
+extern uint32_t kvheap_inuse_bytes(void);
+
 /* ---- surface 池 ---------------------------------------------------------- */
 
 #define SURF_MAX          12
-#define SURF_BUDGET_BYTES 1800000u   /* 全部窗口 surface 合计硬上限 */
+/* 全部窗口 surface 合计硬上限。依据 H3 实测（1280x1024，QEMU -m 256）：
+ * 空闲物理帧 52734/58802（≈206 MiB），kvheap 在用 15.6 MiB；单幅全屏离屏
+ * 缓冲 1280x1024x3 = 3.93 MiB。8 MiB ≈ 两幅全屏帧 + 余量，约占空闲物理 3.7%，
+ * 分配后仍留 >190 MiB。池内单幅超 4 MiB 视为异常大面，直接降级直画。 */
+#define SURF_BUDGET_BYTES 8000000u
+#define SURF_SINGLE_MAX   4000000u
 
 typedef struct {
     block_id  id;
@@ -114,6 +122,7 @@ uint8_t *surf_acquire(block_id id, int w, int h, uint32_t *pitch) {
         surf_free_entry(e);
 
     if (!e->buf) {
+        if (bytes > SURF_SINGLE_MAX) { c_alloc_fail++; return 0; }
         if (pool_bytes + bytes > SURF_BUDGET_BYTES) { c_alloc_fail++; return 0; }
         uint8_t *buf = kvmalloc(bytes, 0);
         if (!buf) { c_alloc_fail++; return 0; }
@@ -263,7 +272,23 @@ void surf_report(void) {
     ser_write(" present_fallback="); surf_dec_u(c_present_fallback);
     ser_write(" drop="); surf_dec_u(c_drop_frame);
     ser_write(" idle="); surf_dec_u(c_idle_frame);
+    {
+        uint32_t ftot = 0, fused = 0;
+        frame_stats(&ftot, &fused);
+        ser_write(" mem_free_frames="); surf_dec_u(ftot - fused);
+        ser_write("/"); surf_dec_u(ftot);
+        ser_write(" heap_inuse="); surf_dec_u(kvheap_inuse_bytes());
+        ser_write(" surf_pool="); surf_dec_u(pool_bytes);
+        ser_write("/"); surf_dec_u(SURF_BUDGET_BYTES);
+    }
     ser_write("\nRENDER: stage_us:");
     for (int i = 0; i < STAGE_N; i++) stage_dump(i);
     ser_write("\n");
 }
+
+/* 自测入口只读取当前帧 surface 计数（BUG-B T-2026-12-12-07）。 */
+uint32_t surf_surf_win(void)   { return c_surf_frame; }
+uint32_t surf_deg_win(void)    { return c_deg_frame; }
+uint32_t surf_alloc_fail(void) { return c_alloc_fail; }
+uint32_t surf_pool_bytes(void)  { return pool_bytes; }
+uint32_t surf_budget_bytes(void) { return SURF_BUDGET_BYTES; }

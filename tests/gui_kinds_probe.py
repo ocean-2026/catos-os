@@ -23,7 +23,7 @@ ISO = os.path.join(REPO, "kernel_v25", "catos.iso")
 ART = os.path.join(REPO, "artifacts", "gui-p5")
 os.makedirs(ART, exist_ok=True)
 PORT = 4494
-WANT_N = 6   # INST_KIND_MAX - 1（TERM/FM/BR/NP/IM + SET）
+WANT_N = 7   # INST_KIND_MAX - 1（TERM/FM/BR/NP/IM/SET + TM 任务管理器）
 
 OK_RE = re.compile(r"KINDS:ok n=(\d+) miss=(\d+)")
 

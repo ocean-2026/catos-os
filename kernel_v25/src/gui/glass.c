@@ -25,15 +25,23 @@ extern uint32_t vbe24_back_getpx(int x, int y);
 extern void     surf_stage_record(int stage, uint32_t us);
 
 #define GLASS_BUDGET_BYTES 1200000u
+#define GLASS_SLOTS        8
 #define GLASS_RADIUS_DEF   10
 #define GLASS_REFLECT_K    2          /* 折射位移最大像素（定点 /127 归一化法线） */
 #define GLASS_BLUR_R       3          /* 盒式核半径 px（两趟可分离） */
 #define GLASS_HL_BAND      5          /* 高光边缘带 px */
 
 static int      g_on = 1;
-static uint32_t g_cap_w, g_cap_h;
-static uint32_t *g_a, *g_b, *g_c;     /* 背景 / 模糊中间 / 折射结果 */
-static uint32_t g_cap_bytes;
+
+/* 按窗槽位：每窗一份背景/模糊/折射缓冲，避免多窗共用 g_a/g_b/g_c 时
+ * "采一个用一个、读到最后一窗数据"。owner=0 表示空槽。 */
+struct glass_slot {
+    block_id  owner;
+    uint32_t  w, h;
+    uint32_t *a, *b, *c;
+};
+static struct glass_slot g_slots[GLASS_SLOTS];
+static block_id g_probe_owner;   /* 探针读取槽：最近一次 capture 的窗 */
 
 /* render-1211 取证只读快照：记录最近一帧右边缘带像素的高光公式输入项，
  * 不参与合成、不改算法。 */
@@ -52,43 +60,65 @@ static void glass_dec_u(uint32_t v) {
 void glass_set(int on) { g_on = on ? 1 : 0; }
 int  glass_enabled(void) { return g_on; }
 
+static void slot_free(struct glass_slot *s) {
+    if (s->a) kvmfree(s->a);
+    if (s->b) kvmfree(s->b);
+    if (s->c) kvmfree(s->c);
+    s->a = s->b = s->c = 0;
+    s->owner = 0; s->w = s->h = 0;
+}
+
 void glass_session_reset(void) {
-    if (g_a) { kvmfree(g_a); kvmfree(g_b); kvmfree(g_c); g_a = g_b = g_c = 0; }
-    g_cap_w = g_cap_h = 0; g_cap_bytes = 0;
+    for (int i = 0; i < GLASS_SLOTS; i++) slot_free(&g_slots[i]);
+    g_probe_owner = 0;
     c_applied = c_skip = c_windows = 0;
 }
 
-static int glass_resize(uint32_t w, uint32_t h) {
-    if (g_a && w == g_cap_w && h == g_cap_h) return 1;
-    if (g_a) { kvmfree(g_a); kvmfree(g_b); kvmfree(g_c); g_a = g_b = g_c = 0; }
+/* 找 owner 对应槽；空闲槽号备用。返回槽指针，找不到空闲返回 0。 */
+static struct glass_slot *slot_find(block_id owner, int *free_idx) {
+    int fi = -1;
+    for (int i = 0; i < GLASS_SLOTS; i++) {
+        if (g_slots[i].owner == owner) return &g_slots[i];
+        if (g_slots[i].owner == 0 && fi < 0) fi = i;
+    }
+    if (free_idx) *free_idx = fi;
+    return 0;
+}
+
+/* 确保某窗槽位有 w×h 三份缓冲；尺寸不符则重分配。返回 0 = 预算不足。 */
+static int slot_ensure(struct glass_slot *s, uint32_t w, uint32_t h) {
+    if (s->a && s->w == w && s->h == h) return 1;
+    slot_free(s);
     uint32_t bytes = w * h * 4u;
     if (bytes > GLASS_BUDGET_BYTES) return 0;
-    g_a = kvmalloc(bytes, 0);
-    g_b = kvmalloc(bytes, 0);
-    g_c = kvmalloc(bytes, 0);
-    if (!g_a || !g_b || !g_c) {
-        if (g_a) kvmfree(g_a);
-        if (g_b) kvmfree(g_b);
-        if (g_c) kvmfree(g_c);
-        g_a = g_b = g_c = 0;
-        return 0;
-    }
-    g_cap_w = w; g_cap_h = h; g_cap_bytes = bytes;
+    s->a = kvmalloc(bytes, 0);
+    s->b = kvmalloc(bytes, 0);
+    s->c = kvmalloc(bytes, 0);
+    if (!s->a || !s->b || !s->c) { slot_free(s); return 0; }
+    s->w = w; s->h = h;
     return 1;
 }
 
 /* ---- 背景采样（阶段 sample） --------------------------------------------- */
 
-/* 把窗口矩形的背景从后台缓冲快照进 g_a。返回 0 = 缓冲不足降级跳过。 */
+/* 把窗口矩形的背景从后台缓冲快照进本窗槽位。返回 0 = 缓冲不足降级跳过。 */
 int glass_capture(block *root) {
     if (!g_on || !root) return 0;
     int w = root->w, h = root->h;
     if (w <= 0 || h <= 0) return 0;
+    int fi = -1;
+    struct glass_slot *s = slot_find(root->id, &fi);
+    if (!s) {
+        if (fi < 0) { c_skip++; return 0; }
+        s = &g_slots[fi];
+    }
     uint64_t t0 = perf_now();
-    if (!glass_resize((uint32_t)w, (uint32_t)h)) { c_skip++; return 0; }
+    if (!slot_ensure(s, (uint32_t)w, (uint32_t)h)) { c_skip++; return 0; }
+    s->owner = root->id;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++)
-            g_a[y * w + x] = vbe24_back_getpx(root->x + x, root->y + y);
+            s->a[y * w + x] = vbe24_back_getpx(root->x + x, root->y + y);
+    g_probe_owner = root->id;
     uint64_t t1 = perf_now();
     uint32_t mhz = perf_mhz();
     surf_stage_record(0, mhz ? (uint32_t)((uint32_t)(t1 - t0) / mhz) : 0);
@@ -206,12 +236,13 @@ void glass_apply(block *root) {
     if (!g_on || !root) return;
     int w = root->w, h = root->h;
     if (w <= 0 || h <= 0) return;
-    if (!g_a || g_cap_w != (uint32_t)w || g_cap_h != (uint32_t)h) { c_skip++; return; }
+    struct glass_slot *s = slot_find(root->id, 0);
+    if (!s || !s->a || s->w != (uint32_t)w || s->h != (uint32_t)h) { c_skip++; return; }
     c_windows++;
 
     uint64_t t0 = perf_now();
-    blur_h(g_a, g_b, w, h, GLASS_BLUR_R);
-    blur_v(g_b, g_c, w, h, GLASS_BLUR_R);
+    blur_h(s->a, s->b, w, h, GLASS_BLUR_R);
+    blur_v(s->b, s->c, w, h, GLASS_BLUR_R);
     uint64_t t1 = perf_now();
 
     int r = root->corner_tl ? root->corner_tl : GLASS_RADIUS_DEF;
@@ -235,7 +266,7 @@ void glass_apply(block *root) {
             int sx = x + nx * GLASS_REFLECT_K / 127;
             int sy = y + ny * GLASS_REFLECT_K / 127;
             sx = clampi(sx, 0, w - 1); sy = clampi(sy, 0, h - 1);
-            uint32_t back = g_c[sy * w + sx];
+            uint32_t back = s->c[sy * w + sx];
 
             /* 镜面高光：|N·L| 定点近似，仅边缘带。 */
             /* 有向点积：只有朝向光源（右上）的边缘才有镜面，背光边不画。
@@ -273,22 +304,36 @@ void glass_report(void) {
     ser_write(" windows="); glass_dec_u(c_windows);
     ser_write(" applied="); glass_dec_u(c_applied);
     ser_write(" skip="); glass_dec_u(c_skip);
-    ser_write(" res="); glass_dec_u(g_cap_w); ser_write("x");
-    glass_dec_u(g_cap_h);
+    struct glass_slot *s = slot_find(g_probe_owner, 0);
+    ser_write(" res="); glass_dec_u(s ? s->w : 0); ser_write("x");
+    glass_dec_u(s ? s->h : 0);
     ser_write("\n");
 }
 
 /* ---- render-1211 A/B 取证只读访问器（非运行期路径） -------------------------
- * 只读取内部缓冲 / 保留区判定结果，不写缓冲、不改合成顺序。局部坐标对应最近一次
- * 被 capture/apply 的玻璃窗根块；越界返回 0。 */
+ * 只读取探针槽（最近一次 capture 的窗）内部缓冲 / 保留区判定结果，不写缓冲、
+ * 不改合成顺序。局部坐标对应探针玻璃窗根块；越界返回 0。 */
+static struct glass_slot *probe_slot(void) {
+    return slot_find(g_probe_owner, 0);
+}
+
+/* 探针显式指定目标窗槽（按 block id）；未命中由调用方打重试/缺槽，
+ * 不再拿最近一次捕获窗兜底。 */
+void glass_probe_target(block_id id) { g_probe_owner = id; }
+int  glass_probe_target_matched(void) { return probe_slot() != 0; }
+
 uint32_t glass_probe_capture(int x, int y) {
-    if (!g_a || x < 0 || y < 0 || (uint32_t)x >= g_cap_w || (uint32_t)y >= g_cap_h) return 0;
-    return g_a[y * g_cap_w + x];
+    struct glass_slot *s = probe_slot();
+    if (!s || !s->a || x < 0 || y < 0 ||
+        (uint32_t)x >= s->w || (uint32_t)y >= s->h) return 0;
+    return s->a[y * s->w + x];
 }
 
 uint32_t glass_probe_blur(int x, int y) {
-    if (!g_c || x < 0 || y < 0 || (uint32_t)x >= g_cap_w || (uint32_t)y >= g_cap_h) return 0;
-    return g_c[y * g_cap_w + x];
+    struct glass_slot *s = probe_slot();
+    if (!s || !s->c || x < 0 || y < 0 ||
+        (uint32_t)x >= s->w || (uint32_t)y >= s->h) return 0;
+    return s->c[y * s->w + x];
 }
 
 int glass_probe_keep(int x, int y) {
@@ -296,8 +341,9 @@ int glass_probe_keep(int x, int y) {
 }
 
 void glass_probe_size(uint32_t *w, uint32_t *h) {
-    if (w) *w = g_cap_w;
-    if (h) *h = g_cap_h;
+    struct glass_slot *s = probe_slot();
+    if (w) *w = s ? s->w : 0;
+    if (h) *h = s ? s->h : 0;
 }
 
 void glass_probe_hl_in(uint32_t *bg, int *dot, int *band, uint32_t *base) {

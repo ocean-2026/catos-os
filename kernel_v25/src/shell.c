@@ -8393,14 +8393,16 @@ void shell_run(void) {
          * IB:installed= 同源（/etc/install.ok），不得互相矛盾：
          *   preview-desktop  预览只读会话（catos.mode=preview），进预览桌面
          *   installed-shell  盘装态（install.ok 存在），走正常桌面/Shell 流程
-         *   wizard-first     ISO full、根盘未成型且挂有目标盘，开机拉起安装向导
+         *   wizard-first     ISO full、未安装且挂有目标盘，开机拉起安装向导
          *   bare-shell       其余未安装态（样本盘/无盘）：停在 Shell 提示符（探针场景）
          */
-        int no_root = !fs_fs_ready();
         const char *branch;
         if (boot_mode_is_preview()) branch = "preview-desktop";
         else if (n > 0) branch = "installed-shell";
-        else if (no_root && ata_drive_count() > 0) branch = "wizard-first";
+        /* wizard-first 门槛按「未安装」判，不按「根盘是否成型」判：一块已有
+         * FAT32 但无 install.ok 的半装/复用盘也必须能再进安装向导。
+         * n<=0 与 instwiz_not_installed() 同口径（读不到文件返回 -1，不能用 ==0）。 */
+        else if (n <= 0 && ata_drive_count() > 0) branch = "wizard-first";
         else branch = "bare-shell";
         ser_write("IB:boot-branch="); ser_write(branch); ser_write("\n");
     }
@@ -9319,7 +9321,7 @@ static void boot_autostart(void) {
             if (boot_mode_is_preview()) {
                 ser_write("BOOT:autostart preview-desktop\n");
                 cmd_gui((char *)0);
-            } else if (instwiz_not_installed() && !fs_fs_ready() &&
+            } else if (instwiz_not_installed() &&
                        ata_drive_count() > 0) {
                 ser_write("BOOT:autostart wizard-first\n");
                 cmd_gui((char *)0);

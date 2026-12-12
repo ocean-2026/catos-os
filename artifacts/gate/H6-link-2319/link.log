@@ -1,0 +1,3 @@
+SHA256 f5b3bb57ab202ebfd81d74dfaca3ae87e263b90f660124a537747cc0d1a6a349  link  22:58:17
+[link] _bss_end = 0x01a2dca8  arena window = [0x02000000, 0x02800000)
+[link] layout OK: syscall-path tables are below the arena window.

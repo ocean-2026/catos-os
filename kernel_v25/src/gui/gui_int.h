@@ -61,6 +61,8 @@ void      paint_node_body(block *b);
 void      paint_node_clipped(block *b);
 void      paint_node_body_clipped(block *b);
 void      paint_clip_push_rect(int x, int y, int w, int h);
+void      paint_clip_push_window(int x, int y, int w, int h);
+void      paint_clip_pop_window(void);
 /* A7.4 帧日志：本帧写入像素数 + 合成裁剪口记录（只读统计）。 */
 void      paint_px_reset(void);
 uint32_t  paint_px_count(void);
@@ -283,6 +285,7 @@ typedef enum {
     INST_KIND_TERM = 1, INST_KIND_FM = 2,
     INST_KIND_BR   = 3, INST_KIND_NP = 4, INST_KIND_IM = 5,
     INST_KIND_SET  = 6,                 /* I2: Settings 模态面板（不上任务栏） */
+    INST_KIND_TM   = 7,                 /* 任务管理器（不上任务栏，仅注册表焦点/置前） */
     INST_KIND_MAX                       /* 哨兵：合法 kind < INST_KIND_MAX */
 } inst_kind;
 
@@ -359,6 +362,9 @@ void      bgcache_snapshot(const uint8_t *back, uint32_t pitch);
 void      bgcache_restore(uint8_t *back, uint32_t pitch, int x, int y, int w, int h);
 void      surf_stage_record(int stage, uint32_t us);
 void      surf_report(void);
+uint32_t  surf_surf_win(void);
+uint32_t  surf_deg_win(void);
+uint32_t  surf_alloc_fail(void);
 /* glass.c */
 void      glass_session_reset(void);
 void      glass_set(int on);
@@ -367,6 +373,8 @@ int       glass_capture(block *root);
 void      glass_apply(block *root);
 void      glass_report(void);
 /* render-1211 A/B 取证只读访问器：不改动任何玻璃算法。 */
+void      glass_probe_target(block_id id);
+int       glass_probe_target_matched(void);
 uint32_t  glass_probe_capture(int x, int y);  /* g_a 原始采样背景（局部坐标） */
 uint32_t  glass_probe_blur(int x, int y);     /* g_c 两趟模糊后背景（局部坐标） */
 int       glass_probe_keep(int x, int y);     /* 保留区命中（屏幕坐标） */

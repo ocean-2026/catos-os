@@ -1,0 +1,17 @@
+{
+  "elapsed_s": 152.1,
+  "results": [
+    {
+      "id": "A11",
+      "name": "pipe-abuse",
+      "vector": "pipe handle/length abuse, double close, write-after-close",
+      "ce": "ATKPIPE.CE",
+      "expect": "OK",
+      "result": "C5",
+      "detail": "shell answers but no ATK-DONE and no task-death banner: attacker wedged or died silently",
+      "stuck": false,
+      "eip": "01000312",
+      "if": true
+    }
+  ]
+}

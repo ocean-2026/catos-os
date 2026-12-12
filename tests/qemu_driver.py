@@ -355,39 +355,76 @@ def force_text(s, settle=16.0):
             time.sleep(2.0)
 
 
-def reach_text_shell(s, serial_path=None, timeout=120.0, wizard_wait=45.0):
-    """落到文本 shell 提示符；若本次引导拉起安装向导，先退出向导。
+def _boot_branch(serial_path):
+    """读串口判定本次引导分支；None = 尚未写出分支标记。
 
-    v2.83.19 起 ISO 默认 GRUB 条目是「安装 full」：光盘启动 + 目标盘未成型时
-    内核走 wizard-first 分支，自动进 GUI 并 `IB:ui-open` 弹向导（shell.c:9315-9321），
-    文本 shell 提示符这时根本不存在。向导按键表见 instwiz.c:323-355：
-    Esc 弹「确认取消安装」→ Enter = `iw_quit("cancel to=shell")` 回文本 shell。
-
-    GUI 画面读不到文本，所以判"向导是否已起"用串口行 `IB:ui-open`
-    （serial_path 必须与 boot(serial=...) 指向同一文件）；没给串口就退化成
-    等满 wizard_wait 秒再按键。
+    与 shell.c:8391-8407 打点同源：
+      installed-shell / installed=yes  已安装盘，正常 shell/桌面，不弹向导
+      wizard-first                     未安装且挂盘，开机拉安装向导
     """
-    if wait_for_prompt(s, timeout=6.0):
-        return True
-    saw_open = False
+    if not serial_path:
+        return None
+    try:
+        t = open(serial_path, errors="ignore").read()
+    except OSError:
+        return None
+    if "IB:boot-branch=installed-shell" in t or "IB:installed=yes" in t:
+        return "installed"
+    if "IB:boot-branch=wizard-first" in t:
+        return "wizard"
+    return None
+
+
+def _serial_has(serial_path, needle):
+    if not serial_path:
+        return False
+    try:
+        return needle in open(serial_path, errors="ignore").read()
+    except OSError:
+        return False
+
+
+def reach_text_shell(s, serial_path=None, timeout=120.0, wizard_wait=45.0):
+    """落到 shell 提示符；分支感知 + 串口就绪兜底。
+
+    已安装盘（`IB:installed=yes` / `IB:boot-branch=installed-shell`）：H2 起
+    正确地不弹向导，不等 `IB:ui-open`、不发 Esc/Enter。
+    wizard-first 盘：仅当串口真的出现 `IB:ui-open`（向导自开）才 Esc→Enter
+    取消（按键表见 instwiz.c:323-355）；向导未自开则不盲发取消键。
+
+    gfx24 后端不镜像 0xB8000，屏上提示符要等 force_text 切文本后端才可读，
+    所以 shell 就绪以「屏上提示符」或串口 `shell prompt ready` 任一为准。
+    """
+    branch = None
     if serial_path:
-        deadline = time.time() + wizard_wait
-        while time.time() < deadline:
-            try:
-                if "IB:ui-open" in open(serial_path, errors="ignore").read():
-                    saw_open = True
-                    break
-            except OSError:
-                pass
+        dl = time.time() + wizard_wait
+        while time.time() < dl:
+            branch = _boot_branch(serial_path)
+            if branch is not None:
+                break
             time.sleep(0.5)
-    else:
-        time.sleep(wizard_wait)
-        saw_open = True
-    if saw_open:
-        sendkey(s, "esc", 1.2)      # 弹确认框（串口留 IB:ui-confirm cancel）
-        sendkey(s, "ret", 1.2)      # 确认取消 -> cancel to=shell
-        sendkey(s, "ret", 1.0)      # 兜底：个别路径多一次
-    return wait_for_prompt(s, timeout=timeout)
+    if wait_for_prompt(s, timeout=4.0):
+        return True
+    if branch == "wizard":
+        d2 = time.time() + 15.0
+        saw_open = False
+        while time.time() < d2:
+            if _serial_has(serial_path, "IB:ui-open"):
+                saw_open = True
+                break
+            time.sleep(0.5)
+        if saw_open:
+            sendkey(s, "esc", 1.2)      # 弹确认框（串口留 IB:ui-confirm cancel）
+            sendkey(s, "ret", 1.2)      # 确认取消 -> cancel to=shell
+            sendkey(s, "ret", 1.0)      # 兜底：个别路径多一次
+    dl = time.time() + timeout
+    while time.time() < dl:
+        if wait_for_prompt(s, timeout=1.0):
+            return True
+        if serial_path and _serial_has(serial_path, "shell prompt ready"):
+            return True
+        time.sleep(1.0)
+    return False
 
 
 def wait_for_prompt(s, timeout=90.0, poll=2.0):

@@ -1,0 +1,161 @@
+
+===== ls root : ls =====
+  mnt
+  pkg
+  proc
+  root
+  samples
+  sbin
+  sys
+  tmp
+  usr
+  var
+  bootlog.bin
+  --- 19 entries
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== ls /bin : ls /bin =====
+  netinfo.ce
+  ocntools.ce
+  perms.ce
+  punctest.ce
+  sink_ce.ce
+  sndtest.ce
+  spinner.ce
+  stackovf.ce
+  sysinfo.ce
+  vprobe.ce
+  zhdemo.ce
+  --- 32 entries
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== df : df =====
+  punctest.ce
+  sink_ce.ce
+  sndtest.ce
+  spinner.ce
+  stackovf.ce
+  sysinfo.ce
+  vprobe.ce
+  zhdemo.ce
+  --- 32 entries
+root@catos:/# df
+  Filesystem   total    used    free   use%  Mounted on
+  hd0           65388K     2632K    62756K    4%  /
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== bootdev : bootdev =====
+  stackovf.ce
+  sysinfo.ce
+  vprobe.ce
+  zhdemo.ce
+  --- 32 entries
+root@catos:/# df
+  Filesystem   total    used    free   use%  Mounted on
+  hd0           65388K     2632K    62756K    4%  /
+root@catos:/# bootdev
+  boot device (T-32): iso-grub  loader magic=0x2badb002
+    cmdline: catos.mode=full
+    mbr probe: 0x55AA CATS1-stage1 present
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== run absolute /bin/ATKPIPE.CE : run /bin/ATKPIPE.CE =====
+
+  h=-1
+
+  STEP 4: -- read() with poison buffers on a live pipe
+
+
+  STEP 5: -- close all, then channel storm (create/close x50)
+
+  storm ok
+
+  ATK-DONE
+  [task 1 'ATKPIPE' exit(0)]
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+
+
+
+===== bare name lookup : ATKPIPE.CE =====
+
+  h=-1
+
+  STEP 4: -- read() with poison buffers on a live pipe
+
+
+  STEP 5: -- close all, then channel storm (create/close x50)
+
+  storm ok
+
+  ATK-DONE
+  [task 1 'ATKPIPE' exit(0)]
+root@catos:/#
+
+
+
+
+
+
+
+
+
+
+

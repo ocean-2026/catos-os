@@ -1,0 +1,12 @@
+gate_all H18-final
+booted payload sha256 = b06b73d9fe7ce2e92d4f7063b92034f1248c460692bc95ba9b12fbd848ddcf95
+logs verified   = 14/15
+log content     = pixel:dark pixel:dlg pixel:corner 
+pixel groups    = RED（点名见 logcontent）
+install-boot    = NOT_RUN  (第15门，默认不计入 14/15；连续两轮稳定绿后再议并入)
+source HEAD     = 01967d263419f97fba8e76f0f8659e2e59604576
+work tree       = DIRTY (3 uncommitted entry/entries)
+  |  M artifacts/lock-1212/serial-locktest.txt
+  |  M tests/gui_pixel_assert.py
+  | ?? artifacts/render-1212/dark-frame-H18.png
+RESULT = RED: missing:ce missing-log(14/15) logcontent:[pixel:dark pixel:dlg pixel:corner ]

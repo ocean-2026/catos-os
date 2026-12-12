@@ -1,0 +1,199 @@
+PREVIEW:mode=full reason=cmdline:catos.mode=full
+IB:boot=iso-grub magic=0x2badb002
+BOOTDEV:iso-grub magic=0x2badb002 cmdline="catos.mode=full"
+ROMODE:off
+[btime] 0ms K0 kernel_main enter
+ISO:iso-unknown
+[btime] 0ms K1 vga+kbd init
+[btime] 0ms K2 paging
+[intr] serial breadcrumb channel up
+[fpu] caps=0000000f  cr4=00000610  cr0=80000019 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=01a2d000  pid=00000000 
+[guard] static-slot guard rejected=1 intact=1 result=1
+kvheap selftest: PASS total=13 free=0 bytes=0
+SB:heap ok 8000000 B
+[btime] 10ms K3 intr+tasks+sti
+[acpi] rsdp=000f59e0 fadt=0ffe17b2 madt=0ffe1826 cpus=1
+[smp] fw_cpus=1 bsp_apic=0 lapic=fee00000 
+[btime] 110ms K4 mem+cpu calibrate
+[btime] 110ms K5 snd_init
+[btime] 110ms K6 usb_start
+
+[net] init begin
+[net] FAIL: no PCnet; PCI bus has 5 dev(s): 0x00008086:0x00001237:0x00060000 0x00008086:0x00007000:0x00060100 0x00008086:0x00007010:0x00010180 0x00008086:0x00007113:0x00068000 0x00001234:0x00001111:0x00030000
+[btime] 110ms K7 net_init
+ahci: no AHCI controller (ATA PIO remains the disk path)
+[btime] 110ms K7c ahci_probe
+[btime] 110ms K7b mouse_init
+[btime] 110ms S0 shell_run enter
+[btime] 110ms F0 fs_init enter
+[btime] 110ms F1 before fat_probe
+[btime] 110ms A0 ata_scan 4 slots
+[btime] 110ms A10 1
+[btime] 110ms A11 0
+[btime] 110ms A12 0
+[btime] 110ms A13 0
+[btime] 110ms A2 ata_scan done
+[btime] 110ms V0 probe_volume enter
+[btime] 120ms V1 FAT cache loaded
+[btime] 120ms V2 mirror verify done
+[btime] 120ms F2 fat_probe done
+[btime] 120ms F3 part_scan done
+RTC:tz=+08 loc=06:06:47 date=2026-12-13
+IB:installed=no
+IB:boot-branch=wizard-first
+[btime] 170ms S1 fs_init done
+IB:cfg accent=none
+MOUSE:cfg speed=1 style=default
+[btime] 200ms S2 lang_init
+[btime] 200ms S3 env_init
+GFX:mode=1280x1024x32 src=bochs
+[btime] 210ms S4 ce_init
+[btime] 240ms S5 user/acl/session
+[btime] 240ms B0 builtins resolve+seed
+builtin: kept user-modified /bin/vprobe.ce
+builtin: kept user-modified /bin/e3probe.ce
+builtin: kept user-modified /bin/cc.ce
+builtin: kept user-modified /bin/hello.elf
+builtin: kept user-modified /bin/libmath.so
+builtin: kept user-modified /bin/rel8.so
+builtin: kept user-modified /appdevelop/API.TXT
+builtin: kept user-modified /appdevelop/CEFORMAT.TXT
+builtin: kept user-modified /docs/welcome.md
+builtin: kept user-modified /docs/guide.md
+builtin: kept user-modified /docs/syntax.md
+builtin: kept user-modified /samples/desktop.bmp
+builtin: kept user-modified /samples/photo32.bmp
+builtin: kept user-modified /samples/demo.png
+builtin: kept user-modified /bin/node.ce
+builtin: kept user-modified /bin/TEST.JS
+builtin: kept user-modified /appdevelop/HELLO.C
+builtin: kept user-modified /bin/OCNTOOLS.CFG
+builtin: kept user-modified /bin/DEMO.csc
+builtin: kept user-modified /bin/DEMO1.TAD
+builtin: kept user-modified /bin/DEMO2.TAD
+builtin: kept user-modified /bin/DEMO.GO
+builtin: kept user-modified /bin/TEST.GO
+builtin: kept user-modified /bin/MINI_GO.GO
+builtin: kept user-modified /bin/MINI_IN.GO
+builtin: kept user-modified /bin/SYN.GO
+[btime] 330ms B1 builtins done
+[btime] 330ms S6 builtins installed
+[btime] 330ms P0 pkg repo resolve+seed
+[btime] 330ms S7 pkg repo seeded
+BOOT:autostart wizard-first
+IB:desktop-up mode=vbe24
+GUI:shadow init free_frames=54783 need_full=961
+GUI:shadow mode=1 w=1280 h=1024 bytes=3932160 heap_before=8003584 heap_after=11939840
+TBAR:dots bar=2 close=7 min=5 full=6 bar_h=16
+IB:ui-open
+IB:ui-step=lang
+[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+GUI:frame first=1 us=101065 rects=1 area=201492 frame_us=101065
+GUI:frame n=31 us=41558
+GUI:frame n=61 us=42051
+GUI:frame n=91 us=41079
+GUI:frame n=121 us=40683
+GUI:frame n=151 us=40889
+IB:ui-step=disk
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+GUI:frame n=181 us=41152
+IB:ui-step=confirm
+[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+GUI:frame n=211 us=53572
+GUI:frame n=241 us=42605
+GUI:frame n=271 us=42498
+GUI:frame n=301 us=41449
+GUI:frame n=331 us=42158
+GUI:frame n=361 us=40790
+GUI:frame n=391 us=41470
+GUI:frame n=421 us=41072
+GUI:frame n=451 us=41135
+GUI:frame n=481 us=40701
+GUI:frame n=511 us=40942
+GUI:frame n=541 us=44357
+GUI:frame n=571 us=41123
+GUI:frame n=601 us=41335
+GUI:frame n=631 us=43584
+GUI:frame n=661 us=41039
+INSTALL: target disk selected
+IB:install-begin target=0 sectors=131072
+[btime] 34650ms F0 fs_init enter
+[btime] 34650ms F1 before fat_probe
+[btime] 34650ms V0 probe_volume enter
+[btime] 34660ms V1 FAT cache loaded
+[btime] 34660ms V2 mirror verify done
+[btime] 34660ms F2 fat_probe done
+[btime] 34660ms F3 part_scan done
+[btime] 34660ms B0 builtins resolve+seed
+[btime] 34870ms B1 builtins done
+[btime] 34880ms P0 pkg repo resolve+seed
+[btime] 34900ms P1 pkg repo done
+INSTALL: built-ins seeded
+IB:install-seed ok
+INSTALL: stage1 written and verified
+IB:install-stage1 ok
+INSTALL: stage2 written and verified
+IB:install-stage2 ok
+INSTALL: kernel image written and verified
+IB:install-kernel ok bytes=1867704
+INSTALL: complete; /etc/install.ok written
+IB:install-ok
+IB:ui-done code=0
+IB:ui-step=result
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+GUI:frame n=691 us=41737
+GUI:frame n=721 us=41129
+GUI:frame n=751 us=41201
+GUI:frame n=781 us=41053
+GUI:frame n=811 us=41061
+GUI:frame n=841 us=41364
+GUI:frame n=871 us=40971
+GUI:frame n=901 us=40866
+GUI:frame n=931 us=41278
+GUI:frame n=961 us=41144
+GUI:frame n=991 us=41915
+GUI:frame n=1021 us=40619
+GUI:frame n=1051 us=40816
+GUI:frame n=1081 us=43357
+GUI:frame n=1111 us=41066
+GUI:frame n=1141 us=40950
+GUI:frame n=1171 us=41515
+GUI:frame n=1201 us=41222
+GUI:frame n=1231 us=40994
+GUI:frame n=1261 us=41102
+GUI:frame n=1291 us=43360
+GUI:frame n=1321 us=41037
+GUI:frame n=1351 us=41392
+GUI:frame n=1381 us=41050
+GUI:frame n=1411 us=40968
+GUI:frame n=1441 us=42100
+GUI:frame n=1471 us=41520
+GUI:frame n=1501 us=42155
+GUI:frame n=1531 us=41075
+GUI:frame n=1561 us=41179
+GUI:frame n=1591 us=41100
+GUI:frame n=1621 us=41255
+GUI:frame n=1651 us=41140
+GUI:frame n=1681 us=40809
+GUI:frame n=1711 us=46700
+IB:ui-confirm cancel
+[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+GUI:frame n=1741 us=41124
+IB:ui-cancel to=shell
+[btime] 89750ms S8 autostart done
+[btime] 89750ms S9 shell prompt ready
+[CE] spawn fail=-2 /bin/ATKPIPE.CE

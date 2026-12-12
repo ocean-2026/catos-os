@@ -63,6 +63,13 @@ if [ "${GUI_AUTOSTART:-0}" = "1" ]; then
     echo "== autostart build: GUI_AUTOSTART=1 =="
 fi
 
+# 自测构建（REPRO=1）：编译期设置窗开/关/重开复现入口（BUG-B T-2026-12-12-07）。
+# 宏默认不纳入正式构建；REPRO_ROUNDS 控制轮次（默认 3）。
+if [ "${REPRO:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DSETTINGS_REPRO=1 -DSETTINGS_REPRO_ROUNDS=${REPRO_ROUNDS:-3}"
+    echo "== repro build: -DSETTINGS_REPRO=1 rounds=${REPRO_ROUNDS:-3} =="
+fi
+
 # 探针镜像（FM_PROBE=1 / CATOS_FM_PROBE=1）：autostart 跳过阻塞 shell 的 `gui`
 # 桌面命令，便于宿主机向 shell 注入文件管理器探针；宏未定义时行为与主线一致。
 if [ "${CATOS_FM_PROBE:-0}" = "1" ] || [ "${FM_PROBE:-0}" = "1" ]; then
