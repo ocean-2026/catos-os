@@ -277,6 +277,7 @@ static int at_op(int op) { return g_tok[g_ti].kind == TK_PUNCT && g_tok[g_ti].op
 static int accept_op(int op) { if (at_op(op)) { g_ti++; return 1; } return 0; }
 static token_t *cur(void) { return &g_tok[g_ti]; }
 static token_t *peek(int n) { int i = g_ti + n; if (i > g_ntok) i = g_ntok; return &g_tok[i]; }
+static int peek_op(int n, int op) { token_t *t = peek(n); return t->kind == TK_PUNCT && t->op == op; }
 static int at_kw(const char *kw) {
     token_t *t = cur();
     int n = slen(kw);
@@ -1436,7 +1437,7 @@ static void gen_postfix(void) {
          * incdec / assignment paths, exactly like a bare *id target. */
         if (cur()->kind == TK_PUNCT && cur()->op == OP_STAR &&
             peek(1)->kind == TK_ID &&
-            peek(2)->kind == TK_PUNCT && peek(2)->op == OP_RP) {
+            peek_op(2, OP_RP)) {
             token_t *id = peek(1);
             sym_t *s = sym_lookup(id->sp, id->len);
             if (s && s->kind != SY_FUNC) {
@@ -1507,7 +1508,7 @@ static void gen_postfix(void) {
 
     /* api -> name ( ... ) */
     if (peek(0)->kind == TK_ID && name_eqn("api", t->sp, t->len) &&
-        peek(1)->kind == TK_PUNCT && peek(1)->op == OP_ARROW) {
+        peek_op(1, OP_ARROW)) {
         int slot = api_slot(peek(2));
         if (slot < 0) { err_set("unknown api function"); return; }
         g_ti += 3;
@@ -2017,7 +2018,7 @@ static int parse_type(int *sz, int *is_ptr, int *stidx, int *uns, int *is_const)
          * `union u { ... } v` / `union { ... } v` (parsed here so a local
          * or global declaration can carry its own definition). */
         int anon = 0;
-        if (peek(1)->kind == TK_PUNCT && peek(1)->op == OP_LB) anon = 1;
+        if (peek_op(1, OP_LB)) anon = 1;
         else if (peek(1)->kind == TK_ID && peek(2)->kind == TK_PUNCT &&
                  peek(2)->op == OP_LB) anon = 1;
         if (anon) {
@@ -2565,7 +2566,7 @@ static void gen_stmt(void) {
         return;
     }
     /* label:   (identifier followed by ':') */
-    if (cur()->kind == TK_ID && peek(1)->kind == TK_PUNCT && peek(1)->op == OP_COLON) {
+    if (cur()->kind == TK_ID && peek_op(1, OP_COLON)) {
         token_t *ln = cur();
         int idx = lbl_decl(ln->sp, ln->len);
         g_ti += 2;
@@ -2598,15 +2599,15 @@ static void parse_func(int rsz, int rptr, int rst) {
     g_nloc = 0;
     g_frame = 0;
     int np = 0;
-    if (at_kw("void") && peek(1)->kind == TK_PUNCT && peek(1)->op == OP_RP) {
+    if (at_kw("void") && peek_op(1, OP_RP)) {
         g_ti++;                               /* (void): empty parameter list */
     }
     if (!at_op(OP_RP)) {
         for (;;) {
             int psz = 4, pp = 0, pst = -1, puns = 0, pconst = 0;
             int pdim[MAXDIM], pnd = 0;
-            if (at_op(OP_DOT) && peek(1)->kind == TK_PUNCT && peek(1)->op == OP_DOT &&
-                peek(2)->kind == TK_PUNCT && peek(2)->op == OP_DOT) {
+            if (at_op(OP_DOT) && peek_op(1, OP_DOT) &&
+                peek_op(2, OP_DOT)) {
                 g_ti += 3;                       /* `...` varargs: no slot registered */
                 break;
             }
@@ -2929,14 +2930,14 @@ static void parse_program(void) {
                 int d0 = const_size();
                 if (!d0) {
                     /* unsized array: derive the size from the initialiser */
-                    if (peek(0)->kind == TK_PUNCT && peek(0)->op == OP_ASG) {
+                    if (peek_op(0, OP_ASG)) {
                         if (peek(1)->kind == TK_STR) {
                             token_t *stt = peek(1);
                             char scratch[256];
                             int w = str_decode(scratch, (int)sizeof(scratch) - 1,
                                                stt->sp, stt->len);
                             d0 = w + 1;
-                        } else if (peek(1)->kind == TK_PUNCT && peek(1)->op == OP_LB) {
+                        } else if (peek_op(1, OP_LB)) {
                             int j = 2, cnt = 0;
                             for (;;) {
                                 token_t *y = peek(j);
