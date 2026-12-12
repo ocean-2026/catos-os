@@ -1,5 +1,14 @@
 # 交付索引
 
+## catos-v2.83.20.iso（2026-12-12 09:0x，feat/integrate-1212 @ HEAD 含白名单+向导修复，14/14 GREEN）
+- 文件 `artifacts/delivery/catos-v2.83.20.iso`，12,675,072 B
+- 整镜像 sha256 `f3a46b6b083d2323eaeaed61d177f7ed661d6db17b17ea4f950fcb4132996821`
+- payload (kernel.bin) sha256 `9de7219e29681ecfdb7290ab1ab38d8fd0be3209f8ebeab5197d16ac4bfcd3e5`
+- 门禁 `artifacts/gate/NIGHT-20261212d/`：`gate_all --finalize` → logs verified 14/14、RESULT = GREEN；`check_link_layout --strict` RC=0
+- verify_iso_payload = MATCH（offset 10725376 / size 1907420）
+- 变化：ISO 内置 CE 白名单化（仅 vprobe/e3probe/cc）；合并开始菜单/任务栏 WIP；§17 五个 GUI bug 复验 PASS；instwiz Esc 取消恢复 `IB:ui-confirm`/`IB:ui-cancel to=shell`（修 vprobe 门）
+
+
 ## catos-v2.83.4.iso（2026-12-08 07:07，feat/audio-v3 @ a555dee）
 - 文件 `artifacts/delivery/catos-v2.83.4.iso`，12,623,872 B
 - payload sha256 `aafb8c59fe328404dba7424cd574b2ac368777b8f2a381947421415234b10cd1`

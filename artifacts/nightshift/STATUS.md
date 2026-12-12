@@ -926,3 +926,13 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - **交付件 `artifacts/delivery/catos-v2.83.19.iso`**（12,814,336 B，整镜像 `c087c1b9…`，payload `eff0248f…`）；`main` / `feat/install-line` 快进到 `a1f6a26`；**禁推窗口内未 push、未同步 `D:\CatOs`**。
 - 遗留（未开）：ISO 预览态桌面快捷方式播种（根 FS 只读，需 RAM 覆盖写）；B1 堆口径 1 MiB vs 2 MiB 待拍板；`allocprobe.c:29-30` 堆常量待同步；`feat/ui-shell-1211`（开始菜单/任务栏 WIP）未并与未过门禁。
 
+
+## 2026-12-12 09:0x 外壳线收口（feat/integrate-1212，未 push）
+- 合并 WIP `feat/ui-shell-1211`：`c9d28b3`（chrome.c 冲突取舍：保留 wizard_first + pins/appicons 接入）；shell 本体五项 PASS（`3f6c435`）。
+- ISO 内置 CE 白名单化 `4fec4ef`：只留 vprobe/e3probe/cc；白名单依据写进提交说明；ce 门 attack CE 门禁内按需编译。
+- §17 五个 GUI bug 合并后复验全 PASS：`b3a4f37` / `cfe2fdd` / `7409341` / `aff9281` / `6e14acf`（证据 `artifacts/nightfix-1212/`）。
+- 液态玻璃按分项口径定稿（`5232550`/`3321121`）：**生效**＝边缘高光有向性（左 0x6C6C6E / 右 0x838385）、保留区作用域（空白窗 keep_center=0，终端面板 keep=1）；**未接通**＝背景采样/可分离模糊/折射位移，白底 A/B 实测 `diff=0`、`blur==raw`，挂 `T-2026-12-12-03`（卡点 `glass.c:78/:86` → `be_vbe24.c:682-691` → `compose.c:642 快照早于 :727 glass_apply`）。
+- vprobe 取消语义 `T-2026-12-12-04` 已修（`93c96fa` + 测试次序 `870fde3`）：串口恢复 `IB:ui-confirm cancel` → `IB:ui-cancel to=shell`，不再出现 `IB:install-begin`；vprobe 10/10、e3 2/2 GREEN。
+- **全量 14 门 finalize GREEN**（`artifacts/gate/NIGHT-20261212d/`，payload `9de7219e…`，`--strict` RC=0，`00e6276`）。
+- **交付件 `artifacts/delivery/catos-v2.83.20.iso`**：12,675,072 B，整镜像 `f3a46b6b…6821`，payload `9de7219e…`，verify_iso_payload=MATCH；v2.83.19 保留不动。
+- 遗留：`T-2026-12-12-03`（玻璃采样未接通，修法已定位到行，需改序 + 重跑 14 门）；`T-2026-12-12-02`（菜单字母头被 14px 块裁切）；拖动帧间隔 p95 41ms 超 33ms（present 等回扫节拍）；1280 下 surface 池 `alloc_fail=4/deg_win=1`。
