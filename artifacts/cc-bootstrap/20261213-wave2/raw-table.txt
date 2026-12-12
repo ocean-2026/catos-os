@@ -61,7 +61,7 @@ d58-postinc-deref              42      42      yes
 d59-double-deref-minusasg      FAIL    42      NO
 d60-addr-star-index            42      42      yes
 d61-star-addr-store            42      42      yes
-d62-addr-double-star           1       42      NO
+d62-addr-double-star           42      42      yes
 d63-addr-star-array            42      42      yes
 d64-addr-index-zero            42      42      yes
 d65-star-addr-of-ptr           42      42      yes
