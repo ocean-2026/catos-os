@@ -2215,23 +2215,56 @@ void gui_menu_open(void) {
     if (menu_open) return;
     block_id root_id = gui_root_block()->id;
 
-    blk_spec menu = spec_panel(LAYER_OVERLAY, 260, 0, 2);
-    menu.pad_l = 4; menu.pad_r = 4; menu.pad_t = 4; menu.pad_b = 4; menu.gap = 2;
-    menu_root = b_column(root_id, &menu);
+    blk_spec menu = spec_panel(LAYER_OVERLAY, 0, 0, 2);
+    menu.pad_l = 4; menu.pad_r = 4; menu.pad_t = 4; menu.pad_b = 4; menu.gap = 6;
+    menu.align_cross = XALN_STRETCH;
+    /* Win10 骨架：根为左右两行栏——左窄栏（头像 + 弹簧 + 重启/关机），
+     * 右主列（搜索 + 固定 + A–Z 全部应用）；宽 ≈1/3 屏，高贴满可用区。 */
+    menu_root = b_row(root_id, &menu);
     block *mr = btable_get(menu_root);
     mr->moved = 1;   /* 浮层固定锚点，根 STACK 布局不得改写其绝对位置 */
     mr->st.corner_radius = 16;   /* §16.1 菜单外框 r16 */
 
     menu_row_n = 0;
 
+    /* ---- 左窄栏 ---- */
+    blk_spec rail = spec_panel(LAYER_OVERLAY, 64, 0, 0);
+    rail.gap = 6; rail.align_cross = XALN_CENTER;
+    block_id rail_id = b_column(menu_root, &rail);
+
+    blk_spec av = spec_panel(LAYER_OVERLAY, 40, 40, 0);
+    av.tint_role = 3; av.align_cross = XALN_CENTER;
+    b_icon(rail_id, &av, 8);   /* 头像占位：复用 Start 猫头图标 */
+
+    blk_spec rail_sp = spec_panel(LAYER_OVERLAY, 0, 0, 0);
+    rail_sp.grow = 1;
+    b_column(rail_id, &rail_sp);
+
+    blk_spec reb = spec_panel(LAYER_OVERLAY, 56, 28, 1);
+    reb.align_cross = XALN_CENTER; reb.role_bg = ROLE_PANEL;
+    reb.on_click = on_menu_row;
+    block_id reb_id = b_button(rail_id, &reb, trs(menu_reb_en, menu_reb_zh));
+    menu_register(MENU_ROW_ACTION, ACT_REBOOT, reb_id);
+    blk_spec power = spec_panel(LAYER_OVERLAY, 56, 28, 1);
+    power.align_cross = XALN_CENTER; power.role_bg = ROLE_PANEL;
+    power.on_click = on_menu_row;
+    block_id pow_id = b_button(rail_id, &power, trs(menu_off_en, menu_off_zh));
+    menu_register(MENU_ROW_ACTION, ACT_SHUTDOWN, pow_id);
+
+    /* ---- 右主列 ---- */
+    blk_spec main = spec_panel(LAYER_OVERLAY, 0, 0, 0);
+    main.gap = 6; main.grow = 1; main.align_cross = XALN_STRETCH;
+    block_id main_id = b_column(menu_root, &main);
+
     /* 搜索行：放大镜图标 + 搜索框文本（占位提示）。 */
-    blk_spec sr = spec_panel(LAYER_OVERLAY, 252, 24, 1);
+    blk_spec sr = spec_panel(LAYER_OVERLAY, 0, 24, 1);
     sr.pad_l = 6; sr.pad_r = 6; sr.gap = 6; sr.align_cross = XALN_CENTER;
-    block_id sr_id = b_row(menu_root, &sr);
+    block_id sr_id = b_row(main_id, &sr);
     blk_spec sic = spec_panel(LAYER_OVERLAY, 16, 16, 0);
     sic.tint_role = 3;
     b_icon(sr_id, &sic, 1);
-    blk_spec stx = spec_panel(LAYER_OVERLAY, 200, 16, 0);
+    blk_spec stx = spec_panel(LAYER_OVERLAY, 0, 16, 0);
+    stx.grow = 1;
     menu_search_text = b_text(sr_id, &stx,
         menu_search[0] ? menu_search : trs("Search apps", "搜索应用"));
 
@@ -2239,17 +2272,17 @@ void gui_menu_open(void) {
 
     /* 固定网格（无搜索词时展示；固定项右键可取消）。3 列瓷砖布局。 */
     if (!searching && pin_n > 0) {
-        blk_spec ph = spec_panel(LAYER_OVERLAY, 252, 14, 0);
-        b_text(menu_root, &ph, trs("Pinned", "固定"));
+        blk_spec ph = spec_panel(LAYER_OVERLAY, 0, 14, 0);
+        b_text(main_id, &ph, trs("Pinned", "固定"));
         const shell_app_t *pins[PIN_MAX]; int pn = 0;
         for (int i = 0; i < pin_n && pn < PIN_MAX; i++) {
             const shell_app_t *a = app_by_act(pin_list[i]);
             if (a) pins[pn++] = a;
         }
         for (int r0 = 0; r0 < pn; r0 += 3) {
-            blk_spec prow = spec_panel(LAYER_OVERLAY, 252, 0, 0);
+            blk_spec prow = spec_panel(LAYER_OVERLAY, 0, 0, 0);
             prow.gap = 4; prow.align_cross = XALN_CENTER;
-            block_id pid = b_row(menu_root, &prow);
+            block_id pid = b_row(main_id, &prow);
             for (int c = 0; c < 3 && r0 + c < pn; c++) {
                 const shell_app_t *a = pins[r0 + c];
                 blk_spec tile = spec_panel(LAYER_OVERLAY, 76, 52, 0);
@@ -2267,11 +2300,13 @@ void gui_menu_open(void) {
     }
 
     /* 所有应用：过滤词命中标签即显示；先按英文名（忽略 & 与大小写）排序，
-     * 再按首字母分组，列表超高由菜单 OVF_SCROLL 内部滚动。 */
-    blk_spec ah = spec_panel(LAYER_OVERLAY, 252, 14, 0);
-    b_text(menu_root, &ah, trs("All apps", "所有应用"));
-    blk_spec ac = spec_panel(LAYER_OVERLAY, 252, 0, 0);
-    block_id apps_col = b_column(menu_root, &ac);
+     * 再按首字母分组，列表超高由主列 OVF_SCROLL 内部滚动。 */
+    blk_spec ah = spec_panel(LAYER_OVERLAY, 0, 14, 0);
+    b_text(main_id, &ah, trs("All apps", "所有应用"));
+    blk_spec ac = spec_panel(LAYER_OVERLAY, 0, 0, 0);
+    ac.grow = 1; ac.align_cross = XALN_STRETCH;
+    ac.overflow = OVF_SCROLL;
+    block_id apps_col = b_column(main_id, &ac);
 
     const shell_app_t *sorted[SHELL_APP_N];
     int sn = 0;
@@ -2301,37 +2336,18 @@ void gui_menu_open(void) {
         }
         if (grp != last_grp) {
             char g[2] = { grp, 0 };
-            blk_spec gh = spec_panel(LAYER_OVERLAY, 252, 14, 0);
+            blk_spec gh = spec_panel(LAYER_OVERLAY, 0, 14, 0);
             b_text(apps_col, &gh, g);
             last_grp = grp;
         }
         menu_app_row(apps_col, a, 0);
     }
 
-    /* 页脚：用户卡 + 重启 / 关机（均走既有 sys_shutdown dirty 保护路径）。 */
-    blk_spec fr = spec_panel(LAYER_OVERLAY, 252, 24, 0);
-    fr.align_main = ALN_SPACE_BETWEEN; fr.pad_l = 6; fr.pad_r = 6;
-    block_id fr_id = b_row(menu_root, &fr);
-    b_text(fr_id, 0, trs("User", "用户"));
-    blk_spec rbox = spec_panel(LAYER_OVERLAY, 0, 20, 0);
-    rbox.gap = 6; rbox.align_cross = XALN_CENTER;
-    block_id rbox_id = b_row(fr_id, &rbox);
-    blk_spec reb = spec_panel(LAYER_OVERLAY, 96, 20, 1);
-    reb.align_cross = XALN_CENTER; reb.role_bg = ROLE_PANEL;
-    reb.on_click = on_menu_row;
-    block_id reb_id = b_button(rbox_id, &reb, trs(menu_reb_en, menu_reb_zh));
-    menu_register(MENU_ROW_ACTION, ACT_REBOOT, reb_id);
-    blk_spec power = spec_panel(LAYER_OVERLAY, 96, 20, 1);
-    power.align_cross = XALN_CENTER; power.role_bg = ROLE_PANEL;
-    power.on_click = on_menu_row;
-    block_id pow_id = b_button(rbox_id, &power, trs(menu_off_en, menu_off_zh));
-    menu_register(MENU_ROW_ACTION, ACT_SHUTDOWN, pow_id);
-
     /* 探针超高例：追加若干合成行，强制内容高度超过 max_h，走内部滚动。 */
     if (probe_menu_tall) {
         static char tall_labels[16][16];
         for (int t = 0; t < 16 && menu_row_n < MENU_MAX; t++) {
-            blk_spec row = spec_panel(LAYER_OVERLAY, 252, 24, 0);
+            blk_spec row = spec_panel(LAYER_OVERLAY, 0, 24, 0);
             row.pad_l = 8;
             row.on_click = on_menu_row;
             block_id tid = b_row(apps_col, &row);
@@ -2356,15 +2372,17 @@ void gui_menu_open(void) {
     int max_w = avail_r - avail_l;
     int max_h = avail_b - avail_t;
 
-    int mw = mr->w, mh = mr->h;
+    /* 宽 ≈1/3 屏；高贴满可用区；列表超高由内部 OVF_SCROLL 滚动。 */
+    int mw = max_w / 3;
     if (mw > max_w) mw = max_w;
-    int overflow = OVF_CLIP;
-    if (mh > max_h) { mh = max_h; overflow = OVF_SCROLL; mr->scroll_y = 0; }
+    if (mw < 180) mw = 180;   /* 窄屏下限，保证两栏可读 */
+    int mh = max_h;
     mr->max_w = (int16_t)max_w;
     mr->max_h = (int16_t)max_h;
     mr->req_w = mw; mr->req_h = mh;   /* 二次 measure 保留钳制后的视口尺寸 */
     mr->w = mw; mr->h = mh;
-    mr->overflow = (uint8_t)overflow;
+    mr->overflow = OVF_SCROLL;
+    mr->scroll_y = 0;
 
     /* ③ 定锚点 / 方向：锚 Start 左边，默认 above（底边贴任务栏上沿）；
      * 上方空间不足则 flip 到任务栏下方；最后 clamp 回屏内安全区。 */
@@ -3338,10 +3356,22 @@ void gui_probe_menu(void) {
     block_id menu_ids[32];
     items = menu_collect(menu_ids, 32);
 
-    /* 触发 Launch demo 条目：应新增一个示例块并关闭菜单。 */
+    /* 触发 Launch demo 条目：命中首个可启动应用行（PIN 或非电源类 ACTION），
+     * 点击后关闭菜单。两栏骨架下根首子是左窄栏，且重启/关机按钮也注册为
+     * ACTION，故跳过电源动作，避免探针误触发重启。 */
     block *mr = btable_get(menu_root);
     block *launch = 0;
-    if (mr) for (block *c = mr->first_child; c; c = c->next_sibling) launch = c;
+    if (mr) {
+        int li = -1;
+        for (int i = 0; i < menu_row_n; i++) {
+            int k = menu_row_kind[i], a = menu_row_arg[i];
+            if (k == MENU_ROW_PIN) { li = i; break; }
+            if (k == MENU_ROW_ACTION && a != ACT_REBOOT && a != ACT_SHUTDOWN) {
+                li = i; break;
+            }
+        }
+        if (li >= 0) launch = btable_get(menu_row_ids[li]);
+    }
     if (launch && launch->on_click) launch->on_click(launch->id, 0, 0);
     layout_run();
     int work_after = 0;
