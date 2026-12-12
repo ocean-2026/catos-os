@@ -2982,8 +2982,9 @@ void gui_probe_glwhite(void) {
     gui_begin();
     gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
 
-    /* 下层白底窗 W：360x260 纯白，落在 B 正下方区域。 */
-    blk_spec fw = spec_panel(LAYER_WORK, 360, 260, 0);
+    /* 下层白底窗 W：200x260 纯白，右缘压在 B 矩形内部，使 B 内出现白/深对比边缘，
+     * 供 blur 边缘采样（纯色平填面上盒式模糊恒等于原值，验不了管线）。 */
+    blk_spec fw = spec_panel(LAYER_WORK, 200, 260, 0);
     fw.role_bg = ROLE_NONE; fw.bg = 0xFFFFFFu;
     fw.anchor = ANC_L | ANC_T; fw.px_x = 180; fw.px_y = 80;
     block_id Wid = b_free(0, &fw);
@@ -3013,6 +3014,12 @@ void gui_probe_glwhite(void) {
     ser_write("\n");
     uint32_t s0 = glass_probe_capture(cx, cy);
     uint32_t b0 = glass_probe_blur(cx, cy);
+    /* 对比边缘采样：W 右缘落进 B 矩形内，取边缘带内一点验 blur 是否把邻域平均进来。 */
+    int ex = (ob && ow) ? (ow->x + ow->w - ob->x) : cx;
+    if (ex < 4) ex = 4;
+    if (ob && ex > (int)ob->w - 4) ex = ob->w - 4;
+    uint32_t se0 = glass_probe_capture(ex, cy);
+    uint32_t be0 = glass_probe_blur(ex, cy);
     uint32_t f0 = gfx24_getpx(ob->x + cx, ob->y + cy);
     uint32_t hl_l0 = gfx24_getpx(ob->x + 2, ob->y + cy);
     uint32_t hl_r0 = gfx24_getpx(ob->x + ob->w - 3, ob->y + cy);
@@ -3049,6 +3056,12 @@ void gui_probe_glwhite(void) {
     ser_write("GL:blur x="); ser_dec(cx); ser_write(" y="); ser_dec(cy);
     ser_write(" raw0="); glab_hex(s0); ser_write(" blur0="); glab_hex(b0);
     ser_write(" raw1="); glab_hex(s1); ser_write(" blur1="); glab_hex(b1); ser_write("\n");
+
+    ser_write("GL:blur-edge x="); ser_dec(ex); ser_write(" y="); ser_dec(cy);
+    ser_write(" raw="); glab_hex(se0); ser_write(" blur="); glab_hex(be0);
+    ser_write(" diff="); ser_dec(glab_lum(se0) >= glab_lum(be0) ?
+                                glab_lum(se0) - glab_lum(be0) :
+                                glab_lum(be0) - glab_lum(se0)); ser_write("\n");
 
     ser_write("GL:hl-in bg="); glab_hex(bg0);
     ser_write(" ndotl="); ser_dec(dot0);
