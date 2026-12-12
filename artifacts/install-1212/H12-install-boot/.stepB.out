@@ -1,0 +1,48 @@
++ /home/user/.local/bin/qemu-system-i386 -m 256 -no-reboot -display none -net none -monitor tcp:127.0.0.1:14873,server,nowait -serial file:/home/user/work/wt-shell-1212b/artifacts/install-1212/H12-install-boot/stepB-disk.log -boot order=c -drive file=/tmp/catos_t31_r_yjs8na/disk.img,format=raw,if=ide,index=0
+STEP wait ok: 'S9 shell prompt ready' (+0.0s)
+STEP forbid ok: 'BOOTDEV:iso-grub'
+STEP need ok: 'BOOTDEV:disk-stage1 magic=0x43415431 stage1_param=ok'
+STEP need ok: 'IB:installed=yes'
+STEP need ok: 'IB:boot-branch=installed-shell'
+STEP shot: artifacts/install-1212/H12-install-boot/frames/B1-disk-desktop.png
+STEP key: 'gui'
+STEP wait ok: 'IB:desktop-up' (+0.0s)
+STEP shot: artifacts/install-1212/H12-install-boot/frames/B2-desktop.png
+STEP keyraw: 'esc'
+STEP key: 'gui setpanel-accent 3'
+STEP wait ok: 'CFG:set key=accent val=#f85149' (+0.0s)
+STEP wait ok: 'rgb=#F85149' (+0.0s)
+STEP shot: artifacts/install-1212/H12-install-boot/frames/B3-accent-set.png
+READBACK: /home/user/work/wt-shell-1212b/artifacts/install-1212/H12-install-boot/readback-disk.img
+---- serial tail ----
+builtin: kept user-modified /bin/OCNTOOLS.CFG
+builtin: kept user-modified /bin/DEMO.csc
+builtin: kept user-modified /bin/DEMO1.TAD
+builtin: kept user-modified /bin/DEMO2.TAD
+builtin: kept user-modified /bin/DEMO.GO
+builtin: kept user-modified /bin/TEST.GO
+builtin: kept user-modified /bin/MINI_GO.GO
+builtin: kept user-modified /bin/MINI_IN.GO
+builtin: kept user-modified /bin/SYN.GO
+[btime] 450ms B1 builtins done
+[btime] 450ms S6 builtins installed
+[btime] 450ms P0 pkg repo resolve+seed
+[btime] 460ms S7 pkg repo seeded
+[btime] 480ms S8 autostart done
+[btime] 480ms S9 shell prompt ready
+IB:desktop-up mode=vbe24
+GUI:shadow init free_frames=54783 need_full=961
+GUI:shadow mode=1 w=1280 h=1024 bytes=3932160 heap_before=8003584 heap_after=11939840
+PREVIEW:badge=0
+DESK:empty n=0
+GUI:desk items=0
+GUI:frame first=1 us=155045 rects=1 area=1310720 frame_us=155045
+GUI:frame n=31 us=22483
+CFG:set key=theme val=auto
+CFG:set key=iconsize val=medium
+SETTINGS:inst=1 kind=settings
+CFG:set key=accent val=#f85149
+ST:sb path=node_r vis=0 needx=0 needy=0 axis=0 vp=572x568 content=572x568 sy=0
+GUI:frame first=1 us=61676 rects=1 area=1310720 frame_us=61676
+SETTINGS:accent-probe idx=3 rgb=#F85149
+RESULT: OK

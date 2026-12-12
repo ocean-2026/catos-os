@@ -136,7 +136,8 @@ step_b() {  # $1 = installed disk (in place; readback is what counts)
         --step "keyraw:esc" \
         --step "sleep:3" \
         --step "key:gui setpanel-accent 3" \
-        --step "wait:IB:cfg-set accent=$ACCENT" \
+        --step "wait:CFG:set key=accent val=$ACCENT" \
+        --step "wait:rgb=#F85149" \
         --step "shot:B3-accent-set"
 }
 

@@ -893,15 +893,26 @@ def run_menu():
                      and rw > 0 and rh > 0
                      and rx + rw <= ppm_obj.w and ry + rh <= ppm_obj.h)
     row_ink = _rect_ink(ppm_obj, exp_row)
-    # 行序：首行必须在末行之上（纵向）。
-    order_ok = first[1] <= last[1]
+    # 行序：仅当首/末行落在同一列（x 区间相交）时才断言纵向 first.y<=last.y。
+    # H7 起开始菜单是左右两栏（左窄栏 + 右主列），menu_row_ids 按布局顺序跨栏排列，
+    # 首/末行可能分属两栏；跨列比较 y 本就无意义（旧单列判据在两栏下必假）。
+    # 跨列时纵向序 N/A，改由「选中高亮/字形落在选中项锚点矩形内」(row_ink) 守卫。
+    def _x_overlap(a, b):
+        return not (a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0])
+    same_col = _x_overlap(first, last)
+    if same_col:
+        order_ok = first[1] <= last[1]
+        order_label = "same-column row order first above last"
+    else:
+        order_ok = True
+        order_label = "cross-column rows (y-order N/A, guarded by anchor ink)"
 
     checks = [
         ("rows >= 8", rows >= 8),
         ("sel == 0 (首行选中)", sel == 0),
         ("expected row on screen", row_on_screen),
         ("highlight/text ink in selected row >= 20", row_ink >= 20),
-        ("row order first above last", order_ok),
+        (order_label, order_ok),
     ]
     bad = [name for name, ok in checks if not ok]
     result = "RED" if bad else "GREEN"

@@ -1,0 +1,50 @@
++ /home/user/.local/bin/qemu-system-i386 -m 256 -no-reboot -display none -net none -monitor tcp:127.0.0.1:14810,server,nowait -serial file:/home/user/work/wt-shell-1212b/artifacts/install-1212/H12-install-boot/stepA-install.log -cdrom /tmp/catos_t31_w_v9sx0g/catos.iso -boot order=d -drive file=/tmp/catos_t31_w_v9sx0g/disk.img,format=raw,if=ide,index=0
+STEP wait ok: 'IB:boot=iso-grub magic=0x2badb002' (+6.0s)
+STEP need ok: 'IB:installed=no'
+STEP need ok: 'IB:boot-branch=wizard-first'
+STEP wait ok: 'IB:desktop-up mode=vbe24' (+0.0s)
+STEP wait ok: 'IB:ui-open' (+0.0s)
+STEP wait ok: 'IB:ui-step=lang' (+0.0s)
+STEP keyraw: 'ret'
+STEP wait ok: 'IB:ui-step=disk' (+0.0s)
+STEP keyraw: 'ret'
+STEP wait ok: 'IB:ui-step=confirm' (+0.0s)
+STEP keyraw: 'ret'
+STEP wait ok: 'IB:install-stage1 ok' (+1.0s)
+STEP wait ok: 'IB:install-stage2 ok' (+0.0s)
+STEP wait ok: 'IB:install-kernel ok' (+0.0s)
+STEP wait ok: 'IB:install-ok' (+0.0s)
+STEP shot: artifacts/install-1212/H12-install-boot/frames/A1-install-iso.png
+READBACK: /home/user/work/wt-shell-1212b/artifacts/install-1212/H12-install-boot/readback-disk.img
+---- serial tail ----
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+RESULT: OK

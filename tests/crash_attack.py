@@ -258,12 +258,17 @@ def wait_done(s, p, deadline, fatal_out):
 
 
 def strip_autostart(path):
-    """Remove /ETC/AUTOSTAR from a disposable disk copy.
+    """Remove the boot autostart scripts from a disposable disk copy.
 
-    The delivery disk sets AUTOSTAR=gui, so a guest with that disk enters
-    the graphical desktop and never exposes a text prompt.  A16 only needs
-    /bin, so drop the entry (mark it deleted) on the copy; the tracked
+    Kernel autostart dir is `/etc/autoexec` (8.3 name AUTOEXEC; 8.3 names
+    only, see shell.c:9158 AUTOSTART_DIR). The seeded delivery disk puts a
+    `gui` line there, so a guest with that disk enters the graphical desktop
+    and never exposes a text prompt. A16 only needs /bin, so mark every
+    autostart script entry in AUTOEXEC deleted on the copy; the tracked
     source image is never modified.
+
+    (Old revision looked for an ETC entry prefixed `AUTOSTAR`, which never
+    matched the kernel's AUTOEXEC dir -- a latent fixture bug.)
     """
     from fat32_list import Fat32
     fs = Fat32(path)
@@ -274,19 +279,29 @@ def strip_autostart(path):
             break
     if etc is None:
         return
-    for c in fs.chain(etc):
+    autoexec = None
+    for name, attr, clus, size in fs.listdir(etc):
+        if name.upper().startswith("AUTOEXEC"):
+            autoexec = clus
+            break
+    if autoexec is None:
+        return
+
+    def mark_deleted(c, off):
+        abs_off = (fs.data_start + (c - 2) * fs.spc) * 512 + off
+        with open(path, "r+b") as f:
+            f.seek(abs_off)
+            f.write(b"\xE5")
+
+    for c in fs.chain(autoexec):
         raw = fs.read_cluster(c)
         for off in range(0, len(raw), 32):
             e = raw[off:off + 32]
             if len(e) < 32 or e[0] in (0x00, 0xE5):
                 continue
-            name = e[0:11].decode("latin-1").rstrip().upper()
-            if name.startswith("AUTOSTAR"):
-                abs_off = (fs.data_start + (c - 2) * fs.spc) * 512 + off
-                with open(path, "r+b") as f:
-                    f.seek(abs_off)
-                    f.write(b"\xE5")
-                return
+            if e[11] == 0x10:   # skip subdirectories
+                continue
+            mark_deleted(c, off)
 
 
 def prepare_disk(a):
