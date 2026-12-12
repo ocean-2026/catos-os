@@ -23,8 +23,9 @@
 #   2) 指定源码 / 产物目录:
 #      sh tools/verify_bootstrap.sh --host --src kernel_v25/extapp/cc.c \
 #           --out artifacts/cc-bootstrap/20261212-fp
-#   3) 只判定不重编：对已有 CC2.CE / CC3.CE 复判（跳过 gcc 构建与双段编译）:
-#      sh tools/verify_bootstrap.sh --host --judge --out artifacts/cc-bootstrap/20261212-fp
+#   3) 只判定不重编：对已有 CC2.CE / CC3.CE 复判（跳过 gcc 构建与双段编译；
+#      --judge 隐含宿主链路，可省略 --host）:
+#      sh tools/verify_bootstrap.sh --judge --out artifacts/cc-bootstrap/20261212-fp
 #
 # 产物自持（默认目录内，不依赖 /tmp、不指向已删目录）:
 #   CC2.CE / CC3.CE        两侧镜像（保留不剪，供复判与 P3 对照）
@@ -61,6 +62,9 @@ while [ $# -gt 0 ]; do
         *) echo "verify_bootstrap: 未知参数 '$1'"; usage ;;
     esac
 done
+
+# --judge 只复判已持久化的两侧镜像，默认走宿主链路；一条命令出 PASS/FAIL + 退出码。
+[ "$JUDGE" -eq 1 ] && HOST=1
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 SRC_DEFAULT="$REPO/kernel_v25/extapp/cc.c"
