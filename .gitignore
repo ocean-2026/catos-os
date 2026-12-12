@@ -159,9 +159,8 @@ artifacts/render-1211/work/
 artifacts/delivery/*.bundle
 
 # v2.83.23: 固定点宿主产物（.CE 为 219 KB 二进制、host/ 为构建副本，可由一条命令重生）
-artifacts/cc-bootstrap/*-fp/*.CE
-artifacts/cc-bootstrap/*-fp/host/
-artifacts/cc-bootstrap/*-fp-main/*.CE
-artifacts/cc-bootstrap/*-fp-main/host/
-artifacts/cc-bootstrap/*-fp-cmd2/*.CE
-artifacts/cc-bootstrap/*-fp-cmd2/host/
+# 覆盖所有 cc-bootstrap 工作副本目录；*-fp* 目录整体忽略（含 fp / fp-main / fp-cmd2）。
+artifacts/cc-bootstrap/*/CC*.CE
+artifacts/cc-bootstrap/*/*.ce
+artifacts/cc-bootstrap/*/host/
+artifacts/**/*-fp*/
