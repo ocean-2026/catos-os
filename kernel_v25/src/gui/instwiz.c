@@ -327,8 +327,9 @@ static int iw_key(int code, void *ud) {
     if (!iw_active) return 0;
     if (iw_installing) return 1;   /* 装盘进行中吞掉键盘，避免误触 */
     if (iw_confirm) {
-        if (code == 27) { iw_continue(); return 1; }              /* Esc = 返回向导 */
-        if (code == 0x0d || code == 0x0a) { iw_quit("cancel to=shell"); return 1; }  /* Enter = 退出 */
+        /* 确认浮层：Esc（第二次取消）或 Enter 都确认取消、退到文本 Shell；
+         * 「继续安装」按钮返回向导。首次 Esc 不能直接退出，必须先落确认浮层。 */
+        if (code == 27 || code == 0x0d || code == 0x0a) { iw_quit("cancel to=shell"); return 1; }
         return 1;
     }
     if (code == 27) { iw_ask_cancel(); return 1; }
