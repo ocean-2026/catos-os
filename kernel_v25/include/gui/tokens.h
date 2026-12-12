@@ -115,7 +115,6 @@ enum gui_app_icon {
     ICON_APP_TASKMGR,
     ICON_APP_CANVAS,
     ICON_APP_INSTALLER,
-    ICON_APP_POWER,   /* 电源符号（开始菜单侧栏） */
     /* 图片复用通用画框字形 9；设置复用通用齿轮字形 2，直接在应用表内映射。 */
     ICON_APP_MAX
 };
