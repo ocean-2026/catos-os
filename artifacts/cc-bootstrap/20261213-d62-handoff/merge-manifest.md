@@ -1,12 +1,12 @@
 # 夜间收束交接件（2026-12-13，d62 / L-1 v2 判死后终版）
 
-## 0. 当前底数与固定点（HEAD `474ec99`，主干实测）
-- code **130,057 B** / data **89,309 B** / image **219,390 B** / 池 **131,072** / 余 **1,015 B**。
-- 宿主固定点 CC2==CC3：md5 **`ba8b369179c94ce428e57b414707faf9`**（`.fp-d62m/CC2.CE`，大小/md5/sha256/逐字节全一致）。
-- conformance **78 PASS / 2 FAIL**（仅 035-va-start、036-va-arg），双跑逐字节一致。
-- repro **P1–P9 GREEN**（P3 自举复现 ba8b3691…）。
-- 红线：029=**139** / 030=**0** / 070=**5**（ce_native32 实跑 rc，钉住不回归）；p32 探针 pa=3 / pb=7；差分 **62/68**。
-- **合并预演已过**（工作树 `/home/user/work/cc-merge-rehearsal`，分支 `rehearsal/merge-1213`，未 push 未合 main）：12 刀按序落地后 cc.c 与 `8518982` 逐字节相同，固定点 `--host` rc=0 PASS，code 130,057 / 余 1,015 / md5 `ba8b3691…` 对账一致；报告 `../20261213-merge-rehearsal/rehearsal-report.md`。
+## 0. 当前底数与固定点（HEAD `91f7f63`，主干实测）
+- **冻结基线：HEAD `91f7f63`，code 130,180 B / data 89,309 B / image 219,513 B / 池 131,072 / 余 892 B / CC2 md5 `a88492d55324adc08574ee36367ff81b`（sha256 `3d031154c7e9a72706962e37f16b2d9874f3b5c2f746916775f043545561b3cf`）。**06:00 合并以此为基线。
+- conformance **78 PASS / 2 FAIL**（仅 035-va-start、036-va-arg），双跑一致。
+- repro **P1–P9 GREEN**（P3 自举复现 a88492d5…）。
+- 红线：029=**139** / 030=**0** / 070=**5**（ce_native32 实跑 rc，钉住不回归）；p32 探针 pa=3 / pb=7；差分 **63/68**。
+- 上一预演底数（HEAD `8518982`）：code 130,057 / 余 1,015 / md5 `ba8b369179c94ce428e57b414707faf9`；d59 刀落地后 +123 B 到上表。
+- **合并预演已过**（工作树 `/home/user/work/cc-merge-rehearsal`，分支 `rehearsal/merge-1213`，未 push 未合 main）：12 刀按序落地后 cc.c 与 `8518982` 逐字节相同，固定点 `--host` rc=0 PASS；报告 `../20261213-merge-rehearsal/rehearsal-report.md`。
 
 > 隔离：纯宿主 shim，不起 QEMU、不依赖 ISO、不 push；撞 131,072 立即回退记 NOT RUN。
 
@@ -79,6 +79,8 @@
 | `ed2ef18` | 探针/文档 | 无代码改动 | — | — | — | 波3 探针 d52–d68；登记 d62/d59 |
 | `8518982` | 代码 cc.c | 78/2 | PASS `ba8b3691…` | GREEN | 139/0/5 | d62 多层抵消，−36 B；d62 转绿 |
 | `474ec99` | 文档/交接件 | 无代码改动 | — | — | — | 本交接件；波3 报告 d62 标已闭 |
+| `91f7f63` | 代码 cc.c | 78/2 | PASS `a88492d5` | GREEN | 139/0/5 | **T-05 / d59**：双解引用赋值目标 `**pp op= v`；查找串跳过内层 `*`（不停在首个深度0标点），内层 `*` 照常解引用一层。Δcode **+123**（130,057→130,180），余 **892 B**（≥400、自举余 ≥300）；d59 转绿，差分 **63/68** |
+| （无 commit） | 证据 NOT RUN | 无代码改动 | NOT RUN | NOT RUN | — | **T-04 / d44** `(*pp)[1]=8`：括号解引用左值接下标链。窄路径补丁实测自举 **code 撞池溢出 ≥131,072 B（余 <0）**，Δcode **≥+892**，破 615/400/300 三门槛，**整刀回退未留半截**；cc.c 仍为 `91f7f63`，d44 保持红 |
 
 ## 2. 合并后必跑口径（三条，缺一不可；早晨在合并 HEAD 上跑）
 1. **宿主自举固定点**：`sh tools/verify_bootstrap.sh --host --out <dir>`，再 `--judge --out <dir>`；必须 **CC2==CC3**（大小 / md5 / sha256 / 字节级全一致）。
@@ -87,7 +89,7 @@
 
 > **guest 固定点 NOT RUN**：缺 ISO、不起 QEMU，等用户开口；本条不计入门禁通过项，合主干时在表里保持 NOT RUN，不许写绿。
 
-## 3. 差分 6 条定性（终态 62/68）
+## 3. 差分定性（终态 63/68）
 
 | 探针 | 现象 | 定性 | 结论 / 登记 |
 |---|---|---|---|
@@ -95,10 +97,10 @@
 | `d49` fptr 成员调用（同义变体） | 同上 rc=139 | 同上，**仍红**，因为 L-1 未落地 | 随 d22 |
 | `d50` fptr 成员二次赋值后调用 | 同上 rc=139 | 同上，**仍红**，因为 L-1 未落地 | 随 d22 |
 | `d51` `->` 形式成员调用 | 同上 rc=139 | 同上，**仍红**，因为 L-1 未落地 | 随 d22 |
-| `d44` `(*pp)[1]=8` | cc 报 `expected ; [` | **待修 bug（合法 C89，解析左值缺口）**：括号包裹的解引用指针左值未保留可继续下标链状态。登记 **T-2026-12-13-04** | 复现 `tests/cc_diff_probes/d44-double-star-idx.c` |
-| `d59` `**pp -= 1` | cc 报 `expected ; -=` | **待修 bug（合法 C89，复合赋值左值缺口）**：双解引用链结尾未落到可复合赋值左值；单级 `(*p)-=1`（d53）正常。登记 **T-2026-12-13-05** | 复现 `tests/cc_diff_probes/d59-double-deref-minusasg.c` |
+| `d44` `(*pp)[1]=8` | 修前 cc 报 `expected ; [`，gcc=42；补丁后编译/单探针 rc=42，但**自举撞池溢出** | **待修 bug（合法 C89，解析左值缺口）**：括号包裹的解引用指针左值未保留可继续下标链状态。本轮窄路径 Δcode ≥+892 破三门槛，**回退 NOT RUN**。登记 **T-2026-12-13-04** | 复现 `tests/cc_diff_probes/d44-double-star-idx.c` |
+| `d59` `**pp -= 1` | 修前 cc 报 `expected ; -=`，gcc=42；**已修，rc=42** | **已关闭（T-2026-12-13-05，commit `91f7f63`）**：双解引用赋值目标识别 + 内层解引用一层；Δcode +123，余 892 | 探针 `tests/cc_diff_probes/d59-double-deref-minusasg.c` |
 
-> d44/d59 是 C89 里也合法、只是实现没做，**不算方言限制**；已进 §17 bug 表（2 天 SLA，截止 2026-12-15）。
+> d44/d59 是 C89 里也合法、只是实现没做，**不算方言限制**；d59 已闭，d44 仍在 §17 bug 表（2 天 SLA，截止 2026-12-15）。
 
 ## 4. 未做成清单（一句结论 + 证据路径）
 
@@ -107,9 +109,9 @@
 | **L-1** struct 内嵌 fptr 成员 | **两版均判死，不再试第三版**。v1 Δcode **+1,324**、data +847、image +2,171、自举溢出 18 B、d22 rc=139；v2 复用 p32 路径重试 Δcode **+957**、data +50、image +1,007、池余 **58 B**（固定点挤进但三门槛全破），探针仍 rc=139。 | `artifacts/cc-bootstrap/20261213-l1/l1-not-run-report.md`、`l1-struct-fptr-member.patch`、`l1-retry-report.md`、`l1-retry-p32-reuse.patch` |
 | **int64 S2** 真 64 位算术 | **线判死，本轮不做**；前置 +463 / 全量 +672，未写 adc/sbb；起手条件与缺口见预算文档 §6。 | `artifacts/cc-bootstrap/20261213-s2-l1-estimate/s2-pre-measurement.md`、`s2-int64-estimate.md`；预算文档 `docs/developer/93-设计规格/cc/自举编译器预算与缺口-2026-12-12.md` §6 |
 | **variadic 全量**（va_start/va_arg） | **占位语义禁落地**：scratch +749 B、编译级 78/2→80/0，但 `va_arg` 返占位 0 静默错值；不计绿、不入合并清单。 | `artifacts/cc-bootstrap/20261212-h16-varfull/variadic-full-landing.md`、`.patch` |
-| **d44 / d59** 解析左值缺口 | 待修 bug，已登记 §17 T-…-04 / T-…-05；本轮未开工。 | 探针 `tests/cc_diff_probes/d44-…c`、`d59-…c`；`wave2/raw-table.txt` |
+| **d44** 括号解引用下标链 | **本轮回退 NOT RUN**：窄路径补丁单探针可过，但自举 code 撞池溢出（≥131,072、余 <0），Δcode ≥+892 破 615/400/300 三门槛；整刀回退，cc.c 无残留。留待独立窗口做 postfix 链复用重构。 | 探针 `tests/cc_diff_probes/d44-double-star-idx.c`；回退前 stage1 日志 `code buffer overflow` |
 | **char\* 普通指针算术** | 既存独立缺口：char\* `p=p+1` 也失败（与 B-2 复合步进不同根），非本轮范围。 | B-2 待办 T-2026-12-13-01 备注 |
 | **guest 固定点** | NOT RUN：缺 ISO、无 QEMU 实例，等用户开口。 | `artifacts/cc-bootstrap/20261212-h7-guest/h7-report.md` |
 
 ## 5. 已关闭项
-- B-1 `bb9f991`；B-2 `8a4f9c0`；B-3 `926cb48`；d62 `8518982`。待办 §17 T-2026-12-13-01/02/03 已标 🟢。
+- B-1 `bb9f991`；B-2 `8a4f9c0`；B-3 `926cb48`；d62 `8518982`；**T-05 / d59 `91f7f63`**。待办 §17 T-2026-12-13-01/02/03/05 已标 🟢；T-04（d44）仍开。
