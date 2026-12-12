@@ -6407,6 +6407,72 @@ static void gui_probe_batch_close(const char *state) {
     gui_idle_loop();
 }
 
+/* BUG-A (T-2026-12-12-06) 只读 z 序转储：列出顶层工作窗，不改排序/不置 z。 */
+static void gui_probe_zorder_dump(const char *tag) {
+    block *rt = gui_root_block();
+    const inst_rec_t *act = inst_active();
+    int idx = 0;
+    for (block *c = rt ? rt->first_child : 0; c; c = c->next_sibling) {
+        if (c->layer < LAYER_WORK || !c->visible) continue;
+        uint32_t iid = inst_id_of_root(c->id);
+        int actf = (act && act->root == c->id) ? 1 : 0;
+        ser_write("ZO:");
+        if (tag) { ser_write(" tag="); ser_write(tag); }
+        ser_write(" idx="); ser_dec((uint32_t)idx);
+        ser_write(" id="); ser_dec((uint32_t)c->id);
+        ser_write(" kind="); ser_dec((uint32_t)c->kind);
+        ser_write(" act="); ser_dec((uint32_t)actf);
+        ser_write(" inst="); ser_dec(iid);
+        ser_write(" x="); ser_dec((uint32_t)c->x);
+        ser_write(" y="); ser_dec((uint32_t)c->y);
+        ser_write(" w="); ser_dec((uint32_t)c->w);
+        ser_write(" h="); ser_dec((uint32_t)c->h);
+        ser_write(" raised="); ser_dec((uint32_t)c->z);
+        ser_write("\n");
+        idx++;
+    }
+}
+
+/* BUG-A 取证：记事本 + 任务管理器，TM 标题栏拖动 40px；拖前/拖后各转储 z 序。 */
+static void gui_probe_zorder_drag(void) {
+    con_set_gui_mode(1);
+    if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
+        ser_write("ZO: result=0 reason=mode\n");
+        con_set_gui_mode(0);
+        return;
+    }
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+    gui_demo_build();
+
+    gui_taskmgr_open(0);
+    layout_run(); gui_frame();
+    gui_notepad_open(0);
+    layout_run(); gui_frame();
+
+    int np[4] = {0, 0, 0, 0}; np_probe_root(np);
+    int tm[4] = {0, 0, 0, 0}; tm_probe_rects(&tm[0], &tm[1], &tm[2], &tm[3]);
+
+    gui_probe_zorder_dump("before");
+
+    /* 按下 TM 标题栏 -> 拖 40px -> 松手（真实 on_press/move/release 路径）。 */
+    int px = tm[0] + 24, py = tm[1] + 8;
+    gui_inject_press(px, py);
+    gui_inject_move(px + 40, py);
+    gui_inject_release();
+    layout_run(); gui_frame();
+
+    gui_probe_zorder_dump("after");
+    ser_write("ZO: np_rect="); ser_dec((uint32_t)np[0]); ser_write(",");
+    ser_dec((uint32_t)np[1]); ser_write(","); ser_dec((uint32_t)np[2]);
+    ser_write(","); ser_dec((uint32_t)np[3]);
+    ser_write(" tm_rect="); ser_dec((uint32_t)tm[0]); ser_write(",");
+    ser_dec((uint32_t)tm[1]); ser_write(","); ser_dec((uint32_t)tm[2]);
+    ser_write(","); ser_dec((uint32_t)tm[3]); ser_write("\n");
+
+    gui_idle_loop();
+}
+
 /* 2026-12-10 穿层回归（用户口径：image 在底层，点上面的 setting 却聚焦 image）。
  * 手工先开图片窗再开设置窗，把 active 压回图片（inst_set_active 不抬窗），
  * 然后在两窗相交区真实注入一次按下/抬起，断言：
@@ -6744,6 +6810,8 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "home"))  { gui_probe_home(); return; }
         if (!strcmp_probe(arg, "setpanel")) { gui_probe_settings(); return; }
         if (!strcmp_probe(arg, "stackclick")) { gui_probe_stackclick(); return; }
+        if (!strcmp_probe(arg, "zorder")) { gui_probe_zorder_dump(0); return; }
+        if (!strcmp_probe(arg, "zorder-drag")) { gui_probe_zorder_drag(); return; }
         {
             char swa[32]; const char *sra = 0;
             split_word(arg, swa, sizeof(swa), &sra);

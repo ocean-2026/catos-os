@@ -368,3 +368,12 @@ void gui_taskmgr_open(const char *path) {
 }
 
 int gui_taskmgr_active(void) { return tm_active; }
+
+/* 只读探针：返回任务管理器根块几何（z 序/拖拽取证用，不置 z、不排序）。 */
+void tm_probe_rects(int *x, int *y, int *w, int *h) {
+    block *b = btable_get(tm_root);
+    if (x) *x = b ? b->x : 0;
+    if (y) *y = b ? b->y : 0;
+    if (w) *w = b ? b->w : 0;
+    if (h) *h = b ? b->h : 0;
+}
