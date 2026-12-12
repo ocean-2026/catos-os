@@ -81,7 +81,7 @@
 | `474ec99` | 文档/交接件 | 无代码改动 | — | — | — | 本交接件；波3 报告 d62 标已闭 |
 | `91f7f63` | 代码 cc.c | 78/2 | PASS `a88492d5` | GREEN | 139/0/5 | **T-05 / d59**：双解引用赋值目标 `**pp op= v`；查找串跳过内层 `*`（不停在首个深度0标点），内层 `*` 照常解引用一层。Δcode **+123**（130,057→130,180），余 **892 B**（≥400、自举余 ≥300）；d59 转绿，差分 **63/68** |
 | （无 commit） | 证据 NOT RUN | 无代码改动 | NOT RUN | NOT RUN | — | **T-04 / d44** `(*pp)[1]=8`：括号解引用左值接下标链。窄路径补丁实测自举 **code 撞池溢出 ≥131,072 B（余 <0）**，Δcode **≥+892**，破 615/400/300 三门槛，**整刀回退未留半截**；cc.c 仍为 `91f7f63`，d44 保持红 |
-| （guest 实测） | 客人态 QEMU | 沿用宿主 78/2 | **PASS** `a88492d5` | — | — | **2026-12-13 `.24` guest 固定点成立**：`run-fixedpoint.sh --mode all` 独占 QEMU 一轮；G3 det1/det2 cc2 一致、G5/G6 cc2==cc3，双 judge rc=0，汇总 rc=0。ISO `catos-v2.83.24.iso` 12,691,456 B（md5 `eaac29b3…`）；产物 size **219,513** / md5 `a88492d55324adc08574ee36367ff81b` / sha256 `3d031154…b3cf`，与宿主冻结基线逐字节对齐。证据 `../20261213-guest-fixture/run24b/` |
+| （guest 实测） | 客人态 QEMU | 沿用宿主 78/2 | **PASS** `a88492d5` | — | — | **2026-12-13 `.24` guest 固定点成立**：`run-fixedpoint.sh --mode all` 独占 QEMU 一轮；G3 det1/det2 cc2 一致、G5/G6 cc2==cc3，双 judge rc=0，汇总 rc=0。ISO `catos-v2.83.24.iso` 12,691,456 B（md5 `eaac29b3…`，**sha256 `c04024653110c0f46a20919cdecb506345fe1dfb6f1bb78cc1e6a496d0cbd4dc`**，路径 `/home/user/work/wt-shell-1212b/artifacts/delivery/catos-v2.83.24.iso`）；产物 size **219,513** / md5 `a88492d55324adc08574ee36367ff81b` / sha256 `3d031154…b3cf`，与宿主冻结基线逐字节对齐。证据 `../20261213-guest-fixture/run24b/` |
 
 > **⚠️ 交接提醒（不许只记在脑子里）**：harness 对齐修复 commit **`9bed1b79`**（`tests/cc_bootstrap_driver.py` 前置 `reach_text_shell` 向导退壳，非 `cc.c`）目前只在 `p58/1212` 分支，**必须随下一次集成交付进 integrate/main**。否则主线跑 guest 门禁还会重犯 `.24` wizard-first 下的 `guest shell prompt never appeared` / 产物 missing。
 
