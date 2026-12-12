@@ -15,6 +15,7 @@
  */
 #include "gui/gui.h"
 #include "gui_int.h"
+#include "gui/tokens.h"
 #include "kvheap.h"
 #include "serial_log.h"
 #include <stdint.h>
@@ -36,6 +37,9 @@ static void reg_ser_dec(uint32_t v);
 
 static void reg_title_accent(block *root, int on) {
     if (!root) return;
+    /* HC 高对比主题不靠 accent 填充标焦点：标题条保持 bar 底色，避免黄底盖住
+     * 空心描边圆点的内芯（dots-hc 判据：圆心须回落到标题条底色）。 */
+    if (gui_active_token() == TOK_HIGH_CONTRAST) return;
     for (block *c = root->first_child; c; c = c->next_sibling) {
         uint8_t want_from = on ? ROLE_BAR : ROLE_ACCENT;
         if (c->st.role_bg == want_from) {

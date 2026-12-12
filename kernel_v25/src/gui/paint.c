@@ -1294,16 +1294,6 @@ void paint_node_body(block *b) {
     uint32_t bg = resolve_color(b, 1);
     uint32_t accent = resolve_color(b, 2);
     const struct style *tok = gui_active_style();
-    if (gui_active_token() == TOK_HIGH_CONTRAST && declared_bg(b) && bg == 0xFFFF00u) {
-        ser_write("HC:bar id="); p_ser_dec(b->id);
-        ser_write(" kind="); p_ser_dec(b->kind);
-        ser_write(" role_bg="); p_ser_dec(b->st.role_bg);
-        ser_hex(" bg=", bg);
-        ser_hex(" accent=", accent);
-        ser_hex(" tok_bar=", tok->bar);
-        ser_write(" parent="); p_ser_dec(b->parent ? b->parent->id : 0);
-        ser_write("\n");
-    }
     uint8_t bw = eff_border_w(b);
     int border_on = eff_border_on(b);
 
