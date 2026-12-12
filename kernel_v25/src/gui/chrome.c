@@ -238,7 +238,7 @@ static block_id menu_row_ids[MENU_MAX];
  * 不再用负值/0/正值同一 int32 编三义（#229 同源的符号编码联合体）。 */
 #define MENU_ROW_NONE   0
 #define MENU_ROW_ACTION 1   /* arg = 动作码 ACT_* */
-#define MENU_ROW_DEMO   2
+/* 编号 2 空号（原示例块行已移除；编号不重排，保留空号） */
 #define MENU_ROW_RAISE  3   /* arg = 目标 block id */
 #define MENU_ROW_PIN    4   /* 固定项：调度同 ACTION，右键切换固定 */
 static uint8_t  menu_row_kind[MENU_MAX];
@@ -1793,8 +1793,6 @@ static void menu_lang_sync(void) {
                 const shell_app_t *a = app_by_act(menu_row_arg[i]);
                 if (a) label = trs(a->en, a->zh);
             }
-        } else if (menu_row_kind[i] == MENU_ROW_DEMO) {
-            label = trs("Launch &demo", "启动示例(&D)");
         }
         if (!label) continue;
         for (block *c = row->first_child; c; c = c->next_sibling) {
@@ -1992,9 +1990,6 @@ static void on_menu_row(block_id id, int32_t lx, int32_t ly) {
     switch (kind) {
     case MENU_ROW_RAISE:
         gui_focus_raise((block_id)arg);
-        break;
-    case MENU_ROW_DEMO:
-        demo_add_sample();
         break;
     case MENU_ROW_ACTION:
     case MENU_ROW_PIN:
@@ -2335,7 +2330,7 @@ void gui_menu_open(void) {
             row.pad_l = 8;
             row.on_click = on_menu_row;
             block_id tid = b_row(apps_col, &row);
-            menu_register(MENU_ROW_DEMO, 0, tid);
+            menu_register(MENU_ROW_NONE, 0, tid);
             int o = 0; const char *pre = "Item ";
             while (*pre) tall_labels[t][o++] = *pre++;
             tall_labels[t][o++] = (char)('1' + t); tall_labels[t][o] = 0;
