@@ -1,0 +1,92 @@
+PREVIEW:mode=full reason=cmdline:catos.mode=full
+IB:boot=iso-grub magic=0x2badb002
+BOOTDEV:iso-grub magic=0x2badb002 cmdline="catos.mode=full"
+ROMODE:off
+[btime] 0ms K0 kernel_main enter
+ISO:iso-unknown
+[btime] 0ms K1 vga+kbd init
+[btime] 0ms K2 paging
+[intr] serial breadcrumb channel up
+[fpu] caps=0000000f  cr4=00000610  cr0=80000019 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=01a29000  pid=00000000 
+[guard] static-slot guard rejected=1 intact=1 result=1
+kvheap selftest: PASS total=13 free=0 bytes=0
+SB:heap ok 8000000 B
+[btime] 10ms K3 intr+tasks+sti
+[acpi] rsdp=000f59e0 fadt=0ffe17b2 madt=0ffe1826 cpus=1
+[smp] fw_cpus=1 bsp_apic=0 lapic=fee00000 
+[btime] 110ms K4 mem+cpu calibrate
+[btime] 110ms K5 snd_init
+[btime] 110ms K6 usb_start
+
+[net] init begin
+[net] FAIL: no PCnet; PCI bus has 5 dev(s): 0x00008086:0x00001237:0x00060000 0x00008086:0x00007000:0x00060100 0x00008086:0x00007010:0x00010180 0x00008086:0x00007113:0x00068000 0x00001234:0x00001111:0x00030000
+[btime] 110ms K7 net_init
+ahci: no AHCI controller (ATA PIO remains the disk path)
+[btime] 110ms K7c ahci_probe
+[btime] 110ms K7b mouse_init
+[btime] 110ms S0 shell_run enter
+[btime] 110ms F0 fs_init enter
+[btime] 110ms F1 before fat_probe
+[btime] 110ms A0 ata_scan 4 slots
+[btime] 110ms A10 1
+[btime] 110ms A11 0
+[btime] 110ms A12 0
+[btime] 120ms A13 0
+[btime] 120ms A2 ata_scan done
+[btime] 120ms F2 fat_probe done
+[btime] 120ms F3 part_scan done
+IB:installed=no
+IB:boot-branch=wizard-first
+[btime] 120ms S1 fs_init done
+IB:cfg accent=none
+MOUSE:cfg speed=1 style=default
+[btime] 120ms S2 lang_init
+[btime] 120ms S3 env_init
+GFX:mode=1280x1024x32 src=bochs
+[btime] 150ms S4 ce_init
+[btime] 150ms S5 user/acl/session
+BOOT:autostart wizard-first
+IB:desktop-up mode=vbe24
+GUI:shadow init free_frames=54787 need_full=961
+GUI:shadow mode=1 w=1280 h=1024 bytes=3932160 heap_before=8003584 heap_after=11939840
+TBAR:dots bar=2 close=7 min=5 full=6 bar_h=16
+IB:ui-open
+IB:ui-step=lang
+[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+GUI:frame first=1 us=108392 rects=1 area=201492 frame_us=108392
+RTC:tz=+08 loc=08:28:15 date=2026-12-12
+GUI:frame n=31 us=41264
+GUI:frame n=61 us=63771
+IB:ui-confirm cancel
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+GUI:frame n=91 us=43376
+IB:ui-cancel to=shell
+[btime] 5610ms S8 autostart done
+[btime] 5610ms S9 shell prompt ready
+[btime] 36350ms F0 fs_init enter
+[btime] 36350ms F1 before fat_probe
+[btime] 36350ms V0 probe_volume enter
+[btime] 36360ms V1 FAT cache loaded
+[btime] 36360ms V2 mirror verify done
+[btime] 36360ms F2 fat_probe done
+[btime] 36360ms F3 part_scan done
+[btime] 36360ms B0 builtins resolve+seed
+[btime] 36740ms B1 builtins done
+[btime] 36750ms P0 pkg repo resolve+seed
+[btime] 36790ms P1 pkg repo done
+[CE] spawn pid=1 /bin/e3probe.ce
+GUI:decl leaked=0
+[CE] exited pid=1 code=0 name=e3probe
+[CE] spawn pid=1 /bin/e3probe.ce
+[CE] spawn pid=2 /bin/e3probe.ce
+GUI:decl leaked=0
+[CE] exited pid=2 code=0 name=e3probe
+GUI:decl leaked=0
+[CE] exited pid=1 code=0 name=e3probe
