@@ -1025,3 +1025,10 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - **工具**：`tools/verify_bootstrap.sh` 自持化改造摘入主干（`63ec7be`，源自 `p58/1212` `d588180`，基线同为 `846f3b5`，cherry-pick 无冲突）；主干复跑 PASS rc=0、1.3 s、两侧 219,349 B / `d2fa6f42…`。
 - **文档**：新增 `docs/developer/93-设计规格/cc/自举编译器预算与缺口-2026-12-12.md`（基线表 / 5 例预算账 / p32+p47 落点与红线 / 开刀顺序 / 工具三态与产物口径），总表补 §18.23（`af0d82f`）。
 - **仓库体积**：`.CE` 与 `host/` 构建副本入 `.gitignore`，1.2 MB 产物只留 `host-fixedpoint.txt`。
+
+## 2026-12-12 shell-1212b 应用清理（Part1 完成，Part2 菜单 NOT DONE）
+- 基线 main `61f5410`，工作树 `feat/shell-1212b`；commit `9712c4b`（移除画布演示菜单入口）。**未 push、未合 main、未碰 integrate-1212/lock-1212/catos-merge-docs**。
+- Part1 判定：paint.c 为全 GUI 渲染原语层（保留）；canvas.c 的 Paint 窗与 cvchan 通道保留供门禁 `cv`/`br` 探针；sample:// 保留为浏览器唯一离线回归面，未入菜单/桌面。详见 `artifacts/menu-1212/PART1.md`。
+- strict RC=0，`_bss_end=0x01a2cbe8`。
+- **Part2 Win10 开始菜单（左栏头像/电源/设置、搜索、字母分组、滚动条、1/3 宽、四角圆角、键盘导航、外部点击关闭）本轮未实施**；未提交菜单布局改动。15 门门禁未跑，截图证据未采。
+- 用时：18:12 → 18:17（Part1 调研+清理+strict）。
