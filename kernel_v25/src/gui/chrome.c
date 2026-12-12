@@ -7336,7 +7336,7 @@ void gui_shell_cmd(const char *arg) {
     /* install-firstboot-1211：向导优先会话（full + 未安装）不铺 demo 桌面壳
      * （任务栏/侧栏/样本图标），向导是唯一前台窗口；preview 与已安装盘仍走完整桌面。 */
     int wizard_first = !boot_mode_is_preview() && instwiz_not_installed()
-                       && !fs_fs_ready() && ata_drive_count() > 0;
+                       && ata_drive_count() > 0;
     if (!free_sample && !flush_probe && !wizard_first) gui_demo_build();
     /* ui-shell-1211：任务栏固定项套用 + 应用图标取证入口（与向导优先互不干扰，
      * 向导会话下固定项套用无害、图标取证探针不会与向导同时开启）。 */
@@ -7466,7 +7466,7 @@ void gui_shell_cmd(const char *arg) {
      * shell.c 的 IB:installed= 打点一致（instwiz_not_installed()）。 */
     if (app_open == APP_INSTWIZ ||
         (app_open == APP_NONE && !boot_mode_is_preview() && instwiz_not_installed()
-         && !fs_fs_ready() && ata_drive_count() > 0)) {
+         && ata_drive_count() > 0)) {
         gui_instwiz_open();
     }
     if (app_open == APP_CALC) gui_calc_open();
