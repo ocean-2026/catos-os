@@ -84,6 +84,13 @@ if [ "${CATOS_FM_PROBE:-0}" = "1" ] || [ "${FM_PROBE:-0}" = "1" ]; then
     echo "== probe build: CATOS_FM_PROBE=1 =="
 fi
 
+# PF:KS 协作帧 ksp 只打印守卫（diag，默认关）。诊断构建 PF_KSP_GUARD=1 开启：
+# schedule_to 协作支校验 next->ksp 的 RA/saved ebp 区间，不符打 PF:KS 行。
+if [ "${PF_KSP_GUARD:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_KSP_GUARD=1"
+    echo "== PF:KS guard build: -DCATOS_PF_KSP_GUARD=1 =="
+fi
+
 # install-line 预览模式（PREVIEW=1）：安装介质镜像默认只读——界面可浏览、
 # 控件可点，但保存/改设置/装应用/建用户全部拦截。默认 0，门禁镜像保持可写。
 if [ "${PREVIEW:-0}" = "1" ]; then
