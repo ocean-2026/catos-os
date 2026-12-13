@@ -1,6 +1,6 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-14 00:57:31
+- 运行时间: 2026-12-14 01:40:56
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
 - 用例总数: **300**
@@ -264,10 +264,10 @@
 | 252 | `252-sizeof-ptr.c` | sizeof | FAIL | **FAIL** | 0 | cc: line 6: sizeof expects type [token: punct &] |
 | 253 | `253-sizeof-array-elem.c` | sizeof | FAIL | **FAIL** | 0 | cc: line 6: expected ) [token: punct [] |
 | 254 | `254-global-struct-init.c` | struct-member | FAIL | **FAIL** | 0 | cc: line 6: brace init on scalar [token: punct ;] |
-| 255 | `255-const-array-ptr.c` | const-semantics | FAIL | **FAIL** | 0 | cc: line 6: constant expression: unknown identifier [token: id 'a'] |
-| 256 | `256-ptr-to-struct-array.c` | pointer | FAIL | **FAIL** | 0 | cc: line 6: constant expression: unknown identifier [token: id 'a'] |
+| 255 | `255-const-array-ptr.c` | const-semantics | FAIL | **FAIL** | 0 | cc: line 6: undeclared identifier [token: id 'a'] |
+| 256 | `256-ptr-to-struct-array.c` | pointer | FAIL | **FAIL** | 0 | cc: line 6: undeclared identifier [token: id 'a'] |
 | 257 | `257-sizeof-double.c` | arith-promotion | FAIL | **PASS** | 56 | - |
-| 258 | `258-two-dim-global-brace.c` | multi-array | FAIL | **FAIL** | 0 | cc: line 6: bad array initialiser [token: punct {] |
+| 258 | `258-two-dim-global-brace.c` | multi-array | FAIL | **FAIL** | 0 | cc: line 6: bad constant expression [token: punct {] |
 | 259 | `259-ptr-eq-2.c` | pointer | PASS | **PASS** | 109 | - |
 | 260 | `260-ptr-add-step.c` | pointer | PASS | **PASS** | 134 | - |
 | 261 | `261-star-addr.c` | pointer | PASS | **PASS** | 74 | - |
