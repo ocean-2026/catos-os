@@ -25,5 +25,13 @@
 - 方向 2：非块槽全局函数指针 / CE·VMA 地址泄漏（chrome.c desk_item_blk:944 / render:1155 / drag:1236、tb_ent[]、popover/decl、registry g_recs 外钩子表）。
 - 另：旧源码 0c0831e3 + 新构建对照实验仍未做。
 
+## MC2 无条件观测轮（16:31–16:35，提交 df0aec57）
+- 探针：PF:MC2 在 con_mouse_poll 入口无条件打 `be/cur/own/ret` + 两侧哨兵；PF:BE 在 init/switch_backend 落档；be 按等于四个静态后端之一判合法；只打不 abort。
+- 构建 PE `b10829c2…` / ISO `2e1fddf7…`，strict RC=0，`_bss_end=0x01a300a8`；证据 `artifacts/gate/pf-bisect-20261213-1631-probe2/`（kernel.pe、nm.txt、sha.txt、menu1/2/3）。
+- menu1 GREEN 无崩；menu2 被中断（孤儿 QEMU 已杀、锁已释放，串口到 own=1 干净）；**menu3 复现 #PF `eip=cr2=2612540c`**，`esp=011dba14 eax=013032ac kind=4 rnd=0 txtph=0`。
+- 崩溃前最后 MC2（own=1）：`be=011c8360 cur=0101f370 ret=010221ba`，哨兵 glo=be110c01 ghi=be110c02 完好；全轮 0 `BAD-BE/BAD-cur/GUARD-CLOBBER`。
+- **判读 (b)**：cur 未落 PDE9（非 a）；野指不经观测到的 `be->mouse_cursor` 跳入，崩点在别处。own=1 GUI 态槽首次被观测。样本不足（menu2 中断、未跑 window），未给该槽/be 最终排除。
+- R0 menu `0x2612470c` 串口确认未固化（现存 p4c/serial-menu.log 是 roundA `0x2612120c`），不凭记忆补写。
+
 ## 特殊说明
-- 未 push；未 merge/cherry-pick；台账.md 为另一线脏改，未纳入提交；既有要点文件未改动。
+- 未 push；未 merge/cherry-pick；台账.md、要点-2026-12-13.md、要点-2026-12-13-pf-organizer.md 为另一线产物，未纳入提交。
