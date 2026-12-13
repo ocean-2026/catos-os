@@ -308,6 +308,67 @@ Heisenbug 解释：代码尺寸/栈深度一变，帧深度与槽位随之漂移
 2. 把 `0x2612??xx` 压上 boot 主栈的**上一 occupant**（旧 ISR 帧 / 旧用户态帧 / 装载入口 / fr->eip / CE 映像入口 / .rodata 常量表之一）仍未定位；残留来源锁定后回查 §23.4 对应枚举项。
 3. 探针/诊断提交（`30a66b2f`/`e72e53ae`/`df0aec57`/`6dae6bac`/`a66447b8`/`2f8ead6c`/`383951a1`/`d6894cb3`/本轮 `PF:KS` 守卫等）根因闭合后整体摘除。
 
+### 2.8 崩态自抓（PF:CR）：两窗现场与帧字核验
+
+#### 2.8.1 守卫落点（`intr.c`，DIAGNOSTIC，只打印）
+
+放弃 GDB 写点路线（w1b/w2 崩、w7/w8 挂点不崩 = 时序扰动掩蔽，与插桩同类），改在 **#PF 处理入口、BSOD 打点之前**加只读转储 `PF:CR`（`kernel_v25/src/intr.c`，`isr_exception` ring0 `intno==14` 分支，`fault_record` 之后、`bsod_enter` 之前）：
+
+- 打 `cr3 / cs / 故障 esp / eip / cr2`；
+- 以故障 esp 锚定 16 字窗口（`base=esp-0x10`，`w0@base … w15@base+0x3c`）；
+- `cur_task->tid / ksp / resume_frame`，可解引用时打 `ksp+0x10` 与 `[ksp..ksp+0x14]` 五字；
+- ebp 链 5 级（`ebp / [ebp] / [ebp+4]`）。
+- **只打印**：不 abort、不改控制流、不改返回值；越界指针不解引用，避免二次 #PF 遮蔽。根因闭合后随探针一并摘除。
+
+#### 2.8.2 两窗现场（menu，诊断重建 ISO，对照 `52ad9eea/ef90781d` 未覆盖）
+
+| 窗 | ISO sha256 前缀 | PE 前缀 | eip=cr2 | esp | cr3 | 关键寄存器 |
+|---|---|---|---|---|---|---|
+| 1 `diag-pfcr` | `a84b958c` | `8a189cda` | `2612110c` | `011dba14` | `0132f000` | EAX=`013032ac` EBX=`0x0b` ECX=1 EDX=0 ESI=8 EDI=1 EBP=`0x17` |
+| 2 `diag2-pfcr` | `b183d72a` | `603f6a0c` | `2612140c` | `011dba14` | `0132f000` | EAX=`013032ac` EBX=`0x0e` ECX=1 EDX=0 ESI=8 EDI=1 EBP=`0x1c` |
+
+两窗均 ring0 `cs=8`、`PDE=0/PTE=0`，野值低字节恒 `0c`；故障复现 **2/2**。证据目录 `artifacts/gate/pf-cr-20261213-w1/`（`serial-menu.log`、`cr-hit.json`、`nm-cr.txt`、`build.log`/`build2.log`、对照备份 `ctrl-52ad9eea.iso`/`ctrl-ef90781d.pe`）。
+
+#### 2.8.3 帧字拆解（窗2，esp 锚定窗口 `win=011dba04`）
+
+`cur_task->ksp=011dbab4`，`rf=0`；ksp 帧五字：
+
+| 槽 | 值 | 判读 |
+|---|---|---|
+| `ksp+0x00` (edi) | `013032ac` | bss/任务区指针 |
+| `ksp+0x04` (esi) | `01303280` = `_tasks` | 任务区指针 |
+| `ksp+0x08` (ebx) | `01303280` = `_tasks` | 任务区指针 |
+| `ksp+0x0c` (ebp) | `00000000` | 空帧链 |
+| `ksp+0x10` (RA) | `01003b3d` = `_schedule_to+0x6d` | **合法内核 RA** |
+
+- **取出的这枚 `ksp` 帧是干净协作帧**：RA 落内核代码段，保存寄存器为 bss/任务区指针 + 0，不是野指针。野 `2612140c` **不在**该 `ksp+0x10` 槽。
+- 野 VA `2612140c` 落在当前中断带 `ba2c`；按 `ret@+0x10` 反推野帧基址 `ba1c`，其四保存槽 `ba1c=0x10 / ba20=0x10 / ba24=0x0e / ba28=0x00`，配合 `EBP=0x1c` 小整数——与 §27 一致，**该野帧不是 `cpu_switch_to` 压出的真协作帧**。
+- 异常链 RA（BSOD 24 字栈转储）：`0x01087147 = _menu_paint_sel+0x47`（`menu_paint_sel=0x1087100`），`0x01021f6a = _kb_getkey_timed+0x1a`；调用链 `kb_getkey_timed → menu_paint_sel → schedule_to`。
+
+#### 2.8.4 对「ksp 偏 0x10」假设的核验
+
+父代理线索：若 `aa44` 是 `menu_paint_sel+0x47` 内核 RA，则真帧基址可能是 `aa34`（`edi@aa34/esi@aa38/ebx@aa3c/ebp@aa40/ret@aa44`），存下的 `ksp` 比真帧基址低 `0x10`。
+
+- 本批现场：存下 `ksp=011dbab4`，野帧基址 `ba1c`，两者差 `0x98`，**不是 0x10**；且 `ksp` 帧 RA 干净（`schedule_to+0x6d`），野跳不来自这枚已存 `ksp` 帧。
+- 结论：**暂不支持"ksp 少减/多加 0x10"**；更贴近 §26 路径③——野帧在当前被抢占的栈带内，恢复路径误弹了该带的陈旧单元，而已存 `prev->ksp` 反而是干净帧。此点仍需在最少打点构建复抓、对照 `ksp` 三条写入路径（`schedule_to` 存 `prev->ksp`、park/resume、`c->ksp=(uint32_t)f`）后定案。
+
+#### 2.8.5 §26 配套收紧建议（记下，是否改动待现场证据）
+
+- `pick_ready`（`task.c` 轮询选任务）：跳过 `cur_task`，且只选 `state==T_READY`，避免把自身/非就绪任务作为 `next` 取出陈旧 `ksp`。
+- 守卫若确认为陈旧 `ksp`：以该任务当前 `kstack_top` 重建协作帧或重新 spawn，而不是装载旧帧。
+- 以上为复核-B §26.4 建议，**本轮不改产品逻辑**；待 PF:KS / PF:CR 现场再定取舍。
+
+#### 2.8.6 写点 heisenbug 对照（记入 `08-debugging.md`）
+
+- 无写点对照：w2 trace（`ef90781d`/`52ad9eea`）崩 `2612520c`；本次 diag 重建无 GDB 写点，menu 2/2 崩（`2612110c`/`2612140c`）。
+- 带写点：w7/w8 挂 4 个 watchpoint 后帧到 271+/1400+ 不崩。
+- 判读：写点/探针改变调度时序与栈布局，掩蔽了潜伏缺陷；带写点的"不崩"不能作为排除依据，复现必须在最少打点/无探针构建上做。
+
+**未闭合**：
+1. 野帧 `ba1c` 的 occupant 来源（旧 ISR/用户态帧、装载入口、`fr->eip`、CE 映像入口、.rodata 常量表之一）仍未定位。
+2. 已存 `ksp` 帧干净、野 RA 却在当前中断带弹出——两者衔接（恢复路径为何弹 `ba2c` 而非干净 `ksp` 帧）待解。
+3. 需在最少打点构建复抓 `PF:CR`/`PF:KS`，对照 `ksp` 三写入路径后再决定 `pick_ready` 收紧与帧重建修法。
+
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
 本轮**未跑全量 15 门**：根因未闭合，window/menu 仍会 #PF，强行跑全量只会复现既有红项。当前可核实口径（沿用交接 §1 与上一轮全量门）：
