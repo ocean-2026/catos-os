@@ -533,6 +533,24 @@ PF:RAG-CORRUPT fn=task_sleep_ticks saved=01022597  now=0100676d  esp=011dda18  e
 - **gdb 写点未挂**：本轮先跑样本，未 attach gdb；`slot=011dda54` 在 v2/v3 同构建下稳定，可作下一轮 `watch *(uint32*)011dda54` 目标。写点已知掩蔽崩溃，样本只用于抓写入者 PC，不据此做任何"不崩/排除"结论。
 - 待办：在 `task_sleep_ticks`/`task_block`/`_reschedule` 停车窗口内，核查向 `011dda54` 写 `0100676d` 的指令；`now` 为函数内代码地址（非整数 1），写入者可能是邻栈 spill/回调槽搬运，而非布尔 `flag=1`。
 
+#### 2.10.6 任务表栈归属枚举 v2026-12-14e（2026-12-14 01:35）
+
+**② 谁在 boot 栈上跑**：14e 在首次 `schedule_to` 时一次性枚举任务表（`PF:TASK` 行）。镜像 ISO `cc5f9c79` / PE `c4d32c7c`，`PF:RAG armed v2026-12-14e`=1，零重诊断串。
+
+```
+PF:TASK-DUMP begin
+PF:TASK tid=0 state=3 kstack_top=00000000  ksp=00000000  ring0=1 kstack_va=00000000  name=shell
+PF:TASK idle tid=-1 kstack_top=01304b30  ksp=01304b1c
+PF:TASK-DUMP zero-top=1
+```
+
+- **除 tid0 外，没有任何任务 `kstack_top==0`**（`zero-top=1`，仅 shell）。
+- tid0 shell `kstack_top=0` 是**设计如此**：ring0 boot 任务，跑在 boot 栈（`011dxxxx` 区），字段不填；`ksp=0` 表示它当前正在运行、无保存帧。idle 自有栈 `01303b30–01304b30`，不与 boot 栈重叠。
+- 本轮表内只有 shell + idle；**"两个执行上下文共用 boot 栈"在启动期不成立**。局限：dump 为首次切换时一次性，后台派生任务（静态 `task_kstacks`/kvheap 线程栈）需在派生后再 dump 一次，确认其 `kstack_top` 非 0。
+- 14e 复跑 w1：5341 帧 NO-CRASH，CORRUPT 0。连同 14d v1 NC / v2 C / v3 C，守卫桩仍改变时序与栈布局，**不判修好**。
+
+**① gdb 硬件写点——本轮未执行（环境阻塞）**：本机无 gdb 二进制（`/usr/bin` 仅 `gdbus`，`apt` 候选为空，无 sudo 可装），`qemu -s` + gdb attach 抓写者 PC 无法落地。槽位 `011dda54` 在同构建下稳定，待 gdb 可用后：断 `schedule_to` 入口 → 到 shell 停车 → `watch *(uint32*)011dda54` → 记录写者 PC/反汇编/当时 esp·ebp/tid·kstack_top/写入值，判定是否落在 `call`/`push`。写点已知掩蔽崩溃，只用于抓写者，不据此做排除。
+
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
 本轮**未跑全量 15 门**：根因未闭合，window/menu 仍会 #PF，强行跑全量只会复现既有红项。当前可核实口径（沿用交接 §1 与上一轮全量门）：
