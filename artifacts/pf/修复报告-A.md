@@ -551,6 +551,22 @@ PF:TASK-DUMP zero-top=1
 
 **① gdb 硬件写点——本轮未执行（环境阻塞）**：本机无 gdb 二进制（`/usr/bin` 仅 `gdbus`，`apt` 候选为空，无 sudo 可装），`qemu -s` + gdb attach 抓写者 PC 无法落地。槽位 `011dda54` 在同构建下稳定，待 gdb 可用后：断 `schedule_to` 入口 → 到 shell 停车 → `watch *(uint32*)011dda54` → 记录写者 PC/反汇编/当时 esp·ebp/tid·kstack_top/写入值，判定是否落在 `call`/`push`。写点已知掩蔽崩溃，只用于抓写者，不据此做排除。
 
+#### 2.10.7 ESP 漂移监视器 v2026-12-14g（2026-12-14 01:30）
+
+**探针**：`task_sleep_ticks`/`reschedule`/`schedule_to` 入口存 `esp0`，在 `call reschedule` 前、切换回来后各读一次 `esp/ebp`，`d=esp-esp0`；阈值 `|d|>0x40` 才打点（抑制 prologue 压寄存器的正常 `-0x10`），前 40 条，结尾 `PF:ESP total=N maxabs=.. fn=..`。镜像 ISO `efbb92ef` / PE `7724bb20`，`PF:RAG armed v2026-12-14g`=1，零重诊断串。
+
+| 样本 | 帧 | verdict | eip | esp |
+|---|---|---|---|---|
+| e1 | 961 | CRASH | `ab706803` | `011de274` |
+| e2 | 3001 | CRASH | `ab706803` | `011de274` |
+| e3 | 901 | CRASH | `ab706803` | `011de274` |
+
+**ESP 判读（三窗一致）**：
+- `task_sleep_ticks` / `reschedule`：`total=0`、`maxabs=0x10`——函数体内 **`d=0`，无栈不平衡累积**；`0x10` 即 prologue 正常压寄存器。
+- `schedule_to`：打点全部来自 shell↔idle 两栈切换（`esp=011de274` ↔ `01304af0`），`maxabs` 恒定 `0x12688c`（两栈固定落差），**不是单调 +0x4/+0x8 累积**；iter=1 切换回来后 esp 仍落回 `011de274`。
+- **结论**：排除"栈不平衡逐轮累积"这条路径；现有迹象指向"切换回来后栈槽/esp 被换掉（`ksp` 存取偏移错）"方向。下一步在 `cpu_switch_to` 前后补 `esp_before/esp_next` 与 `ksp` 落槽对照（探针已在 `schedule_to` 留 iter 0/1 点可接）。
+- 崩态 `eip=ab706803`（非内核 `.text` 段）、`esp=01006478`、`ebp=6a0cc483 bad`、`ksp=011dda24`；探针桩再次改变布局，eip 形态随构建漂移，不据此固定根因。
+
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
 本轮**未跑全量 15 门**：根因未闭合，window/menu 仍会 #PF，强行跑全量只会复现既有红项。当前可核实口径（沿用交接 §1 与上一轮全量门）：
