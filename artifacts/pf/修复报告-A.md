@@ -468,6 +468,25 @@ Heisenbug 解释：代码尺寸/栈深度一变，帧深度与槽位随之漂移
 - e1 崩链：`_sched_timer_tick+0x62(010066a2, task_tick_wake 之后) → _kb_getkey_timed+0x1a → _kb_getkey_timed+0x107 → _menu_paint_sel+0x47 → 野`。
 - 判读：跳过事件 dispatch 仍崩 ⇒ 写者**不在**六子分支（左键/拖动/滚轮/右键/中键/cursor）；b 干净而 e 崩，差异只在 `con_mouse_poll` 入口 prologue/MC2 观测/`mouse_poll_event` 调用这一段，或定时器抢占/`con_tick` 路径。下一步静态核 `con_tick`/`sched_timer_tick` 抢占交换段与 `kb_getkey_timed`、`menu_paint_sel+0x47` 的栈存指针。
 
+#### 2.10.3 RAG 守卫单变量取证（2026-12-14 00:27）
+
+**作废记录**：早前 `ab-h-rag` 镜像 `4a9b04cb`/`c786ed9c` 系从 wt-shell 重诊断树构建，串口带 `PF:MC2`(1927)/`PF:NODE`(376)/`PF:TXT`(164)/`PF:BTA`(49)/`PF:HOOK`(6)，**非单变量**，对应 `b1/b2` 两窗（崩 391/451 帧）整批作废，不得作为 RAG 判据。
+
+**基线保留样本**（diag2 `b183d72a`/`603f6a0c`，零鼠标注入）：`A1` 871 帧崩 `2612450c`、`A2` 3301 帧崩 `2612060c`、`A3` 2491 帧崩 `2612590c`，3/3 崩。
+
+**单变量 RAG 镜像**：ctrl 树仅加 `-DCATOS_PF_RAG=1`（不含 MC2/NODE/TXT/BTA/POISON），ISO `913c14be` / PE `b044844f`。守卫挂 `con_mouse_poll` 返回前、`menu_paint_sel` 返回前、`kb_getkey_timed` 入口；每次调用检查自身 RA，不在 `[0x01000000,0x01b00000)` 即计数并前 20 条打印 `PF:RAG fn/ra/esp/n`，崩溃转储尾打 `PF:RAG total=N`。
+
+| 样本 | 镜像 | 帧 | verdict | eip | esp | RAG fn 命中 | 鼠标注入 |
+|---|---|---|---|---|---|---|---|
+| s1 | `913c14be`/`b044844f` | 2671 | CRASH | `2612120c` | `011dba14` | 0（`rag_total=0`） | 0 |
+| s2 | 同上 | 301 | CRASH | `2612190c` | `011dba14` | 0（`rag_total=0`） | 0 |
+| s3 | 同上 | 1741 | CRASH | `2612000c` | `011dba14` | 0（`rag_total=0`） | 0 |
+
+- 三窗崩链一致：`kb_getkey_timed+0x4a(0102203a) → menu_paint_sel+0x47(01087687) → 野`。
+- **RAG 未命中**：三个挂钩函数自身 RA 均未被换野值（`rag_total=0`）；被踩的返回槽在更内层调用帧（`menu_paint_sel` 下属 `gui_mark_dirty` 及其更深调用），现有挂钩点覆盖不到。守卫口径：它钉住的是"被野 RA 进入的函数"，不是写入者 PC。
+- **零鼠标注入仍 3/3 崩**（`mouse_events_approx=0`）：鼠标事件分支不是触发条件；与 e/f/g 跳过 dispatch/粘贴/选区仍崩自洽。新主假设：崩在无输入的轮询/绘制/定时路径。
+- 待续：把 RAG 挂钩下沉到 `gui_mark_dirty`/其下属绘制调用的返回前，再抓内层被换野值的那一帧；在此之前不动内核产品代码。
+
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
 本轮**未跑全量 15 门**：根因未闭合，window/menu 仍会 #PF，强行跑全量只会复现既有红项。当前可核实口径（沿用交接 §1 与上一轮全量门）：

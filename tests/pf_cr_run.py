@@ -34,8 +34,11 @@ MENU_RE = re.compile(r"menu-rect")
 FRAME_RE = re.compile(r"GUI:frame n=(\d+)")
 EIP_RE = re.compile(r"eip=([0-9a-fA-F]+)")
 ESP_RE = re.compile(r"esp=([0-9a-fA-F]+)")
+MOUSE_EV_RE = re.compile(r"MOUSE:abs|MOUSE:click")
+RAG_RE = re.compile(r"PF:RAG")
+RAG_FN_RE = re.compile(r"PF:RAG fn=")
 
-MIN_FRAMES = 60
+MIN_FRAMES = 120
 
 
 def sha12(path):
@@ -51,7 +54,7 @@ def read_text(path):
     return open(path, errors="ignore").read()
 
 
-def analyze(txt):
+def analyze(txt, minframes=MIN_FRAMES):
     frames = [int(x) for x in FRAME_RE.findall(txt)]
     maxframe = max(frames) if frames else 0
     menu = bool(MENU_RE.search(txt))
@@ -60,16 +63,26 @@ def analyze(txt):
     ms = ESP_RE.search(txt)
     eip = me.group(1) if me else None
     esp = ms.group(1) if ms else None
-    valid = menu and maxframe >= MIN_FRAMES
+    # 近似口径：PS/2 IRQ12 入队无现成串口标记；鼠标事件数仅统计注入条目
+    # MOUSE:abs/MOUSE:click 行数；timer tick 无标记，以 GUI:frame 行数作调度活跃度代理。
+    mouse_events = len(MOUSE_EV_RE.findall(txt))
+    frame_lines = len(FRAME_RE.findall(txt))
+    rag_lines = [ln for ln in txt.splitlines() if RAG_FN_RE.search(ln)]
+    rag_boot = [ln for ln in txt.splitlines() if RAG_RE.search(ln) and not RAG_FN_RE.search(ln)]
+    valid = menu and maxframe >= minframes
     if crash and valid:
         verdict = "CRASH eip=%s esp=%s frames=%d" % (eip or "?", esp or "?", maxframe)
     elif valid:
         verdict = "NO-CRASH frames=%d menu=yes" % maxframe
     else:
-        verdict = "INVALID-NO-MENU"
+        verdict = "INVALID-NO-MENU frames=%d" % maxframe
     return {
         "crashed": crash, "valid": valid, "menu": menu,
         "frames": maxframe, "eip": eip, "esp": esp, "verdict": verdict,
+        "mouse_events_approx": mouse_events,
+        "tick_proxy_frame_lines": frame_lines,
+        "rag_lines": rag_lines,
+        "rag_boot": rag_boot,
     }
 
 
@@ -107,6 +120,8 @@ def parse_args(argv):
     ap.add_argument("--port", type=int, default=4720)
     ap.add_argument("--timeout", type=float, default=480.0)
     ap.add_argument("--settle", type=float, default=6.0)
+    ap.add_argument("--min-frames", type=int, default=MIN_FRAMES)
+    ap.add_argument("--sample", default=None, help="样本标签，如 A1/B3，落盘台账")
     ap.add_argument("--dry-run", action="store_true")
     return ap.parse_args(argv)
 
@@ -120,11 +135,13 @@ def main(argv):
 
     iso_sha = sha12(args.iso)
     pe_sha = sha12(args.pe)
+    t_start = time.strftime("%H:%M:%S")
     print("# PF:CR 崩态自抓 runner")
     print("# 证据目录：%s" % out)
+    print("# 样本：%s" % (args.sample or "?"))
     print("# ISO=%s sha=%s" % (args.iso, iso_sha))
     print("# PE =%s sha=%s" % (args.pe, pe_sha))
-    print("# group=%s timeout=%.0fs" % (args.group, args.timeout))
+    print("# group=%s timeout=%.0fs min-frames=%d" % (args.group, args.timeout, args.min_frames))
 
     # 符号表落盘（nm.txt）。
     with open(os.path.join(out, "nm.txt"), "w", encoding="utf-8") as f:
@@ -150,10 +167,12 @@ def main(argv):
         driver = drive_menu if args.group == "menu" else drive_window
         if not driver(sock, args.settle):
             print("ERROR: 未到 shell 提示符")
-            summary = {"iso_sha": iso_sha, "pe_sha": pe_sha, "group": args.group,
-                       "crashed": False, "valid": False, "menu": False,
-                       "frames": 0, "eip": None, "esp": None,
-                       "verdict": "INVALID-NO-MENU", "serial_bytes": 0}
+            summary = {"sample": args.sample, "iso_sha": iso_sha, "pe_sha": pe_sha,
+                       "group": args.group, "crashed": False, "valid": False,
+                       "menu": False, "frames": 0, "eip": None, "esp": None,
+                       "flt": False, "mouse_events_approx": 0,
+                       "tick_proxy_frame_lines": 0, "rag_lines": [],
+                       "verdict": "INVALID-NO-MENU frames=0", "serial_bytes": 0}
             _write_outputs(out, summary, [])
             return 7
         deadline = time.time() + args.timeout
@@ -171,16 +190,24 @@ def main(argv):
 
     txt = read_text(serial)
     pfcr_lines = [ln for ln in txt.splitlines() if "PF:CR" in ln]
-    ana = analyze(txt)
+    ana = analyze(txt, args.min_frames)
+    t_end = time.strftime("%H:%M:%S")
     summary = {
-        "iso_sha": iso_sha, "pe_sha": pe_sha, "group": args.group,
+        "sample": args.sample, "iso_sha": iso_sha, "pe_sha": pe_sha,
+        "group": args.group, "started": t_start, "ended": t_end,
         "crashed": ana["crashed"], "valid": ana["valid"], "menu": ana["menu"],
         "frames": ana["frames"], "eip": ana["eip"], "esp": ana["esp"],
-        "verdict": ana["verdict"], "pfcr": pfcr,
-        "pfcr_lines": pfcr_lines, "serial_bytes": len(txt),
+        "flt": pfcr, "pfcr_lines": pfcr_lines, "rag_lines": ana["rag_lines"],
+        "rag_boot": ana["rag_boot"],
+        "mouse_events_approx": ana["mouse_events_approx"],
+        "tick_proxy_frame_lines": ana["tick_proxy_frame_lines"],
+        "verdict": ana["verdict"], "serial_bytes": len(txt),
+        "counters_note": "mouse_events_approx=MOUSE:abs/click 注入条目行数；"
+                         "tick_proxy_frame_lines=GUI:frame 行数，均为串口近似口径，"
+                         "PS/2 入队与 timer tick 无现成计数。",
     }
     _write_outputs(out, summary, pfcr_lines)
-    print("# 记录：%s 串口=%dB" % (ana["verdict"], len(txt)))
+    print("# 记录：%s 串口=%dB RAG=%d" % (ana["verdict"], len(txt), len(ana["rag_lines"])))
     return 0 if ana["valid"] else 7
 
 
@@ -189,6 +216,9 @@ def _write_outputs(out, summary, pfcr_lines):
         json.dump(summary, f, ensure_ascii=False, indent=1)
     with open(os.path.join(out, "verdict.txt"), "w", encoding="utf-8") as f:
         f.write(summary["verdict"] + "\n")
+    with open(os.path.join(out, "rag.txt"), "w", encoding="utf-8") as f:
+        for ln in summary.get("rag_lines", []):
+            f.write(ln + "\n")
 
 
 if __name__ == "__main__":
