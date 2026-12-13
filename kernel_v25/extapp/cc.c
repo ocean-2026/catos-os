@@ -1661,6 +1661,30 @@ static void gen_postfix(void) {
             return;
         }
     }
+    /* member/arrow fptr tail call: b.fp(...) / bp->fp(...).  Lookahead over the
+     * .member/->member suffix confirms a trailing '('; walk the chain to the
+     * slot address, hold it in edx (free across argument evaluation), eval
+     * args, reload the address, load the fptr, indirect call.  Balanced:
+     * args dropped by add esp; no extra stack slot. */
+    {
+        int mc = 0;
+        token_t *p = peek(0);
+        if (p->kind == TK_PUNCT && (p->op == OP_DOT || p->op == OP_ARROW) &&
+            peek(1)->kind == TK_ID && peek_op(2, OP_LP)) mc = 1;
+        if (mc) {
+            gen_lvalue(s, 0);            /* walk chain, eax = slot address */
+            if (!at_op(OP_LP)) { err_set("expected ("); return; }
+            g_ti++;
+            ob8(0x89); ob8(0xC2);       /* edx = slot address (free reg across args) */
+            int n = push_args();
+            ob8(0x89); ob8(0xD0);       /* eax = slot address */
+            e_ld_eax_ptr();             /* eax = fptr target */
+            ob8(0xFF); ob8(0xD0);       /* call eax */
+            e_add_esp(n * 4);           /* drop args */
+            g_ex_psz = 0; g_ex_uns = 0;
+            return;
+        }
+    }
     gen_lvalue(s, 1);
 }
 
@@ -2814,8 +2838,26 @@ static stdef_t *parse_struct_def(void) {
         int msz = 4, mptr = 0, mst = -1, muns = 0, mconst = 0;
         if (!parse_type(&msz, &mptr, &mst, &muns, &mconst)) { err_set("member type expected"); return 0; }
         token_t *nm = cur();
+        int fptr_decl = 0;
+        if (at_op(OP_LP)) {
+            g_ti++;
+            accept_op(OP_STAR);
+            nm = cur();
+            if (nm->kind != TK_ID) { err_set("fptr member name expected"); return 0; }
+            g_ti++;
+            if (!accept_op(OP_RP)) { err_set("expected ) in fptr member"); return 0; }
+            if (accept_op(OP_LP)) {
+                int depth = 1;
+                while (depth > 0 && cur()->kind != TK_EOF && !g_err) {
+                    if (at_op(OP_LP)) depth++;
+                    else if (at_op(OP_RP)) depth--;
+                    g_ti++;
+                }
+            }
+            mptr = 1; msz = 4; fptr_decl = 1;
+        }
         if (nm->kind != TK_ID) { err_set("member name expected"); return 0; }
-        g_ti++;
+        if (!fptr_decl) g_ti++;
         int is_arr = 0, asz = 0;
         if (accept_op(OP_LSB)) {
             asz = const_size(); if (!asz) asz = 16;

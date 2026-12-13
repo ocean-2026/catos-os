@@ -1,23 +1,30 @@
-# R39 fptr 四段 scratch 要点（2026-12-13 22:1x，宿主链，未落地）
+# R39 fptr 四段要点（2026-12-13 22:2x，宿主绿，客态待 QEMU）
 
 ## 一句话
-五探针 d22/d44/d49/d50/d51 仍未转 42；scratch 原型把声明符解析打通（①②③前置），但成员间接调用段错误 rc=139，**未落地主干**。
+①②③ 成员/箭头 fptr 调用+重赋值宿主转 42；④ d44 双指针下标留档；客态 B/C 门待 QEMU 隙，未判 PASS。
 
-## 实测 Δcode（基线 133,150 / data 89,477，slack 6,114）
-- A-only 声明符：code 133,807，**Δcode +657**，Δdata +52，固定点 PASS。
-- A+B 尾调用：code 133,988，**Δcode +838**，Δdata +52；B 钩子 on-top **+181**；固定点 PASS，md5 `af847142…`，image 223,541。
-- 分段：① 成员调用 d22/d49（A+B）；② 重赋值 d50（复用存值路径，on-top ≈0）；③ `->` d51（共用 B）；④ d44 未补丁、Δcode 0、缺口开。
+## 分段 native32 rc（gcc 对照）
+- ① d22=**42**、d49=**42**（成员 fptr 调用）
+- ② d50=**42**（`b.fp=add; b.fp=mul;` 重赋值，复用既有成员存值路径）
+- ③ d51=**42**（`bp->fp(...)` 箭头调用）
+- ④ d44=**rc=1**（`(*pp)[1]` 尾随下标未接线，下一轮）
+- 差分 71 yes / 1 NO（仅 d44）；d48/d59/d62/d65 零回归。
 
-## 卡在哪
-- ①③：尾调用钩子在 `push_args` 前把 fptr 目标载入 eax；`push_args` 逐参 clobber eax，目标销毁 → `call eax` 跳垃圾 → SIGSEGV 139。
-- 正确顺序：槽地址压栈保存 → push_args 实参 → 弹回槽地址 → `e_ld_eax_ptr` 取 fptr → `call eax`；栈槽严格平衡。另查结构局部栈帧预留。
-- ④ d44：`(*pp)[1]` 括号解引用后尾随下标未接线，留档下一轮。
+## 改动
+- A 声明符：`parse_struct_def` 识别 `int (*fp)(int,int)`，吞 `*`/名/`)`，按深度跳形参表，登记 4-B 指针槽。
+- B 尾调用：`gen_postfix` lookahead 确认 `(.m|->m) (`；走成员链到槽地址，**edx 跨实参保存**，push_args 后弹回→取 fptr→`call eax`，清实参。
 
-## 预算/纪律
-- A+B +838 < 4,280（70% 闸）；落完余 5,276（≥400）；sizeof ≈+426、typedef 250–450 预留。
-- 主树 cc.c 零改动；原型在 `artifacts/cc-bootstrap/20261213-r39-fptr-scratch/`。
-- 落地前回归门：四探针转 42；d48/d59/d62/d65 零回归；conformance 双跑不回退；固定点 CC2==CC3；repro P1–P9 GREEN；红线 139/0/5、pa3/pb7 不变。
-- 22:00–06:00 只本地 commit 不推；未碰 float 057、main，未强推。
+## 踩坑（勿重推）
+- 栈保存槽地址版 rc=139 段错误（栈槽/实参偏移配平错）；edx 寄存器版才 42。push_args clobber eax/ecx，edx 空闲。
+- 尾调用判断须先 lookahead，不能放 gen_lvalue 之后（cur=DOT 漏判）。
 
-## 下一刀起手
-先解槽地址跨实参求值的保存/恢复 ABI，让 d22/d49/d51 native32 rc=42；再走通 d50 重赋值存值；绿后按 A/B/C 门禁分账。
+## 码量 / 预算
+- 基线 133,150/89,477；落地 code **134,486** Δcode **+1,336**，data 89,540 Δdata +63；固定点 PASS md5 `90a05062…`；code 余 **4,778 B**（≥400）；<3,000 闸。sizeof ≈426、typedef 250–450 预留。
+
+## 宿主门（绿）
+固定点 CC2==CC3；repro P1–P9 GREEN（P3 自复现）；conformance 285/15 零新增 FAIL；layout strict OK；035 rc=1、036 rc=2 未变。
+
+## 待办（下隙）
+- 客态固定点 judge rc=0；C 15 门 + payload MATCH；allocprobe/heaptest 4/4；红线 029/030/070、pa3/pb7 复跑。
+- ④ d44：解引用块把未消费 `[i]` 交还 LSB 下标链（参考 d19）。
+- 纪律：QEMU BUSY 不抢占、不 pkill；单隙 ≤15 min 跑完即 RELEASED；22:00–06:00 只本地 commit 不推；未判客态 PASS。
