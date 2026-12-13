@@ -511,6 +511,28 @@ PF:RAG-CORRUPT fn=schedule_to saved=0100670d  now=00000001  esp=011dca08  ebp=01
 - 与复核 §34.4 假设一致：`task_sleep_ticks` 空闲停车帧保留最久，最可能被后来者踩。本轮三窗**均未 #PF**，u2/u3 长跑 6301 帧未复现基线崩溃；**不得判"修好"**——守卫在热路径加了入口/出口桩，观测本身改变时序与栈布局，可能掩蔽 heisenbug；且 u1 仅 1051 帧、u2/u3 零命中，样本不足。
 - 残留：污染槽 `00000001` 的写入者/写入指令未定位；`schedule_to` 停车期间被谁复用该栈帧，待下一刀（`schedule_to`/`task_block` 栈生命周期 + 停车帧保存区）核查。
 
+#### 2.10.5 槽位定位与重叠核查 v2026-12-14d（2026-12-14 01:10）
+
+**打点扩充**：CORRUPT 行补 `slot`（`ebp+4` 绝对地址）、`kstack`（`cur_task->ksp`）、`kstack_top`（`cur_task->kstack_top`），保留 saved/now/esp/ebp/esp_rel。单变量镜像 ISO `a105d5ce` / PE `22d09c25`，`PF:RAG armed v2026-12-14d`=1，零 MC2/NODE/TXT/BTA/HOOK。
+
+| 样本 | 帧 | verdict | eip | CORRUPT | 鼠标 |
+|---|---|---|---|---|---|
+| v1 | 6331 | NO-CRASH | — | 0 | 0 |
+| v2 | 6091 | CRASH | `01006773` | 1 | 0 |
+| v3 | 3091 | CRASH | `01006773` | 1 | 0 |
+
+**v2/v3 命中行完全一致（原样）**：
+
+```
+PF:RAG-CORRUPT fn=task_sleep_ticks saved=01022597  now=0100676d  esp=011dda18  ebp=011dda50  slot=011dda54  kstack=011dda54  kstack_top=00000000  esp_rel=000031e0  n=00000001
+```
+
+- `saved=01022597` = `_kb_getkey_timed(01022490)+0x107`（合法回栈 RA）；`now=0100676d` = `_task_sleep_ticks(010066e0)+0x8d`（自身 `jmp 1006715` 自循环地址）；崩点 eip `01006773` = `task_sleep_ticks+0x93`（`mov [ebp-0x2c],edx`，崩时 `ebp=0`/`1`，`cr2=ffffffd4/d5` 写访问错）。
+- `kstack_top=0`：崩态 `tid=0` idle 任务记录该字段为空；`ksp=slot=011dda54`。
+- **栈重叠核查**：14d PE 静态栈区间 `task_kstacks 012e5b00–01303b00`（15×8192）、`idle_stack 01303b10–01304b10`；`slot=011dda54` 远低于二者起点，**不在其他任务/空闲栈区间内**，落在 shell 自身 `011dxxxx` kstack。`esp_rel=0x31e0` 与旧崩态 `0x41dc` 是同一 kstack 的两个不同受害偏移，**不是两栈重叠**；性质仍为"自身 kstack 返回槽被踩"。
+- **gdb 写点未挂**：本轮先跑样本，未 attach gdb；`slot=011dda54` 在 v2/v3 同构建下稳定，可作下一轮 `watch *(uint32*)011dda54` 目标。写点已知掩蔽崩溃，样本只用于抓写入者 PC，不据此做任何"不崩/排除"结论。
+- 待办：在 `task_sleep_ticks`/`task_block`/`_reschedule` 停车窗口内，核查向 `011dda54` 写 `0100676d` 的指令；`now` 为函数内代码地址（非整数 1），写入者可能是邻栈 spill/回调槽搬运，而非布尔 `flag=1`。
+
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
 本轮**未跑全量 15 门**：根因未闭合，window/menu 仍会 #PF，强行跑全量只会复现既有红项。当前可核实口径（沿用交接 §1 与上一轮全量门）：
