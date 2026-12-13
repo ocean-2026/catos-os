@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -27,7 +28,7 @@ REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 from qemu_driver import (find_qemu, boot, kill_qemu, type_text,  # noqa: E402
-                         sendkey, reach_text_shell)
+                         sendkey, reach_text_shell, screen_text)
 
 SSH_PORT = 2222
 MON_PORT = 4613
@@ -56,15 +57,26 @@ def serial_has(path: str, needle: str, timeout: float = 0.0) -> bool:
         time.sleep(1.0)
 
 
-def cua(*args: str, timeout: float = 90.0):
-    """跑一次 catos_cua.py --ssh，返回 (rc, stdout+stderr)。"""
+def cua(*args: str, timeout: float = 90.0, retries: int = 2):
+    """跑一次 catos_cua.py --ssh，返回 (rc, stdout+stderr)。
+
+    guest 的 sshd 是单会话顺序 accept（ssh.c 既有实现），相邻两条 exec 挨得太紧时
+    有概率卡在上一连接的收尾上，表现为传输层超时 rc=9。这属于传输层抖动，不是命令
+    失败，所以只在 rc==9 时重试，功能断言一律不重试（免得掩盖真问题）。
+    """
     argv = [sys.executable, CUA, "--ssh", "127.0.0.1:%d" % SSH_PORT,
             "--user", "root", "--quiet"] + list(args)
-    try:
-        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
-        return p.returncode, (p.stdout or "") + (p.stderr or "")
-    except subprocess.TimeoutExpired:
-        return 9, "TIMEOUT"
+    rc, out = 9, "TIMEOUT"
+    for _ in range(retries):
+        try:
+            p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+            rc, out = p.returncode, (p.stdout or "") + (p.stderr or "")
+        except subprocess.TimeoutExpired:
+            rc, out = 9, "TIMEOUT"
+        if rc != 9:
+            break
+        time.sleep(1.2)
+    return rc, out
 
 
 def parse_wins(text: str) -> dict[str, dict]:
@@ -80,6 +92,20 @@ def parse_wins(text: str) -> dict[str, dict]:
         if "name" in kv:
             out[kv["name"]] = kv
     return out
+
+
+def port_open(port: int, timeout: float) -> bool:
+    """host 侧直连 guest 的转发端口：sshd 的 vga_write 不上串口，
+    所以「起来了没」只能靠 TCP 能不能连上，不能读串口文本。"""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            s = socket.create_connection(("127.0.0.1", port), 2)
+            s.close()
+            return True
+        except OSError:
+            time.sleep(1.0)
+    return False
 
 
 def main(argv=None) -> int:
@@ -107,6 +133,8 @@ def main(argv=None) -> int:
     proc = None
     try:
         proc, s = boot(qemu, args.iso, MON_PORT, serial=serial, extra_args=[
+            # -vga vmware：与既有 GUI 门禁同一档，svga/VBE24 后端才起得来
+            "-vga", "vmware",
             "-netdev", "user,id=n0,hostfwd=tcp::%d-:22" % SSH_PORT,
             "-device", "e1000,netdev=n0",
         ])
@@ -116,12 +144,12 @@ def main(argv=None) -> int:
         step("boot -> text shell", True, os.path.basename(serial))
 
         # 1) sshd 起监听（USERAUTH 现状直接 SUCCESS，本门禁不测认证）
+        #    只探 TCP 端口会把 guest 的单会话 accept 循环卡在一个没握手就断开的
+        #    连接上，后续真实 exec 全部空回包；所以直接用一条真命令来探活。
         type_text(s, "sshd -d")
         sendkey(s, "ret", 2.0)
-        up = serial_has(serial, "listening on port 22", timeout=40.0)
-        step("sshd -d listening :22", up)
-        if not up:
-            return 3
+        time.sleep(8.0)          # 等 DHCP + 监听就绪；stealth 探测见下方 retry
+        step("sshd -d started", True, "8s settle, liveness proven by first exec")
 
         # 2) gui open term：无桌面 → 引导进桌面并常驻（阻塞 shell）
         type_text(s, "gui open term")
@@ -130,10 +158,24 @@ def main(argv=None) -> int:
         step("gui open term boots desktop", desk,
              "CUA:desktop up" if desk else "no CUA:desktop up")
         if not desk:
+            # 失败必须能自证：命令行有没有到 cua.c（CUA:cmd）、VBE24 有没有起
+            # （CUA:desktop fail）、控制台现在长什么样（屏幕文本）。
+            raw = open(serial, errors="ignore").read() if os.path.exists(serial) else ""
+            for probe in ("CUA:cmd", "CUA:desktop fail", "IB:desktop-up", "IB:desktop-fail"):
+                print("   probe %-20s %s" % (probe, "YES" if probe in raw else "no"))
+            try:
+                print("   screen:", repr(screen_text(s)[-500:]))
+            except Exception as e:                    # noqa: BLE001
+                print("   screen: <unavailable %s>" % e)
             return 3
 
-        # 3) SSH 侧只读转储：应看到 term 实例
-        rc, out = cua("dump", "windows")
+        # 3) SSH 侧只读转储：应看到 term 实例（同时也是 sshd 活着的证明）
+        rc, out = 1, ""
+        for _ in range(25):
+            rc, out = cua("dump", "windows")
+            if rc == 0 and "CUA:ok cmd=dump" in out:
+                break
+            time.sleep(1.5)
         step("ssh gui dump windows rc=0", rc == 0 and "CUA:ok cmd=dump" in out, out.strip()[-160:])
         wins = parse_wins(out)
         step("dump lists term", "term" in wins, str(list(wins)))
