@@ -15,6 +15,7 @@ gui_pixel_assert 的默认三条断言。
 """
 import argparse
 import os
+import shutil
 import sys as _sys
 _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from evid import evid_path  # noqa: E402  §4.3
@@ -43,6 +44,35 @@ os.makedirs(ART, exist_ok=True)
 ISO = os.path.join(REPO, "kernel_v25", "catos.iso")
 PORT = 4481
 
+CATOS_SEED = os.path.join(REPO, "kernel_v25", "catos_disk.img")
+FIXTURE_DISK = os.path.join(HERE, "fixture_disk", "installed.img")
+
+
+def ensure_installed_disk():
+    """P1-3：dark 组需要 installed-shell 分支的桌面 idle 帧。种子盘缺
+    /etc/install.ok 会走 wizard-first 重放向导、退不出稳定桌面（H10/H22 已定性）。
+    给一次性夹具盘副本补 install.ok（与 crash_attack / fsck 夹具同一口径）。
+    不存二进制：盘缺失或 ETC 缺 INSTALL.OK 就从种子盘重制备。"""
+    os.makedirs(os.path.dirname(FIXTURE_DISK), exist_ok=True)
+    ok = False
+    if os.path.exists(FIXTURE_DISK):
+        try:
+            from fat32_list import Fat32
+            fs = Fat32(FIXTURE_DISK)
+            etc = None
+            for n, _a, cl, _s in fs.listdir(fs.root_clus):
+                if n == "ETC":
+                    etc = cl
+            if etc is not None:
+                ok = any(n == "INSTALL.OK" for n, _a, _c, _s in fs.listdir(etc))
+        except Exception:
+            ok = False
+    if not ok:
+        shutil.copyfile(CATOS_SEED, FIXTURE_DISK)
+        from inject_any import inject_file
+        inject_file(FIXTURE_DISK, b"CATOS-INSTALLED\n", "INSTALL.OK", "ETC")
+    return FIXTURE_DISK
+
 
 def convert_png(ppm, png):
     try:
@@ -57,7 +87,7 @@ def convert_png(ppm, png):
     return False
 
 
-def capture(iso, shell_cmd, settle, ppm, png, port=PORT):
+def capture(iso, shell_cmd, settle, ppm, png, port=PORT, group="dark"):
     ppm, png = evid_path(ppm), evid_path(png)
     qemu = find_qemu()
     if not qemu:
@@ -70,6 +100,10 @@ def capture(iso, shell_cmd, settle, ppm, png, port=PORT):
     scratch = os.environ.get(
         "SCRATCH_IMG",
         "/home/user/work/artifacts/gui-blocks/samples/gui-samples.img")
+    # dark 组必须走 installed-shell 桌面 idle；样本 scratch 盘无 install.ok，
+    # 开机重放安装向导，拿不到任务栏桌面帧（NOT RUN 的根因）。
+    if group == "dark":
+        scratch = ensure_installed_disk()
     disk = scratch if os.path.exists(scratch) else None
     # 与可出帧的 gui_runner/pixprobe 对齐：vmware 显式 VGA 才把 VBE24
     # LFB 暴露给 monitor screendump；默认 cirrus 下抓不到 PPM。
@@ -151,7 +185,7 @@ def main():
     ppm = args.ppm or os.path.join(ART, "m0-desktop.ppm")
     if not args.ppm:
         rc = capture(args.iso, cmd, args.settle, ppm, args.png,
-                      args.port)
+                      args.port, group=args.group)
         if rc != 0:
             return rc
 
