@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-13 16:40:51
+- 运行时间: 2026-12-13 16:49:55
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **204**
-- 实际 PASS: **195**；实际 FAIL: **9**
+- 用例总数: **252**
+- 实际 PASS: **239**；实际 FAIL: **13**
 
 > 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，未做美化。
 
@@ -214,3 +214,51 @@
 | 202 | `202-char-eq.c` | string-literal | PASS | **PASS** | 71 | - |
 | 203 | `203-static-global-array.c` | type-decl | PASS | **PASS** | 83 | - |
 | 204 | `204-comp-xor.c` | bitwise | PASS | **PASS** | 109 | - |
+| 205 | `205-for-while-nest.c` | control-flow | PASS | **PASS** | 293 | - |
+| 206 | `206-do-while-nest.c` | control-flow | PASS | **PASS** | 270 | - |
+| 207 | `207-if-else-chain.c` | control-flow | PASS | **PASS** | 161 | - |
+| 208 | `208-multi-return.c` | func-pointer | PASS | **PASS** | 135 | - |
+| 209 | `209-goto-backward.c` | control-flow | PASS | **PASS** | 194 | - |
+| 210 | `210-ptr-minus-assign.c` | pointer | PASS | **PASS** | 151 | - |
+| 211 | `211-ptr-sub-compare.c` | pointer | PASS | **PASS** | 139 | - |
+| 212 | `212-addr-star-combo.c` | pointer | PASS | **PASS** | 90 | - |
+| 213 | `213-sizeof-struct.c` | sizeof | PASS | **PASS** | 56 | - |
+| 214 | `214-sizeof-long.c` | sizeof | PASS | **PASS** | 56 | - |
+| 215 | `215-shift-chain.c` | bitwise | PASS | **PASS** | 78 | - |
+| 216 | `216-bit-chain.c` | bitwise | PASS | **PASS** | 83 | - |
+| 217 | `217-enum-arith.c` | type-decl | PASS | **PASS** | 65 | - |
+| 218 | `218-include-ifcond.c` | preprocessor | PASS | **PASS** | 82 | - |
+| 219 | `219-include-ifdef.c` | preprocessor | PASS | **PASS** | 71 | - |
+| 220 | `220-static-local-multi.c` | init-list | PASS | **PASS** | 111 | - |
+| 221 | `221-escape-tab.c` | string-literal | PASS | **PASS** | 75 | - |
+| 222 | `222-escape-null.c` | string-literal | FAIL | **FAIL** | 0 | cc: line 4: no ce_main [token: kind 0] |
+| 223 | `223-escape-backslash.c` | string-literal | PASS | **PASS** | 75 | - |
+| 224 | `224-string-escape.c` | string-literal | PASS | **PASS** | 131 | - |
+| 225 | `225-ptr-deref-chain.c` | pointer | PASS | **PASS** | 137 | - |
+| 226 | `226-array-index-expr.c` | array-decay | PASS | **PASS** | 163 | - |
+| 227 | `227-two-dim-wr.c` | multi-array | PASS | **PASS** | 245 | - |
+| 228 | `228-func-two-ptr.c` | func-pointer | PASS | **PASS** | 168 | - |
+| 229 | `229-static-local-var.c` | type-decl | PASS | **PASS** | 71 | - |
+| 230 | `230-global-array-mul.c` | init-list | PASS | **PASS** | 112 | - |
+| 231 | `231-char-array-initlist.c` | char-signedness | PASS | **PASS** | 74 | - |
+| 232 | `232-char-array-write.c` | array-decay | PASS | **PASS** | 101 | - |
+| 233 | `233-unsigned-array.c` | init-list | PASS | **PASS** | 83 | - |
+| 234 | `234-short-global-array.c` | arith-promotion | PASS | **PASS** | 79 | - |
+| 235 | `235-nested-ternary-2.c` | arith-promotion | PASS | **PASS** | 153 | - |
+| 236 | `236-compound-chain.c` | arith-promotion | PASS | **PASS** | 141 | - |
+| 237 | `237-compare-ne.c` | arith-promotion | PASS | **PASS** | 71 | - |
+| 238 | `238-compare-le.c` | arith-promotion | PASS | **PASS** | 107 | - |
+| 239 | `239-logical-not-2.c` | arith-promotion | PASS | **PASS** | 64 | - |
+| 240 | `240-bit-xor-assign.c` | bitwise | PASS | **PASS** | 109 | - |
+| 241 | `241-shift-right-var.c` | bitwise | PASS | **PASS** | 85 | - |
+| 242 | `242-ptr-init-mid.c` | pointer | PASS | **PASS** | 112 | - |
+| 243 | `243-struct-two-member.c` | struct-member | PASS | **PASS** | 123 | - |
+| 244 | `244-void-call-chain.c` | func-pointer | PASS | **PASS** | 102 | - |
+| 245 | `245-array-pass-back.c` | array-decay | PASS | **PASS** | 163 | - |
+| 246 | `246-nested-block-2.c` | control-flow | PASS | **PASS** | 138 | - |
+| 247 | `247-typedef-int-alias.c` | type-decl | PASS | **PASS** | 74 | - |
+| 248 | `248-typedef-fptr.c` | type-decl | PASS | **PASS** | 56 | - |
+| 249 | `249-struct-array-global.c` | struct-member | PASS | **PASS** | 118 | - |
+| 250 | `250-struct-array-travel.c` | struct-member | FAIL | **FAIL** | 0 | cc: line 6: unsupported type or qualifier a [token: id 'a'] |
+| 251 | `251-struct-ptr-arrow.c` | struct-member | FAIL | **FAIL** | 0 | cc: line 6: bad constant expression [token: punct &] |
+| 252 | `252-sizeof-ptr.c` | sizeof | FAIL | **FAIL** | 0 | cc: line 6: sizeof expects type [token: punct &] |
