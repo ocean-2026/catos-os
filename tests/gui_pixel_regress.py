@@ -36,6 +36,7 @@ sys.path.insert(0, HERE)
 from qemu_driver import (find_qemu, boot, kill_qemu, force_text,  # noqa: E402
                          wait_for_prompt, reach_text_shell,  # noqa: E402
                          type_text, sendkey, cmd)
+from fat_seed_installed import seed_install_ok  # noqa: E402
 import gui_pixel_assert as pa  # noqa: E402
 
 ART = os.path.join(REPO, "artifacts", "gui-blocks")
@@ -70,6 +71,11 @@ def capture(iso, shell_cmd, settle, ppm, png, port=PORT):
     scratch = os.environ.get(
         "SCRATCH_IMG",
         "/home/user/work/artifacts/gui-blocks/samples/gui-samples.img")
+    # H22-2 fixture: scratch 缺 /etc/install.ok → wizard-first=true，demo 桌面壳
+    # （任务栏/样本面板）被整段抑制（gui_shell_cmd: wizard_first 跳过 demo_build），
+    # dark 组任务栏/样本点全取底色。幂等写入 installed 标记，走完整桌面分支。
+    if os.path.exists(scratch):
+        seed_install_ok(scratch)
     disk = scratch if os.path.exists(scratch) else None
     # 与可出帧的 gui_runner/pixprobe 对齐：vmware 显式 VGA 才把 VBE24
     # LFB 暴露给 monitor screendump；默认 cirrus 下抓不到 PPM。
