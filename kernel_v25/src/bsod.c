@@ -597,10 +597,22 @@ void bsod_enter(const char *msg, const int_frame_t *f, int soft_return) {
         ser_hex(" txtph=", g_txt_phase);
     }
     ser_write("\n");
+    /* PF:SP：esp 之下 4 字（ret 弹出的返回地址候选 esp-4）。若 esp-4 落 PDE9，
+     * 即坐实"刚弹出被写坏的返回地址"= ret 故障，而非未探过的间接调用。 */
+    {
+        volatile uint32_t *sp = (volatile uint32_t *)(uintptr_t)s.esp_k;
+        for (int k = -4; k < 0; k++) {
+            uint32_t v = sp[k];
+            ser_write(" SP-"); ser_hex("", (uint32_t)(-k)); ser_write("="); ser_hex("", v);
+            if (v >= 0x2400000u && v < 0x2700000u) ser_write(" <PDE9>");
+        }
+        ser_write("\n");
+    }
     /* 原始栈 24 字：用以对 nm(kernel.pe) 逆推调用链（无帧指针）。 */
     for (int si = 0; si < 24; si++) {
         uint32_t v = ((volatile uint32_t *)(uintptr_t)s.esp_k)[si];
         ser_hex(" SP", v);
+        if (v >= 0x2400000u && v < 0x2700000u) ser_write(" <PDE9>");
     }
     ser_write("\n");
     for (int fi = 0; fi < s.nframes && fi < 5; fi++) {

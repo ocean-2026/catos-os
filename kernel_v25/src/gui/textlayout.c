@@ -431,7 +431,11 @@ static void draw_line(block *b, int x0, int y, const txt_line_t *ln,
         int eight = 0;
         if (idx == 1 && !wide) {
             uint8_t b8[16];
-            if (bold) { f8_ascii_bold((unsigned char)cp, b8); g = b8; }
+            if (bold) {
+                f8_ascii_bold((unsigned char)cp, b8); g = b8;
+                ser_write("PF:TXT-buf b8="); ser_hex("", (uint32_t)(uintptr_t)&b8[0]);
+                ser_write(" b8sz=16\n");
+            }
             else      { g = f8_ascii((unsigned char)cp); }
             eight = 1;
         }
@@ -486,6 +490,9 @@ void txt_draw_block_lr(block *b, uint32_t fg, int l_inset, int r_inset) {
     if (avail < 1) avail = 1;
     uint8_t sc = b->st.scale ? b->st.scale : 1;
     txt_line_t la[MAX_LINE];
+    /* PF:TXT-buf：折行缓存栈地址/长度（对照崩溃 esp 与 buf 相对位置）。 */
+    ser_write("PF:TXT-buf la="); ser_hex("", (uint32_t)(uintptr_t)&la[0]);
+    ser_write(" lasz="); ser_hex("", (uint32_t)sizeof(la)); ser_write("\n");
     int nl = layout_core(b->text, b->font_size, sc, b->font_tabular, avail,
                          b->wrap_lines, b->ellipsis, la, MAX_LINE);
     g_txt_phase = 2;
