@@ -1,0 +1,358 @@
+# CatOS #PF 回归 施工修复报告-A（pf-bisect 线）
+
+- 施工线：`/home/user/work/wt-shell-1212b`，分支 `feat/shell-1212b`，本地 tip `e1e77a56`。
+- 时间窗：2026-12-13 15:47 起（UTC+8）；本报告落盘 16:25。
+- 证据目录：`artifacts/gate/pf-bisect-20261213-1546/`（基线/A 轮）、`artifacts/gate/pf-bisect-20261213-1609-probe/`（探针轮，含 `kernel.pe(.mc)`、`nm.txt`/`nm-mc.txt`、各轮 serial/ppm/png/console）。
+- 对照复核：`artifacts/pf/复核报告-B.md`（独立复核方阶段一静态推演）、`artifacts/pf/探针规格-B.md`（探针插入点与判定口径）。
+
+## 0. 结论先行（诚实口径，未达成 green 验收）
+
+1. **本轮没有把 window/menu 两组跑回 GREEN，也没有闭合根因。** 现场仍为 ring0 取指到未映射野地址 `0x2612??0c`；`stack-window` / `stack-menu` 维持 ERROR（探针 rc=2）。
+2. 该 #PF **不是**今天两笔产品改动新造的：同一形态在 12-13 00:05（A16 CE loader，`0x2612200c`）与 03:05（shell 空闲，`0x2612060c`）已出现，早于 `25b978b2`（11:22）与 `4789a6bd`（12:15）。更可能是**潜伏内存安全缺陷**，被今天的构建布局 / 触发概率变化暴露。
+3. 经 A/B，`4789a6bd` 的 free-list 毒化三行（render/kind/usr）**不是触发因**：关闭毒化重编后，menu 仍稳定 #PF、window 仍 #PF。
+4. `25b978b2`（标题栏 align_main 收口）静态形态不符：纯布局改动产不出 ring0 取指野指针；本轮未做活体 A/B（见遗留风险）。
+5. **未锁定的最后一环**：是哪一处写操作把一个 PDE9 用户区地址写进了本应存内核 `.text` 指针的槽位。静态上后端钩子槽（`render_be_t.mouse_cursor` 等）只在初始化时赋值、无运行期写点；需要阶段二用完整 SP 帧 + 内存快照定位写入指令。
+6. **探针轮结果**：接入 PF:HOOK/BTF/BTA/CALL/MC 后连跑 10 次（window 6、menu 4），**0 崩、0 BAD、0 越界槽**，观测到的钩子/回调 fn 全在合法 `.text` 区间；但探针热路径串口写改变了时序，基线崩溃状态未复现，且 `PF:MC` 因 `con_gui_owned` 早退未观测到 `mouse_cursor` 槽。**未见越界 ≠ 槽位已证明干净**，根因仍未闭合。
+7. **MC2 无条件观测轮**：探针改为入口无条件打印 `be/cur/own/ret` + 两侧哨兵；menu3 复现 #PF `0x2612540c`，但崩溃帧快照 `be=011c8360 cur=0101f370` 合法、哨兵完好、0 BAD。野指不是经观测到的 `be->mouse_cursor` 跳入，**崩点在别处**；`own=1` GUI 态槽位首次被观测。样本不足，根因仍未闭合。
+8. **MC3 补样 + 旧源码对照（16:54 轮）**：menu 3 跑、window 2 跑，`be->mouse_cursor` 全集仅 `0`/合法 `.text` `0101f370`，**无一落 PDE9**；三崩（menu2 `0x2612060c`、window1 `0x2612310c`、此前 `0x2612540c`）末帧快照 cur/be/哨兵全合法。旧源码 `0c0831e3` 自构 ISO 跑 menu **同样 #PF** `0x2612440c`，钉死为**潜伏缺陷、被构建链/布局变化暴露**，非今日两笔改动新造。根因写入源仍未定位。
+9. **PF:NODE/TXT/SP 探针轮 + heisenbug 对照（18:22–18:28）**：新探针构（`6dae6bac`，PE `7d400454`/ISO `4060ff54`）menu×3+window×1 共 4 窗 **0 崩**；但探针关+毒化关对照 `4827551e`（PE `ef90781d`/ISO `52ad9eea`）menu1 **崩同型 #PF** `eip=cr2=2612510c`（esp=011daa14 eax=013022ac，draw=6 kind=4 rnd=0）。**确认新探针改变 BSS 布局/时序掩蔽了 heisenbug**，探针开的"未崩"不是干净信号。该轮"更像间接槽跳入"的判断已被 §2.5 trace 取证更正。
+10. **指令级 trace 取证（19:18–19:24，探针关对照 ISO/PE 不重编不插桩）**：两窗 menu 均 **#PF**（`2612160c` / `2612520c`，esp 同为 `011daa14`），末 TB 链逐字一致：`gui_frame→sh_paint→gui_frame→gui_frame→reschedule`，末 TB 直接 jmp 进 `_schedule_to`，跳飞由 `_cpu_switch_to`（0x100025d）`ret` 从换入任务协作帧弹出保存 eip 完成。**不是寄存器间接槽跳飞**：33 条清单间接点寄存器值无一等于 `0x2612xxxx`；机制落位 **ret 到被写坏的内核栈 eip（shell tid0 协作帧返回槽）**。写穿点（错槽保存 / kstack 越界 / 用户帧误当内核帧）尚未闭到具体指令。
+
+> 红线声明：本轮未对 `tests` 断言阈值 / ink 下限做任何放宽；未改 `QEMU_MEM` 默认值；未 merge、未 cherry-pick、未 push。报告内所有门禁结论以串口日志与 `tools/gate_logcheck.py` 内容校验为准，不按退出码 / 日志份数判绿。
+
+## 1. 根因链（提交 → 代码 → 野指针 → `0x2612300c` 逐步推理）
+
+### 1.1 现场定性（取指野指，不是数据越界读写）
+
+五次现场（err 全 0，`eip==cr2`，`cs=8` ring0，低字节恒 `0x0c`，第三字节随堆/映射布局漂移）：
+
+| 时间 | 组 | eip/cr2 | esp | cr3 | eax | 备注 |
+|---|---|---|---|---|---|---|
+| 12-13 00:05 | A16 CE loader | `0x2612200c` | `011d9da4` | `0132d000` | `013012ac` | 畸形 CE 头装载，无 draw 字段（`H9-ce-0007/ce-j8/A16-serial.txt:117,119,121`） |
+| 12-13 03:05 | window | `0x2612060c` | `011d9a14` | `0132d000` | `013012ac` | shell 空闲 frame 211，无 draw 字段 |
+| 12-13 15:30 | window | `0x2612430c` | `011daa14` | `0132e000` | `013022ac` | draw=6 kind=4 rnd=0 txtph=0 |
+| 12-13 15:31 | menu | `0x2612330c` | `011daa14` | `0132e000` | `013022ac` | 同上 |
+| 12-13 15:34 | window | `0x2612300c` | `011daa14` | `0132e000` | `013022ac` | 本线任务给定现场（`20261213-153458/p3c/serial-window.log:80,82,84,85,87`） |
+| 12-13 15:49 | menu（基线 R0） | `0x2612470c` | `011daa14` | `0132e000` | `013022ac` | `pf-bisect.../p4c/serial-menu.log` |
+| 12-13 15:53 | menu（A 轮 RA） | `0x2612120c` | `011daa14` | `0132e000` | `013022ac` | 毒化关闭后仍崩（`p4c/serial-menu.log:65,69`） |
+| 12-13 15:54 | window（A 轮 RA） | `0x2612480c` | `011daa14` | `0132e000` | `013022ac` | 毒化关闭后仍崩（`p3c/serial-window.log`） |
+
+- `err=0` = 页不存在；`PDE=00000000 PTE=00000000` = 完全未映射，不是权限位问题。
+- `eip==cr2` 且 `cs=8`：CPU 在 ring0 取指时跳到一个未映射地址——是**野代码指针 / 被踩坏的返回地址被跳转**，不是对已映射数据的越界读/写（那种 fault `eip` 在内核文本、`cr2` 为数据地址）。
+- 三次 `esp=011daa14` 完全一致 → 崩点帧位置固定；变的是数据字节 → 像"某个被当作代码指针使用的槽值"随堆布局漂移。
+
+### 1.2 地址区间归属
+
+依据 `kernel_v25/pe.ld`、`include/kvheap.h`、`include/paging.h`、`nm kernel.pe`：
+
+| 区间 | VA | 性质 |
+|---|---|---|
+| 内核 `.text/.rodata/.data` | `0x1000000` … `_image_end=0x011c8fb8` | 内核静态镜像，恒映射 |
+| 内核 `.bss` | … `_bss_end=0x01a2f0a8` | 内核静态 BSS，恒映射 |
+| KVHEAP | `0x18000000` … `0x1a000000` | supervisor 堆 |
+| 用户镜像/堆/栈 | `0x2000000` … `0x2350000` | CE 镜像 / 匿名堆 / 栈 VMA |
+| **PDE9 mmap + PIE 懒映射区** | **`0x2400000` … `0x2700000`** | 首触才由 VMA #PF 建页；PIE/匿名 mmap 落这里 |
+| PDE9 固定库 | `0x2700000` … `0x2780000` | 固定基址共享库 |
+
+**`0x2612??0c` ∈ PDE9 `[0x2400000, 0x2700000)`，是用户扩展区 VA。** 合法内核代码指针必须落在 `[0x1000000, _bss_end)`。内核态跳到 PDE9 用户区，只可能是：某槽位（回调槽 / 钩子表 / 实例 `focus_ud` / 被踩栈返回地址 / 越界下标取出的残留用户镜像 VA）里存了用户区地址，被间接 `call` / `ret` 取走。
+
+### 1.3 栈候选返回地址（nm 反推，缺帧指针，仅作方向线索）
+
+- `0x01086e77` → `_menu_paint_sel+0x67`（`chrome.c:2073`），`gui_mark_dirty` 调用返回点。
+- `0x01021f6a` → `_kb_getkey_timed+0x1a`（`keyboard.c`），紧跟 `call _con_mouse_poll`（`render.c:1644`）。
+- `0x010066a2` → `_sched_timer_tick` 内。
+- `eax` 恒指 `.bss` 一带（新件 `0x013022ac` = `tasks[]+0x2c`；旧件 `0x013012ac`）。
+
+> 注意：本内核栈无帧指针，SP 24 字不能直接还原完整帧；`01018f55`（`_con_tick+0x65`，紧跟 `call mouse_take_wheel`）也出现在一份现场。`mouse_take_wheel` 是三指令极简函数、无间接调用，故该字更像残留帧，不能作为故障直接调用点。
+
+### 1.4 四条嫌疑逐条排除（对照复核报告-B §3）
+
+| 路径 | 代码事实 | 现场反证 | 结论 |
+|---|---|---|---|
+| A. `kind=0xFF` 被当类表/数组下标 | `block.kind` 消费点全是等值比较 / `switch`（`paint.c:1310`、`layout.c`、`input.c`、`cap2p_interact.c`），全仓无 `block.kind` 直接下标；钩子表按 `inst_kind` 索引，与 `block.kind` 是两个字段 | BSOD `kind=00000004`（`BLK_TEXT`），非 `0xFF` | **本实例排除** |
+| B. 毒化 `render=0xB10CDF00` 被间接调用 | 块回调唯一调用点 `paint.c:1425` `if (b->render) b->render(b->id)`；毒化写点 `btable.c:62-66` | `rnd=00000000`；EIP/CR2=`0x2612??0c`，与 `0xB10CDF00` 无位运算/字节排布关系 | **本实例排除** |
+| C. paint/textlayout 打点全局写坏产品状态 | 新增 `g_draw_id/kind/render`、`g_txt_phase` 均 `volatile uint32_t`，仅 BSOD 转储读取；产品路径不读这四个变量 | `txtph=00000000`；静态无通路把它们写成代码指针 | **倾向不成立** |
+| D. 标题栏 `align_main` 收口（`25b978b2`） | `settings.c:959-1041` 布局重排；`titlebar.c` 探针只读几何；`compose.c:799` 帧尾调用 | 布局改动不写函数指针、不造返回地址；产不出 ring0 取指野指，症状应是几何越界 / 像素错 / 命中错 | **形态不符**（未活体复验） |
+
+### 1.5 未闭合环节：哪个槽被写入 PDE9 地址
+
+静态已核：
+
+- 后端钩子槽只在初始化赋值：`be_vbe24.c:1160-1165`、`be_vbe.c:650`、`be_gfx.c:239`、`be_text.c:478`；运行期 `be` 全局仅由 `render.c:728 switch_backend`（`be = nb`，`nb` 恒为四个静态后端之一）与 `render.c:767` 初始化写入，**无任何把用户区地址赋给后端钩子的代码路径**。
+- 间接调用候选：`render.c:1650` `if (be->mouse_cursor) be->mouse_cursor(e.x, e.y, 1);`（反汇编 `con_mouse_poll` 内 `[be+0x3c]` 取值后 `call eax`，偏移 0x3c 按 `render_be.h` 字段顺序对应 `mouse_cursor`）。但故障时 `eax=013022ac`（.bss）而非野指 `0x2612??0c`，与"`call eax` 且 eax=野指"的简单假设不完全吻合，故该调用点只列为**候选方向**，未坐实。
+
+**阶段二待取证**：完整 SP 24 字 + FR 5 帧逐帧 nm 反推；在后端钩子槽 / 块回调槽 / 钩子表 / 实例 `focus_ud` 加写守卫（非内核 `.text` 区间即记日志）；定位把 PDE9 地址写入该槽的指令。
+
+## 2. 每轮矩阵（回退项 / 构建 / 串口关键行 / 门禁结果 / 命中率）
+
+> 口径：样本量偏小（协议要求每个配置连跑 3 次，本轮受 QEMU 窗口预算限制 n=1–2），命中率仅作趋势参考，不作为锁定依据。
+
+| 轮次 | 配置（相对 HEAD e1e77a56） | 构建 | 构建 OK / strict | 串口关键行 | 门禁结果 | 命中率 |
+|---|---|---|---|---|---|---|
+| R0 基线 | 原样：毒化开启（`btable.c:62-66` 三行生效） | PE `6a87c850…`、ISO `39b3309a…`（与交接 §4 一致） | 是；`check_link_layout --strict` RC=0 | window：无 fault，`TERM:open=True`，四条 ink PASS；menu：`eip=2612470c`，`MENU_SEL_ROW=ERROR` | window `WINDOW_INK=GREEN` rc=0；menu `MENU_SEL_ROW=ERROR` rc=2 | window 0/1 崩；menu 1/1 崩 |
+| RA A 轮 | 回退毒化三行：`btable.c` 毒化段收进 `#ifdef CATOS_GUI_POISON`（默认关闭，未定义该宏即不写 render/kind/usr；保留 `free_next/free_head` 链与 BSOD 打点） | PE `ef90781d…`、ISO `52ad9eea…` | 是；strict RC=0 | menu：`eip=2612120c`（`p4c/serial-menu.log:65,69`）；window：`eip=2612480c`（`p3c/serial-window.log`） | menu `MENU_SEL_ROW=ERROR` rc=2；window 复现 #PF（console 被中断，串口以 p3c 日志为准） | menu 1/1 崩；window 1/1 崩 |
+
+**A/B 判读**：毒化关闭后 menu 仍 1/1 崩，野 EIP 形态不变（`0x2612??0c`，PDE9 区），故**毒化不是触发因**。毒化在 `4789a6bd` 里的定位本就是诊断手段（让 UAF 落在可识别 EIP），复核报告-B §4 同此判断。`25b978b2` 本轮未做回退活体实验（见 §4 遗留风险）。
+
+### 2.1 探针轮取证（PF:HOOK / BTF / BTA / CALL / MC）
+
+探针规格：`artifacts/pf/探针规格-B.md`。三探针 + 后端 mouse_cursor 探针，全部只读取/打印/区间比较，不改控制流、不 abort、不引入新的间接调用。
+
+| 构建 | PE / ISO sha | 探针 | 轮次 | 崩 | BAD / 越界 | 观测计数 |
+|---|---|---|---|---|---|---|
+| P1 | PE `c6de61ca…` / ISO `31b3e5ec…` | HOOK+BTF+BTA+CALL | window ×3（run1/2/3） | 0/3 | 0 | HOOK 12、BTF 43、BTA 61、CALL 0 |
+| P1 | 同上 | 同上 | menu ×1（16:14） | 0/1 | 0 | HOOK 1、BTA 49、BTF 0、CALL 0 |
+| P2 | PE `9b75abf8…` / ISO `d9ecdcda…` | 追加 PF:MC | menu ×3（mc1/2/3） | 0/3 | 0 | HOOK 1、MC 0、BTF 0、CALL 0 |
+| P2 | 同上 | 同上 | window ×3（mc1/2/3） | 0/3 | 0 | HOOK 12、BTF 43、MC 0、CALL 0 |
+
+- 探针轮合计 **10/10 未崩**；全量串口扫描无 `BAD`、无 PDE9 区间值（`0x24/0x26/0x27` 开头）、无毒化常量 `0xB10CDF00/0xDEADBEEF`。
+- 所有被观测到的钩子/回调 `fn`（`01088370`、`01090a40`、`0108e3d0`、`010c4e40` 等）均落在合法内核 `.text` 区间 `[0x1000000, _bss_end=0x01a300a8)`；`PF:BTF` 释放块五槽除上述内核文本回调外全 0，无残留野回调。
+- **覆盖缺口（必须注明）**：`PF:MC` 在本批 10 跑里计数为 0——`con_mouse_poll` 在 `con_gui_owned=1`（GUI 会话）时于 `render.c:1645` 早退，`render.c:1650` 的 `be->mouse_cursor` 间接调用在 GUI 菜单/终端路径上**未被探针观测到**。该槽是否被踩，本轮没有证据。
+- **判读限制**：探针在热路径（每 free/alloc/按键）追加串口写，改变了时序与代码布局；基线会崩的状态在探针构建里未复现。**"未见越界"不等于"槽位已证明干净"**——故障帧未到达，观测窗口没覆盖到写出野指的那一瞬。
+
+### 2.2 MC2 无条件观测轮（PF:MC2 / PF:BE / 哨兵）
+
+针对 §2.1 缺口②：`PF:MC2` 改为在 `con_mouse_poll` 入口**无条件**打印（不再因 `con_gui_owned` 早退漏看），留档 `be / be->mouse_cursor(cur) / own / ret` 与 `be` 两侧 4 字节哨兵；`PF:BE` 在 `render_init` 与 `switch_backend` 写点后各落档。`be` 合法性按"等于四个静态后端之一"判定；越界只打不 abort，不改控制流。
+
+- 构建：PE `b10829c2…`、ISO `2e1fddf7…`；`check_link_layout --strict` RC=0；`_bss_end=0x01a300a8`。证据 `artifacts/gate/pf-bisect-20261213-1631-probe2/`（含 `kernel.pe`、`nm.txt`、`sha.txt`、`menu1/2/3`）。
+- menu1：GREEN，无 fault；MC2 `be=011c8360 cur=0101f370 own=0`，哨兵完好。
+- menu2：门禁被中断（孤儿 QEMU 已杀、锁已释放）；已落盘串口直到 `own=1`，`be/cur` 合法、无 BAD。
+- menu3：**复现 #PF** `eip=cr2=2612540c`、`esp=011dba14`、`eax=013032ac`、`kind=4 rnd=0 txtph=0`；崩溃前最后一条 MC2（`own=1` GUI 态）：`be=011c8360 cur=0101f370 ret=010221ba`，哨兵 `glo=be110c01 ghi=be110c02` 完好；**全轮 0 条 `BAD-BE` / `BAD-cur` / `GUARD-CLOBBER`**。
+
+**判读（按规格三选一下落）**：本次不属 (a)——MC2 快照里 `cur` 没有落在 PDE9 区间；也不属"3 次全崩"，仅 menu3 一帧复现。崩溃帧 `be` 与 `mouse_cursor` 槽在最后快照中均合法，**野指不是经观测到的 `be->mouse_cursor` 跳进来的**；按 (b) 方向归到"崩点在别处"。覆盖缺口②本轮已补上：`own=1` GUI 态的 `mouse_cursor` 槽首次被观测且快照干净。样本量不足（menu2 中断、未跑 window），不能据此给 `mouse_cursor` 槽/`be` 指针出最终排除结论。
+
+### 2.3 MC2 补样 + 旧源码对照（16:54 轮，复用 PE `b10829c2…` / ISO `2e1fddf7…`）
+
+> 本轮不新增探针、不改产品代码；(a) 复用 `df0aec57` 的 MC2/哨兵探针采样，(b) 旧源码 `0c0831e3` 对照。证据目录 `artifacts/gate/pf-bisect-20261213-1654-mc3/`。重点问题：3 次 menu 里 `be->mouse_cursor(cur)` 是否有一次落在 PDE9（`0x24/26/27` 开头）。
+
+| 轮次 | 配置 | 组 | PIN 结果 | #PF eip/cr2 | esp / eax | 崩溃前最后 MC2（be/cur/own/ret） | 哨兵 / BAD |
+|---|---|---|---|---|---|---|---|
+| mc3-menu1 | MC2 探针 PE `b10829c2` | menu | GREEN（rc=0） | 无 fault | — | 末条 `be=011c8360 cur=0101f370 own=1 ret=010221ba` | glo=be110c01 ghi=be110c02；BAD 0 |
+| mc3-menu2 | MC2 探针 PE `b10829c2` | menu | 几何断言 GREEN；断言后串口 #PF | `eip=cr2=2612060c` | `esp=011dba14 eax=013032ac` | 末条 `be=011c8360 cur=0101f370 own=1 ret=010221ba` | 哨兵完好；BAD 0 |
+| mc3-menu3 | MC2 探针 PE `b10829c2` | menu | GREEN（rc=0） | 无 fault | — | 末条 `be=011c8360 cur=0101f370 own=1 ret=010221ba`；cur 全集 `{0, 0101f370}` | 哨兵完好；BAD 0 |
+
+**menu 三跑结论**：3 次 menu 中 `be->mouse_cursor(cur)` **没有一次落在 PDE9（`0x24/26/27` 开头）**——cur 全集仅 `0` 或合法 `.text` `0101f370`；唯一一崩（menu2）的末帧快照 cur/be/哨兵全合法。野指不经观测到的 `mouse_cursor` 槽跳入。
+
+| mc3-window1 | MC2 探针 PE `b10829c2` | window | ERROR rc=2 | `eip=cr2=2612310c` | `esp=011dba14 eax=013032ac` | 末条 `be=011c8360 cur=0101f370 own=1 ret=010221ba`；cur 全集 `{0, 0101f370}` | 哨兵完好；BAD 0 |
+| mc3-window2 | MC2 探针 PE `b10829c2` | window | GREEN（rc=0） | 无 fault | — | 末条 `be=011c8360 cur=0101f370 own=1 ret=010221ba`；cur 全集 `{0, 0101f370}` | 哨兵完好；BAD 0 |
+
+**window 两跑结论**：cur 同样从未落 PDE9；window1 一崩末帧快照 cur/be/哨兵全合法。
+
+| oldsrc-menu | 旧源码 `0c0831e3`（无探针）自构 ISO `c0402465…` | menu | ERROR rc=2 | `eip=cr2=2612440c` | `esp=011d9a14 eax=013012ac` | 无 MC2（旧源码无探针） | 无探针；`kind/rnd` 见 BSOD 转储 |
+
+**旧源码对照判读**：旧源码 `0c0831e3` + 今天构建链跑 menu **同样 #PF**（`0x2612440c`，同 PDE9 形态；`esp/eax` 随布局漂移到旧件值 `011d9a14/013012ac`）。据此钉死：**#PF 是潜伏内存安全缺陷，被构建链/布局变化与触发概率暴露，不是今天 `25b978b2`/`4789a6bd` 两笔改动新造**。样本 n=1，旧源码未做 window/多轮复测。
+
+### 2.4 PF:NODE / PF:TXT / PF:TXT-buf / PF:SP + anim_cb 探针轮（18:22–18:28）
+
+> 探针构：PE `7d400454…` ISO `4060ff54…`，提交 `6dae6bac`（前序 `8f211789`），strict RC=0，`_bss_end=0x01a30168`。探针：`paint_node_r` 入口 PF:NODE 环形最近 8 条（id/kind/render/父 id）；`txt_draw_block_lr` 入口 PF:TXT（id/kind/fs）+ PF:TXT-buf（折行缓存 `la[]` 栈地址/长度 `lasz=0xa0`，粗体 scratch `b8[16]` 地址）；字形源指针区间断言；`compose.c:105` anim_cb 前 `PF_CHK_CALL` 区间断言；`bsod.c` 栈 dump 前补 esp-16..esp 四字 PF:SP（PDE9 标记）。证据目录 `artifacts/gate/pf-txt-20261213-1710/`。
+>
+> **时序纠正（复核方 §18 排序有误）**：`paint.c:1422-1427` 顺序为 `g_draw_render=b->render; if(b->render) b->render(b->id); g_draw_render=0;`（volatile 存储，编译器不重排）。三次现场全 `rnd=0`，故"崩在块 render 回调里"已被现有打点否掉；`eip==cr2` 只剩 ① 未探过的间接 call/jmp、② ret 到被写坏返回地址两种机制。
+
+| 轮次 | 配置 | 组 | PIN / 门禁 | #PF eip/cr2 | esp / eax | 崩溃前最后 8 条 PF:NODE | 首个越界值 |
+|---|---|---|---|---|---|---|---|
+| W1 menu1 | 探针开 PE `7d400454` | menu | MENU_SEL_ROW GREEN，rc=0 | 无 fault | — | seq 连续，NODE 见串口（无崩溃截断） | 无 |
+| W2 menu2 | 探针开 PE `7d400454` | menu | GREEN，rc=0 | 无 fault | — | NODE=166，TXT-buf=70 | 无 |
+| W3 menu3 | 探针开 PE `7d400454` | menu | GREEN，rc=0 | 无 fault | — | NODE=166，TXT-buf=70 | 无 |
+| W4 window1 | 探针开 PE `7d400454` | window | TERM:open=True，WINDOW_INK GREEN，rc=0 | 无 fault | — | NODE=317，TXT-buf=106 | 无 |
+| C1 ctrl-menu1 | **探针关 + 毒化关** `4827551e`（PE `ef90781d…` ISO `52ad9eea…`，`_bss_end=0x01a2f0a8`，PE 无探针字符串） | menu | 串口 #PF（帧级门禁仍 GREEN） | `eip=cr2=2612510c` | `esp=011daa14 eax=013022ac` | 无 NODE（探针关） | 栈 SP6=esp+0x18=`2612510c`（PDE9） |
+
+**对照判读（heisenbug 确认）**：探针开 4/4 未崩，探针关 1/1 崩**同型** #PF（`int=0xe err=0`，`eip==cr2`，`cs=8` ring0，PDE=0/PTE=0 完全未映射；BSOD `draw=6 kind=4 rnd=0 txtph=0`；`esp=011daa14` 落在既往 `011d????` 栈段，`eax=013022ac` 符既往 `0130?2ac` 形态）。**新探针改变了 BSS 布局/执行时序而掩蔽缺陷，探针开的"未崩"不能当作干净信号**；缺陷在探针关构建里仍稳定可复现。
+
+**栈槽定位（C1）**：野值 `2612510c` 在 `SP6`（`esp+0x18=24`），**不在 `esp-4`**。该轮"更像间接槽跳入"的判断已由 §2.5 trace 取证更正为协作帧返回槽被写坏。栈上数据槽归位：`SP9=013022ac`（`_tasks+0x2c`）、`SP10=01301ad0`（`_idle_stack+0xfc0`）、`SP20=01021f6a`（`_kb_getkey_timed+0x1a`，输入轮询返回槽线索）。崩前帧 `GUI:frame n=211`（151/181/211 后）。
+
+### 2.5 指令级 trace 取证（19:18–19:24，探针关对照 ISO `52ad9eea` / PE `ef90781d`，不重编、不插桩）
+
+方法：QEMU `-d exec,int,in_asm`。w1 带 `-dfilter 0x1000000+0x900000`，触 500MB 守护 rc=4 未崩；w1b/w2 退 `-d int,in_asm`。runner `tests/pf_trace_run.py`、分析 `tests/pf_trace_analyze.py`；证据 `artifacts/gate/pf-trace-20261213-w1/`、`-w1b/`、`-w2/`（含 `kernel.pe.ctrl`、`nm-ctrl.txt`、`run-summary.json`、`归位笔记.md`）。
+
+| 窗 | #PF | eip/cr2 | esp | trace 行 | gzip |
+|---|---|---|---|---|---|
+| w1（filter） | 否（守护截断） | — | — | 8,404,209 | 4,807,435 B |
+| w1b（no-filter） | 是 | `2612160c` | `011daa14` | 685,557 | 460,432 B |
+| w2（no-filter）  | 是 | `2612520c` | `011daa14` | 786,494 | 529,523 B |
+
+**末 TB 链（两窗逐字一致）**：`_gui_frame+0x444 → _sh_paint+0x1e9 → _gui_frame+0x6f0 → _gui_frame+0x880 → _reschedule+0x60`；末 TB
+```
+0x10052b0: mov %edx,%eax
+0x10052b2: pop %ebx
+0x10052b3: jmp 0x1003ad0      # 直接 jmp -> _schedule_to
+```
+异常在其后未被记录的 TB 抛出。
+
+**跳飞点定位（推翻"间接槽"假设）**：
+- `_schedule_to`（0x1003ad0）非 park 路径调 `_cpu_switch_to`（0x100024b）。
+- `cpu_switch_to` 是 **callee-saved-only 协作帧**：prologue push ebp/ebx/esi/edi（16B），保存 `prev->ksp=esp`，换入 `esp=next->ksp`，epilogue pop edi/esi/ebx/ebp，`ret`（0x100025d）从换入任务栈弹出保存返回地址。
+- 两窗野 eip 都是被该 `ret` 从换入任务 kstack 弹出的保存 eip；**33 条间接 call*/jmp* 清单寄存器值无一等于 `0x2612xxxx`**。机制落位：**ret 到被写坏的内核栈 eip（机制②）**，不是寄存器间接槽跳飞。
+- 复核方 §17"cs=8 不符 ring3 帧、否掉 resume 通路"对 ring0 协作切换不成立：`cpu_switch_to` 的 `ret` 恢复的就是内核 eip，cs 保持 8。
+
+**静态核对 a/b/c**：
+
+a) **帧字数**（`cpu.s:179-185` ↔ PE `0x100024b`）：协作帧低→高 `[edi][esi][ebx][ebp][retaddr]`，共 20B；不含 eip/cs/eflags，非完整中断帧。idle 手搭帧与之匹配（`ksp=top-20`，`[ksp+16]=idle_main`，`task.c:268-272`）。
+
+b) **三路径帧假设一致性**：
+  1. 协作让出（`next->ring0 || !resume_frame`）→ `cpu_switch_to`：20B callee 帧；
+  2. ring3 park → `cpu_switch_park_and_resume`：prev 存 4-callee 帧，next 走完整 ISR 帧（popal + pop segs + add 8 + iret）；
+  3. 定时器抢占 ring3 → `c->ksp=f` 完整 ISR 帧，`resume_frame=1`，irq_0 stub 换 esp 后 iretl。
+
+  守卫：定时器只抢占 ring3（`(f->cs&3)!=3` 早退，`task.c:479`）；ring0 置 `need_resched` 并回原帧。本崩在 ring0 shell 协作路径，未观察到跨格式切换。
+
+c) **esp 归属**：
+  - boot 主栈 `[stack_bottom 0x11d78a0, stack_top 0x11db8a0)`；`esp=011daa14` 落此区间 → **boot 主栈（tid 0 shell ring0 内核栈）**，非 `idle_stack`（`0x1300b10`+4096）、非 `task_kstacks`（`0x12e2b00` 起）。
+  - `SP10=01301ad0` = `idle_stack+0xfc0`（链上残留槽）；换入任务是 shell（tid 0），脏 eip 在 shell 协作帧的返回槽。
+  - 栈帧链返回地址：`_menu_paint_sel+0x47` → `_kb_getkey_timed+0x1a` → `_sched_timer_tick+0x62`。
+
+**根因形态（三选一，未闭到写穿点）**：
+  ① 换出时保存错槽位（协作帧偏移/布局不一致）；
+  ② kstack 越界写（栈溢出到帧区，覆盖协作帧返回槽）；
+  ③ 用户任务帧被当内核帧恢复。
+
+Heisenbug 解释：代码尺寸/栈深度一变，帧深度与槽位随之漂移；野值第三字节随布局漂（`0x16`/`0x52`/…），低字节恒 `0x0c`。
+
+**野值地址归属（paging.h:90/119/120）**：`0x2612??0c ∈ [USER_EXT_BASE 0x2400000, USER_EXT_END 0x2800000)`（PDE9，ELF/PIE/匿名 mmap 区，偏移约 `0x212000`），是一个**用户代码地址**，不是任意野值；崩溃时 `cr3=0132e000`、`PDE=0`，即恢复那一刻当前地址空间里这块用户区未映射——等于跳进了"别的地址空间的用户代码地址"。
+
+**静态帧布局核对（int_frame_t ↔ cpu.s，task.h:30-35 / cpu.s:85-207）**：
+- ISR 帧低→高：`edi,esi,ebp,esp_k,ebx,edx,ecx,eax`（pushal）、`gs,fs,es,ds`、`intno,err`、`eip,cs,eflags`、`esp,ss`（ring3）；与 `cpu.s` 各 stub 压栈顺序逐字段一致。
+- 协作帧（`cpu_switch_to`）低→高：`edi,esi,ebx,ebp,retaddr`，共 20B，不含 eip/cs/eflags；idle/r0-thread 手搭帧匹配。
+- 三条路径帧型：① 协作让出（`next->ring0 || !resume_frame`）→ `cpu_switch_to` 20B 帧；② ring3 park → `park_and_resume`（prev 存 4-callee 帧，next 走完整 ISR 帧 iret）；③ 定时器/系统调用抢占 ring3 → `ksp=完整 ISR 帧, resume_frame=1`，由 `frame_resume`/`iretl` 恢复。
+- 守卫：`schedule_to` 分支 `next->ring0 || !resume_frame` 走协作路径；ring3 且 `resume_frame=1` 走 park 路径；定时器只抢 ring3（`(f->cs&3)!=3` 早退，`task.c:479`）。**受控路径里未发现显式"ISR 帧进 / 协作帧出"或反之的错位。**
+
+**待 watchpoint 二分的两条假设**（工具 `tests/pf_wp_catch.py` 已备，未实跑）：
+- **命中**：PC 即写者。PC 在 `_cpu_switch_to`/`_schedule_to` → 保存协作帧按错偏移写；在 `gui_frame`/`sh_paint`/`txt_*`/`memset`/`memcpy` 一类 → 栈被越界/批量写。
+- **零命中（NO-HIT）**：槽在本运行内未被写，是**栈上陈旧值被当返回地址弹出**——帧模型/ksp 偏移错位，恢复 esp 指到含旧 ISR 帧（带用户 eip）的位置。wp 客户端会在停住后尽力读 `_cur_task/_tasks/_idle_task_v` 的 `ksp@0x2c / kstack_top@0x28 / resume_frame@0x30` 留证。
+
+### 2.6 GDB-RSP 写保护点取证（20:27–20:50，探针关对照 ISO `52ad9eea` / PE `ef90781d`，不重编、不插桩）
+
+**工具与流程**：`tests/pf_wp_catch.py`，gdbstub（`-s` :1234）在野槽 `0x011daa2c`(=崩溃 esp+0x18)、`0x30/34/38` 上下 4 个写观察点；命中记录 `PC/符号/槽/值/第几次/当次 ksp`，自动重下点续跑，串口 PANIC 即停，增量落盘 `wp-hit.json`。值判据：落 `[0x2400000,0x2800000)` 或签名 `(v&0xffff0000)==0x26120000 且低字节==0x0c)` 记 `CANDIDATE-WRITER`，否则 `benign`。
+
+**本轮先修的工具缺陷（前几窗作废，均无 guest 结论）**：
+- 旧顺序先跑完触发键才下点（写者已发生）→ 改为 开机→桌面/首帧→开菜单→下点→`vCont;c` 续跑→再发触发键。
+- RSP 串序：附着初始停住包 `T02` 排空；Z2 回包非 `OK` 重试；`m/g` 回包防御 `fromhex`；停住包不带 watch 地址时用下点前基线差值兜底定位被写槽。
+- 每次命中都快照 `prev/cur/idle` 的 `ksp/kstack_top/resume_frame/tid`；串口 panic 轮询（不等 stub 停止包）；每命中即写盘，避免收尾抛错丢记录。
+- 重复 benign（同 PC/槽/值）跳过不计上限、不重复快照；`max-hits` 默认 40，跑到崩溃/超时。
+- 作废目录：`pf-wp-20261213-w1`（旧顺序）、`w2`（卡在被遮提示符正则空等）、`w3`（漏发开菜单命令致空闲）、`w4`（脚本 `NameError`）。
+
+**有效窗 w5（`pf-wp-20261213-w5`，menu）**：8 次记录全部 `benign`，PC 均为 `_mark_all_paint`（`0x10830c0` 及 `+9/+a`），是 paint 函数自身栈帧在写保存寄存器/局部（值为代码地址 `0x01083b2b`、`0`、栈地址 `0x011daab0`），无野值；画到 frame n=151 撞满旧 8 次上限被收尾，**未复现崩溃**，本窗不构成 NO-HIT 陈旧结论。
+
+**有效窗 w6（`pf-wp-20261213-w6`，menu）**：记录 40 次 + 跳过重复 benign 213 次；**12 次 `CANDIDATE-WRITER`**，特征高度一致：
+
+| 项 | 值 |
+|---|---|
+| PC | `0x010245d5` = `_rtc_read+0x105`（`_rtc_read` 基址 `0x10244d0`） |
+| 被写槽 | `0x011daa34`（崩溃 esp+0x20 邻槽） |
+| 写入野值 | `0x2612220c`（#10/25–30）、`0x2612230c`（#35/37–40），签名吻合 |
+| 命中时 esp | `0x011daa18`（贴近崩溃 esp `0x011daa14`） |
+| 命中时 edi | `0x011daac0` = `rtc_read(&t)` 的 `t` 结构指针 |
+| 当次 ksp | cur_task `ksp=0x011daab4`（task `0x01302280`）；idle `ksp=0x01301ad0` |
+
+**解读（已按复核报告-B §25 独立核证更正，rtc 降级为同槽低字节覆写者，不是根因写者）**：
+
+- **指令偏移更正**（对照 PE `ef90781d` 实读反汇编）：`0x1024532: mov al,0x1e(%esp)` 写的是原始 BCD 月副本槽 `0x1e`，**不写 `0x1c`**；真正写 `0x1c(%esp)` 工作槽的两条是 `0x1024536: mov al,0x1c(%esp)`（原始 BCD 月 `0x12`）与 `0x10245d1: mov al,0x1c(%esp)`（bcd2bin 后月 = 12 = `0x0c`）。命中上报 PC `0x10245d5` 是 `0x10245d1` 的下一条，与 x86"写后报告"一致。
+- **几何无越界**：`rtc_read` 入口 RA 槽 `esp0=0x011daa94`；4 次 push（ebp/edi/esi/ebx）后 `sub $0x6c,%esp`，帧底 `0x011daa18`，局部带 `[aa18, aa84)`；野槽 `aa34=esp0-0x60`，**落在 rtc 自身局部带内**，不存在把 4 字节用户指针越界写到该槽的指令，rtc 路径不构成越界写写者。
+- **野值字节拆解**：`0x2612??0c` 小端 `[0c,??,12,26]`。低字节 `b0=0x0c` 是 rtc 新写的月（12 月）；两条 `mov al,0x1c(%esp)` 是单字节写，只改 `b0`，`b1/b2/b3` 不被触碰。高 3 字节 `0x2612??` 是**上一 occupant 压在该单元的陈旧 USER_EXT 用户指针残留**，rtc 产生不了这个形态；`t->year=2026`、内核 RA/堆/BSS 指针（高字节 `01`）均已排除（§25.2 逐字节表）。
+- **接缝**：`call _cpu_switch_to` 会整 4 字节压 RA，干净协作帧 `b3` 必为 `0x01`；现场 `b3=0x26` ⇒ 该槽在陈旧 VA 落位后**没再被一次完整 call 覆盖**。
+- **rtc 调用链（paint 路径静态对齐）**：`gui_idle_step`（chrome.c:5643）→ `clock_refresh(0)`（chrome.c:1578）→ `rtc_read(&t)`（chrome.c:1580）；`rtc_time_t t` 是 `clock_refresh` 局部（命中时 `edi=0x011daac0` 指向它），而野槽 `aa34` 在 `rtc_read` 自身帧局部带内。另一处建栏调用 `clock_refresh(1)`（chrome.c:1668）；shell.c:1983/2286/2379（date/fortune/cal）、fat.c:661、tls.c:768、user.c:193 亦经 `rtc_read`。两个 epoch 相隔 `0x80`，约一帧 rtc 栈用量，可对齐到同一 boot 主栈带。
+- **已排除类别**：命中里未见 `memset/memcpy/批量 txt 写` 的 PC；`_cpu_switch_to` 帧保存按错偏移写的情形见 §2.7 实读。
+
+### 2.7 主栈残留扫描、任务身份与情形判读（w7 / w8，探针关对照 ISO `52ad9eea` / PE `ef90781d`）
+
+**w7（`pf-wp-20261213-w7`，menu，max-hits 200）**：记录 200 次、跳过重复 benign 2033 次；候选野值第三字节随秒/分漂移（`0x2612140c…2612250c`），低字节恒 `0x0c`。帧推进到历史崩溃帧 n=271 仍**未崩**——写保护点改变了时序/布局（探针掩蔽 heisenbug，§4.2-7 同型），崩溃现场 dump / ebp 链 / `ksp+0x10` 对齐在 w7 未取得；`crashed=False` 故无 crash_dump。
+
+**w8（`pf-wp-20261213-w8`，menu，残留扫描窗）**：20 次记录、1 次 `CANDIDATE-WRITER`（#10，`rtc_read+0x105`，槽 `aa34`，野值 `0x2612270c`，`esp=0x011daa18` 落 rtc 局部带 `[aa18,aa84)`，`edi=0x011daac0=&t`）。本窗补两项只读取证：
+
+1. **主栈残留扫描**：扫 `[0x011d78a0,0x011db8a0)` 全 16 KiB，凡落 USER_EXT `[0x2400000,0x2800000)` 或签名 `0x2612??xx` 的字——**命中时刻除此之外无其他残留字**（`residual n=0`）。野值不跨栈扩散，集中在被复用的 `aa34` 单槽。
+2. **任务身份快照**（命中时 `tasks[0]` = tid0 shell）：
+
+   | 字段 | 值 | 判读 |
+   |---|---|---|
+   | `tid` | 0 | shell 主任务 |
+   | `ring0` | 1 | 内核环 |
+   | `ksp` | `0x011daab4` | 现役保存栈指针；野槽 `aa34` 在其下 `0x80` |
+   | `resume_frame` | 0 | 协作 `cpu_switch_to` 帧模型（非 ISR/iretd 帧） |
+   | `space.dir` | `0x00000000` | ring0 无私有页目录，与 `cr3=0132e000` 同内核空间 |
+
+   同窗 `_cpu_switch_to` 下一帧保存（#19/#20）把干净内核 RA `0x01003b3d` 压入 `aa34`、`aa30=0`：说明该槽在下一次完整 `call`/换帧时会被整 4 字节干净覆盖；w8 扫描时刻槽已被清成内核值，与"陈旧 VA 落位后未再被完整 call 覆盖、直到下一帧才清"的接缝一致。
+
+**情形判读（按复核报告-B §25.4 判读表，证据权重排序）**：
+
+- **① 栈复用未清零（权重最高）**：rtc 几何已证无越界；野值高 3 字节是更早 occupant 压在 boot 主栈复用槽上的陈旧 USER_EXT 指针，rtc 只在其上覆写低字节。`tasks[0].resume_frame=0` 与协作帧模型一致，未见 ISR 帧/协作帧错位标记。
+- **② 帧模型 / 偏移错位（次之，待崩溃现场复核）**：若崩溃瞬间 `ksp` 错指、把邻栈单元当协作 RA 弹出，则高 3 字节来自邻帧/邻结构；w7 未在保护点下复现崩溃，此情形尚未被现场证据排除。
+- **③ kstack 越界写（权重最低）**：rtc 局部带 `[aa18,aa84)` 内寻址，无越界指令；w8 命中链中也未见 `memset/memcpy/批量写` PC。
+
+**口径降级**：§22/§23 的"跨地址空间用户 eip / 跨 CR3 有意传参"由定性结论降为旁证——`PDE=0`、残留 VA 落在另一空间只能说明当前空间未映射，不能据此定性为调度路径主动把用户指针装进内核返回槽。
+
+**未闭合事项**：
+1. 崩溃现场仍未在写保护点下复现（heisenbug）；`ksp+0x00..+0x14` 逐字、`+0x10` 是否落内核区间 `[0x01000000, _bss_end=0x01a2f0a8)`、四保存寄存器合法性、TSS.esp0 与最深帧回溯，需在无探针/最少打点构建上抓到一次 #PF 现场补齐（§25.4 项 1/3/4/6/7）。
+2. 把 `0x2612??xx` 压上 boot 主栈的**上一 occupant**（旧 ISR 帧 / 旧用户态帧 / 装载入口 / fr->eip / CE 映像入口 / .rodata 常量表之一）仍未定位；残留来源锁定后回查 §23.4 对应枚举项。
+3. 探针/诊断提交（`30a66b2f`/`e72e53ae`/`df0aec57`/`6dae6bac`/`a66447b8`/`2f8ead6c`/`383951a1`/`d6894cb3` 等）根因闭合后整体摘除。
+
+## 3. 最终门禁 SUMMARY（真结果，未充数）
+
+本轮**未跑全量 15 门**：根因未闭合，window/menu 仍会 #PF，强行跑全量只会复现既有红项。当前可核实口径（沿用交接 §1 与上一轮全量门）：
+
+- 基线：**13/15 绿 + 2 组 ERROR**（`stack-window`、`stack-menu` 探针 rc=2）。
+- 05:08 旧载荷（payload `ef52ca8d…`，source HEAD `0c0831e3…`）那份 15/15 不代表当天更晚改动，不作为"已绿"依据。
+- 本线 R0 window 串口 SUMMARY（`p3c` 对应 console）原文：
+
+```
+== WINDOW_INK 产品路径终端窗口上墨守卫 ==
+rect win=(8, 8, 384, 448) title=(8, 8, 384, 24) body=(12, 40, 376, 392) status=(12, 432, 376, 16)
+ink win=10892 title=7440 body=1644 status=282
+TERM:open=True
+  PASS :: TERM:open in serial
+  PASS :: window ink >= 200
+  PASS :: title band ink >= 8
+  PASS :: body band ink >= 20
+  PASS :: status band ink >= 8
+WINDOW_INK result=GREEN
+== SUMMARY: STACK_BUTTON=SKIP REGION_CLOSE=SKIP RAISE_FLIP=SKIP ZORDER_TERM=SKIP WINDOW_INK=GREEN MENU_SEL_ROW=SKIP ==
+```
+
+- R0 menu 串口 SUMMARY 原文：
+
+```
+== MENU_SEL_ROW 菜单高亮落点行矩形守卫 ==
+== SUMMARY: STACK_BUTTON=SKIP REGION_CLOSE=SKIP RAISE_FLIP=SKIP ZORDER_TERM=SKIP WINDOW_INK=SKIP MENU_SEL_ROW=ERROR ==
+```
+
+- 复核口径：`tools/gate_logcheck.py` 已把 SUMMARY 内 `=ERROR` / `=FAIL` 与"# SKIP 组视为未验证 rc=2"判红；绿必须由该工具内容校验背书，不只数日志份数 / 退出码。
+
+> 待根因闭合后，需重跑全量 15 门（`ce e3 vprobe locktest pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link`，命令见 `docs/developer/交接-2026-12-13.md` §6 / `tools/gate_all.sh`），产出带 `SUMMARY.txt` 的结果目录并过 `gate_logcheck`。
+
+## 4. 提交 sha 列表与遗留风险
+
+### 4.1 本轮提交（未 push）
+
+| sha | 类型 | 内容 |
+|---|---|---|
+| `4827551e` | `diag(gui)` | `btable.c` free-list 毒化段收进 `#ifdef CATOS_GUI_POISON` 编译期开关、默认关闭；保留 `free_next/free_head` 链与 BSOD 打点。**诊断可观测性收口，不是 §5 野指针根因修复**。 |
+| `637a4c70` | `docs(gui)` | 交接文档 §5.4 / §8 第 1 条 / §9 毒化陷阱改判；本轮要点 `回复要点/要点-2026-12-13-pf-bisect-A.md`。 |
+| `30a66b2f` | `diag(gui)` | PF:HOOK（`input.c` 键/轮/注入三处）、PF:BTF/BTA（`btable.c` free/alloc 配对）、PF:CALL（`gui_int.h` 宏 + `paint.c` render、`input.c` 两处 on_click）区间探针。**临时诊断，用完即摘**。 |
+| `e72e53ae` | `diag(gui)` | PF:MC 探针：`render.c:1650` `be->mouse_cursor` 间接调用前留档 `be`/`fn`/`ret`，越界追加 BAD-be/BAD ret，只打不 abort。**临时诊断，用完即摘**。 |
+| `df0aec57` | `diag(gui)` | PF:MC2 无条件观测（`con_mouse_poll` 入口打 `be/cur/own/ret`，不再因 `con_gui_owned` 早退）+ PF:BE 写点落档 + `be` 两侧 4 字节哨兵；替换 `e72e53ae` 旧 PF:MC 块。**临时诊断，用完即摘**。 |
+| `8f211789` | `diag(gui)` | PF:NODE ring8（`paint_node_r` 入口 id/kind/render/父 id）+ PF:TXT 入口/字形源指针区间断言 + `compose.c:105` anim_cb 前区间断言。**临时诊断，用完即摘**。 |
+| `6dae6bac` | `diag(bsod,textlayout)` | PF:SP：BSOD 栈 dump 前补 esp-16..esp 四字 + PDE9 标记；PF:TXT-buf：折行缓存 `la[]`/粗体 scratch `b8[16]` 栈地址与长度留档。**临时诊断，用完即摘**。 |
+
+- 按复核红线（复核报告-B §5.3），本轮**未申报真修**：根因（PDE9 野指针写入源）尚未锁定，"关毒化"不得当作生命周期修复。
+- 探针提交 `30a66b2f` / `e72e53ae` 为临时诊断代码，根因闭合后应摘除；当前保留供阶段二复用。
+- 若阶段二判定需要保留无条件毒化暴露 UAF，应回退 `4827551e` 的开关改动。
+- 另：`artifacts/nightshift/任务时长台账.md` 为本并行复核线遗留的未提交脏改，非本线产物，未纳入本线提交；既有 `要点-2026-12-13.md` 未改动。
+- 门禁证据（`artifacts/gate/pf-bisect-20261213-1546/`、`pf-bisect-20261213-1609-probe/`）在仓库内被 gitignore，仅落盘留存，未入提交；探针轮 PE 与 `nm -n` 符号表已随轮次留存（`kernel.pe(.mc)`、`nm.txt` / `nm-mc.txt`）。
+
+### 4.2 遗留风险 / 待办
+
+1. **PDE9 野指针写入源未定位（最高优先）**：window/menu 在基线载荷仍会 #PF；在锁定写入指令并做生命周期/引用置空修复前，不能申报 GREEN。
+2. **探针快照不能替代最终排除**：MC2 轮 menu3 复现 #PF，崩溃帧 `be`/`mouse_cursor` 快照合法、哨兵完好，野指不经该观测槽跳入；但 MC2 每帧入口打一次，两次轮询之间被踩的槽仍未覆盖，不能据此给该槽/`be` 指针出最终排除结论。探针热路径串口写仍改变时序/布局，命中率随构建波动。
+3. **下一步方向（复核规格-B §5，探针未见越界时转入）**：
+   - 方向 1：`term_t` 缓冲越界覆盖栈返回地址——`term.c:45-61`（`ring[T_RING][T_COLS]`、`hist[T_HIST][T_LINE]`、`line[T_LINE]`、`title_buf[32]`、`status_buf[T_COLS]`）；写点 `t_insert`、`t_ring_push`（`term.c:151-157`）、历史回填（`term.c:208-210`）、`t_copy/t_cat` 长度裁剪。
+   - 方向 2：非块槽的全局函数指针 / CE·VMA 地址泄漏——`chrome.c` 桌面图标链 `desk_item_blk[]:944`、`desk_item_render:1155`、`desk_item_drag:1236`；任务栏 `tb_ent[]` 回调；`popover.c`/`decl.c` 注册回调；`registry.c` `g_recs[]` 之外的钩子表。
+4. **`25b978b2` 未做活体 A/B**：静态形态不符取指野指，但标题栏/设置窗几何副作用需独立复验。
+5. **BSOD 24 字栈读缺守卫**：`bsod.c:601-605` 未做越界/空指针校验，`esp_k` 贴内核栈尾时可能二次 #PF 遮蔽原始现场（复核报告-B §6.2）。
+6. **旧源码对照（MC3 已做）**：`/home/user/work/wt-pf-oldsrc` 检出 `0c0831e3`，今天构建链、默认 `QEMU_MEM=256` 跑 menu 同样 #PF `0x2612440c`，坐实"潜伏缺陷被布局变化触发"，不把责任算到 `4789a6bd` 头上；window 组与多轮复测样本仍不足。
+7. **探针掩蔽 heisenbug（本轮新增）**：PF:NODE/TXT/SP 探针构 4 窗 0 崩，探针关对照 `4827551e` menu1 崩同型 `2612510c`。后续定位必须在探针关（或最少打点）构建上复现，探针开构建的"未崩"不可作为排除依据；故障注入同型判据见 `08-debugging.md` 对应小节。
+
+### 4.3 阶段二建议步骤
+
+1. 申请 `pf-verify` 槽位（≤12 min，menu 另开槽不混跑）：固定命令 `sh tools/qemu_window.sh run pf-verify 12 -- python3 tests/gui_stack_gate.py window --allow-skip`；menu 单独一槽。
+2. 现场取证：完整 SP 24 字 + FR 5 帧，逐帧 nm 反推调用链；记录 `draw/kind/rnd/txtph` 实际值（`rnd` 应为 0 或 `[0x1000000,_bss_end)` 内合法 `.text`，不得为 `0xB10CDF00` 或 PDE9 野指）。
+3. 写守卫：在块回调槽 / 钩子表 / 实例 `focus_ud` / 后端钩子槽写入处加区间校验，非内核 `.text` 区间即打点记录，反向追到写入指令。
+4. 对照旧源码 `0c0831e3` + 新构建，判断是否布局/时序变化触发。
+5. 定位后在生命周期层修复（摘除树 → 置空持有引用 → 取用前 `btable_get` 合法性校验；free-list 槽不从任何活树/菜单行表/任务栏投影/钩子链可达），再重跑全量 15 门并过 logcheck。

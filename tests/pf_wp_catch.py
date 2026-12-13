@@ -73,9 +73,16 @@ DEFAULT_WATCH = [0x011daa2c, 0x011daa30, 0x011daa34, 0x011daa38]
 
 # task_t 字段偏移（见 task.h:64-134；ksp@0x2c 与现场 SP9=_tasks+0x2c 吻合）
 OFF_TID = 0x00
+OFF_STATE = 0x04
+OFF_RING0 = 0x14
 OFF_KSTACK_TOP = 0x28
 OFF_KSP = 0x2c
 OFF_RESUME_FRAME = 0x30
+OFF_SPACE_DIR = 0x34
+OFF_SPACE_PT = 0x38
+# shell 主栈区间（trace 取证）。
+BOOT_STACK_LO = 0x011d78a0
+BOOT_STACK_HI = 0x011db8a0
 
 PANIC_RE = re.compile(r"vector=0000000e|PANIC|eip=2612|check_exception")
 FRAME_RE = re.compile(r"GUI:frame")
@@ -257,6 +264,19 @@ class Rsp:
         except ValueError:
             return None
 
+    def read_words(self, addr, n):
+        return [self.read_mem(addr + 4 * i, 4) for i in range(n)]
+
+    def read_block(self, addr, length):
+        """读一段内存，返回小端 int 字列表；读不到的字记 None。"""
+        raw = self._packet("m%08x,%d" % (addr, length))
+        try:
+            bs = bytes.fromhex(raw)
+        except ValueError:
+            return [None] * (length // 4)
+        return [int.from_bytes(bs[i:i + 4], "little")
+                for i in range(0, len(bs) - 3, 4)]
+
     def wait_stop(self, deadline):
         """阻塞到停住（T/S 包）或超时。返回 (reply, watch_hit_addr)。"""
         while time.time() < deadline:
@@ -344,15 +364,19 @@ def ksp_snapshot(rsp, name_to_addr):
             return
         try:
             tid = rsp.read_mem(task_addr + OFF_TID, 4)
+            ring0 = rsp.read_mem(task_addr + OFF_RING0, 4)
             kt = rsp.read_mem(task_addr + OFF_KSTACK_TOP, 4)
             ksp = rsp.read_mem(task_addr + OFF_KSP, 4)
             rf = rsp.read_mem(task_addr + OFF_RESUME_FRAME, 4)
+            sdir = rsp.read_mem(task_addr + OFF_SPACE_DIR, 4)
             snap[label] = {
                 "task": "0x%08x" % task_addr,
                 "tid": tid,
+                "ring0": ring0,
                 "kstack_top": ("0x%08x" % kt) if kt is not None else None,
                 "ksp": ("0x%08x" % ksp) if ksp is not None else None,
                 "resume_frame": rf,
+                "space_dir": ("0x%08x" % sdir) if sdir is not None else None,
             }
         except (RspError, OSError) as e:
             snap[label] = {"error": str(e)}
@@ -368,6 +392,81 @@ def ksp_snapshot(rsp, name_to_addr):
     except (RspError, OSError) as e:
         snap["read_error"] = str(e)
     return snap
+
+
+# 崩溃现场栈窗口（野槽 0x011daa34 前后）。
+CRASH_STACK_LO = 0x011da9f0
+CRASH_STACK_HI = 0x011daa60
+WILD_SLOT = 0x011daa34
+
+
+def stack_dump(rsp):
+    words = {}
+    for a in range(CRASH_STACK_LO, CRASH_STACK_HI + 4, 4):
+        words["0x%08x" % a] = rsp.read_mem(a, 4)
+    return words
+
+
+def ebp_chain(rsp, regs, addrs, rows):
+    chain = []
+    ebp = regs[5] if len(regs) > 5 else None
+    seen = set()
+    for lvl in range(8):
+        if ebp is None or ebp in seen or not (0x011d7000 <= ebp <= 0x011dc000):
+            break
+        seen.add(ebp)
+        ret = rsp.read_mem(ebp + 4, 4)
+        nxt = rsp.read_mem(ebp, 4)
+        chain.append({
+            "lvl": lvl,
+            "ebp": "0x%08x" % ebp,
+            "ret": ("0x%08x" % ret) if ret is not None else None,
+            "ret_sym": ana.fmt_sym(addrs, rows, ret) if ret is not None else "?",
+            "saved_ebp": ("0x%08x" % nxt) if nxt is not None else None,
+        })
+        ebp = nxt
+    return chain
+
+
+def scan_residual(rsp):
+    """扫主栈残留 USER_EXT / 0x2612?? 字（不等崩溃，随时可做）。"""
+    hits = []
+    chunk = 256
+    a = BOOT_STACK_LO
+    while a < BOOT_STACK_HI:
+        length = min(chunk, BOOT_STACK_HI - a)
+        words = rsp.read_block(a, length)
+        for i, v in enumerate(words):
+            if v is None:
+                continue
+            in_ext = USER_EXT_LO <= v < USER_EXT_HI
+            sig = (v & 0xffff0000) == WILD_PREFIX
+            if in_ext or sig:
+                hits.append({
+                    "addr": "0x%08x" % (a + 4 * i),
+                    "val": "0x%08x" % v,
+                    "wild_sig": sig and (v & 0xff) == WILD_LO_BYTE,
+                })
+        a += chunk
+    return hits
+
+
+def crash_dump(rsp, name_to_addr, regs, addrs, rows):
+    esp = regs[4] if len(regs) > 4 else None
+    d = {"stack": stack_dump(rsp), "ksp": ksp_snapshot(rsp, name_to_addr),
+         "ebp_chain": ebp_chain(rsp, regs, addrs, rows),
+         "residual": scan_residual(rsp)}
+    if esp is not None:
+        d["esp"] = "0x%08x" % esp
+        # rtc_read 局部带 [esp0-0x7c, esp0-0x10)；esp0≈0x11daa94 → [aa18,aa84)。
+        d["esp_in_rtc_frame"] = 0x011daa18 <= esp <= 0x011daa84
+    cur = d["ksp"].get("cur_task") or {}
+    kspv = cur.get("ksp")
+    if kspv and isinstance(kspv, str):
+        kv = int(kspv, 16)
+        d["ksp_plus10"] = "0x%08x" % (kv + 0x10)
+        d["wild_slot_is_ksp10"] = (kv + 0x10) == WILD_SLOT
+    return d
 
 
 def main(argv):
@@ -487,6 +586,7 @@ def main(argv):
             m = re.search(r"\beip=([0-9a-f]+)", txt)
             return int(m.group(1), 16) if m else None
 
+        regs = []
         while len(hits) < args.max_hits and time.time() < stop_deadline:
             body, watch_addr = rsp.wait_stop(min(time.time() + 2.0, stop_deadline))
             if body is None:
@@ -559,6 +659,11 @@ def main(argv):
                          for i in range(min(len(regs), len(REG_NAMES)))},
                 "stop_reply": body,
             }
+            if role == "CANDIDATE-WRITER":
+                try:
+                    rec["stack"] = stack_dump(rsp)
+                except (RspError, OSError):
+                    rec["stack"] = None
             hits.append(rec)
             dump()
             print("# 命中 #%d [%s] PC=%s %s slot=%s val=%s"
@@ -576,12 +681,22 @@ def main(argv):
                     pass
             rsp.cont()
 
-        # 停住后尽力留证 ksp。
+        # 停住后尽力留证 ksp + 崩溃整段栈 dump + ebp 链。
         if rsp is not None:
             try:
                 final["ksp"] = ksp_snapshot(rsp, name_to_addr)
             except (RspError, OSError):
                 final["ksp"] = {"note": "ksp 读取失败"}
+            try:
+                final["residual"] = scan_residual(rsp)
+            except (RspError, OSError) as e:
+                final["residual"] = {"error": str(e)}
+            if final["crashed"]:
+                try:
+                    final["crash_dump"] = crash_dump(
+                        rsp, name_to_addr, regs, addrs, rows)
+                except (RspError, OSError) as e:
+                    final["crash_dump"] = {"error": str(e)}
         dump()
 
         if not hits:
