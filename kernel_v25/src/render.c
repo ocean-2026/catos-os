@@ -1647,6 +1647,22 @@ void con_mouse_poll(void) {
     while (mouse_poll_event(&e)) {
         /* Software pixel cursor: only the drawable gfx24 back-end hooks
          * this; text mode draws no mouse cursor (wheel still scrolls). */
+        /* PF:MC：后端 mouse_cursor 槽 + be 指针区间核对（临时诊断，只打不 abort，
+         * 不改原调用）。合法 be 与 fn 都应落在静态镜像 [0x1000000,_bss_end)。 */
+        {
+            extern char _bss_end[];
+            uint32_t be_p = (uint32_t)(uintptr_t)be;
+            uint32_t fn = (uint32_t)(uintptr_t)be->mouse_cursor;
+            ser_write("PF:MC be="); ser_hex("", be_p);
+            if (be_p < 0x1000000u || be_p >= (uint32_t)_bss_end)
+                ser_write(" BAD-be");
+            ser_write(" fn="); ser_hex("", fn);
+            if (fn && (fn < 0x1000000u || fn >= (uint32_t)_bss_end)) {
+                ser_write(" BAD ret=");
+                ser_hex("", (uint32_t)__builtin_return_address(0));
+            }
+            ser_write("\n");
+        }
         if (be->mouse_cursor) be->mouse_cursor(e.x, e.y, 1);
 
         /* Button edges first, so a wheel packet that also carries a button
