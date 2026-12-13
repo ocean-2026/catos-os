@@ -1422,6 +1422,7 @@ void paint_node_body(block *b) {
     g_draw_id = (uint32_t)b->id;
     g_draw_kind = (uint32_t)b->kind;
     g_draw_render = (uint32_t)(uintptr_t)b->render;
+    PF_CHK_CALL("render", b->render, b->id);
     if (b->render) b->render(b->id);
     g_draw_render = 0;
 
