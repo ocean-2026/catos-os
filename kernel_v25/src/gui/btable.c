@@ -59,6 +59,11 @@ void btable_free(block *b) {
     if (!b || b->id == 0) return;
     b->id = 0;
     b->parent = b->first_child = b->next_sibling = 0;
+    /* T-2026-12-12-07 毒化：若仍被悬空引用去绘制，EIP 会落在 0xB10CDF00，
+     * 一眼区分「UAF 上跑旧回调」；正常路径不会访问 free-list 块。 */
+    b->render = (void *)(uintptr_t)0xB10CDF00u;
+    b->kind = 0xFF;
+    b->usr = (void *)(uintptr_t)0xDEADBEEFu;
     b->free_next = free_head;
     free_head = b;
     if (n_live) n_live--;

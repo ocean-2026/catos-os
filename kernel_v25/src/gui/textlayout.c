@@ -462,6 +462,8 @@ static void draw_line(block *b, int x0, int y, const txt_line_t *ln,
 
 void txt_draw_block_lr(block *b, uint32_t fg, int l_inset, int r_inset) {
     if (!b || !b->text) return;
+    extern volatile uint32_t g_txt_phase;
+    g_txt_phase = 1;
     if (l_inset < 0) l_inset = 0;
     if (r_inset < 0) r_inset = 0;
     int avail = b->w - l_inset - r_inset;
@@ -470,6 +472,7 @@ void txt_draw_block_lr(block *b, uint32_t fg, int l_inset, int r_inset) {
     txt_line_t la[MAX_LINE];
     int nl = layout_core(b->text, b->font_size, sc, b->font_tabular, avail,
                          b->wrap_lines, b->ellipsis, la, MAX_LINE);
+    g_txt_phase = 2;
     if (nl == 0) return;
     int lh = line_height(b->font_size, sc, b->line_h);
     int gh = txt_font_h(b->font_size, sc);
@@ -482,11 +485,16 @@ void txt_draw_block_lr(block *b, uint32_t fg, int l_inset, int r_inset) {
         int y = y0 + (multi ? l * lh : 0);
         draw_line(b, x, y, &la[l], b->font_size, sc,
                   b->font_bold, b->font_tabular, fg);
+        g_txt_phase = 4;
     }
 }
 
+/* T-2026-12-12-07 崩前文本阶段：1=进入 2=折行完成 4=逐行绘制后 0=退出。 */
+volatile uint32_t g_txt_phase;
+
 void txt_draw_block(block *b, uint32_t fg) {
     txt_draw_block_lr(b, fg, 0, 0);
+    g_txt_phase = 0;
 }
 
 /* ---- 探针导出（cap2p_text.c 经 extern 声明调用） ----------------------- */
