@@ -40,7 +40,7 @@ catos_api_t *__ce_api = 0;
 #endif
 /* constants formerly #define-d */
 enum {
-    OB_MAX = 143360, CE_LOAD_BASE = 33554432, SRC_MAX = 172032,
+    OB_MAX = 147456, CE_LOAD_BASE = 33554432, SRC_MAX = 172032,
     TOK_MAX = 32500,
     /* TOK_HEAP: how many tokens are actually requested from the heap.
      *
@@ -50,7 +50,7 @@ enum {
      * USER_HEAP_MAX - heap reservation = 2,092,000 B.  i386
      * struct sizes: token_t 24 B, sym_t 84 B, stdef_t 1956 B:
      *
-     *   OB_MAX                        143,360
+     *   OB_MAX                        147,456
      *   SRC_MAX                        172,032  (168 KiB; self-host source
      *                                  145,981 B measured, +26,051 B margin)
      *   g_pp scratch (SRC_MAX)         172,032  (ninth set, R8)
@@ -62,7 +62,7 @@ enum {
      *   2 * REL_MAX * sizeof(int)      12,288   (1,536 * 2 * 4)
      *   2 * CALLMAX * sizeof(int)      12,288   (1,536 * 2 * 4)
      *                                  ---------
-     *                                 1,540,384  <= 2,092,000 (slack 551,616 B)
+     *                                 1,544,480  <= 2,092,000 (slack 547,520 B)
      *
      * TOK_HEAP equals the TOK_MAX compile-time ceiling; the self-hosting
      * source draws ~29.3K tokens (measured 29,789), which fits the heap
