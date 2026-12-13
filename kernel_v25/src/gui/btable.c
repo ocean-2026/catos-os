@@ -59,11 +59,20 @@ void btable_free(block *b) {
     if (!b || b->id == 0) return;
     b->id = 0;
     b->parent = b->first_child = b->next_sibling = 0;
-    /* T-2026-12-12-07 毒化：若仍被悬空引用去绘制，EIP 会落在 0xB10CDF00，
-     * 一眼区分「UAF 上跑旧回调」；正常路径不会访问 free-list 块。 */
+    /* T-2026-12-12-07 毒化（可观测性，默认关闭）：仅在显式定义
+     * CATOS_GUI_POISON 的调试构建里，把 free-list 块的 render/kind/usr 写成
+     * 哨兵，便于一眼识别「UAF 上跑旧回调」。
+     *
+     * 口径（2026-12-13 pf-bisect A/B 实测）：§5 的 #PF（eip 0x2612xxxx，PDE9
+     * 用户区野指）不是毒化触发——关闭毒化后 menu/window 仍崩。毒化只是诊断手段，
+     * 默认关可避免 kind=0xFF / 悬空 render 在任何遗漏路径上被误用；生产构建不打
+     * 哨兵。需要用毒化暴露 UAF 时，在构建链追加 -DCATOS_GUI_POISON 打开。
+     * 注意：本开关不是 §5 野指针的根因修复，写入源仍待阶段二定位。 */
+#ifdef CATOS_GUI_POISON
     b->render = (void *)(uintptr_t)0xB10CDF00u;
     b->kind = 0xFF;
     b->usr = (void *)(uintptr_t)0xDEADBEEFu;
+#endif
     b->free_next = free_head;
     free_head = b;
     if (n_live) n_live--;
