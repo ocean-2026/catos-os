@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-13 19:24:15
+- 运行时间: 2026-12-13 21:21:16
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
 - 用例总数: **300**
-- 实际 PASS: **283**；实际 FAIL: **17**
+- 实际 PASS: **285**；实际 FAIL: **15**
 
 > 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，未做美化。
 
@@ -44,8 +44,8 @@
 | 32 | `032-fptr-array.c` | func-pointer | FAIL | **PASS** | 56 | - |
 | 33 | `033-va-list.c` | variadic | PASS | **PASS** | 116 | - |
 | 34 | `034-ellipsis-param.c` | variadic | FAIL | **PASS** | 98 | - |
-| 35 | `035-va-start.c` | variadic | FAIL | **FAIL** | 0 | cc: line 7: undeclared name [token: id 'va_list'] |
-| 36 | `036-va-arg.c` | variadic | FAIL | **FAIL** | 0 | cc: line 7: undeclared name [token: id 'va_list'] |
+| 35 | `035-va-start.c` | variadic | FAIL | **PASS** | 118 | - |
+| 36 | `036-va-arg.c` | variadic | FAIL | **PASS** | 173 | - |
 | 37 | `037-brace-global-array.c` | init-list | PASS | **PASS** | 91 | - |
 | 38 | `038-brace-local-array.c` | init-list | PASS | **PASS** | 121 | - |
 | 39 | `039-brace-array-four.c` | init-list | PASS | **PASS** | 91 | - |

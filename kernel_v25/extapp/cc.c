@@ -1057,6 +1057,10 @@ static int api_slot(token_t *t) {
 static void e_mov_eax(int v) { ob8(0xB8); ob32((uint32_t)v); }
 static void e_lea_eax_ebp(int off) { ob8(0x8D); ob8(0x85); ob32((uint32_t)off); }
 static void e_mov_eax_ebp(int off) { ob8(0x8B); ob8(0x85); ob32((uint32_t)off); }
+/* mov [ebp+off], eax  -- store a 32-bit value into a local/parameter slot. */
+static void e_mov_local_ebp(int off) { ob8(0x89); ob8(0x85); ob32((uint32_t)off); }
+/* add eax, imm8 (sign-extended); used by va_arg pointer advance. */
+static void e_add_eax_imm8(int v) { ob8(0x83); ob8(0xC0); ob8((uint32_t)(uint8_t)v); }
 static void e_movsx_eax_ebp(int off) { ob8(0x0F); ob8(0xBE); ob8(0x85); ob32((uint32_t)off); }
 static void e_movzx_eax_ebp(int off) { ob8(0x0F); ob8(0xB6); ob8(0x85); ob32((uint32_t)off); }
 static void e_ld_eax_ptr(void) { ob8(0x8B); ob8(0x00); }
@@ -1510,6 +1514,59 @@ static void gen_postfix(void) {
         return;
     }
     if (t->kind != TK_ID) { err_set("expression expected"); return; }
+
+    /* builtin variadic calls: va_start / va_arg / va_end (real stack offsets,
+     * no placeholder 0).  va_list is a char* local slot; va_start points it at
+     * the next argument slot after the last named parameter; va_arg reads the
+     * slot and advances the pointer by the type size. */
+    if (name_eqn("va_start", t->sp, t->len) ||
+        name_eqn("va_arg", t->sp, t->len) ||
+        name_eqn("va_end", t->sp, t->len)) {
+        int is_start = name_eqn("va_start", t->sp, t->len);
+        g_ti++;
+        if (!accept_op(OP_LP)) { err_set("expected ("); return; }
+        token_t *ap_t = cur();
+        if (ap_t->kind != TK_ID) { err_set("expected identifier"); return; }
+        g_ti++;
+        sym_t *ap = sym_lookup(ap_t->sp, ap_t->len);
+        if (!ap) { err_set("undeclared name"); return; }
+        if (name_eqn("va_end", t->sp, t->len)) {
+            accept_op(OP_RP);
+            e_mov_eax(0);
+            return;
+        }
+        if (!accept_op(OP_COMMA)) { err_set("expected ,"); return; }
+        if (is_start) {
+            token_t *lp = cur();
+            if (lp->kind != TK_ID) { err_set("expected identifier"); return; }
+            g_ti++;
+            sym_t *last = sym_lookup(lp->sp, lp->len);
+            if (!last) { err_set("undeclared name"); return; }
+            accept_op(OP_RP);
+            /* ap = (char*)&last + sizeof(last) */
+            e_lea_eax_ebp(last->off);
+            e_add_eax_imm8(4);
+            e_mov_local_ebp(ap->off);
+            e_mov_eax(0);
+            return;
+        }
+        /* va_arg(ap, T) */
+        int asz = 4, aptr = 0, ast = -1, auns = 0, aconst = 0;
+        if (!parse_type(&asz, &aptr, &ast, &auns, &aconst)) {
+            err_set("va_arg type expected"); return;
+        }
+        accept_op(OP_RP);
+        int step = asz; if (step < 1) step = 4;
+        e_mov_eax_ebp(ap->off);   /* eax = ap pointer */
+        e_push_eax();
+        e_ld_eax_ptr();           /* eax = *(T*)ap (value) */
+        e_mov_ecx_eax();          /* ecx = value */
+        e_pop_eax();              /* eax = ap pointer */
+        e_add_eax_imm8(step);     /* ap += sizeof(T) */
+        e_mov_local_ebp(ap->off);
+        e_mov_eax_ecx();          /* eax = value */
+        return;
+    }
 
     /* api -> name ( ... ) */
     if (peek(0)->kind == TK_ID && name_eqn("api", t->sp, t->len) &&
@@ -1988,7 +2045,16 @@ static void do_incdec(int kind, int prefix) {
     e_add_esp(8);
 }
 
+/* builtin variadic type: va_list is a char* (4-B pointer slot). */
+static int is_va_list_tok(token_t *t) {
+    return t->kind == TK_ID && t->len == 7 &&
+           t->sp[0] == 'v' && t->sp[1] == 'a' && t->sp[2] == '_' &&
+           t->sp[3] == 'l' && t->sp[4] == 'i' && t->sp[5] == 's' &&
+           t->sp[6] == 't';
+}
+
 static int is_type_kw(void) {
+    if (is_va_list_tok(cur())) return 1;
     if (at_kw("static") || at_kw("const") || at_kw("signed") || at_kw("unsigned")) return 1;
     if (at_kw("noreturn") || at_kw("_Noreturn")) return 1;
     if (at_kw("alignas") || at_kw("_Alignas")) return 1;
@@ -2006,6 +2072,7 @@ static int is_type_kw(void) {
 
 /* length-based type-keyword test for a token (text is not NUL-terminated) */
 static int is_type_kw_at(token_t *t) {
+    if (is_va_list_tok(t)) return 1;
     if (t->kind != TK_ID) return 0;
     if (t->len == 3 && t->sp[0]=='i' && t->sp[1]=='n' && t->sp[2]=='t') return 1;
     if (t->len == 4 && t->sp[0]=='c' && t->sp[1]=='h' && t->sp[2]=='a' && t->sp[3]=='r') return 1;
@@ -2052,7 +2119,8 @@ static int parse_type(int *sz, int *is_ptr, int *stidx, int *uns, int *is_const)
         break;
     }
     accept_kw("static");
-    if (accept_kw("char")) *sz = 1;
+    if (is_va_list_tok(cur())) { g_ti++; *sz = 4; *is_ptr = 1; }
+    else if (accept_kw("char")) *sz = 1;
     else if (accept_kw("int")) *sz = 4;
     else if (accept_kw("void")) *sz = 4;
     else if (accept_kw("float") || accept_kw("double")) *sz = 4;
