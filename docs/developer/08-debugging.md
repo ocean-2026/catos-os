@@ -85,3 +85,27 @@ printf 'screendump /tmp/shot.ppm\n' | socat - unix-connect:/tmp/qmon
 - `docs/developer/92-经验与判例/experience.md`：同格式，写“学到了什么好做法/好算法”。
 
 这两份是要跨项目复用的经验库，不是流水账。写的时候写“可复现的操作 + 判据”，不要写“今天修了个 bug”。
+
+
+## 崩溃现场怎么读：BSOD 转储字段（2026-12-13 新增）
+
+崩溃时 `bsod.c` 一次性往 COM1 打这几段，headless 也能直接定位：
+
+```
+[bsod] PANIC: CPU EXCEPTION vector=.. eip=.. err=.. cr2=.. esp=..
+       draw=<最后绘制块 id> kind=<块 kind> rnd=<render 指针> txtph=<文本阶段>
+ SP<24 字原始栈>   FR<最多 5 帧返回地址>
+win=<窗口 id> + 最近 32 条路径事件
+```
+
+判读顺序（按能排除的量从大到小）：
+
+1. `rnd != 0` → 崩在某个组件 `render` 回调内，直接查该块；`rnd = 0` → 不在回调内，往下看。
+2. `txtph`：1=刚进 `txt_draw_block_lr`、2=折行完成、4=逐行绘制中、0=已退出。文本类崩溃看这个。
+3. `draw/kind`：最后正常绘制的块。若崩溃点紧接其后，嫌疑在该块之后的绘制/命中链。
+4. 栈：用 `nm kernel.pe | sort` 把返回地址换成函数名；`SP` 24 字可以反推无帧指针时的调用链。
+5. `eip == cr2` 且 `err=0`、PDE 为空 → 取指目标本身没映射（野函数指针），不是栈溢出。
+   本仓 PDE9 区 `[0x2400000, 0x2700000)` 是 mmap/PIE 懒映射区，落在这里的"地址"多半是数据被当成了函数指针。
+6. 同一个用例"带插桩不崩、去掉就崩" = heisenbug，插桩本身改变时序；此时不要写"已修"，要写"未闭合 + 下一步探针"。
+
+已知样本：`artifacts/gate/20261213-153458/p3c/serial-window.log`（`eip=cr2=0x2612300c`）。
