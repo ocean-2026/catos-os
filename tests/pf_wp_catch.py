@@ -239,29 +239,53 @@ REG_NAMES = ["eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi",
              "eip", "eflags", "cs", "ss", "ds", "es", "fs", "gs"]
 
 
-def drive_menu(sock, settle):
+def drive_menu_pre(sock, settle):
+    """只到桌面/菜单展开，不按触发键（down 留到下点之后）。"""
     force_text(sock, settle=10.0)
     if not wait_for_prompt(sock, timeout=90.0):
         return False
     type_text(sock, "gui shot-menu-geo")
     sendkey(sock, "ret", 1.0)
     time.sleep(settle)
-    sendkey(sock, "down", 0.6)
-    time.sleep(1.0)
     return True
 
 
-def drive_window(sock, settle):
+def drive_menu_trigger(sock):
+    sendkey(sock, "down", 0.6)
+    time.sleep(1.0)
+
+
+def drive_window_pre(sock, settle):
     force_text(sock, settle=10.0)
     if not wait_for_prompt(sock, timeout=90.0):
         return False
     type_text(sock, "gui")
     sendkey(sock, "ret", 1.0)
     time.sleep(8.0)
+    return True
+
+
+def drive_window_trigger(sock):
     sendkey(sock, "alt-t", 0.6)
     sendkey(sock, "ret", 0.8)
     time.sleep(2.0)
-    return True
+
+
+# USER_EXT 区间（paging.h:119-120）；野值签名 0x2612??0c（PDE152，低字节 0x0c）。
+# 命中写进任一形态才算候选野指；正常 call/push 写栈槽的值记 benign。
+USER_EXT_LO = 0x2400000
+USER_EXT_HI = 0x2800000
+WILD_PREFIX = 0x26120000
+WILD_LO_MASK = 0xff
+WILD_LO_BYTE = 0x0c
+
+
+def is_wild(v):
+    if v is None:
+        return False
+    if USER_EXT_LO <= v < USER_EXT_HI:
+        return True
+    return (v & 0xffff0000) == WILD_PREFIX and (v & WILD_LO_MASK) == WILD_LO_BYTE
 
 
 def ksp_snapshot(rsp, name_to_addr):
@@ -356,12 +380,13 @@ def main(argv):
     hits = []
     final = {"crashed": False, "hits": hits, "ksp": None, "armed": None}
     try:
-        driver = drive_menu if args.group == "menu" else drive_window
-        if not driver(sock, args.settle):
+        pre = drive_menu_pre if args.group == "menu" else drive_window_pre
+        trig = drive_menu_trigger if args.group == "menu" else drive_window_trigger
+        if not pre(sock, args.settle):
             print("ERROR: 未到 shell 提示符")
             return 2
 
-        # 帧计数同步：等 GUI:frame 到达阈值再下点。
+        # 帧计数同步：等 GUI:frame 到达阈值再下点（先下点、后按触发键）。
         sync_deadline = time.time() + 90.0
         frames = 0
         while time.time() < sync_deadline:
@@ -381,6 +406,8 @@ def main(argv):
                           "watchpoints": ["0x%08x" % a for a in watches]}
 
         rsp.cont()
+        # 观察点挂上之后，再发触发键（menu=down / window=alt-t+ret）。
+        trig(sock)
         stop_deadline = time.time() + args.timeout
 
         while len(hits) < args.max_hits and time.time() < stop_deadline:
@@ -393,21 +420,31 @@ def main(argv):
             slot_vals = {"0x%08x" % a: rsp.read_mem(a, 4) for a in watches}
             pc_sym = ana.fmt_sym(addrs, rows, eip) if eip is not None else "?"
             hit_slot = ("0x%08x" % watch_addr) if watch_addr else None
+            hit_val = slot_vals.get(hit_slot)
+            if hit_slot is None:
+                role = "trap"
+            elif is_wild(hit_val):
+                role = "CANDIDATE-WRITER"
+            else:
+                role = "benign"
             rec = {
                 "n": len(hits) + 1,
                 "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "pc": ("0x%08x" % eip) if eip is not None else None,
                 "pc_symbol": pc_sym,
                 "hit_slot": hit_slot,
+                "hit_value": ("0x%08x" % hit_val) if hit_val is not None else None,
+                "role": role,
                 "slot_values": slot_vals,
+                "ksp": ksp_snapshot(rsp, name_to_addr),
                 "regs": {REG_NAMES[i]: ("0x%08x" % regs[i])
                          for i in range(min(len(regs), len(REG_NAMES)))},
                 "stop_reply": body,
             }
             hits.append(rec)
-            print("# 命中 #%d PC=%s %s slot=%s val=%s"
-                  % (rec["n"], rec["pc"], pc_sym, hit_slot,
-                     slot_vals.get(hit_slot)))
+            print("# 命中 #%d [%s] PC=%s %s slot=%s val=%s"
+                  % (rec["n"], role, rec["pc"], pc_sym, hit_slot,
+                     rec["hit_value"]))
 
             if final["crashed"] or len(hits) >= args.max_hits:
                 break
@@ -428,7 +465,12 @@ def main(argv):
             print("NO-HIT => stale-slot-hypothesis")
             print("# 槽在本运行内未被写；陈旧值被当返回地址弹出，指向帧模型/ksp 偏移错位。")
             return 1
-        print("# 共记录 %d 次命中；崩溃=%s。见 wp-hit.json" % (len(hits), final["crashed"]))
+        cands = [h for h in hits if h["role"] == "CANDIDATE-WRITER"]
+        print("# 共记录 %d 次命中；CANDIDATE-WRITER=%d；崩溃=%s。见 wp-hit.json"
+              % (len(hits), len(cands), final["crashed"]))
+        for c in cands:
+            print("# 候选写者：#%d PC=%s %s slot=%s val=%s"
+                  % (c["n"], c["pc"], c["pc_symbol"], c["hit_slot"], c["hit_value"]))
         return 0
     finally:
         if rsp is not None:
