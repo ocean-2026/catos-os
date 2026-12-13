@@ -15,3 +15,5 @@
 vprobe
 e3probe
 cc
+allocprobe
+heaptest
