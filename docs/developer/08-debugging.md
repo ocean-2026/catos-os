@@ -170,3 +170,15 @@ win=<窗口 id> + 最近 32 条路径事件
 - 同帧校验：`eax@ba10`、`ebx@ba04`、`ebp@b9fc` 与 QEMU 报的寄存器逐一吻合，整帧合法。
 
 配套转储（只读、不改控制流）：`E = &f->err + 0x10`，打 `[E−0x60, E+0x40)` 一段逐字标地址，再打 `cur_task->ksp` 五字、`tss.esp0`、`cr3` 与 `cur_task->space.dir`。**不要自己估 `esp − 0x10` 当锚点**（本轮就因此把 16 字窗口锚歪了）。
+
+## 探针跨上下文切换不可信（2026-12-14，ring0 #PF 排查）
+
+**结论（硬纪律）**：挂在 `task_sleep_ticks / reschedule / schedule_to` 这类会经 `cpu_switch_to` 切走再切回的函数上的帧指针探针，**其返回槽/帧读数跨切换不可信**，不能作为"槽被谁写坏"的证据。
+
+机理：
+- 调用链 `task_sleep_ticks → task_block(尾跳) → reschedule(尾跳) → schedule_to`，尾跳不压 RA；切走再切回后，`__builtin_frame_address(0)` / `[ebp+4]` 所指的帧可能已经不是原帧（同任务重入或不同任务复用同栈区），此时读到的是别人的槽。
+- `-O2` 下 `__builtin_return_address(0)` 还可能读寄存器/栈副本，而不是栈槽本身。
+
+判定实验（14h，3 窗 f1/f2/f3）：在 `schedule_to` 的 `cpu_switch_to` / `cpu_switch_park_and_resume` **前后各读一次同一绝对槽**（不依赖 ebp 重算，直接按记录的绝对地址），打 `PF:SWAP slot= before= after= tid= esp=`，并打 `frame_ok`（ebp 是否落在 shell kstack `[011da8a0,011de8a0)`）。三窗 39×3 次切换 **before 全部等于 after**，停车期间该槽无人写入；但 `frame_ok` 约一半为 0（切到/切自 idle 栈时帧指针不在 shell kstack）。
+
+**据此作废**：14c/14d 各窗 `PF:RAG-CORRUPT` 批次（`schedule_to`/`task_sleep_ticks` 自报的 saved/now 差异）按"帧指针假设可能读错"降级，**不作为写者证据**。后续若再监视栈槽，**只按绝对槽地址**读（开机/首次入帧时记录槽地址，全程不依赖 ebp 回溯），并在切换两侧对照 before/after；不要再用跨切换的 `[ebp+4]` 自读 RA 下结论。

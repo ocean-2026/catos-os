@@ -38,6 +38,7 @@ MOUSE_EV_RE = re.compile(r"MOUSE:abs|MOUSE:click")
 RAG_RE = re.compile(r"PF:RAG")
 RAG_FN_RE = re.compile(r"PF:RAG(?:-CORRUPT)? fn=")
 ESP_PROBE_RE = re.compile(r"PF:ESP")
+SWAP_RE = re.compile(r"PF:SWAP")
 
 MIN_FRAMES = 120
 
@@ -71,6 +72,7 @@ def analyze(txt, minframes=MIN_FRAMES):
     rag_lines = [ln for ln in txt.splitlines() if RAG_FN_RE.search(ln)]
     rag_boot = [ln for ln in txt.splitlines() if RAG_RE.search(ln) and not RAG_FN_RE.search(ln)]
     esp_lines = [ln for ln in txt.splitlines() if ESP_PROBE_RE.search(ln)]
+    swap_lines = [ln for ln in txt.splitlines() if SWAP_RE.search(ln)]
     valid = menu and maxframe >= minframes
     if crash and valid:
         verdict = "CRASH eip=%s esp=%s frames=%d" % (eip or "?", esp or "?", maxframe)
@@ -86,6 +88,7 @@ def analyze(txt, minframes=MIN_FRAMES):
         "rag_lines": rag_lines,
         "rag_boot": rag_boot,
         "esp_lines": esp_lines,
+        "swap_lines": swap_lines,
     }
 
 
@@ -204,6 +207,8 @@ def main(argv):
         "rag_boot": ana["rag_boot"],
         "esp_lines": ana["esp_lines"][:80],
         "esp_total": len(ana["esp_lines"]),
+        "swap_lines": ana["swap_lines"][:80],
+        "swap_total": len(ana["swap_lines"]),
         "mouse_events_approx": ana["mouse_events_approx"],
         "tick_proxy_frame_lines": ana["tick_proxy_frame_lines"],
         "verdict": ana["verdict"], "serial_bytes": len(txt),
@@ -226,6 +231,9 @@ def _write_outputs(out, summary, pfcr_lines):
             f.write(ln + "\n")
     with open(os.path.join(out, "esp.txt"), "w", encoding="utf-8") as f:
         for ln in summary.get("esp_lines", []):
+            f.write(ln + "\n")
+    with open(os.path.join(out, "swap.txt"), "w", encoding="utf-8") as f:
+        for ln in summary.get("swap_lines", []):
             f.write(ln + "\n")
 
 

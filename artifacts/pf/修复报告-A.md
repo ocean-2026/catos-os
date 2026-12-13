@@ -567,6 +567,22 @@ PF:TASK-DUMP zero-top=1
 - **结论**：排除"栈不平衡逐轮累积"这条路径；现有迹象指向"切换回来后栈槽/esp 被换掉（`ksp` 存取偏移错）"方向。下一步在 `cpu_switch_to` 前后补 `esp_before/esp_next` 与 `ksp` 落槽对照（探针已在 `schedule_to` 留 iter 0/1 点可接）。
 - 崩态 `eip=ab706803`（非内核 `.text` 段）、`esp=01006478`、`ebp=6a0cc483 bad`、`ksp=011dda24`；探针桩再次改变布局，eip 形态随构建漂移，不据此固定根因。
 
+#### 2.10.8 切换前后槽位对照实验 v2026-12-14h（2026-12-14 01:55）
+
+**目的**：质疑"钩子跨切换读帧"是测量伪影。在 `schedule_to` 的 `cpu_switch_to` / `cpu_switch_park_and_resume` 前后各按**绝对槽地址**读一次值（不依赖 ebp 回溯），打 `PF:SWAP slot= before= after= tid= esp=`，并打 `frame_ok`（ebp 是否落在 shell kstack `[011da8a0,011de8a0)`）。镜像 ISO `c85ec572` / PE `e3e230c2`，armed=1，零重诊断串。
+
+| 样本 | 帧 | verdict | eip | 切换次数 | before≠after | frame_ok 1/0 |
+|---|---|---|---|---|---|---|
+| f1 | 1681 | CRASH | `ad876803` | 39 | 0 | 21 / 20 |
+| f2 | 121 | CRASH | `ad876803` | 39 | 0 | 21 / 20 |
+| f3 | 1561 | CRASH | `ad876803` | 39 | 0 | 21 / 20 |
+
+- 三窗 watched slot 均为 `011de334`（本构建 task_sleep_ticks 帧槽；与 14d 的 `011dda54` 不同，布局随构建漂移，一窗一槽）。
+- **39×3 次切换 `before` 全部等于 `after`**：停车期间该绝对槽无人写入。
+- `frame_ok` 约一半为 0：切到/切自 idle 栈时 schedule_to 帧指针不在 shell kstack——**佐证跨切换时帧指针假设不可靠**。
+- **判定**：`before == after` 而早先 `PF:RAG-CORRUPT` 自报差异 ⇒ **钩子读错帧**。14c/14d 各批 `PF:RAG-CORRUPT`（`schedule_to`/`task_sleep_ticks` 的 saved/now）**整体降级为不可信，不作为写者证据**；后续监视只按绝对槽地址、切换两侧对照，不再用跨切换 `[ebp+4]` 自读 RA 下结论。该纪律已写入 `docs/developer/08-debugging.md`。
+- 三窗仍崩于 `ad876803`，但被踩的不是本次监视的槽；污染点在别处，按规约**停手不再加探针**，等新方案。
+
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
 本轮**未跑全量 15 门**：根因未闭合，window/menu 仍会 #PF，强行跑全量只会复现既有红项。当前可核实口径（沿用交接 §1 与上一轮全量门）：
