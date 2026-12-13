@@ -14,6 +14,7 @@
 #include "render.h"
 #include "rtc.h"
 #include "serial_log.h"
+#include "pf_rag.h"
 #include "task.h"
 #include "kstring.h"
 #include "keyboard.h"
@@ -2089,6 +2090,7 @@ static void menu_paint_sel(void) {
         gui_mark_dirty(r->id);
 #endif
     }
+    PF_RAG(menu_paint_sel);
 }
 
 static int menu_key(int code, void *ud) {

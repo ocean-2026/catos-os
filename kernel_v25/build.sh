@@ -106,6 +106,21 @@ if [ "${PF_AB_MOUSE_LOOP:-0}" = "1" ]; then
     CFLAGS="$CFLAGS -DCATOS_PF_AB_MOUSE_LOOP=1"
     echo "== A/B: mouse event loop dispatch shorted =="
 fi
+# PF_AB_PASTE=1: 中键粘贴 paste_hook 一路短路，其余 poll 逻辑保留。
+if [ "${PF_AB_PASTE:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_AB_PASTE=1"
+    echo "== A/B: middle-button paste shorted =="
+fi
+# PF_AB_SEL=1: 左键选区与拖拽重绘短路，其余 poll 逻辑保留。
+if [ "${PF_AB_SEL:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_AB_SEL=1"
+    echo "== A/B: left-selection/drag repaint shorted =="
+fi
+# PF_RAG=1: 返回地址守卫只打印（diag，默认关）。
+if [ "${PF_RAG:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_RAG=1"
+    echo "== PF:RAG return-address guard on =="
+fi
 
 # install-line 预览模式（PREVIEW=1）：安装介质镜像默认只读——界面可浏览、
 # 控件可点，但保存/改设置/装应用/建用户全部拦截。默认 0，门禁镜像保持可写。

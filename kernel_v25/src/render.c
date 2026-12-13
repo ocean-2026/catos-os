@@ -27,6 +27,7 @@
 #include "task.h"
 #include "kvheap.h"
 #include "serial_log.h"
+#include "pf_rag.h"
 
 #define CON_MAX_COLS 100        /* 800 / 8, the widest (VBE) terminal */
 #define CON_MAX_ROWS 80         /* 592 / 8  -> 75 rows, compact scale */
@@ -1698,13 +1699,16 @@ void con_mouse_poll(void) {
         /* Button edges first, so a wheel packet that also carries a button
          * change is not swallowed by the wheel branch. */
         if (e.changed & MOUSE_BTN_MID && (e.down & MOUSE_BTN_MID)) {
+#ifndef CATOS_PF_AB_PASTE
             if (paste_hook && !clip_empty()) paste_hook(clip_get(), clip_len());
             else                              paste_pending = 1;
+#endif
         }
         if (e.changed & MOUSE_BTN_RIGHT && (e.down & MOUSE_BTN_RIGHT)) {
             sel_clear();
             continue;
         }
+#ifndef CATOS_PF_AB_SEL
         if (e.changed & MOUSE_BTN_LEFT) {
             int cx, cy;
             cell_of_pixel(e.x, e.y, &cx, &cy);
@@ -1723,6 +1727,7 @@ void con_mouse_poll(void) {
             }
             continue;
         }
+#endif
 
         if (e.dz) {
             /* 3 lines per notch; delta > 0 = older history. */
@@ -1730,6 +1735,7 @@ void con_mouse_poll(void) {
             continue;
         }
 
+#ifndef CATOS_PF_AB_SEL
         if (sel_dragging) {
             int cx, cy;
             cell_of_pixel(e.x, e.y, &cx, &cy);
@@ -1741,7 +1747,9 @@ void con_mouse_poll(void) {
                 sel_repaint_box(cx, cy, cx, cy);
             }
         }
+#endif
     }
+    PF_RAG(con_mouse_poll);
 }
 
 int con_mouse_paste_taken(void) {
