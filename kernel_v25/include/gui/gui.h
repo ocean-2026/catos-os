@@ -250,6 +250,18 @@ block_id  gui_term_root(int i);
 /* ---- shell 命令入口 ---- */
 void      gui_shell_cmd(const char *arg);
 
+/* ---- 命令行注入（CLI CUA）：docs/developer/93-设计规格/gui/cli-cua.md ----
+ * `gui open/click/key/dump/shot/...` 把键鼠事件从命令行注入块桌面；同一套
+ * 命令经 sshd 的 exec/repl 通道可用（都走 cmd_gui → cua_cmd）。
+ *   cua_is_verb(): 首词是否命中注入动词表；0 = 不命中，交回 gui_shell_cmd。
+ *   cua_cmd():     执行一条注入命令；返回 0 或失败码（写进 shell 的 $?）。
+ *   cua_pump():    桌面服务循环每拍调用，执行排队命令（chrome.c 已接）。 */
+int       cua_is_verb(const char *arg);
+int       cua_cmd(const char *arg);
+void      cua_pump(void);
+int       cua_desktop_up(void);
+void      cua_usage(void);
+
 /* ---- v2 预留槽位（规格 §7，仅声明、v1 不实现；供给方为内核内模块） ----
  * gui_surface_attach(w,h) -> 指向 24bpp 不透明位图槽的指针；
  * gui_surface_dirty(x,y,w,h) 标记槽位脏区。v1 留空桩，链接期不提供定义。 */

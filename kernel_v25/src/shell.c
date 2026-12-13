@@ -1573,6 +1573,10 @@ static void cmd_rgb(const char *arg) {
 /* 块化声明式 GUI：进入图形块桌面（Esc 干净退回文本控制台）。
  * `gui idem` / `gui leak` 跑内核内自检探针，结果走串口 GUI: 行。 */
 static void cmd_gui(char *arg) {
+    /* CLI CUA（v2.85）：首词命中注入动词表（open/click/key/dump/shot/...）时走
+     * 命令行键鼠注入，返回值写进 $? 供 `&&` 串联；其余首词（无参 / 应用名 /
+     * 探针名，如 `shot-notepad`）原样交 gui_shell_cmd，旧行为一字不改。 */
+    if (cua_is_verb(arg)) { g_last_rc = cua_cmd(arg); return; }
     gui_shell_cmd(arg);
 }
 
