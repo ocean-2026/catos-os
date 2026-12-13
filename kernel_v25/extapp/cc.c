@@ -2131,23 +2131,12 @@ static int is_type_kw(void) {
 static int is_type_kw_at(token_t *t) {
     if (is_va_list_tok(t)) return 1;
     if (t->kind != TK_ID) return 0;
-    if (t->len == 3 && t->sp[0]=='i' && t->sp[1]=='n' && t->sp[2]=='t') return 1;
-    if (t->len == 4 && t->sp[0]=='c' && t->sp[1]=='h' && t->sp[2]=='a' && t->sp[3]=='r') return 1;
-    if (t->len == 4 && t->sp[0]=='v' && t->sp[1]=='o' && t->sp[2]=='i' && t->sp[3]=='d') return 1;
-    if (t->len == 8 && t->sp[0]=='u' && t->sp[1]=='n' && t->sp[2]=='s' && t->sp[3]=='i' &&
-        t->sp[4]=='g' && t->sp[5]=='n' && t->sp[6]=='e' && t->sp[7]=='d') return 1;
-    if (t->len == 6 && t->sp[0]=='s' && t->sp[1]=='t' && t->sp[2]=='r' &&
-        t->sp[3]=='u' && t->sp[4]=='c' && t->sp[5]=='t') return 1;
-    if (t->len == 5 && t->sp[0]=='u' && t->sp[1]=='n' && t->sp[2]=='i' &&
-        t->sp[3]=='o' && t->sp[4]=='n') return 1;
-    if (t->len == 5 && t->sp[0]=='s' && t->sp[1]=='h' && t->sp[2]=='o' &&
-        t->sp[3]=='r' && t->sp[4]=='t') return 1;
-    if (t->len == 4 && t->sp[0]=='l' && t->sp[1]=='o' && t->sp[2]=='n' && t->sp[3]=='g') return 1;
-    if (name_eqn("float", t->sp, t->len) || name_eqn("double", t->sp, t->len)) return 1;
-    if (t->len == 6 && t->sp[0]=='s' && t->sp[1]=='i' && t->sp[2]=='g' &&
-        t->sp[3]=='n' && t->sp[4]=='e' && t->sp[5]=='d') return 1;
-    if (t->len == 5 && t->sp[0]=='c' && t->sp[1]=='o' && t->sp[2]=='n' &&
-        t->sp[3]=='s' && t->sp[4]=='t') return 1;
+    if (name_eqn("int", t->sp, t->len) || name_eqn("char", t->sp, t->len) ||
+        name_eqn("void", t->sp, t->len) || name_eqn("unsigned", t->sp, t->len) ||
+        name_eqn("struct", t->sp, t->len) || name_eqn("union", t->sp, t->len) ||
+        name_eqn("short", t->sp, t->len) || name_eqn("long", t->sp, t->len) ||
+        name_eqn("float", t->sp, t->len) || name_eqn("double", t->sp, t->len) ||
+        name_eqn("signed", t->sp, t->len) || name_eqn("const", t->sp, t->len)) return 1;
     for (int i = 0; i < g_nalias; i++)
         if (name_eqn(g_alias[i].name, t->sp, t->len)) return 1;
     return 0;
