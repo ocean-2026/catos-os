@@ -11,7 +11,8 @@ session on the `installed-shell` branch: no wizard opens, injected content
 survives.
 
 The pristine seed image (`kernel_v25/catos_disk.img`) is never written here;
-callers seed only their own disposable copy.
+callers seed only their own disposable copy.  If the volume has no ETC
+directory yet, one is created in the root before the marker file is written.
 
 usage:
     python3 tests/fat_seed_installed.py <img> [marker-text]
@@ -84,6 +85,27 @@ def _clus_off(g, c):
     return g["data_off"] + (c - 2) * g["spc"] * g["bps"]
 
 
+def _alloc_cluster(g, img):
+    for c in range(3, g["total_cl"]):
+        if _fat_get(g, img, c) == 0:
+            _fat_set(g, img, c, EOC)
+            return c
+    raise RuntimeError("no free cluster in seed image")
+
+
+def _free_slot_in(g, img, cl):
+    """Return abs file offset of a free (0x00 / 0xE5) dirent in a dir chain."""
+    seen, cur = set(), cl
+    while 2 <= cur < 0x0FFFFFF8 and cur not in seen:
+        seen.add(cur)
+        buf = _read(img, _clus_off(g, cur), g["spc"] * g["bps"])
+        for i in range(0, len(buf), 32):
+            if buf[i] in (0x00, 0xE5):
+                return _clus_off(g, cur) + i
+        cur = _fat_get(g, img, cur)
+    return None
+
+
 def _dir_entries(g, img, cl):
     """Yield (abs_off, attr, cluster, size, raw) for non-free entries."""
     seen, c = set(), cl
@@ -103,15 +125,41 @@ def _dir_entries(g, img, cl):
         c = _fat_get(g, img, c)
 
 
-def already_installed(g, img):
-    for _off, attr, _cl, _sz, e in _dir_entries(g, img, g["root_clus"]):
+def _find_etc(g, img):
+    for _off, attr, clus, _sz, e in _dir_entries(g, img, g["root_clus"]):
         if attr == 0x10 and e[0:8].decode("latin-1").strip().upper() == "ETC":
-            etc_clus = (int.from_bytes(e[20:22], "little") << 16) | \
-                int.from_bytes(e[26:28], "little")
-            for _o, _a, _c, _s, ee in _dir_entries(g, img, etc_clus):
-                if ee[0:11] == name83("install", "ok"):
-                    return True
+            return clus
+    return None
+
+
+def already_installed(g, img):
+    etc = _find_etc(g, img)
+    if etc is None:
+        return False
+    for _o, _a, _c, _s, ee in _dir_entries(g, img, etc):
+        if ee[0:11] == name83("install", "ok"):
+            return True
     return False
+
+
+def _ensure_etc(g, img):
+    """Return ETC dir cluster, creating a minimal one in root if absent."""
+    etc = _find_etc(g, img)
+    if etc is not None:
+        return etc
+    etc = _alloc_cluster(g, img)
+    # empty directory cluster (zeroed)
+    _write(img, _clus_off(g, etc), b"\x00" * g["spc"] * g["bps"])
+    slot = _free_slot_in(g, img, g["root_clus"])
+    if slot is None:
+        raise RuntimeError("root directory full; cannot add ETC")
+    ent = bytearray(32)
+    ent[0:11] = name83("etc")
+    ent[11] = 0x10  # directory
+    ent[20:22] = struct.pack("<H", (etc >> 16) & 0xFFFF)
+    ent[26:28] = struct.pack("<H", etc & 0xFFFF)
+    _write(img, slot, bytes(ent))
+    return etc
 
 
 def seed_install_ok(img, marker=b"installed\n"):
@@ -120,44 +168,15 @@ def seed_install_ok(img, marker=b"installed\n"):
     if already_installed(g, img):
         return False
 
-    # locate ETC directory cluster from root.
-    etc_clus = None
-    for _off, attr, clus, _sz, e in _dir_entries(g, img, g["root_clus"]):
-        if attr == 0x10 and e[0:8].decode("latin-1").strip().upper() == "ETC":
-            etc_clus = clus
-            break
-    if etc_clus is None:
-        raise RuntimeError("etc directory not found in seed image")
+    etc_clus = _ensure_etc(g, img)
 
-    # free slot in ETC directory.
-    slot = None
-    for c in (etc_clus,):
-        seen, cur = set(), c
-        while 2 <= cur < 0x0FFFFFF8 and cur not in seen:
-            seen.add(cur)
-            buf = _read(img, _clus_off(g, cur), g["spc"] * g["bps"])
-            for i in range(0, len(buf), 32):
-                if buf[i] in (0x00, 0xE5):
-                    slot = _clus_off(g, cur) + i
-                    break
-            if slot:
-                break
-            cur = _fat_get(g, img, cur)
+    slot = _free_slot_in(g, img, etc_clus)
     if slot is None:
         raise RuntimeError("etc directory full")
 
-    # allocate one free cluster.
-    new_clus = None
-    for c in range(3, g["total_cl"]):
-        if _fat_get(g, img, c) == 0:
-            new_clus = c
-            break
-    if new_clus is None:
-        raise RuntimeError("no free cluster in seed image")
-
+    new_clus = _alloc_cluster(g, img)
     chunk = marker.ljust(g["spc"] * g["bps"], b"\x00")
     _write(img, _clus_off(g, new_clus), chunk)
-    _fat_set(g, img, new_clus, EOC)
 
     ent = bytearray(32)
     ent[0:11] = name83("install", "ok")
