@@ -25,6 +25,11 @@ static clip_rect_t g_clip;          /* 当前帧生效裁剪口（递归帧保�
  * 用于区分「悬空 block 上跑旧 render」与「render 函数内部炸」。 */
 volatile uint32_t g_draw_id, g_draw_kind, g_draw_render;
 
+/* PF:NODE 环形留档（临时诊断，只记最近 8 个进入绘制的节点；不改控制流）。 */
+#define PF_NODE_RING 8
+static struct { uint32_t seq, id, kind, render, parent; } pf_node_ring[PF_NODE_RING];
+static uint32_t pf_node_n;
+
 /* 降级直画路径的窗口矩形裁剪栈：damage 口之上再交窗口根矩形，用完弹回。 */
 #define CLIP_STACK_MAX 8
 static clip_rect_t g_clip_stack[CLIP_STACK_MAX];
@@ -1445,6 +1450,23 @@ static void paint_node_r(block *b, clip_rect_t parent) {
     if (!b || !b->visible) return;
     const block *prev_cur = paint_cur;
     paint_cur = b;
+
+    /* PF:NODE：进入绘制的节点留档（环形 8）；崩溃前最后一条即正在画的块。 */
+    {
+        uint32_t _ni = pf_node_n % PF_NODE_RING;
+        pf_node_ring[_ni].seq    = pf_node_n;
+        pf_node_ring[_ni].id     = (uint32_t)b->id;
+        pf_node_ring[_ni].kind   = (uint32_t)b->kind;
+        pf_node_ring[_ni].render = (uint32_t)(uintptr_t)b->render;
+        pf_node_ring[_ni].parent = b->parent ? (uint32_t)b->parent->id : 0;
+        pf_node_n++;
+        ser_write("PF:NODE id=");  ser_hex("", (uint32_t)b->id);
+        ser_write(" kind=");       ser_hex("", (uint32_t)b->kind);
+        ser_write(" render=");     ser_hex("", (uint32_t)(uintptr_t)b->render);
+        ser_write(" par=");        ser_hex("", pf_node_ring[_ni].parent);
+        ser_write(" seq=");        ser_hex("", pf_node_n);
+        ser_write("\n");
+    }
 
     int clip_self = (b->overflow != OVF_VISIBLE);
     clip_rect_t own = parent;

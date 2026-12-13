@@ -390,6 +390,17 @@ static int cov_at(int slot, int wide, const void *g, int tx, int ty,
 static void draw_glyph(block *b, int x, int y, int slot, int wide,
                        const void *g, int cw, int ch, int bold, uint32_t fg,
                        int eight) {
+    /* PF:TXT-src：字形源指针区间断言（越界只打不 abort；合法字模在 .rodata 内）。 */
+    {
+        extern char _bss_end[];
+        uint32_t _g = (uint32_t)(uintptr_t)g;
+        if (g && (_g < 0x1000000u || _g >= (uint32_t)_bss_end)) {
+            ser_write("PF:TXT-src id="); ser_hex("", (uint32_t)b->id);
+            ser_write(" g=");          ser_hex("", _g);
+            ser_write(" ret=");        ser_hex("", (uint32_t)__builtin_return_address(0));
+            ser_write("\n");
+        }
+    }
     for (int ty = 0; ty < ch; ty++) {
         for (int tx = 0; tx < cw; tx++) {
             int cov = cov_at(slot, wide, g, tx, ty, eight);
@@ -462,6 +473,11 @@ static void draw_line(block *b, int x0, int y, const txt_line_t *ln,
 
 void txt_draw_block_lr(block *b, uint32_t fg, int l_inset, int r_inset) {
     if (!b || !b->text) return;
+    /* PF:TXT：文本块进入绘制留档（临时诊断，只打不 abort）。 */
+    ser_write("PF:TXT id=");  ser_hex("", (uint32_t)b->id);
+    ser_write(" kind=");      ser_hex("", (uint32_t)b->kind);
+    ser_write(" fs=");        ser_hex("", b->font_size);
+    ser_write("\n");
     extern volatile uint32_t g_txt_phase;
     g_txt_phase = 1;
     if (l_inset < 0) l_inset = 0;
