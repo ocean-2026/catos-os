@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-13 16:39:48
+- 运行时间: 2026-12-13 16:40:51
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **155**
-- 实际 PASS: **147**；实际 FAIL: **8**
+- 用例总数: **204**
+- 实际 PASS: **195**；实际 FAIL: **9**
 
 > 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，未做美化。
 
@@ -165,3 +165,52 @@
 | 153 | `153-ge.c` | arith-promotion | PASS | **PASS** | 71 | - |
 | 154 | `154-le.c` | arith-promotion | PASS | **PASS** | 71 | - |
 | 155 | `155-ne.c` | arith-promotion | PASS | **PASS** | 71 | - |
+| 156 | `156-logical-not.c` | arith-promotion | PASS | **PASS** | 64 | - |
+| 157 | `157-ptr-sub.c` | pointer | PASS | **PASS** | 128 | - |
+| 158 | `158-addr-array.c` | pointer | PASS | **PASS** | 73 | - |
+| 159 | `159-func-retptr.c` | pointer | PASS | **PASS** | 116 | - |
+| 160 | `160-void-func.c` | func-pointer | PASS | **PASS** | 79 | - |
+| 161 | `161-const-global.c` | const-semantics | PASS | **PASS** | 62 | - |
+| 162 | `162-struct-array-global.c` | struct-member | PASS | **PASS** | 118 | - |
+| 163 | `163-global-array-init.c` | init-list | PASS | **PASS** | 87 | - |
+| 164 | `164-div.c` | arith-promotion | PASS | **PASS** | 68 | - |
+| 165 | `165-mod.c` | arith-promotion | PASS | **PASS** | 70 | - |
+| 166 | `166-add-assign.c` | arith-promotion | PASS | **PASS** | 107 | - |
+| 167 | `167-sub-assign.c` | arith-promotion | PASS | **PASS** | 109 | - |
+| 168 | `168-mul-assign.c` | arith-promotion | PASS | **PASS** | 108 | - |
+| 169 | `169-div-assign.c` | arith-promotion | PASS | **PASS** | 110 | - |
+| 170 | `170-char-escape.c` | string-literal | PASS | **PASS** | 75 | - |
+| 171 | `171-str-concat.c` | string-literal | FAIL | **FAIL** | 0 | cc: line 6: expected ; [token: kind 3] |
+| 172 | `172-multi-decl.c` | arith-promotion | PASS | **PASS** | 128 | - |
+| 173 | `173-nested-block.c` | control-flow | PASS | **PASS** | 125 | - |
+| 174 | `174-recursion.c` | control-flow | PASS | **PASS** | 161 | - |
+| 175 | `175-short.c` | arith-promotion | PASS | **PASS** | 76 | - |
+| 176 | `176-uchar.c` | char-signedness | PASS | **PASS** | 75 | - |
+| 177 | `177-schar.c` | char-signedness | PASS | **PASS** | 77 | - |
+| 178 | `178-array-param-1d.c` | array-decay | PASS | **PASS** | 176 | - |
+| 179 | `179-double-ptr.c` | pointer | PASS | **PASS** | 110 | - |
+| 180 | `180-neg-const.c` | arith-promotion | PASS | **PASS** | 76 | - |
+| 181 | `181-nested-ternary.c` | arith-promotion | PASS | **PASS** | 153 | - |
+| 182 | `182-array-size1.c` | array-decay | PASS | **PASS** | 112 | - |
+| 183 | `183-global-scalar2.c` | init-list | PASS | **PASS** | 71 | - |
+| 184 | `184-static-local-counter.c` | type-decl | PASS | **PASS** | 107 | - |
+| 185 | `185-char-array-str.c` | string-literal | PASS | **PASS** | 131 | - |
+| 186 | `186-long.c` | arith-promotion | PASS | **PASS** | 74 | - |
+| 187 | `187-shift-left.c` | bitwise | PASS | **PASS** | 67 | - |
+| 188 | `188-compare-chain.c` | arith-promotion | PASS | **PASS** | 174 | - |
+| 189 | `189-struct-pass.c` | struct-member | PASS | **PASS** | 120 | - |
+| 190 | `190-for-if.c` | control-flow | PASS | **PASS** | 274 | - |
+| 191 | `191-char-sub.c` | char-signedness | PASS | **PASS** | 105 | - |
+| 192 | `192-uint.c` | arith-promotion | PASS | **PASS** | 85 | - |
+| 193 | `193-array-of-ptr.c` | array-decay | PASS | **PASS** | 124 | - |
+| 194 | `194-global-two.c` | init-list | PASS | **PASS** | 77 | - |
+| 195 | `195-str-char-assign.c` | string-literal | PASS | **PASS** | 191 | - |
+| 196 | `196-local-block-fn.c` | func-pointer | PASS | **PASS** | 94 | - |
+| 197 | `197-global-char-array.c` | string-literal | PASS | **PASS** | 86 | - |
+| 198 | `198-ptr-local-init.c` | pointer | PASS | **PASS** | 92 | - |
+| 199 | `199-array-mul-init.c` | init-list | PASS | **PASS** | 136 | - |
+| 200 | `200-comp-mod.c` | arith-promotion | PASS | **PASS** | 112 | - |
+| 201 | `201-short-array.c` | arith-promotion | PASS | **PASS** | 106 | - |
+| 202 | `202-char-eq.c` | string-literal | PASS | **PASS** | 71 | - |
+| 203 | `203-static-global-array.c` | type-decl | PASS | **PASS** | 83 | - |
+| 204 | `204-comp-xor.c` | bitwise | PASS | **PASS** | 109 | - |
