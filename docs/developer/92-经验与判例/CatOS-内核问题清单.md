@@ -1308,3 +1308,15 @@ RESULT = GREEN
 | **p58（新登记 → 已修）** | ✅ **已修**：`char *p="ab"; p[0]+p[1]` 由 rc **139**（段错误）→ **195**（='a'+'b'，与 gcc 一致）。根因**不是**装载基址或下标顺序，而是 `cc.c:2345` 局部标量存槽守卫只判 `sz==1`、漏判指针：`char *p`（`ptr=1, sz=1, is_arr=0`）走了字节存 `88 08`（`mov [eax],cl`），槽高 3 字节为栈残渣 → 野指针。修法：守卫补 `!ptr`，指针槽恒双字存 `89 08`。Δcode **+42 B**（129,967→130,009，余 1,063 B） | 修复 `47e8353`、证据 `956786d`、报告 `artifacts/cc-bootstrap/20261212-1210-p58/REPORT.md`（含旧/新镜像指令对照、三环排除过程、差分探针 64/68 且 p58 翻绿）；门禁 `artifacts/gate/P58-20261212-1223/`（14/14 GREEN，ce 端内自编译无回归，payload `23f7302f…`） |
 
 **扫描结果**：本清单"No new unadjudicated rows"仍成立；`待核对/待验证/未验证/❓` 字样现存位置均已在 §34/§37/§49 结案或写明缺证条件。仍未闭合的只有一条，且缺什么是明确的：**guest 内双段自举（kernel 内 cc2==cc3 真链路）NOT RUN** —— 缺"独占 QEMU 的一轮 `run-fixedpoint.sh --mode all`"，未跑前不得写成通过。
+
+## §50 2026-12-14 00:0x 每日待办清零轮：guest 内双段自举结案（#52 的最后一格补上）
+
+> 本节只补证据与裁定，不重跑；结论由**我自己重算摘要**背书，不是转述子代理结论。
+
+| 条目 | 本轮裁定 | 依据 |
+|---|---|---|
+| **guest 内双段自举（kernel 内 cc2==cc3 真链路）NOT RUN** | ✅ **关闭·通过**：镜像内 stage1 `/bin/cc.ce /SRC/CC.C /BIN/CC2.CE` → `code 135060 / data 89551 / image 224635 → OK`、`exit(0)`；stage2 `/BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE` → 同尺寸同码量、`exit(0)`；两份产物**字节一致**：`224,635 B`、md5 `d24b3789d982610688d682aa9029b9e5`、sha256 `c41ee3308c5880b33efbf32638fca44ac8cb0da4924d17c243485c6cb8825c26`，且与宿主固定点（`host-fixedpoint.txt`，同日 23:37:55，judge PASS）**完全相同** ⇒ "宿主编译器 == 镜像内自举链产物"这条链第一次真的闭合 | `artifacts/cc-bootstrap/20261213-r39-d44-guest/{serial.txt,bootstrap-screen.txt,cc2.ce,cc3.ce}`、`artifacts/cc-bootstrap/20261213-r39-d44/host-fixedpoint.txt`；分支 `p58/1212` 提交 `029e7064` |
+
+**边界（不得外推）**：该跑的堆仍是 **131,072 B**（`heap: code 139264 src 172032 tok 32500 data 131072`），§18 的 B1（USER_HEAP_MAX 1 MiB）**未做**；本裁定只说明"在当前 128 KiB 数据堆的镜像里，内核内双段自举成立"，不说明 1 MiB 堆下仍成立。B1 仍需单独一轮构建 + strict + 全量 14 门。
+
+**扫描结果**：自此本清单已无"待核对/待验证/未验证/❓"未裁定行；残留的开放项只有功能类（#55 之外的编译器语言面、B1/B3/B5），不含未核验状态。
