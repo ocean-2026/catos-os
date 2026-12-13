@@ -652,6 +652,13 @@ PF:SWAPREC n=2 prev_k=01302ac0 next_k=011dc2d4 ebp=01302b1c esp=01302ae4 save_es
 - 单点守卫窗 g1 **1201 帧**崩 `eip=2612180c cr2=2612180c esp=011daa14`，无 `01000015` 早崩，守卫跳过=0。⇒ 基线缺陷形态保留；本窗未捕获到非法 `on_click` 回调。
 - 注：ctrl HEAD 基线 PE/ISO 与 sub-ctrl `22891b3f`/`faf08bff` sha 不同——sub-ctrl 来自 wt-shell 工作树提交（函数位移高约 0x340），非 ctrl HEAD；行为级一致（进桌面 → 0x2612xx0c 崩）。
 
+**8 点回调守卫（2026-12-14 02:54，窗 i1）**：
+- 守卫点：paint `render`、registry `kf/wf`、input `on_click/on_drag/on_rclick/on_dblclick/wheel/key/inject_key`；每点 `fp && guard_ok(fp)`，区间 `[0x01000000, 0x01a40000)`（上界 `_bss_end≈0x1a2f0a8` 之上留余量，不引 `_bss_end`）；跳过打 `[guard] skip <fn> fp=%08x t=%d`，计数 `g_guard_skip`。共享头 `include/pf_guard.h`。
+- 自证：`_start=01000020`；PE 内除 `[guard]` 外零探针诊断串；镜像 ISO `a64ac450` / PE `353aaeea`。
+- **i1：1621 帧**崩 `eip=2612220c cr2=2612220c esp=011dba14`，无 `01000015`；**回调守卫 `[guard] skip` 命中 0 条**（串口唯一 `[guard]` 行是基线 `paging.c` 静态槽自检，非本守卫）。
+- **判读**：崩点回到 `0x2612xx0c` 但 8 槽零命中 ⇒ 坏的不是这 8 个回调槽；转 §44.3 查 `cvchan.c:134 vma_mmap_anon` 用户缓冲链路、`task.c:2528` CE `SYS_MMAP` 对象 `+0x0c`。
+- **样本可信度降级**：u/v/w、e1–e3、f1–f3、g1–g3、h1–h3 等旧窗跑在含未门控探针的树上，读数可用性降级（不推翻已记结论）。
+
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
 本轮**未跑全量 15 门**：根因未闭合，window/menu 仍会 #PF，强行跑全量只会复现既有红项。当前可核实口径（沿用交接 §1 与上一轮全量门）：
