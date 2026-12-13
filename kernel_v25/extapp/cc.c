@@ -2143,8 +2143,7 @@ static int is_type_kw_at(token_t *t) {
     if (t->len == 5 && t->sp[0]=='s' && t->sp[1]=='h' && t->sp[2]=='o' &&
         t->sp[3]=='r' && t->sp[4]=='t') return 1;
     if (t->len == 4 && t->sp[0]=='l' && t->sp[1]=='o' && t->sp[2]=='n' && t->sp[3]=='g') return 1;
-    if (t->len == 5 && t->sp[0]=='f' && t->sp[1]=='l' && t->sp[2]=='o' && t->sp[3]=='a' && t->sp[4]=='t') return 1;
-    if (t->len == 6 && t->sp[0]=='d' && t->sp[1]=='o' && t->sp[2]=='u' && t->sp[3]=='b' && t->sp[4]=='l' && t->sp[5]=='e') return 1;
+    if (name_eqn("float", t->sp, t->len) || name_eqn("double", t->sp, t->len)) return 1;
     if (t->len == 6 && t->sp[0]=='s' && t->sp[1]=='i' && t->sp[2]=='g' &&
         t->sp[3]=='n' && t->sp[4]=='e' && t->sp[5]=='d') return 1;
     if (t->len == 5 && t->sp[0]=='c' && t->sp[1]=='o' && t->sp[2]=='n' &&
