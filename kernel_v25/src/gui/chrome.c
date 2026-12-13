@@ -161,6 +161,7 @@ static int      np_min_probe = 0;
 static int      np_dlg_shot = 0;   /* 探针 T-06-07-06：小窗 + 保存询问框几何 */
 static int      np_min_hold = 0;  /* 探针：最小化后保持，供像素取证 */ /* 探针 T-06-17：点黄点最小化 + 逐帧看 vis/mined */
 static int      probe_menu_tall = 0;
+static int      menu_hdr_probe = 0;  /* T-2026-12-12-02：字母头逐块打点 */
 
 /* 任务栏固定列表持久化（cfg.c key=value，/etc/taskbar.cfg）；只读会话
  * （preview/ISO）降级为内存态，不写盘、不假报成功，并给出串口/控制台提示。 */
@@ -1778,6 +1779,9 @@ void gui_lang_sync(void) {
 /* ---- 开始菜单（LAYER_OVERLAY，模态） ---------------------------------- */
 
 static block_id menu_root = 0;
+static block_id menu_apps_col = 0;   /* T-2026-12-12-02：全部应用列（字母头挂在其下） */
+static char     menu_grp_hdr[26][2]; /* T-2026-12-12-02：字母头持久串槽（b_text 存指针不拷贝，
+                                          栈上两字节字符随循环出作用域悬空，渲染回退成 `?`） */
 static int      menu_open = 0;
 
 /* B12: 开始菜单行文案重解析。动作项按动作码映射回 app_en/app_zh 对；
@@ -2272,7 +2276,8 @@ void gui_menu_open(void) {
 
     /* 固定网格（无搜索词时展示；固定项右键可取消）。3 列瓷砖布局。 */
     if (!searching && pin_n > 0) {
-        blk_spec ph = spec_panel(LAYER_OVERLAY, 0, 14, 0);
+        /* T-2026-12-12-02：节标题行高 = 字高 16（8×16 固定档），14px 块把字形下沿裁成碎片。 */
+        blk_spec ph = spec_panel(LAYER_OVERLAY, 0, 16, 0);
         b_text(main_id, &ph, trs("Pinned", "固定"));
         const shell_app_t *pins[PIN_MAX]; int pn = 0;
         for (int i = 0; i < pin_n && pn < PIN_MAX; i++) {
@@ -2301,12 +2306,14 @@ void gui_menu_open(void) {
 
     /* 所有应用：过滤词命中标签即显示；先按英文名（忽略 & 与大小写）排序，
      * 再按首字母分组，列表超高由主列 OVF_SCROLL 内部滚动。 */
-    blk_spec ah = spec_panel(LAYER_OVERLAY, 0, 14, 0);
+    /* T-2026-12-12-02：同上，节标题行高取字高 16，不裁字形。 */
+    blk_spec ah = spec_panel(LAYER_OVERLAY, 0, 16, 0);
     b_text(main_id, &ah, trs("All apps", "所有应用"));
     blk_spec ac = spec_panel(LAYER_OVERLAY, 0, 0, 0);
     ac.grow = 1; ac.align_cross = XALN_STRETCH;
     ac.overflow = OVF_SCROLL;
     block_id apps_col = b_column(main_id, &ac);
+    menu_apps_col = apps_col;
 
     const shell_app_t *sorted[SHELL_APP_N];
     int sn = 0;
@@ -2335,9 +2342,15 @@ void gui_menu_open(void) {
             }
         }
         if (grp != last_grp) {
-            char g[2] = { grp, 0 };
-            blk_spec gh = spec_panel(LAYER_OVERLAY, 0, 14, 0);
-            b_text(apps_col, &gh, g);
+            int gi = grp - 'A';
+            if (gi >= 0 && gi < 26) {
+                menu_grp_hdr[gi][0] = grp;
+                menu_grp_hdr[gi][1] = 0;
+            }
+            /* T-2026-12-12-02：A–Z 分组字母头行高 = 字高 16；旧 14px 块把
+             * 16px 字形裁成碎片（证据 artifacts/nightfix-1212/shell-merge/evidence.md §3）。 */
+            blk_spec gh = spec_panel(LAYER_OVERLAY, 0, 16, 0);
+            b_text(apps_col, &gh, (gi >= 0 && gi < 26) ? menu_grp_hdr[gi] : "?");
             last_grp = grp;
         }
         menu_app_row(apps_col, a, 0);
@@ -2416,6 +2429,7 @@ void gui_menu_open(void) {
 void gui_menu_close(void) {
     if (!menu_open) return;
     if (menu_root) { b_remove(menu_root); menu_root = 0; }
+    menu_apps_col = 0;
     menu_clear_inert();
     gui_set_key_hook(0, 0);
     menu_row_n = 0; menu_sel = -1;
@@ -2459,6 +2473,26 @@ static void menu_scroll_bottom(void) {
         block *r = btable_get(menu_row_ids[i]);
         if (r) gui_mark_dirty(r->id);
     }
+}
+
+/* T-2026-12-12-02：A–Z 分组字母头逐块打点：label / x,y,w,h。
+ * 判据：直接挂在全部应用列下的文本块 h == 字高 16（旧 14px 块把 16px 字形下沿裁成碎片）。 */
+static void menu_report_headers(void) {
+    block *col = btable_get(menu_apps_col);
+    if (!col) { ser_write("GUI:menuhdr none\n"); return; }
+    int n = 0;
+    for (block *c = col->first_child; c; c = c->next_sibling) {
+        if (c->kind != BLK_TEXT) continue;
+        n++;
+        ser_write("GUI:menuhdr label=");
+        ser_write(c->text ? c->text : "?");
+        ser_write(" x="); ser_dec(c->x);
+        ser_write(" y="); ser_dec(c->y);
+        ser_write(" w="); ser_dec(c->w);
+        ser_write(" h="); ser_dec(c->h);
+        ser_write("\n");
+    }
+    ser_write("GUI:menuhdr count="); ser_dec(n); ser_write("\n");
 }
 
 /* D 轮探针：把菜单 / 任务栏 / 开始按钮矩形与几何状态打到串口，供像素断言对照。 */
@@ -7257,6 +7291,7 @@ void gui_shell_cmd(const char *arg) {
     if (!strcmp_probe(word, "scroll-residue")) sr_mode = rest ? rest : "bottom";
     if (!strcmp_probe(word, "shot-menu"))  { shot_menu = 1; probe_menu_raise = 1; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-menu-geo")) { shot_menu = 1; probe_no_sample = 1; }
+    else if (!strcmp_probe(word, "menu-headers"))  { shot_menu = 1; menu_hdr_probe = 1; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-controls")) { shot_controls = 1; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-controls-card")) { shot_controls = 1; probe_no_sample = 1; probe_card_only = 1; }
     else if (!strcmp_probe(word, "shot-e1-btn")) { e1_btn = 1; probe_no_sample = 1; e1_state = rest ? rest : "idle"; }
@@ -7414,6 +7449,7 @@ void gui_shell_cmd(const char *arg) {
         gui_menu_open();
         if (probe_menu_tall) gui_frame();
         menu_report_rects();
+        if (menu_hdr_probe) menu_report_headers();
         if (probe_nav) {
             ser_write("MENU:nav rows="); ser_dec(menu_row_n); ser_write("\n");
             for (int i = 0; i < menu_row_n; i++) {
