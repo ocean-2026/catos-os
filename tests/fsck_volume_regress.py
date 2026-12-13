@@ -39,6 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from qemu_driver import (boot, find_qemu, kill_qemu, screen_text, sendkey,
                          type_text, wait_for_prompt, force_text)
+from inject_any import inject_file
 
 PORT = 4561
 FAT32_EOC = 0x0FFFFFFF
@@ -272,6 +273,10 @@ def strip_autostart(path):
 def patch_image(src, dst):
     shutil.copy2(src, dst)
     strip_autostart(dst)
+    # P1-2：与 crash_attack 同一根因——种子盘缺 /etc/install.ok，开机走
+    # wizard-first 重放向导、重建 FS，文本 shell 到不了，fsck 扫描永不产出。
+    # 补 install.ok 落到 installed-shell 分支，避免向导重放。
+    inject_file(dst, b"CATOS-INSTALLED\n", "INSTALL.OK", "ETC")
     G = parse_geometry(dst)
 
     free = [c for c in range(2, G["hi"]) if fat_get(G, dst, c) == 0]

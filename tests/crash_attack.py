@@ -323,7 +323,7 @@ def prepare_disk(a):
     still hold the working image open on Windows -> retry with back-off.
     The host disk here is nearly full, so exactly one 64 MiB copy exists at
     a time and it is deleted afterwards."""
-    inj = os.path.join(HERE, "inject_any.py")
+    from inject_any import inject_file
     for attempt in range(12):
         try:
             if os.path.exists(DISK_RUN):
@@ -336,12 +336,18 @@ def prepare_disk(a):
                 raise
             time.sleep(1.5)
     strip_autostart(DISK_RUN)
+    # P1-2：种子盘原本缺 /etc/install.ok，开机走 wizard-first 重放安装向导，
+    # install.c 重建 FS /bin 时把刚注入的攻击 CE 抹掉（spawn -2）。给一次性副本
+    # 补写 install.ok 标记，分支落到 installed-shell，不再开向导、不重建 /bin，
+    # 注入的 CE 才能被 run 解析。内容与安装盘一致：CATOS-INSTALLED\n。
+    inject_file(DISK_RUN, b"CATOS-INSTALLED\n", "INSTALL.OK", "ETC")
     if a["ce"]:
-        sh([sys.executable, inj, DISK_RUN,
-            os.path.join(CE_BIN, CE_SRC[a["ce"]]), a["ce"]])
+        inject_file(DISK_RUN,
+                    open(os.path.join(CE_BIN, CE_SRC[a["ce"]]), "rb").read(),
+                    a["ce"])
     else:
         for f in sorted(os.listdir(BAD_DIR)):
-            sh([sys.executable, inj, DISK_RUN, os.path.join(BAD_DIR, f), f])
+            inject_file(DISK_RUN, open(os.path.join(BAD_DIR, f), "rb").read(), f)
 
 
 def run_one(qemu, a, log):

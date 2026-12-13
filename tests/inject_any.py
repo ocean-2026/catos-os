@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Inject a file into /BIN/ on a CatOS-formatted FAT32 volume.
+"""Inject a file into a named directory on a CatOS-formatted FAT32 volume.
 
-Usage: inject_any.py <img> <src-file> <8.3-NAME>   e.g. TEST_AB.CE
+Usage:
+    inject_any.py <img> <src-file> <8.3-NAME> [DIR]   e.g. TEST_AB.CE [BIN]
+
+DIR defaults to BIN; pass ETC to drop a marker file (e.g. INSTALL.OK) into
+the etc directory. The same writer is reused by the ce fixture to stop the
+wizard-first replay from rebuilding /bin and wiping the injected attack CEs.
 
 P1-7 -- the FAT geometry is now READ FROM THE DISK instead of being
 hard-coded.  The old version assumed RSVD=33 / SPC=8 / FAT_SZ=8192 (a 4 GiB
@@ -27,14 +32,6 @@ is unchanged.
 import struct
 import sys
 
-if len(sys.argv) < 4:
-    print(__doc__)
-    sys.exit(2)
-
-IMG = sys.argv[1]
-SRC = sys.argv[2]
-NAME83 = sys.argv[3]
-
 # Build a standard 8.3 directory entry (8-char name + 3-char ext, NO dot,
 # space padded).  The rules mirror the kernel's fat_name83() in src/fat.c:
 # the LAST dot separates base from extension, both are upper-cased, the
@@ -51,172 +48,141 @@ def name83_bytes(name):
     return bytes(out)
 
 
-name_bytes = name83_bytes(NAME83)
+class _Vol:
+    """FAT32 geometry + read/write helpers bound to one image file."""
+
+    def __init__(self, img):
+        self.img = img
+        mbr = self._r(0, 512)
+        if mbr[510] != 0x55 or mbr[511] != 0xAA:
+            raise RuntimeError('no MBR signature at LBA 0 (not a partitioned image?)')
+        PE = 446
+        if mbr[PE + 4] == 0:
+            raise RuntimeError('no partition entry in the MBR')
+        self.part_start = int.from_bytes(mbr[PE + 8:PE + 12], 'little')
+        if self.part_start == 0:
+            raise RuntimeError('partition entry has start LBA 0')
+
+        dbr = self._r(self.part_start * 512, 512)
+        if dbr[510] != 0x55 or dbr[511] != 0xAA:
+            raise RuntimeError('no DBR signature at LBA %d (volume not formatted?)'
+                               % self.part_start)
+        self.bps = int.from_bytes(dbr[0x0B:0x0D], 'little')
+        self.spc = dbr[0x0D]
+        self.rsvd = int.from_bytes(dbr[0x0E:0x10], 'little')
+        self.nfats = dbr[0x10]
+        self.fatsz = int.from_bytes(dbr[0x24:0x28], 'little')
+        self.root_clus = int.from_bytes(dbr[0x2C:0x30], 'little')
+        total32 = int.from_bytes(dbr[0x20:0x24], 'little')
+        if self.bps == 0 or self.spc == 0 or self.rsvd == 0 or \
+                self.nfats == 0 or self.fatsz == 0:
+            raise RuntimeError('implausible BPB in DBR')
+        self.fat_off = (self.part_start + self.rsvd) * self.bps
+        self.data_off = (self.part_start + self.rsvd +
+                         self.nfats * self.fatsz) * self.bps
+        self.total_cl = self.fatsz * self.bps // 4
+        if total32:
+            self.total_cl = min(self.total_cl, total32 // self.spc)
+
+    def _r(self, off, n):
+        with open(self.img, 'rb') as f:
+            f.seek(off)
+            return f.read(n)
+
+    def _w(self, off, data):
+        with open(self.img, 'r+b') as f:
+            f.seek(off)
+            f.write(data)
+
+    def fat_get(self, cl):
+        return struct.unpack('<I', self._r(self.fat_off + cl * 4, 4))[0] & 0x0FFFFFFF
+
+    def fat_set(self, cl, val):
+        val &= 0x0FFFFFFF
+        ent = struct.unpack('<I', self._r(self.fat_off + cl * 4, 4))[0] & 0xF0000000
+        self._w(self.fat_off + cl * 4, struct.pack('<I', ent | val))
+        # the second FAT copy starts right after the first one
+        self._w(self.fat_off + self.fatsz * self.bps + cl * 4,
+                struct.pack('<I', ent | val))
+
+    def cluster_off(self, cl):
+        return self.data_off + (cl - 2) * self.spc * self.bps
+
+    def chain(self, cl):
+        out, seen = [], set()
+        while 2 <= cl < 0x0FFFFFF8 and cl not in seen:
+            seen.add(cl)
+            out.append(cl)
+            cl = self.fat_get(cl)
+        return out
+
+    def read_chain(self, cl):
+        return b''.join(self._r(self.cluster_off(c), self.spc * self.bps)
+                        for c in self.chain(cl))
+
+    def free_run(self, n):
+        free, cl = [], 2
+        while cl < self.total_cl and len(free) < n:
+            if self.fat_get(cl) == 0:
+                free.append(cl)
+            cl += 1
+        if len(free) < n:
+            raise RuntimeError('not enough free clusters: need %d got %d' % (n, len(free)))
+        return free
+
+    def find_dir_entries(self, cl, name_bytes):
+        out = []
+        for c in self.chain(cl):
+            buf = self._r(self.cluster_off(c), self.spc * self.bps)
+            for i in range(0, self.spc * self.bps, 32):
+                e = buf[i:i + 32]
+                if e[0] == 0:
+                    return out
+                if e[0] == 0xE5 or e[11] == 0x0F:
+                    continue
+                if e[0:11] == name_bytes:
+                    out.append((self.cluster_off(c) + i, e[11],
+                                (int.from_bytes(e[20:22], 'little') << 16) |
+                                int.from_bytes(e[26:28], 'little'),
+                                int.from_bytes(e[28:32], 'little')))
+        return out
 
 
-def r(off, n):
-    with open(IMG, 'rb') as f:
-        f.seek(off)
-        return f.read(n)
+def inject_file(img, data, name83, dir_name='BIN'):
+    """Write `data` as `name83` into directory `dir_name` (8.3 base) on `img`.
 
+    Returns the first cluster of the written chain.  Existing entry is
+    overwritten; missing entry gets a fresh free cluster.
+    """
+    vol = _Vol(img)
+    name_bytes = name83_bytes(name83)
+    dir_bytes = name83_bytes(dir_name)
+    need = (len(data) + vol.spc * vol.bps - 1) // (vol.spc * vol.bps)
 
-def w(off, data):
-    with open(IMG, 'r+b') as f:
-        f.seek(off)
-        f.write(data)
+    dir_entries = vol.find_dir_entries(vol.root_clus, dir_bytes)
+    if not dir_entries:
+        raise RuntimeError('%s dir not found (disk not formatted?)' % dir_name)
+    _, _, dir_cl, _ = dir_entries[0]
 
-
-def read_geometry():
-    """Derive the FAT32 layout from the MBR + DBR on the image."""
-    mbr = r(0, 512)
-    if mbr[510] != 0x55 or mbr[511] != 0xAA:
-        raise RuntimeError('no MBR signature at LBA 0 (not a partitioned image?)')
-
-    # The partition table starts at offset 446 (0x1BE).  The first entry
-    # is laid out as: boot(1) CHS-start(3) type(1) CHS-end(3)
-    # LBA-start(4) num-sectors(4).  The kernel writes the FAT32 partition
-    # with type 0x0C at LBA 1 (see fat_mkfs() in src/fat.c).
-    PE = 446
-    if mbr[PE + 4] == 0:
-        raise RuntimeError('no partition entry in the MBR')
-    part_start = int.from_bytes(mbr[PE + 8:PE + 12], 'little')
-    if part_start == 0:
-        raise RuntimeError('partition entry has start LBA 0')
-
-    dbr = r(part_start * 512, 512)
-    if dbr[510] != 0x55 or dbr[511] != 0xAA:
-        raise RuntimeError('no DBR signature at LBA %d (volume not formatted?)'
-                           % part_start)
-
-    bps = int.from_bytes(dbr[0x0B:0x0D], 'little')      # bytes per sector
-    spc = dbr[0x0D]                                      # sectors per cluster
-    rsvd = int.from_bytes(dbr[0x0E:0x10], 'little')      # reserved sectors
-    nfats = dbr[0x10]                                    # number of FATs
-    fatsz = int.from_bytes(dbr[0x24:0x28], 'little')     # FAT size (sectors)
-    root_clus = int.from_bytes(dbr[0x2C:0x30], 'little') # first cluster of root dir
-    total32 = int.from_bytes(dbr[0x20:0x24], 'little')   # total sectors (0 => use size)
-
-    if bps == 0 or spc == 0 or rsvd == 0 or nfats == 0 or fatsz == 0:
-        raise RuntimeError('implausible BPB in DBR: bps=%d spc=%d rsvd=%d '
-                           'nfats=%d fatsz=%d' % (bps, spc, rsvd, nfats, fatsz))
-
-    fat_off = (part_start + rsvd) * bps
-    data_off = (part_start + rsvd + nfats * fatsz) * bps
-
-    # The cluster count is bounded by the FAT itself: each FAT entry is
-    # 4 bytes, so the FAT holds (fatsz * bps / 4) clusters.
-    total_cl = fatsz * bps // 4
-
-    if total32:
-        total_cl = min(total_cl, total32 // spc)
-
-    return dict(part_start=part_start, bps=bps, spc=spc, rsvd=rsvd,
-                nfats=nfats, fatsz=fatsz, root_clus=root_clus,
-                fat_off=fat_off, data_off=data_off, total_cl=total_cl)
-
-
-G = read_geometry()
-BPS = G['bps']
-SPC = G['spc']
-NFATS = G['nfats']
-FAT_SZ = G['fatsz']
-DATA_OFF = G['data_off']
-FAT_OFF = G['fat_off']
-TOTAL_CL = G['total_cl']
-ROOT_CLUS = G['root_clus']
-
-
-def fat_get(cl):
-    return struct.unpack('<I', r(FAT_OFF + cl * 4, 4))[0] & 0x0FFFFFFF
-
-
-def fat_set(cl, val):
-    val &= 0x0FFFFFFF
-    ent = struct.unpack('<I', r(FAT_OFF + cl * 4, 4))[0] & 0xF0000000
-    w(FAT_OFF + cl * 4, struct.pack('<I', ent | val))
-    # the second FAT copy starts right after the first one
-    w(FAT_OFF + FAT_SZ * BPS + cl * 4, struct.pack('<I', ent | val))
-
-
-def cluster_off(cl):
-    return DATA_OFF + (cl - 2) * SPC * BPS
-
-
-def chain(cl):
-    out = []
-    seen = set()
-    while 2 <= cl < 0x0FFFFFF8 and cl not in seen:
-        seen.add(cl)
-        out.append(cl)
-        cl = fat_get(cl)
-    return out
-
-
-def read_chain(cl):
-    return b''.join(r(cluster_off(c), SPC * BPS) for c in chain(cl))
-
-
-def free_run(n):
-    free = []
-    cl = 2
-    while cl < TOTAL_CL and len(free) < n:
-        if fat_get(cl) == 0:
-            free.append(cl)
-        cl += 1
-    if len(free) < n:
-        raise RuntimeError('not enough free clusters: need %d got %d' % (n, len(free)))
-    return free
-
-
-def find_dir_entries(cl, name_bytes):
-    out = []
-    for c in chain(cl):
-        buf = r(cluster_off(c), SPC * BPS)
-        for i in range(0, SPC * BPS, 32):
-            e = buf[i:i+32]
-            if e[0] == 0:
-                return out
-            if e[0] == 0xE5:
-                continue
-            if e[11] == 0x0F:
-                continue
-            if e[0:11] == name_bytes:
-                out.append((cluster_off(c) + i, e[11],
-                            (int.from_bytes(e[20:22], 'little') << 16) | int.from_bytes(e[26:28], 'little'),
-                            int.from_bytes(e[28:32], 'little')))
-    return out
-
-
-def main():
-    print('geometry: part_start=%d bps=%d spc=%d rsvd=%d nfats=%d fatsz=%d '
-          'root_clus=%d total_cl=%d'
-          % (G['part_start'], BPS, SPC, G['rsvd'], NFATS, FAT_SZ,
-             ROOT_CLUS, TOTAL_CL))
-    new_data = open(SRC, 'rb').read()
-    print('%s: %d bytes' % (NAME83, len(new_data)))
-    need = (len(new_data) + SPC * BPS - 1) // (SPC * BPS)
-    bin_entries = find_dir_entries(ROOT_CLUS, b'BIN        ')
-    if not bin_entries:
-        raise RuntimeError('BIN dir not found (disk not formatted?)')
-    bin_off, bin_attr, bin_cl, bin_sz = bin_entries[0]
-
-    ots = find_dir_entries(bin_cl, name_bytes)
+    ots = vol.find_dir_entries(dir_cl, name_bytes)
     if not ots:
         free_slot = None
-        for c in chain(bin_cl):
-            buf = r(cluster_off(c), SPC * BPS)
-            for i in range(0, SPC * BPS, 32):
+        for c in vol.chain(dir_cl):
+            buf = vol._r(vol.cluster_off(c), vol.spc * vol.bps)
+            for i in range(0, vol.spc * vol.bps, 32):
                 if buf[i] == 0 or buf[i] == 0xE5:
-                    free_slot = cluster_off(c) + i
+                    free_slot = vol.cluster_off(c) + i
                     break
             if free_slot:
                 break
         if not free_slot:
-            raise RuntimeError('no free dir slot in /BIN')
-        nr = free_run(need)
+            raise RuntimeError('no free dir slot in /%s' % dir_name)
+        nr = vol.free_run(need)
         for i, c in enumerate(nr):
-            w(cluster_off(c), new_data[i * SPC * BPS:(i + 1) * SPC * BPS].ljust(SPC * BPS, b'\x00'))
-            fat_set(c, 0x0FFFFFFF if i == need - 1 else nr[i + 1])
+            vol._w(vol.cluster_off(c),
+                   data[i * vol.spc * vol.bps:(i + 1) * vol.spc * vol.bps]
+                   .ljust(vol.spc * vol.bps, b'\x00'))
+            vol.fat_set(c, 0x0FFFFFFF if i == need - 1 else nr[i + 1])
         ent = bytearray(32)
         ent[0:11] = name_bytes
         ent[11] = 0x20
@@ -226,39 +192,53 @@ def main():
         ent[20:22] = struct.pack('<H', (nr[0] >> 16) & 0xFFFF)
         ent[22:24] = struct.pack('<H', 0x0000)
         ent[26:28] = struct.pack('<H', nr[0] & 0xFFFF)
-        ent[28:32] = struct.pack('<I', len(new_data))
-        w(free_slot, bytes(ent))
+        ent[28:32] = struct.pack('<I', len(data))
+        vol._w(free_slot, bytes(ent))
         new_start = nr[0]
-        print('added: slot 0x%x start cl=%d' % (free_slot, new_start))
     else:
-        ot_off, ot_attr, ot_cl, ot_sz = ots[0]
-        old_chain = chain(ot_cl)
+        ot_off, _, ot_cl, _ = ots[0]
+        old_chain = vol.chain(ot_cl)
         if len(old_chain) >= need:
             for i in range(need):
-                chunk = new_data[i * SPC * BPS:(i + 1) * SPC * BPS]
-                w(cluster_off(old_chain[i]), chunk.ljust(SPC * BPS, b'\x00'))
+                chunk = data[i * vol.spc * vol.bps:(i + 1) * vol.spc * vol.bps]
+                vol._w(vol.cluster_off(old_chain[i]), chunk.ljust(vol.spc * vol.bps, b'\x00'))
             if len(old_chain) > need:
                 for c in old_chain[need:]:
-                    fat_set(c, 0)
-                fat_set(old_chain[need - 1], 0x0FFFFFFF)
+                    vol.fat_set(c, 0)
+                vol.fat_set(old_chain[need - 1], 0x0FFFFFFF)
             new_start = old_chain[0]
         else:
-            nr = free_run(need)
+            nr = vol.free_run(need)
             for i, c in enumerate(nr):
-                w(cluster_off(c), new_data[i * SPC * BPS:(i + 1) * SPC * BPS].ljust(SPC * BPS, b'\x00'))
-                fat_set(c, 0x0FFFFFFF if i == need - 1 else nr[i + 1])
+                vol._w(vol.cluster_off(c),
+                       data[i * vol.spc * vol.bps:(i + 1) * vol.spc * vol.bps]
+                       .ljust(vol.spc * vol.bps, b'\x00'))
+                vol.fat_set(c, 0x0FFFFFFF if i == need - 1 else nr[i + 1])
             for c in old_chain:
-                fat_set(c, 0)
+                vol.fat_set(c, 0)
             new_start = nr[0]
-        e = bytearray(r(ot_off, 32))
+        e = bytearray(vol._r(ot_off, 32))
         e[20:22] = struct.pack('<H', (new_start >> 16) & 0xFFFF)
         e[26:28] = struct.pack('<H', new_start & 0xFFFF)
-        e[28:32] = struct.pack('<I', len(new_data))
-        w(ot_off, bytes(e))
-        print('updated: start cl=%d size=%d' % (new_start, len(new_data)))
+        e[28:32] = struct.pack('<I', len(data))
+        vol._w(ot_off, bytes(e))
 
-    rb = read_chain(new_start)[:len(new_data)]
-    print('verify: readback %d bytes, match=%s' % (len(rb), rb == new_data))
+    rb = vol.read_chain(new_start)[:len(data)]
+    if rb != data:
+        raise RuntimeError('inject verify: readback mismatch')
+    return new_start
+
+
+def main():
+    if len(sys.argv) < 4:
+        print(__doc__)
+        sys.exit(2)
+    img, src, name83 = sys.argv[1], sys.argv[2], sys.argv[3]
+    dir_name = sys.argv[4] if len(sys.argv) > 4 else 'BIN'
+    data = open(src, 'rb').read()
+    print('%s: %d bytes -> /%s' % (name83, len(data), dir_name))
+    inject_file(img, data, name83, dir_name)
+    print('inject ok')
 
 
 if __name__ == '__main__':
