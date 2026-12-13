@@ -189,6 +189,7 @@ static uint8_t  g_ob_static[8192];
 static uint32_t g_ob_cap = 8192;
 static uint8_t *g_ob;             /* set to the fallback in ce_main */
 static int g_iso646;               /* set when <iso646.h> is included */
+static int g_align;                /* alignas/_Alignas required alignment for next decl */
 
 /* Draw a working set from the heap, falling back to a static buffer.
  *
@@ -1164,6 +1165,7 @@ static sym_t *local_new(const char *n, int len, int sz, int is_ptr, int is_arr,
     int bytes = is_arr ? unit * dimprod(dim, 0, ndim)
                        : (is_ptr ? 4 : (sz > 4 ? sz : 4));
     if (bytes < 4) bytes = 4;
+    if (g_align > 1) g_frame = (g_frame + g_align - 1) & ~(g_align - 1);
     g_frame += bytes;
     s->off = -g_frame;
     s->sz = sz;
@@ -2441,18 +2443,24 @@ static int init_elem(sym_t *s, int off, uint32_t unit, int ptr) {
  * prefix; alignment enforcement is not implemented yet (M1b), the slot
  * keeps the default 4-B alignment.  Only a single constant operand is
  * skipped; nested parens are not expected in this placeholder cut. */
-static void skip_alignas(void) {
+static void parse_alignas(void) {
+    g_align = 0;
     if (!(at_kw("alignas") || at_kw("_Alignas"))) return;
     g_ti++;
     accept_op(OP_LP);
-    if (cur()->kind == TK_NUM) g_ti++;
+    if (cur()->kind == TK_NUM) {
+        g_align = cur()->num; g_ti++;
+        if (g_align <= 0 || (g_align & (g_align - 1)) != 0) err_set("bad alignment");
+    } else {
+        err_set("bad alignment");
+    }
     accept_op(OP_RP);
 }
 
 static void gen_local_decl(int need_semi) {
     int sz, ptr, st = -1, uns = 0, is_const = 0;
     int is_arr = 0, ndim = 0, dim[MAXDIM];
-    skip_alignas();
+    parse_alignas();
     if (!parse_type(&sz, &ptr, &st, &uns, &is_const)) { err_set("type expected"); return; }
     for (;;) {
         sym_t *s;
@@ -3106,7 +3114,7 @@ static void parse_program(void) {
         }
         int sz, ptr, st = -1, uns = 0, is_const = 0;
         int is_func = 0;
-        skip_alignas();
+        parse_alignas();
         if (!parse_type(&sz, &ptr, &st, &uns, &is_const)) {
             token_t *t = cur();
             if (t->kind == TK_EOF) break;
@@ -3209,6 +3217,7 @@ static void parse_program(void) {
             g->sz = sz; g->is_ptr = ptr; g->is_arr = is_arr; g->ndim = ndim;
             for (int k = 0; k < ndim; k++) g->dim[k] = dim[k];
             g->stidx = st; g->uns = uns; g->is_const = is_const;
+            if (g_align > 1) g_dlen = (g_dlen + g_align - 1) & ~(g_align - 1);
             g->addr = (int)g_dlen;
             {
                 int unit = ptr ? 4 : sz;
