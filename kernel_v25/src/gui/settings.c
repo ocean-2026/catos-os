@@ -959,32 +959,33 @@ void gui_settings_open(void) {
     block_id tbar = b_row(st_root, &title);
 
     const struct style *tok = gui_active_style();
-    blk_spec dots = st_panel(LAYER_WORK, 40, 12, 0);
-    dots.gap = 8; dots.role_bg = ROLE_NONE; dots.bg = INHERIT_COLOR;
-    block_id dotsid = b_row(tbar, &dots);
-    uint32_t dotc[3] = { tok->dot_min, tok->dot_full, tok->dot_close };
-    for (int i = 0; i < 3; i++) {
-        blk_spec d = st_panel(LAYER_WORK, 12, 12, 0);
-        d.role_bg = ROLE_NONE; d.bg = INHERIT_COLOR;
-        block *db = btable_get(b_rect(dotsid, &d));
-        if (db) { db->render = st_dot_render; db->usr = (void *)(intptr_t)dotc[i]; }
-    }
+    /* T-2026-12-13-07：旧序是 [3圆][grow][居中标题][关闭圆]——圆点跑到左缘、
+     * 标题被居中挤位；改为 Windows 口径 [标题左置][grow][圆点组贴右]，
+     * 与 gui_tbar_dots 的「组内三圆 + 组贴右」保持同一视觉。 */
+    blk_spec tt = st_panel(LAYER_WORK, 0, 16, 0);
+    tt.align_main = ALN_START; tt.font_size = 0;
+    st_title_blk = b_text(tbar, &tt, trs("Settings", "设置"));
 
     {
         block_id sp = b_space(tbar, 0, 0);
         block *spb = btable_get(sp);
         if (spb) spb->grow = 1;
     }
-    blk_spec tt = st_panel(LAYER_WORK, 0, 16, 0);
-    tt.align_main = ALN_CENTER; tt.font_size = 0;
-    st_title_blk = b_text(tbar, &tt, trs("Settings", "设置"));
 
-    blk_spec cb = st_panel(LAYER_WORK, 12, 12, 0);
-    cb.role_bg = ROLE_NONE; cb.bg = INHERIT_COLOR;
-    cb.on_click = st_close_click;
-    {
-        block *cbb = btable_get(b_rect(tbar, &cb));
-        if (cbb) { cbb->render = st_dot_render; cbb->usr = (void *)(intptr_t)tok->dot_close; }
+    blk_spec dots = st_panel(LAYER_WORK, 40, 12, 0);
+    dots.gap = 8; dots.role_bg = ROLE_NONE; dots.bg = INHERIT_COLOR;
+    dots.align_main = ALN_END;
+    block_id dotsid = b_row(tbar, &dots);
+    uint32_t dotc[3] = { tok->dot_min, tok->dot_full, tok->dot_close };
+    for (int i = 0; i < 3; i++) {
+        blk_spec d = st_panel(LAYER_WORK, 12, 12, 0);
+        d.role_bg = ROLE_NONE; d.bg = INHERIT_COLOR;
+        block *db = btable_get(b_rect(dotsid, &d));
+        if (db) {
+            db->render = st_dot_render;
+            db->usr = (void *)(intptr_t)dotc[i];
+            if (i == 2) db->on_click = st_close_click;   /* 最右红圆 = 关闭 */
+        }
     }
 
     /* 主体 */

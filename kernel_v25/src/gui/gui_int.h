@@ -252,6 +252,8 @@ void      gui_fill_round_rect(int x, int y, int w, int h, int r, uint32_t color)
 block_id  gui_tbar_dots(block_id bar, const blk_spec *bar_proto, int32_t bar_h,
                         void (*on_close)(block_id, int32_t, int32_t), void *usr,
                         int with_min, gui_tbar_t *out);
+/* T-2026-12-13-07：帧尾只读打印标题条对齐/圆点组落点（TBAR:align）。 */
+void      gui_tbar_probe_frame(void);
 int       gui_tbar_key(int code);        /* F10 最小化 / F11 全屏（聚焦实例） */
 void      gui_work_area(int *w, int *h); /* 桌面可用区（扣任务栏） */
 

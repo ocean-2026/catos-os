@@ -796,6 +796,7 @@ void gui_frame(void) {
     }
     s_frames++;
 
+    gui_tbar_probe_frame();
     gui_presence_sweep();
 }
 
