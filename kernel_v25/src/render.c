@@ -1663,6 +1663,9 @@ static void sel_serialize(void) {
 }
 
 void con_mouse_poll(void) {
+#ifdef CATOS_PF_AB_MOUSE
+    return;   /* A/B: 短路鼠标轮询路径（diag，默认关） */
+#endif
     /* PF:MC2：入口无条件观测 be/cur/own/ret，不再因 con_gui_owned 早退漏看槽位。
      * 只读取/打印/区间比较，不改原路由与调用；越界只打不 abort。 */
     {

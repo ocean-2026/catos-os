@@ -449,6 +449,12 @@ Heisenbug 解释：代码尺寸/栈深度一变，帧深度与槽位随之漂移
 
 纪律：A/B 期间**不跑 15 门**；口径维持 **13/15 + 2 组 ERROR**，不得写成 15/15；闸门 15 分钟轮转，不连占两隙（别线 `o_000Bl72tRCw`/`o_000BJZe5X9F` 同抢）。
 
+#### 2.10.1 首轮进度（21:52 时间盒截止，未闭环）
+
+- 开关已落 `build.sh`（`PF_AB_MOUSE`/`PF_AB_DIRTY` 环境，宏 `CATOS_PF_AB_MOUSE`/`CATOS_PF_AB_DIRTY` 默认关）与源短路：`render.c` `con_mouse_poll` 入口 return；`chrome.c` `menu_paint_sel` 内 mark_dirty 调用短路。
+- 归档：(b) 关鼠标 `91203b00`/`65cdfdaa`；(c) 关 dirty `4d337d52`/`ba8d90e3`。**两版窗均未跑出**——全局 flock 被别线门禁占用，截止前本线未得锁；(d) 双关未构建，基线复核未重跑。
+- 尚未取得"哪版不崩"的二分信号，b/c 不下路径结论；续跑与判读见 `pf-ab-20261213-w1/AB-STATUS.md`。
+
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
 本轮**未跑全量 15 门**：根因未闭合，window/menu 仍会 #PF，强行跑全量只会复现既有红项。当前可核实口径（沿用交接 §1 与上一轮全量门）：

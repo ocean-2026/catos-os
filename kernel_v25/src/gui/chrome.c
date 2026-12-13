@@ -2085,7 +2085,9 @@ static void menu_paint_sel(void) {
             r->st.bg = 0; r->st.fg = 0;   /* 回落到角色色，不固化白色哨兵 */
             r->st.role_bg = ROLE_BAR;
         }
+#ifndef CATOS_PF_AB_DIRTY
         gui_mark_dirty(r->id);
+#endif
     }
 }
 

@@ -91,6 +91,17 @@ if [ "${PF_KSP_GUARD:-0}" = "1" ]; then
     echo "== PF:KS guard build: -DCATOS_PF_KSP_GUARD=1 =="
 fi
 
+# PF A/B 路径二分开关（默认关；仅诊断短路，不动产品主线逻辑）。
+# PF_AB_MOUSE=1: con_mouse_poll 入口直接 return；PF_AB_DIRTY=1: menu_paint_sel 内 mark_dirty 调用短路。
+if [ "${PF_AB_MOUSE:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_AB_MOUSE=1"
+    echo "== A/B: mouse poll shorted =="
+fi
+if [ "${PF_AB_DIRTY:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_AB_DIRTY=1"
+    echo "== A/B: mark_dirty call shorted =="
+fi
+
 # install-line 预览模式（PREVIEW=1）：安装介质镜像默认只读——界面可浏览、
 # 控件可点，但保存/改设置/装应用/建用户全部拦截。默认 0，门禁镜像保持可写。
 if [ "${PREVIEW:-0}" = "1" ]; then
