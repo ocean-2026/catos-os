@@ -659,6 +659,13 @@ PF:SWAPREC n=2 prev_k=01302ac0 next_k=011dc2d4 ebp=01302b1c esp=01302ae4 save_es
 - **判读**：崩点回到 `0x2612xx0c` 但 8 槽零命中 ⇒ 坏的不是这 8 个回调槽；转 §44.3 查 `cvchan.c:134 vma_mmap_anon` 用户缓冲链路、`task.c:2528` CE `SYS_MMAP` 对象 `+0x0c`。
 - **样本可信度降级**：u/v/w、e1–e3、f1–f3、g1–g3、h1–h3 等旧窗跑在含未门控探针的树上，读数可用性降级（不推翻已记结论）。
 
+**cvchan 用户缓冲对账（2026-12-14 02:58，窗 j1/j2）**：
+- 探针：`cvchan_create` 打 `PF:CVSURF id/uaddr/bytes/w/h`；`intr.c` BSOD 前 `cvchan_pfaddr(eip,cr2)` 遍历 `cv_pool[8]`，判定 `cr2 ∈ [uaddr, uaddr+bytes)`，打 `PF:PFADDR in_surf/id/off`。镜像 ISO `ef68573b` / PE `6a0036e9`；自证 `_start=01000020`。
+- j1：**391 帧**崩 `eip=2612130c cr2=2612130c esp=011dca14`；`PF:CVSURF=0`；`PF:PFADDR in_surf=0 id=0 off=00000000`。
+- j2：**421 帧**崩 `eip=2612030c cr2=2612030c esp=011dca14`；`PF:CVSURF=0`；`PF:PFADDR in_surf=0 id=0 off=00000000`。
+- **判读**：野值 `0x2612xxxx` 不落任何 cvchan 表面 ⇒ **排除 cvchan 像素缓冲链路**；转 `task.c:2528` CE `SYS_MMAP` 对象 `+0x0c` 方向。
+- 保留口径：本 menu 会话未拉起带画布的 CE 应用（CVSURF 恒 0），对账在"无已分配表面"下完成；后续跑带 canvas 的 CE 应用须复核 `in_surf`。
+
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
 本轮**未跑全量 15 门**：根因未闭合，window/menu 仍会 #PF，强行跑全量只会复现既有红项。当前可核实口径（沿用交接 §1 与上一轮全量门）：
