@@ -24,7 +24,11 @@
 ## 宿主门（绿）
 固定点 CC2==CC3；repro P1–P9 GREEN（P3 自复现）；conformance 285/15 零新增 FAIL；layout strict OK；035 rc=1、036 rc=2 未变。
 
+## 客态固定点（B 绿，三件齐）
+- judge rc=0 PASS；CC2==CC3 sha256 `0a3808bda2b306b7ec415d6b60a8f4a73f99ed5c978b59c0665f77177b511406`（size 224,050）；payload MATCH `976fa572b894074bb133e704c5b15d7672bfa83638a007f980878b5b22402d8c`。
+- 客态两阶段 exit(0)，code 134,486/data 89,540/image 224,050；产物 `artifacts/cc-bootstrap/20261213-r39-guest/`。仅判固定点 PASS，B5 不写 PASS。
+
 ## 待办（下隙）
-- 客态固定点 judge rc=0；C 15 门 + payload MATCH；allocprobe/heaptest 4/4；红线 029/030/070、pa3/pb7 复跑。
-- ④ d44：解引用块把未消费 `[i]` 交还 LSB 下标链（参考 d19）。
-- 纪律：QEMU BUSY 不抢占、不 pkill；单隙 ≤15 min 跑完即 RELEASED；22:00–06:00 只本地 commit 不推；未判客态 PASS。
+- C 15 门 + 红线 ENV-NOTRUN：ce/e3/vprobe、pixel/drag/dedup/kinds/stack-*/link、install-boot、allocprobe/heaptest 4/4、029/030/070、pa3/pb7 复跑。
+- ④ d44：解引用块把未消费 `[i]` 交还 LSB 下标链（参考 d19），单独一刀单独 commit，目标差分 71→72 yes。
+- 纪律：单隙 ≤15 min 跑完即 RELEASED；22:00–06:00 只本地 commit 不推；未碰 float 057、main。

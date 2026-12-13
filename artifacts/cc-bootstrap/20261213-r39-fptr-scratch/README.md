@@ -42,11 +42,15 @@
 - conformance **285 PASS / 15 FAIL**（与 R38 基线同，零新增 FAIL）。
 - 差分 71 yes / 1 NO（d44）；layout strict OK；035 rc=1、036 rc=2（未变）。
 
-## 5. 客态门（B/C）—— ENV-NOTRUN 待 QEMU 隙
+## 5. 客态门（B 固定点，已绿；C 段 15 门 NOT RUN）
 
-- B 客态固定点、C 全量 15 门 + payload：本轮未跑——QEMU BUSY（pf-ctrl pid 11819，端口 4720；GUI corner 11769 排队）。按纪律不抢占、不 `pkill -f qemu`，待单隙 ≤15 min 跑完即 RELEASED。
-- 待补：客态 judge rc=0；allocprobe/heaptest 4/4；C 段 ce/e3/vprobe + pixel/drag/dedup/kinds/stack-*/link；payload MATCH；红线 029/030/070、pa3/pb7 复跑。
-- 本轮 **未判客态 PASS**；B5 继续分表，不写 PASS。
+- **B 客态固定点三件齐（22:40–22:42，单隙 15min，跑即 RELEASED）**：
+  1. judge rc=0 PASS（fp_judge cc2 vs cc3，字节级一致）；
+  2. 客态 CC2==CC3 sha256 `0a3808bda2b306b7ec415d6b60a8f4a73f99ed5c978b59c0665f77177b511406`（两侧一致，size 224,050）；
+  3. payload MATCH：ISO_BLOB sha256 `976fa572b894074bb133e704c5b15d7672bfa83638a007f980878b5b22402d8c`（offset 10725376，size 1924236，RESULT=MATCH）。
+- 客态两阶段均 exit(0)：stage1 `/bin/cc.ce`→CC2、stage2 `CC2`→CC3，code 134,486 / data 89,540 / image 224,050，与宿主一致。产物 `artifacts/cc-bootstrap/20261213-r39-guest/`（cc2.ce/cc3.ce/serial.txt/bootstrap-screen.txt）。
+- **C 段 15 门 + 红线 NOT RUN**：ce/e3/vprobe + pixel/drag/dedup/kinds/stack-*/link、install-boot、native32 红线（029=139/030=0/070=5、pa3/pb7）记 ENV-NOTRUN，待后续单隙补片。allocprobe/heaptest 4/4 待复跑。
+- 本轮仅判 **客态固定点 PASS**；B5 继续分表，不写 PASS。
 
 ## 6. ④ d44 缺口（下一轮）
 
