@@ -188,6 +188,7 @@ static void err_set(const char *m) {
 static uint8_t  g_ob_static[8192];
 static uint32_t g_ob_cap = 8192;
 static uint8_t *g_ob;             /* set to the fallback in ce_main */
+static int g_iso646;               /* set when <iso646.h> is included */
 
 /* Draw a working set from the heap, falling back to a static buffer.
  *
@@ -291,7 +292,18 @@ static int accept_kw(const char *kw) { if (at_kw(kw)) { g_ti++; return 1; } retu
  * (the header can't rely on macro expansion in this first cut).  `and`/`or`/
  * `not` are not otherwise reserved.  Returns -1 when not an alias. */
 static int iso_alias_op(const char *s, int len) {
+    if (!g_iso646) return -1;
     if (name_eqn("and", s, len)) return OP_ANDAND;
+    if (name_eqn("or", s, len)) return OP_OROR;
+    if (name_eqn("not", s, len)) return OP_NOT;
+    if (name_eqn("and_eq", s, len)) return OP_ANDASG;
+    if (name_eqn("or_eq", s, len)) return OP_ORASG;
+    if (name_eqn("xor_eq", s, len)) return OP_XORASG;
+    if (name_eqn("not_eq", s, len)) return OP_NE;
+    if (name_eqn("bitand", s, len)) return OP_AMP;
+    if (name_eqn("bitor", s, len)) return OP_PIPE;
+    if (name_eqn("xor", s, len)) return OP_CARET;
+    if (name_eqn("compl", s, len)) return OP_TILDE;
     return -1;
 }
 
@@ -774,6 +786,7 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
                         for(z=0;z<hl;z++)h[z]=in[hs+1+z]; h[hl]=0;
                         char path[128];
                         if (pp_resolve(api,h,path,sizeof(path))) {
+                            if (name_eqn("iso646.h", h, hl)) g_iso646 = 1;
                             int vis=0, v;
                             for(v=0;v<g_nvis;v++) if(!pp_cmp(g_inc_vis[v],path,slen(path))){vis=1;break;}
                             if (!vis) {
@@ -2130,6 +2143,8 @@ static int is_type_kw_at(token_t *t) {
     if (t->len == 5 && t->sp[0]=='s' && t->sp[1]=='h' && t->sp[2]=='o' &&
         t->sp[3]=='r' && t->sp[4]=='t') return 1;
     if (t->len == 4 && t->sp[0]=='l' && t->sp[1]=='o' && t->sp[2]=='n' && t->sp[3]=='g') return 1;
+    if (t->len == 5 && t->sp[0]=='f' && t->sp[1]=='l' && t->sp[2]=='o' && t->sp[3]=='a' && t->sp[4]=='t') return 1;
+    if (t->len == 6 && t->sp[0]=='d' && t->sp[1]=='o' && t->sp[2]=='u' && t->sp[3]=='b' && t->sp[4]=='l' && t->sp[5]=='e') return 1;
     if (t->len == 6 && t->sp[0]=='s' && t->sp[1]=='i' && t->sp[2]=='g' &&
         t->sp[3]=='n' && t->sp[4]=='e' && t->sp[5]=='d') return 1;
     if (t->len == 5 && t->sp[0]=='c' && t->sp[1]=='o' && t->sp[2]=='n' &&
