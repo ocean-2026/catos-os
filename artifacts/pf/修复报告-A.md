@@ -251,6 +251,7 @@ Heisenbug 解释：代码尺寸/栈深度一变，帧深度与槽位随之漂移
 - **接缝**：`call _cpu_switch_to` 会整 4 字节压 RA，干净协作帧 `b3` 必为 `0x01`；现场 `b3=0x26` ⇒ 该槽在陈旧 VA 落位后**没再被一次完整 call 覆盖**。
 - **rtc 调用链（paint 路径静态对齐）**：`gui_idle_step`（chrome.c:5643）→ `clock_refresh(0)`（chrome.c:1578）→ `rtc_read(&t)`（chrome.c:1580）；`rtc_time_t t` 是 `clock_refresh` 局部（命中时 `edi=0x011daac0` 指向它），而野槽 `aa34` 在 `rtc_read` 自身帧局部带内。另一处建栏调用 `clock_refresh(1)`（chrome.c:1668）；shell.c:1983/2286/2379（date/fortune/cal）、fat.c:661、tls.c:768、user.c:193 亦经 `rtc_read`。两个 epoch 相隔 `0x80`，约一帧 rtc 栈用量，可对齐到同一 boot 主栈带。
 - **已排除类别**：命中里未见 `memset/memcpy/批量 txt 写` 的 PC；`_cpu_switch_to` 帧保存按错偏移写的情形见 §2.7 实读。
+- **帧级结论以 §2.7 为准**：本节只裁定 rtc 非越界写者、仅低字节同槽覆写；协作帧本身是否真帧、根因排序与错误 `ksp` 定位，见 §2.7.2–2.7.3（排序：① 错误/stale `prev->ksp` ＞ ② 栈复用未清零 ＞ ③ 越界写）。
 
 ### 2.7 崩溃帧寄存器拆解、错误 ksp 定位与 PF:KS 守卫（w2 trace 复核 + w7/w8 旁证）
 
