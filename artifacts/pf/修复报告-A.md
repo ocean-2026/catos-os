@@ -639,6 +639,12 @@ PF:SWAPREC n=2 prev_k=01302ac0 next_k=011dc2d4 ebp=01302b1c esp=01302ae4 save_es
 - 体检 `btguard_scan()` 仍挂 `gui_frame` 内（首帧 + 每 60 帧）与 `intr.c` BSOD 前全表扫，均已 `#ifdef` 门控。
 - 待办：BTGUARD=1 重建后复跑三窗，确认 `01000015` 是否消失；若仍早崩，按守卫点逐个二分（input/paint/registry）。
 
+**v2 重建 + 扫描二分（2026-12-14 02:40）**：
+- `BTGUARD=1` 重建 PE/ISO 与上轮逐字节相同（`b3c3d997`/`fc75fc4f`）——头文件 `#ifdef` 兜底只在开关关闭态生效，开启态 codegen 未变，故早崩依旧。h1 v2 复现 `eip=01000015 cr2=a3e9b0ed`，frames=0，`PF:BTGUARD=0`、`[guard]`=0。
+- **二分 1：体检扫描排除**。摘掉 compose 首帧/抽样扫描挂钩（保留派发守卫）重建 `btguard-bisect-scanoff` ISO `6350ed6c` / PE `ef593099`；窗 b1 仍 `eip=01000015` frames=0。⇒ **早崩不是扫描读 btable 引起**，嫌疑落在 input/paint/registry 派发守卫类。
+- **已知守卫自身缺陷（待修）**：原 `if (b->render)`/`act->on_click)` 空指针判断在替换为 `bg_ok()` 时被丢掉；`bg_ok(0)=1`，空槽会落到对 0 指针取指（与本早崩 eip 不符，但属必须补回的空判）。
+- **下一分二**：按 registry（最早，gui_focus_set）→ paint（render 每帧）→ input（事件/钩子）逐类摘掉，一次一类，钉到单点。
+
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
 本轮**未跑全量 15 门**：根因未闭合，window/menu 仍会 #PF，强行跑全量只会复现既有红项。当前可核实口径（沿用交接 §1 与上一轮全量门）：
