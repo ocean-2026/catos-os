@@ -1061,6 +1061,154 @@ CASES_DEF = [
     ("252-sizeof-ptr.c", "sizeof", "FAIL", "sizeof 指针表达式（缺口：sizeof 仅接受类型）",
      "int ce_main(int argc, char **argv) { int a[3]; return (int)sizeof(&a); }\n"
 ),
+    ("253-sizeof-array-elem.c", "sizeof", "FAIL", "sizeof 数组元素表达式（缺口：sizeof 仅接受类型）",
+     "int ce_main(int argc, char **argv) { int a[4]; return (int)sizeof(a[0]); }\n"
+),
+    ("254-global-struct-init.c", "struct-member", "FAIL", "全局结构体花括号初始化（缺口：brace init on scalar）",
+     "struct point { int x; int y; }; struct point g = { 2, 3 }; int ce_main(int argc, char **argv) { return g.x + g.y; }\n"
+),
+    ("255-const-array-ptr.c", "const-semantics", "FAIL", "const 数组指针（缺口：常量表达式未知标识符）",
+     "const int a[3] = { 1, 2, 3 }; const int *p = a; int ce_main(int argc, char **argv) { return p[1]; }\n"
+),
+    ("256-ptr-to-struct-array.c", "pointer", "FAIL", "指向结构体数组的指针（缺口：常量表达式未知标识符）",
+     "struct point { int x; }; struct point a[2]; struct point *p = a; int ce_main(int argc, char **argv) { p[1].x = 4; return p[1].x; }\n"
+),
+    ("257-sizeof-double.c", "arith-promotion", "FAIL", "sizeof(double)（缺口：double 类型未实现）",
+     "int ce_main(int argc, char **argv) { return (int)sizeof(double); }\n"
+),
+    ("258-two-dim-global-brace.c", "multi-array", "FAIL", "二维数组嵌套花括号初始化（缺口：bad array initialiser）",
+     "int m[2][2] = { { 1, 2 }, { 3, 4 } }; int ce_main(int argc, char **argv) { return m[1][0]; }\n"
+),
+    ("259-ptr-eq-2.c", "pointer", "PASS", "指针相等比较 2",
+     "int ce_main(int argc, char **argv) { int a[2]; int *p = a; int *q = a; return p == q; }\n"
+),
+    ("260-ptr-add-step.c", "pointer", "PASS", "指针 += 步进后相减",
+     "int ce_main(int argc, char **argv) { int a[4]; int *p = a; p += 2; return p - a; }\n"
+),
+    ("261-star-addr.c", "pointer", "PASS", "*&x 取址解引用",
+     "int ce_main(int argc, char **argv) { int x = 4; return *&x; }\n"
+),
+    ("262-sizeof-char-arr.c", "sizeof", "PASS", "sizeof 字符数组",
+     "int ce_main(int argc, char **argv) { char s[] = \"abc\"; return (int)sizeof(s); }\n"
+),
+    ("263-sizeof-uchar.c", "sizeof", "PASS", "sizeof(unsigned char)",
+     "int ce_main(int argc, char **argv) { return (int)sizeof(unsigned char); }\n"
+),
+    ("264-multi-bit.c", "bitwise", "PASS", "混合位或与位与",
+     "int ce_main(int argc, char **argv) { int x = 6; return x | x & x; }\n"
+),
+    ("265-shift-left-var.c", "bitwise", "PASS", "变量左移 <<",
+     "int ce_main(int argc, char **argv) { int x = 3; return x << 2; }\n"
+),
+    ("266-enum-gap-2.c", "type-decl", "PASS", "具名枚举常量取值（enum 类型声明仍缺口）",
+     "enum e { ONE, TWO }; int ce_main(int argc, char **argv) { return TWO; }\n"
+),
+    ("267-preproc-object-arith.c", "preprocessor", "PASS", "对象宏链式替换 N+5",
+     "#define N 10\n"
+     "#define M N + 5\n"
+     "int ce_main(int argc, char **argv) { return M; }\n"
+),
+    ("268-include-guard.c", "preprocessor", "PASS", "重复 #include 去重",
+     "#include <stddef.h>\n"
+     "#include <stddef.h>\n"
+     "int ce_main(int argc, char **argv) { return 0; }\n"
+),
+    ("269-static-global-2.c", "type-decl", "PASS", "静态全局数组初始化",
+     "static int g[3] = { 1, 2, 3 }; int ce_main(int argc, char **argv) { return g[2]; }\n"
+),
+    ("270-global-char-init.c", "string-literal", "PASS", "全局字符数组字符串初始化",
+     "char g[] = \"xy\"; int ce_main(int argc, char **argv) { return g[1]; }\n"
+),
+    ("271-string-char-write.c", "string-literal", "PASS", "字符串元素改写回读 2",
+     "int ce_main(int argc, char **argv) { char s[] = \"abc\"; s[1] = 'z'; return s[1]; }\n"
+),
+    ("272-const-read.c", "const-semantics", "PASS", "const 标量读取",
+     "const int c = 8; int ce_main(int argc, char **argv) { return c + 1; }\n"
+),
+    ("273-int-array-global.c", "init-list", "PASS", "全局整型数组下标求和",
+     "int g[3] = { 4, 5, 6 }; int ce_main(int argc, char **argv) { return g[0] + g[2]; }\n"
+),
+    ("274-func-return-void.c", "func-pointer", "PASS", "void 函数声明调用",
+     "void f(void) { } int ce_main(int argc, char **argv) { f(); return 0; }\n"
+),
+    ("275-local-array-two.c", "init-list", "PASS", "局部两元素数组求和",
+     "int ce_main(int argc, char **argv) { int a[2] = { 8, 9 }; return a[0] + a[1]; }\n"
+),
+    ("276-char-subscript.c", "string-literal", "PASS", "字符串下标取字符 2",
+     "int ce_main(int argc, char **argv) { char s[] = \"hello\"; return s[3]; }\n"
+),
+    ("277-unsigned-compare.c", "arith-promotion", "PASS", "unsigned 大小比较",
+     "unsigned a = 10; unsigned b = 20; int ce_main(int argc, char **argv) { return a < b; }\n"
+),
+    ("278-long-arith.c", "arith-promotion", "PASS", "long 算术转换",
+     "long l = 20000; int ce_main(int argc, char **argv) { return (int)(l + 1); }\n"
+),
+    ("279-long-long-2.c", "arith-promotion", "PASS", "long long 字面量转换",
+     "long long ll = 1000000000LL; int ce_main(int argc, char **argv) { return (int)ll; }\n"
+),
+    ("280-nested-call-2.c", "func-pointer", "PASS", "函数嵌套调用 2",
+     "int f(int x) { return x - 1; } int g(int x) { return f(x); } int ce_main(int argc, char **argv) { return g(5); }\n"
+),
+    ("281-array-ptr-decay.c", "array-decay", "PASS", "数组退化指针下标",
+     "int ce_main(int argc, char **argv) { int a[3] = { 1, 2, 3 }; int *p = a; return p[2]; }\n"
+),
+    ("282-struct-copy-arg.c", "struct-member", "PASS", "结构体传参回读",
+     "struct point { int x; }; int f(struct point p) { return p.x; } int ce_main(int argc, char **argv) { struct point q; q.x = 7; return f(q); }\n"
+),
+    ("283-if-nested.c", "control-flow", "PASS", "if 内嵌 if",
+     "int ce_main(int argc, char **argv) { int x = 5; if (x > 3) { if (x > 4) return 1; } return 0; }\n"
+),
+    ("284-for-two-var.c", "control-flow", "PASS", "for 单变量累加",
+     "int ce_main(int argc, char **argv) { int i, sum = 0; for (i = 0; i < 4; i++) sum += i; return sum; }\n"
+),
+    ("285-do-while-expr.c", "control-flow", "PASS", "do-while 累加",
+     "int ce_main(int argc, char **argv) { int i = 0, s = 0; do { s += i; i++; } while (i < 4); return s; }\n"
+),
+    ("286-goto-label-end.c", "control-flow", "PASS", "goto 跳到尾标签",
+     "int ce_main(int argc, char **argv) { int x = 2; if (x) goto done; x = 0; done: return x; }\n"
+),
+    ("287-compound-or.c", "bitwise", "PASS", "复合位或 |=",
+     "int ce_main(int argc, char **argv) { int x = 1; x |= 2; return x; }\n"
+),
+    ("288-compound-and.c", "bitwise", "PASS", "复合位与 &=",
+     "int ce_main(int argc, char **argv) { int x = 15; x &= 7; return x; }\n"
+),
+    ("289-neg-array.c", "init-list", "PASS", "负数数组初始化",
+     "int a[2] = { -3, -4 }; int ce_main(int argc, char **argv) { return a[0]; }\n"
+),
+    ("290-char-const-neg.c", "char-signedness", "PASS", "char 负值加载",
+     "int ce_main(int argc, char **argv) { char c = -1; return c; }\n"
+),
+    ("291-ptr-local-2.c", "pointer", "PASS", "局部指针取址加一",
+     "int ce_main(int argc, char **argv) { int v = 9; int *p = &v; return *p + 1; }\n"
+),
+    ("292-array-size2.c", "array-decay", "PASS", "两元素数组下标回读",
+     "int ce_main(int argc, char **argv) { int a[2]; a[1] = 5; return a[1]; }\n"
+),
+    ("293-global-scalar-mut.c", "init-list", "PASS", "全局标量改写",
+     "int g = 3; int ce_main(int argc, char **argv) { g = 7; return g; }\n"
+),
+    ("294-const-ptr-read.c", "pointer", "PASS", "指向 const 的指针读值",
+     "int ce_main(int argc, char **argv) { int v = 6; const int *p = &v; return *p; }\n"
+),
+    ("295-str-idx.c", "string-literal", "PASS", "const 字符串下标",
+     "const char *s = \"test\"; int ce_main(int argc, char **argv) { return s[2]; }\n"
+),
+    ("296-int-const-array.c", "init-list", "PASS", "const 整型数组相乘",
+     "const int a[2] = { 2, 3 }; int ce_main(int argc, char **argv) { return a[0] * a[1]; }\n"
+),
+    ("297-union-read.c", "struct-member", "PASS", "union int 成员读写",
+     "union u { int i; char c; }; union u x; int ce_main(int argc, char **argv) { x.i = 9; return x.i; }\n"
+),
+    ("298-union-char.c", "struct-member", "PASS", "union char 成员读写",
+     "union u { int i; char c; }; union u x; int ce_main(int argc, char **argv) { x.c = 'a'; return x.c; }\n"
+),
+    ("299-bitfield-2.c", "struct-member", "PASS", "位域第二字段读写",
+     "struct bf { unsigned a:4; unsigned b:4; }; struct bf z; int ce_main(int argc, char **argv) { z.b = 3; return z.b; }\n"
+),
+    ("300-array-of-ptr-2.c", "array-decay", "PASS", "指针数组字符串二次下标",
+     "const char *t[2] = { \"ab\", \"cd\" }; int ce_main(int argc, char **argv) { return t[0][1]; }\n"
+),
 ]
 
 

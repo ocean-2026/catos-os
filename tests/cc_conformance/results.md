@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-13 16:49:55
+- 运行时间: 2026-12-13 16:50:30
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **252**
-- 实际 PASS: **239**；实际 FAIL: **13**
+- 用例总数: **300**
+- 实际 PASS: **281**；实际 FAIL: **19**
 
 > 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，未做美化。
 
@@ -262,3 +262,51 @@
 | 250 | `250-struct-array-travel.c` | struct-member | FAIL | **FAIL** | 0 | cc: line 6: unsupported type or qualifier a [token: id 'a'] |
 | 251 | `251-struct-ptr-arrow.c` | struct-member | FAIL | **FAIL** | 0 | cc: line 6: bad constant expression [token: punct &] |
 | 252 | `252-sizeof-ptr.c` | sizeof | FAIL | **FAIL** | 0 | cc: line 6: sizeof expects type [token: punct &] |
+| 253 | `253-sizeof-array-elem.c` | sizeof | FAIL | **FAIL** | 0 | cc: line 6: expected ) [token: punct [] |
+| 254 | `254-global-struct-init.c` | struct-member | FAIL | **FAIL** | 0 | cc: line 6: brace init on scalar [token: punct ;] |
+| 255 | `255-const-array-ptr.c` | const-semantics | FAIL | **FAIL** | 0 | cc: line 6: constant expression: unknown identifier [token: id 'a'] |
+| 256 | `256-ptr-to-struct-array.c` | pointer | FAIL | **FAIL** | 0 | cc: line 6: constant expression: unknown identifier [token: id 'a'] |
+| 257 | `257-sizeof-double.c` | arith-promotion | FAIL | **FAIL** | 0 | cc: line 6: sizeof expects type [token: id 'double'] |
+| 258 | `258-two-dim-global-brace.c` | multi-array | FAIL | **FAIL** | 0 | cc: line 6: bad array initialiser [token: punct {] |
+| 259 | `259-ptr-eq-2.c` | pointer | PASS | **PASS** | 109 | - |
+| 260 | `260-ptr-add-step.c` | pointer | PASS | **PASS** | 134 | - |
+| 261 | `261-star-addr.c` | pointer | PASS | **PASS** | 74 | - |
+| 262 | `262-sizeof-char-arr.c` | sizeof | PASS | **PASS** | 116 | - |
+| 263 | `263-sizeof-uchar.c` | sizeof | PASS | **PASS** | 56 | - |
+| 264 | `264-multi-bit.c` | bitwise | PASS | **PASS** | 98 | - |
+| 265 | `265-shift-left-var.c` | bitwise | PASS | **PASS** | 85 | - |
+| 266 | `266-enum-gap-2.c` | type-decl | PASS | **PASS** | 56 | - |
+| 267 | `267-preproc-object-arith.c` | preprocessor | PASS | **PASS** | 65 | - |
+| 268 | `268-include-guard.c` | preprocessor | PASS | **PASS** | 60 | - |
+| 269 | `269-static-global-2.c` | type-decl | PASS | **PASS** | 87 | - |
+| 270 | `270-global-char-init.c` | string-literal | PASS | **PASS** | 86 | - |
+| 271 | `271-string-char-write.c` | string-literal | PASS | **PASS** | 161 | - |
+| 272 | `272-const-read.c` | const-semantics | PASS | **PASS** | 71 | - |
+| 273 | `273-int-array-global.c` | init-list | PASS | **PASS** | 115 | - |
+| 274 | `274-func-return-void.c` | func-pointer | PASS | **PASS** | 79 | - |
+| 275 | `275-local-array-two.c` | init-list | PASS | **PASS** | 135 | - |
+| 276 | `276-char-subscript.c` | string-literal | PASS | **PASS** | 161 | - |
+| 277 | `277-unsigned-compare.c` | arith-promotion | PASS | **PASS** | 83 | - |
+| 278 | `278-long-arith.c` | arith-promotion | PASS | **PASS** | 71 | - |
+| 279 | `279-long-long-2.c` | arith-promotion | PASS | **PASS** | 66 | - |
+| 280 | `280-nested-call-2.c` | func-pointer | PASS | **PASS** | 151 | - |
+| 281 | `281-array-ptr-decay.c` | array-decay | PASS | **PASS** | 139 | - |
+| 282 | `282-struct-copy-arg.c` | struct-member | PASS | **PASS** | 120 | - |
+| 283 | `283-if-nested.c` | control-flow | PASS | **PASS** | 142 | - |
+| 284 | `284-for-two-var.c` | control-flow | PASS | **PASS** | 208 | - |
+| 285 | `285-do-while-expr.c` | control-flow | PASS | **PASS** | 189 | - |
+| 286 | `286-goto-label-end.c` | control-flow | PASS | **PASS** | 114 | - |
+| 287 | `287-compound-or.c` | bitwise | PASS | **PASS** | 109 | - |
+| 288 | `288-compound-and.c` | bitwise | PASS | **PASS** | 109 | - |
+| 289 | `289-neg-array.c` | init-list | PASS | **PASS** | 83 | - |
+| 290 | `290-char-const-neg.c` | char-signedness | PASS | **PASS** | 77 | - |
+| 291 | `291-ptr-local-2.c` | pointer | PASS | **PASS** | 101 | - |
+| 292 | `292-array-size2.c` | array-decay | PASS | **PASS** | 112 | - |
+| 293 | `293-global-scalar-mut.c` | init-list | PASS | **PASS** | 80 | - |
+| 294 | `294-const-ptr-read.c` | pointer | PASS | **PASS** | 92 | - |
+| 295 | `295-str-idx.c` | string-literal | PASS | **PASS** | 81 | - |
+| 296 | `296-int-const-array.c` | init-list | PASS | **PASS** | 112 | - |
+| 297 | `297-union-read.c` | struct-member | PASS | **PASS** | 80 | - |
+| 298 | `298-union-char.c` | struct-member | PASS | **PASS** | 81 | - |
+| 299 | `299-bitfield-2.c` | struct-member | PASS | **PASS** | 96 | - |
+| 300 | `300-array-of-ptr-2.c` | array-decay | PASS | **PASS** | 103 | - |
