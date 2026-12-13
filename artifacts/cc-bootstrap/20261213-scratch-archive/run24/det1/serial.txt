@@ -1,0 +1,247 @@
+PREVIEW:mode=full reason=cmdline:catos.mode=full
+IB:boot=iso-grub magic=0x2badb002
+BOOTDEV:iso-grub magic=0x2badb002 cmdline="catos.mode=full"
+ROMODE:off
+[btime] 0ms K0 kernel_main enter
+ISO:iso-unknown
+[btime] 0ms K1 vga+kbd init
+[btime] 0ms K2 paging
+[intr] serial breadcrumb channel up
+[fpu] caps=0000000f  cr4=00000610  cr0=80000019 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=01a2d000  pid=00000000 
+[guard] static-slot guard rejected=1 intact=1 result=1
+kvheap selftest: PASS total=13 free=0 bytes=0
+SB:heap ok 8000000 B
+[btime] 10ms K3 intr+tasks+sti
+[acpi] rsdp=000f59e0 fadt=0ffe17b2 madt=0ffe1826 cpus=1
+[smp] fw_cpus=1 bsp_apic=0 lapic=fee00000 
+[btime] 110ms K4 mem+cpu calibrate
+[btime] 110ms K5 snd_init
+[btime] 110ms K6 usb_start
+
+[net] init begin
+[net] FAIL: no PCnet; PCI bus has 5 dev(s): 0x00008086:0x00001237:0x00060000 0x00008086:0x00007000:0x00060100 0x00008086:0x00007010:0x00010180 0x00008086:0x00007113:0x00068000 0x00001234:0x00001111:0x00030000
+[btime] 110ms K7 net_init
+ahci: no AHCI controller (ATA PIO remains the disk path)
+[btime] 110ms K7c ahci_probe
+[btime] 110ms K7b mouse_init
+[btime] 110ms S0 shell_run enter
+[btime] 110ms F0 fs_init enter
+[btime] 110ms F1 before fat_probe
+[btime] 110ms A0 ata_scan 4 slots
+[btime] 110ms A10 1
+[btime] 110ms A11 0
+[btime] 110ms A12 0
+[btime] 110ms A13 0
+[btime] 110ms A2 ata_scan done
+[btime] 110ms V0 probe_volume enter
+[btime] 120ms V1 FAT cache loaded
+[btime] 120ms V2 mirror verify done
+[btime] 120ms F2 fat_probe done
+[btime] 120ms F3 part_scan done
+RTC:tz=+08 loc=06:13:34 date=2026-12-13
+IB:installed=no
+IB:boot-branch=wizard-first
+[btime] 190ms S1 fs_init done
+IB:cfg accent=none
+MOUSE:cfg speed=1 style=default
+[btime] 220ms S2 lang_init
+[btime] 220ms S3 env_init
+GFX:mode=1280x1024x32 src=bochs
+[btime] 240ms S4 ce_init
+[btime] 260ms S5 user/acl/session
+[btime] 260ms B0 builtins resolve+seed
+builtin: kept user-modified /bin/hello.elf
+builtin: kept user-modified /bin/libmath.so
+builtin: kept user-modified /bin/rel8.so
+builtin: kept user-modified /appdevelop/API.TXT
+builtin: kept user-modified /appdevelop/CEFORMAT.TXT
+builtin: kept user-modified /docs/welcome.md
+builtin: kept user-modified /docs/guide.md
+builtin: kept user-modified /docs/syntax.md
+builtin: kept user-modified /samples/desktop.bmp
+builtin: kept user-modified /samples/photo32.bmp
+builtin: kept user-modified /samples/demo.png
+builtin: kept user-modified /bin/TEST.JS
+builtin: kept user-modified /appdevelop/HELLO.C
+builtin: kept user-modified /bin/OCNTOOLS.CFG
+builtin: kept user-modified /bin/DEMO.csc
+builtin: kept user-modified /bin/DEMO1.TAD
+builtin: kept user-modified /bin/DEMO2.TAD
+builtin: kept user-modified /bin/DEMO.GO
+builtin: kept user-modified /bin/TEST.GO
+builtin: kept user-modified /bin/MINI_GO.GO
+builtin: kept user-modified /bin/MINI_IN.GO
+builtin: kept user-modified /bin/SYN.GO
+[btime] 370ms B1 builtins done
+[btime] 370ms S6 builtins installed
+[btime] 370ms P0 pkg repo resolve+seed
+[btime] 390ms P1 pkg repo done
+[btime] 390ms S7 pkg repo seeded
+BOOT:autostart wizard-first
+IB:desktop-up mode=vbe24
+GUI:shadow init free_frames=54783 need_full=961
+GUI:shadow mode=1 w=1280 h=1024 bytes=3932160 heap_before=8003584 heap_after=11939840
+TBAR:dots bar=2 close=7 min=5 full=6 bar_h=16
+IB:ui-open
+IB:ui-step=lang
+[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+GUI:frame first=1 us=103938 rects=1 area=201492 frame_us=103938
+GUI:frame n=31 us=41445
+GUI:frame n=61 us=41469
+GUI:frame n=91 us=41382
+GUI:frame n=121 us=41657
+GUI:frame n=151 us=41471
+GUI:frame n=181 us=41410
+GUI:frame n=211 us=41603
+GUI:frame n=241 us=41420
+IB:ui-step=disk
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=13 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+GUI:frame n=271 us=41455
+IB:ui-step=confirm
+[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=10 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=11 x=192 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+GUI:frame n=301 us=41200
+GUI:frame n=331 us=41451
+GUI:frame n=361 us=41604
+GUI:frame n=391 us=41469
+GUI:frame n=421 us=41662
+GUI:frame n=451 us=41439
+GUI:frame n=481 us=42591
+GUI:frame n=511 us=41637
+GUI:frame n=541 us=42057
+GUI:frame n=571 us=41865
+GUI:frame n=601 us=41570
+GUI:frame n=631 us=41458
+GUI:frame n=661 us=41436
+GUI:frame n=691 us=41534
+GUI:frame n=721 us=42479
+GUI:frame n=751 us=41446
+INSTALL: target disk selected
+IB:install-begin target=0 sectors=131072
+[btime] 38650ms F0 fs_init enter
+[btime] 38650ms F1 before fat_probe
+[btime] 38650ms V0 probe_volume enter
+[btime] 38660ms V1 FAT cache loaded
+[btime] 38660ms V2 mirror verify done
+[btime] 38660ms F2 fat_probe done
+[btime] 38660ms F3 part_scan done
+[btime] 38660ms B0 builtins resolve+seed
+[btime] 38880ms B1 builtins done
+[btime] 38880ms P0 pkg repo resolve+seed
+[btime] 38900ms P1 pkg repo done
+INSTALL: built-ins seeded
+IB:install-seed ok
+INSTALL: stage1 written and verified
+IB:install-stage1 ok
+INSTALL: stage2 written and verified
+IB:install-stage2 ok
+INSTALL: kernel image written and verified
+IB:install-kernel ok bytes=1867704
+INSTALL: complete; /etc/install.ok written
+IB:install-ok
+IB:ui-done code=0
+IB:ui-step=result
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=0 straight=86
+[corner] id=12 x=88 y=400 ri=-1,-1,-1,-1 r=5,5,5,5 mode=cap2 w=96 h=12 bw=1 straight=86
+GUI:frame n=781 us=41664
+GUI:frame n=811 us=46208
+GUI:frame n=841 us=41563
+GUI:frame n=871 us=41550
+GUI:frame n=901 us=41950
+GUI:frame n=931 us=41895
+GUI:frame n=961 us=41710
+GUI:frame n=991 us=41486
+GUI:frame n=1021 us=41664
+GUI:frame n=1051 us=41368
+GUI:frame n=1081 us=42313
+GUI:frame n=1111 us=41449
+GUI:frame n=1141 us=41877
+GUI:frame n=1171 us=44095
+GUI:frame n=1201 us=41441
+GUI:frame n=1231 us=41594
+GUI:frame n=1261 us=42320
+GUI:frame n=1291 us=41323
+GUI:frame n=1321 us=41730
+GUI:frame n=1351 us=41447
+GUI:frame n=1381 us=41589
+GUI:frame n=1411 us=41738
+GUI:frame n=1441 us=41771
+GUI:frame n=1471 us=41909
+GUI:frame n=1501 us=48874
+GUI:frame n=1531 us=41478
+GUI:frame n=1561 us=41662
+GUI:frame n=1591 us=41539
+GUI:frame n=1621 us=41456
+GUI:frame n=1651 us=41545
+GUI:frame n=1681 us=41974
+GUI:frame n=1711 us=42104
+GUI:frame n=1741 us=42131
+GUI:frame n=1771 us=42541
+GUI:frame n=1801 us=41319
+GUI:frame n=1831 us=41414
+GUI:frame n=1861 us=41361
+GUI:frame n=1891 us=41458
+GUI:frame n=1921 us=41604
+GUI:frame n=1951 us=41501
+GUI:frame n=1981 us=45218
+GUI:frame n=2011 us=41344
+GUI:frame n=2041 us=41978
+GUI:frame n=2071 us=41460
+GUI:frame n=2101 us=41580
+GUI:frame n=2131 us=42144
+GUI:frame n=2161 us=41317
+GUI:frame n=2191 us=41566
+GUI:frame n=2221 us=41415
+GUI:frame n=2251 us=41373
+GUI:frame n=2281 us=45630
+GUI:frame n=2311 us=47920
+GUI:frame n=2341 us=41419
+GUI:frame n=2371 us=41674
+GUI:frame n=2401 us=41377
+GUI:frame n=2431 us=44250
+GUI:frame n=2461 us=41386
+GUI:frame n=2491 us=42638
+GUI:frame n=2521 us=42666
+GUI:frame n=2551 us=41497
+GUI:frame n=2581 us=41384
+GUI:frame n=2611 us=41407
+GUI:frame n=2641 us=41511
+GUI:frame n=2671 us=41573
+GUI:frame n=2701 us=41767
+GUI:frame n=2731 us=42124
+GUI:frame n=2761 us=41667
+GUI:frame n=2791 us=41466
+GUI:frame n=2821 us=41497
+GUI:frame n=2851 us=41451
+GUI:frame n=2881 us=42840
+GUI:frame n=2911 us=41820
+GUI:frame n=2941 us=49992
+GUI:frame n=2971 us=41525
+GUI:frame n=3001 us=41385
+GUI:frame n=3031 us=41433
+GUI:frame n=3061 us=42656
+GUI:frame n=3091 us=44372
+GUI:frame n=3121 us=41581
+GUI:frame n=3151 us=41735
+GUI:frame n=3181 us=41630
+GUI:frame n=3211 us=41684
+GUI:frame n=3241 us=41545
+GUI:frame n=3271 us=41655
+GUI:frame n=3301 us=41454
+GUI:frame n=3331 us=41477
+GUI:frame n=3361 us=41808
+GUI:frame n=3391 us=42814
+GUI:frame n=3421 us=41447
+GUI:frame n=3451 us=41463
+GUI:frame n=3481 us=42757
+GUI:frame n=3511 us=42268
+GUI:frame n=3541 us=41468

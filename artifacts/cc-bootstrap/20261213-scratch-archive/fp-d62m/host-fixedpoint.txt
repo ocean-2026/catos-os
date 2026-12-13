@@ -1,0 +1,13 @@
+timestamp: 2026-12-13T01:57:56+08:00
+mode: host shim chain (no QEMU, no ISO); judge-only recheck
+host gcc: gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+python: Python 3.12.11
+source: /home/user/work/cc-p58/kernel_v25/extapp/cc.c
+stage1 log: .fp-d62m/host-stage1.log
+stage2 log: .fp-d62m/host-stage2.log
+code/data: 130057/89309 (stage2 130057/89309)
+CC2: .fp-d62m/CC2.CE
+  size=219390 md5=ba8b369179c94ce428e57b414707faf9 sha256=ec7d209f8449ddbc33c2053e733f7e21a7b0a33117995f2e86c5b4f1bb1747b4
+CC3: .fp-d62m/CC3.CE
+  size=219390 md5=ba8b369179c94ce428e57b414707faf9 sha256=ec7d209f8449ddbc33c2053e733f7e21a7b0a33117995f2e86c5b4f1bb1747b4
+verdict: PASS
