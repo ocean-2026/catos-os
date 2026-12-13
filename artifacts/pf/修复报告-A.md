@@ -627,8 +627,17 @@ PF:SWAPREC n=2 prev_k=01302ac0 next_k=011dc2d4 ebp=01302b1c esp=01302ae4 save_es
 
 - 三窗确定性同点早崩（寄存器全同）：`ebx=00e8e8ec ebp=004c8dff esi=003a3a48 edi=019f1dcf esp=011da908`。
 - **未见非法回调槽，也未见 USER_EXT 残留进 usr/buf**；`[guard]` 零次拒派发。
-- **待核（重要）**：本崩点 `eip=01000015`（`_start=01000020` 前 11B）与早前基线 `0x2612xx0c` 不同；需下一隙先做**对照构建**（同树、守卫/扫描编译摘除）确认这是否为 BTGUARD 改动引入的回归，再判读体检结论。在对照未做前，三窗零命中**不能**作为"坏槽不在这五类 fn 字段"的排除依据。
-- 若对照构建确认非回归且三窗仍干净，下一刀按 §44.2 从 cvchan 用户缓冲链路（`cvchan.c:134 vma_mmap_anon`）与 CE `SYS_MMAP`（`task.c:2528`）对象 `+0x0c` 字段查起。
+- **对照构建（2026-12-14 02:45）**：干净控制镜像 `sub-ctrl` ISO `22891b3f` / PE `faf08bff`（PE 内 `PF:BTGUARD`/`skip bad` 串=0），跑窗 c1 **frames=721**（≥120 硬闸过），CRASH `eip=00000029 esp=011da9f0`（baseline 野生 #PF，vector=0），**无 `01000015` 早崩**。⇒ **`01000015` 早崩确系 BTGUARD 改动引入的回归**，非基线既有。
+
+**第 2 步归因（对着两版 PE 实测）**：
+1. **入口点被改动**：否。两版 PE `start address` 均 `0x01000020`，`nm _start` 同为 `01000020`，入口未挤动。
+2. **新增 BSS/`_bss_end` 把 `.text`/入口挤动**：否。`.text` 基址 `0x1000000`、入口 `0x1000020` 均不变；`_bss_end` 由 `0x1a2f0a8` 增到 `0x1a300c8`（+0x1020，下游增长，未顶到入口）；`btable_get` 等函数位移 `+0xf0` 属新增代码顺延，非布局挤压。
+3. **体检/守卫在 GUI 初始化前被调用**：成立（最可能）。原守卫调用点未包 `#ifdef`、未挂"GUI 已初始化"标志，早期 bring-up 路径即对尚未安装的钩子求值；`bg_ok/kfn_valid/_bss_end` 被无条件编进多个 TU。
+
+**第 3 步重新落地（已改码，待下隙重建复核）**：
+- `pf_btguard.h` 全量收到 `#ifdef CATOS_PF_BTGUARD`；开关关闭时 `kfn_valid/bg_ok/is_user_ext` 给空宏，不引用 `_bss_end`、不产生新 codegen，纯基线构建与未加探针前一致。
+- 体检 `btguard_scan()` 仍挂 `gui_frame` 内（首帧 + 每 60 帧）与 `intr.c` BSOD 前全表扫，均已 `#ifdef` 门控。
+- 待办：BTGUARD=1 重建后复跑三窗，确认 `01000015` 是否消失；若仍早崩，按守卫点逐个二分（input/paint/registry）。
 
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
