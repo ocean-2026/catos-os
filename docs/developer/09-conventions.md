@@ -46,6 +46,7 @@
 
 - `kernel_v25/build/apps.list` 是打进 ISO `/bin` 的 CE 应用唯一白名单（与 `gen_builtin.py` 共享）。瘦身裁剪时只能移示例/历史探针，不许移门禁在用的常驻探针。
 - 常驻探针（2026-12-13 用户拍板，决策 `dbe58f32`）：`allocprobe` / `heaptest`（heap 回归 `tests/heap_regress.py` 从 `/bin` 拉起）、`hw`（ce 门 N5 fsck 两遍 uptime 时间戳 `tests/fsck_volume_regress.py` 读 `uptime.ms`）。
+- user_regress 验收依赖（2026-12-14 用户批准，禁裁）：`hello` / `captest`（`tests/user_regress.py` 五次 spawn，缺件级联 11 项 FAIL）。白名单覆盖范围 = 15 门 + install-boot + user_regress/ot_regress 的 `/bin` 依赖。
 - 把这三者移出白名单后，镜像未嵌内置 CE，guest `spawn fail=-2`（ENOENT），heap 回归与 ce 门 N5 会连带误红；如要再次裁剪，必须先改对应门禁的探针加载方式。
 
 ## 提交

@@ -104,8 +104,11 @@ step_a() {  # $1 = blank disk path
     run_q stepA "$OUT/stepA-install.log" a \
         --iso "$K/catos.iso" --disk "$1" \
         --step "wait:IB:boot=iso-grub magic=0x2badb002" \
-        --step "need:IB:installed=no" \
-        --step "need:IB:boot-branch=wizard-first" \
+        # 启动期里程碑用 wait: 轮询等产出，不用 need: 即时判定：installed=no /
+        # boot-branch=wizard-first 紧随 iso-grub 之后异步打点，5.0 s 内可能尚未落盘，
+        # need: 会在该行产出前误判 MISSING（2026-12-14 IB300 单段 RC=0 复现竞态）。
+        --step "wait:IB:installed=no" \
+        --step "wait:IB:boot-branch=wizard-first" \
         --step "wait:IB:desktop-up mode=vbe24" \
         --step "wait:IB:ui-open" \
         --step "wait:IB:ui-step=lang" \

@@ -1125,3 +1125,20 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - user_regress 15/26（首断点 captest.ce ENOENT，白名单化裁件；待补回白名单或降级口径，旧盘污染待空盘复跑）。
 - ot_regress 11/17（6 项已知 T-2026-12-06-12 字形 `?` 乱码，非本轮引入）。
 - 玻璃 T-12-12-03 未接通：sample PASS、边缘 blur PASS、hl-in FAIL（背景未翻转）；留 GUI/玻璃线。
+
+## 2026-12-14 01:5x 收口线第二轮（竞态修复 + user_regress 白名单补件）
+
+### 代码/夹具改动（本地 commit，禁推窗口未 push）
+- **install-boot stepA 竞态**：`tools/gate_install_boot.sh` `step_a()` 的 `installed=no` / `boot-branch=wizard-first` 由 `need:`（即时判定）改 `wait:`（轮询等产出）。IB300 单段（`artifacts/gate/IB300-20261214/`）RC=0 复现旧 `need:` 在 5.0 s 打点前误判 MISSING。
+- **apps.list 补件**：追加 `hello`、`captest`（user_regress 依赖，禁裁；裁件来源 `37dfc663`）；白名单口径扩为「15 门 + install-boot + user_regress/ot_regress 的 /bin 依赖」。`test_app_list.py` 8 apps 单源校验 PASS。
+
+### 重建实测（不占 QEMU 窗）
+- 两个成品 CE 合计 **552 B**：`hello.ce` 312 B + `captest.ce` 240 B。
+- payload (kernel.bin) `1928544 → 1928572`（**+28 B**，builtin 表/加载器口径）；新 payload sha256 `4a035c4ac69ae62435b9b2550fe635ec067869778a2a5c25d16b49114c299ef1`。
+- ISO 总大小 `12,695,552 B` 不变（FAT 扇区对齐补齐）；整镜像 sha256 `0f4b2110c87717f76fe5419fab94382747bc54fa5067c57ce1547b4e5887f702`。
+- `check_link_layout --strict` RC=0；`verify_iso_payload` MATCH；同源两次构建 kernel.bin sha 一致（确定性）。
+
+### 待 QEMU 排队（本线不抢窗，等 #PF 线释放）
+1. 完整三段 install-boot A/B/C 全门（不以 IB300 单段替代全门结论）。
+2. **先空盘**复跑 user_regress 排除旧种子盘 FAT 污染；再不带前缀全量跑，**26/26 才算闭合**，15/26 不得报已修复。
+3. 15 门按新 payload `4a035c4a` 重新跑一遍并复盖门禁日志首行 sha，再判 finalize GREEN。
