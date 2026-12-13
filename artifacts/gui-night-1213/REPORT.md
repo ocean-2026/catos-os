@@ -149,7 +149,7 @@
 ## 6. 交付 commit 清单
 
 - 分支：`gui-night-1213`（worktree `/home/user/work/gui-night-1213`，基线 `5573f900`）
-- **tip：`70771d4ee4d025cc66a0ea7fbe58e061b1f38f5d`**
+- **tip：`b48d89234e837ab4c2fb69adabce3165d8a93845`**（其上代码提交：`70771d4e`、`8850b3d7`）
 
 | commit | 条目 | message 判据句 |
 |---|---|---|
