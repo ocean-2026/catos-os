@@ -234,10 +234,13 @@ def run_script(cua: Cua, lines: list[str]) -> int:
         # open 会阻塞（引导桌面后进服务循环），脚本里要放到后台/末尾
         recs, text = cua.cmd(line)
         rc = last_status(recs)
+        # stdout 是机读通道：成功/失败都原样吐 CUA: 回包（门禁与回归靠它取证）；
+        # stderr 只放人读的注解，--quiet 关的是 stderr 回显，不影响 stdout。
+        if text:
+            sys.stdout.write(text if text.endswith("\n") else text + "\n")
+            sys.stdout.flush()
         if rc:
             print(f"FAILED ({rc}): {line}", file=sys.stderr)
-            if text:
-                print(text, file=sys.stderr)
         worst = max(worst, rc)
     return worst
 
