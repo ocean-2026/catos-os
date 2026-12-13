@@ -1,0 +1,6 @@
+== build.log (P1-20261213-1012, --no-build 本轮未重编) ==
+source HEAD = 0c0831e3461a3ef2311495ecabe1ed5b410097a6
+built payload sha256 = ef52ca8daa40200b454baa410649a8159fbe2f31f7ac643507a98564f3265687
+ISO RESULT=MATCH (verify_iso_payload.py kernel_v25/catos.iso kernel_v25/build/kernel.bin)
+kernel.bin 1,924,440 B; kernel.pe 2,057,529 B; catos.iso 12,691,456 B; build 产物时间 2026-12-13 05:08
+本轮改动仅限 tests/ 夹具与断言，未改产品源码，未触发内核重编。

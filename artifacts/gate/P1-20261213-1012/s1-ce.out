@@ -1,0 +1,4 @@
+GREEN logcheck-selftest
+GREEN ce
+PARTIAL gate_all P1-20261213-1012 gates=[ce]
+PARTIAL = GREEN(本片)
