@@ -520,9 +520,11 @@ def _is_glyph(px, fill, tol, fg=DARK_FG):
     边线扫描只判断"面板本体墨是否连续"，标题白字及其抗锯齿边缘是子控件文字，
     不是面板边线缺口；统计占比与段数时把这类点整体剔除（既不计墨也不计缺口，
     不进分母）。纯面板/父窗边界的深色 AA 不在此列，仍按缺口如实上报。
+    注意：反色（默认动作）按钮自身填充即 fg 白，此时 fill≈fg，不能把按钮本体
+    误判成文字字形剔除。
     """
-    if fill is None:
-        return _close(px, fg, tol)
+    if fill is not None and _close(fill, fg, tol):
+        return False
     if _close(px, fg, tol):
         return True
     # 中间亮度：逐通道落在 fill 与 fg 之间、且明显亮于 fill（AA 过渡），
@@ -530,6 +532,21 @@ def _is_glyph(px, fill, tol, fg=DARK_FG):
     between = all(fill[k] - tol <= px[k] <= fg[k] + tol for k in range(3))
     bright = all(px[k] > fill[k] + 8 for k in range(3))
     return between and bright
+
+
+def _is_layer_aa(px, fill, body, tol):
+    """跨层边界 AA：像素逐通道落在 fill 与下层父窗本体色之间。
+
+    面板透明 pad 环/缝区透出下层本体，两层合成的过渡色（介于面板本体墨与父窗本体
+    之间）不是"边线断墨"，统计占比/段数时判为中性，不计缺口。判定不看颜色亮度方向，
+    只做 fill↔body 区间归属二分；与字形 AA（fill→fg 提亮）互补。
+    """
+    if fill is None or body is None:
+        return False
+    if _close(px, fill, tol) or _close(px, body, tol):
+        return False
+    return all(min(fill[k], body[k]) - tol <= px[k] <= max(fill[k], body[k]) + tol
+               for k in range(3))
 
 
 def _edge_profile(px_of, pts, neutral_of=None):
@@ -597,6 +614,14 @@ def _corner_check(ppm, ch, bg, tol):
         if fill is None:
             return False, "%s 取不到填充色" % name
 
+        # 下层父窗本体色：取面板底 pad 环外一点（透明 pad 透出的 notepad 本体），
+        # 出帧回退 DARK_PANEL。仅面板需要（按钮父层即面板本身，不做跨层 AA 归类）。
+        body = None
+        if name == "panel":
+            bx, by = x0 + w // 2, y1 + pad + 1
+            body = ppm.px(bx, by) if 0 <= bx < ppm.w and 0 <= by < ppm.h \
+                else DARK_PANEL
+
         # --- cut：外切方形四角（角像素 + 内一格）必须非墨 ---
         cut_pts = [(x0, y0), (x0 + 1, y0 + 1),
                    (x1, y0), (x1 - 1, y0 + 1),
@@ -615,8 +640,8 @@ def _corner_check(ppm, ch, bg, tol):
         # 按钮占据的像素是子控件自身墨，不计入面板本体连续性，扫描时跳过按钮矩形。
         p_in = pad if name == "panel" else inset
         excl_pts = btns if name == "panel" else []
-        xa, xb = x0 + pad + r + 1, x1 - pad - r
-        ya, yb = y0 + pad + r + 1, y1 - pad - r
+        xa, xb = x0 + p_in + r + 1, x1 - p_in - r
+        ya, yb = y0 + p_in + r + 1, y1 - p_in - r
         raw_edges = {
             "top": [(x, y0 + p_in) for x in range(xa, xb)],
             "bot": [(x, y1 - p_in) for x in range(xa, xb)],
@@ -625,7 +650,9 @@ def _corner_check(ppm, ch, bg, tol):
         }
         edges = {k: [p for p in pts if not _in_excl(p[0], p[1], excl_pts)]
                  for k, pts in raw_edges.items()}
-        neutral_of = lambda p: _is_glyph(ppm.px(*p), fill, tol)
+        def neutral_of(p):
+            c = ppm.px(*p)
+            return _is_glyph(c, fill, tol) or _is_layer_aa(c, fill, body, tol)
         prof = {}
         for k, pts in edges.items():
             prof[k] = _edge_profile(
