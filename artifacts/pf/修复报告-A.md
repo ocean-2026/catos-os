@@ -487,6 +487,30 @@ Heisenbug 解释：代码尺寸/栈深度一变，帧深度与槽位随之漂移
 - **零鼠标注入仍 3/3 崩**（`mouse_events_approx=0`）：鼠标事件分支不是触发条件；与 e/f/g 跳过 dispatch/粘贴/选区仍崩自洽。新主假设：崩在无输入的轮询/绘制/定时路径。
 - 待续：把 RAG 挂钩下沉到 `gui_mark_dirty`/其下属绘制调用的返回前，再抓内层被换野值的那一帧；在此之前不动内核产品代码。
 
+#### 2.10.4 直读帧槽守卫 v2026-12-14c（2026-12-14 00:40）
+
+**探测器口径修正**：上一版用 `__builtin_return_address(0)`，-O2 下编译器可能读寄存器/栈副本，读不到被踩的栈槽。本版改为在挂钩函数**入口直接内存读帧槽 `[ebp+4]`** 存 `saved_ra`，**返回前再直读同一槽** `now_ra`：`now != saved` 或 `now` 不在 `[0x01000000,0x01b00000)` 即打 `PF:RAG-CORRUPT fn/ saved/ now/ esp/ ebp/ esp_rel/ n`，`esp_rel = esp - _tss`；前 20 条 + `PF:RAG total=N`。
+
+**挂钩点（10 处 C 函数入口/出口）**：`task_sleep_ticks`、`con_mouse_poll`、`gui_mark_dirty`、`btable_get`、`schedule_to`、`usb_service`、`paint_node`、`paint_node_body`、`menu_paint_sel`、`kb_getkey_timed`（后者仅入口，多出口未挂 leave）。`cpu_switch_to` 为 `cpu.s` 汇编、无 C 入口帧，**不可挂**；`ser_write/ser_hex` 内联，跳过。
+
+**单变量镜像**：仅 `-DCATOS_PF_RAG=1`，无 MC2/NODE/TXT/BTA/POISON；ISO sha256-8 `2b51a414` / PE `999afbe0`。自检：串口 `PF:RAG armed v2026-12-14c` 计数=1；PE 内零 MC2/NODE/TXT/BTA/HOOK 串。
+
+| 样本 | 帧 | verdict | CORRUPT 条数 | 鼠标注入 |
+|---|---|---|---|---|
+| u1 | 1051 | NO-CRASH menu=yes | 1 | 0 |
+| u2 | 6301 | NO-CRASH menu=yes | 0 | 0 |
+| u3 | 6301 | NO-CRASH menu=yes | 0 | 0 |
+
+**唯一命中原样（u1）**：
+
+```
+PF:RAG-CORRUPT fn=schedule_to saved=0100670d  now=00000001  esp=011dca08  ebp=011dca20  esp_rel=000031d0  n=00000001
+```
+
+- `saved=0100670d` 反推 = `_task_sleep_ticks(01006680)+0x8d`：`schedule_to` 是被 `task_sleep_ticks → task_block` 调进来的；被踩的是 `schedule_to` 停车帧自己的返回槽，由合法 RA 被改成 `0x00000001`。
+- 与复核 §34.4 假设一致：`task_sleep_ticks` 空闲停车帧保留最久，最可能被后来者踩。本轮三窗**均未 #PF**，u2/u3 长跑 6301 帧未复现基线崩溃；**不得判"修好"**——守卫在热路径加了入口/出口桩，观测本身改变时序与栈布局，可能掩蔽 heisenbug；且 u1 仅 1051 帧、u2/u3 零命中，样本不足。
+- 残留：污染槽 `00000001` 的写入者/写入指令未定位；`schedule_to` 停车期间被谁复用该栈帧，待下一刀（`schedule_to`/`task_block` 栈生命周期 + 停车帧保存区）核查。
+
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
 本轮**未跑全量 15 门**：根因未闭合，window/menu 仍会 #PF，强行跑全量只会复现既有红项。当前可核实口径（沿用交接 §1 与上一轮全量门）：

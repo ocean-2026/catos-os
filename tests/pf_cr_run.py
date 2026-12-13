@@ -36,7 +36,7 @@ EIP_RE = re.compile(r"eip=([0-9a-fA-F]+)")
 ESP_RE = re.compile(r"esp=([0-9a-fA-F]+)")
 MOUSE_EV_RE = re.compile(r"MOUSE:abs|MOUSE:click")
 RAG_RE = re.compile(r"PF:RAG")
-RAG_FN_RE = re.compile(r"PF:RAG fn=")
+RAG_FN_RE = re.compile(r"PF:RAG(?:-CORRUPT)? fn=")
 
 MIN_FRAMES = 120
 
