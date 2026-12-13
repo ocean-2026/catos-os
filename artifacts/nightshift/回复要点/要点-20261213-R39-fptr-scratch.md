@@ -30,5 +30,5 @@
 
 ## 待办（下隙）
 - C 15 门 + 红线 ENV-NOTRUN：ce/e3/vprobe、pixel/drag/dedup/kinds/stack-*/link、install-boot、allocprobe/heaptest 4/4、029/030/070、pa3/pb7 复跑。
-- ④ d44 已落地：`(*pp)[1]=8` 下标链接线，差分 **72 yes / 0 NO**；d44 rc=42（gcc 42）。code 135,060 Δcode +574，data 89,551；code 余 4,204 B；固定点 md5 `d24b3789…`、sha256 `c41ee330…8825c26`。客态复判待 #PF 线后单隙，ISO 须重建。
+- ④ d44 已落地并客态复判绿：差分 **72 yes / 0 NO**；d44 rc=42（gcc 42）。code 135,060 Δcode +574，data 89,551；code 余 4,204 B。客态三件：judge rc=0、CC2==CC3 sha256 `c41ee330…8825c26`、payload MATCH `2d817b61…76bab12`。宿主原始件 `20261213-r39-d44/host-fixedpoint.txt`，客态产物 `20261213-r39-d44-guest/`。
 - 下一刀：sizeof（≈+426）→ typedef 数组（250–450，给 d44 留 800 B 口径）→ 剩 4 红头（float/iso646/stdalign/stdnoreturn）。

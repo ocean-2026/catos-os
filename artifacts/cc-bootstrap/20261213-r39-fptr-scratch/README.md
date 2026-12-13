@@ -52,11 +52,16 @@
 - **C 段 15 门 + 红线 NOT RUN**：ce/e3/vprobe + pixel/drag/dedup/kinds/stack-*/link、install-boot、native32 红线（029=139/030=0/070=5、pa3/pb7）记 ENV-NOTRUN，待后续单隙补片。allocprobe/heaptest 4/4 待复跑。
 - 本轮仅判 **客态固定点 PASS**；B5 继续分表，不写 PASS。
 
-## 6. ④ d44 双指针下标链（宿主绿，待客态复判）
+## 6. ④ d44 双指针下标链（宿主 + 客态固定点均绿）
 
 `(*pp)[1]=8`：括号解引用 `(*id)` 块在 `gen_load` 产出指针值后，补一段尾随 `[index]` 下标——二星基址先 `e_ld_eax_ptr` 触到被索引指针，下标按元素宽度（esz=s->sz，struct 则取结构尺寸）缩放，留下元素地址在 EAX，刷新外层 op 走既有 asg/incdec/rvalue 分派。**只动下标链，未碰 sizeof/typedef。**
 
 - 落地实测：code **135,060**（Δcode **+574**，对 R39 落地版 134,486），data **89,551**（Δdata +11）；image 224,635 B；code slack **4,204 B**（OB_MAX 139,264）。
 - 宿主固定点 CC2==CC3 PASS；新 md5 `d24b3789d982610688d682aa9029b9e5`，sha256 `c41ee3308c5880b33efbf32638fca44ac8cb0da4924d17c243485c6cb8825c26`。
 - 宿主门：layout strict rc=0；全量差分 72 yes / 0 NO；conformance 300 例双跑 285/15，FAIL 集合零变化。
-- 待补：客态固定点复判（新 md5）需在 #PF 线之后排单隙；ISO 须从补丁后 cc.c 重建。C 段 15 门 + 红线仍 ENV-NOTRUN。
+- **客态复判三件齐（23:39–23:42，单隙 15min，跑即 RELEASED，ISO 从补丁后 cc.c 重建）**：
+  1. judge rc=0 PASS（fp_judge 字节级一致）；
+  2. 客态 CC2==CC3 sha256 `c41ee3308c5880b33efbf32638fca44ac8cb0da4924d17c243485c6cb8825c26`（两侧 size 224,635）；
+  3. payload MATCH：ISO_BLOB sha256 `2d817b61548f263ab23b1f6cc110ab45ef10bc27a0ed2e56598617dc076bab12`（offset 10725376，size 1924236，RESULT=MATCH）。
+  客态两阶段 exit(0)，code 135,060 / data 89,551 / image 224,635，与宿主一致；产物 `artifacts/cc-bootstrap/20261213-r39-d44-guest/`，宿主原始件 `artifacts/cc-bootstrap/20261213-r39-d44/host-fixedpoint.txt`。
+- C 段 15 门 + 红线仍 ENV-NOTRUN；本轮仅判客态固定点 PASS，B5 不写 PASS。

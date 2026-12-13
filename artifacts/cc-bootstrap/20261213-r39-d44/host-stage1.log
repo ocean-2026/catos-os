@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 139264 src 172032 tok 32500 data 131072 sym 1024 st 16
+source: artifacts/cc-bootstrap/20261213-r39-d44/host/CC.C
+  157958 bytes, 31224 tokens
+  code 135060 B, data 89551 B
+  image 224635 bytes
+OK -> artifacts/cc-bootstrap/20261213-r39-d44/host/bin/CC2.CE
