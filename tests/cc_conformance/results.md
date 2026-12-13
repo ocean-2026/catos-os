@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-13 22:57:58
+- 运行时间: 2026-12-14 00:57:31
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
 - 用例总数: **300**
-- 实际 PASS: **285**；实际 FAIL: **15**
+- 实际 PASS: **286**；实际 FAIL: **14**
 
 > 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，未做美化。
 
@@ -266,7 +266,7 @@
 | 254 | `254-global-struct-init.c` | struct-member | FAIL | **FAIL** | 0 | cc: line 6: brace init on scalar [token: punct ;] |
 | 255 | `255-const-array-ptr.c` | const-semantics | FAIL | **FAIL** | 0 | cc: line 6: constant expression: unknown identifier [token: id 'a'] |
 | 256 | `256-ptr-to-struct-array.c` | pointer | FAIL | **FAIL** | 0 | cc: line 6: constant expression: unknown identifier [token: id 'a'] |
-| 257 | `257-sizeof-double.c` | arith-promotion | FAIL | **FAIL** | 0 | cc: line 6: sizeof expects type [token: id 'double'] |
+| 257 | `257-sizeof-double.c` | arith-promotion | FAIL | **PASS** | 56 | - |
 | 258 | `258-two-dim-global-brace.c` | multi-array | FAIL | **FAIL** | 0 | cc: line 6: bad array initialiser [token: punct {] |
 | 259 | `259-ptr-eq-2.c` | pointer | PASS | **PASS** | 109 | - |
 | 260 | `260-ptr-add-step.c` | pointer | PASS | **PASS** | 134 | - |
