@@ -106,12 +106,14 @@ class SshLink:
             "ssh", "-p", str(self.port),
             "-o", "StrictHostKeyChecking=no",
             "-o", "UserKnownHostsFile=/dev/null",
+            "-o", "PreferredAuthentications=none,keyboard-interactive,password",
+            "-o", "NumberOfPasswordPrompts=0",
             "-o", "KexAlgorithms=curve25519-sha256",
             "-o", "HostKeyAlgorithms=ssh-ed25519",
             "-o", "Ciphers=aes128-ctr",
             "-o", "MACs=hmac-sha2-256",
             "-o", "ConnectTimeout=10",
-            "-o", "BatchMode=yes",
+            "-o", "LogLevel=ERROR",
             f"{self.user}@{self.host}",
         ]
 
