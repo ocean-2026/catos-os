@@ -474,6 +474,8 @@ Heisenbug 解释：代码尺寸/栈深度一变，帧深度与槽位随之漂移
 
 **基线保留样本**（diag2 `b183d72a`/`603f6a0c`，零鼠标注入）：`A1` 871 帧崩 `2612450c`、`A2` 3301 帧崩 `2612060c`、`A3` 2491 帧崩 `2612590c`，3/3 崩。
 
+> **注记：下表为样本级事实，不代表结论。** 各行 eip/帧/命中数仅为当窗串口观测记录，不可作为根因定位或写者证据。
+
 **单变量 RAG 镜像**：ctrl 树仅加 `-DCATOS_PF_RAG=1`（不含 MC2/NODE/TXT/BTA/POISON），ISO `913c14be` / PE `b044844f`。守卫挂 `con_mouse_poll` 返回前、`menu_paint_sel` 返回前、`kb_getkey_timed` 入口；每次调用检查自身 RA，不在 `[0x01000000,0x01b00000)` 即计数并前 20 条打印 `PF:RAG fn/ra/esp/n`，崩溃转储尾打 `PF:RAG total=N`。
 
 | 样本 | 镜像 | 帧 | verdict | eip | esp | RAG fn 命中 | 鼠标注入 |
@@ -483,9 +485,9 @@ Heisenbug 解释：代码尺寸/栈深度一变，帧深度与槽位随之漂移
 | s3 | 同上 | 1741 | CRASH | `2612000c` | `011dba14` | 0（`rag_total=0`） | 0 |
 
 - 三窗崩链一致：`kb_getkey_timed+0x4a(0102203a) → menu_paint_sel+0x47(01087687) → 野`。
-- **RAG 未命中**：三个挂钩函数自身 RA 均未被换野值（`rag_total=0`）；被踩的返回槽在更内层调用帧（`menu_paint_sel` 下属 `gui_mark_dirty` 及其更深调用），现有挂钩点覆盖不到。守卫口径：它钉住的是"被野 RA 进入的函数"，不是写入者 PC。
-- **零鼠标注入仍 3/3 崩**（`mouse_events_approx=0`）：鼠标事件分支不是触发条件；与 e/f/g 跳过 dispatch/粘贴/选区仍崩自洽。新主假设：崩在无输入的轮询/绘制/定时路径。
-- 待续：把 RAG 挂钩下沉到 `gui_mark_dirty`/其下属绘制调用的返回前，再抓内层被换野值的那一帧；在此之前不动内核产品代码。
+- **RAG 未命中**：三个挂钩函数自身 RA 均未被换野值（`rag_total=0`）。以上仅为样本级观测，不对"被踩槽位于哪一层帧"下结论。守卫口径：它钉住的是"被野 RA 进入的函数"，不是写入者 PC。
+- **零鼠标注入仍 3/3 崩**（`mouse_events_approx=0`）：样本级事实为鼠标事件分支在本三窗未作为触发条件出现；不在此推断主假设路径。
+- 待续：减法隔离（只改配置/构建开关，不写读点），按单任务 / 关 GUI / 关 tick 分步缩范围。
 
 #### 2.10.4 直读帧槽守卫 v2026-12-14c（2026-12-14 00:40）
 
@@ -578,10 +580,26 @@ PF:TASK-DUMP zero-top=1
 | f3 | 1561 | CRASH | `ad876803` | 39 | 0 | 21 / 20 |
 
 - 三窗 watched slot 均为 `011de334`（本构建 task_sleep_ticks 帧槽；与 14d 的 `011dda54` 不同，布局随构建漂移，一窗一槽）。
-- **39×3 次切换 `before` 全部等于 `after`**：停车期间该绝对槽无人写入。
-- `frame_ok` 约一半为 0：切到/切自 idle 栈时 schedule_to 帧指针不在 shell kstack——**佐证跨切换时帧指针假设不可靠**。
-- **判定**：`before == after` 而早先 `PF:RAG-CORRUPT` 自报差异 ⇒ **钩子读错帧**。14c/14d 各批 `PF:RAG-CORRUPT`（`schedule_to`/`task_sleep_ticks` 的 saved/now）**整体降级为不可信，不作为写者证据**；后续监视只按绝对槽地址、切换两侧对照，不再用跨切换 `[ebp+4]` 自读 RA 下结论。该纪律已写入 `docs/developer/08-debugging.md`。
-- 三窗仍崩于 `ad876803`，但被踩的不是本次监视的槽；污染点在别处，按规约**停手不再加探针**，等新方案。
+- 事实：39×3 次切换 `before` 全部等于 `after`；`frame_ok` 约一半为 0（切到/切自 idle 栈时帧指针不在 shell kstack）。
+- **工具级结论：切换期读点法不可信。** 不再由该批读点样本对切换相关缺陷做定性；14c/14d 各批 `PF:RAG-CORRUPT` 读数不作为写者证据。后续若再监视栈槽，只按绝对槽地址、切换两侧对照；该纪律已写入 `docs/developer/08-debugging.md`。
+- 三窗仍崩于 `ad876803`；按规约停手，不再加探针，等新方案。
+
+#### 2.10.9 切换内侧存/取侧记录 v2026-12-14h（SWAPREC，2026-12-14 02:07）
+
+**目的**：放弃 GDB 写点（环境无 gdb，heisenbug 时序掩蔽），改为在 `cpu_switch_to` 存/取侧各落一次只读快照到固定 BSS 环 `swr_ring[64][8]`，开机首条打 `PF:SWAPREC base=` 报环基址，串口按编号对号，不依赖运行时指针。整段包 `#ifdef CATOS_PF_SWAPREC`，默认关。
+
+**记录字段**（存侧）：esp 绝对 VA、ksp 槽地址、edi/esi/ebx/ebp、RA、待装入 next->ksp；取侧：落地 esp、恢复后 ebp，并判定 `ebp ∈ [save_esp, kstack_top)`，`in_frame=1` 落原帧、`0` 不落、`2` 判不了（区间不完整）。
+
+**构建自证**：PE 内 `PF:SWAPREC base=` 计数=1；`PF:MC2/NODE/TXT/BTA/POISON/HOOK` 串全 0。镜像 ISO `ed93e448` / PE `3b6223d9`。
+
+**g1（首窗，部分）**：`INVALID-NO-MENU frames=91`，未到 ≥120 帧硬闸；未崩（`crashed=false`）。记录已出，原样：
+```
+PF:SWAPREC base=0130a7c0
+PF:SWAPREC n=1 prev_k=011dc2d4 next_k=01302ac0 ebp=011dc330 esp=011dc2f8 in_frame=0
+PF:SWAPREC n=2 prev_k=01302ac0 next_k=011dc2d4 ebp=01302b1c esp=01302ae4 in_frame=2
+PF:SWAPREC n=3 prev_k=011dc2d4 next_k=01302ac0 ebp=011dc330 esp=011dc2f8 in_frame=0
+```
+**待办（下一隙）**：① 补打 `save_top`（kstack_top）原值，复核 `in_frame=0` 是否区间边界误判；② g2/g3 凑足 ≥120 帧再判崩不崩；③ g1 未复现基线崩溃，不下"修好"结论。注意：本窗仍带 14h 旧 `PF:SWAP` 每切换打点，根因闭合后一并摘净。
 
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 

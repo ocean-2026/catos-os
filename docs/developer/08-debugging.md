@@ -182,3 +182,5 @@ win=<窗口 id> + 最近 32 条路径事件
 判定实验（14h，3 窗 f1/f2/f3）：在 `schedule_to` 的 `cpu_switch_to` / `cpu_switch_park_and_resume` **前后各读一次同一绝对槽**（不依赖 ebp 重算，直接按记录的绝对地址），打 `PF:SWAP slot= before= after= tid= esp=`，并打 `frame_ok`（ebp 是否落在 shell kstack `[011da8a0,011de8a0)`）。三窗 39×3 次切换 **before 全部等于 after**，停车期间该槽无人写入；但 `frame_ok` 约一半为 0（切到/切自 idle 栈时帧指针不在 shell kstack）。
 
 **据此作废**：14c/14d 各窗 `PF:RAG-CORRUPT` 批次（`schedule_to`/`task_sleep_ticks` 自报的 saved/now 差异）按"帧指针假设可能读错"降级，**不作为写者证据**。后续若再监视栈槽，**只按绝对槽地址**读（开机/首次入帧时记录槽地址，全程不依赖 ebp 回溯），并在切换两侧对照 before/after；不要再用跨切换的 `[ebp+4]` 自读 RA 下结论。
+
+**补充口径（2026-12-14 01:58 监工复核）**：读点法不能用于切换相关缺陷的定性；§2.10.3 及后续各表样本均为样本级事实，不代表结论，不得据其推断"野槽在哪一层帧/写者是谁"。减法隔离（只改配置/构建开关、不写读点）是下一轮手段。
