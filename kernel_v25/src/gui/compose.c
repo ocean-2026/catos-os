@@ -797,6 +797,9 @@ void gui_frame(void) {
     s_frames++;
 
     gui_tbar_probe_frame();
+    surf_canary_scan();
+    surf_frame_stat_line();
+    gui_settings_frame_tick();
     gui_presence_sweep();
 }
 

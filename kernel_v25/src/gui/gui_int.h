@@ -367,6 +367,13 @@ void      surf_report(void);
 uint32_t  surf_surf_win(void);
 uint32_t  surf_deg_win(void);
 uint32_t  surf_alloc_fail(void);
+uint32_t  surf_pool_bytes(void);
+uint32_t  surf_budget_bytes(void);
+/* T-2026-12-12-07 可观测化：池金丝雀扫描 + 每帧水位行。 */
+void      surf_canary_scan(void);
+void      surf_frame_stat_line(void);
+/* 设置窗路径打点（open/close/resize/scroll）+ 崩溃环窗口上下文。 */
+void      gui_settings_frame_tick(void);
 /* glass.c */
 void      glass_session_reset(void);
 void      glass_set(int on);

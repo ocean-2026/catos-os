@@ -27,6 +27,7 @@
 #include "display.h"
 #include "catos_version.h"
 #include "kstring.h"
+#include "kvheap.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -79,6 +80,51 @@ static char      st_search[32];
 static char      st_pv_txt[128];
 static char      st_viewer_kind[16];
 static int       st_advanced_open;
+
+/* T-2026-12-12-07：设置窗路径打点状态（open/close/resize/scroll）。 */
+static int32_t   st_last_w, st_last_h, st_last_sy;
+static int       st_open_probe;
+
+static void st_dec(uint32_t v);   /* 定义在下方工具区，先声明供打点使用 */
+
+/* 一行路径打点：w/h + surface 池 + 内核堆，同时写崩溃环（tag 首字母）。 */
+static void st_path_probe(const char *what) {
+    block *r = btable_get(st_root);
+    if (!r) return;
+    ser_write("ST:path="); ser_write(what);
+    ser_write(" w="); st_dec((uint32_t)r->w);
+    ser_write(" h="); st_dec((uint32_t)r->h);
+    ser_write(" pool="); st_dec(surf_pool_bytes());
+    ser_write(" heap="); st_dec(kvheap_inuse_bytes());
+    ser_write("\n");
+    crash_note(what[0] == 'o' ? 'O' : what[0] == 'c' ? 'C'
+             : what[0] == 'r' ? 'R' : 'S',
+               r->w, r->h, (int32_t)surf_pool_bytes());
+}
+
+/* 每帧：首次布局后打 open；几何变化打 resize；视口滚动打 scroll；
+ * 并把窗口上下文（id/几何/池/堆）喂给崩溃环，异常入口直接可读。 */
+void gui_settings_frame_tick(void) {
+    if (!st_active) return;
+    block *r = btable_get(st_root);
+    if (!r) return;
+    if (st_open_probe && r->w > 0 && r->h > 0) {
+        st_open_probe = 0;
+        st_last_w = r->w; st_last_h = r->h;
+        st_path_probe("open");
+    } else if (!st_open_probe &&
+               (r->w != st_last_w || r->h != st_last_h)) {
+        st_last_w = r->w; st_last_h = r->h;
+        st_path_probe("resize");
+    }
+    block *v = btable_get(st_view);
+    if (v && v->scroll_y != st_last_sy) {
+        st_last_sy = v->scroll_y;
+        st_path_probe("scroll");
+    }
+    crash_set_win(st_root, (uint32_t)r->w, (uint32_t)r->h,
+                  surf_pool_bytes(), kvheap_inuse_bytes());
+}
 
 /* 外观 / 个性化。 */
 static int       style_calm;       /* /etc/style style: app/calm */
@@ -915,6 +961,9 @@ void gui_settings_close(void) {
     int rx = 0, ry = 0, rw = 0, rh = 0;
     block *pr = btable_get(st_root);
     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
+    st_path_probe("close");
+    crash_set_win(0, 0, 0, surf_pool_bytes(), kvheap_inuse_bytes());
+    st_open_probe = 0;
     sb_trace_set(0);
     gui_set_key_hook(0, 0);
     if (st_inst_id) { inst_unregister(st_inst_id); st_inst_id = 0; }
@@ -932,6 +981,9 @@ void gui_settings_open(void) {
     gui_settings_close();
     tg_n = 0;
     st_load();
+    st_open_probe = 1;              /* 首帧布局完成后由 frame_tick 打 ST:path=open */
+    st_last_w = st_last_h = 0;
+    st_last_sy = 0;
 
     block_id root_id = gui_root_block()->id;
     blk_spec root = st_panel(LAYER_WORK, ST_WIN_W, ST_WIN_H, 1);

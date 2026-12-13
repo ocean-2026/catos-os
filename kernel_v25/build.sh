@@ -70,6 +70,13 @@ if [ "${REPRO:-0}" = "1" ]; then
     echo "== repro build: -DSETTINGS_REPRO=1 rounds=${REPRO_ROUNDS:-3} =="
 fi
 
+# 设置窗崩溃压力序列（SETTINGS_STRESS=1）：idle 里连续 开/改尺寸/滚动/关。
+# 与 GUI_AUTOSTART=1 搭配由宿主跑 10 分钟，串口判死（T-2026-12-12-07）。
+if [ "${SETTINGS_STRESS:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DSETTINGS_STRESS=1"
+    echo "== stress build: -DSETTINGS_STRESS=1 =="
+fi
+
 # 探针镜像（FM_PROBE=1 / CATOS_FM_PROBE=1）：autostart 跳过阻塞 shell 的 `gui`
 # 桌面命令，便于宿主机向 shell 注入文件管理器探针；宏未定义时行为与主线一致。
 if [ "${CATOS_FM_PROBE:-0}" = "1" ] || [ "${FM_PROBE:-0}" = "1" ]; then

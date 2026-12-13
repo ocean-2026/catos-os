@@ -5576,6 +5576,66 @@ void gui_chrome_reset(void) {
     gui_sak_reset();
 }
 
+/* T-2026-12-12-07 压力序列（宏保护，默认不编译）：桌面 idle 里连续驱动
+ * 设置窗 开 → 拖角改尺寸 → 滚轮下/上 → 关，循环直到宿主超时断电。
+ * 每步打 STS: 行 + 池水位；崩溃由 PANIC 行（含 win/EIP/CR2）+ CRASH:ring 留证。 */
+#ifdef SETTINGS_STRESS
+static uint32_t s_sts_hold, s_sts_phase, s_sts_round;
+
+static void sts_log(const char *step) {
+    ser_write("STS:round="); ser_dec(s_sts_round);
+    ser_write(" step="); ser_write(step);
+    ser_write(" pool="); ser_dec(surf_pool_bytes());
+    ser_write(" af="); ser_dec(surf_alloc_fail());
+    ser_write("\n");
+}
+
+static void sts_frame_tick(void) {
+    if (s_sts_hold) { s_sts_hold--; return; }
+    int rx = 0, ry = 0, rw = 0, rh = 0;
+    switch (s_sts_phase) {
+    case 0:
+        if (!gui_settings_active()) gui_settings_open();
+        layout_run(); gui_frame();
+        sts_log("open");
+        s_sts_hold = 20; s_sts_phase = 1;
+        break;
+    case 1:
+        st_layout_rects(-1, &rx, &ry, &rw, &rh);
+        gui_inject_press(rx + rw - 2, ry + rh - 2);
+        /* 先缩小再滚：内容视口要真的溢出，内核滚动条才出现，
+         * on_wheel 才会打到 st_view（否则 ST:path=scroll 走不到）。 */
+        gui_inject_move(rx + rw - 160, ry + rh - 140);
+        gui_inject_release();
+        layout_run(); gui_frame();
+        sts_log("shrink");
+        s_sts_hold = 8; s_sts_phase = 2;
+        break;
+    case 2:
+        st_layout_rects(-1, &rx, &ry, &rw, &rh);
+        gui_inject_wheel(rx + 220 + (rw - 220) / 2, ry + 32 + (rh - 32) / 2, -6);
+        layout_run(); gui_frame();
+        sts_log("scroll-dn");
+        s_sts_hold = 8; s_sts_phase = 3;
+        break;
+    case 3:
+        st_layout_rects(-1, &rx, &ry, &rw, &rh);
+        gui_inject_wheel(rx + 220 + (rw - 220) / 2, ry + 32 + (rh - 32) / 2, 6);
+        layout_run(); gui_frame();
+        sts_log("scroll-up");
+        s_sts_hold = 8; s_sts_phase = 4;
+        break;
+    case 4:
+        gui_settings_close();
+        layout_run(); gui_frame();
+        sts_log("close");
+        s_sts_round++;
+        s_sts_hold = 30; s_sts_phase = 0;
+        break;
+    }
+}
+#endif
+
 static int gui_idle_step(void) {
     gui_sak_poll();
     gui_pump_input();
@@ -5587,6 +5647,9 @@ static int gui_idle_step(void) {
     gui_frame();
 #ifdef SETTINGS_REPRO
     rps_frame_tick();
+#endif
+#ifdef SETTINGS_STRESS
+    sts_frame_tick();
 #endif
     gui_cvchan_frame_tick();          /* v2.81: 单帧 present 配额按帧重置 */
     gui_canvas_frame_tick();          /* T-2026-12-05-05：演示画布每帧推进 */

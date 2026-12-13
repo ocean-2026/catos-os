@@ -587,7 +587,11 @@ void bsod_enter(const char *msg, const int_frame_t *f, int soft_return) {
     ser_hex(" vector=", (uint32_t)s.intno);
     ser_hex("eip=", s.eip); ser_hex("err=", s.err);
     ser_hex("cr2=", s.cr2); ser_hex("esp=", s.esp_k);
+    /* T-2026-12-12-07：崩前 GUI 上下文（设置窗 id）与最近 32 条路径事件，
+     * 异常入口一次性吐到 COM1，headless 也能直接从串口判死/定位最后动作。 */
+    ser_hex("win=", crash_win_id());
     ser_write(msg ? msg : ""); ser_write("\n");
+    crash_ring_dump();
 
     enum { PAGE_SUMMARY, PAGE_REGS, PAGE_STACK, PAGE_MAP, PAGE_CPUS,
            PAGE_INFO };
