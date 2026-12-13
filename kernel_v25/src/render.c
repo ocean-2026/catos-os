@@ -1688,6 +1688,9 @@ void con_mouse_poll(void) {
     if (con_gui_owned) return;   /* 事件留给 gui_pump_input */
     mouse_event_t e;
     while (mouse_poll_event(&e)) {
+#ifdef CATOS_PF_AB_MOUSE_LOOP
+        return;   /* A/B e: 拿到事件即返回，不进 dispatch（diag，默认关） */
+#endif
         /* Software pixel cursor: only the drawable gfx24 back-end hooks
          * this; text mode draws no mouse cursor (wheel still scrolls). */
         if (be->mouse_cursor) be->mouse_cursor(e.x, e.y, 1);

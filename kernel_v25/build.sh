@@ -101,6 +101,11 @@ if [ "${PF_AB_DIRTY:-0}" = "1" ]; then
     CFLAGS="$CFLAGS -DCATOS_PF_AB_DIRTY=1"
     echo "== A/B: mark_dirty call shorted =="
 fi
+# PF_AB_MOUSE_LOOP=1: con_mouse_poll 入口/观测保留，事件一到即 return，不进 dispatch。
+if [ "${PF_AB_MOUSE_LOOP:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_AB_MOUSE_LOOP=1"
+    echo "== A/B: mouse event loop dispatch shorted =="
+fi
 
 # install-line 预览模式（PREVIEW=1）：安装介质镜像默认只读——界面可浏览、
 # 控件可点，但保存/改设置/装应用/建用户全部拦截。默认 0，门禁镜像保持可写。

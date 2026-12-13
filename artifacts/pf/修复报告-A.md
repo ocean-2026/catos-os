@@ -461,6 +461,13 @@ Heisenbug 解释：代码尺寸/栈深度一变，帧深度与槽位随之漂移
 - 判读：写坏中断链返回槽的路径在鼠标轮询一侧；dirty 标记不是阻断点。下一层在 `con_mouse_poll` 子分支再切（中键 paste / 右键 sel_clear / 左键选区与 `sel_repaint_box` / 滚轮 `con_scrollback` / 拖动重绘 / `be->mouse_cursor` 绘制）。
 - 续跑与原始证据见 `pf-ab-20261213-w1/AB-STATUS.md`。
 
+#### 2.10.2 静态排除 event 队列拷贝 + e 版（事件 dispatch 短路）
+
+- **静态核查 `mouse.c:343 *e = evq[tail]`**：`mouse_event_t` = 5×int + 4×uint8 = **24B**，全整数/字节、无指针字段；`evq` 元素类型与 `*e` 同一 `mouse_event_t`，sizeof 同为 24；出队/入队头尾均 `% EVQ_SZ` 有界。**结构体尺寸不一致压 RA 的假设被证伪**，野 VA `0x2612??0c` 不可能来自事件字段。
+- **e 版**（`PF_AB_MOUSE_LOOP=1`，入口/MC2 观测保留，事件一到即 return、不进 dispatch）：`bf33f71a`/`941e72e5`，`run-e1/` **CRASH** `eip=2612000c esp=011dba14 frames=1441`。
+- e1 崩链：`_sched_timer_tick+0x62(010066a2, task_tick_wake 之后) → _kb_getkey_timed+0x1a → _kb_getkey_timed+0x107 → _menu_paint_sel+0x47 → 野`。
+- 判读：跳过事件 dispatch 仍崩 ⇒ 写者**不在**六子分支（左键/拖动/滚轮/右键/中键/cursor）；b 干净而 e 崩，差异只在 `con_mouse_poll` 入口 prologue/MC2 观测/`mouse_poll_event` 调用这一段，或定时器抢占/`con_tick` 路径。下一步静态核 `con_tick`/`sched_timer_tick` 抢占交换段与 `kb_getkey_timed`、`menu_paint_sel+0x47` 的栈存指针。
+
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
 本轮**未跑全量 15 门**：根因未闭合，window/menu 仍会 #PF，强行跑全量只会复现既有红项。当前可核实口径（沿用交接 §1 与上一轮全量门）：
