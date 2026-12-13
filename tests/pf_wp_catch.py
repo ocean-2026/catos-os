@@ -93,10 +93,11 @@ def parse_args(argv):
     ap.add_argument("--timeout", type=float, default=180.0,
                     help="下点后等待命中/崩溃超时秒数（默认 180）")
     ap.add_argument("--settle", type=float, default=6.0, help="进桌面/命令后留帧秒数")
-    ap.add_argument("--min-frames", type=int, default=60,
-                    help="串口 GUI:frame 计数达到该值后再下点（默认 60）")
-    ap.add_argument("--max-hits", type=int, default=8,
-                    help="最多记录的 watchpoint 命中次数（默认 8）")
+    ap.add_argument("--min-frames", type=int, default=5,
+                    help="串口 GUI:frame 计数达到该值后再下点（默认 5，刚过开机栈复用；"
+                         "早期无害写由值判据记 benign 过滤）")
+    ap.add_argument("--max-hits", type=int, default=40,
+                    help="最多记录的非重复命中次数（默认 40；重复 benign 自动跳过不计）")
     ap.add_argument("--watch", default=None,
                     help="逗号分隔的 watchpoint 地址（hex，默认覆盖窗2 SP 前后各一格）")
     ap.add_argument("--dry-run", action="store_true",
@@ -125,6 +126,15 @@ def parse_watch(spec):
         if tok:
             out.append(int(tok, 16))
     return out
+
+
+def read_text(path):
+    if not path or not os.path.exists(path):
+        return ""
+    try:
+        return open(path, errors="ignore").read()
+    except OSError:
+        return ""
 
 
 def frame_count(serial):
@@ -163,25 +173,32 @@ class Rsp:
     def _cksum(payload: str) -> str:
         return "%02x" % (sum(payload.encode()) & 0xff)
 
-    def _read_packet(self):
-        while True:
-            ch = self.sock.recv(1)
-            if not ch:
-                raise RspError("gdbstub 连接关闭")
-            if ch in (b"+", b"-"):
-                continue
-            if ch == b"$":
-                break
-        body = b""
-        while True:
-            b = self.sock.recv(1)
-            if not b:
-                raise RspError("gdbstub 包截断")
-            if b == b"#":
-                self.sock.recv(2)
-                break
-            body += b
-        return body.decode("latin-1", "replace")
+    def _read_packet(self, timeout=None):
+        old = self.sock.gettimeout()
+        if timeout is not None:
+            self.sock.settimeout(timeout)
+        try:
+            while True:
+                ch = self.sock.recv(1)
+                if not ch:
+                    raise RspError("gdbstub 连接关闭")
+                if ch in (b"+", b"-"):
+                    continue
+                if ch == b"$":
+                    break
+            body = b""
+            while True:
+                b = self.sock.recv(1)
+                if not b:
+                    raise RspError("gdbstub 包截断")
+                if b == b"#":
+                    self.sock.recv(2)
+                    break
+                body += b
+            return body.decode("latin-1", "replace")
+        finally:
+            if timeout is not None:
+                self.sock.settimeout(old)
 
     def _send(self, payload: str):
         self.sock.sendall(("$%s#%s" % (payload, self._cksum(payload))).encode())
@@ -190,38 +207,65 @@ class Rsp:
         self._send(payload)
         return self._read_packet()
 
+    def drain(self, timeout=0.3):
+        """排空连接上残留的包（握手后可能滞留初始停住/特征包）。"""
+        try:
+            while True:
+                self._read_packet(timeout=timeout)
+        except (socket.timeout, RspError):
+            pass
+
     def handshake(self):
-        return self._packet("qSupported:xml-target-features+")
+        rep = self._packet("qSupported:xml-target-features+")
+        self.drain()
+        return rep
 
     def set_write_watch(self, addr, size=4):
-        return self._packet("Z2,%08x,%d" % (addr, size))
+        # Z2 = write watchpoint；回包必须是 OK。若串到特征包/错误包，重试一次。
+        for _ in range(2):
+            rep = self._packet("Z2,%08x,%d" % (addr, size))
+            if rep == "OK":
+                return rep
+            self.drain()
+        return rep
 
     def clear_watch(self, addr, size=4):
         return self._packet("z2,%08x,%d" % (addr, size))
 
     def cont(self):
-        # 继续执行：只发包；停止包由 wait_stop 异步读取。
-        self._send("c")
+        # 继续执行：优先 vCont 全线程续跑；停止包由 wait_stop 异步读取。
+        self._send("vCont;c")
+
+    @staticmethod
+    def _hex_words(raw):
+        try:
+            bs = bytes.fromhex(raw)
+        except ValueError:
+            return []
+        return [int.from_bytes(bs[i:i + 4], "little")
+                for i in range(0, len(bs) - 3, 4)]
 
     def read_regs(self):
-        raw = self._packet("g")
-        bs = bytes.fromhex(raw)
-        regs = [int.from_bytes(bs[i:i + 4], "little")
-                for i in range(0, len(bs) - 3, 4)]
+        regs = self._hex_words(self._packet("g"))
         eip = regs[8] if len(regs) > 8 else None
         return regs, eip
 
     def read_mem(self, addr, size=4):
         raw = self._packet("m%08x,%d" % (addr, size))
-        return int.from_bytes(bytes.fromhex(raw)[:size], "little")
+        try:
+            return int.from_bytes(bytes.fromhex(raw)[:size], "little")
+        except ValueError:
+            return None
 
     def wait_stop(self, deadline):
         """阻塞到停住（T/S 包）或超时。返回 (reply, watch_hit_addr)。"""
         while time.time() < deadline:
             try:
-                body = self._read_packet()
+                body = self._read_packet(timeout=1.0)
             except socket.timeout:
                 continue
+            except RspError:
+                return None, None
             if body[:1] in ("T", "S"):
                 m = re.search(r"watch[=:]([0-9a-f]+)", body)
                 hit = int(m.group(1), 16) if m else None
@@ -299,14 +343,18 @@ def ksp_snapshot(rsp, name_to_addr):
             snap[label] = None
             return
         try:
+            tid = rsp.read_mem(task_addr + OFF_TID, 4)
+            kt = rsp.read_mem(task_addr + OFF_KSTACK_TOP, 4)
+            ksp = rsp.read_mem(task_addr + OFF_KSP, 4)
+            rf = rsp.read_mem(task_addr + OFF_RESUME_FRAME, 4)
             snap[label] = {
                 "task": "0x%08x" % task_addr,
-                "tid": rsp.read_mem(task_addr + OFF_TID, 4),
-                "kstack_top": "0x%08x" % rsp.read_mem(task_addr + OFF_KSTACK_TOP, 4),
-                "ksp": "0x%08x" % rsp.read_mem(task_addr + OFF_KSP, 4),
-                "resume_frame": rsp.read_mem(task_addr + OFF_RESUME_FRAME, 4),
+                "tid": tid,
+                "kstack_top": ("0x%08x" % kt) if kt is not None else None,
+                "ksp": ("0x%08x" % ksp) if ksp is not None else None,
+                "resume_frame": rf,
             }
-        except RspError as e:
+        except (RspError, OSError) as e:
             snap[label] = {"error": str(e)}
 
     cur_ptr = name_to_addr.get("_cur_task")
@@ -317,7 +365,7 @@ def ksp_snapshot(rsp, name_to_addr):
         read_task("cur_task", cur_addr)
         read_task("tasks[0]", tasks_arr)
         read_task("idle", idle)
-    except RspError as e:
+    except (RspError, OSError) as e:
         snap["read_error"] = str(e)
     return snap
 
@@ -380,53 +428,123 @@ def main(argv):
     hits = []
     final = {"crashed": False, "hits": hits, "ksp": None, "armed": None}
     try:
-        pre = drive_menu_pre if args.group == "menu" else drive_window_pre
         trig = drive_menu_trigger if args.group == "menu" else drive_window_trigger
-        if not pre(sock, args.settle):
-            print("ERROR: 未到 shell 提示符")
-            return 2
 
-        # 帧计数同步：等 GUI:frame 到达阈值再下点（先下点、后按触发键）。
-        sync_deadline = time.time() + 90.0
+        # 等 shell 就绪标记（不依赖被全屏菜单遮住的提示符正则）。
+        ready_dl = time.time() + 30.0
+        while time.time() < ready_dl:
+            if "shell prompt ready" in read_text(serial) or serial_panic(serial):
+                break
+            time.sleep(0.5)
+        # 开菜单/进桌面：画帧循环由这条命令触发，必须在帧同步之前发出。
+        if args.group == "menu":
+            type_text(sock, "gui shot-menu-geo")
+            sendkey(sock, "ret", 1.0)
+        else:
+            type_text(sock, "gui")
+            sendkey(sock, "ret", 1.0)
+        time.sleep(args.settle)
+
+        # 帧计数同步：等 GUI:frame 到阈值再下点；提前崩则记录，下点窗口/帧数写进日志。
+        sync_deadline = time.time() + 30.0
         frames = 0
         while time.time() < sync_deadline:
             frames = frame_count(serial)
-            if frames >= args.min_frames:
+            if serial_panic(serial) or frames >= args.min_frames:
                 break
-            time.sleep(1.0)
-        print("# 下点前 GUI:frame=%d（阈值 %d）" % (frames, args.min_frames))
+            time.sleep(0.5)
+        print("# 下点前 GUI:frame=%d（阈值 %d）panic=%s"
+              % (frames, args.min_frames, serial_panic(serial)))
 
         rsp = Rsp("127.0.0.1", args.gdb_port, timeout=10.0)
         rsp.handshake()
+        baseline = {"0x%08x" % a: rsp.read_mem(a, 4) for a in watches}
+        arm_replies = {}
         for a in watches:
             reply = rsp.set_write_watch(a, 4)
+            arm_replies["0x%08x" % a] = reply
             print("# 下点 0x%08x -> %s" % (a, reply or "OK"))
         final["armed"] = {"ts": time.strftime("%Y-%m-%d %H:%M:%S"),
                           "gui_frames": frames,
+                          "replies": arm_replies,
+                          "baseline": baseline,
                           "watchpoints": ["0x%08x" % a for a in watches]}
 
         rsp.cont()
         # 观察点挂上之后，再发触发键（menu=down / window=alt-t+ret）。
         trig(sock)
         stop_deadline = time.time() + args.timeout
+        seen_benign = set()
+        final["benign_skipped"] = 0
+
+        def dump():
+            with open(os.path.join(out, "wp-hit.json"), "w",
+                      encoding="utf-8") as f:
+                json.dump(final, f, ensure_ascii=False, indent=2)
+
+        def serial_eip():
+            txt = read_text(serial)
+            m = re.search(r"\beip=([0-9a-f]+)", txt)
+            return int(m.group(1), 16) if m else None
 
         while len(hits) < args.max_hits and time.time() < stop_deadline:
-            body, watch_addr = rsp.wait_stop(stop_deadline)
+            body, watch_addr = rsp.wait_stop(min(time.time() + 2.0, stop_deadline))
             if body is None:
-                break
+                if serial_panic(serial):
+                    final["crashed"] = True
+                    eip = serial_eip()
+                    hits.append({
+                        "n": len(hits) + 1, "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
+                        "pc": ("0x%08x" % eip) if eip is not None else None,
+                        "pc_symbol": ana.fmt_sym(addrs, rows, eip) if eip else "?",
+                        "hit_slot": None, "hit_value": None, "role": "trap",
+                        "slot_values": {}, "ksp": None, "regs": {},
+                        "stop_reply": "serial-panic (stub 未停住)",
+                    })
+                    dump()
+                continue
             if serial_panic(serial):
                 final["crashed"] = True
-            regs, eip = rsp.read_regs()
-            slot_vals = {"0x%08x" % a: rsp.read_mem(a, 4) for a in watches}
+            try:
+                regs, eip = rsp.read_regs()
+                slot_vals = {"0x%08x" % a: rsp.read_mem(a, 4) for a in watches}
+            except (RspError, OSError):
+                regs, eip, slot_vals = [], serial_eip(), {}
             pc_sym = ana.fmt_sym(addrs, rows, eip) if eip is not None else "?"
             hit_slot = ("0x%08x" % watch_addr) if watch_addr else None
             hit_val = slot_vals.get(hit_slot)
+            # 停止包不带 watch 地址时，用基线差值兜底定位被写槽。
+            if hit_slot is None:
+                changed = [k for k, v in slot_vals.items()
+                           if v is not None and baseline.get(k) is not None
+                           and v != baseline.get(k)]
+                if changed:
+                    hit_slot = changed[0]
+                    hit_val = slot_vals.get(hit_slot)
             if hit_slot is None:
                 role = "trap"
             elif is_wild(hit_val):
                 role = "CANDIDATE-WRITER"
             else:
                 role = "benign"
+            # 重复的 benign（同 PC/槽/值，即 paint 自身帧反复写）不占记录、不重复快照。
+            if role == "benign":
+                bkey = (eip, hit_slot, hit_val)
+                if bkey in seen_benign:
+                    final["benign_skipped"] += 1
+                    for a in watches:
+                        try:
+                            rsp.clear_watch(a, 4)
+                            rsp.set_write_watch(a, 4)
+                        except (RspError, OSError):
+                            pass
+                    rsp.cont()
+                    continue
+                seen_benign.add(bkey)
+            try:
+                ksp = ksp_snapshot(rsp, name_to_addr)
+            except (RspError, OSError):
+                ksp = {"note": "ksp 读取失败"}
             rec = {
                 "n": len(hits) + 1,
                 "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -436,12 +554,13 @@ def main(argv):
                 "hit_value": ("0x%08x" % hit_val) if hit_val is not None else None,
                 "role": role,
                 "slot_values": slot_vals,
-                "ksp": ksp_snapshot(rsp, name_to_addr),
+                "ksp": ksp,
                 "regs": {REG_NAMES[i]: ("0x%08x" % regs[i])
                          for i in range(min(len(regs), len(REG_NAMES)))},
                 "stop_reply": body,
             }
             hits.append(rec)
+            dump()
             print("# 命中 #%d [%s] PC=%s %s slot=%s val=%s"
                   % (rec["n"], role, rec["pc"], pc_sym, hit_slot,
                      rec["hit_value"]))
@@ -450,16 +569,20 @@ def main(argv):
                 break
             # 重下点继续（watchpoint 通常保持武装；防御性清后重设）。
             for a in watches:
-                rsp.clear_watch(a, 4)
-                rsp.set_write_watch(a, 4)
+                try:
+                    rsp.clear_watch(a, 4)
+                    rsp.set_write_watch(a, 4)
+                except (RspError, OSError):
+                    pass
             rsp.cont()
 
         # 停住后尽力留证 ksp。
         if rsp is not None:
-            final["ksp"] = ksp_snapshot(rsp, name_to_addr)
-
-        with open(os.path.join(out, "wp-hit.json"), "w", encoding="utf-8") as f:
-            json.dump(final, f, ensure_ascii=False, indent=2)
+            try:
+                final["ksp"] = ksp_snapshot(rsp, name_to_addr)
+            except (RspError, OSError):
+                final["ksp"] = {"note": "ksp 读取失败"}
+        dump()
 
         if not hits:
             print("NO-HIT => stale-slot-hypothesis")
