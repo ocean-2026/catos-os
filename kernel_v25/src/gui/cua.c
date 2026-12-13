@@ -79,9 +79,11 @@ static int       cua_shot_n;       /* 截图自增号 */
 /* ---- 小工具（本文件私用，不引 libc） ------------------------------------ */
 
 static int c_len(const char *s) { int n = 0; if (s) while (s[n]) n++; return n; }
+/* 谓词口径：相等返回 1。本文件所有调用点都按谓词用（不是 strcmp 的 0 相等）——
+ * v1 首版按 strcmp 语义写，`if (c_eq(w,"open"))` 于是把 open 全判成 close。 */
 static int c_eq(const char *a, const char *b) {
     while (*a && *a == *b) { a++; b++; }
-    return (unsigned char)*a - (unsigned char)*b;
+    return *a == 0 && *b == 0;
 }
 
 /* 串口十进制（无 printf，自己来）。 */
@@ -292,7 +294,12 @@ static int cua_name_known(const char *n) {
 /* ---- 截图（整屏 24bpp BMP；像素读回走 gfx24_getpx） ---------------------- */
 
 static int cua_shot_write(const char *path) {
-    const int w = DISP_W, h = DISP_H;
+    /* 分辨率取当前活动后端的真实值（-vga vmware 下是 1280x1024 svga，
+     * 不是编译期 DISP_W/DISP_H=800x600），读不到才回退常量。 */
+    int w = gfx24_info(GFX_INFO_WIDTH);
+    int h = gfx24_info(GFX_INFO_HEIGHT);
+    if (w <= 0 || w > 4096) w = DISP_W;
+    if (h <= 0 || h > 4096) h = DISP_H;
     const int stride = (w * 3 + 3) & ~3;
     uint32_t bytes = (uint32_t)(54 + h * stride);
     uint8_t *out = (uint8_t *)kvmalloc(bytes, 16);
@@ -331,42 +338,73 @@ static int cua_shot_write(const char *path) {
     return rc == 0 ? CUA_OK : CUA_E_IO;
 }
 
+/* ---- 回包缓冲 -----------------------------------------------------------
+ * 回包不直写控制台：桌面任务在 GUI 模式下 vga_write 走不到 SSH 的 tee，
+ * 所以 exec 只把文本追加进本缓冲，由发起命令的那个任务（本地 shell / SSH
+ * exec）在拿到完成序号后自己 vga_write 出去。堆分配一次 4 KiB，不进 .bss。 */
+#define CUA_RESP_MAX 4096
+static char *cua_resp;
+static int   cua_rlen;
+
+static void cua_out_reset(void) {
+    if (!cua_resp) cua_resp = (char *)kvmalloc(CUA_RESP_MAX, 16);
+    cua_rlen = 0;
+    if (cua_resp) cua_resp[0] = 0;
+}
+static void cua_out(const char *s) {
+    if (!cua_resp || !s) return;
+    while (*s && cua_rlen < CUA_RESP_MAX - 1) cua_resp[cua_rlen++] = *s++;
+    cua_resp[cua_rlen] = 0;
+}
+static void cua_out_dec(int32_t v) {
+    char b[12]; int i = 0;
+    uint32_t u = (uint32_t)v;
+    if (v < 0) { cua_out("-"); u = (uint32_t)(-v); }
+    if (!u) { cua_out("0"); return; }
+    while (u) { b[i++] = (char)('0' + u % 10u); u /= 10u; }
+    while (i) { char t[2]; t[0] = b[--i]; t[1] = 0; cua_out(t); }
+}
+static void cua_out_kv(const char *k, int32_t v) { cua_out(k); cua_out_dec(v); }
+
 /* ---- 转储 --------------------------------------------------------------- */
 
 static int cua_dump_windows(void) {
     inst_rec_t rec[GUI_REG_CAP];
     int n = inst_iterate(rec, GUI_REG_CAP);
     int cx = 0, cy = 0;
+    int sw = gfx24_info(GFX_INFO_WIDTH), sh = gfx24_info(GFX_INFO_HEIGHT);
+    if (sw <= 0) sw = DISP_W;
+    if (sh <= 0) sh = DISP_H;
     gui_cursor_get(&cx, &cy);
-    vga_write("CUA:dump screen=");
-    c_vga_dec(DISP_W); vga_write("x"); c_vga_dec(DISP_H);
-    c_vga_kv(" work_h=", DISP_WORK_H);
-    c_vga_kv(" win=", n);
-    c_vga_kv(" q=", (int32_t)(q_sub - q_done));
-    c_vga_kv(" cursor=", cx); vga_write(","); c_vga_dec(cy);
-    vga_write("\n");
+    cua_out("CUA:dump screen=");
+    cua_out_dec(sw); cua_out("x"); cua_out_dec(sh);
+    cua_out_kv(" work_h=", DISP_WORK_H);
+    cua_out_kv(" win=", n);
+    cua_out_kv(" q=", (int32_t)(q_sub - q_done));
+    cua_out_kv(" cursor=", cx); cua_out(","); cua_out_dec(cy);
+    cua_out("\n");
     for (int i = 0; i < n; i++) {
         block *r = btable_get(rec[i].root);
-        vga_write("CUA:win name=");
-        vga_write(cua_kind_name(rec[i].kind));
-        c_vga_kv(" inst=", (int32_t)rec[i].inst_id);
-        c_vga_kv(" root=", (int32_t)rec[i].root);
+        cua_out("CUA:win name=");
+        cua_out(cua_kind_name(rec[i].kind));
+        cua_out_kv(" inst=", (int32_t)rec[i].inst_id);
+        cua_out_kv(" root=", (int32_t)rec[i].root);
         if (r) {
-            c_vga_kv(" x=", r->x); c_vga_kv(" y=", r->y);
-            c_vga_kv(" w=", r->w); c_vga_kv(" h=", r->h);
-            c_vga_kv(" z=", r->z);
-            c_vga_kv(" vis=", r->visible ? 1 : 0);
-            c_vga_kv(" min=", r->mined ? 1 : 0);
+            cua_out_kv(" x=", r->x); cua_out_kv(" y=", r->y);
+            cua_out_kv(" w=", r->w); cua_out_kv(" h=", r->h);
+            cua_out_kv(" z=", r->z);
+            cua_out_kv(" vis=", r->visible ? 1 : 0);
+            cua_out_kv(" min=", r->mined ? 1 : 0);
         } else {
-            vga_write(" x=0 y=0 w=0 h=0 z=0 vis=0 min=0");
+            cua_out(" x=0 y=0 w=0 h=0 z=0 vis=0 min=0");
         }
-        c_vga_kv(" focus=", rec[i].active ? 1 : 0);
-        vga_write("\n");
+        cua_out_kv(" focus=", rec[i].active ? 1 : 0);
+        cua_out("\n");
     }
-    if (!n) vga_write("CUA:win-none\n");
-    vga_write("CUA:ok cmd=dump n=");
-    c_vga_dec(n);
-    vga_write("\n");
+    if (!n) cua_out("CUA:win-none\n");
+    cua_out("CUA:ok cmd=dump n=");
+    cua_out_dec(n);
+    cua_out("\n");
     return CUA_OK;
 }
 
@@ -375,25 +413,25 @@ static int cua_dump_blocks(void) {
     int n = 0;
     if (root) {
         for (block *c = root->first_child; c; c = c->next_sibling) n++;
-        vga_write("CUA:blocks top=");
-        c_vga_dec(n);
-        vga_write("\n");
+        cua_out("CUA:blocks top=");
+        cua_out_dec(n);
+        cua_out("\n");
         int i = 0;
         for (block *c = root->first_child; c; c = c->next_sibling, i++) {
-            vga_write("CUA:blk i=");
-            c_vga_dec(i);
-            c_vga_kv(" id=", (int32_t)c->id);
-            c_vga_kv(" kind=", (int32_t)c->kind);
-            c_vga_kv(" x=", c->x); c_vga_kv(" y=", c->y);
-            c_vga_kv(" w=", c->w); c_vga_kv(" h=", c->h);
-            c_vga_kv(" z=", c->z);
-            c_vga_kv(" vis=", c->visible ? 1 : 0);
-            vga_write("\n");
+            cua_out("CUA:blk i=");
+            cua_out_dec(i);
+            cua_out_kv(" id=", (int32_t)c->id);
+            cua_out_kv(" kind=", (int32_t)c->kind);
+            cua_out_kv(" x=", c->x); cua_out_kv(" y=", c->y);
+            cua_out_kv(" w=", c->w); cua_out_kv(" h=", c->h);
+            cua_out_kv(" z=", c->z);
+            cua_out_kv(" vis=", c->visible ? 1 : 0);
+            cua_out("\n");
         }
     } else {
-        vga_write("CUA:blocks top=0\n");
+        cua_out("CUA:blocks top=0\n");
     }
-    vga_write("CUA:ok cmd=dump what=blocks\n");
+    cua_out("CUA:ok cmd=dump what=blocks\n");
     return CUA_OK;
 }
 
@@ -410,10 +448,10 @@ static int cua_exec(cua_cmd_t *c) {
         gui_frame();
         {
             uint32_t iid = cua_top_inst();
-            vga_write("CUA:ok cmd=open name=");
-            vga_write(c->arg);
-            c_vga_kv(" inst=", (int32_t)iid);
-            vga_write("\n");
+            cua_out("CUA:ok cmd=open name=");
+            cua_out(c->arg);
+            cua_out_kv(" inst=", (int32_t)iid);
+            cua_out("\n");
         }
         return CUA_OK;
     }
@@ -446,7 +484,7 @@ static int cua_exec(cua_cmd_t *c) {
         }
         layout_run();
         gui_frame();
-        vga_write("CUA:ok cmd=close\n");
+        cua_out("CUA:ok cmd=close\n");
         return CUA_OK;
     }
     case CUA_V_CLICK:
@@ -454,22 +492,22 @@ static int cua_exec(cua_cmd_t *c) {
         gui_inject_release_at(c->a, c->b);
         layout_run();
         gui_frame();
-        vga_write("CUA:ok cmd=click x=");
-        c_vga_dec(c->a); vga_write(" y="); c_vga_dec(c->b);
-        c_vga_kv(" hit=", (int32_t)cua_inst_of_block(gui_hit_test(c->a, c->b)));
-        vga_write("\n");
+        cua_out("CUA:ok cmd=click x=");
+        cua_out_dec(c->a); cua_out(" y="); cua_out_dec(c->b);
+        cua_out_kv(" hit=", (int32_t)cua_inst_of_block(gui_hit_test(c->a, c->b)));
+        cua_out("\n");
         return CUA_OK;
     case CUA_V_RCLICK:
         gui_inject_rpress(c->a, c->b);
         layout_run();
         gui_frame();
-        vga_write("CUA:ok cmd=rclick\n");
+        cua_out("CUA:ok cmd=rclick\n");
         return CUA_OK;
     case CUA_V_MOVE:
         gui_inject_hover(c->a, c->b);
         layout_run();
         gui_frame();
-        vga_write("CUA:ok cmd=move\n");
+        cua_out("CUA:ok cmd=move\n");
         return CUA_OK;
     case CUA_V_DRAG:
         gui_inject_press(c->a, c->b);
@@ -477,15 +515,15 @@ static int cua_exec(cua_cmd_t *c) {
         gui_inject_release_at(c->c, c->d);
         layout_run();
         gui_frame();
-        vga_write("CUA:ok cmd=drag\n");
+        cua_out("CUA:ok cmd=drag\n");
         return CUA_OK;
     case CUA_V_WHEEL:
         gui_inject_wheel(c->a, c->b, c->c);
         layout_run();
         gui_frame();
-        vga_write("CUA:ok cmd=wheel dz=");
-        c_vga_dec(c->c);
-        vga_write("\n");
+        cua_out("CUA:ok cmd=wheel dz=");
+        cua_out_dec(c->c);
+        cua_out("\n");
         return CUA_OK;
     case CUA_V_KEY: {
         /* arg = 逗号分隔键名序列（解析期已归一成逗号，避免和空格分词打架） */
@@ -511,10 +549,10 @@ static int cua_exec(cua_cmd_t *c) {
         if (!n) return CUA_E_USAGE;
         layout_run();
         gui_frame();
-        vga_write("CUA:ok cmd=key n=");
-        c_vga_dec(n);
-        if (bad) vga_write(" skipped=1");
-        vga_write("\n");
+        cua_out("CUA:ok cmd=key n=");
+        cua_out_dec(n);
+        if (bad) cua_out(" skipped=1");
+        cua_out("\n");
         return bad ? CUA_E_USAGE : CUA_OK;
     }
     case CUA_V_TYPE: {
@@ -527,9 +565,9 @@ static int cua_exec(cua_cmd_t *c) {
         }
         layout_run();
         gui_frame();
-        vga_write("CUA:ok cmd=type n=");
-        c_vga_dec(n);
-        vga_write("\n");
+        cua_out("CUA:ok cmd=type n=");
+        cua_out_dec(n);
+        cua_out("\n");
         return CUA_OK;
     }
     case CUA_V_DUMP:
@@ -537,10 +575,10 @@ static int cua_exec(cua_cmd_t *c) {
         return cua_dump_windows();
     case CUA_V_HIT: {
         block_id hb = gui_hit_test(c->a, c->b);
-        vga_write("CUA:ok cmd=hit blk=");
-        c_vga_dec((int32_t)hb);
-        c_vga_kv(" inst=", (int32_t)cua_inst_of_block(hb));
-        vga_write("\n");
+        cua_out("CUA:ok cmd=hit blk=");
+        cua_out_dec((int32_t)hb);
+        cua_out_kv(" inst=", (int32_t)cua_inst_of_block(hb));
+        cua_out("\n");
         return CUA_OK;
     }
     case CUA_V_SHOT: {
@@ -563,24 +601,28 @@ static int cua_exec(cua_cmd_t *c) {
         }
         int rc = cua_shot_write(path);
         if (rc != CUA_OK) return rc;
-        vga_write("CUA:ok cmd=shot path=");
-        vga_write(path);
-        vga_write("\n");
+        cua_out("CUA:ok cmd=shot path=");
+        cua_out(path);
+        cua_out("\n");
         return CUA_OK;
     }
     case CUA_V_STATUS: {
         int cx = 0, cy = 0;
         gui_cursor_get(&cx, &cy);
-        vga_write("CUA:ok cmd=status up=1 ");
-        c_vga_kv("q=", (int32_t)(q_sub - q_done));
-        c_vga_kv("cursor=", cx); vga_write(","); c_vga_dec(cy);
-        vga_write(" screen=");
-        c_vga_dec(DISP_W); vga_write("x"); c_vga_dec(DISP_H);
-        vga_write("\n");
+        cua_out("CUA:ok cmd=status up=1 ");
+        cua_out_kv("q=", (int32_t)(q_sub - q_done));
+        cua_out_kv(" cursor=", cx); cua_out(","); cua_out_dec(cy);
+        cua_out(" screen=");
+        {
+            int sw = gfx24_info(GFX_INFO_WIDTH), sh = gfx24_info(GFX_INFO_HEIGHT);
+            cua_out_dec(sw > 0 ? sw : DISP_W); cua_out("x");
+            cua_out_dec(sh > 0 ? sh : DISP_H);
+        }
+        cua_out("\n");
         return CUA_OK;
     }
     case CUA_V_QUIT:
-        vga_write("CUA:ok cmd=quit\n");
+        cua_out("CUA:ok cmd=quit\n");
         gui_request_exit();
         return CUA_OK;
     case CUA_V_HELP:
@@ -613,6 +655,7 @@ void cua_pump(void) {
     while (q_head != q_tail) {
         cua_cmd_t c = q[q_head];
         int rc;
+        cua_out_reset();
         ser_write("CUA:run ");
         ser_write(cua_verb_name(c.verb));
         ser_write("\n");
@@ -637,6 +680,10 @@ static int cua_run_queued(cua_cmd_t *c) {
         ticks--;
     }
     if ((int32_t)(q_done - (uint32_t)seq) < 0) return CUA_E_TIMEOUT;
+    /* 回包由发起命令的任务自己输出：桌面任务在 GUI 模式下写不到这个 tee。
+     * 同时落一路串口——文本模式下 SSH 的 vga tee 窗口抓不到回包（既有 sshd/shell
+     * 行为，非本模块引入），串口是唯一稳定的证据通道（规格 §8）。 */
+    if (cua_resp && cua_resp[0]) { vga_write(cua_resp); ser_write(cua_resp); }
     return cua_last_rc;
 }
 
@@ -654,6 +701,8 @@ static void cua_desktop_run(const char *first_name, const char *first_path, int 
     con_set_gui_mode(1);
     if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
         con_set_gui_mode(0);
+        /* 串口留一行：VBE24 起不来时门禁要能分辨"没进桌面"与"命令没送到" */
+        ser_write("CUA:desktop fail mode=vbe24\n");
         *out_rc = CUA_E_NODESK;
         return;
     }
@@ -662,7 +711,22 @@ static void cua_desktop_run(const char *first_name, const char *first_path, int 
     cua_up = 1;
     q_head = q_tail = 0;
     q_sub = q_done = 0;
-    rc = first_name ? cua_open_name(first_name, first_path) : CUA_OK;
+    if (first_name) {
+        cua_cmd_t oc;
+        int i = 0;
+        memset(&oc, 0, sizeof(oc));
+        oc.verb = CUA_V_OPEN;
+        while (first_name[i] && i < CUA_ARG_MAX - 1) { oc.arg[i] = first_name[i]; i++; }
+        oc.arg[i] = 0;
+        i = 0;
+        if (first_path) while (first_path[i] && i < CUA_ARG_MAX - 1) { oc.arg2[i] = first_path[i]; i++; }
+        oc.arg2[i] = 0;
+        cua_out_reset();
+        rc = cua_exec(&oc);
+        if (cua_resp && cua_resp[0]) { vga_write(cua_resp); ser_write(cua_resp); }
+    } else {
+        rc = CUA_OK;
+    }
     *out_rc = rc;
     gui_frame();
     ser_write("CUA:desktop up mode=vbe24 ");
@@ -719,6 +783,11 @@ int cua_cmd(const char *arg) {
     c_next(&p, w, sizeof(w));
     verb = cua_verb_of(w);
     c.verb = (uint8_t)verb;
+    ser_write("CUA:cmd ");                 /* 入口留档：门禁据此分辨"没送到" */
+    ser_write(arg ? arg : "-");
+    ser_write(" verb=");
+    ser_write(cua_verb_name(verb));
+    ser_write("\n");
     if (verb == CUA_V_NONE) return CUA_E_USAGE;
 
     switch (verb) {
@@ -735,7 +804,12 @@ int cua_cmd(const char *arg) {
         c_next(&p, c.arg, CUA_ARG_MAX);
         if (cua_up) return cua_run_queued(&c);
         /* 无桌面：只读降级——registry 为空时也照样能转储 */
-        return (c_eq(c.arg, "blocks")) ? cua_dump_blocks() : cua_dump_windows();
+        cua_out_reset();
+        {
+            int rc2 = (c_eq(c.arg, "blocks")) ? cua_dump_blocks() : cua_dump_windows();
+            if (cua_resp && cua_resp[0]) vga_write(cua_resp);
+            return rc2;
+        }
 
     case CUA_V_HIT: {
         char a[12], b[12];
