@@ -1926,7 +1926,11 @@ static void br2_window_build(br_inst_t *b) {
         blk_spec vp = br_panel(LAYER_WORK, BR2_VP_W, BR2_VP_H, 0);
         vp.pad_l = 8; vp.pad_r = 8; vp.pad_t = 8; vp.pad_b = 8;
         vp.gap = 0;
-        vp.align_cross = XALN_CENTER;
+        /* T-2026-12-06-04：content 声明式弹性——root column 主轴 grow=1 吃拉高
+         * 余量，交叉轴 STRETCH 跟随窗宽（与 v0 br_build_ui 同口径）；页内块仍按
+         * 自身自然高/分页高度自算，不在视口上手算绝对坐标。 */
+        vp.grow = 1;
+        vp.align_cross = XALN_STRETCH;
         vp.overflow = OVF_SCROLL;               /* block.h:46-49：裁剪 + 按 scroll_y 平移 */
         vp.scroll_axis = 0;                     /* 0=auto：纵向溢出才出条。
                                                  * 不能写 2：sb.c:36 的 need_y 对 axis==2
