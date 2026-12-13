@@ -645,6 +645,13 @@ PF:SWAPREC n=2 prev_k=01302ac0 next_k=011dc2d4 ebp=01302b1c esp=01302ae4 save_es
 - **已知守卫自身缺陷（待修）**：原 `if (b->render)`/`act->on_click)` 空指针判断在替换为 `bg_ok()` 时被丢掉；`bg_ok(0)=1`，空槽会落到对 0 指针取指（与本早崩 eip 不符，但属必须补回的空判）。
 - **下一分二**：按 registry（最早，gui_focus_set）→ paint（render 每帧）→ input（事件/钩子）逐类摘掉，一次一类，钉到单点。
 
+**退回干净基线 + 单点最小守卫（2026-12-14 02:45）**：
+- **定位到真正的非门控 codegen**：`schedule_to` 内 `esp_probe_enter/hit/done`、`task_dump_table`、`rag_frame_ok/read_slot/esp` 等调用**未包 `#ifdef`**，关开关仍编进产物；这才是 h1–h3 `01000015` 早崩的来源，并非回调守卫本身。
+- 退回 ctrl HEAD 干净基线后，基线窗 base0 **1831 帧**崩 `eip=2612010c esp=011daa14`（目标缺陷形态，无早崩）。
+- **单点最小守卫**（仅 `input.c:419` `act->on_click`）：保留原 `act->on_click` 空判，区间 `[0x01000000, 0x01a40000)` 内联判（上界 `0x01a40000` 为 `_bss_end≈0x1a2f0a8` 之上留余量，不引用 `_bss_end` 符号）；无扫描、无头文件宏、无 BSOD 全表扫。自证：`_start=01000020`，PE 内诊断串=0；镜像 ISO `1a9bb22f` / PE `fa63902a`。
+- 单点守卫窗 g1 **1201 帧**崩 `eip=2612180c cr2=2612180c esp=011daa14`，无 `01000015` 早崩，守卫跳过=0。⇒ 基线缺陷形态保留；本窗未捕获到非法 `on_click` 回调。
+- 注：ctrl HEAD 基线 PE/ISO 与 sub-ctrl `22891b3f`/`faf08bff` sha 不同——sub-ctrl 来自 wt-shell 工作树提交（函数位移高约 0x340），非 ctrl HEAD；行为级一致（进桌面 → 0x2612xx0c 崩）。
+
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
 本轮**未跑全量 15 门**：根因未闭合，window/menu 仍会 #PF，强行跑全量只会复现既有红项。当前可核实口径（沿用交接 §1 与上一轮全量门）：
