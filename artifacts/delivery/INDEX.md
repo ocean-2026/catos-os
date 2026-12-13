@@ -1,5 +1,19 @@
 # 交付索引
 
+## catos-v2.83.25.iso（2026-12-13 23:0x，feat/integrate-1212 @ HEAD `ee738b5b`，门禁交付收口线，15/15 门禁 GREEN）
+- 文件 `artifacts/delivery/catos-v2.83.25.iso`，**12,695,552 B**
+- 整镜像 sha256 `3047bd2ed8eee2af507b65a971e1687a6a06b1649f3bf839e30530358e276f9a`
+- payload (kernel.bin) sha256 `2016e05013168b26ff817f7ed916cdb15c0f3ac1216bd8df3b1b4077fd5972f8`
+- `verify_iso_payload` = **MATCH**（offset 10725376 / size 1928544）；同一源码两次 `build.sh iso` kernel.bin sha 一致（确定性）；`check_link_layout.py --strict` RC=0
+- 门禁 `artifacts/gate/NIGHT-20261214-门禁/`：`gate_all.sh --finalize` → `RESULT = GREEN`、`logs verified = 15/15`、`log content = OK`、pixel 10 组全 PASS；source HEAD `ee738b5b`
+- 本轮修复/落地：① ce/dark 夹具写 `/etc/install.ok` 走 installed-shell 分支（`tests/fat_seed_installed.py`，crash_attack/fsck/pixel 挂盘前种子化）；② corner 定性为聚焦按钮 el=1 外投影带（非面板漏画），断言侧 halo 剔除 + 按钮扫描口径修正；③ 移植 `9bed1b79`（cc-bootstrap 先 `reach_text_shell` 退壳再 `force_text`）；④ `allocprobe/heaptest/hw` 常驻 apps.list 白名单（决策 `dbe58f32`），09-conventions 补白名单条目
+- **未闭合 / 不计入 15/15 的项（如实单列，勿并入绿）**：
+  - **install-boot 第 16 门本轮 RED**：`install-boot = RED: stepA`（stepA `FAIL rc=3`，证据 `NIGHT-20261214-门禁/install-boot/`）；旧证据 `H21-install-boot/`、`H20-install-boot/` 为 GREEN，但本轮新载荷未复跑成功，不得据此记绿。
+  - **user_regress 15/26**（基线 26/26）：首断点帧 02 `/bin/captest.ce` spawn `-2 ENOENT`，级联 11 项 FAIL；根因指向 12-12 白名单化 `4fec4ef` 裁掉非内置 CE。待二选一：(a) 把 `captest/hello/perms` 等 user_regress 依赖 CE 放回白名单（与常驻探针决策一致地核）；(b) 刻意裁掉则改 user_regress 期望并降级为"白名单口径"。**建议走 (a)**，下一次构建前补回；当前 15/26 挂账有解释、未冒充通过。另：旧种子盘污染未排除，需全新空盘复跑。
+  - **ot_regress 11/17**：6 项 FAIL 同源于已知 T-2026-12-06-12 文本字形 `?` 乱码，非本轮引入；`no-faults` PASS。
+  - **玻璃 T-12-12-03 未接通**：① sample PASS(diff=45) ② 边缘 blur PASS(diff=96) ③ hl-in **FAIL**（两帧 bg 均 `0x1E1E26` 未翻转）；`surf_win=2 deg_win=0 alloc_fail=0`，非假绿。hl-in 翻转留 GUI/玻璃线，本交付未写成已修。
+- 上一件 `catos-v2.83.24.iso`（12,691,456 B，整镜像 `c0402465…`，payload `ef52ca8d…`）原样保留；该件此前未登记入本表。
+
 ## catos-v2.83.23.iso（2026-12-12 16:4x，feat/lock-1212 @ 收口 HEAD，J7 并发原语落地，14/14 既有门 + locktest 四条判据 GREEN）
 - 文件 `artifacts/delivery/catos-v2.83.23.iso`，12,687,360 B
 - 整镜像 sha256 `376c7c1fb3ae41dcdb926f416370264cedb8ecd1f7fda7d2c7594da0fece0c7f`
