@@ -49,6 +49,7 @@ sys.path.insert(0, HERE)
 from qemu_driver import (boot, find_qemu, kill_qemu, wait_for_prompt,
                          reach_text_shell,  # noqa: E402
                          type_text, sendkey, read_screen, cmd, force_text)  # noqa: E402
+from fat_seed_installed import seed_install_ok  # noqa: E402
 
 ISO_BASELINE = os.path.join(HERE, "baseline-catos.iso")
 ISO = ISO_BASELINE if os.path.exists(ISO_BASELINE) \
@@ -336,6 +337,10 @@ def prepare_disk(a):
                 raise
             time.sleep(1.5)
     strip_autostart(DISK_RUN)
+    # H22-2 fixture: mark the disposable copy installed so the guest takes
+    # the installed-shell branch. Without /etc/install.ok the wizard-first
+    # session re-seeds /bin and wipes the injected attack CE (spawn fail=-2).
+    seed_install_ok(DISK_RUN)
     if a["ce"]:
         sh([sys.executable, inj, DISK_RUN,
             os.path.join(CE_BIN, CE_SRC[a["ce"]]), a["ce"]])
