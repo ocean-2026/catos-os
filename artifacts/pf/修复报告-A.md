@@ -611,6 +611,25 @@ PF:SWAPREC n=2 prev_k=01302ac0 next_k=011dc2d4 ebp=01302b1c esp=01302ae4 save_es
 - **记录器缺陷（待修）**：存侧快照必须按任务键存（`task_t` 内或环条目按 tid 索引），`restore` 只查 `prev` 自己的条目，不得用全局 `swr_save_esp/top`。修完前 `in_frame` 字段一律视为无效。
 - 镜像（补 save_top 后）ISO `50203d11` / PE `bff03f65`。
 
+#### 2.10.10 BTGUARD 回调槽体检 + 守卫拒派发 v2026-12-14h（2026-12-14 02:33）
+
+**手段**：`#ifdef CATOS_PF_BTGUARD` 遍历 `btable slots[256]`（存活 `id!=0`），校验五类回调槽 `on_click/on_drag/on_dblclick/on_rclick/render` ∈ `[0x01000000, _bss_end)`；另体检 `usr/buf` 的 USER_EXT 残留指针区间 `[0x02400000,0x02800000)`。时机：首进桌面一次、每 60 帧抽样、#PF BSOD 前全表扫。派发点（input.c 321/419/456/483/504/509/595/659、paint.c 1427、registry.c 250-251）调用前 `bg_ok` 校验，非法记 `[guard] skip bad callback` 并拒派发。常量集中 `include/pf_btguard.h`。
+
+**构建自证**：PE 内 `PF:BTGUARD` 格式串=1；`PF:MC2/NODE/TXT/BTA/POISON` 全 0。镜像 ISO `b3c3d997` / PE `fc75fc4f`。
+
+**三窗结果（均 INVALID，frames=0，早崩）**：
+
+| 样本 | 帧 | verdict | eip | cr2 | PF:BTGUARD | `[guard]` 拒派发 |
+|---|---|---|---|---|---|---|
+| h1 | 0 | CRASH | `01000015` | `a3e9b0ed` | 0 | 0 |
+| h2 | 0 | CRASH | `01000015` | `a3e9b0ed` | 0 | 0 |
+| h3 | 0 | CRASH | `01000015` | `a3e9b0ed` | 0 | 0 |
+
+- 三窗确定性同点早崩（寄存器全同）：`ebx=00e8e8ec ebp=004c8dff esi=003a3a48 edi=019f1dcf esp=011da908`。
+- **未见非法回调槽，也未见 USER_EXT 残留进 usr/buf**；`[guard]` 零次拒派发。
+- **待核（重要）**：本崩点 `eip=01000015`（`_start=01000020` 前 11B）与早前基线 `0x2612xx0c` 不同；需下一隙先做**对照构建**（同树、守卫/扫描编译摘除）确认这是否为 BTGUARD 改动引入的回归，再判读体检结论。在对照未做前，三窗零命中**不能**作为"坏槽不在这五类 fn 字段"的排除依据。
+- 若对照构建确认非回归且三窗仍干净，下一刀按 §44.2 从 cvchan 用户缓冲链路（`cvchan.c:134 vma_mmap_anon`）与 CE `SYS_MMAP`（`task.c:2528`）对象 `+0x0c` 字段查起。
+
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
 本轮**未跑全量 15 门**：根因未闭合，window/menu 仍会 #PF，强行跑全量只会复现既有红项。当前可核实口径（沿用交接 §1 与上一轮全量门）：
