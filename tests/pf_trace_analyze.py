@@ -78,8 +78,8 @@ def read_text(path):
     return open(path, errors="ignore").read()
 
 
-def parse_nm(text):
-    """nm 同构行 → (addrs[], [(addr, type, name)])，按地址升序。"""
+def parse_nm_rows(text):
+    """nm 同构行 `addr type name` → (addrs[], rows[(addr,type,name)])。"""
     rows = []
     for ln in text.splitlines():
         parts = ln.split()
@@ -92,16 +92,40 @@ def parse_nm(text):
     return [r[0] for r in rows], rows
 
 
+def parse_indirect_list(text):
+    """复核清单 4 列 `0xaddr<TAB>sym<TAB>instr<TAB>note` → {addr: (sym, instr, note)}。"""
+    indirect = {}
+    for ln in text.splitlines():
+        if ln.startswith("#") or not ln.strip():
+            continue
+        parts = ln.split()
+        if len(parts) < 4:
+            continue
+        if not re.match(r"^(0x)?[0-9a-fA-F]{8}$", parts[0]):
+            continue
+        addr = int(parts[0], 16)
+        indirect[addr] = (parts[1], parts[2], " ".join(parts[3:]))
+    return indirect
+
+
 def load_symbols(pe, out):
-    """符号表优先级：复核清单 → 证据目录 nm 快照 → 现场 nm。返回 (addrs, rows, src)。"""
-    for path in (SYMBOLS_FILE, os.path.join(out or "", "nm-ctrl.txt")):
-        if path and os.path.exists(path):
-            addrs, rows = parse_nm(read_text(path))
-            if rows:
-                return addrs, rows, os.path.relpath(path, REPO)
-    out = subprocess.run(["nm", "-n", pe], capture_output=True, text=True)
-    addrs, rows = parse_nm(out.stdout)
-    return addrs, rows, "nm %s" % os.path.relpath(pe, REPO)
+    """符号表取 nm（快照/现场）；间接点槽位备注合并自复核清单。
+
+    返回 (addrs, rows, src, indirect{addr: (sym, instr, note)})。清单间接地址不
+    插作符号分界，避免把 `.part.0` 实体函数区间切碎。
+    """
+    indirect = {}
+    if os.path.exists(SYMBOLS_FILE):
+        indirect = parse_indirect_list(read_text(SYMBOLS_FILE))
+    nm_path = os.path.join(out or "", "nm-ctrl.txt")
+    if os.path.exists(nm_path):
+        addrs, rows = parse_nm_rows(read_text(nm_path))
+        src = os.path.relpath(nm_path, REPO)
+    else:
+        o = subprocess.run(["nm", "-n", pe], capture_output=True, text=True)
+        addrs, rows = parse_nm_rows(o.stdout)
+        src = "nm %s" % os.path.relpath(pe, REPO)
+    return addrs, rows, src, indirect
 
 
 def nearest_sym(addrs, rows, pc):
@@ -177,7 +201,11 @@ def extract_tb_pcs(trace_text):
                     cur_pc = (i, pc)
     if cur_pc is not None:
         pcs.append(cur_pc)
-    return lines, pcs
+    dedup = []
+    for i, pc in pcs:
+        if not dedup or dedup[-1][1] != pc:
+            dedup.append((i, pc))
+    return lines, dedup
 
 
 def main(argv):
@@ -220,8 +248,9 @@ def main(argv):
     before = [(i, pc) for i, pc in pcs if exc_idx is None or i < exc_idx]
     before = before[-args.last:]
 
-    addrs, rows, sym_src = load_symbols(args.pe, out)
-    print("# 符号表来源：%s（%d 符号）" % (sym_src, len(rows)))
+    addrs, rows, sym_src, indirect = load_symbols(args.pe, out)
+    print("# 符号表来源：%s（%d 符号，%d 间接点清单）"
+          % (sym_src, len(rows), len(indirect)))
 
     # ---- 段 1：last N TB ----
     last = before[-args.show_last:]
@@ -246,7 +275,7 @@ def main(argv):
 
     # ---- 段 3：candidates（最后 TB 实体函数区间内所有间接点）----
     verdict = "未定位"
-    indirect = []
+    cands = []
     if before:
         last_pc = before[-1][1]
         sym_name, off = nearest_sym(addrs, rows, last_pc)
@@ -259,23 +288,28 @@ def main(argv):
             for addr, txt in body:
                 if indirect_re.search(txt):
                     reg, mem = indirect_slot(txt)
-                    indirect.append({
+                    listed = indirect.get(addr)
+                    list_sym = listed[0] if listed else None
+                    note = listed[2] if listed else None
+                    cands.append({
                         "addr": addr, "text": txt,
-                        "sym": fmt_sym(addrs, rows, addr),
-                        "reg": reg, "mem": mem,
+                        "sym": list_sym or fmt_sym(addrs, rows, addr),
+                        "reg": reg, "mem": mem, "note": note,
                     })
             print("# 最后 TB 实体：%s+0x%x（区间 0x%08x-0x%08x）"
                   % (sym_name, off, start, end))
-            print("candidates: %d 个间接 call/jmp" % len(indirect))
-            for c in indirect:
+            print("candidates: %d 个间接 call/jmp" % len(cands))
+            for c in cands:
                 slot = "reg=%s" % c["reg"] if c["reg"] else "reg=?"
                 if c["mem"]:
                     slot += ", mem=%s" % c["mem"]
+                if c["note"]:
+                    slot += "  # %s" % c["note"]
                 print("  0x%08x in %s (%s) -> 值 = ?" % (c["addr"], c["sym"], slot))
 
             if wild is not None:
                 hit = None
-                for c in indirect:
+                for c in cands:
                     if c["reg"] and regs.get(c["reg"]) == wild:
                         hit = c
                 if hit:
@@ -283,7 +317,7 @@ def main(argv):
                     print("# 闭合：0x%08x `%s` 寄存器 %s=0x%x == 野 eip 0x%x"
                           % (hit["addr"], hit["text"], hit["reg"],
                              regs[hit["reg"]], wild))
-                elif indirect:
+                elif cands:
                     verdict = "函数级定位（函数内有间接点，寄存器未对上野地址，需手工对齐）"
                 else:
                     verdict = "函数级定位（实体函数无间接调用，跳飞在 TB 内联间接跳转）"
@@ -296,7 +330,7 @@ def main(argv):
                        "last_tb": [{"pc": "0x%08x" % pc,
                                     "sym": fmt_sym(addrs, rows, pc)}
                                    for _, pc in last],
-                       "candidates": indirect},
+                       "candidates": cands},
                       f, ensure_ascii=False, indent=2)
     return 0
 

@@ -34,6 +34,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -86,7 +87,20 @@ def parse_args(argv):
 
 def default_out():
     return os.path.join(REPO, "artifacts", "gate",
-                        "pf-trace-" + time.strftime("%Y%m%d-%H%M%S"))
+                        "pf-trace-" + time.strftime("%Y%m%d-%H%M"))
+
+TRACE_MAX_BYTES = 500 * 1024 * 1024   # 明文超 500MB 中途停，改 -d int,in_asm 重跑
+
+
+def parse_field(serial, name):
+    m = re.search(r"\b%s=([0-9a-f]+)" % name, serial)
+    return int(m.group(1), 16) if m else None
+
+
+def read_text(path):
+    if not path or not os.path.exists(path):
+        return ""
+    return open(path, errors="ignore").read()
 
 
 def sha12(path):
@@ -150,7 +164,9 @@ def main(argv):
     out = os.path.abspath(args.out or default_out())
     os.makedirs(out, exist_ok=True)
     serial = os.path.join(out, "serial-%s.log" % args.group)
-    trace = os.path.join(out, "trace.log")
+    # 明文 trace 落 /tmp（避免超盘），跑完 gzip 进证据目录并删明文。
+    trace = os.path.join(tempfile.gettempdir(),
+                         "pf-trace-%d.log" % os.getpid())
 
     iso_sha = sha12(args.iso)
     pe_sha = sha12(args.pe)
@@ -197,6 +213,7 @@ def main(argv):
 
     proc, sock = boot(qemu, args.iso, args.port, extra_args=extra)
     crashed = False
+    oversize = False
     try:
         driver = drive_menu if args.group == "menu" else drive_window
         if not driver(sock, args.settle):
@@ -207,34 +224,55 @@ def main(argv):
             if serial_hit(serial):
                 crashed = True
                 break
+            if os.path.exists(trace) and os.path.getsize(trace) > TRACE_MAX_BYTES:
+                oversize = True
+                break
             time.sleep(1.0)
     finally:
         kill_qemu(proc)
         time.sleep(1.0)
 
-    # 存证：trace gzip，删明文（除非 --keep-trace）
+    # 存证：trace 明文 gzip 进证据目录，删明文（除非 --keep-trace）。
+    trace_lines = 0
+    trace_gz_bytes = 0
     trace_gz = None
     if os.path.exists(trace):
+        with open(trace, "rb") as fi:
+            trace_lines = sum(1 for _ in fi)
         if args.keep_trace:
             trace_gz = trace
+            trace_gz_bytes = os.path.getsize(trace)
         else:
-            trace_gz = trace + ".gz"
+            trace_gz = os.path.join(out, "trace.log.gz")
             with open(trace, "rb") as fi, gzip.open(trace_gz, "wb") as fo:
                 shutil.copyfileobj(fi, fo)
+            trace_gz_bytes = os.path.getsize(trace_gz)
             os.remove(trace)
+
+    serial_txt = read_text(serial)
+    eip = parse_field(serial_txt, "eip")
+    esp = parse_field(serial_txt, "esp")
 
     summary = {
         "group": args.group, "iso": args.iso, "iso_sha": iso_sha,
         "pe": args.pe, "pe_sha": pe_sha,
         "pe_copy": pe_copy if os.path.exists(pe_copy) else None,
         "nm_copy": nm_copy if os.path.exists(nm_copy) else None,
-        "crashed": crashed,
+        "crashed": crashed, "oversize": oversize,
+        "eip": ("0x%x" % eip) if eip is not None else None,
+        "esp": ("0x%x" % esp) if esp is not None else None,
+        "trace_lines": trace_lines, "trace_gz_bytes": trace_gz_bytes,
         "trace": trace_gz, "serial": serial,
         "filter": "off" if args.no_filter else "on",
     }
     with open(os.path.join(out, "run-summary.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
 
+    print("# 本窗：crashed=%s eip=%s esp=%s trace_lines=%d gzip=%d 字节"
+          % (crashed, summary["eip"], summary["esp"], trace_lines, trace_gz_bytes))
+    if oversize:
+        print("# WARN: trace 超 500MB 中途停；同窗用 --no-filter(-d int,in_asm) 重跑。")
+        return 4
     if crashed:
         print("# 结果：本窗抓到 #PF，trace 已存证 → 跑 pf_trace_analyze.py")
         return 0
