@@ -1,4 +1,4 @@
-# R39 fptr 四段要点（2026-12-13 22:2x，宿主绿，客态待 QEMU）
+# R39 fptr 四段要点（2026-12-13 22:5x，①②③④ 宿主绿，B 固定点绿，C 段待补）
 
 ## 一句话
 ①②③ 成员/箭头 fptr 调用+重赋值宿主转 42；④ d44 双指针下标留档；客态 B/C 门待 QEMU 隙，未判 PASS。
@@ -7,8 +7,8 @@
 - ① d22=**42**、d49=**42**（成员 fptr 调用）
 - ② d50=**42**（`b.fp=add; b.fp=mul;` 重赋值，复用既有成员存值路径）
 - ③ d51=**42**（`bp->fp(...)` 箭头调用）
-- ④ d44=**rc=1**（`(*pp)[1]` 尾随下标未接线，下一轮）
-- 差分 71 yes / 1 NO（仅 d44）；d48/d59/d62/d65 零回归。
+- ④ d44=**42**（`(*pp)[1]=8` 尾随下标已接线）
+- 差分 72 yes / 0 NO；d48/d59/d62/d65 零回归。
 
 ## 改动
 - A 声明符：`parse_struct_def` 识别 `int (*fp)(int,int)`，吞 `*`/名/`)`，按深度跳形参表，登记 4-B 指针槽。
@@ -19,7 +19,7 @@
 - 尾调用判断须先 lookahead，不能放 gen_lvalue 之后（cur=DOT 漏判）。
 
 ## 码量 / 预算
-- 基线 133,150/89,477；落地 code **134,486** Δcode **+1,336**，data 89,540 Δdata +63；固定点 PASS md5 `90a05062…`；code 余 **4,778 B**（≥400）；<3,000 闸。sizeof ≈426、typedef 250–450 预留。
+- 基线 133,150/89,477；d44 落地后 code **135,060** Δcode **+574**（对 R39 落地版），data 89,551 Δdata +11；固定点 PASS md5 `d24b3789…`、sha256 `c41ee330…8825c26`；code 余 **4,204 B**。sizeof ≈426、typedef 250–450 预留。
 
 ## 宿主门（绿）
 固定点 CC2==CC3；repro P1–P9 GREEN（P3 自复现）；conformance 285/15 零新增 FAIL；layout strict OK；035 rc=1、036 rc=2 未变。
@@ -30,5 +30,5 @@
 
 ## 待办（下隙）
 - C 15 门 + 红线 ENV-NOTRUN：ce/e3/vprobe、pixel/drag/dedup/kinds/stack-*/link、install-boot、allocprobe/heaptest 4/4、029/030/070、pa3/pb7 复跑。
-- ④ d44：解引用块把未消费 `[i]` 交还 LSB 下标链（参考 d19），单独一刀单独 commit，目标差分 71→72 yes。
-- 纪律：单隙 ≤15 min 跑完即 RELEASED；22:00–06:00 只本地 commit 不推；未碰 float 057、main。
+- ④ d44 已落地：`(*pp)[1]=8` 下标链接线，差分 **72 yes / 0 NO**；d44 rc=42（gcc 42）。code 135,060 Δcode +574，data 89,551；code 余 4,204 B；固定点 md5 `d24b3789…`、sha256 `c41ee330…8825c26`。客态复判待 #PF 线后单隙，ISO 须重建。
+- 下一刀：sizeof（≈+426）→ typedef 数组（250–450，给 d44 留 800 B 口径）→ 剩 4 红头（float/iso646/stdalign/stdnoreturn）。

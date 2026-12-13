@@ -1469,6 +1469,26 @@ static void gen_postfix(void) {
                     return;
                 }
                 gen_load(s, 0);             /* eax = pointer value = pointee address */
+                if (outer == OP_LSB) {
+                    /* (*pp)[i]: trailing index over a computed pointer. Reach the
+                     * one-level pointer first (two-star base), then scale the index
+                     * by element width; leave the element address in EAX and refresh
+                     * the trailing op for the asg/incdec/rvalue dispatch below. */
+                    int esz = (s->stidx >= 0) ? g_st[s->stidx].size : s->sz;
+                    if (esz < 1) esz = 4;
+                    if (s->is_ptr >= 2) e_ld_eax_ptr();
+                    g_ti++;                     /* '[' */
+                    e_push_eax();
+                    gen_expr();
+                    if (esz != 1) { ob8(0x69); ob8(0xC0); ob32((uint32_t)esz); }
+                    e_pop_ecx();
+                    ob8(0x01); ob8(0xC1);
+                    e_mov_eax_ecx();
+                    if (!accept_op(OP_RSB)) { err_set("expected ]"); return; }
+                    g_lv_sz = esz;
+                    g_lv_step = 1;
+                    outer = (cur()->kind == TK_PUNCT) ? cur()->op : 0;
+                }
                 if (outer == OP_INC || outer == OP_DEC) {
                     g_ti++;
                     do_incdec(outer, 0);

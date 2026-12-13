@@ -1,4 +1,4 @@
-# R39 fptr 链尾四段 —— ①②③ 宿主绿；④ d44 留档；B/C 客态门待 QEMU
+# R39 fptr 链尾四段 —— ①②③④ 宿主绿；B 客态固定点绿，C 段待补
 
 - 分支 `p58/1212`；基线（R38 后）code **133,150** / data **89,477**，code slack **6,114 B**。
 - 原型 `cand.c`（A+B，edx 保存版）；`aonly.c`（仅 A 声明符）；`.ce` 产物 gitignored。
@@ -11,9 +11,9 @@
 | ① 成员 fptr 调用 | d49-l1-member-call | ✅ yes | **42** |
 | ② 成员 fptr 重赋值 | d50-l1-member-assign-other | ✅ yes | **42**（`b.fp=add; b.fp=mul;` 存值复用既有成员路径） |
 | ③ `->` 调用 | d51-l1-arrow-call | ✅ yes | **42** |
-| ④ 双指针下标 | d44-double-star-idx | ⛔ NO（留档下一轮） | rc=1，`expected ; [` `[` `]` |
+| ④ 双指针下标 | d44-double-star-idx | ✅ yes | **42** |
 
-差分全量 **71 yes / 1 NO**（仅 d44）；d48/d59/d62/d65 零回归。
+差分全量 **72 yes / 0 NO**；d48/d59/d62/d65 零回归。
 
 ## 2. 改动（两处，cc.c +44 行）
 
@@ -52,6 +52,11 @@
 - **C 段 15 门 + 红线 NOT RUN**：ce/e3/vprobe + pixel/drag/dedup/kinds/stack-*/link、install-boot、native32 红线（029=139/030=0/070=5、pa3/pb7）记 ENV-NOTRUN，待后续单隙补片。allocprobe/heaptest 4/4 待复跑。
 - 本轮仅判 **客态固定点 PASS**；B5 继续分表，不写 PASS。
 
-## 6. ④ d44 缺口（下一轮）
+## 6. ④ d44 双指针下标链（宿主绿，待客态复判）
 
-`(*pp)[1]=8`：括号解引用 `(*id)` 特殊块（gen_postfix 1447–1510）返回普通右值/解引用值，未把尾随 `[1]` 下标链交还 gen_lvalue 的 LSB 循环。属指针链索引，与 fptr 调用不同 codegen。起手式：解引用块产出被指址后，把未消费的 `[i]` 后缀交给既有下标链（参考 d19-ptr-array-elem 工作路径），再走赋值存值。
+`(*pp)[1]=8`：括号解引用 `(*id)` 块在 `gen_load` 产出指针值后，补一段尾随 `[index]` 下标——二星基址先 `e_ld_eax_ptr` 触到被索引指针，下标按元素宽度（esz=s->sz，struct 则取结构尺寸）缩放，留下元素地址在 EAX，刷新外层 op 走既有 asg/incdec/rvalue 分派。**只动下标链，未碰 sizeof/typedef。**
+
+- 落地实测：code **135,060**（Δcode **+574**，对 R39 落地版 134,486），data **89,551**（Δdata +11）；image 224,635 B；code slack **4,204 B**（OB_MAX 139,264）。
+- 宿主固定点 CC2==CC3 PASS；新 md5 `d24b3789d982610688d682aa9029b9e5`，sha256 `c41ee3308c5880b33efbf32638fca44ac8cb0da4924d17c243485c6cb8825c26`。
+- 宿主门：layout strict rc=0；全量差分 72 yes / 0 NO；conformance 300 例双跑 285/15，FAIL 集合零变化。
+- 待补：客态固定点复判（新 md5）需在 #PF 线之后排单隙；ISO 须从补丁后 cc.c 重建。C 段 15 门 + 红线仍 ENV-NOTRUN。
