@@ -69,9 +69,17 @@ def main():
                         w(d, "drag.log", "drag demo\nRESULT=FAIL\n")), 1, "drag.log"),
         case("缺 pixel.log 必须 RED（不许空判绿",
              lambda d: None, 1, "pixel:log-missing"),
+        case("stack 组 SUMMARY=ERROR 必须 RED（2026-12-13 漏网样本）",
+             lambda d: (w(d, "pixel.log", make_pixel(set())),
+                        w(d, "stack-window.log",
+                          "SHA256 deadbeef stack-window\n"
+                          "== WINDOW_INK 产品路径终端窗口上墨守卫 ==\n"
+                          "== SUMMARY: STACK_BUTTON=SKIP WINDOW_INK=ERROR MENU_SEL_ROW=SKIP ==\n"
+                          "# SKIP 组视为未验证：rc=2（加 --allow-skip 才放行）\n")),
+             1, "stack-window.log"),
     ]
     if all(results):
-        print("SELFTEST=OK (4/4)")
+        print("SELFTEST=OK (5/5)")
         return 0
     print("SELFTEST=RED")
     return 1
