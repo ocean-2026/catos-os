@@ -449,11 +449,17 @@ Heisenbug 解释：代码尺寸/栈深度一变，帧深度与槽位随之漂移
 
 纪律：A/B 期间**不跑 15 门**；口径维持 **13/15 + 2 组 ERROR**，不得写成 15/15；闸门 15 分钟轮转，不连占两隙（别线 `o_000Bl72tRCw`/`o_000BJZe5X9F` 同抢）。
 
-#### 2.10.1 首轮进度（21:52 时间盒截止，未闭环）
+#### 2.10.1 A/B 首轮与硬闸修正（23:21）
 
 - 开关已落 `build.sh`（`PF_AB_MOUSE`/`PF_AB_DIRTY` 环境，宏 `CATOS_PF_AB_MOUSE`/`CATOS_PF_AB_DIRTY` 默认关）与源短路：`render.c` `con_mouse_poll` 入口 return；`chrome.c` `menu_paint_sel` 内 mark_dirty 调用短路。
-- 归档：(b) 关鼠标 `91203b00`/`65cdfdaa`；(c) 关 dirty `4d337d52`/`ba8d90e3`。**两版窗均未跑出**——全局 flock 被别线门禁占用，截止前本线未得锁；(d) 双关未构建，基线复核未重跑。
-- 尚未取得"哪版不崩"的二分信号，b/c 不下路径结论；续跑与判读见 `pf-ab-20261213-w1/AB-STATUS.md`。
+- **rc=0 定性**：旧 runner 主流程恒 `return 0`，退出码未接崩溃判定；`rc=0` 既不代表崩、也不代表干净，结论只看串口与 summary。
+- **硬闸（已落 runner）**：有效窗必须串口出现 `menu-rect` 且 `GUI:frame n=` 最大帧号 ≥ 60；否则判 `INVALID-NO-MENU` 并以 **rc=7** 退出。落盘 `serial-<group>.log`、`run-summary.json`（`crashed/eip/esp/frames/menu/valid/iso_sha/pe_sha`）、`verdict.txt`、`nm.txt`。
+- **A/B 台账（硬闸复核，全部 menu=yes、valid）**：
+  - 基线 diag2 `b183d72a`/`603f6a0c`：#1 `CRASH eip=2612160c esp=011dba14 frames=3541`；#2 `CRASH eip=2612050c esp=011dba14 frames=2641`。**基线 2/2 崩，地基成立**。
+  - (b) 关鼠标 `91203b00`/`65cdfdaa`：#1 `NO-CRASH frames=7531`；#2 `NO-CRASH frames=7441`。**鼠标轮询路径 2/2 全防**。
+  - (c) 关 dirty `4d337d52`/`ba8d90e3`：#1 `CRASH eip=2612400c esp=011dda14 frames=4921`；#2 `NO-CRASH frames=7441`。**dirty 路径仅 1/2 阻断，不构成干净隔离**。
+- 判读：写坏中断链返回槽的路径在鼠标轮询一侧；dirty 标记不是阻断点。下一层在 `con_mouse_poll` 子分支再切（中键 paste / 右键 sel_clear / 左键选区与 `sel_repaint_box` / 滚轮 `con_scrollback` / 拖动重绘 / `be->mouse_cursor` 绘制）。
+- 续跑与原始证据见 `pf-ab-20261213-w1/AB-STATUS.md`。
 
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 

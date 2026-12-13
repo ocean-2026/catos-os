@@ -5,6 +5,11 @@
 不挂 GDB 写点、不加 watchpoint；只启动诊断 ISO，复刻 menu 触发路径，
 在串口上抓 `PF:CR` 转储行与 #PF 崩溃（`vector=0000000e` / `eip=2612`）。
 
+硬闸（A/B 判据，避免早起退出被记成 NO-CRASH）：
+- 有效窗必须串口出现 `menu-rect` 且 `GUI:frame n=` 最大帧号 >= 60；
+- 否则判 `INVALID-NO-MENU`，退出码 7，不当崩溃/不崩结论。
+落盘：`serial-<group>.log`、`run-summary.json`、`verdict.txt`、`nm.txt`。
+
 纪律：走 tools/qemu_window.sh flock 单实例；不 kill 他人 qemu；不改产品逻辑。
 """
 import argparse
@@ -25,6 +30,12 @@ from qemu_driver import (boot, find_qemu, force_text, kill_qemu,  # noqa: E402
 
 PANIC_RE = re.compile(r"vector=0000000e|PANIC|eip=2612|check_exception")
 PFCR_RE = re.compile(r"PF:CR")
+MENU_RE = re.compile(r"menu-rect")
+FRAME_RE = re.compile(r"GUI:frame n=(\d+)")
+EIP_RE = re.compile(r"eip=([0-9a-fA-F]+)")
+ESP_RE = re.compile(r"esp=([0-9a-fA-F]+)")
+
+MIN_FRAMES = 60
 
 
 def sha12(path):
@@ -38,6 +49,28 @@ def read_text(path):
     if not path or not os.path.exists(path):
         return ""
     return open(path, errors="ignore").read()
+
+
+def analyze(txt):
+    frames = [int(x) for x in FRAME_RE.findall(txt)]
+    maxframe = max(frames) if frames else 0
+    menu = bool(MENU_RE.search(txt))
+    crash = bool(PANIC_RE.search(txt))
+    me = EIP_RE.search(txt)
+    ms = ESP_RE.search(txt)
+    eip = me.group(1) if me else None
+    esp = ms.group(1) if ms else None
+    valid = menu and maxframe >= MIN_FRAMES
+    if crash and valid:
+        verdict = "CRASH eip=%s esp=%s frames=%d" % (eip or "?", esp or "?", maxframe)
+    elif valid:
+        verdict = "NO-CRASH frames=%d menu=yes" % maxframe
+    else:
+        verdict = "INVALID-NO-MENU"
+    return {
+        "crashed": crash, "valid": valid, "menu": menu,
+        "frames": maxframe, "eip": eip, "esp": esp, "verdict": verdict,
+    }
 
 
 def drive_menu(sock, settle):
@@ -93,9 +126,8 @@ def main(argv):
     print("# PE =%s sha=%s" % (args.pe, pe_sha))
     print("# group=%s timeout=%.0fs" % (args.group, args.timeout))
 
-    pe_copy = os.path.join(out, "kernel.pe.cr")
-    shutil.copy2(args.pe, pe_copy)
-    with open(os.path.join(out, "nm-cr.txt"), "w", encoding="utf-8") as f:
+    # 符号表落盘（nm.txt）。
+    with open(os.path.join(out, "nm.txt"), "w", encoding="utf-8") as f:
         subprocess.run(["nm", "-n", args.pe], stdout=f, check=True)
 
     if args.dry_run:
@@ -118,7 +150,12 @@ def main(argv):
         driver = drive_menu if args.group == "menu" else drive_window
         if not driver(sock, args.settle):
             print("ERROR: 未到 shell 提示符")
-            return 2
+            summary = {"iso_sha": iso_sha, "pe_sha": pe_sha, "group": args.group,
+                       "crashed": False, "valid": False, "menu": False,
+                       "frames": 0, "eip": None, "esp": None,
+                       "verdict": "INVALID-NO-MENU", "serial_bytes": 0}
+            _write_outputs(out, summary, [])
+            return 7
         deadline = time.time() + args.timeout
         while time.time() < deadline:
             txt = read_text(serial)
@@ -134,18 +171,24 @@ def main(argv):
 
     txt = read_text(serial)
     pfcr_lines = [ln for ln in txt.splitlines() if "PF:CR" in ln]
+    ana = analyze(txt)
     summary = {
         "iso_sha": iso_sha, "pe_sha": pe_sha, "group": args.group,
-        "crashed": crashed, "pfcr": pfcr,
-        "pfcr_lines": pfcr_lines,
-        "panic_hit": bool(PANIC_RE.search(txt)),
-        "serial_bytes": len(txt),
+        "crashed": ana["crashed"], "valid": ana["valid"], "menu": ana["menu"],
+        "frames": ana["frames"], "eip": ana["eip"], "esp": ana["esp"],
+        "verdict": ana["verdict"], "pfcr": pfcr,
+        "pfcr_lines": pfcr_lines, "serial_bytes": len(txt),
     }
-    with open(os.path.join(out, "cr-hit.json"), "w", encoding="utf-8") as f:
+    _write_outputs(out, summary, pfcr_lines)
+    print("# 记录：%s 串口=%dB" % (ana["verdict"], len(txt)))
+    return 0 if ana["valid"] else 7
+
+
+def _write_outputs(out, summary, pfcr_lines):
+    with open(os.path.join(out, "run-summary.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=1)
-    print("# 记录：crashed=%s pfcr=%s PF:CR 行=%d 串口=%dB"
-          % (crashed, pfcr, len(pfcr_lines), len(txt)))
-    return 0
+    with open(os.path.join(out, "verdict.txt"), "w", encoding="utf-8") as f:
+        f.write(summary["verdict"] + "\n")
 
 
 if __name__ == "__main__":
