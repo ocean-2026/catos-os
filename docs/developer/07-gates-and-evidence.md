@@ -127,3 +127,12 @@ sh tools/gate_all.sh --no-build --finalize --out artifacts/gate/<TS>
   或 `# SKIP 组视为未验证：rc=2` 任一条 → 判红；
 - 自测 `tests/gate_logcheck_selftest.py` 必须 5/5（第 5 例就是本次真实日志片段）；
 - `ERROR` 与 `RED` 同等对待：**ERROR 是"没验"，不能当"通过"，也不能当"红断言"记录**。
+
+## 门禁依赖的常驻探针（2026-12-13 用户拍板，定论）
+
+**结论：`allocprobe` / `heaptest` / `hw.ce` 三个探针常驻 `apps.list` 白名单，任何"白名单瘦身"不得移出。**
+
+- 原因：`heap` / `alloc` 类门禁是**从 `/bin` 用 `spawn` 拉起探针**再判输出；探针不在白名单里，`spawn` 会 `fail=-2`，门禁表现为"探针红"而实际是白名单缺项——这与 §假绿第二形态同类（把环境缺失误读成断言失败）。
+- 历史事故：一轮瘦身把 `allocprobe`/`heaptest` 移出白名单，导致 `allocprobe 4/4 PASS` 变成红，排查成本落在"以为池子出问题"上（真实原因是 harness）。
+- 口径：**"门禁依赖探针常驻"是设计约束，不是临时妥协**。新增会拉探针的门禁时，必须同步确认对应探针在白名单；白名单变更要连带跑受影响的组。
+- 另：`-serial file=` 必须写 `file:`（冒号），写 `=` 会静默不落盘（同一轮 harness bug）。
