@@ -599,7 +599,17 @@ PF:SWAPREC n=1 prev_k=011dc2d4 next_k=01302ac0 ebp=011dc330 esp=011dc2f8 in_fram
 PF:SWAPREC n=2 prev_k=01302ac0 next_k=011dc2d4 ebp=01302b1c esp=01302ae4 in_frame=2
 PF:SWAPREC n=3 prev_k=011dc2d4 next_k=01302ac0 ebp=011dc330 esp=011dc2f8 in_frame=0
 ```
-**待办（下一隙）**：① 补打 `save_top`（kstack_top）原值，复核 `in_frame=0` 是否区间边界误判；② g2/g3 凑足 ≥120 帧再判崩不崩；③ g1 未复现基线崩溃，不下"修好"结论。注意：本窗仍带 14h 旧 `PF:SWAP` 每切换打点，根因闭合后一并摘净。
+**g2/g3（补窗，有效样本）**：g2 `NO-CRASH frames=5011`、g3 `NO-CRASH frames=5431`，均 `menu=yes`、≥120 硬闸；探针开启期间未崩，**不计入"修好"**（探针改时序/栈布局，heisenbug 不可作排除依据）。
+
+**`in_frame` 定性：判不了——记录器跨调用覆盖伪影（非真错位，也非有效校验）。** 补打 `save_esp/save_top` 后，两窗各 26 条记录、`in_frame=0`×13、`=2`×13，原样：
+```
+PF:SWAPREC n=1 prev_k=011dc2d4 next_k=01302ac0 ebp=011dc330 esp=011dc2f8 save_esp=01302ae4 save_top=01302b30 in_frame=0
+PF:SWAPREC n=2 prev_k=01302ac0 next_k=011dc2d4 ebp=01302b1c esp=01302ae4 save_esp=011dc2f8 save_top=00000000 in_frame=2
+```
+- n=1 恢复回 shell 栈（`ebp/esp=011dc330/011dc2f8`），但存侧快照 `save_esp/save_top=01302ae4/01302b30` 是 **idle 栈**；n=2 反之。原因：`schedule_to` 是"停车后晚些才返回"，本次 `save` 的全局快照被**反向方向下一次 `save` 覆盖**，`restore` 取到的是对方任务的区间，配错了对。
+- 因此 `in_frame=0` 是错配区间的产物，不能据此判定"恢复出的帧不是原帧"；`=2` 来自 shell tid0 `kstack_top=0`（boot 栈，无自有栈区间，判不了）。
+- **记录器缺陷（待修）**：存侧快照必须按任务键存（`task_t` 内或环条目按 tid 索引），`restore` 只查 `prev` 自己的条目，不得用全局 `swr_save_esp/top`。修完前 `in_frame` 字段一律视为无效。
+- 镜像（补 save_top 后）ISO `50203d11` / PE `bff03f65`。
 
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
