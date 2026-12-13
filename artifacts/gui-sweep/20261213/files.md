@@ -1,0 +1,1 @@
+window=files | classification=注册类 INST_KIND_FM (registry.c:176) | entry=gui files | resolution=1280x1024（串口 GFX:mode=1280x1024x32 src=svga） | open_ok=YES | evidence=FM:view icon items=20 sel=0 | evidence_source=primary | pixel=unique_colors=45 max_stddev=42.79 mean_rgb=38.8,41.2,54.2 | anomaly=无 | png=files.png

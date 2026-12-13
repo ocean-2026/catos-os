@@ -1,0 +1,1 @@
+window=calc | classification=非注册内置页 APP_CALC (chrome.c:7311, 7409, 7599) | entry=gui calc | resolution=1280x1024（串口 GFX:mode=1280x1024x32 src=svga） | open_ok=YES | evidence=CALC:result=27 | evidence_source=primary | pixel=unique_colors=11 max_stddev=19.69 mean_rgb=5.1,5.1,6.1 | anomaly=无 | png=calc.png

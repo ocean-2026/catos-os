@@ -1,0 +1,1 @@
+window=image | classification=注册类 INST_KIND_IM (registry.c:179, 注册名 image, CLI 词 images) | entry=gui images /samples/desktop.bmp | resolution=1280x1024（串口 GFX:mode=1280x1024x32 src=svga） | open_ok=YES | evidence=TBAR:dots bar=8 close=13 min=11 full=12 bar_h=20 | evidence_source=fallback | pixel=unique_colors=16 max_stddev=23.16 mean_rgb=33.9,34.6,44.1 | anomaly=无 | png=image.png

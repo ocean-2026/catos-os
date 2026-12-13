@@ -1,0 +1,1 @@
+window=settings | classification=注册类 INST_KIND_SET (registry.c:180) | entry=gui shot-settings | resolution=1280x1024（串口 GFX:mode=1280x1024x32 src=svga） | open_ok=YES | evidence=GUI:settings-rows root 240,16,800,600 opt 0,0,0,0 opt 0,0,0,0 | evidence_source=primary | pixel=unique_colors=39 max_stddev=35.60 mean_rgb=38.0,39.5,51.1 | anomaly=无 | png=settings.png

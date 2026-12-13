@@ -1,0 +1,1 @@
+window=canvas | classification=非注册内置页 APP_CANVAS (chrome.c:7311, 7402, 7515) | entry=gui canvas | resolution=1280x1024（串口 GFX:mode=1280x1024x32 src=svga） | open_ok=YES | evidence=TBAR:dots bar=8 close=13 min=11 full=12 bar_h=16 | evidence_source=fallback | pixel=unique_colors=279 max_stddev=68.78 mean_rgb=13.4,19.9,31.8 | anomaly=无 | png=canvas.png
