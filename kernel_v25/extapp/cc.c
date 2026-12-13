@@ -1125,6 +1125,7 @@ static void gen_expr(void);
 static void gen_assign_expr(void);
 static int parse_type(int *sz, int *is_ptr, int *stidx, int *uns, int *is_const);
 static stdef_t *parse_struct_def(void);   /* forward: inline struct/union body in parse_type */
+static void enum_body(void);               /* forward: shared enum member body */
 static void do_incdec(int kind, int prefix);
 static void gen_unary(void);           /* forward: cast in gen_postfix calls it */
 static int is_type_kw_at(token_t *t);  /* forward: sizeof type-keyword check */
@@ -1993,6 +1994,7 @@ static int is_type_kw(void) {
     if (at_kw("alignas") || at_kw("_Alignas")) return 1;
     if (at_kw("int") || at_kw("char") || at_kw("void") || at_kw("short") ||
         at_kw("long") || at_kw("struct") || at_kw("union") ||
+        at_kw("enum") ||
         at_kw("float") || at_kw("double")) return 1;
     token_t *t = cur();
     if (t->kind == TK_ID) {
@@ -2056,6 +2058,11 @@ static int parse_type(int *sz, int *is_ptr, int *stidx, int *uns, int *is_const)
     else if (accept_kw("float") || accept_kw("double")) *sz = 4;
     /* float/double: 4-B placeholder only (no FP codegen, M1b); declarations
      * and folded initializers parse, arithmetic through them is unverified. */
+    else if (accept_kw("enum")) {
+        if (cur()->kind == TK_ID) g_ti++;          /* tag ignored */
+        if (accept_op(OP_LB)) enum_body();         /* anon enum body, local/global */
+        *sz = 4;
+    }
     else if (at_kw("struct") || at_kw("union")) {
         /* `struct/union tag v` (tag lookup) or an inline body
          * `union u { ... } v` / `union { ... } v` (parsed here so a local
@@ -2849,36 +2856,38 @@ static void parse_typedef(void) {
     if (!accept_op(OP_SEMI)) err_set("expected ;");
 }
 
+static void enum_body(void) {
+    int v = 0;
+    for (;;) {
+        token_t *nm = cur();
+        if (nm->kind != TK_ID) { err_set("enum name expected"); return; }
+        g_ti++;
+        if (accept_op(OP_ASG)) {
+            int neg = 0;
+            if (accept_op(OP_MINUS)) neg = 1;
+            if (cur()->kind != TK_NUM) { err_set("enum value"); return; }
+            v = cur()->num; g_ti++;
+            if (neg) v = -v;
+        }
+        if (g_nconst < CONST_MAX) {
+            int L = nm->len > 23 ? 23 : nm->len;
+            unsigned i;
+            for (i = 0; i < 24; i++) g_const[g_nconst].name[i] = 0;   /* sizeof(const_t::name) */
+            sncpy(g_const[g_nconst].name, nm->sp, L);
+            g_const[g_nconst].val = v;
+            g_nconst++;
+        } else err_set("too many enum constants");
+        v++;
+        if (accept_op(OP_COMMA)) continue;
+        break;
+    }
+    if (!accept_op(OP_RB)) { err_set("expected }"); return; }
+}
+
 static void parse_enum(void) {
     accept_kw("enum");
     if (cur()->kind == TK_ID) g_ti++;          /* tag ignored */
-    if (accept_op(OP_LB)) {
-        int v = 0;
-        for (;;) {
-            token_t *nm = cur();
-            if (nm->kind != TK_ID) { err_set("enum name expected"); return; }
-            g_ti++;
-            if (accept_op(OP_ASG)) {
-                int neg = 0;
-                if (accept_op(OP_MINUS)) neg = 1;
-                if (cur()->kind != TK_NUM) { err_set("enum value"); return; }
-                v = cur()->num; g_ti++;
-                if (neg) v = -v;
-            }
-            if (g_nconst < CONST_MAX) {
-                int L = nm->len > 23 ? 23 : nm->len;
-                unsigned i;
-                for (i = 0; i < 24; i++) g_const[g_nconst].name[i] = 0;   /* sizeof(const_t::name) */
-                sncpy(g_const[g_nconst].name, nm->sp, L);
-                g_const[g_nconst].val = v;
-                g_nconst++;
-            } else err_set("too many enum constants");
-            v++;
-            if (accept_op(OP_COMMA)) continue;
-            break;
-        }
-        if (!accept_op(OP_RB)) { err_set("expected }"); return; }
-    }
+    if (accept_op(OP_LB)) enum_body();
     if (!accept_op(OP_SEMI)) err_set("expected ;");
 }
 
