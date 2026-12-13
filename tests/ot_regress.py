@@ -32,7 +32,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from qemu_driver import (boot as _qemu_boot, find_qemu,          # noqa: E402
                          kill_qemu, screen_text, sendkey, type_text,
-                         wait_for_prompt, force_text)
+                         wait_for_prompt, force_text, reach_text_shell)
+
+SER_LOG = os.path.join(HERE, "..", "artifacts", "gate", "UR-20261214", "serial",
+                       "ot-regress.serial.log")
 
 REPO = os.path.dirname(HERE)
 MONITOR_PORT = 4466                 # this driver's own port; never 4444
@@ -99,14 +102,13 @@ def main():
     if not os.path.exists(disk):
         with open(disk, "wb") as fh:
             fh.truncate(64 * 1024 * 1024)
-    s = _qemu_boot(qemu, iso, MONITOR_PORT, disk=disk)
+    os.makedirs(os.path.dirname(SER_LOG), exist_ok=True)
+    s = _qemu_boot(qemu, iso, MONITOR_PORT, disk=disk, serial=SER_LOG)
     proc, sock = s
     SCREENS["sock"] = sock
     ok = True
     try:
-        # v2.56: the boot default is gfx24, so the 0xB8000 text dump reads
-        # empty and every screen assertion fails with an empty tail.  Switch
-        # to the text back-end first, exactly like user_regress does.
+        reach_text_shell(sock, serial_path=SER_LOG, timeout=120.0)
         force_text(sock)
         wait_for_prompt(sock)
         screen_text(sock)
