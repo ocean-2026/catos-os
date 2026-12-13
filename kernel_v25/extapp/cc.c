@@ -2265,17 +2265,39 @@ static int cexpr_primary(void);
 static int cexpr_unary(void);
 static int cexpr_mul(void);
 static int cexpr_add(void);
+static int cexpr_shift(void);
 static int cexpr_cmp(void);
 static int cexpr_eq(void);
+static int cexpr_and(void);
+static int cexpr_xor(void);
+static int cexpr_or(void);
 
 static int cexpr_primary(void) {
-    if (at_op(OP_LP)) { g_ti++; int v=cexpr_eq(); accept_op(OP_RP); return v; }
+    if (at_op(OP_LP)) { g_ti++; int v=cexpr_or(); accept_op(OP_RP); return v; }
     if (cur()->kind == TK_NUM) { int v=cur()->num; g_ti++; return v; }
     if (cur()->kind == TK_CHR) { int v=cur()->num; g_ti++; return v; }
+    if (at_kw("sizeof")) {
+        g_ti++;
+        if (!accept_op(OP_LP)) { err_set("sizeof expects ("); return 0; }
+        int tsz=4, tp=0, tst=-1;
+        token_t *tt = cur();
+        if (tt->kind == TK_ID && !is_type_kw_at(tt)) {
+            alias_t *a = al_find(tt->sp, tt->len);
+            sym_t *vs = sym_lookup(tt->sp, tt->len);
+            if (a) { g_ti++; tsz = (a->stidx >= 0) ? g_st[a->stidx].size : a->sz; }
+            else if (vs) { g_ti++; tsz = vs->sz; }
+            else { err_set("sizeof expects type"); return 0; }
+        } else {
+            if (!parse_type(&tsz, &tp, &tst, 0, 0)) { err_set("sizeof expects type"); return 0; }
+            tsz = (tst >= 0) ? g_st[tst].size : tsz;
+        }
+        accept_op(OP_RP);
+        return tsz;
+    }
     if (cur()->kind == TK_ID) {
         const_t *c = c_find(cur()->sp, cur()->len);
         if (c) { g_ti++; return c->val; }
-        err_set("constant expression: unknown identifier"); return 0;
+        err_set("undeclared identifier"); return 0;
     }
     err_set("bad constant expression"); return 0;
 }
@@ -2304,13 +2326,22 @@ static int cexpr_add(void) {
     }
     return v;
 }
-static int cexpr_cmp(void) {
+static int cexpr_shift(void) {
     int v=cexpr_add();
     for (;;) {
-        if (at_op(OP_LT)){ g_ti++; int r=cexpr_add(); v=v<r; }
-        else if (at_op(OP_GT)){ g_ti++; int r=cexpr_add(); v=v>r; }
-        else if (at_op(OP_LE)){ g_ti++; int r=cexpr_add(); v=v<=r; }
-        else if (at_op(OP_GE)){ g_ti++; int r=cexpr_add(); v=v>=r; }
+        if (at_op(OP_SHL)) { g_ti++; int r=cexpr_add(); v<<=r; }
+        else if (at_op(OP_SHR)) { g_ti++; int r=cexpr_add(); v>>=r; }
+        else break;
+    }
+    return v;
+}
+static int cexpr_cmp(void) {
+    int v=cexpr_shift();
+    for (;;) {
+        if (at_op(OP_LT)){ g_ti++; int r=cexpr_shift(); v=v<r; }
+        else if (at_op(OP_GT)){ g_ti++; int r=cexpr_shift(); v=v>r; }
+        else if (at_op(OP_LE)){ g_ti++; int r=cexpr_shift(); v=v<=r; }
+        else if (at_op(OP_GE)){ g_ti++; int r=cexpr_shift(); v=v>=r; }
         else break;
     }
     return v;
@@ -2324,7 +2355,22 @@ static int cexpr_eq(void) {
     }
     return v;
 }
-static int cexpr_value(void) { return cexpr_eq(); }
+static int cexpr_and(void) {
+    int v=cexpr_eq();
+    for (;;) { if (at_op(OP_AMP)) { g_ti++; v&=cexpr_eq(); } else break; }
+    return v;
+}
+static int cexpr_xor(void) {
+    int v=cexpr_and();
+    for (;;) { if (at_op(OP_CARET)) { g_ti++; v^=cexpr_and(); } else break; }
+    return v;
+}
+static int cexpr_or(void) {
+    int v=cexpr_xor();
+    for (;;) { if (at_op(OP_PIPE)) { g_ti++; v|=cexpr_xor(); } else break; }
+    return v;
+}
+static int cexpr_value(void) { return cexpr_or(); }
 
 /* parse a function-pointer declarator `(*name)(params)` after the return type
  * has been consumed; returns 0 if the cursor is not at `(*`.  The parameters
@@ -2379,16 +2425,9 @@ static sym_t *parse_fptr_local(int rsz, int rptr, int rst, int uns, int is_const
  * Note: the old inline copy emitted e_mov_eax() BEFORE negating, so
  * `{ -5 }` stored +5; here the value is negated first. */
 static int init_elem(sym_t *s, int off, uint32_t unit, int ptr) {
-    int neg = 0, v = 0;
-    if (accept_op(OP_MINUS)) neg = 1;
-    if (cur()->kind == TK_NUM || cur()->kind == TK_CHR) {
-        v = cur()->num; g_ti++;
-        if (neg) v = -v;
-        e_mov_eax(v);
-    } else if (cur()->kind == TK_STR && ptr) {
+    if (cur()->kind == TK_STR && ptr) {
         token_t *st;
         int o, w;
-        if (neg) { err_set("bad local array initialiser"); return 0; }
         st = cur();
         if (g_dlen + (uint32_t)st->len + 1 > g_data_cap) { err_set("data section full"); return 0; }
         o = (int)g_dlen;
@@ -2398,7 +2437,11 @@ static int init_elem(sym_t *s, int off, uint32_t unit, int ptr) {
         if (g_dlen < g_data_cap) g_data[g_dlen++] = 0;
         e_data_addr(o);
         g_ti++;
-    } else { err_set("bad local array initialiser"); return 0; }
+    } else {
+        int v = cexpr_value();
+        if (g_err) return 0;
+        e_mov_eax(v);
+    }
     e_push_eax();
     e_lea_eax_ebp(s->off + off);
     e_pop_ecx();
@@ -3229,18 +3272,8 @@ static void parse_program(void) {
                     uint32_t unit = ptr ? 4 : sz;
                     int idx = 0;
                     while (!at_op(OP_RB) && cur()->kind != TK_EOF) {
-                        int neg = 0;
-                        if (accept_op(OP_MINUS)) neg = 1;
-                        int v = 0;
                         uint32_t b2 = (uint32_t)g->addr + (uint32_t)(idx * (int)unit);
-                        if (cur()->kind == TK_NUM || cur()->kind == TK_CHR) {
-                            v = cur()->num; g_ti++;
-                            if (neg) v = -v;
-                            g_data[b2] = (uint8_t)v;
-                            if (unit >= 2) g_data[b2 + 1] = (uint8_t)(v >> 8);
-                            if (unit >= 3) g_data[b2 + 2] = (uint8_t)(v >> 16);
-                            if (unit >= 4) g_data[b2 + 3] = (uint8_t)(v >> 24);
-                        } else if (cur()->kind == TK_STR && unit == 4) {
+                        if (cur()->kind == TK_STR && unit == 4) {
                             /* global pointer array from string literals: append
                              * the string, store its data offset, record reloc */
                             token_t *st = cur();
@@ -3263,7 +3296,16 @@ static void parse_program(void) {
                                 g_drel_n++;
                             } else { err_set("too many data relocs"); return; }
                             g_ti++;
-                        } else { err_set("bad array initialiser"); return; }
+                        } else {
+                            /* integer constant expression: enum id, sizeof,
+                             * literal arithmetic / parens folded to a constant */
+                            int v = cexpr_value();
+                            if (g_err) return;
+                            g_data[b2] = (uint8_t)v;
+                            if (unit >= 2) g_data[b2 + 1] = (uint8_t)(v >> 8);
+                            if (unit >= 3) g_data[b2 + 2] = (uint8_t)(v >> 16);
+                            if (unit >= 4) g_data[b2 + 3] = (uint8_t)(v >> 24);
+                        }
                         idx++;
                         accept_op(OP_COMMA);
                     }
