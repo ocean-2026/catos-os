@@ -159,23 +159,28 @@ static void pf_crash_dump(int_frame_t *f) {
     task_t *cur = task_current();
     uint32_t cr3 = cpu_cr3_read();
     uint32_t cr2 = cpu_cr2_read();
-    uint32_t esp0 = f->esp_k;
-    uint32_t base = esp0 >= 0x10u ? esp0 - 0x10u : esp0;
+    /* 故障前 esp E：err 槽落在 E-0x10，故 E = &f->err + 0x10。
+     * 转储段 [E-0x60, E+0x40)，标段基址；不按 esp 自己估帧锚。 */
+    uint32_t E = (uint32_t)&f->err + 0x10u;
+    uint32_t seg = E - 0x60u;
 
     ser_write("\nPF:CR ");
     ser_hex("cr3=", cr3); ser_hex(" cs=", f->cs);
-    ser_hex(" esp=", esp0); ser_hex(" eip=", f->eip);
-    ser_hex(" cr2=", cr2); ser_hex(" win=", base);
+    ser_hex(" eip=", f->eip); ser_hex(" cr2=", cr2);
+    ser_hex(" E=", E); ser_hex(" seg=", seg);
     ser_write("\n");
 
-    /* 以故障 esp 锚定的 16 字窗口：w0@base … w15@base+0x3c */
-    for (int i = 0; i < 16; i++) {
-        uint32_t a = base + 4u * (uint32_t)i;
-        uint32_t v = pf_cr_valid(a) ? *(uint32_t *)a : 0u;
-        ser_hex(" w=", v);
-        if (i == 7) ser_write("\n");
+    /* 一段 40 字 [seg .. seg+0x9c]，逐字标地址；越界指针不解引用。 */
+    if (pf_cr_valid(seg)) {
+        for (int i = 0; i < 40; i++) {
+            uint32_t a = seg + 4u * (uint32_t)i;
+            uint32_t v = pf_cr_valid(a) ? *(uint32_t *)a : 0u;
+            ser_hex(" a=", a); ser_hex(" v=", v);
+            if (i == 19 || i == 39) ser_write("\n");
+        }
+    } else {
+        ser_write("PF:CR seg=bad\n");
     }
-    ser_write("\n");
 
     if (cur) {
         uint32_t ksp = cur->ksp;
@@ -183,35 +188,19 @@ static void pf_crash_dump(int_frame_t *f) {
         ser_hex("tid=", (uint32_t)cur->tid);
         ser_hex(" ksp=", ksp);
         ser_hex(" rf=", (uint32_t)cur->resume_frame);
+        ser_hex(" space.dir=", cur->space.dir);
+        ser_hex(" tss.esp0=", tss.esp0);
+        ser_write("\n");
         if (pf_cr_valid(ksp)) {
-            ser_hex(" ksp+10=", *(uint32_t *)(ksp + 0x10u));
-            ser_write("\n ksp帧:");
+            ser_write(" ksp帧:");
             for (int j = 0; j < 5; j++)
                 ser_hex(" w=", *(uint32_t *)(ksp + 4u * (uint32_t)j));
+            ser_write("\n");
         } else {
-            ser_hex(" ksp+10=", 0u);
-            ser_write(" ksp=bad");
+            ser_write(" ksp=bad\n");
         }
-        ser_write("\n");
     } else {
         ser_write("PF:CR task=null\n");
-    }
-
-    /* ebp 链 5 级：ebp / [ebp] / [ebp+4] */
-    uint32_t ebp = f->ebp;
-    ser_write("PF:CR ebp链:\n");
-    for (int lvl = 0; lvl < 5; lvl++) {
-        if (!pf_cr_valid(ebp)) {
-            ser_hex(" lvl=", (uint32_t)lvl); ser_hex(" ebp=", ebp);
-            ser_write(" bad\n");
-            break;
-        }
-        uint32_t nxt = *(uint32_t *)ebp;
-        uint32_t ret = *(uint32_t *)(ebp + 4u);
-        ser_hex(" lvl=", (uint32_t)lvl); ser_hex(" ebp=", ebp);
-        ser_hex(" [ebp]=", nxt); ser_hex(" [ebp+4]=", ret);
-        ser_write("\n");
-        ebp = nxt;
     }
 }
 
