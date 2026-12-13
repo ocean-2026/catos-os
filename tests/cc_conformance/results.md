@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-13 16:31:21
+- 运行时间: 2026-12-13 16:39:48
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **105**
-- 实际 PASS: **103**；实际 FAIL: **2**
+- 用例总数: **155**
+- 实际 PASS: **147**；实际 FAIL: **8**
 
 > 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，未做美化。
 
@@ -115,3 +115,53 @@
 | 103 | `103-unsigned-int-arith.c` | arith-promotion | PASS | **PASS** | 85 | - |
 | 104 | `104-nested-call.c` | func-pointer | PASS | **PASS** | 149 | - |
 | 105 | `105-pointer-array-param.c` | array-decay | PASS | **PASS** | 176 | - |
+| 106 | `106-typedef-basic.c` | type-decl | PASS | **PASS** | 74 | - |
+| 107 | `107-static-local.c` | type-decl | PASS | **PASS** | 74 | - |
+| 108 | `108-static-global.c` | type-decl | PASS | **PASS** | 62 | - |
+| 109 | `109-sizeof-int.c` | sizeof | PASS | **PASS** | 56 | - |
+| 110 | `110-sizeof-char.c` | sizeof | PASS | **PASS** | 56 | - |
+| 111 | `111-sizeof-expr.c` | sizeof | PASS | **PASS** | 71 | - |
+| 112 | `112-ptr-eq.c` | pointer | PASS | **PASS** | 139 | - |
+| 113 | `113-ptr-lt.c` | pointer | PASS | **PASS** | 124 | - |
+| 114 | `114-do-while.c` | control-flow | PASS | **PASS** | 189 | - |
+| 115 | `115-while.c` | control-flow | PASS | **PASS** | 194 | - |
+| 116 | `116-for.c` | control-flow | PASS | **PASS** | 208 | - |
+| 117 | `117-goto.c` | control-flow | PASS | **PASS** | 98 | - |
+| 118 | `118-bit-not.c` | bitwise | PASS | **PASS** | 76 | - |
+| 119 | `119-shift-right.c` | bitwise | PASS | **PASS** | 67 | - |
+| 120 | `120-xor.c` | bitwise | PASS | **PASS** | 65 | - |
+| 121 | `121-struct-array.c` | struct-member | PASS | **PASS** | 134 | - |
+| 122 | `122-char-literal.c` | string-literal | PASS | **PASS** | 75 | - |
+| 123 | `123-switch.c` | control-flow | PASS | **PASS** | 142 | - |
+| 124 | `124-2d-param.c` | multi-array | PASS | **PASS** | 135 | - |
+| 125 | `125-object-macro.c` | preprocessor | PASS | **PASS** | 56 | - |
+| 126 | `126-string-idx.c` | string-literal | PASS | **PASS** | 161 | - |
+| 127 | `127-long-long.c` | arith-promotion | PASS | **PASS** | 74 | - |
+| 128 | `128-unsigned-long.c` | arith-promotion | PASS | **PASS** | 74 | - |
+| 129 | `129-array-init4.c` | init-list | PASS | **PASS** | 136 | - |
+| 130 | `130-global-string.c` | string-literal | PASS | **PASS** | 86 | - |
+| 131 | `131-bit-or.c` | bitwise | PASS | **PASS** | 65 | - |
+| 132 | `132-bit-and.c` | bitwise | PASS | **PASS** | 65 | - |
+| 133 | `133-logical-and.c` | arith-promotion | PASS | **PASS** | 123 | - |
+| 134 | `134-ternary-nested.c` | arith-promotion | PASS | **PASS** | 112 | - |
+| 135 | `135-inc-pre.c` | arith-promotion | PASS | **PASS** | 96 | - |
+| 136 | `136-dec-post.c` | arith-promotion | PASS | **PASS** | 99 | - |
+| 137 | `137-comp-and.c` | bitwise | PASS | **PASS** | 109 | - |
+| 138 | `138-comp-or.c` | bitwise | PASS | **PASS** | 109 | - |
+| 139 | `139-neg-unary.c` | arith-promotion | PASS | **PASS** | 76 | - |
+| 140 | `140-addr-local.c` | pointer | PASS | **PASS** | 106 | - |
+| 141 | `141-3d-decl.c` | multi-array | PASS | **PASS** | 110 | - |
+| 142 | `142-const-str-idx.c` | string-literal | PASS | **PASS** | 91 | - |
+| 143 | `143-nested-call.c` | func-pointer | PASS | **PASS** | 159 | - |
+| 144 | `144-enum-basic.c` | type-decl | FAIL | **FAIL** | 0 | cc: line 7: undeclared name [token: id 'enum'] |
+| 145 | `145-nested-struct.c` | struct-member | FAIL | **FAIL** | 0 | cc: line 7: member access on non-struct [token: id 'a'] |
+| 146 | `146-fn-macro.c` | preprocessor | FAIL | **FAIL** | 0 | cc: line 6: function-like macro not supported [token: id 'int'] |
+| 147 | `147-const-ptr.c` | const-semantics | FAIL | **FAIL** | 0 | cc: line 6: assignment to const object [token: id 'p'] |
+| 148 | `148-anon-enum.c` | type-decl | FAIL | **FAIL** | 0 | cc: line 6: undeclared name [token: id 'enum'] |
+| 149 | `149-typedef-array.c` | type-decl | FAIL | **FAIL** | 0 | cc: line 6: expected ; [token: punct [] |
+| 150 | `150-union.c` | struct-member | PASS | **PASS** | 78 | - |
+| 151 | `151-bitfield.c` | struct-member | PASS | **PASS** | 78 | - |
+| 152 | `152-comma.c` | arith-promotion | PASS | **PASS** | 84 | - |
+| 153 | `153-ge.c` | arith-promotion | PASS | **PASS** | 71 | - |
+| 154 | `154-le.c` | arith-promotion | PASS | **PASS** | 71 | - |
+| 155 | `155-ne.c` | arith-promotion | PASS | **PASS** | 71 | - |
