@@ -34,7 +34,26 @@
 
 static con_cell_t cells[CON_MAX_ROWS][CON_MAX_COLS];
 static con_cell_t tmp_cells[CON_MAX_ROWS][CON_MAX_COLS];
+/* PF:BE 哨兵（临时诊断，相邻全局，不改结构体语义）：塌了就说明 be 自身被越界写。 */
+static uint32_t g_be_guard_lo = 0xBE110C01u;
 static render_be_t *be;
+static uint32_t g_be_guard_hi = 0xBE110C02u;
+
+static int pf_be_valid(render_be_t *b) {
+    return b == &be_text || b == &be_gfx || b == &be_vbe || b == &be_vbe24;
+}
+
+static void pf_be_record(const char *tag) {
+    uint32_t be_p = (uint32_t)(uintptr_t)be;
+    ser_write("PF:BE "); ser_write(tag);
+    ser_write(" be="); ser_hex("", be_p);
+    ser_write(" glo="); ser_hex("", g_be_guard_lo);
+    ser_write(" ghi="); ser_hex("", g_be_guard_hi);
+    if (be == 0 || !pf_be_valid(be)) ser_write(" BAD-BE");
+    if (g_be_guard_lo != 0xBE110C01u || g_be_guard_hi != 0xBE110C02u)
+        ser_write(" GUARD-CLOBBER");
+    ser_write("\n");
+}
 static int cols, rows, cur_x, cur_y;
 
 /* v2.21 T51: console scrollback.  Every row that scrolls off the top is
@@ -726,6 +745,7 @@ static int switch_backend(render_be_t *nb) {
     }
     reflow(oc, orow, nb->cols, nb->rows);
     be = nb;
+    pf_be_record("switch");
     cols = be->cols;
     rows = be->rows;
     extern void vbe24_set_mouse_dirty_cb(void (*cb)(int, int, int, int));
@@ -765,6 +785,7 @@ static int con_ask_consent(int origin) {
 void render_init(void) {
     clut_init();
     be = &be_text;
+    pf_be_record("init");
     cols = be->cols; rows = be->rows;
     cur_x = cur_y = 0;
     u_cp = 0; u_need = 0;
@@ -1642,27 +1663,30 @@ static void sel_serialize(void) {
 }
 
 void con_mouse_poll(void) {
+    /* PF:MC2：入口无条件观测 be/cur/own/ret，不再因 con_gui_owned 早退漏看槽位。
+     * 只读取/打印/区间比较，不改原路由与调用；越界只打不 abort。 */
+    {
+        extern char _bss_end[];
+        uint32_t be_p = (uint32_t)(uintptr_t)be;
+        uint32_t fn = (be ? (uint32_t)(uintptr_t)be->mouse_cursor : 0u);
+        int valid = (be != 0 && pf_be_valid(be));
+        ser_write("PF:MC2 be="); ser_hex("", be_p);
+        ser_write(" cur="); ser_hex("", fn);
+        ser_write(" own="); ser_hex("", (uint32_t)con_gui_owned);
+        ser_write(" ret="); ser_hex("", (uint32_t)__builtin_return_address(0));
+        ser_write(" glo="); ser_hex("", g_be_guard_lo);
+        ser_write(" ghi="); ser_hex("", g_be_guard_hi);
+        if (!valid) ser_write(" BAD-BE");
+        if (fn && (fn < 0x1000000u || fn >= (uint32_t)_bss_end)) ser_write(" BAD-cur");
+        if (g_be_guard_lo != 0xBE110C01u || g_be_guard_hi != 0xBE110C02u)
+            ser_write(" GUARD-CLOBBER");
+        ser_write("\n");
+    }
     if (con_gui_owned) return;   /* 事件留给 gui_pump_input */
     mouse_event_t e;
     while (mouse_poll_event(&e)) {
         /* Software pixel cursor: only the drawable gfx24 back-end hooks
          * this; text mode draws no mouse cursor (wheel still scrolls). */
-        /* PF:MC：后端 mouse_cursor 槽 + be 指针区间核对（临时诊断，只打不 abort，
-         * 不改原调用）。合法 be 与 fn 都应落在静态镜像 [0x1000000,_bss_end)。 */
-        {
-            extern char _bss_end[];
-            uint32_t be_p = (uint32_t)(uintptr_t)be;
-            uint32_t fn = (uint32_t)(uintptr_t)be->mouse_cursor;
-            ser_write("PF:MC be="); ser_hex("", be_p);
-            if (be_p < 0x1000000u || be_p >= (uint32_t)_bss_end)
-                ser_write(" BAD-be");
-            ser_write(" fn="); ser_hex("", fn);
-            if (fn && (fn < 0x1000000u || fn >= (uint32_t)_bss_end)) {
-                ser_write(" BAD ret=");
-                ser_hex("", (uint32_t)__builtin_return_address(0));
-            }
-            ser_write("\n");
-        }
         if (be->mouse_cursor) be->mouse_cursor(e.x, e.y, 1);
 
         /* Button edges first, so a wheel packet that also carries a button
