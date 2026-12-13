@@ -162,6 +162,8 @@ host --ssh--> sshd(exec "gui open term") --> shell_ssh_exec_line --> cmd_gui -->
 | `CUA:run <cmd>` | 每条命令出队执行前 | 动词 + 关键参数 |
 | `CUA:rc <cmd> <rc>` | 执行后 | 返回码 |
 | `CUA:queue full` | 入队失败 | 丢弃计数 |
+| `CUA:cmd <rest> verb=<名>` | 每条命令入口（含未入队的） | 证明命令行真到了 cua.c |
+| `CUA:desktop fail mode=<由>` | 桌面引导失败（如 vbe24） | 区分「命令没到」与「桌面起不来」 |
 
 ## 9. 宿主驱动 `tools/catos_cua.py`
 
@@ -188,6 +190,18 @@ EOF
 驱动只做四件事：连接、发一行、等 `CUA:` 行（或超时）、把 `CUA:` 行解析成 dict 返回。
 不做图像比对——图像归 `tests/gui_pixel_assert.py` / `gui_pixel_regress.py`。
 
+**输出契约（v1，被门禁依赖）**：stdout 是机读通道，成功失败都原样吐 `CUA:` 回包；
+stderr 只放人读注解（`>>> gui ...` 回显、`FAILED (n): ...`），`--quiet` 只关 stderr 回显。
+回包在内核侧另有一路串口镜像（`cua_run_queued` 里 `ser_write`），所以拿不到 SSH 时
+仍可从串口取证。
+
+**已知限制（实测）**：
+- guest 的 sshd 是**单会话顺序 accept**（`ssh.c` 既有实现）。相邻两条 exec 挨得太紧时
+  有概率卡在上一连接收尾，表现为传输层超时（`rc=9`）。自动化请把 `rc==9` 当传输抖动
+  重试 1–2 次（`tests/cua_smoke.py` 就是这么做的），**功能断言不重试**。
+- 不要用「只连 TCP 端口不握手」来探活：那样会把单会话 accept 循环卡死，之后所有 exec
+  空回包。探活请直接发一条真命令。
+
 ## 10. 本切片范围（v1）与后续
 
 **v1（本分支 feat/cua-1213 落地）**：`open` / `close` / `click` / `move` / `key` /
@@ -198,6 +212,6 @@ EOF
 1. `gui open --bg <名>`：用 `task_spawn_r0` 把桌面放后台，让单条 SSH 命令不阻塞
    （要先验 8 KiB 内核栈跑桌面循环是否够；不够就抬高该任务的栈再开）。
 2. `gui key` 支持按住/修饰键组合态（现在 `alt+` 只登记键码）。
-3. `gui shot` 只截某实例根块矩形（现在是整屏）。
+3. `gui shot` 只截某实例根块矩形（现在是整屏 BMP，尺寸取运行时 `gfx24_info`）。
 4. 双击 / 长按 / 惯性滚动等手势动词。
 5. 命令队列从「单条回包」升级成「带 seq 的多条回包」以支持并发会话。
