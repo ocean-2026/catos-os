@@ -1015,11 +1015,16 @@ static int st_member(stdef_t *d, const char *n, int len,
 }
 
 /* ---- typedef aliases (stage 1) ---- */
+static int dimprod(int *d, int from, int n);
 typedef struct {
     char name[TAG_MAX];
-    int sz;        /* base size (1/4/struct-size) */
+    int sz;        /* base element size (1/4/struct-size) */
     int ptr;       /* is a pointer typedef */
     int stidx;     /* >=0 when aliases a struct type */
+    int arr;       /* 1 = alias names an array type */
+    int ndim;      /* array dimension count */
+    int dim[MAXDIM];
+    int asize;     /* total array bytes (arr=1) */
 } alias_t;
 static alias_t g_alias[TALIAS_MAX];
 static int g_nalias;
@@ -1028,13 +1033,17 @@ static alias_t *al_find(const char *n, int len) {
         if (name_eqn(g_alias[i].name, n, len)) return &g_alias[i];
     return 0;
 }
-static void add_alias(const char *sp, int len, int sz, int ptr, int stidx) {
+static void add_alias(const char *sp, int len, int sz, int ptr, int stidx,
+                       int arr, int ndim, const int *dim) {
     if (g_nalias >= TALIAS_MAX) { err_set("too many typedefs"); return; }
     alias_t *a = &g_alias[g_nalias++];
     memzero((char *)a, (int)sizeof(*a));
     if (len > TAG_MAX - 1) len = TAG_MAX - 1;
     sncpy(a->name, sp, len); a->name[len] = 0;
     a->sz = sz; a->ptr = ptr; a->stidx = stidx;
+    a->arr = arr; a->ndim = ndim;
+    for (int i = 0; i < ndim; i++) a->dim[i] = dim[i];
+    a->asize = arr ? sz * dimprod(dim, 0, ndim) : sz;
 }
 
 /* ---- enum constants (stage 1) ---- */
@@ -1736,7 +1745,7 @@ static void gen_unary(void) {
             sym_t *vs = sym_lookup(tt->sp, tt->len);
             if (a) {
                 g_ti++;
-                sz = (a->stidx >= 0) ? g_st[a->stidx].size : a->sz;
+                sz = a->stidx >= 0 ? g_st[a->stidx].size : a->asize;
                 if (deref) sz = 4;
             } else if (vs) {
                 g_ti++;
@@ -2274,7 +2283,10 @@ static int cexpr_primary(void) {
         if (tt->kind == TK_ID && !is_type_kw_at(tt)) {
             alias_t *a = al_find(tt->sp, tt->len);
             sym_t *vs = sym_lookup(tt->sp, tt->len);
-            if (a) { g_ti++; tsz = (a->stidx >= 0) ? g_st[a->stidx].size : a->sz; }
+            if (a) {
+                g_ti++;
+                tsz = a->stidx >= 0 ? g_st[a->stidx].size : a->asize;
+            }
             else if (vs) { g_ti++; tsz = vs->sz; }
             else { err_set("sizeof expects type"); return 0; }
         } else {
@@ -2460,6 +2472,11 @@ static void parse_alignas(void) {
 static void gen_local_decl(int need_semi) {
     int sz, ptr, st = -1, uns = 0, is_const = 0;
     int is_arr = 0, ndim = 0, dim[MAXDIM];
+    alias_t *ta = 0;
+    if (cur()->kind == TK_ID) {
+        alias_t *q = al_find(cur()->sp, cur()->len);
+        if (q) ta = q;
+    }
     parse_alignas();
     if (!parse_type(&sz, &ptr, &st, &uns, &is_const)) { err_set("type expected"); return; }
     for (;;) {
@@ -2484,6 +2501,12 @@ static void gen_local_decl(int need_semi) {
                 }
                 is_arr = 1;
                 if (ptr && ndim > 1) { err_set("array of pointers: only 1 dimension"); return; }
+            }
+            if (ta && ta->arr) {
+                ndim = ta->ndim;
+                for (int k = 0; k < ndim; k++) dim[k] = ta->dim[k];
+                sz = ta->sz;
+                if (!ptr) is_arr = 1;
             }
             s = local_new(nm->sp, nm->len, sz, ptr, is_arr, dim, ndim, st,
                                  uns, is_const);
@@ -3004,7 +3027,7 @@ static void parse_typedef(void) {
         if (nm->kind == TK_ID) {
             g_ti++;
             int st = d ? (int)(d - g_st) : -1;
-            add_alias(nm->sp, nm->len, d ? d->size : 4, 0, st);
+            add_alias(nm->sp, nm->len, d ? d->size : 4, 0, st, 0, 0, 0);
         }
         if (!accept_op(OP_SEMI)) err_set("expected ;");
         return;
@@ -3028,7 +3051,7 @@ static void parse_typedef(void) {
                 g_ti++;
             }
         }
-        add_alias(nm->sp, nm->len, 4, 1, st);
+        add_alias(nm->sp, nm->len, 4, 1, st, 0, 0, 0);
         if (!accept_op(OP_SEMI)) err_set("expected ;");
         return;
     }
@@ -3036,7 +3059,20 @@ static void parse_typedef(void) {
     if (nm->kind != TK_ID) { err_set("typedef name expected"); return; }
     g_ti++;
     while (accept_op(OP_STAR)) ptr++;
-    add_alias(nm->sp, nm->len, sz, ptr, st);
+    int arr = 0, ndim = 0, dim[MAXDIM];
+    if (accept_op(OP_LSB)) {
+        arr = 1;
+        for (;;) {
+            int d = const_size();
+            if (!d) { err_set("bad array dimension"); return; }
+            if (!accept_op(OP_RSB)) err_set("expected ]");
+            if (ndim >= MAXDIM) { err_set("too many array dimensions"); return; }
+            dim[ndim++] = d;
+            if (!at_op(OP_LSB)) break;
+            g_ti++;
+        }
+    }
+    add_alias(nm->sp, nm->len, sz, ptr, st, arr, ndim, dim);
     if (!accept_op(OP_SEMI)) err_set("expected ;");
 }
 
@@ -3114,6 +3150,11 @@ static void parse_program(void) {
         }
         int sz, ptr, st = -1, uns = 0, is_const = 0;
         int is_func = 0;
+        alias_t *ta = 0;
+        if (cur()->kind == TK_ID) {
+            alias_t *q = al_find(cur()->sp, cur()->len);
+            if (q) ta = q;
+        }
         parse_alignas();
         if (!parse_type(&sz, &ptr, &st, &uns, &is_const)) {
             token_t *t = cur();
@@ -3200,6 +3241,12 @@ static void parse_program(void) {
                     dim[ndim++] = d;
                 }
                 if (ptr && ndim > 1) { err_set("array of pointers: only 1 dimension"); return; }
+            }
+            if (ta && ta->arr) {
+                ndim = ta->ndim;
+                for (int k = 0; k < ndim; k++) dim[k] = ta->dim[k];
+                sz = ta->sz;
+                if (!ptr) is_arr = 1;
             }
             if (at_op(OP_LP) && !is_arr) {
                 /* remember ce_main: the kernel jumps to the header entry */

@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-14 02:41:03
+- 运行时间: 2026-12-14 02:59:57
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
 - 用例总数: **300**
-- 实际 PASS: **286**；实际 FAIL: **14**
+- 实际 PASS: **287**；实际 FAIL: **13**
 
 > 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，未做美化。
 
@@ -158,7 +158,7 @@
 | 146 | `146-fn-macro.c` | preprocessor | FAIL | **FAIL** | 0 | cc: line 6: function-like macro not supported [token: id 'int'] |
 | 147 | `147-const-ptr.c` | const-semantics | FAIL | **FAIL** | 0 | cc: line 6: assignment to const object [token: id 'p'] |
 | 148 | `148-anon-enum.c` | type-decl | FAIL | **PASS** | 74 | - |
-| 149 | `149-typedef-array.c` | type-decl | FAIL | **FAIL** | 0 | cc: line 6: expected ; [token: punct [] |
+| 149 | `149-typedef-array.c` | type-decl | FAIL | **PASS** | 121 | - |
 | 150 | `150-union.c` | struct-member | PASS | **PASS** | 78 | - |
 | 151 | `151-bitfield.c` | struct-member | PASS | **PASS** | 78 | - |
 | 152 | `152-comma.c` | arith-promotion | PASS | **PASS** | 84 | - |
