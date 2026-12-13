@@ -1039,6 +1039,7 @@ static int g_lv_sz = 4;
  * pointer).  gen_binary uses it to scale `ptr +/- int` and to divide
  * `ptr - ptr`; the subset compiler previously emitted both raw. */
 static int g_ex_psz;
+static int g_ex_uns;   /* pointee unsigned flag published beside g_ex_psz */
 static int g_lv_step = 1;   /* ++/-- step: pointee size when the lvalue is a pointer */
 static int g_star_no_load;  /* one-shot: outermost '*' in an assignment target keeps the address */
 
@@ -1340,6 +1341,7 @@ static void gen_lvalue(sym_t *s, int do_load) {
     if (pdepth > 0)               g_ex_psz = (pdepth >= 2) ? 4 : base_sz;
     else if (obj_arr && !indexed) g_ex_psz = esize;   /* array decays to &a[0] */
     else                          g_ex_psz = 0;
+    g_ex_uns = (pdepth > 0) ? obj_uns : 0;
     /* ++/-- steps by the pointee size only when the lvalue IS a pointer
      * variable itself; p[i]++ and p->m++ step the object value by 1 */
     g_lv_step = 1;
@@ -1363,6 +1365,7 @@ static void gen_lvalue(sym_t *s, int do_load) {
 static void gen_postfix(void) {
     token_t *t = cur();
     g_ex_psz = 0;                 /* #58: only the lvalue path re-publishes */
+    g_ex_uns = 0;
     if (t->kind == TK_NUM || t->kind == TK_CHR) {
         e_mov_eax(t->num);
         g_ti++;
@@ -1672,8 +1675,9 @@ static void gen_unary(void) {
              * level; only the outermost star (consumed by the assign branch)
              * keeps the address.  The flag is reset there after the walk. */
             if (g_star_no_load) g_star_no_load = 0;
-            e_ld_eax_ptr();
-            g_ex_psz = 0;                 /* #58: deref result is a scalar here */
+            if (g_ex_psz == 1) { if (g_ex_uns) e_ldzx_eax_ptr(); else e_ldsx_eax_ptr(); }
+            else                e_ld_eax_ptr();
+            g_ex_psz = 0; g_ex_uns = 0;   /* #58: deref result is a scalar here */
             return;
         }
         if (o == OP_PLUS)  { g_ti++; gen_unary(); return; }
@@ -1715,9 +1719,10 @@ static int binop_prec(void) {
 }
 
 static void gen_binary(int minprec) {
-    int lpsz;
+    int lpsz, luns;
     gen_unary();
     lpsz = g_ex_psz;                      /* #58: left operand pointee size */
+    luns = g_ex_uns;
     for (;;) {
         int prec = binop_prec();
         if (prec < minprec) break;
@@ -1756,7 +1761,10 @@ static void gen_binary(int minprec) {
             ob8(0x69); ob8(0xC0); ob32((uint32_t)lpsz);   /* imul eax,eax,imm */
         }
         switch (op) {
-        case OP_PLUS:    e_bin_eax_ecx(0x01); break;              /* add eax,ecx */
+        case OP_PLUS:
+            e_bin_eax_ecx(0x01);
+            if (lpsz > 0) { g_ex_psz = lpsz; g_ex_uns = luns; }   /* ptr+int keeps pointee */
+            break;
         case OP_MINUS:
             e_bin_ecx(0x29);                /* sub ecx,eax */
             if (lpsz > 1 && g_ex_psz > 0) {
