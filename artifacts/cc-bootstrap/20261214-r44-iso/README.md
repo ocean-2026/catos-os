@@ -28,6 +28,12 @@ R43 pool 客态三件所用 ISO / kernel.bin 仍是 **2026-12-13 23:38:54 的旧
 - 差分 72 yes / 0 NO；d48/d59/d62/d65 零回归。
 - 套件双跑 286/14，FAIL 集合不变：145 146 147 149 171 222 250 251 252 253 254 255 256 258。
 
+## 待排：两隙客态（分开记，pool 不背书 combo）
+窗位按纪律优先让给 #PF 线 `1f6436b4`；本线两隙待父代理排窗后补跑，当前 **ENV-NOTRUN**。
+- **combo 隙**（code 136,726 / image 226,371，当前 fresh ISO）：driver → judge rc、客态 CC2==CC3 sha256、payload 三件。
+- **pool 隙**（135,060 树）：需先取 `6d7a7afb` 的 cc.c 重建 pool 树 ISO 再跑；若不可重建，注明以新树重跑替代并说明差异。R43 旧客态三件所用 ISO 是 23:38 旧物，不作 pool 干净证据。
+- 客态三件归属只算各自笔；pool 通过不给 combo 背书。
+
 ## 口径
 - 这是「池可抬 + combo 预算可行」，**不是 B5 PASS**。
 - 未收：typedef 数组 149；float / stdalign / stdnoreturn 三红；252/253 后置。
