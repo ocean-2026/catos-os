@@ -690,6 +690,14 @@ PF:SWAPREC n=2 prev_k=01302ac0 next_k=011dc2d4 ebp=01302b1c esp=01302ae4 save_es
 - **判读**：保存帧 eip 切入时未带 USER_EXT 值 ⇒ 野 eip 不是"切入时就坏"，而是切入后内核代码运行中被弹出；下一步做栈上 ret 目标体检（只打日志）。
 - 注：f3 仅 91 帧未过闸（崩 `2612360c`），样本降级不计入三窗。
 
+**干净基线 `-d int` 重抓崩溃链（2026-12-14 03:26，窗 t1/t2，源码零改动）**：
+- 基线镜像 ISO `52ad9eea` / PE `ef90781d`（零探针）；QEMU 仅加 `-d int -D int.log`，未用 `-d in_asm`。串口菜单驱动，零鼠标注入。
+- t1：541 帧崩 `eip=2612450c cr2=2612450c esp=011daa14 cr3=0132e000`。栈 RA（深→外）：`menu_paint_sel+0x47 (01086e57)` → `kb_getkey_timed+0x1a (01021f6a)` → `sched_timer_tick+0x145 (01006785)`。
+- t2：601 帧崩 `eip=2612250c cr2=2612250c esp=011daa14 cr3=0132e000`。栈 RA（深→外）：`menu_paint_sel+0x47 (01086e57)` → `kb_getkey_timed+0x1a (01021f6a)` → `con_tick+0x65 (01018f55)`。
+- **分支性质**：三枚存活 RA 全部跟在**直接 call** 之后（t1：`gui_mark_dirty`/`con_mouse_poll`/`task_tick_wake.part.0`；t2：`gui_mark_dirty`/`con_mouse_poll`/`mouse_take_wheel`）；`menu_paint_sel`、`kb_getkey_timed` 函数体内部无间接 call/jmp。野 eip 站点自身未保留在栈上（其目标槽被覆盖）。
+- **与旧链对比**：内层两帧 `kb_getkey_timed → menu_paint_sel` 在干净树上复现，`menu_paint_sel+0x47` 与旧记录偏移一致 ⇒ 旧链尾部在干净树仍成立，可升回可信；KB 帧在干净 PE 中映射为 `kb+0x1a`（旧 `+0x4a` 系带探针树位移，跨版本不可直接比偏移）。外层帧随 tick 入口（`sched_timer_tick`/`con_tick`）变化，属正常调度入口。
+- **局限**：`-d int` 只记录异常投递，不产 TB/反汇编流；最后一条间接转移站点无法从 int.log 定位。间接嫌疑仍需靠栈上 ret 目标/回调槽体检（只打日志）。
+
 ## 3. 最终门禁 SUMMARY（真结果，未充数）
 
 本轮**未跑全量 15 门**：根因未闭合，window/menu 仍会 #PF，强行跑全量只会复现既有红项。当前可核实口径（沿用交接 §1 与上一轮全量门）：
