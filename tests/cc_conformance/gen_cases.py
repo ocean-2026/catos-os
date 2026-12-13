@@ -460,6 +460,142 @@ CASES_DEF = [
      "int ce_main(int argc, char **argv) {\n"
      "    return -17 % 5;\n"
      "}\n"),
+
+    # ---- R25 扩例批次：算术/比较/位/指针/结构/函数指针（绿行为覆盖） ----------
+    ("081-arith-chain.c", "arith-promotion", "PASS", "乘加复合表达式 a+b*c",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 3; int b = 4; int c = 5;\n"
+     "    return a + b * c;\n"
+     "}\n"),
+    ("082-cmp-lt.c", "arith-promotion", "PASS", "小于比较 <",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 3; int b = 4;\n"
+     "    return a < b;\n"
+     "}\n"),
+    ("083-cmp-gt.c", "arith-promotion", "PASS", "大于比较 >",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 3; int b = 4;\n"
+     "    return a > b;\n"
+     "}\n"),
+    ("084-cmp-eq.c", "arith-promotion", "PASS", "相等比较 ==",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 3; int b = 4;\n"
+     "    return (a == b);\n"
+     "}\n"),
+    ("085-bit-combo.c", "arith-promotion", "PASS", "按位与或异或组合",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int x = 12; int y = 10;\n"
+     "    return (x & y) | (x ^ y);\n"
+     "}\n"),
+    ("086-logical-or.c", "arith-promotion", "PASS", "逻辑或 ||",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 0; int b = 5;\n"
+     "    return a || b;\n"
+     "}\n"),
+    ("087-char-local-arith.c", "char-signedness", "PASS", "char 局部量参与算术",
+     "int ce_main(int argc, char **argv) {\n"
+     "    char c = 'a';\n"
+     "    return c + 2;\n"
+     "}\n"),
+    ("088-array-local-write.c", "array-decay", "PASS", "局部数组下标写入回读",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[3]; a[1] = 9;\n"
+     "    return a[1];\n"
+     "}\n"),
+    ("089-array-global-write.c", "array-decay", "PASS", "全局数组下标写入回读",
+     "int g[3];\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    g[1] = 6;\n"
+     "    return g[1];\n"
+     "}\n"),
+    ("090-array-2d-rw.c", "multi-array", "PASS", "二维数组写入与回读",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int g[2][3]; g[1][2] = 9;\n"
+     "    return g[1][2];\n"
+     "}\n"),
+    ("091-pointer-step-int.c", "array-decay", "PASS", "int 指针 p=p+1 步进后取下标",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[3]; a[0] = 1; a[1] = 2; a[2] = 3;\n"
+     "    int *p = a; p = p + 1;\n"
+     "    return p[0];\n"
+     "}\n"),
+    ("092-pointer-deref.c", "array-decay", "PASS", "指针解引用读值",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int v = 5; int *p = &v;\n"
+     "    return *p;\n"
+     "}\n"),
+    ("093-paren-deref-minus.c", "paren-deref-lvalue", "PASS", "(*p) -= 1 括号解引用复合减",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int v = 5; int *p = &v;\n"
+     "    (*p) -= 1;\n"
+     "    return v;\n"
+     "}\n"),
+    ("094-struct-member.c", "struct-member", "PASS", "结构体普通成员写入读取",
+     "struct point { int x; int y; };\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    struct point p; p.x = 3;\n"
+     "    return p.x;\n"
+     "}\n"),
+    ("095-struct-member-two.c", "struct-member", "PASS", "结构体两成员求和",
+     "struct point { int x; int y; };\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    struct point p; p.x = 3; p.y = 4;\n"
+     "    return p.x + p.y;\n"
+     "}\n"),
+    ("096-fptr-call-mul.c", "func-pointer", "PASS", "函数指针赋值后调用乘法",
+     "int mul(int a, int b) { return a * b; }\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int (*fp)(int, int); fp = mul;\n"
+     "    return fp(3, 4);\n"
+     "}\n"),
+    ("097-fptr-arg-array.c", "array-decay", "PASS", "数组退化指针传入函数读取",
+     "int f(int *p) { return p[0]; }\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[2]; a[0] = 7;\n"
+     "    return f(a);\n"
+     "}\n"),
+    ("098-global-scalar-mut.c", "init-list", "PASS", "全局标量在主函数内改写",
+     "int g = 2;\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    g = 5;\n"
+     "    return g;\n"
+     "}\n"),
+    ("099-local-multi-decl.c", "arith-promotion", "PASS", "一行多局部声明求和",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int x = 1; int y = 2; int z = 3;\n"
+     "    return x + y + z;\n"
+     "}\n"),
+    ("100-ternary-2.c", "arith-promotion", "PASS", "条件表达式二选一分支",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 1; int b = 2;\n"
+     "    return a ? b : a;\n"
+     "}\n"),
+    ("101-shift-left.c", "arith-promotion", "PASS", "左移 1 << 3",
+     "int ce_main(int argc, char **argv) {\n"
+     "    return 1 << 3;\n"
+     "}\n"),
+    ("102-char-array-index.c", "char-signedness", "PASS", "字符数组下标写入回读",
+     "int ce_main(int argc, char **argv) {\n"
+     "    char s[3]; s[1] = 'b';\n"
+     "    return s[1];\n"
+     "}\n"),
+    ("103-unsigned-int-arith.c", "arith-promotion", "PASS", "unsigned int 减法",
+     "int ce_main(int argc, char **argv) {\n"
+     "    unsigned u = 20;\n"
+     "    return u - 5;\n"
+     "}\n"),
+    ("104-nested-call.c", "func-pointer", "PASS", "函数嵌套调用 f1(f2(x))",
+     "int f2(int x) { return x + 1; }\n"
+     "int f1(int x) { return f2(x); }\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    return f1(4);\n"
+     "}\n"),
+    ("105-pointer-array-param.c", "array-decay", "PASS", "数组形参声明传入函数",
+     "int f(int a[], int n) { return a[0]; }\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int v[2]; v[0] = 3;\n"
+     "    return f(v, 2);\n"
+     "}\n"),
 ]
 
 

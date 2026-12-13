@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-13 04:07:20
+- 运行时间: 2026-12-13 16:31:21
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **80**
-- 实际 PASS: **78**；实际 FAIL: **2**
+- 用例总数: **105**
+- 实际 PASS: **103**；实际 FAIL: **2**
 
 > 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，未做美化。
 
@@ -90,3 +90,28 @@
 | 78 | `078-arith-avg-div.c` | arith-promotion | PASS | **PASS** | 113 | - |
 | 79 | `079-arith-div-neg.c` | arith-promotion | PASS | **PASS** | 70 | - |
 | 80 | `080-arith-mod-neg.c` | arith-promotion | PASS | **PASS** | 72 | - |
+| 81 | `081-arith-chain.c` | arith-promotion | PASS | **PASS** | 129 | - |
+| 82 | `082-cmp-lt.c` | arith-promotion | PASS | **PASS** | 107 | - |
+| 83 | `083-cmp-gt.c` | arith-promotion | PASS | **PASS** | 107 | - |
+| 84 | `084-cmp-eq.c` | arith-promotion | PASS | **PASS** | 107 | - |
+| 85 | `085-bit-combo.c` | arith-promotion | PASS | **PASS** | 125 | - |
+| 86 | `086-logical-or.c` | arith-promotion | PASS | **PASS** | 123 | - |
+| 87 | `087-char-local-arith.c` | char-signedness | PASS | **PASS** | 84 | - |
+| 88 | `088-array-local-write.c` | array-decay | PASS | **PASS** | 112 | - |
+| 89 | `089-array-global-write.c` | array-decay | PASS | **PASS** | 122 | - |
+| 90 | `090-array-2d-rw.c` | multi-array | PASS | **PASS** | 146 | - |
+| 91 | `091-pointer-step-int.c` | array-decay | PASS | **PASS** | 239 | - |
+| 92 | `092-pointer-deref.c` | array-decay | PASS | **PASS** | 92 | - |
+| 93 | `093-paren-deref-minus.c` | paren-deref-lvalue | PASS | **PASS** | 125 | - |
+| 94 | `094-struct-member.c` | struct-member | PASS | **PASS** | 78 | - |
+| 95 | `095-struct-member-two.c` | struct-member | PASS | **PASS** | 121 | - |
+| 96 | `096-fptr-call-mul.c` | func-pointer | PASS | **PASS** | 157 | - |
+| 97 | `097-fptr-arg-array.c` | array-decay | PASS | **PASS** | 154 | - |
+| 98 | `098-global-scalar-mut.c` | init-list | PASS | **PASS** | 80 | - |
+| 99 | `099-local-multi-decl.c` | arith-promotion | PASS | **PASS** | 128 | - |
+| 100 | `100-ternary-2.c` | arith-promotion | PASS | **PASS** | 118 | - |
+| 101 | `101-shift-left.c` | arith-promotion | PASS | **PASS** | 67 | - |
+| 102 | `102-char-array-index.c` | char-signedness | PASS | **PASS** | 101 | - |
+| 103 | `103-unsigned-int-arith.c` | arith-promotion | PASS | **PASS** | 85 | - |
+| 104 | `104-nested-call.c` | func-pointer | PASS | **PASS** | 149 | - |
+| 105 | `105-pointer-array-param.c` | array-decay | PASS | **PASS** | 176 | - |
