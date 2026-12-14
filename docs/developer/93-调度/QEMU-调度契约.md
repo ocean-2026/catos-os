@@ -76,3 +76,23 @@ MainAgent 据此逐条合并、跑合并态全量 15 门、出 ISO、走双审�
 - 云主机可能整机重启；长任务用 `setsid nohup ... &` + 短轮询，别在前台 `wait`。
 - `verify_iso_payload.py <iso> <blob>` 才是真实文件名（`verify_iso_pe.py` 是旧名）。
 - ISO 无盘启动会进 install-first 向导，探针等 shell 会超时——测试要带已格式化磁盘。
+
+## 8. 第七轮线表（2026-12-14 21:20 重派）
+
+第一轮四线（pf-hunt / gui-safety / gui-anim / cc-b5）派单后 78 分钟：零 commit、零源码改动，子代理目录只落 1 个、轨迹自 19:58 起不再更新。判定**派单未落地**，三条 organizer 查回 `entity not found`（早已不活跃）。本轮改为**单执行体直接动手**。
+
+| 线 | 工作树 | 分支 | 基线 | QEMU 需求 |
+|---|---|---|---|---|
+| pf-hunt | `/home/user/work/pf-hunt-1214` | `feat/pf-hunt-1214` | `f298b4e8` | 最高优先，可长持 |
+| gui-fix | `/home/user/work/gui-fix-1214` | `feat/gui-fix-1214` | `c4cbd7a3` | 收尾短窗（pixel / 选区门） |
+| audio-codec | `/home/user/work/audio-codec-1214` | `feat/audio-codec-1214` | `c4cbd7a3` | 收尾短窗 |
+| smp-uplift | `/home/user/work/smp-uplift-1214` | `feat/smp-uplift-1214` | `c4cbd7a3` | 单窗 `-smp 2` |
+
+排队未开：`cc-b5`（B5 300/300 + fn 宏预算）、`net-proof`（网络实测证据，≤15 分钟窗口）。
+
+### 本轮新增硬规则
+
+- organizer 必须**自己执行**，不得再下派；每批 ≤20 分钟，**20 分钟内必须落第一个 commit**（WIP 也算）。
+- 首次回报必须含：已改文件清单 + `git log --oneline -1` + 下一步；空手回报视为未开工。
+- 不需要 QEMU 的阶段先做，把租约窗口尽量留给 pf-hunt。
+- 禁止 push、禁止改 `main`、禁止跨线改文件。
