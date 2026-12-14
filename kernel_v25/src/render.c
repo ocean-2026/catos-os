@@ -1375,6 +1375,9 @@ static void sb_row_to_cell(int y, int j) {
 
 /* Copy live snapshot row ly into cell row y. */
 static void sb_live_to_cell(int y, int ly) {
+    if (y < 0 || y >= rows) return;
+    if (ly < 0) ly = 0;
+    if (ly >= CON_MAX_ROWS) ly = CON_MAX_ROWS - 1;
     for (int x = 0; x < cols; x++) cells[y][x] = sb_live[ly][x];
 }
 
@@ -1587,7 +1590,7 @@ static void sel_box(int *x0, int *y0, int *x1, int *y1) {
     *x0 = sel_ax < sel_cx ? sel_ax : sel_cx;
     *x1 = sel_ax < sel_cx ? sel_cx : sel_ax;
     *y0 = sel_ay < sel_cy ? sel_ay : sel_cy;
-    *y1 = sel_ay < sel_cy ? sel_cy : sel_cy;
+    *y1 = sel_ay < sel_cy ? sel_cy : sel_ay;
 }
 
 static int sel_at(int x, int y) {
