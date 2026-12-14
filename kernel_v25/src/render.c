@@ -734,6 +734,17 @@ static void con_mc_dirty(int px, int py, int pw, int ph) {
         }
 }
 
+/* T-2026-12-13-11：网格维度必须夹在静态容量内。
+ * v24_apply_geom() 按 w/8 算列，1280x1024 → cols=160 > CON_MAX_COLS(100)；
+ * 之后 paint()/con_mc_dirty() 以 x<cols 索引 cells[80][100]，会跨行错位写
+ * （≥1920 宽时直接越出 .bss）。这里统一夹取，显示侧仍按 be->cols 绘制。 */
+static void con_clamp_grid(void) {
+    if (cols > CON_MAX_COLS) cols = CON_MAX_COLS;
+    if (cols < 1) cols = 1;
+    if (rows > CON_MAX_ROWS) rows = CON_MAX_ROWS;
+    if (rows < 1) rows = 1;
+}
+
 static int switch_backend(render_be_t *nb) {
     render_be_t *old = be;
     int oc = cols, orow = rows;
@@ -749,6 +760,7 @@ static int switch_backend(render_be_t *nb) {
     pf_be_record("switch");
     cols = be->cols;
     rows = be->rows;
+    con_clamp_grid();
     extern void vbe24_set_mouse_dirty_cb(void (*cb)(int, int, int, int));
     vbe24_set_mouse_dirty_cb(nb == &be_vbe24 ? con_mc_dirty : 0);
     mouse_clamp((int)be->pixel_w, (int)be->pixel_h);
@@ -788,6 +800,7 @@ void render_init(void) {
     be = &be_text;
     pf_be_record("init");
     cols = be->cols; rows = be->rows;
+    con_clamp_grid();
     cur_x = cur_y = 0;
     u_cp = 0; u_need = 0;
     blink_ticks = blink_phase = blink_pending = 0;
@@ -1466,6 +1479,7 @@ int con_set_cell_size(int s) {
     reflow(oc, orow, be->cols, be->rows);
     cols = be->cols;
     rows = be->rows;
+    con_clamp_grid();
     saved_row_valid = 0;
     saved2_valid = 0;
     dcx = dcy = -1;

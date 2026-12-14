@@ -1493,7 +1493,10 @@ static void tb_rebuild(void) {
     uint32_t inst_id[TB_MAX];
     char labels[TB_MAX][24];
     int n = tb_collect(kind, kindk, inst_id, labels, TB_MAX);
-    for (int i = 0; i < n; i++) {
+    /* T-2026-12-13-11：固定项已占 tb_n 个槽，第二段必须再判总上界。
+     * 当前 PIN_MAX+GUI_REG_CAP 恰好等于 TB_MAX，属“刚好不溢出”的脆弱
+     * 不变量，加守卫防止任一常量单独调大后越界写 tb_ent[]。 */
+    for (int i = 0; i < n && tb_n < TB_MAX; i++) {
         int act = app_act_from_kind(kindk[i]);
         tb_entry_t *e = &tb_ent[tb_n];
         e->kind = kind[i]; e->kindk = kindk[i];
