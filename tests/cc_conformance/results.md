@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-14 13:20:16
+- 运行时间: 2026-12-14 18:08:51
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
 - 用例总数: **300**
-- 实际 PASS: **287**；实际 FAIL: **13**
+- 实际 PASS: **299**；实际 FAIL: **1**
 
 > 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，未做美化。
 
@@ -154,9 +154,9 @@
 | 142 | `142-const-str-idx.c` | string-literal | PASS | **PASS** | 91 | - |
 | 143 | `143-nested-call.c` | func-pointer | PASS | **PASS** | 159 | - |
 | 144 | `144-enum-basic.c` | type-decl | FAIL | **PASS** | 74 | - |
-| 145 | `145-nested-struct.c` | struct-member | FAIL | **FAIL** | 0 | cc: line 7: member access on non-struct [token: id 'a'] |
+| 145 | `145-nested-struct.c` | struct-member | FAIL | **PASS** | 121 | - |
 | 146 | `146-fn-macro.c` | preprocessor | FAIL | **FAIL** | 0 | cc: line 6: function-like macro not supported [token: id 'int'] |
-| 147 | `147-const-ptr.c` | const-semantics | FAIL | **FAIL** | 0 | cc: line 6: assignment to const object [token: id 'p'] |
+| 147 | `147-const-ptr.c` | const-semantics | FAIL | **PASS** | 96 | - |
 | 148 | `148-anon-enum.c` | type-decl | FAIL | **PASS** | 74 | - |
 | 149 | `149-typedef-array.c` | type-decl | FAIL | **PASS** | 121 | - |
 | 150 | `150-union.c` | struct-member | PASS | **PASS** | 78 | - |
@@ -180,7 +180,7 @@
 | 168 | `168-mul-assign.c` | arith-promotion | PASS | **PASS** | 108 | - |
 | 169 | `169-div-assign.c` | arith-promotion | PASS | **PASS** | 110 | - |
 | 170 | `170-char-escape.c` | string-literal | PASS | **PASS** | 75 | - |
-| 171 | `171-str-concat.c` | string-literal | FAIL | **FAIL** | 0 | cc: line 6: expected ; [token: kind 3] |
+| 171 | `171-str-concat.c` | string-literal | FAIL | **PASS** | 146 | - |
 | 172 | `172-multi-decl.c` | arith-promotion | PASS | **PASS** | 128 | - |
 | 173 | `173-nested-block.c` | control-flow | PASS | **PASS** | 125 | - |
 | 174 | `174-recursion.c` | control-flow | PASS | **PASS** | 161 | - |
@@ -231,7 +231,7 @@
 | 219 | `219-include-ifdef.c` | preprocessor | PASS | **PASS** | 71 | - |
 | 220 | `220-static-local-multi.c` | init-list | PASS | **PASS** | 111 | - |
 | 221 | `221-escape-tab.c` | string-literal | PASS | **PASS** | 75 | - |
-| 222 | `222-escape-null.c` | string-literal | FAIL | **FAIL** | 0 | cc: line 4: no ce_main [token: kind 0] |
+| 222 | `222-escape-null.c` | string-literal | PASS | **PASS** | 131 | - |
 | 223 | `223-escape-backslash.c` | string-literal | PASS | **PASS** | 75 | - |
 | 224 | `224-string-escape.c` | string-literal | PASS | **PASS** | 131 | - |
 | 225 | `225-ptr-deref-chain.c` | pointer | PASS | **PASS** | 137 | - |
@@ -259,15 +259,15 @@
 | 247 | `247-typedef-int-alias.c` | type-decl | PASS | **PASS** | 74 | - |
 | 248 | `248-typedef-fptr.c` | type-decl | PASS | **PASS** | 56 | - |
 | 249 | `249-struct-array-global.c` | struct-member | PASS | **PASS** | 118 | - |
-| 250 | `250-struct-array-travel.c` | struct-member | FAIL | **FAIL** | 0 | cc: line 6: unsupported type or qualifier a [token: id 'a'] |
-| 251 | `251-struct-ptr-arrow.c` | struct-member | FAIL | **FAIL** | 0 | cc: line 6: bad constant expression [token: punct &] |
-| 252 | `252-sizeof-ptr.c` | sizeof | FAIL | **FAIL** | 0 | cc: line 6: sizeof expects type [token: punct &] |
-| 253 | `253-sizeof-array-elem.c` | sizeof | FAIL | **FAIL** | 0 | cc: line 6: expected ) [token: punct [] |
-| 254 | `254-global-struct-init.c` | struct-member | FAIL | **FAIL** | 0 | cc: line 6: brace init on scalar [token: punct ;] |
-| 255 | `255-const-array-ptr.c` | const-semantics | FAIL | **FAIL** | 0 | cc: line 6: undeclared identifier [token: id 'a'] |
-| 256 | `256-ptr-to-struct-array.c` | pointer | FAIL | **FAIL** | 0 | cc: line 6: undeclared identifier [token: id 'a'] |
+| 250 | `250-struct-array-travel.c` | struct-member | PASS | **PASS** | 204 | - |
+| 251 | `251-struct-ptr-arrow.c` | struct-member | FAIL | **PASS** | 88 | - |
+| 252 | `252-sizeof-ptr.c` | sizeof | FAIL | **PASS** | 56 | - |
+| 253 | `253-sizeof-array-elem.c` | sizeof | FAIL | **PASS** | 56 | - |
+| 254 | `254-global-struct-init.c` | struct-member | FAIL | **PASS** | 83 | - |
+| 255 | `255-const-array-ptr.c` | const-semantics | FAIL | **PASS** | 93 | - |
+| 256 | `256-ptr-to-struct-array.c` | pointer | FAIL | **PASS** | 126 | - |
 | 257 | `257-sizeof-double.c` | arith-promotion | FAIL | **PASS** | 56 | - |
-| 258 | `258-two-dim-global-brace.c` | multi-array | FAIL | **FAIL** | 0 | cc: line 6: bad constant expression [token: punct {] |
+| 258 | `258-two-dim-global-brace.c` | multi-array | FAIL | **PASS** | 108 | - |
 | 259 | `259-ptr-eq-2.c` | pointer | PASS | **PASS** | 109 | - |
 | 260 | `260-ptr-add-step.c` | pointer | PASS | **PASS** | 134 | - |
 | 261 | `261-star-addr.c` | pointer | PASS | **PASS** | 74 | - |

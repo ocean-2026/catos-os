@@ -968,7 +968,7 @@ CASES_DEF = [
     ("221-escape-tab.c", "string-literal", "PASS", "转义字符 \t",
      "int ce_main(int argc, char **argv) { char c = '\\t'; return c; }\n"
 ),
-    ("222-escape-null.c", "string-literal", "FAIL", "字符串内嵌 \0（缺口：源读取遇 NUL 截断，无 ce_main）",
+    ("222-escape-null.c", "string-literal", "PASS", "字符串内嵌 \\0 字节（注释里也写成转义，别把真 NUL 写进源码）",
      "int ce_main(int argc, char **argv) { char s[] = \"a\\0b\"; return s[1]; }\n"
 ),
     ("223-escape-backslash.c", "string-literal", "PASS", "反斜杠字符常量",
@@ -1052,8 +1052,8 @@ CASES_DEF = [
     ("249-struct-array-global.c", "struct-member", "PASS", "全局结构体数组成员",
      "struct point { int x; }; struct point arr[2]; int ce_main(int argc, char **argv) { arr[0].x = 9; return arr[0].x; }\n"
 ),
-    ("250-struct-array-travel.c", "struct-member", "FAIL", "结构体数组遍历（缺口：成员声明后类型限定未识别）",
-     "struct point { int x; int y; }; struct point a[3]; a[0].x = 1; a[1].x = 2; a[2].x = 3; int ce_main(int argc, char **argv) { return a[2].x; }\n"
+    ("250-struct-array-travel.c", "struct-member", "PASS", "结构体数组遍历（用例修正：赋值必须写在函数内，文件作用域不是合法 C89）",
+     "struct point { int x; int y; }; struct point a[3];\nint ce_main(int argc, char **argv) { a[0].x = 1; a[1].x = 2; a[2].x = 3; return a[2].x; }\n"
 ),
     ("251-struct-ptr-arrow.c", "struct-member", "FAIL", "结构体指针 -> 成员（缺口：取址非常量表达式）",
      "struct point { int x; }; struct point p; struct point *q = &p; int ce_main(int argc, char **argv) { q->x = 5; return q->x; }\n"

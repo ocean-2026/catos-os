@@ -57,19 +57,24 @@ enum {
      *   TOK_HEAP * sizeof(token_t)    780,000   (32,500 * 24; peak 29,789,
      *                                  +2,711 token margin)
      *   DATA_MAX                      131,072  (128 KiB, R9)
-     *   SYM_MAX * sizeof(sym_t)        86,016   (1,024 * 84)
+     *   SYM_MAX * sizeof(sym_t)        96,768   (1,152 * 84)
      *   STRUCT_MAX * sizeof(stdef_t)   31,296   (16 * 1,956)
      *   2 * REL_MAX * sizeof(int)      12,288   (1,536 * 2 * 4)
      *   2 * CALLMAX * sizeof(int)      12,288   (1,536 * 2 * 4)
      *                                  ---------
-     *                                 1,536,288  <= 2,092,000 (slack 555,712 B)
+     *                                 1,547,040  <= 2,092,000 (slack 544,960 B)
      *
      * TOK_HEAP equals the TOK_MAX compile-time ceiling; the self-hosting
      * source draws ~29.3K tokens (measured 29,789), which fits the heap
      * instead of falling back to the 512-token static buffer.
      */
     TOK_HEAP = 32500,
-    SYM_MAX = 1024, LOC_MAX = 128, REL_MAX = 1536,
+    /* SYM_MAX: the self-hosting source sits right at 1,024 symbols (globals +
+     * every block-scoped local counts), so a single new local in a cut
+     * overflowed the table with "too many symbols".  1,152 leaves ~128 slots
+     * of head-room; the 10,752 B it costs come out of the heap slack, not the
+     * code budget (see the nine-set table above). */
+    SYM_MAX = 1152, LOC_MAX = 128, REL_MAX = 1536,
     CALLMAX = 1536, APIREF_MAX = 256, DREL_MAX = 64, STRUCT_MAX = 16,
     SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 24, CONST_MAX = 96,
     MAXDIM = 3,               /* array dimensions carried per symbol */
@@ -424,9 +429,24 @@ static int tokenize(void) {
         }
         if (c == '"') {
             uint32_t s = ++i;
-            while (i < g_slen && g_src[i] != '"') {
-                if (g_src[i] == '\\' && i + 1 < g_slen) i++;
-                i++;
+            /* C89 3.1.4: adjacent string literals concatenate.  The gap
+             * between them is overwritten with '"' so that str_decode() (which
+             * drops quote bytes) sees one continuous body; only the bytes
+             * inside the merged token are touched, no earlier token points
+             * there. */
+            for (;;) {
+                uint32_t j;
+                while (i < g_slen && g_src[i] != '"') {
+                    if (g_src[i] == '\\' && i + 1 < g_slen) i++;
+                    i++;
+                }
+                if (i >= g_slen) break;
+                for (j = i + 1; j < g_slen && g_src[j] != '"' &&
+                     (g_src[j] == ' ' || g_src[j] == '\t' || g_src[j] == '\n' ||
+                      g_src[j] == '\r'); j++) ;
+                if (j >= g_slen || g_src[j] != '"') break;
+                while (++i < j) g_src[i] = '"';
+                i = j + 1;
             }
             t->kind = TK_STR; t->sp = &g_src[s]; t->len = (int)(i - s);
             if (i < g_slen) i++;
@@ -877,7 +897,9 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
 /* ====================================================================
  * symbols
  * ================================================================== */
-#define SYM_MAX 1024          /* locals never recycle their slots */
+/* SYM_MAX: locals never recycle their slots.  The self-hosting source sits
+ * at ~1,024 symbols, so 1,152 keeps one cut's worth of new locals legal. */
+#define SYM_MAX 1152
 #define LOC_MAX 128          /* for-int decls accumulate */
 
 enum { SY_FUNC = 1, SY_GVAR, SY_LVAR, SY_FPTR };
@@ -988,6 +1010,8 @@ typedef struct {
     int m_arr[SMEM_MAX];    /* member is an array */
     int m_asz[SMEM_MAX];    /* array size when m_arr */
     int m_uns[SMEM_MAX];    /* member is unsigned (byte load zero-extend) */
+    int m_st[SMEM_MAX];     /* member's own struct index, -1 if not a struct
+                             * (nested struct member access needs the chain) */
     char m_name[768];             /* flat: SMEM_MAX entries x 16 bytes */
 } stdef_t;
 static stdef_t  g_st_static[4];
@@ -1002,13 +1026,14 @@ static stdef_t *st_find(const char *n, int len) {
 }
 /* resolve a member by name; returns byte offset or -1; fills out params */
 static int st_member(stdef_t *d, const char *n, int len,
-                     int *osz, int *optr, int *oarr, int *ouns) {
+                     int *osz, int *optr, int *oarr, int *ouns, int *ost) {
     for (int i = 0; i < d->nmemb; i++)
         if (name_eqn(&d->m_name[i * 16], n, len)) {
             if (osz)  *osz  = d->m_sz[i];
             if (optr) *optr = d->m_ptr[i];
             if (oarr) *oarr = d->m_arr[i];
             if (ouns) *ouns = d->m_uns[i];
+            if (ost)  *ost  = d->m_st[i];
             return d->m_off[i];
         }
     return -1;
@@ -1257,6 +1282,7 @@ static int str_decode(char *dst, int max, const char *sp, int len) {
             default: c = e; break;
             }
         }
+        if (c == '"') continue;      /* adjacent-literal gap filler (lexer) */
         dst[k++] = c;
     }
     return k;
@@ -1345,8 +1371,9 @@ static void gen_lvalue(sym_t *s, int do_load) {
             if (mn->kind != TK_ID) { err_set("member name expected"); return; }
             if (obj_st < 0) { err_set("member access on non-struct"); g_ti++; return; }
             stdef_t *d = &g_st[obj_st];
-            int msz = 4, mptr = 0, marr = 0, muns = 0;
-            int moff = st_member(d, mn->sp, mn->len, &msz, &mptr, &marr, &muns);
+            int msz = 4, mptr = 0, marr = 0, muns = 0, mst = -1;
+            int moff = st_member(d, mn->sp, mn->len, &msz, &mptr, &marr, &muns,
+                                 &mst);
             g_ti++;
             if (moff < 0) { err_set("no such member"); return; }
             obj_uns = muns;
@@ -1359,7 +1386,7 @@ static void gen_lvalue(sym_t *s, int do_load) {
                 esize = (mptr >= 2) ? 4 : msz;
             }
             else if (marr) { obj_arr = 1; obj_ptr = 0; obj_st = -1; obj_sz = msz; esize = msz; pdepth = 0; ptreis = 0; }
-            else           { obj_arr = 0; obj_ptr = 0; obj_st = -1; obj_sz = msz; esize = msz; pdepth = 0; ptreis = 0; }
+            else           { obj_arr = 0; obj_ptr = 0; obj_st = mst; obj_sz = msz; esize = msz; pdepth = 0; ptreis = 0; }
             continue;
         }
         break;
@@ -1647,7 +1674,7 @@ static void gen_postfix(void) {
                 if (mn->kind != TK_ID) { err_set("member name expected"); return; }
                 stdef_t *d = &g_st[s->stidx];
                 int msz = 4, mptr = 0, marr = 0;
-                int moff = st_member(d, mn->sp, mn->len, &msz, &mptr, &marr, 0);
+                int moff = st_member(d, mn->sp, mn->len, &msz, &mptr, &marr, 0, 0);
                 g_ti++;
                 if (moff < 0) { err_set("no such member"); return; }
                 /* call result is already the struct pointer; a by-value return is not */
@@ -1726,17 +1753,25 @@ static void gen_unary(void) {
         if (!accept_op(OP_LP)) { err_set("expected ("); return; }
         int deref = 0;
         if (accept_op(OP_STAR)) deref = 1;
-        int sz = 4;
+        int sz = 4, esz = 4;
         token_t *tt = cur();
-        if (tt->kind == TK_ID && !is_type_kw_at(tt)) {
+        if (at_op(OP_AMP)) {
+            /* sizeof(&x): the address of any object is a plain pointer */
+            g_ti++;
+            if (cur()->kind != TK_ID) { err_set("sizeof expects expression"); return; }
+            g_ti++;
+            deref = 0;
+        } else if (tt->kind == TK_ID && !is_type_kw_at(tt)) {
             alias_t *a = al_find(tt->sp, tt->len);
             sym_t *vs = sym_lookup(tt->sp, tt->len);
             if (a) {
                 g_ti++;
                 sz = a->stidx >= 0 ? g_st[a->stidx].size : a->asize;
+                esz = sz;
                 if (deref) sz = 4;
             } else if (vs) {
                 g_ti++;
+                esz = vs->sz;
                 if (deref)      sz = (vs->stidx >= 0) ? g_st[vs->stidx].size : (vs->sz == 1 ? 1 : 4);
                 else if (vs->is_arr) sz = dimprod(vs->dim, 0, vs->ndim) * (vs->is_ptr ? 4 : vs->sz);
                 else            sz = vs->sz;
@@ -1745,7 +1780,26 @@ static void gen_unary(void) {
             int tsz = 4, tp = 0, tst = -1;
             if (!parse_type(&tsz, &tp, &tst, 0, 0)) { err_set("sizeof expects type"); return; }
             sz = (tst >= 0) ? g_st[tst].size : tsz;
+            esz = sz;
             if (deref) sz = 4;
+        }
+        /* sizeof(expression): walk the postfix chain and take the size of the
+         * object it names -- `a[0]` yields the element size, `s.m` a member. */
+        for (;;) {
+            if (at_op(OP_LSB)) {
+                g_ti++;
+                int d = 1;
+                while (cur()->kind != TK_EOF && d) {
+                    if (at_op(OP_LSB)) d++;
+                    else if (at_op(OP_RSB)) d--;
+                    if (g_tok[g_ti].kind != TK_EOF) g_ti++;
+                }
+                sz = esz;
+            } else if (at_op(OP_DOT) || at_op(OP_ARROW)) {
+                g_ti++;
+                if (cur()->kind == TK_ID) g_ti++;
+                sz = esz;                  /* member width: scalars in practice */
+            } else break;
         }
         if (!accept_op(OP_RP)) { err_set("expected )"); return; }
         e_mov_eax(sz);
@@ -2494,7 +2548,7 @@ static void gen_local_decl(int need_semi) {
                 if (!ptr) is_arr = 1;
             }
             s = local_new(nm->sp, nm->len, sz, ptr, is_arr, dim, ndim, st,
-                                 uns, is_const);
+                                 uns, ptr ? 0 : is_const);  /* ditto: see globals */
             if (!s) return;
         }
         if (accept_op(OP_ASG)) {
@@ -2961,6 +3015,7 @@ static stdef_t *parse_struct_def(void) {
         d->m_arr[idx] = is_arr;
         d->m_asz[idx] = asz;
         d->m_uns[idx] = muns;
+        d->m_st[idx] = mptr ? -1 : mst;
         int unit = mptr ? 4 : msz;
         int mbytes = is_arr ? asz * unit : unit;
         if (is_union) { if (mbytes > usz) { usz = mbytes; ual = align; } }
@@ -2990,6 +3045,7 @@ static stdef_t *parse_struct_def(void) {
             d->m_arr[i2] = a2;
             d->m_asz[i2] = z2;
             d->m_uns[i2] = muns;
+            d->m_st[i2] = mptr ? -1 : mst;
             int u2 = mptr ? 4 : msz;
             int b2 = a2 ? z2 * u2 : u2;
             if (is_union) { if (b2 > usz) { usz = b2; ual = al2; } }
@@ -3248,7 +3304,10 @@ static void parse_program(void) {
             if (!g) return;
             g->sz = sz; g->is_ptr = ptr; g->is_arr = is_arr; g->ndim = ndim;
             for (int k = 0; k < ndim; k++) g->dim[k] = dim[k];
-            g->stidx = st; g->uns = uns; g->is_const = is_const;
+            g->stidx = st; g->uns = uns;
+            /* `const int *p`: const qualifies the pointee, not the pointer
+             * object, so assigning a new address to p stays legal. */
+            g->is_const = ptr ? 0 : is_const;
             if (g_align > 1) g_dlen = (g_dlen + g_align - 1) & ~(g_align - 1);
             g->addr = (int)g_dlen;
             {
@@ -3295,12 +3354,40 @@ static void parse_program(void) {
                             g_drel_n++;
                         } else err_set("too many data relocs");
                     }
+                } else if (at_op(OP_LB) && !is_arr && !ptr && st >= 0) {
+                    /* struct S g = { a, b }; -- fill members in declaration
+                     * order; nested braces fall through to the flat path. */
+                    stdef_t *sd = &g_st[st];
+                    int mi = 0;
+                    g_ti++;
+                    while (!at_op(OP_RB) && cur()->kind != TK_EOF && !g_err) {
+                        if (at_op(OP_LB)) { g_ti++; continue; }
+                        if (mi < sd->nmemb) {
+                            uint32_t b3 = (uint32_t)g->addr + (uint32_t)sd->m_off[mi];
+                            int w3 = sd->m_sz[mi];
+                            int v3 = cexpr_value();
+                            if (g_err) return;
+                            if (w3 != 1) { g_data[b3+1] = (uint8_t)(v3>>8);
+                                           g_data[b3+2] = (uint8_t)(v3>>16);
+                                           g_data[b3+3] = (uint8_t)(v3>>24); }
+                            g_data[b3] = (uint8_t)v3;
+                            mi++;
+                        }
+                        if (!accept_op(OP_COMMA) && !at_op(OP_RB)) { err_set("expected ,"); return; }
+                    }
+                    g_ti++;
                 } else if (at_op(OP_LB)) {
-                    /* int a[N] = { v, v, ... } / unsized t a[] = { ... } */
+                    /* int a[N] = { v, v, ... } / unsized t a[] = { ... };
+                     * nested rows `{ {1,2}, {3,4} }` fill in row-major order,
+                     * so inner braces only need depth bookkeeping. */
                     g_ti++;
                     uint32_t unit = ptr ? 4 : sz;
                     int idx = 0;
-                    while (!at_op(OP_RB) && cur()->kind != TK_EOF) {
+                    int depth = 1;
+                    while (depth && cur()->kind != TK_EOF) {
+                        if (accept_op(OP_COMMA)) continue;   /* {a,b},{c,d} */
+                        if (at_op(OP_LB)) { depth++; g_ti++; continue; }
+                        if (at_op(OP_RB)) { depth--; g_ti++; continue; }
                         uint32_t b2 = (uint32_t)g->addr + (uint32_t)(idx * (int)unit);
                         if (cur()->kind == TK_STR && unit == 4) {
                             /* global pointer array from string literals: append
@@ -3338,8 +3425,26 @@ static void parse_program(void) {
                         idx++;
                         accept_op(OP_COMMA);
                     }
-                    g_ti++;                       /* consume ']' */
                     if (!is_arr) err_set("brace init on scalar");
+                } else if (ptr && (at_op(OP_AMP) ||
+                                   (cur()->kind == TK_ID &&
+                                    !is_type_kw_at(cur())))) {
+                    /* C89 6.5.7: a pointer initialiser may name another object
+                     * (&obj, or an array that decays to its address).  The slot
+                     * stores a data-section offset and fixup_code() turns it
+                     * into an absolute address, same as a string literal. */
+                    int amp = at_op(OP_AMP);
+                    if (amp) g_ti++;
+                    token_t *rn = cur();
+                    sym_t *rs = rn->kind == TK_ID ? sym_lookup(rn->sp, rn->len) : 0;
+                    if (!rs || rs->kind == SY_FUNC || (!amp && !rs->is_arr)) {
+                        err_set("bad pointer initialiser"); return;
+                    }
+                    g_ti++;
+                    if (g_drel_n >= DREL_MAX) { err_set("too many data relocs"); return; }
+                    g_drel_at[g_drel_n] = (int)g->addr;
+                    g_drel_off[g_drel_n] = rs->addr;
+                    g_drel_n++;
                 } else {
                     int v = cexpr_value();
                     if (g_err) return;
