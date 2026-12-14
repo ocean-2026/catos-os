@@ -1,0 +1,167 @@
+diff --git a/kernel_v25/extapp/cc.c b/kernel_v25/extapp/cc.c
+index 073a6992..a2833aa0 100644
+--- a/kernel_v25/extapp/cc.c
++++ b/kernel_v25/extapp/cc.c
+@@ -40,7 +40,7 @@ catos_api_t *__ce_api = 0;
+ #endif
+ /* constants formerly #define-d */
+ enum {
+-    OB_MAX = 139264, CE_LOAD_BASE = 33554432, SRC_MAX = 172032,
++    OB_MAX = 139264, CE_LOAD_BASE = 33554432, SRC_MAX = 176128,
+     TOK_MAX = 32500,
+     /* TOK_HEAP: how many tokens are actually requested from the heap.
+      *
+@@ -68,13 +68,13 @@ enum {
+      * source draws ~29.3K tokens (measured 29,789), which fits the heap
+      * instead of falling back to the 512-token static buffer.
+      */
+-    TOK_HEAP = 32500,
++    TOK_HEAP = 36000,
+     /* SYM_MAX: the self-hosting source sits right at 1,024 symbols (globals +
+      * every block-scoped local counts), so a single new local in a cut
+      * overflowed the table with "too many symbols".  1,152 leaves ~128 slots
+      * of head-room; the 10,752 B it costs come out of the heap slack, not the
+      * code budget (see the nine-set table above). */
+-    SYM_MAX = 1152, LOC_MAX = 128, REL_MAX = 1536,
++    SYM_MAX = 1280, LOC_MAX = 128, REL_MAX = 1536,
+     CALLMAX = 1536, APIREF_MAX = 256, DREL_MAX = 64, STRUCT_MAX = 16,
+     SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 24, CONST_MAX = 96,
+     MAXDIM = 3,               /* array dimensions carried per symbol */
+@@ -495,7 +495,8 @@ static int tokenize(void) {
+ typedef struct {
+     char name[PP_NAME];
+     char repl[PP_REPL];
+-    int  fn;        /* 1 = function-like macro (unsupported this round) */
++    char pn[96];        /* parameter names, 4 slots x 24 B (flattened: no 2-D struct members) */
++    int  fn;            /* 1 = function-like macro */
+     int  argc;
+ } pp_macro_t;
+ static pp_macro_t g_mac[PP_MAC_MAX];
+@@ -722,6 +723,63 @@ static void pp_putc(char c, char *out, uint32_t *o, uint32_t cap) {
+     (*o)++;
+ }
+ 
++static void pp_expand_line(const char *line, int len, char *out, uint32_t *o, uint32_t cap);
++
++/* Function-like macro invocation: caller is positioned on the '(' of the call.
++ * Arguments are taken as raw source text (parenthesis depth and string
++ * literals respected), substituted for the parameter names in the body, and
++ * the body is expanded recursively so nested macros still work.  C89 3.8.3
++ * has no #/## operator here; substitution is purely textual. */
++static void pp_fn_expand(pp_macro_t *m, const char *line, int len, int *ip,
++                         char *out, uint32_t *o, uint32_t cap) {
++    char av[4][48], cur[48], eb[384];
++    int an=0, w=0, d=0, i=*ip, j, k, ew=0;
++    i++;                                    /* past '(' */
++    cur[0]=0;
++    while (i<len) {
++        int c=line[i];
++        if (c=='"') {
++            if (w<47) cur[w++]=line[i];
++            i++;
++            while (i<len && line[i]!='"') { if(w<47)cur[w++]=line[i]; i++; }
++            if (i<len) { if(w<47)cur[w++]=line[i]; i++; }
++            continue;
++        }
++        if (c=='(') { d++; if(w<47)cur[w++]=c; i++; continue; }
++        if (c==')') {
++            if (d==0) { i++; break; }
++            d--; if(w<47)cur[w++]=c; i++; continue;
++        }
++        if (c==',' && d==0) {
++            cur[w]=0;
++            if (an<4) { sncpy(av[an],cur,47); an++; }
++            w=0; i++; continue;
++        }
++        if (w<47) cur[w++]=line[i];
++        i++;
++    }
++    cur[w]=0;
++    if ((w>0 || an>0) && an<4) { sncpy(av[an],cur,47); an++; }
++    *ip=i;
++    j=0;
++    while (m->repl[j] && ew<380) {
++        if (pp_ident(m->repl[j])) {
++            int s2=j, hit=-1;
++            while (m->repl[j] && pp_ident(m->repl[j])) j++;
++            for (k=0;k<m->argc && k<4;k++)
++                if (name_eqn(m->pn+k*24, m->repl+s2, j-s2)) { hit=k; break; }
++            if (hit>=0 && hit<an) {
++                const char *a=av[hit];
++                for (k=0;a[k] && ew<380;k++) eb[ew++]=a[k];
++            } else {
++                for (k=s2;k<j && ew<380;k++) eb[ew++]=m->repl[k];
++            }
++        } else if (ew<380) eb[ew++]=m->repl[j++];
++    }
++    eb[ew]=0;
++    pp_expand_line(eb, ew, out, o, cap);
++}
++
+ static void pp_expand_line(const char *line, int len, char *out, uint32_t *o, uint32_t cap) {
+     int i=0;
+     while (i<len) {
+@@ -741,8 +799,14 @@ static void pp_expand_line(const char *line, int len, char *out, uint32_t *o, ui
+             pp_macro_t *m=pp_mac_find(line+s,nl);
+             if (m) {
+                 if (m->fn) {
+-                    g_err=1;
+-                    sncpy(g_msg,"function-like macro not supported",sizeof(g_msg)-1);
++                    int j= i;
++                    while (j<len && (line[j]==' '||line[j]=='\t')) j++;
++                    if (j<len && line[j]=='(') {
++                        i = j;
++                        pp_fn_expand(m, line, len, &i, out, o, cap);
++                    } else {
++                        int k; for(k=0;k<nl;k++) pp_putc(line[s+k],out,o,cap);
++                    }
+                 } else {
+                     pp_expand_line(m->repl, slen(m->repl), out, o, cap);
+                 }
+@@ -833,10 +897,22 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
+                 char name[PP_NAME]; int nl=xs-ns, z; if(nl>PP_NAME-1)nl=PP_NAME-1;
+                 for(z=0;z<nl;z++)name[z]=in[ns+z]; name[nl]=0;
+                 int argc=0, fn=0;
++                char pnames[4][24];
++                for (z=0;z<4;z++) pnames[z][0]=0;
+                 if (xs<e && in[xs]=='(') {
+                     fn=1; xs++;
+                     while(xs<e && in[xs]!=')') {
+-                        if (pp_ident(in[xs])) argc++;
++                        while (xs<e && (in[xs]==' '||in[xs]=='\t')) xs++;
++                        if (pp_ident(in[xs])) {
++                            int ps=xs;
++                            while(xs<e && pp_ident(in[xs])) xs++;
++                            if (argc<4) {
++                                int q, l2=xs-ps; if(l2>23)l2=23;
++                                for(q=0;q<l2;q++) pnames[argc][q]=in[ps+q];
++                                pnames[argc][l2]=0;
++                            }
++                            argc++;
++                        }
+                         while(xs<e && in[xs]!=',' && in[xs]!=')') xs++;
+                         if (xs<e && in[xs]==',') xs++;
+                     }
+@@ -872,6 +948,8 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
+                 sncpy(m->name,name,PP_NAME-1);
+                 sncpy(m->repl,repl,PP_REPL-1);
+                 m->fn=fn; m->argc=argc;
++                for (z=0;z<96;z++) m->pn[z]=0;
++                if (fn) for (z=0;z<argc && z<4;z++) sncpy(m->pn+z*24,pnames[z],23);
+             } else if (pp_is_dir(in,ds,dl,"undef")) {
+                 int xs=di; while(xs<e&&(in[xs]==' '||in[xs]=='\t'))xs++;
+                 int xe=xs; while(xe<e&&pp_ident(in[xe]))xe++;
+@@ -897,9 +975,10 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
+ /* ====================================================================
+  * symbols
+  * ================================================================== */
+-/* SYM_MAX: locals never recycle their slots.  The self-hosting source sits
+- * at ~1,024 symbols, so 1,152 keeps one cut's worth of new locals legal. */
+-#define SYM_MAX 1152
++/* SYM_MAX: locals never recycle their slots.  R51: the fn-macro cut took the
++ * self-host source past 1,152 (pp_fn_expand alone adds a dozen locals), so
++ * 1,280 restores head-room; the extra 10,752 B comes out of heap slack. */
++#define SYM_MAX 1280
+ #define LOC_MAX 128          /* for-int decls accumulate */
+ 
+ enum { SY_FUNC = 1, SY_GVAR, SY_LVAR, SY_FPTR };

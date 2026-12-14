@@ -301,3 +301,11 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
   含已落 main 的 `#53`（`*o` 漏解引用）、`#54`（`->` 对调用结果多解一层）
 - 门禁：`artifacts/gate/TZ-20261210`（14/14 内容级 GREEN，载荷就是本 ISO 的载荷）
 - 链接：https://aka.doubaocdn.com/s/COyfUPRHk9
+
+## catos-v2.84.1（2026-12-14 19:4x，自举链双端闭合：宿主与客态固定点同字节）
+
+- 文件：`artifacts/delivery/catos-v2.84.1.iso`，12,730,368 B，sha256 `8ac3c201b603ab782c14a06e893034617345306b24d108fd01df11a0f55da9`
+- 载荷：`ISO_BLOB_SHA256=0c47299d0f9dc4ffd4553655df59eacbfddd3bdba26af764a9aaadb1aa496a71`（offset 10,725,376 / size 1,962,808 / `verify_iso_payload.py` = MATCH）
+- 门禁：`artifacts/gate/CC-20261214-R51/` → `RESULT = GREEN`、`logs 15/15`、`log content = OK`、`pixel groups = all groups PASS`（`install-boot` NOT_RUN，按纪律不计入）
+- 自举：宿主 `CC2==CC3` 与客态 QEMU `/bin/cc.ce→CC2→CC3` 产物同一字节，228,336 B，md5 `2d8cb64653d6598883a86cabf8f0c83a`；套件 299/300（唯一红例 146 函数式宏，Δcode 5,396 B 超预算，补丁存 `artifacts/cc-bootstrap/20261214-r51-fnmacro/`）
+- 相对 v2.83：`CATOS_VERSION "2.84"`，编译器六刀（字面量拼接 / sizeof 表达式 / const 指针 / 全局指针与聚合初始化 / 嵌套结构体成员链）+ `SYM_MAX 1152`
