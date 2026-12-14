@@ -4,14 +4,30 @@
 #   ISO 只保留「GUI 必要 + 门禁必要」的 CE；其余 CLI 调试/示例/历史探针一律不再
 #   打进 ISO。源码全部保留在 extapp/，未删除，需要时用 extapp/build_ce.sh 单独编译。
 #
-# 白名单（改动前必须核对 14 门与 install-boot 的 /bin 依赖）：
+# 白名单（改动前必须核对 15 门 + install-boot + user_regress/ot_regress 的 /bin 依赖，
+# 任一处缺件都会让对应回归 guest spawn fail=-2（ENOENT）连带误红）：
 #   vprobe   -- vprobe 门（tests/vprobe_regress.py）十例直接从 /bin 拉起
 #   e3probe  -- e3 门（tests/e3_regress.py）badptr / conc 两例从 /bin 拉起
 #   cc       -- 自举线 C89 合规与端内自编译验证需要 /bin/cc.ce，缺失会让自举链证据失效
+#   allocprobe/heaptest -- heap 回归（tests/heap_regress.py）从 /bin 拉起
+#   hw       -- ce 门 N5 fsck 两遍 uptime 时间戳（tests/fsck_volume_regress.py
+#               stamp_uptime 跑 `hw` 读 uptime.ms）依赖 /bin/hw.ce
+#   hello/captest -- user_regress 验收依赖（tests/user_regress.py 行 139/186/216/240/254，
+#               5 次 spawn 全 ENOENT 会级联 11 项 FAIL）；2026-12-14 用户批准常驻，禁裁。
+#               裁件来源 commit 37dfc663；补回后需空盘复跑 user_regress 全量 26/26 才算闭合。
 #   ce 门 —— tests/ce_gate.py 的 attack CE 在门禁内按需编译（不依赖 ISO /bin），
 #            单源一致性检查读 apps.list 与 extapp/bin，裁剪后仍一致
 #   GUI 应用（终端/文件/设置/浏览器/记事本/计算器/任务管理器/图片）由内核态
 #   gui/ 子系统承担，不在此列表
+#
+# 2026-12-13 用户拍板（docs/developer/09-conventions.md「门禁探针白名单」）：
+# allocprobe / heaptest / hw 常驻本白名单，后续瘦身裁剪不许再移出；被移出后
+# 镜像未嵌内置 CE，guest spawn fail=-2（ENOENT），heap 回归与 ce 门 N5 会连带误红。
 vprobe
 e3probe
 cc
+allocprobe
+heaptest
+hw
+hello
+captest

@@ -1070,3 +1070,75 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - 远端 main 已由上级合并推送：`61f54107..cdf37e2b`；合并后 `--strict` `_bss_end=0x01a2dc68`、`layout OK`、RC=0。
 - 分支 `feat/shell-1212b` 本地 tip `5ad4b3d4`（远端先推到 `569da32`，后续两笔未再推）。
 - 本夜未动 `D:\CatOs`、未重建/覆盖 `.24` 之外的交付件。
+
+## 2026-12-13 21:27 监工巡检（自动 nightwatch）
+- QEMU: QEMU: BUSY (pid 19518 )
+- 停滞: 无
+- 报告: /home/user/work/catos-merge/artifacts/nightshift/监工/巡检-2026-12-13-2127.md
+
+## 2026-12-13 21:27 监工巡检（自动 nightwatch）
+- QEMU: QEMU: BUSY (pid 19518 )
+- 停滞: 无
+- 报告: /home/user/work/catos-merge/artifacts/nightshift/监工/巡检-2026-12-13-2127.md
+
+## 2026-12-13 21:30 监工巡检（自动 nightwatch）
+- QEMU: QEMU: BUSY (pid 825 )
+- 停滞: 无
+- 报告: /home/user/work/catos-merge/artifacts/nightshift/监工/巡检-2026-12-13-2130.md
+
+## 2026-12-13 21:31 监工巡检（自动 nightwatch）
+- QEMU: QEMU: BUSY (pid 825 )
+- 停滞: 无
+- 报告: /home/user/work/catos-merge/artifacts/nightshift/监工/巡检-2026-12-13-2131.md
+
+## 2026-12-13 23:0x 门禁交付收口线（feat/integrate-1212 @ ee738b5b）
+
+### 15 门逐门结果（`gate_all.sh --finalize`，payload `2016e050…d5972f8`）
+| 门 | 结果 | 实测判据 |
+|---|---|---|
+| ce | GREEN | 单源 PASS；A11 pipe-abuse ATK-DONE；A16 ce-loader 10/10 伪造头全拒(err -5)；N5 fsck 11/11 PASS |
+| e3 | GREEN | badptr / conc 2/2 PASS |
+| vprobe | GREEN | 10/10 PASS |
+| locktest | GREEN | wq one/all 1000、isr rounds=1000 lost=0 PASS |
+| pixel | GREEN | dark/dots/dots-hc/dots-term/tbar-keys/dlg/corner/st-grow/im-grow/br-grow 10 组全 PASS |
+| drag | GREEN | 2/2（deny/drag） |
+| dedup | GREEN | np=1 im=1 click_im=1 PASS |
+| kinds | GREEN | n=7 miss=0 PASS |
+| stack-stack | GREEN | STACK_BUTTON=GREEN 余组 SKIP |
+| stack-region | GREEN | REGION_CLOSE=GREEN 余组 SKIP |
+| stack-flip | GREEN | RAISE_FLIP=GREEN 余组 SKIP |
+| stack-ztwo | GREEN | ZORDER_TERM=GREEN 余组 SKIP |
+| stack-window | GREEN | WINDOW_INK=GREEN 余组 SKIP |
+| stack-menu | GREEN | MENU_SEL_ROW=GREEN 余组 SKIP |
+| link | GREEN | `check_link_layout --strict` RC=0，layout OK |
+
+- 收尾断言：`RESULT = GREEN`、`logs verified = 15/15`、`log content = OK`、pixel all groups PASS。
+- 非 QEMU 验收：同源两次 `build.sh iso` kernel.bin sha 一致（确定性）；strict RC=0；`verify_iso_payload` MATCH。
+
+### 第 16 门 install-boot（不计入 15/15，单列）
+- **本轮 RED**：`install-boot = RED: stepA`（stepA `FAIL rc=3`，证据 `artifacts/gate/NIGHT-20261214-门禁/install-boot/`）。旧 `H21/H20-install-boot/` GREEN 不构成本轮新载荷证据。
+
+### 交付件
+- `artifacts/delivery/catos-v2.83.25.iso`，**12,695,552 B**；整镜像 sha256 `3047bd2ed8eee2af507b65a971e1687a6a06b1649f3bf839e30530358e276f9a`；payload `2016e05013168b26ff817f7ed916cdb15c0f3ac1216bd8df3b1b4077fd5972f8`；MATCH。
+
+### 未闭合项（单列，未并入绿）
+- user_regress 15/26（首断点 captest.ce ENOENT，白名单化裁件；待补回白名单或降级口径，旧盘污染待空盘复跑）。
+- ot_regress 11/17（6 项已知 T-2026-12-06-12 字形 `?` 乱码，非本轮引入）。
+- 玻璃 T-12-12-03 未接通：sample PASS、边缘 blur PASS、hl-in FAIL（背景未翻转）；留 GUI/玻璃线。
+
+## 2026-12-14 01:5x 收口线第二轮（竞态修复 + user_regress 白名单补件）
+
+### 代码/夹具改动（本地 commit，禁推窗口未 push）
+- **install-boot stepA 竞态**：`tools/gate_install_boot.sh` `step_a()` 的 `installed=no` / `boot-branch=wizard-first` 由 `need:`（即时判定）改 `wait:`（轮询等产出）。IB300 单段（`artifacts/gate/IB300-20261214/`）RC=0 复现旧 `need:` 在 5.0 s 打点前误判 MISSING。
+- **apps.list 补件**：追加 `hello`、`captest`（user_regress 依赖，禁裁；裁件来源 `37dfc663`）；白名单口径扩为「15 门 + install-boot + user_regress/ot_regress 的 /bin 依赖」。`test_app_list.py` 8 apps 单源校验 PASS。
+
+### 重建实测（不占 QEMU 窗）
+- 两个成品 CE 合计 **552 B**：`hello.ce` 312 B + `captest.ce` 240 B。
+- payload (kernel.bin) `1928544 → 1928572`（**+28 B**，builtin 表/加载器口径）；新 payload sha256 `4a035c4ac69ae62435b9b2550fe635ec067869778a2a5c25d16b49114c299ef1`。
+- ISO 总大小 `12,695,552 B` 不变（FAT 扇区对齐补齐）；整镜像 sha256 `0f4b2110c87717f76fe5419fab94382747bc54fa5067c57ce1547b4e5887f702`。
+- `check_link_layout --strict` RC=0；`verify_iso_payload` MATCH；同源两次构建 kernel.bin sha 一致（确定性）。
+
+### 待 QEMU 排队（本线不抢窗，等 #PF 线释放）
+1. 完整三段 install-boot A/B/C 全门（不以 IB300 单段替代全门结论）。
+2. **先空盘**复跑 user_regress 排除旧种子盘 FAT 污染；再不带前缀全量跑，**26/26 才算闭合**，15/26 不得报已修复。
+3. 15 门按新 payload `4a035c4a` 重新跑一遍并复盖门禁日志首行 sha，再判 finalize GREEN。

@@ -406,6 +406,17 @@ def _in_excl(xx, yy, excl):
     return False
 
 
+# 聚焦/提升按钮带外投影（shadows.c：focused el++，el=1 档 SH_PAD=2、SH_OX=1），
+# 投影带画在按钮矩形外侧 2~3px。面板边线连续性扫描把这块子控件装饰阴影一并
+# 剔除，不当成面板本体缺口；离按钮更远的桌面底色破洞仍照常上报。
+SHADOW_HALO = 3
+
+
+def _expand_rect(rect, halo):
+    x, y, w, h = rect
+    return (x - halo, y - halo, w + 2 * halo, h + 2 * halo)
+
+
 def _mode_color_excl(ppm, rect, excl=(), step=1):
     """众数取色，跳过指定子控件矩形（H21/A）。
 
@@ -614,9 +625,13 @@ def _corner_check(ppm, ch, bg, tol):
         # H21/A：面板本体内缩 8px 透明 pad 环，边线扫描要落在本体上（pad 内缩）；
         # 按钮占据的像素是子控件自身墨，不计入面板本体连续性，扫描时跳过按钮矩形。
         p_in = pad if name == "panel" else inset
-        excl_pts = btns if name == "panel" else []
-        xa, xb = x0 + pad + r + 1, x1 - pad - r
-        ya, yb = y0 + pad + r + 1, y1 - pad - r
+        # 范围夹边：面板让出 pad 环；按钮只让圆角 r，不再套面板 pad（按钮高 24px，
+        # 套 8px pad 会把竖边夹成空区间）。
+        range_inset = pad if name == "panel" else 0
+        excl_pts = ([_expand_rect(b, SHADOW_HALO) for b in btns]
+                    if name == "panel" else [])
+        xa, xb = x0 + range_inset + r + 1, x1 - range_inset - r
+        ya, yb = y0 + range_inset + r + 1, y1 - range_inset - r
         raw_edges = {
             "top": [(x, y0 + p_in) for x in range(xa, xb)],
             "bot": [(x, y1 - p_in) for x in range(xa, xb)],
@@ -625,7 +640,10 @@ def _corner_check(ppm, ch, bg, tol):
         }
         edges = {k: [p for p in pts if not _in_excl(p[0], p[1], excl_pts)]
                  for k, pts in raw_edges.items()}
-        neutral_of = lambda p: _is_glyph(ppm.px(*p), fill, tol)
+        # 仅面板边线剔除标题白字 AA；按钮本体（含聚焦反色的浅底按钮）颜色不进字形剔除，
+        # 否则反色按钮的浅底会被当成 fg 白字整片中性化。
+        neutral_of = ((lambda p: _is_glyph(ppm.px(*p), fill, tol))
+                      if name == "panel" else None)
         prof = {}
         for k, pts in edges.items():
             prof[k] = _edge_profile(

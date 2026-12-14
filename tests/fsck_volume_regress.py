@@ -39,6 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from qemu_driver import (boot, find_qemu, kill_qemu, screen_text, sendkey,
                          type_text, wait_for_prompt, force_text)
+from fat_seed_installed import seed_install_ok  # noqa: E402
 
 PORT = 4561
 FAT32_EOC = 0x0FFFFFFF
@@ -272,6 +273,9 @@ def strip_autostart(path):
 def patch_image(src, dst):
     shutil.copy2(src, dst)
     strip_autostart(dst)
+    # H22-2 fixture: installed marker -> installed-shell branch, no wizard
+    # replay re-seeding /bin (would disturb the injected corruption entries).
+    seed_install_ok(dst)
     G = parse_geometry(dst)
 
     free = [c for c in range(2, G["hi"]) if fat_get(G, dst, c) == 0]
