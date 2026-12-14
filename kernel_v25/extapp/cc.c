@@ -280,13 +280,13 @@ static int accept_op(int op) { if (at_op(op)) { g_ti++; return 1; } return 0; }
 static token_t *cur(void) { return &g_tok[g_ti]; }
 static token_t *peek(int n) { int i = g_ti + n; if (i > g_ntok) i = g_ntok; return &g_tok[i]; }
 static int peek_op(int n, int op) { token_t *t = peek(n); return t->kind == TK_PUNCT && t->op == op; }
-static int at_kw(const char *kw) {
-    token_t *t = cur();
+static int t_eq(token_t *t, const char *kw) {
     int n = slen(kw);
     if (t->kind != TK_ID || t->len != n) return 0;
     for (int i = 0; i < n; i++) if (t->sp[i] != kw[i]) return 0;
     return 1;
 }
+static int at_kw(const char *kw) { return t_eq(cur(), kw); }
 static int accept_kw(const char *kw) { if (at_kw(kw)) { g_ti++; return 1; } return 0; }
 
 /* iso646.h alternative spellings -> standard punct op, resolved at the lexer
@@ -1421,34 +1421,22 @@ static void gen_postfix(void) {
             int j = 0, istype = 0, star = 0, ischar = 0;
             token_t *x = peek(0);
             /* optional const qualifier inside a cast: (const char *) */
-            if (x->kind == TK_ID && x->len == 5 && x->sp[0]=='c' &&
-                x->sp[1]=='o' && x->sp[2]=='n' && x->sp[3]=='s' && x->sp[4]=='t') j = 1;
+            if (t_eq(x, "const")) j = 1;
             x = peek(j);
             /* token text is NOT NUL-terminated: compare by length */
             if (x->kind == TK_ID) {
-                if (x->len == 4 && x->sp[0]=='c' && x->sp[1]=='h' &&
-                    x->sp[2]=='a' && x->sp[3]=='r')            { istype = 1; ischar = 1; j++; }
-                else if ((x->len == 3 && x->sp[0]=='i' && x->sp[1]=='n' && x->sp[2]=='t') ||
-                         (x->len == 4 && x->sp[0]=='v' && x->sp[1]=='o' &&
-                          x->sp[2]=='i' && x->sp[3]=='d') ||
-                         (x->len == 8 && x->sp[0]=='u' && x->sp[1]=='n' && x->sp[2]=='s' &&
-                          x->sp[3]=='i' && x->sp[4]=='g' && x->sp[5]=='n' &&
-                          x->sp[6]=='e' && x->sp[7]=='d'))     { istype = 1; j++;
+                if (t_eq(x, "char"))            { istype = 1; ischar = 1; j++; }
+                else if (t_eq(x, "int") || t_eq(x, "void") || t_eq(x, "unsigned")) {
+                    istype = 1; j++;
                     /* unsigned [int|char]: two-word type */
                     token_t *w = peek(j);
-                    if (w->kind == TK_ID && ((w->len == 3 && w->sp[0]=='i' &&
-                         w->sp[1]=='n' && w->sp[2]=='t') ||
-                        (w->len == 4 && w->sp[0]=='c' && w->sp[1]=='h' &&
-                         w->sp[2]=='a' && w->sp[3]=='r'))) j++;
+                    if (w->kind == TK_ID && (t_eq(w, "int") || t_eq(w, "char"))) j++;
                 }
                 else if (al_find(x->sp, x->len))               { istype = 1; j++; }
             } else if (x->kind == TK_PUNCT && x->op == OP_LP) {
                 /* ( struct name [*] ) */
                 token_t *s1 = peek(j + 1);
-                if (s1->kind == TK_ID && s1->len == 6 &&
-                    s1->sp[0]=='s' && s1->sp[1]=='t' && s1->sp[2]=='r' &&
-                    s1->sp[3]=='u' && s1->sp[4]=='c' && s1->sp[5]=='t' &&
-                    peek(j + 2)->kind == TK_ID) { istype = 1; j += 3; }
+                if (t_eq(s1, "struct") && peek(j + 2)->kind == TK_ID) { istype = 1; j += 3; }
             }
             while (istype) {
                 token_t *y = peek(j);
@@ -2115,10 +2103,7 @@ static void do_incdec(int kind, int prefix) {
 
 /* builtin variadic type: va_list is a char* (4-B pointer slot). */
 static int is_va_list_tok(token_t *t) {
-    return t->kind == TK_ID && t->len == 7 &&
-           t->sp[0] == 'v' && t->sp[1] == 'a' && t->sp[2] == '_' &&
-           t->sp[3] == 'l' && t->sp[4] == 'i' && t->sp[5] == 's' &&
-           t->sp[6] == 't';
+    return t_eq(t, "va_list");
 }
 
 static int is_type_kw(void) {
