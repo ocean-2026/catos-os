@@ -587,7 +587,43 @@ void bsod_enter(const char *msg, const int_frame_t *f, int soft_return) {
     ser_hex(" vector=", (uint32_t)s.intno);
     ser_hex("eip=", s.eip); ser_hex("err=", s.err);
     ser_hex("cr2=", s.cr2); ser_hex("esp=", s.esp_k);
+    /* T-2026-12-12-07：崩前最后绘制点（paint.c 记录）+ 栈顶 5 帧。 */
+    {
+        extern volatile uint32_t g_draw_id, g_draw_kind, g_draw_render;
+        extern volatile uint32_t g_txt_phase;
+        ser_hex(" draw=", g_draw_id);
+        ser_hex(" kind=", g_draw_kind);
+        ser_hex(" rnd=", g_draw_render);
+        ser_hex(" txtph=", g_txt_phase);
+    }
+    ser_write("\n");
+    /* PF:SP：esp 之下 4 字（ret 弹出的返回地址候选 esp-4）。若 esp-4 落 PDE9，
+     * 即坐实"刚弹出被写坏的返回地址"= ret 故障，而非未探过的间接调用。 */
+    {
+        volatile uint32_t *sp = (volatile uint32_t *)(uintptr_t)s.esp_k;
+        for (int k = -4; k < 0; k++) {
+            uint32_t v = sp[k];
+            ser_write(" SP-"); ser_hex("", (uint32_t)(-k)); ser_write("="); ser_hex("", v);
+            if (v >= 0x2400000u && v < 0x2700000u) ser_write(" <PDE9>");
+        }
+        ser_write("\n");
+    }
+    /* 原始栈 24 字：用以对 nm(kernel.pe) 逆推调用链（无帧指针）。 */
+    for (int si = 0; si < 24; si++) {
+        uint32_t v = ((volatile uint32_t *)(uintptr_t)s.esp_k)[si];
+        ser_hex(" SP", v);
+        if (v >= 0x2400000u && v < 0x2700000u) ser_write(" <PDE9>");
+    }
+    ser_write("\n");
+    for (int fi = 0; fi < s.nframes && fi < 5; fi++) {
+        ser_hex(" FR", s.frames[fi]);
+    }
+    ser_write("\n");
+    /* T-2026-12-12-07：崩前 GUI 上下文（设置窗 id）与最近 32 条路径事件，
+     * 异常入口一次性吐到 COM1，headless 也能直接从串口判死/定位最后动作。 */
+    ser_hex("win=", crash_win_id());
     ser_write(msg ? msg : ""); ser_write("\n");
+    crash_ring_dump();
 
     enum { PAGE_SUMMARY, PAGE_REGS, PAGE_STACK, PAGE_MAP, PAGE_CPUS,
            PAGE_INFO };

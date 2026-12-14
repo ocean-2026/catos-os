@@ -1,0 +1,29 @@
+SHA256 ef52ca8daa40200b454baa410649a8159fbe2f31f7ac643507a98564f3265687  ce  10:13:45
++ /opt/python3.12/bin/python3 /home/user/work/wt-shell-1212b/tests/ce_single_source_gate.py
+counts: gfx_rect_t=1 gfx_blit_t=1 ce_canvas_t=1 cv_present_t=1 ce_blk_rec_t=1 ce_blk_event_t=1 ce_blk_rec2_t=1 ce_blk_event2_t=1
+RESULT=PASS
++ /opt/python3.12/bin/python3 /home/user/work/wt-shell-1212b/tests/crash_attack.py --only A11,A16 --iso /home/user/work/wt-shell-1212b/kernel_v25/catos.iso --logs /home/user/work/wt-shell-1212b/artifacts/gate/P1-20261213-1012/ce-j8
+ISO   : /home/user/work/wt-shell-1212b/kernel_v25/catos.iso  sha256=c04024653110c0f4
+F2    : False   logs=/home/user/work/wt-shell-1212b/artifacts/gate/P1-20261213-1012/ce-j8
+A11 pipe-abuse   -> OK       attack completed (ATK-DONE)
+A16 ce-loader    -> OK       all 10 crafted headers rejected
+
+2 attacks, 0 not-OK, 195.9 s -> /home/user/work/wt-shell-1212b/artifacts/gate/P1-20261213-1012/ce-j8/summary.json
++ /opt/python3.12/bin/python3 /home/user/work/wt-shell-1212b/tests/fsck_volume_regress.py /home/user/work/wt-shell-1212b/kernel_v25/catos.iso --port 4571
+injected: lost=651 cross=652 loop=653<->654 bad=655->out-of-vol
+pass1 uptime.ms=24440
+pass1 attempt 1: 7.3 s
+  summary-line-present               PASS
+  lost==1                            PASS
+  cross==1                           PASS
+  bad==1                             PASS
+  loop==1                            PASS
+pass2 uptime.ms=43620
+pass2 attempt 1: 7.3 s
+  second-pass-stable-lost            PASS
+  second-pass-stable-cross           PASS
+  second-pass-stable-bad             PASS
+  second-pass-stable-loop            PASS
+  second-pass-is-later               PASS
+  no-fatal-fault                     PASS
+fsck_volume_regress: 11/11 PASS

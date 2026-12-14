@@ -143,7 +143,10 @@ def boot(qemu, iso, port, disk=None, extra_args=None, log=None,
     if disk:
         disk = _stage_image(disk)
         boot.staged_disk = disk
-    base = [qemu, "-m", "256", "-no-reboot", "-net", "none",
+    # 内存矩阵（T-2026-12-12-07）：用户真机是 64 MB，此前门禁一律 256 MB，
+    # 低内存路径从未被覆盖。用 QEMU_MEM 覆盖，默认仍 256 保持既有门禁不变。
+    mem_mb = os.environ.get("QEMU_MEM", "256")
+    base = [qemu, "-m", mem_mb, "-no-reboot", "-net", "none",
             "-display", "none",
             "-monitor", "tcp:127.0.0.1:%d,server,nowait" % port]
     if disk_only:

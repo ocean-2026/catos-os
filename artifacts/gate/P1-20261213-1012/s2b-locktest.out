@@ -1,0 +1,4 @@
+GREEN logcheck-selftest
+GREEN locktest
+PARTIAL gate_all P1-20261213-1012 gates=[locktest]
+PARTIAL = GREEN(本片)

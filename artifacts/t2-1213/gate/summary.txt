@@ -1,0 +1,6 @@
+dots rc=0
+dots-term rc=0
+dots-hc rc=0
+dlg rc=0
+tbar-keys rc=0
+DONE

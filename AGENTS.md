@@ -80,7 +80,7 @@ git clone --depth 1 https://github.com/Nothing-Left2024/CatOS-Next /tmp/CatOS-Ne
 - 块 kind 枚举 `include/gui/block.h` 的 `blk_kind`，同样 append-only。
 - 实例注册 `src/gui/registry.c`：`GUI_REG_CAP` 槽位、`k_inst_kinds[]` 单表、`inst_register` 拒收未登记 kind。
 - 几何唯一写者 `src/gui/layout.c`；合成唯一写者 `src/gui/compose.c` 的 `mark_subtree_paint` / `paint_before` / `sort_paint`；像素出口只有画布通道。
-- 门禁入口 `tools/gate_all.sh`；门禁清单由脚本内 `GATES=` 一行定义（当前 14 项：`ce e3 vprobe pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link`）。
+- 门禁入口 `tools/gate_all.sh`；门禁清单由脚本内 `GATES=` 一行定义（当前 15 项：`ce e3 vprobe locktest pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link`）。第 16 门 `install-boot` **单列、不进这套清单**（用户 2026-12-13 拍板）。
 - 证据目录 `artifacts/gate/<YYYYmmdd-HHMMSS>/`（入库）；ISO/bin/pe/o/ce **不入库**。
 - 文档：`docs/developer/` 15 篇是入口；`docs/developer/11-roadmap.md` 是批次真相源；`docs/developer/90-待办/全局待办总表.md` 线 I 是 install/Settings/组件三项的记档；`docs/developer/92-经验与判例/CatOS-内核问题清单.md` 是缺陷与判例编号库；`docs/developer/92-经验与判例/history.md` / `docs/developer/92-经验与判例/experience.md` 是易错点与经验。
 
@@ -166,8 +166,9 @@ setsid nohup sh tools/gate_all.sh --out artifacts/gate/<ts> > /tmp/gate.log 2>&1
 - 整机 **间歇性重启**（本 VM 实测一天多次，间隔不固定）：长门禁跑不完时用 `--subset` 分片（单片 ≤4 门、≤4 分钟），跨片**复用同一个 `--out`**，最后 `--finalize` 做三方一致断言。
 - `--finalize` 只做核对、不构建；对 `--no-build` 产物跑 finalize 会因缺 `build.log` 出新假红 `RESULT = RED: missing:build`。要么该片带构建，要么别用 no-build 做 finalize。
 - 份数不许写死：`EXPECT` 由 `GATES` 列表长度推出；`build.log` 不进这个计数、单独判 `[ -s ]`。门禁名要"点名字"，不是数个数。
+- 内容校验不是数文件：`tools/gate_logcheck.py` 必须扫**全部** `RESULT=` 行并点名失败组（pixel 按 `--- pixel group=` 逐段判），校验器自身要有反向自测 `tests/gate_logcheck_selftest.py`（中间 FAIL/末尾 PASS 必须判红）。
 - 证据目录跑一次就可能改写已入库的四份文件：用 `tests/evid.py` 分流，不要覆盖历史证据。
-- 通过口径是**三方一致**：14 份日志首行 sha == 镜像载荷 == `verify_iso_payload` 的 `ISO_BLOB_SHA256`。收尾必须自己手算一次 ISO 内嵌 blob 与 `build/kernel.bin` 的 sha，不要转述子代理的数字。
+- 通过口径是**三方一致**：15 份日志首行 sha == 镜像载荷 == `verify_iso_payload` 的 `ISO_BLOB_SHA256`。收尾必须自己手算一次 ISO 内嵌 blob 与 `build/kernel.bin` 的 sha，不要转述子代理的数字。
 - 链接布局护栏：`python3 kernel_v25/tools/check_link_layout.py <pe> --strict` RC=0（arena-window 警告属已知）。
 
 ## 6. QEMU 与实机探针（口径固定）
@@ -293,6 +294,7 @@ pkill -9 -x qemu-system-i386     # 只按名精确杀；禁止 pkill -f qemu（�
 | 目录项写入跨簇误报 | EOC 被当成断链 | 先判 run 最后一项，只有后面仍有条目才取下一簇 |
 | 中文行右边框错位 | 按字节数算宽度 | `disp_width()` 按 lead 字节算 1/2 列宽 |
 | 编译"成功"但产物是旧的 | `gcc … | head` 吞错误、`$?` 取到 head 的 | 不用管道、用 `; echo $?` 或 `&&`，再核产物 |
+| `gui drag` 无 `GUI:` 结果行、串口只剩 `PF:MC2` 帧行 | CUA 注入动词表把探针名 `drag`/`hit` 当动词劫持 | 整行只有一个词按探针、带参才走 CUA（`cua_is_verb` 撞名豁免） |
 
 ## 11. 上游能力对照（学到什么、我们缺什么——**动手前先 grep 核实现状，不要凭本表断言欠缺**）
 
@@ -339,7 +341,32 @@ pkill -9 -x qemu-system-i386     # 只按名精确杀；禁止 pkill -f qemu（�
   没有引导代码，硬盘自身还不可独立引导，也没有安装器。即"ISO 只作安装用"目前**尚未具备落地条件**，
   属在建项（见待办 T-2026-12-10-30..33）。
 
-## 12. 本文件的维护
+## 12. 长期记忆口径（用户既定、跨会话有效，务必照做）
+
+这些是用户长期设定，不随任务变化；与当轮口头指令冲突时以当轮为准。
+
+1. **修完 bug 直接出件**：确认修复后直接重编译、注入、交付，不再请示是否动手。
+2. **每轮推送后同步两端**：`origin/main` 推完，Windows `D:\CatOs` 立即 `fetch + merge --ff-only`；新内核以 `catos-vX.YY.Z.iso` 放 `D:\CatOs` 根目录。
+3. **项目级双审闭环**：先派只读功能审代理全量查正确性（后续整改做增量复核），通过后再派审美审代理对比同类系统；审美代理**每两轮换新**；两侧 PASS 才算收口。允许子代理再派子子代理。
+4. **测试完必发截图 + 说明**：虚拟机跑通的运行截图要随交付发给用户，帧必须对应当轮 payload。
+5. **一版彻底完成即 commit + push**：每个迭代版本收口后提交并推 GitHub；创建/推送失败就停止，不反复重试。
+6. **内核问题清单持续维护**：每遇到新的内核限制/bug，当轮扩写 `docs/developer/92-经验与判例/CatOS-内核问题清单.md`。
+7. **父代理盯子代理**：定期看进度，卡住立即干预（杀卡重派或亲自接手），不无限等待；子代理每批 ≤20 分钟。
+8. **备份一律压缩归档**：zip/tar.gz 留存，不留未压缩的备份目录。
+9. **双仓库例行关注**：`ocean-2026/catos-os`（我方发行版）与 `Nothing-Left2024/CatOS-Next`（官方上游）每轮至少 `ls-remote` 一次；上游新能力只学不并，写进 `docs/developer/91-上游学习/upstream-notes.md`。
+10. **ISO 只作安装介质**：任何"在 ISO 里能用"都不构成验收，验收以硬盘安装后的运行态为准（详见 §11.2）。
+
+## 12.1 教训索引（本文件之外的三本台账，写新判例前先查重）
+
+| 台账 | 内容 | 何时写 |
+|---|---|---|
+| `docs/developer/92-经验与判例/history.md` | 易错点（管理/细心可避免的意外），格式 `CatOS[易错点]…` | 每次踩坑并解决后 |
+| `docs/developer/92-经验与判例/experience.md` | 可复用方法/算法，格式 `[CatOS][经验]…` | 学到新方法后 |
+| `docs/developer/92-经验与判例/CatOS-内核问题清单.md` | 内核限制/bug 编号库（带根因与判据） | 每发现一个内核级缺陷 |
+
+本文件只收"开工前必须知道"的收敛结论；细节留在上述三本台账，避免两处维护。
+
+## 13. 本文件的维护
 
 - 新增一条"必须遵守"或一个高频判例 → 当轮加进对应小节，并 commit（message 用 `docs(agents): …`）。
 - 每轮对话收尾 → 对照 §0.1 更新 `docs/developer/90-待办/全局待办总表.md`；本轮新增规则同步写进本文件，不能只留在聊天。

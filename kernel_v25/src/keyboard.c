@@ -6,6 +6,7 @@
 #include "mouse.h"
 #include "clip.h"
 #include "task.h"
+#include "pf_rag.h"
 
 /* US QWERTY scancode set 1 (make codes, unshifted / shifted) */
 static const char sc_unshift[128] = {
@@ -214,6 +215,7 @@ static int kb_next_scancode_timed(uint32_t deadline) {
  * on timeout.  Used by `top` so a stale Enter-break never reads as a
  * quit key. */
 int kb_getkey_timed(uint32_t ticks) {
+    PF_RAG(kb_getkey_timed);   /* PF:RAG 守卫：本帧 RA 槽，只打印一次（diag，默认关） */
     uint32_t deadline = timer_ticks + ticks;
     for (;;) {
         int s = kb_next_scancode_timed(deadline);

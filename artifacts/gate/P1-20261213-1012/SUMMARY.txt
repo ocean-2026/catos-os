@@ -1,0 +1,9 @@
+gate_all P1-20261213-1012
+booted payload sha256 = ef52ca8daa40200b454baa410649a8159fbe2f31f7ac643507a98564f3265687
+logs verified   = 15/15
+log content     = OK
+pixel groups    = all groups PASS
+install-boot    = 沿用 H21（payload 未变 ef52ca8d…，本轮未重跑）；H21 install-boot=GREEN，证据 artifacts/gate/H21-install-boot/；第16门单列，不计入 15/15
+source HEAD     = 0c0831e3461a3ef2311495ecabe1ed5b410097a6
+work tree       = DIRTY (4 uncommitted T-2026-12-13-07 source WIP: compose.c/gui_int.h/settings.c/titlebar.c；本门 booted ISO 为 05:08 构建、payload ef52ca8d…，未含这些改动，不构成对其验证)
+RESULT = GREEN（15/15 门禁针对 05:08 构建的载荷；T-07 源码 WIP 待 A/B 取证 + 重编复验）

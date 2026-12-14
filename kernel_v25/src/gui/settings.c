@@ -27,6 +27,7 @@
 #include "display.h"
 #include "catos_version.h"
 #include "kstring.h"
+#include "kvheap.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -79,6 +80,51 @@ static char      st_search[32];
 static char      st_pv_txt[128];
 static char      st_viewer_kind[16];
 static int       st_advanced_open;
+
+/* T-2026-12-12-07：设置窗路径打点状态（open/close/resize/scroll）。 */
+static int32_t   st_last_w, st_last_h, st_last_sy;
+static int       st_open_probe;
+
+static void st_dec(uint32_t v);   /* 定义在下方工具区，先声明供打点使用 */
+
+/* 一行路径打点：w/h + surface 池 + 内核堆，同时写崩溃环（tag 首字母）。 */
+static void st_path_probe(const char *what) {
+    block *r = btable_get(st_root);
+    if (!r) return;
+    ser_write("ST:path="); ser_write(what);
+    ser_write(" w="); st_dec((uint32_t)r->w);
+    ser_write(" h="); st_dec((uint32_t)r->h);
+    ser_write(" pool="); st_dec(surf_pool_bytes());
+    ser_write(" heap="); st_dec(kvheap_inuse_bytes());
+    ser_write("\n");
+    crash_note(what[0] == 'o' ? 'O' : what[0] == 'c' ? 'C'
+             : what[0] == 'r' ? 'R' : 'S',
+               r->w, r->h, (int32_t)surf_pool_bytes());
+}
+
+/* 每帧：首次布局后打 open；几何变化打 resize；视口滚动打 scroll；
+ * 并把窗口上下文（id/几何/池/堆）喂给崩溃环，异常入口直接可读。 */
+void gui_settings_frame_tick(void) {
+    if (!st_active) return;
+    block *r = btable_get(st_root);
+    if (!r) return;
+    if (st_open_probe && r->w > 0 && r->h > 0) {
+        st_open_probe = 0;
+        st_last_w = r->w; st_last_h = r->h;
+        st_path_probe("open");
+    } else if (!st_open_probe &&
+               (r->w != st_last_w || r->h != st_last_h)) {
+        st_last_w = r->w; st_last_h = r->h;
+        st_path_probe("resize");
+    }
+    block *v = btable_get(st_view);
+    if (v && v->scroll_y != st_last_sy) {
+        st_last_sy = v->scroll_y;
+        st_path_probe("scroll");
+    }
+    crash_set_win(st_root, (uint32_t)r->w, (uint32_t)r->h,
+                  surf_pool_bytes(), kvheap_inuse_bytes());
+}
 
 /* 外观 / 个性化。 */
 static int       style_calm;       /* /etc/style style: app/calm */
@@ -915,6 +961,9 @@ void gui_settings_close(void) {
     int rx = 0, ry = 0, rw = 0, rh = 0;
     block *pr = btable_get(st_root);
     if (pr) { rx = pr->x; ry = pr->y; rw = pr->w; rh = pr->h; }
+    st_path_probe("close");
+    crash_set_win(0, 0, 0, surf_pool_bytes(), kvheap_inuse_bytes());
+    st_open_probe = 0;
     sb_trace_set(0);
     gui_set_key_hook(0, 0);
     if (st_inst_id) { inst_unregister(st_inst_id); st_inst_id = 0; }
@@ -932,6 +981,9 @@ void gui_settings_open(void) {
     gui_settings_close();
     tg_n = 0;
     st_load();
+    st_open_probe = 1;              /* 首帧布局完成后由 frame_tick 打 ST:path=open */
+    st_last_w = st_last_h = 0;
+    st_last_sy = 0;
 
     block_id root_id = gui_root_block()->id;
     blk_spec root = st_panel(LAYER_WORK, ST_WIN_W, ST_WIN_H, 1);
@@ -959,32 +1011,33 @@ void gui_settings_open(void) {
     block_id tbar = b_row(st_root, &title);
 
     const struct style *tok = gui_active_style();
-    blk_spec dots = st_panel(LAYER_WORK, 40, 12, 0);
-    dots.gap = 8; dots.role_bg = ROLE_NONE; dots.bg = INHERIT_COLOR;
-    block_id dotsid = b_row(tbar, &dots);
-    uint32_t dotc[3] = { tok->dot_min, tok->dot_full, tok->dot_close };
-    for (int i = 0; i < 3; i++) {
-        blk_spec d = st_panel(LAYER_WORK, 12, 12, 0);
-        d.role_bg = ROLE_NONE; d.bg = INHERIT_COLOR;
-        block *db = btable_get(b_rect(dotsid, &d));
-        if (db) { db->render = st_dot_render; db->usr = (void *)(intptr_t)dotc[i]; }
-    }
+    /* T-2026-12-13-07：旧序是 [3圆][grow][居中标题][关闭圆]——圆点跑到左缘、
+     * 标题被居中挤位；改为 Windows 口径 [标题左置][grow][圆点组贴右]，
+     * 与 gui_tbar_dots 的「组内三圆 + 组贴右」保持同一视觉。 */
+    blk_spec tt = st_panel(LAYER_WORK, 0, 16, 0);
+    tt.align_main = ALN_START; tt.font_size = 0;
+    st_title_blk = b_text(tbar, &tt, trs("Settings", "设置"));
 
     {
         block_id sp = b_space(tbar, 0, 0);
         block *spb = btable_get(sp);
         if (spb) spb->grow = 1;
     }
-    blk_spec tt = st_panel(LAYER_WORK, 0, 16, 0);
-    tt.align_main = ALN_CENTER; tt.font_size = 0;
-    st_title_blk = b_text(tbar, &tt, trs("Settings", "设置"));
 
-    blk_spec cb = st_panel(LAYER_WORK, 12, 12, 0);
-    cb.role_bg = ROLE_NONE; cb.bg = INHERIT_COLOR;
-    cb.on_click = st_close_click;
-    {
-        block *cbb = btable_get(b_rect(tbar, &cb));
-        if (cbb) { cbb->render = st_dot_render; cbb->usr = (void *)(intptr_t)tok->dot_close; }
+    blk_spec dots = st_panel(LAYER_WORK, 40, 12, 0);
+    dots.gap = 8; dots.role_bg = ROLE_NONE; dots.bg = INHERIT_COLOR;
+    dots.align_main = ALN_END;
+    block_id dotsid = b_row(tbar, &dots);
+    uint32_t dotc[3] = { tok->dot_min, tok->dot_full, tok->dot_close };
+    for (int i = 0; i < 3; i++) {
+        blk_spec d = st_panel(LAYER_WORK, 12, 12, 0);
+        d.role_bg = ROLE_NONE; d.bg = INHERIT_COLOR;
+        block *db = btable_get(b_rect(dotsid, &d));
+        if (db) {
+            db->render = st_dot_render;
+            db->usr = (void *)(intptr_t)dotc[i];
+            if (i == 2) db->on_click = st_close_click;   /* 最右红圆 = 关闭 */
+        }
     }
 
     /* 主体 */

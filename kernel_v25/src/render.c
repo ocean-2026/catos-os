@@ -27,6 +27,7 @@
 #include "task.h"
 #include "kvheap.h"
 #include "serial_log.h"
+#include "pf_rag.h"
 
 #define CON_MAX_COLS 100        /* 800 / 8, the widest (VBE) terminal */
 #define CON_MAX_ROWS 80         /* 592 / 8  -> 75 rows, compact scale */
@@ -34,7 +35,26 @@
 
 static con_cell_t cells[CON_MAX_ROWS][CON_MAX_COLS];
 static con_cell_t tmp_cells[CON_MAX_ROWS][CON_MAX_COLS];
+/* PF:BE 哨兵（临时诊断，相邻全局，不改结构体语义）：塌了就说明 be 自身被越界写。 */
+static uint32_t g_be_guard_lo = 0xBE110C01u;
 static render_be_t *be;
+static uint32_t g_be_guard_hi = 0xBE110C02u;
+
+static int pf_be_valid(render_be_t *b) {
+    return b == &be_text || b == &be_gfx || b == &be_vbe || b == &be_vbe24;
+}
+
+static void pf_be_record(const char *tag) {
+    uint32_t be_p = (uint32_t)(uintptr_t)be;
+    ser_write("PF:BE "); ser_write(tag);
+    ser_write(" be="); ser_hex("", be_p);
+    ser_write(" glo="); ser_hex("", g_be_guard_lo);
+    ser_write(" ghi="); ser_hex("", g_be_guard_hi);
+    if (be == 0 || !pf_be_valid(be)) ser_write(" BAD-BE");
+    if (g_be_guard_lo != 0xBE110C01u || g_be_guard_hi != 0xBE110C02u)
+        ser_write(" GUARD-CLOBBER");
+    ser_write("\n");
+}
 static int cols, rows, cur_x, cur_y;
 
 /* v2.21 T51: console scrollback.  Every row that scrolls off the top is
@@ -726,6 +746,7 @@ static int switch_backend(render_be_t *nb) {
     }
     reflow(oc, orow, nb->cols, nb->rows);
     be = nb;
+    pf_be_record("switch");
     cols = be->cols;
     rows = be->rows;
     extern void vbe24_set_mouse_dirty_cb(void (*cb)(int, int, int, int));
@@ -765,6 +786,7 @@ static int con_ask_consent(int origin) {
 void render_init(void) {
     clut_init();
     be = &be_text;
+    pf_be_record("init");
     cols = be->cols; rows = be->rows;
     cur_x = cur_y = 0;
     u_cp = 0; u_need = 0;
@@ -1642,9 +1664,34 @@ static void sel_serialize(void) {
 }
 
 void con_mouse_poll(void) {
+#ifdef CATOS_PF_AB_MOUSE
+    return;   /* A/B: 短路鼠标轮询路径（diag，默认关） */
+#endif
+    /* PF:MC2：入口无条件观测 be/cur/own/ret，不再因 con_gui_owned 早退漏看槽位。
+     * 只读取/打印/区间比较，不改原路由与调用；越界只打不 abort。 */
+    {
+        extern char _bss_end[];
+        uint32_t be_p = (uint32_t)(uintptr_t)be;
+        uint32_t fn = (be ? (uint32_t)(uintptr_t)be->mouse_cursor : 0u);
+        int valid = (be != 0 && pf_be_valid(be));
+        ser_write("PF:MC2 be="); ser_hex("", be_p);
+        ser_write(" cur="); ser_hex("", fn);
+        ser_write(" own="); ser_hex("", (uint32_t)con_gui_owned);
+        ser_write(" ret="); ser_hex("", (uint32_t)__builtin_return_address(0));
+        ser_write(" glo="); ser_hex("", g_be_guard_lo);
+        ser_write(" ghi="); ser_hex("", g_be_guard_hi);
+        if (!valid) ser_write(" BAD-BE");
+        if (fn && (fn < 0x1000000u || fn >= (uint32_t)_bss_end)) ser_write(" BAD-cur");
+        if (g_be_guard_lo != 0xBE110C01u || g_be_guard_hi != 0xBE110C02u)
+            ser_write(" GUARD-CLOBBER");
+        ser_write("\n");
+    }
     if (con_gui_owned) return;   /* 事件留给 gui_pump_input */
     mouse_event_t e;
     while (mouse_poll_event(&e)) {
+#ifdef CATOS_PF_AB_MOUSE_LOOP
+        return;   /* A/B e: 拿到事件即返回，不进 dispatch（diag，默认关） */
+#endif
         /* Software pixel cursor: only the drawable gfx24 back-end hooks
          * this; text mode draws no mouse cursor (wheel still scrolls). */
         if (be->mouse_cursor) be->mouse_cursor(e.x, e.y, 1);
@@ -1652,13 +1699,16 @@ void con_mouse_poll(void) {
         /* Button edges first, so a wheel packet that also carries a button
          * change is not swallowed by the wheel branch. */
         if (e.changed & MOUSE_BTN_MID && (e.down & MOUSE_BTN_MID)) {
+#ifndef CATOS_PF_AB_PASTE
             if (paste_hook && !clip_empty()) paste_hook(clip_get(), clip_len());
             else                              paste_pending = 1;
+#endif
         }
         if (e.changed & MOUSE_BTN_RIGHT && (e.down & MOUSE_BTN_RIGHT)) {
             sel_clear();
             continue;
         }
+#ifndef CATOS_PF_AB_SEL
         if (e.changed & MOUSE_BTN_LEFT) {
             int cx, cy;
             cell_of_pixel(e.x, e.y, &cx, &cy);
@@ -1677,6 +1727,7 @@ void con_mouse_poll(void) {
             }
             continue;
         }
+#endif
 
         if (e.dz) {
             /* 3 lines per notch; delta > 0 = older history. */
@@ -1684,6 +1735,7 @@ void con_mouse_poll(void) {
             continue;
         }
 
+#ifndef CATOS_PF_AB_SEL
         if (sel_dragging) {
             int cx, cy;
             cell_of_pixel(e.x, e.y, &cx, &cy);
@@ -1695,7 +1747,9 @@ void con_mouse_poll(void) {
                 sel_repaint_box(cx, cy, cx, cy);
             }
         }
+#endif
     }
+    PF_RAG(con_mouse_poll);
 }
 
 int con_mouse_paste_taken(void) {

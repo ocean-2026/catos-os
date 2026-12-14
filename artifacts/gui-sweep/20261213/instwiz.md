@@ -1,0 +1,1 @@
+window=instwiz | classification=非注册内置页 APP_INSTWIZ (chrome.c:7311, 7407, 7597) | entry=gui installwiz | resolution=1280x1024（串口 GFX:mode=1280x1024x32 src=svga） | open_ok=YES | evidence=IB:ui-open | evidence_source=primary | pixel=unique_colors=23 max_stddev=29.11 mean_rgb=7.0,7.4,9.7 | anomaly=无 | png=instwiz.png

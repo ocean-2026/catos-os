@@ -390,6 +390,17 @@ static int cov_at(int slot, int wide, const void *g, int tx, int ty,
 static void draw_glyph(block *b, int x, int y, int slot, int wide,
                        const void *g, int cw, int ch, int bold, uint32_t fg,
                        int eight) {
+    /* PF:TXT-src：字形源指针区间断言（越界只打不 abort；合法字模在 .rodata 内）。 */
+    {
+        extern char _bss_end[];
+        uint32_t _g = (uint32_t)(uintptr_t)g;
+        if (g && (_g < 0x1000000u || _g >= (uint32_t)_bss_end)) {
+            ser_write("PF:TXT-src id="); ser_hex("", (uint32_t)b->id);
+            ser_write(" g=");          ser_hex("", _g);
+            ser_write(" ret=");        ser_hex("", (uint32_t)__builtin_return_address(0));
+            ser_write("\n");
+        }
+    }
     for (int ty = 0; ty < ch; ty++) {
         for (int tx = 0; tx < cw; tx++) {
             int cov = cov_at(slot, wide, g, tx, ty, eight);
@@ -420,7 +431,11 @@ static void draw_line(block *b, int x0, int y, const txt_line_t *ln,
         int eight = 0;
         if (idx == 1 && !wide) {
             uint8_t b8[16];
-            if (bold) { f8_ascii_bold((unsigned char)cp, b8); g = b8; }
+            if (bold) {
+                f8_ascii_bold((unsigned char)cp, b8); g = b8;
+                ser_write("PF:TXT-buf b8="); ser_hex("", (uint32_t)(uintptr_t)&b8[0]);
+                ser_write(" b8sz=16\n");
+            }
             else      { g = f8_ascii((unsigned char)cp); }
             eight = 1;
         }
@@ -462,14 +477,25 @@ static void draw_line(block *b, int x0, int y, const txt_line_t *ln,
 
 void txt_draw_block_lr(block *b, uint32_t fg, int l_inset, int r_inset) {
     if (!b || !b->text) return;
+    /* PF:TXT：文本块进入绘制留档（临时诊断，只打不 abort）。 */
+    ser_write("PF:TXT id=");  ser_hex("", (uint32_t)b->id);
+    ser_write(" kind=");      ser_hex("", (uint32_t)b->kind);
+    ser_write(" fs=");        ser_hex("", b->font_size);
+    ser_write("\n");
+    extern volatile uint32_t g_txt_phase;
+    g_txt_phase = 1;
     if (l_inset < 0) l_inset = 0;
     if (r_inset < 0) r_inset = 0;
     int avail = b->w - l_inset - r_inset;
     if (avail < 1) avail = 1;
     uint8_t sc = b->st.scale ? b->st.scale : 1;
     txt_line_t la[MAX_LINE];
+    /* PF:TXT-buf：折行缓存栈地址/长度（对照崩溃 esp 与 buf 相对位置）。 */
+    ser_write("PF:TXT-buf la="); ser_hex("", (uint32_t)(uintptr_t)&la[0]);
+    ser_write(" lasz="); ser_hex("", (uint32_t)sizeof(la)); ser_write("\n");
     int nl = layout_core(b->text, b->font_size, sc, b->font_tabular, avail,
                          b->wrap_lines, b->ellipsis, la, MAX_LINE);
+    g_txt_phase = 2;
     if (nl == 0) return;
     int lh = line_height(b->font_size, sc, b->line_h);
     int gh = txt_font_h(b->font_size, sc);
@@ -482,11 +508,16 @@ void txt_draw_block_lr(block *b, uint32_t fg, int l_inset, int r_inset) {
         int y = y0 + (multi ? l * lh : 0);
         draw_line(b, x, y, &la[l], b->font_size, sc,
                   b->font_bold, b->font_tabular, fg);
+        g_txt_phase = 4;
     }
 }
 
+/* T-2026-12-12-07 崩前文本阶段：1=进入 2=折行完成 4=逐行绘制后 0=退出。 */
+volatile uint32_t g_txt_phase;
+
 void txt_draw_block(block *b, uint32_t fg) {
     txt_draw_block_lr(b, fg, 0, 0);
+    g_txt_phase = 0;
 }
 
 /* ---- 探针导出（cap2p_text.c 经 extern 声明调用） ----------------------- */

@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 143360 src 172032 tok 32500 data 131072 sym 1024 st 16
+source: /tmp/r42/t257.c
+  111 bytes, 34 tokens
+  code 68 B, data 0 B
+  image 92 bytes
+OK -> /tmp/tmp.3xJJFujWOk/p/t257.ce

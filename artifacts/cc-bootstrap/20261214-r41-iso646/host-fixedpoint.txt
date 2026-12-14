@@ -1,0 +1,13 @@
+timestamp: 2026-12-14T00:06:20+08:00
+mode: host shim chain (no QEMU, no ISO); judge-only recheck
+host gcc: gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+python: Python 3.12.11
+source: /tmp/r41/r41-lean.c
+stage1 log: /tmp/r41/fpl/host-stage1.log
+stage2 log: /tmp/r41/fpl/host-stage2.log
+code/data: 135604/89601 (stage2 135604/89601)
+CC2: /tmp/r41/fpl/CC2.CE
+  size=225229 md5=cb6f70630d44b5d3efd3c38f95577ab7 sha256=a7a93c2128dc2df1652e7d90d1eb9fadf8747361cc3b1f9ad571020f56ae504e
+CC3: /tmp/r41/fpl/CC3.CE
+  size=225229 md5=cb6f70630d44b5d3efd3c38f95577ab7 sha256=a7a93c2128dc2df1652e7d90d1eb9fadf8747361cc3b1f9ad571020f56ae504e
+verdict: PASS

@@ -42,7 +42,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from qemu_driver import (boot as _qemu_boot, find_qemu,  # noqa: E402
                          kill_qemu, screen_text, sendkey, type_text,
-                         wait_for_prompt, force_text, cmd)
+                         wait_for_prompt, force_text, cmd, reach_text_shell)
+
+# 复验线（verify-night-1213）：wizard-first 盘必须先 Esc+Enter 退向导再切文本，
+# 与 e3_regress 的 T-2026-12-12-04 流程一致；串口留证便于判定分支/故障。
+SER_LOG = os.path.join(HERE, "..", "artifacts", "gate", "UR-20261214", "serial",
+                      "user-regress.serial.log")
 
 REPO = os.path.dirname(HERE)
 MONITOR_PORT = 4465                 # this driver's own port; never 4444
@@ -89,7 +94,8 @@ def main():
         with open(disk, "wb") as fh:
             fh.truncate(64 * 1024 * 1024)
 
-    proc, s = _qemu_boot(qemu, iso, port, disk=disk)
+    os.makedirs(os.path.dirname(SER_LOG), exist_ok=True)
+    proc, s = _qemu_boot(qemu, iso, port, disk=disk, serial=SER_LOG)
     results = []
     frames = []
 
@@ -119,9 +125,12 @@ def main():
         return screen_text(s)
 
     try:
+        if not reach_text_shell(s, serial_path=SER_LOG, timeout=120.0):
+            print("FATAL: shell prompt never appeared")
+            return 3
         force_text(s)          # v2.56: boot defaults to gfx24; text suite
         if not wait_for_prompt(s, timeout=120.0):
-            print("FATAL: shell prompt never appeared")
+            print("FATAL: shell prompt never appeared after text switch")
             return 3
 
         type_text(s, "format")

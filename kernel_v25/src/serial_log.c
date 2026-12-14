@@ -47,3 +47,69 @@ void ser_hex(const char *tag, uint32_t v) {
     for (int i = 7; i >= 0; i--) ser_putc(h[(v >> (i * 4)) & 0xF]);
     ser_putc(' ');
 }
+
+/* ---- T-2026-12-12-07 crash ring ---------------------------------------- */
+
+#define CRASH_RING_N 32
+
+typedef struct {
+    uint32_t seq;
+    uint8_t  tag;      /* 事件类别：O/C/R/S open/close/resize/scroll */
+    int32_t  a, b, c;  /* 事件参数（w/h/step 等，调用方定义） */
+    uint32_t win;      /* 事件发生时的窗口根块 id（0=无） */
+} crash_rec_t;
+
+static crash_rec_t s_cring[CRASH_RING_N];
+static uint32_t s_cring_seq, s_cring_head;
+static uint32_t s_cwin_id, s_cwin_w, s_cwin_h, s_cwin_pool, s_cwin_heap;
+static int      s_cring_busy;
+
+static void cring_dec(uint32_t v) {
+    char b[12]; int n = 0;
+    if (!v) { ser_putc('0'); return; }
+    while (v) { b[n++] = (char)('0' + v % 10); v /= 10; }
+    while (n) ser_putc(b[--n]);
+}
+
+void crash_note(char tag, int32_t a, int32_t b, int32_t c) {
+    crash_rec_t *r = &s_cring[s_cring_head];
+    r->seq = ++s_cring_seq;
+    r->tag = (uint8_t)tag;
+    r->a = a; r->b = b; r->c = c;
+    r->win = s_cwin_id;
+    s_cring_head = (s_cring_head + 1) % CRASH_RING_N;
+}
+
+void crash_set_win(uint32_t id, uint32_t w, uint32_t h,
+                   uint32_t pool, uint32_t heap) {
+    s_cwin_id = id; s_cwin_w = w; s_cwin_h = h;
+    s_cwin_pool = pool; s_cwin_heap = heap;
+}
+
+uint32_t crash_win_id(void) { return s_cwin_id; }
+
+void crash_ring_dump(void) {
+    if (s_cring_busy) return;
+    s_cring_busy = 1;
+    uint32_t n = s_cring_seq < CRASH_RING_N ? s_cring_seq : CRASH_RING_N;
+    ser_write("CRASH:ctx win="); cring_dec(s_cwin_id);
+    ser_write(" w="); cring_dec(s_cwin_w);
+    ser_write(" h="); cring_dec(s_cwin_h);
+    ser_write(" pool="); cring_dec(s_cwin_pool);
+    ser_write(" heap="); cring_dec(s_cwin_heap);
+    ser_write("\nCRASH:ring n="); cring_dec(n);
+    ser_write(" total="); cring_dec(s_cring_seq); ser_write("\n");
+    /* 最旧一条 = head - n（模 N）；按时间顺序输出。 */
+    uint32_t start = (s_cring_head + CRASH_RING_N - n) % CRASH_RING_N;
+    for (uint32_t i = 0; i < n; i++) {
+        crash_rec_t *r = &s_cring[(start + i) % CRASH_RING_N];
+        ser_write("CRASH:r seq="); cring_dec(r->seq);
+        ser_write(" tag="); ser_putc((char)r->tag);
+        ser_write(" a="); cring_dec((uint32_t)r->a);
+        ser_write(" b="); cring_dec((uint32_t)r->b);
+        ser_write(" c="); cring_dec((uint32_t)r->c);
+        ser_write(" win="); cring_dec(r->win);
+        ser_write("\n");
+    }
+    s_cring_busy = 0;
+}

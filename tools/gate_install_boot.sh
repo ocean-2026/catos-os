@@ -101,11 +101,14 @@ step_a() {  # $1 = blank disk path
     # 弹出向导（IB:ui-open），无需人敲 `install`。原断言（iso-grub / installed=no /
     # install-stage1|2|kernel|ok）全部保留；向导四步由键盘 Enter 推进。反例（未弹向导、
     # 装盘任一段失败）仍会让对应 wait 超时 → 本门变红。
+    # 启动期里程碑用 wait: 轮询等产出，不用 need: 即时判定：installed=no /
+    # boot-branch=wizard-first 紧随 iso-grub 之后异步打点，5.0 s 内可能尚未落盘，
+    # need: 会在该行产出前误判 MISSING（2026-12-14 IB300 单段 RC=0 复现竞态）。
     run_q stepA "$OUT/stepA-install.log" a \
         --iso "$K/catos.iso" --disk "$1" \
         --step "wait:IB:boot=iso-grub magic=0x2badb002" \
-        --step "need:IB:installed=no" \
-        --step "need:IB:boot-branch=wizard-first" \
+        --step "wait:IB:installed=no" \
+        --step "wait:IB:boot-branch=wizard-first" \
         --step "wait:IB:desktop-up mode=vbe24" \
         --step "wait:IB:ui-open" \
         --step "wait:IB:ui-step=lang" \
@@ -153,6 +156,17 @@ step_c() {  # $1 = disk carrying the persisted setting
 }
 
 verdict() {
+    # 反假绿：三段日志任一缺失/为空即判 RED，绝不因 FAILS 为空就报 GREEN。
+    # （2026-12-14 02:54 曾因 step_a 续行被注释打断 → stepB/C 根本没跑，仍打 GREEN）
+    MISS=""
+    for f in stepA-install.log stepB-disk.log stepC-reboot.log; do
+        [ -s "$OUT/$f" ] || MISS="$MISS $f"
+    done
+    if [ -n "$MISS" ]; then
+        note "RESULT = RED:missing$MISS"
+        note "install-boot = RED"
+        return
+    fi
     if [ -z "$FAILS" ]; then
         note "RESULT = GREEN"
         note "install-boot = GREEN"

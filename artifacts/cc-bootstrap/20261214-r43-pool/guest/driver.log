@@ -1,0 +1,9 @@
+--- 12-14 00:41 自举线-r43-pool ACQUIRED (budget 15min)
+disk staged: /tmp/catos_qemu_stage_crq7bfpq/disk.img (source 157958 B, fs verify errs=0)
+== stage 1: /bin/cc.ce /SRC/CC.C /BIN/CC2.CE ==
+root@catos:/# /bin/cc.ce /SRC/CC.C /BIN/CC2.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 143360 src 172032 tok 32500 data 131072 sym 1024 st 16 source: /SRC/CC.C 157958 bytes, 31224 tokens code 135060 B, data 89551 B image 224635 bytes OK -> /BIN/CC2.CE [task 1 'cc' exit(0)] root@catos:/# 
+== stage 2: /BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE ==
+root@catos:/# /BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 143360 src 172032 tok 32500 data 131072 sym 1024 st 16 source: /SRC/CC.C 157958 bytes, 31224 tokens code 135060 B, data 89551 B image 224635 bytes OK -> /BIN/CC3.CE [task 1 'CC2' exit(0)] root@catos:/# 
+readback: CC2.CE size=224635 md5=e378b4009589fa16cd2fc6c978a67398
+readback: CC3.CE size=224635 md5=e378b4009589fa16cd2fc6c978a67398
+--- 12-14 00:43 自举线-r43-pool RELEASED rc=0

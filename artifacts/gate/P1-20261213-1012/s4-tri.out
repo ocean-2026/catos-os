@@ -1,0 +1,6 @@
+GREEN logcheck-selftest
+GREEN drag
+GREEN dedup
+GREEN kinds
+PARTIAL gate_all P1-20261213-1012 gates=[drag dedup kinds]
+PARTIAL = GREEN(本片)

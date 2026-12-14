@@ -1,0 +1,1 @@
+window=browser | classification=注册类 INST_KIND_BR (registry.c:177) | entry=gui browser | resolution=1280x1024（串口 GFX:mode=1280x1024x32 src=svga） | open_ok=YES | evidence=BROWSER:open idx=0 | evidence_source=primary | pixel=unique_colors=15 max_stddev=25.84 mean_rgb=34.2,34.9,44.3 | anomaly=无 | png=browser.png

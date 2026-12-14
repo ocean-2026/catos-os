@@ -1,0 +1,1 @@
+window=taskmgr | classification=注册类 INST_KIND_TM (registry.c:181) | entry=gui taskmgr | resolution=1280x1024（串口 GFX:mode=1280x1024x32 src=svga） | open_ok=YES | evidence=TM:open nr=1 sel=0 | evidence_source=primary | pixel=unique_colors=10 max_stddev=23.03 mean_rgb=7.8,7.8,9.5 | anomaly=无 | png=taskmgr.png

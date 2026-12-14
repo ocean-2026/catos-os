@@ -70,11 +70,56 @@ if [ "${REPRO:-0}" = "1" ]; then
     echo "== repro build: -DSETTINGS_REPRO=1 rounds=${REPRO_ROUNDS:-3} =="
 fi
 
+# 设置窗崩溃压力序列（SETTINGS_STRESS=1）：idle 里连续 开/改尺寸/滚动/关。
+# 与 GUI_AUTOSTART=1 搭配由宿主跑 10 分钟，串口判死（T-2026-12-12-07）。
+if [ "${SETTINGS_STRESS:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DSETTINGS_STRESS=1"
+    echo "== stress build: -DSETTINGS_STRESS=1 =="
+fi
+
 # 探针镜像（FM_PROBE=1 / CATOS_FM_PROBE=1）：autostart 跳过阻塞 shell 的 `gui`
 # 桌面命令，便于宿主机向 shell 注入文件管理器探针；宏未定义时行为与主线一致。
 if [ "${CATOS_FM_PROBE:-0}" = "1" ] || [ "${FM_PROBE:-0}" = "1" ]; then
     CFLAGS="$CFLAGS -DCATOS_FM_PROBE"
     echo "== probe build: CATOS_FM_PROBE=1 =="
+fi
+
+# PF:KS 协作帧 ksp 只打印守卫（diag，默认关）。诊断构建 PF_KSP_GUARD=1 开启：
+# schedule_to 协作支校验 next->ksp 的 RA/saved ebp 区间，不符打 PF:KS 行。
+if [ "${PF_KSP_GUARD:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_KSP_GUARD=1"
+    echo "== PF:KS guard build: -DCATOS_PF_KSP_GUARD=1 =="
+fi
+
+# PF A/B 路径二分开关（默认关；仅诊断短路，不动产品主线逻辑）。
+# PF_AB_MOUSE=1: con_mouse_poll 入口直接 return；PF_AB_DIRTY=1: menu_paint_sel 内 mark_dirty 调用短路。
+if [ "${PF_AB_MOUSE:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_AB_MOUSE=1"
+    echo "== A/B: mouse poll shorted =="
+fi
+if [ "${PF_AB_DIRTY:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_AB_DIRTY=1"
+    echo "== A/B: mark_dirty call shorted =="
+fi
+# PF_AB_MOUSE_LOOP=1: con_mouse_poll 入口/观测保留，事件一到即 return，不进 dispatch。
+if [ "${PF_AB_MOUSE_LOOP:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_AB_MOUSE_LOOP=1"
+    echo "== A/B: mouse event loop dispatch shorted =="
+fi
+# PF_AB_PASTE=1: 中键粘贴 paste_hook 一路短路，其余 poll 逻辑保留。
+if [ "${PF_AB_PASTE:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_AB_PASTE=1"
+    echo "== A/B: middle-button paste shorted =="
+fi
+# PF_AB_SEL=1: 左键选区与拖拽重绘短路，其余 poll 逻辑保留。
+if [ "${PF_AB_SEL:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_AB_SEL=1"
+    echo "== A/B: left-selection/drag repaint shorted =="
+fi
+# PF_RAG=1: 返回地址守卫只打印（diag，默认关）。
+if [ "${PF_RAG:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_RAG=1"
+    echo "== PF:RAG return-address guard on =="
 fi
 
 # install-line 预览模式（PREVIEW=1）：安装介质镜像默认只读——界面可浏览、
@@ -227,7 +272,7 @@ $CC -m32 -c boot/boot.s -o build/boot.o
 echo "== compiling cpu.s =="
 $CC -m32 -c src/cpu.s -o build/cpu.o
 
-for src in src/usb_uhci.c src/kernel.c src/boot_mode.c src/bootdev.c src/ro_mode.c src/install.c src/paging.c src/vga.c src/_layout_dummy.c src/render.c src/render_font.c src/be_text.c src/be_gfx.c src/be_vbe.c src/be_vbe24.c src/svga.c src/stubs.c src/ime.c src/keyboard.c src/keys_table.c src/mouse.c src/clip.c src/pager.c src/rtc.c src/shell.c src/fs.c src/ata.c src/ahci.c src/fat.c src/part.c src/ce.c src/net.c src/netstack.c src/builtin_apps.c src/intr.c src/vma.c src/task.c src/hw.c src/snd.c src/diag.c src/serial_log.c src/user.c src/lang.c src/cdeconf.c src/cfg.c src/hive.c src/hivecmd.c src/palette.c src/power.c src/acpi.c src/smp.c src/posix.c src/posix_proc.c src/sec.c src/tui.c src/dash.c src/e1000.c src/es1371.c src/ac97.c src/hda.c src/cs4231a.c src/opl2.c src/crypto.c src/ssh.c src/tls.c src/tls_aes.c src/perf.c src/bench_light.c src/bench_heavy.c src/gui/btable.c src/gui/tree.c src/gui/desc.c src/gui/layout.c src/gui/paint.c src/gui/compose.c src/gui/input.c src/gui/tokens.c src/gui/chrome.c src/gui/notepad.c src/gui/calc.c src/gui/canvas.c src/gui/filemgr.c src/gui/images.c src/gui/browser.c src/gui/taskmgr.c src/gui/instwiz.c src/gui/preview.c src/gui/inputbox.c src/gui/settings.c src/gui/term.c src/gui/cvchan.c src/gui/sak.c src/gui/decl.c src/gui/blkgen.c src/gui/textlayout.c src/gui/font8.c src/gui/icons.c src/gui/svg.c src/gui/sb.c src/gui/registry.c src/gui/lnk.c src/gui/titlebar.c src/gui/shadows.c src/gui/anim.c src/gui/popover.c src/gui/render_surf.c src/gui/glass.c src/gui/cap2probe.c src/gui/cap2p_render.c src/gui/cap2p_text.c src/gui/cap2p_interact.c src/gui/cap2p_ce.c src/third_party/tiny-aes/aes.c src/third_party/uecc/uECC.c src/fpu.c src/dl.c src/fcache.c src/kvheap.c src/lock.c src/locale.c src/inflate.c src/png.c src/_layout_dummy2.c; do
+for src in src/usb_uhci.c src/kernel.c src/boot_mode.c src/bootdev.c src/ro_mode.c src/install.c src/paging.c src/vga.c src/_layout_dummy.c src/render.c src/render_font.c src/be_text.c src/be_gfx.c src/be_vbe.c src/be_vbe24.c src/svga.c src/stubs.c src/ime.c src/keyboard.c src/keys_table.c src/mouse.c src/clip.c src/pager.c src/rtc.c src/shell.c src/fs.c src/ata.c src/ahci.c src/fat.c src/part.c src/ce.c src/net.c src/netstack.c src/builtin_apps.c src/intr.c src/vma.c src/task.c src/hw.c src/snd.c src/diag.c src/serial_log.c src/user.c src/lang.c src/cdeconf.c src/cfg.c src/hive.c src/hivecmd.c src/palette.c src/power.c src/acpi.c src/smp.c src/posix.c src/posix_proc.c src/sec.c src/tui.c src/dash.c src/e1000.c src/es1371.c src/ac97.c src/hda.c src/cs4231a.c src/opl2.c src/crypto.c src/ssh.c src/tls.c src/tls_aes.c src/perf.c src/bench_light.c src/bench_heavy.c src/gui/btable.c src/gui/tree.c src/gui/desc.c src/gui/layout.c src/gui/paint.c src/gui/compose.c src/gui/input.c src/gui/tokens.c src/gui/chrome.c src/gui/notepad.c src/gui/calc.c src/gui/canvas.c src/gui/filemgr.c src/gui/images.c src/gui/browser.c src/gui/taskmgr.c src/gui/instwiz.c src/gui/preview.c src/gui/inputbox.c src/gui/settings.c src/gui/term.c src/gui/cvchan.c src/gui/sak.c src/gui/decl.c src/gui/blkgen.c src/gui/textlayout.c src/gui/font8.c src/gui/icons.c src/gui/svg.c src/gui/sb.c src/gui/registry.c src/gui/cua.c src/gui/lnk.c src/gui/titlebar.c src/gui/shadows.c src/gui/anim.c src/gui/popover.c src/gui/render_surf.c src/gui/glass.c src/gui/cap2probe.c src/gui/cap2p_render.c src/gui/cap2p_text.c src/gui/cap2p_interact.c src/gui/cap2p_ce.c src/third_party/tiny-aes/aes.c src/third_party/uecc/uECC.c src/fpu.c src/dl.c src/fcache.c src/kvheap.c src/lock.c src/locale.c src/inflate.c src/png.c src/_layout_dummy2.c; do
 
     obj="build/$(basename $src .c).o"
     echo "== compiling $src =="
@@ -246,7 +291,7 @@ done
 #   Pass 2: table v2 regenerated from L1 (same entry count, corrected
 #           addresses) -> recompile bsod.o(v2) -> final L2 = build/kernel.pe.
 # v1/v2 have the same size, so L1 and L2 share one layout and v2 stays valid.
-KERNEL_OBJS="build/boot.o build/cpu.o build/user.o build/task.o build/usb_uhci.o build/kernel.o build/boot_mode.o build/bootdev.o build/ro_mode.o build/install.o build/paging.o build/fat.o build/vga.o build/_layout_dummy.o build/render.o build/render_font.o build/be_text.o build/be_gfx.o build/be_vbe.o build/be_vbe24.o build/svga.o build/stubs.o build/ime.o build/keyboard.o build/keys_table.o build/mouse.o build/clip.o build/pager.o build/rtc.o build/shell.o build/fs.o build/ata.o build/ahci.o build/part.o build/ce.o build/net.o build/netstack.o build/builtin_apps.o build/intr.o build/vma.o build/hw.o build/snd.o build/diag.o build/bsod.o build/serial_log.o build/lang.o build/cdeconf.o build/cfg.o build/hive.o build/hivecmd.o build/palette.o build/power.o build/acpi.o build/smp.o build/posix.o build/posix_proc.o build/sec.o build/tui.o build/dash.o build/e1000.o build/es1371.o build/ac97.o build/hda.o build/cs4231a.o build/opl2.o build/crypto.o build/ssh.o build/tls.o build/tls_aes.o build/perf.o build/bench_light.o build/bench_heavy.o build/btable.o build/tree.o build/desc.o build/layout.o build/paint.o build/compose.o build/input.o build/tokens.o build/chrome.o build/notepad.o build/calc.o build/canvas.o build/filemgr.o build/images.o build/browser.o build/taskmgr.o build/instwiz.o build/preview.o build/inputbox.o build/settings.o build/term.o build/cvchan.o build/sak.o build/decl.o build/blkgen.o build/textlayout.o build/font8.o build/icons.o build/svg.o build/sb.o build/registry.o build/lnk.o build/titlebar.o build/shadows.o build/anim.o build/popover.o build/render_surf.o build/glass.o build/cap2probe.o build/cap2p_render.o build/cap2p_text.o build/cap2p_interact.o build/cap2p_ce.o build/aes.o build/uECC.o build/fpu.o build/dl.o build/fcache.o build/kvheap.o build/lock.o build/locale.o build/inflate.o build/png.o build/_layout_dummy2.o"
+KERNEL_OBJS="build/boot.o build/cpu.o build/user.o build/task.o build/usb_uhci.o build/kernel.o build/boot_mode.o build/bootdev.o build/ro_mode.o build/install.o build/paging.o build/fat.o build/vga.o build/_layout_dummy.o build/render.o build/render_font.o build/be_text.o build/be_gfx.o build/be_vbe.o build/be_vbe24.o build/svga.o build/stubs.o build/ime.o build/keyboard.o build/keys_table.o build/mouse.o build/clip.o build/pager.o build/rtc.o build/shell.o build/fs.o build/ata.o build/ahci.o build/part.o build/ce.o build/net.o build/netstack.o build/builtin_apps.o build/intr.o build/vma.o build/hw.o build/snd.o build/diag.o build/bsod.o build/serial_log.o build/lang.o build/cdeconf.o build/cfg.o build/hive.o build/hivecmd.o build/palette.o build/power.o build/acpi.o build/smp.o build/posix.o build/posix_proc.o build/sec.o build/tui.o build/dash.o build/e1000.o build/es1371.o build/ac97.o build/hda.o build/cs4231a.o build/opl2.o build/crypto.o build/ssh.o build/tls.o build/tls_aes.o build/perf.o build/bench_light.o build/bench_heavy.o build/btable.o build/tree.o build/desc.o build/layout.o build/paint.o build/compose.o build/input.o build/tokens.o build/chrome.o build/notepad.o build/calc.o build/canvas.o build/filemgr.o build/images.o build/browser.o build/taskmgr.o build/instwiz.o build/preview.o build/inputbox.o build/settings.o build/term.o build/cvchan.o build/sak.o build/decl.o build/blkgen.o build/textlayout.o build/font8.o build/icons.o build/svg.o build/sb.o build/registry.o build/cua.o build/lnk.o build/titlebar.o build/shadows.o build/anim.o build/popover.o build/render_surf.o build/glass.o build/cap2probe.o build/cap2p_render.o build/cap2p_text.o build/cap2p_interact.o build/cap2p_ce.o build/aes.o build/uECC.o build/fpu.o build/dl.o build/fcache.o build/kvheap.o build/lock.o build/locale.o build/inflate.o build/png.o build/_layout_dummy2.o"
 
 
 cat > src/symtab.inc <<'EOF'
