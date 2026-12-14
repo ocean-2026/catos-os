@@ -149,11 +149,21 @@ static int cua_verb_of(const char *w) {
 /* shell 侧判据：首词是否注入动词（否则原样交 gui_shell_cmd，旧行为不变）。 */
 int cua_is_verb(const char *arg) {
     char w[16]; int n = 0;
+    const char *rest;
     if (!arg) return 0;
     while (*arg == ' ') arg++;
     while (arg[n] && arg[n] != ' ' && n < 15) { w[n] = arg[n]; n++; }
     w[n] = 0;
-    return cua_verb_of(w) != CUA_V_NONE;
+    /* 撞名豁免：drag/hit 既是 CUA 动词，也是 P0 起的探针名（`gui drag` /
+     * `gui hit` 无参跑内核自检、结果走串口 GUI: 行）。整行只有一个词时按
+     * 探针走，带参数（`gui drag 10 20 30 40`）才按 CUA 注入动词处理。 */
+    if (cua_verb_of(w) != CUA_V_NONE) {
+        rest = arg + n;
+        while (*rest == ' ') rest++;
+        if (*rest == 0 && (c_eq(w, "drag") || c_eq(w, "hit"))) return 0;
+        return 1;
+    }
+    return 0;
 }
 
 /* ---- 取词 --------------------------------------------------------------- */
