@@ -1,0 +1,13 @@
+timestamp: 2026-12-14T01:55:45+08:00
+mode: host shim chain (no QEMU, no ISO); judge-only recheck
+host gcc: gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+python: Python 3.12.11
+source: /tmp/r46/cc_align.c
+stage1 log: /tmp/r46/scr/host-stage1.log
+stage2 log: /tmp/r46/scr/host-stage2.log
+code/data: 138106/89593 (stage2 138106/89593)
+CC2: /tmp/r46/scr/CC2.CE
+  size=227723 md5=27456943bbcaba935e8b1fdc6ee9f0ce sha256=d5b5b860b6d8af40ecaf363004a814d4bad8749860354f04b38295f69852b27f
+CC3: /tmp/r46/scr/CC3.CE
+  size=227723 md5=27456943bbcaba935e8b1fdc6ee9f0ce sha256=d5b5b860b6d8af40ecaf363004a814d4bad8749860354f04b38295f69852b27f
+verdict: PASS

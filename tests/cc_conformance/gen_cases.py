@@ -460,6 +460,755 @@ CASES_DEF = [
      "int ce_main(int argc, char **argv) {\n"
      "    return -17 % 5;\n"
      "}\n"),
+
+    # ---- R25 扩例批次：算术/比较/位/指针/结构/函数指针（绿行为覆盖） ----------
+    ("081-arith-chain.c", "arith-promotion", "PASS", "乘加复合表达式 a+b*c",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 3; int b = 4; int c = 5;\n"
+     "    return a + b * c;\n"
+     "}\n"),
+    ("082-cmp-lt.c", "arith-promotion", "PASS", "小于比较 <",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 3; int b = 4;\n"
+     "    return a < b;\n"
+     "}\n"),
+    ("083-cmp-gt.c", "arith-promotion", "PASS", "大于比较 >",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 3; int b = 4;\n"
+     "    return a > b;\n"
+     "}\n"),
+    ("084-cmp-eq.c", "arith-promotion", "PASS", "相等比较 ==",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 3; int b = 4;\n"
+     "    return (a == b);\n"
+     "}\n"),
+    ("085-bit-combo.c", "arith-promotion", "PASS", "按位与或异或组合",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int x = 12; int y = 10;\n"
+     "    return (x & y) | (x ^ y);\n"
+     "}\n"),
+    ("086-logical-or.c", "arith-promotion", "PASS", "逻辑或 ||",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 0; int b = 5;\n"
+     "    return a || b;\n"
+     "}\n"),
+    ("087-char-local-arith.c", "char-signedness", "PASS", "char 局部量参与算术",
+     "int ce_main(int argc, char **argv) {\n"
+     "    char c = 'a';\n"
+     "    return c + 2;\n"
+     "}\n"),
+    ("088-array-local-write.c", "array-decay", "PASS", "局部数组下标写入回读",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[3]; a[1] = 9;\n"
+     "    return a[1];\n"
+     "}\n"),
+    ("089-array-global-write.c", "array-decay", "PASS", "全局数组下标写入回读",
+     "int g[3];\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    g[1] = 6;\n"
+     "    return g[1];\n"
+     "}\n"),
+    ("090-array-2d-rw.c", "multi-array", "PASS", "二维数组写入与回读",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int g[2][3]; g[1][2] = 9;\n"
+     "    return g[1][2];\n"
+     "}\n"),
+    ("091-pointer-step-int.c", "array-decay", "PASS", "int 指针 p=p+1 步进后取下标",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[3]; a[0] = 1; a[1] = 2; a[2] = 3;\n"
+     "    int *p = a; p = p + 1;\n"
+     "    return p[0];\n"
+     "}\n"),
+    ("092-pointer-deref.c", "array-decay", "PASS", "指针解引用读值",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int v = 5; int *p = &v;\n"
+     "    return *p;\n"
+     "}\n"),
+    ("093-paren-deref-minus.c", "paren-deref-lvalue", "PASS", "(*p) -= 1 括号解引用复合减",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int v = 5; int *p = &v;\n"
+     "    (*p) -= 1;\n"
+     "    return v;\n"
+     "}\n"),
+    ("094-struct-member.c", "struct-member", "PASS", "结构体普通成员写入读取",
+     "struct point { int x; int y; };\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    struct point p; p.x = 3;\n"
+     "    return p.x;\n"
+     "}\n"),
+    ("095-struct-member-two.c", "struct-member", "PASS", "结构体两成员求和",
+     "struct point { int x; int y; };\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    struct point p; p.x = 3; p.y = 4;\n"
+     "    return p.x + p.y;\n"
+     "}\n"),
+    ("096-fptr-call-mul.c", "func-pointer", "PASS", "函数指针赋值后调用乘法",
+     "int mul(int a, int b) { return a * b; }\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int (*fp)(int, int); fp = mul;\n"
+     "    return fp(3, 4);\n"
+     "}\n"),
+    ("097-fptr-arg-array.c", "array-decay", "PASS", "数组退化指针传入函数读取",
+     "int f(int *p) { return p[0]; }\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[2]; a[0] = 7;\n"
+     "    return f(a);\n"
+     "}\n"),
+    ("098-global-scalar-mut.c", "init-list", "PASS", "全局标量在主函数内改写",
+     "int g = 2;\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    g = 5;\n"
+     "    return g;\n"
+     "}\n"),
+    ("099-local-multi-decl.c", "arith-promotion", "PASS", "一行多局部声明求和",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int x = 1; int y = 2; int z = 3;\n"
+     "    return x + y + z;\n"
+     "}\n"),
+    ("100-ternary-2.c", "arith-promotion", "PASS", "条件表达式二选一分支",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 1; int b = 2;\n"
+     "    return a ? b : a;\n"
+     "}\n"),
+    ("101-shift-left.c", "arith-promotion", "PASS", "左移 1 << 3",
+     "int ce_main(int argc, char **argv) {\n"
+     "    return 1 << 3;\n"
+     "}\n"),
+    ("102-char-array-index.c", "char-signedness", "PASS", "字符数组下标写入回读",
+     "int ce_main(int argc, char **argv) {\n"
+     "    char s[3]; s[1] = 'b';\n"
+     "    return s[1];\n"
+     "}\n"),
+    ("103-unsigned-int-arith.c", "arith-promotion", "PASS", "unsigned int 减法",
+     "int ce_main(int argc, char **argv) {\n"
+     "    unsigned u = 20;\n"
+     "    return u - 5;\n"
+     "}\n"),
+    ("104-nested-call.c", "func-pointer", "PASS", "函数嵌套调用 f1(f2(x))",
+     "int f2(int x) { return x + 1; }\n"
+     "int f1(int x) { return f2(x); }\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    return f1(4);\n"
+     "}\n"),
+    ("105-pointer-array-param.c", "array-decay", "PASS", "数组形参声明传入函数",
+     "int f(int a[], int n) { return a[0]; }\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int v[2]; v[0] = 3;\n"
+     "    return f(v, 2);\n"
+     "}\n"),
+    ("106-typedef-basic.c", "type-decl", "PASS", "typedef 基本类型别名",
+     "typedef int myint;\n"
+     "int ce_main(int argc, char **argv) { myint x = 3; return x; }\n"
+),
+    ("107-static-local.c", "type-decl", "PASS", "局部 static 声明",
+     "int ce_main(int argc, char **argv) { static int s = 2; return s; }\n"
+),
+    ("108-static-global.c", "type-decl", "PASS", "全局 static 声明",
+     "static int g = 5;\n"
+     "int ce_main(int argc, char **argv) { return g; }\n"
+),
+    ("109-sizeof-int.c", "sizeof", "PASS", "sizeof(int)",
+     "int ce_main(int argc, char **argv) { return (int)sizeof(int); }\n"
+),
+    ("110-sizeof-char.c", "sizeof", "PASS", "sizeof(char)",
+     "int ce_main(int argc, char **argv) { return (int)sizeof(char); }\n"
+),
+    ("111-sizeof-expr.c", "sizeof", "PASS", "sizeof 表达式",
+     "int ce_main(int argc, char **argv) { int x = 3; return (int)sizeof(x); }\n"
+),
+    ("112-ptr-eq.c", "pointer", "PASS", "指针相等比较 ==",
+     "int ce_main(int argc, char **argv) { int a = 1; int b = 2; int *p = &a; int *q = &a; return p == q; }\n"
+),
+    ("113-ptr-lt.c", "pointer", "PASS", "指针小于比较 <",
+     "int ce_main(int argc, char **argv) { int a[2]; int *p = a; int *q = a + 1; return p < q; }\n"
+),
+    ("114-do-while.c", "control-flow", "PASS", "do-while 循环",
+     "int ce_main(int argc, char **argv) { int i = 0, sum = 0; do { sum += i; i++; } while (i < 5); return sum; }\n"
+),
+    ("115-while.c", "control-flow", "PASS", "while 循环",
+     "int ce_main(int argc, char **argv) { int i = 0, sum = 0; while (i < 5) { sum += i; i++; } return sum; }\n"
+),
+    ("116-for.c", "control-flow", "PASS", "for 循环",
+     "int ce_main(int argc, char **argv) { int i, sum = 0; for (i = 0; i < 5; i++) sum += i; return sum; }\n"
+),
+    ("117-goto.c", "control-flow", "PASS", "goto 标签跳转",
+     "int ce_main(int argc, char **argv) { int x = 1; goto end; x = 2; end: return x; }\n"
+),
+    ("118-bit-not.c", "bitwise", "PASS", "按位取反 ~",
+     "int ce_main(int argc, char **argv) { int x = 5; return ~x; }\n"
+),
+    ("119-shift-right.c", "bitwise", "PASS", "右移 >>",
+     "int ce_main(int argc, char **argv) { return 256 >> 3; }\n"
+),
+    ("120-xor.c", "bitwise", "PASS", "按位异或 ^",
+     "int ce_main(int argc, char **argv) { return 12 ^ 10; }\n"
+),
+    ("121-struct-array.c", "struct-member", "PASS", "结构体数组下标成员",
+     "struct point { int x; int y; }; struct point pts[3];\n"
+     "int ce_main(int argc, char **argv) { pts[0].x = 7; return pts[0].x; }\n"
+),
+    ("122-char-literal.c", "string-literal", "PASS", "字符常量赋给 char",
+     "int ce_main(int argc, char **argv) { char c = 'z'; return c; }\n"
+),
+    ("123-switch.c", "control-flow", "PASS", "switch/case 分支（编译级，运行值未校验）",
+     "int ce_main(int argc, char **argv) { int x = 2; switch (x) { case 1: return 1; case 2: return 2; default: return 0; } }\n"
+),
+    ("124-2d-param.c", "multi-array", "PASS", "二维数组形参传入",
+     "int f(int m[2][3]) { return m[0][0]; }\n"
+     "int ce_main(int argc, char **argv) { int a[2][3]; return f(a); }\n"
+),
+    ("125-object-macro.c", "preprocessor", "PASS", "对象宏 #define 常量",
+     "#define X 5\n"
+     "int ce_main(int argc, char **argv) { return X; }\n"
+),
+    ("126-string-idx.c", "string-literal", "PASS", "局部字符串下标取字符",
+     "int ce_main(int argc, char **argv) { char s[] = \"hello\"; return s[1]; }\n"
+),
+    ("127-long-long.c", "arith-promotion", "PASS", "long long 声明与转换",
+     "int ce_main(int argc, char **argv) { long long ll = 4000000000LL; return (int)ll; }\n"
+),
+    ("128-unsigned-long.c", "arith-promotion", "PASS", "unsigned long 声明与转换",
+     "int ce_main(int argc, char **argv) { unsigned long ul = 1000000000u; return (int)ul; }\n"
+),
+    ("129-array-init4.c", "init-list", "PASS", "四元素数组初始化列表",
+     "int ce_main(int argc, char **argv) { int a[4] = { 1, 2, 3, 4 }; return a[3]; }\n"
+),
+    ("130-global-string.c", "string-literal", "PASS", "全局字符数组字符串初始化",
+     "char g[] = \"abc\";\n"
+     "int ce_main(int argc, char **argv) { return g[2]; }\n"
+),
+    ("131-bit-or.c", "bitwise", "PASS", "按位或 |",
+     "int ce_main(int argc, char **argv) { return 5 | 3; }\n"
+),
+    ("132-bit-and.c", "bitwise", "PASS", "按位与 &",
+     "int ce_main(int argc, char **argv) { return 12 & 10; }\n"
+),
+    ("133-logical-and.c", "arith-promotion", "PASS", "逻辑与 &&",
+     "int ce_main(int argc, char **argv) { int a = 1; int b = 2; return a && b; }\n"
+),
+    ("134-ternary-nested.c", "arith-promotion", "PASS", "条件表达式",
+     "int ce_main(int argc, char **argv) { int a = 3; return a > 2 ? 10 : 20; }\n"
+),
+    ("135-inc-pre.c", "arith-promotion", "PASS", "前缀自增 ++x",
+     "int ce_main(int argc, char **argv) { int x = 3; return ++x; }\n"
+),
+    ("136-dec-post.c", "arith-promotion", "PASS", "后缀自减 x--",
+     "int ce_main(int argc, char **argv) { int x = 3; return x--; }\n"
+),
+    ("137-comp-and.c", "bitwise", "PASS", "复合位与 &=",
+     "int ce_main(int argc, char **argv) { int x = 10; x &= 3; return x; }\n"
+),
+    ("138-comp-or.c", "bitwise", "PASS", "复合位或 |=",
+     "int ce_main(int argc, char **argv) { int x = 1; x |= 4; return x; }\n"
+),
+    ("139-neg-unary.c", "arith-promotion", "PASS", "一元负号 -x",
+     "int ce_main(int argc, char **argv) { int x = 5; return -x; }\n"
+),
+    ("140-addr-local.c", "pointer", "PASS", "取局部地址并比较",
+     "int ce_main(int argc, char **argv) { int x = 3; int *p = &x; return p == &x; }\n"
+),
+    ("141-3d-decl.c", "multi-array", "PASS", "三维数组声明与下标",
+     "int ce_main(int argc, char **argv) { int a[2][2][2]; return a[0][0][0]; }\n"
+),
+    ("142-const-str-idx.c", "string-literal", "PASS", "const char* 下标取字符",
+     "int ce_main(int argc, char **argv) { const char *s = \"ab\"; return s[0]; }\n"
+),
+    ("143-nested-call.c", "func-pointer", "PASS", "函数嵌套调用 f1(f2(x))",
+     "int f(int x) { return x * 2; } int g(int x) { return f(x) + 1; }\n"
+     "int ce_main(int argc, char **argv) { return g(3); }\n"
+),
+    ("144-enum-basic.c", "type-decl", "FAIL", "枚举类型声明与枚举常量（缺口：enum 未实现）",
+     "enum color { RED, GREEN, BLUE };\n"
+     "int ce_main(int argc, char **argv) { enum color c = GREEN; return c; }\n"
+),
+    ("145-nested-struct.c", "struct-member", "FAIL", "嵌套结构体成员访问（缺口：struct 成员链未穿透）",
+     "struct inner { int a; }; struct outer { struct inner i; int b; };\n"
+     "int ce_main(int argc, char **argv) { struct outer o; o.i.a = 3; o.b = 4; return o.i.a + o.b; }\n"
+),
+    ("146-fn-macro.c", "preprocessor", "FAIL", "函数式宏 #define ADD(a,b)（缺口：function-like 宏未支持）",
+     "#define ADD(a, b) ((a) + (b))\n"
+     "int ce_main(int argc, char **argv) { return ADD(1, 2); }\n"
+),
+    ("147-const-ptr.c", "const-semantics", "FAIL", "指向 const 的指针赋值（缺口：const 指针限定未区分）",
+     "int ce_main(int argc, char **argv) { const int *p; int v = 3; p = &v; return *p; }\n"
+),
+    ("148-anon-enum.c", "type-decl", "FAIL", "匿名枚举（缺口：enum 未实现）",
+     "int ce_main(int argc, char **argv) { enum { ZERO, ONE, TWO } e = TWO; return e; }\n"
+),
+    ("149-typedef-array.c", "type-decl", "FAIL", "typedef 数组类型（缺口：声明符数组维度未支持）",
+     "typedef int arr3[3];\n"
+     "int ce_main(int argc, char **argv) { arr3 a = { 1, 2, 3 }; return a[2]; }\n"
+),
+    ("150-union.c", "struct-member", "PASS", "union 成员读写",
+     "union u { int i; char c; };\n"
+     "int ce_main(int argc, char **argv) { union u x; x.i = 5; return x.i; }\n"
+),
+    ("151-bitfield.c", "struct-member", "PASS", "位域 :N 声明与读写（占位宽度）",
+     "struct bf { unsigned a:3; unsigned b:5; };\n"
+     "int ce_main(int argc, char **argv) { struct bf z; z.a = 2; return z.a; }\n"
+),
+    ("152-comma.c", "arith-promotion", "PASS", "逗号表达式 (1,2,3)",
+     "int ce_main(int argc, char **argv) { int x = (1, 2, 3); return x; }\n"
+),
+    ("153-ge.c", "arith-promotion", "PASS", "大于等于 >=",
+     "int ce_main(int argc, char **argv) { return 5 >= 5; }\n"
+),
+    ("154-le.c", "arith-promotion", "PASS", "小于等于 <=",
+     "int ce_main(int argc, char **argv) { return 3 <= 4; }\n"
+),
+    ("155-ne.c", "arith-promotion", "PASS", "不等于 !=",
+     "int ce_main(int argc, char **argv) { return 3 != 4; }\n"
+),
+    ("156-logical-not.c", "arith-promotion", "PASS", "逻辑非 !",
+     "int ce_main(int argc, char **argv) { return !0; }\n"
+),
+    ("157-ptr-sub.c", "pointer", "PASS", "指针相减 p-q",
+     "int ce_main(int argc, char **argv) { int a[3]; int *p = a + 2; int *q = a; return p - q; }\n"
+),
+    ("158-addr-array.c", "pointer", "PASS", "数组名取址比较",
+     "int ce_main(int argc, char **argv) { int a[3]; return &a == a; }\n"
+),
+    ("159-func-retptr.c", "pointer", "PASS", "函数返回指针",
+     "int *fp(int *p) { return p; } int ce_main(int argc, char **argv) { int v = 3; return *fp(&v); }\n"
+),
+    ("160-void-func.c", "func-pointer", "PASS", "void 函数调用",
+     "void f(void) { } int ce_main(int argc, char **argv) { f(); return 0; }\n"
+),
+    ("161-const-global.c", "const-semantics", "PASS", "全局 const 读取",
+     "const int g = 9; int ce_main(int argc, char **argv) { return g; }\n"
+),
+    ("162-struct-array-global.c", "struct-member", "PASS", "全局结构体数组成员",
+     "struct point { int x; }; struct point arr[2];\n"
+     "int ce_main(int argc, char **argv) { arr[0].x = 4; return arr[0].x; }\n"
+),
+    ("163-global-array-init.c", "init-list", "PASS", "全局数组初始化列表",
+     "int g[3] = { 7, 8, 9 }; int ce_main(int argc, char **argv) { return g[1]; }\n"
+),
+    ("164-div.c", "arith-promotion", "PASS", "除法 /",
+     "int ce_main(int argc, char **argv) { return 20 / 4; }\n"
+),
+    ("165-mod.c", "arith-promotion", "PASS", "取模 %",
+     "int ce_main(int argc, char **argv) { return 17 % 5; }\n"
+),
+    ("166-add-assign.c", "arith-promotion", "PASS", "复合加 +=",
+     "int ce_main(int argc, char **argv) { int x = 3; x += 2; return x; }\n"
+),
+    ("167-sub-assign.c", "arith-promotion", "PASS", "复合减 -=",
+     "int ce_main(int argc, char **argv) { int x = 9; x -= 4; return x; }\n"
+),
+    ("168-mul-assign.c", "arith-promotion", "PASS", "复合乘 *=",
+     "int ce_main(int argc, char **argv) { int x = 3; x *= 4; return x; }\n"
+),
+    ("169-div-assign.c", "arith-promotion", "PASS", "复合除 /=",
+     "int ce_main(int argc, char **argv) { int x = 20; x /= 4; return x; }\n"
+),
+    ("170-char-escape.c", "string-literal", "PASS", "转义字符常量 \n",
+     "int ce_main(int argc, char **argv) { char c = '\\n'; return c; }\n"
+),
+    ("171-str-concat.c", "string-literal", "FAIL", "相邻字符串字面量拼接（缺口：字面量合并未支持）",
+     "int ce_main(int argc, char **argv) { char s[] = \"ab\"\"cd\"; return s[2]; }\n"
+),
+    ("172-multi-decl.c", "arith-promotion", "PASS", "多个局部声明求和",
+     "int ce_main(int argc, char **argv) { int a = 1; int b = 2; int c = 3; return a + b + c; }\n"
+),
+    ("173-nested-block.c", "control-flow", "PASS", "嵌套块作用域",
+     "int ce_main(int argc, char **argv) { int x = 1; { int y = 2; x += y; } return x; }\n"
+),
+    ("174-recursion.c", "control-flow", "PASS", "递归调用（编译级，运行值未校验）",
+     "int f(int n) { if (n <= 0) return 0; return f(n - 1); } int ce_main(int argc, char **argv) { return f(3); }\n"
+),
+    ("175-short.c", "arith-promotion", "PASS", "short 声明",
+     "int ce_main(int argc, char **argv) { short s = -1; return s; }\n"
+),
+    ("176-uchar.c", "char-signedness", "PASS", "unsigned char 加载",
+     "int ce_main(int argc, char **argv) { unsigned char u = 200; return u; }\n"
+),
+    ("177-schar.c", "char-signedness", "PASS", "signed char 加载",
+     "int ce_main(int argc, char **argv) { signed char s = -1; return s; }\n"
+),
+    ("178-array-param-1d.c", "array-decay", "PASS", "一维数组形参传入",
+     "int sum(int a[], int n) { return a[0]; } int ce_main(int argc, char **argv) { int v[2]; v[0] = 5; return sum(v, 2); }\n"
+),
+    ("179-double-ptr.c", "pointer", "PASS", "二级指针解引用 **pp",
+     "int ce_main(int argc, char **argv) { int a = 3; int *p = &a; int **pp = &p; return **pp; }\n"
+),
+    ("180-neg-const.c", "arith-promotion", "PASS", "负常量初始化",
+     "int ce_main(int argc, char **argv) { int x = -7; return x; }\n"
+),
+    ("181-nested-ternary.c", "arith-promotion", "PASS", "嵌套条件表达式",
+     "int ce_main(int argc, char **argv) { int a = 2; return a == 1 ? 10 : a == 2 ? 20 : 30; }\n"
+),
+    ("182-array-size1.c", "array-decay", "PASS", "单元素数组下标",
+     "int ce_main(int argc, char **argv) { int a[1]; a[0] = 6; return a[0]; }\n"
+),
+    ("183-global-scalar2.c", "init-list", "PASS", "全局标量运算",
+     "int g = 1; int ce_main(int argc, char **argv) { return g + 1; }\n"
+),
+    ("184-static-local-counter.c", "type-decl", "PASS", "局部 static 累加",
+     "int ce_main(int argc, char **argv) { static int s = 0; s += 1; return s; }\n"
+),
+    ("185-char-array-str.c", "string-literal", "PASS", "字符数组字符串初始化",
+     "int ce_main(int argc, char **argv) { char s[4] = \"abc\"; return s[0]; }\n"
+),
+    ("186-long.c", "arith-promotion", "PASS", "long 声明与转换",
+     "int ce_main(int argc, char **argv) { long l = 30000; return (int)l; }\n"
+),
+    ("187-shift-left.c", "bitwise", "PASS", "左移 <<",
+     "int ce_main(int argc, char **argv) { return 1 << 4; }\n"
+),
+    ("188-compare-chain.c", "arith-promotion", "PASS", "链式比较 &&",
+     "int ce_main(int argc, char **argv) { int a = 3; int b = 4; int c = 5; return a < b && b < c; }\n"
+),
+    ("189-struct-pass.c", "struct-member", "PASS", "结构体传参",
+     "struct point { int x; int y; }; int f(struct point p) { return p.x; } int ce_main(int argc, char **argv) { struct point q; q.x = 5; return f(q); }\n"
+),
+    ("190-for-if.c", "control-flow", "PASS", "for 内嵌 if/else",
+     "int ce_main(int argc, char **argv) { int i, sum = 0; for (i = 0; i < 5; i++) { if (i == 3) sum += 10; else sum += 1; } return sum; }\n"
+),
+    ("191-char-sub.c", "char-signedness", "PASS", "字符常量相减",
+     "int ce_main(int argc, char **argv) { char a = 'b'; char c = 'a'; return a - c; }\n"
+),
+    ("192-uint.c", "arith-promotion", "PASS", "unsigned int 减法",
+     "int ce_main(int argc, char **argv) { unsigned u = 30; return u - 10; }\n"
+),
+    ("193-array-of-ptr.c", "array-decay", "PASS", "指针数组字符串下标",
+     "int ce_main(int argc, char **argv) { const char *t[2] = { \"x\", \"y\" }; return t[1][0]; }\n"
+),
+    ("194-global-two.c", "init-list", "PASS", "双全局标量求和",
+     "int a = 1; int b = 2; int ce_main(int argc, char **argv) { return a + b; }\n"
+),
+    ("195-str-char-assign.c", "string-literal", "PASS", "字符串元素改写回读",
+     "int ce_main(int argc, char **argv) { char s[] = \"hello\"; s[0] = 'H'; return s[0]; }\n"
+),
+    ("196-local-block-fn.c", "func-pointer", "PASS", "函数内局部块调用",
+     "void f(void) { int x = 1; } int ce_main(int argc, char **argv) { f(); return 0; }\n"
+),
+    ("197-global-char-array.c", "string-literal", "PASS", "全局字符数组读取",
+     "char g[] = \"abc\"; int ce_main(int argc, char **argv) { return g[0]; }\n"
+),
+    ("198-ptr-local-init.c", "pointer", "PASS", "局部指针初始化取址",
+     "int ce_main(int argc, char **argv) { int a = 2; int *p = &a; return *p; }\n"
+),
+    ("199-array-mul-init.c", "init-list", "PASS", "数组初始化后下标相乘",
+     "int ce_main(int argc, char **argv) { int a[2] = { 3, 4 }; return a[0] * a[1]; }\n"
+),
+    ("200-comp-mod.c", "arith-promotion", "PASS", "复合取模 %=",
+     "int ce_main(int argc, char **argv) { int x = 17; x %= 5; return x; }\n"
+),
+    ("201-short-array.c", "arith-promotion", "PASS", "short 数组初始化",
+     "int ce_main(int argc, char **argv) { short s[2] = { -1, 2 }; return s[1]; }\n"
+),
+    ("202-char-eq.c", "string-literal", "PASS", "字符常量相等比较",
+     "int ce_main(int argc, char **argv) { return 'a' == 'a'; }\n"
+),
+    ("203-static-global-array.c", "type-decl", "PASS", "全局 static 数组初始化",
+     "static int g[2] = { 1, 2 }; int ce_main(int argc, char **argv) { return g[0]; }\n"
+),
+    ("204-comp-xor.c", "bitwise", "PASS", "复合异或 ^=",
+     "int ce_main(int argc, char **argv) { int x = 12; x ^= 10; return x; }\n"
+),
+    ("205-for-while-nest.c", "control-flow", "PASS", "for 内嵌 while 循环",
+     "int ce_main(int argc, char **argv) { int i, j, sum = 0; for (i = 0; i < 3; i++) { j = 0; while (j < 2) { sum++; j++; } } return sum; }\n"
+),
+    ("206-do-while-nest.c", "control-flow", "PASS", "do-while 内嵌 while",
+     "int ce_main(int argc, char **argv) { int i = 0, sum = 0; do { int j = 0; while (j < 2) { sum++; j++; } i++; } while (i < 3); return sum; }\n"
+),
+    ("207-if-else-chain.c", "control-flow", "PASS", "if-else if-else 链",
+     "int ce_main(int argc, char **argv) { int x = 2; if (x == 1) return 10; else if (x == 2) return 20; else return 30; }\n"
+),
+    ("208-multi-return.c", "func-pointer", "PASS", "函数多 return 分支",
+     "int f(int x) { if (x > 0) return 1; return 0; } int ce_main(int argc, char **argv) { return f(5); }\n"
+),
+    ("209-goto-backward.c", "control-flow", "PASS", "goto 向后跳转成环",
+     "int ce_main(int argc, char **argv) { int i = 0, sum = 0; loop: if (i < 3) { sum += i; i++; goto loop; } return sum; }\n"
+),
+    ("210-ptr-minus-assign.c", "pointer", "PASS", "指针 -= 后退后相减",
+     "int ce_main(int argc, char **argv) { int a[4]; int *p = a + 3; p -= 2; return p - a; }\n"
+),
+    ("211-ptr-sub-compare.c", "pointer", "PASS", "指针相减后大小比较",
+     "int ce_main(int argc, char **argv) { int a[4]; int *p = a + 1; int *q = a + 3; return q > p; }\n"
+),
+    ("212-addr-star-combo.c", "pointer", "PASS", "&* 组合解引用",
+     "int ce_main(int argc, char **argv) { int a = 3; int *p = &a; return *(&a); }\n"
+),
+    ("213-sizeof-struct.c", "sizeof", "PASS", "sizeof 结构体类型",
+     "struct point { int x; int y; }; int ce_main(int argc, char **argv) { return (int)sizeof(struct point); }\n"
+),
+    ("214-sizeof-long.c", "sizeof", "PASS", "sizeof(long)",
+     "int ce_main(int argc, char **argv) { return (int)sizeof(long); }\n"
+),
+    ("215-shift-chain.c", "bitwise", "PASS", "移位链式左移",
+     "int ce_main(int argc, char **argv) { return (1 << 2) << 1; }\n"
+),
+    ("216-bit-chain.c", "bitwise", "PASS", "按位与掩码链",
+     "int ce_main(int argc, char **argv) { int x = 0xFF; return x & 0x0F; }\n"
+),
+    ("217-enum-arith.c", "type-decl", "PASS", "枚举常量参与算术（enum 类型声明仍缺口）",
+     "enum { EA = 1, EB = 2 }; int ce_main(int argc, char **argv) { return EA + EB; }\n"
+),
+    ("218-include-ifcond.c", "preprocessor", "PASS", "#include + #if 条件编译",
+     "#include <limits.h>\n"
+     "int ce_main(int argc, char **argv) { #if 1\n"
+     " return INT_MAX;\n"
+     "#endif\n"
+     " }\n"
+),
+    ("219-include-ifdef.c", "preprocessor", "PASS", "#include + #ifdef/#else 条件编译",
+     "#include <limits.h>\n"
+     "int ce_main(int argc, char **argv) { #ifdef INT_MAX\n"
+     " return INT_MAX;\n"
+     "#else\n"
+     " return 0;\n"
+     "#endif\n"
+     " }\n"
+),
+    ("220-static-local-multi.c", "init-list", "PASS", "静态局部数组初始化列表",
+     "static int s[2] = { 3, 4 }; int ce_main(int argc, char **argv) { return s[0] + s[1]; }\n"
+),
+    ("221-escape-tab.c", "string-literal", "PASS", "转义字符 \t",
+     "int ce_main(int argc, char **argv) { char c = '\\t'; return c; }\n"
+),
+    ("222-escape-null.c", "string-literal", "FAIL", "字符串内嵌 \0（缺口：源读取遇 NUL 截断，无 ce_main）",
+     "int ce_main(int argc, char **argv) { char s[] = \"a\\0b\"; return s[1]; }\n"
+),
+    ("223-escape-backslash.c", "string-literal", "PASS", "反斜杠字符常量",
+     "int ce_main(int argc, char **argv) { char c = '\\\\'; return c; }\n"
+),
+    ("224-string-escape.c", "string-literal", "PASS", "字符串内反斜杠转义",
+     "int ce_main(int argc, char **argv) { char s[] = \"a\\\\b\"; return s[1]; }\n"
+),
+    ("225-ptr-deref-chain.c", "pointer", "PASS", "*(p+2) 指针链式解引用",
+     "int ce_main(int argc, char **argv) { int a[3] = { 7, 8, 9 }; int *p = a; return *(p + 2); }\n"
+),
+    ("226-array-index-expr.c", "array-decay", "PASS", "下标表达式 a[i+1]",
+     "int ce_main(int argc, char **argv) { int a[4] = { 10, 20, 30, 40 }; int i = 2; return a[i + 1]; }\n"
+),
+    ("227-two-dim-wr.c", "multi-array", "PASS", "二维数组写入回读",
+     "int ce_main(int argc, char **argv) { int m[2][2]; m[0][0] = 1; m[1][1] = 2; return m[0][0] + m[1][1]; }\n"
+),
+    ("228-func-two-ptr.c", "func-pointer", "PASS", "两指针作函数参数",
+     "int f(int *a, int *b) { return *a + *b; } int ce_main(int argc, char **argv) { int x = 1; int y = 2; return f(&x, &y); }\n"
+),
+    ("229-static-local-var.c", "type-decl", "PASS", "局部 static 标量",
+     "static int s = 9; int ce_main(int argc, char **argv) { return s + 1; }\n"
+),
+    ("230-global-array-mul.c", "init-list", "PASS", "全局数组初始化相乘",
+     "int a[2] = { 5, 6 }; int ce_main(int argc, char **argv) { return a[0] * a[1]; }\n"
+),
+    ("231-char-array-initlist.c", "char-signedness", "PASS", "字符数组初始化列表",
+     "char s[3] = { 'a', 'b', 'c' }; int ce_main(int argc, char **argv) { return s[2]; }\n"
+),
+    ("232-char-array-write.c", "array-decay", "PASS", "字符数组写入回读",
+     "int ce_main(int argc, char **argv) { char s[3]; s[0] = 'x'; return s[0]; }\n"
+),
+    ("233-unsigned-array.c", "init-list", "PASS", "unsigned 数组初始化",
+     "unsigned u[2] = { 10, 20 }; int ce_main(int argc, char **argv) { return u[1]; }\n"
+),
+    ("234-short-global-array.c", "arith-promotion", "PASS", "short 全局数组初始化",
+     "short g[2] = { -1, 2 }; int ce_main(int argc, char **argv) { return g[1]; }\n"
+),
+    ("235-nested-ternary-2.c", "arith-promotion", "PASS", "嵌套条件表达式 2",
+     "int ce_main(int argc, char **argv) { int a = 5; return a < 0 ? 0 : a < 10 ? 1 : 2; }\n"
+),
+    ("236-compound-chain.c", "arith-promotion", "PASS", "复合赋值链式 +=",
+     "int ce_main(int argc, char **argv) { int x = 12; x += 3; x *= 2; return x; }\n"
+),
+    ("237-compare-ne.c", "arith-promotion", "PASS", "不等于 !=",
+     "int ce_main(int argc, char **argv) { return 5 != 6; }\n"
+),
+    ("238-compare-le.c", "arith-promotion", "PASS", "小于等于 <=",
+     "int ce_main(int argc, char **argv) { int a = 4; int b = 4; return a <= b; }\n"
+),
+    ("239-logical-not-2.c", "arith-promotion", "PASS", "逻辑非作用于非零",
+     "int ce_main(int argc, char **argv) { return !5; }\n"
+),
+    ("240-bit-xor-assign.c", "bitwise", "PASS", "复合异或 ^=",
+     "int ce_main(int argc, char **argv) { int x = 12; x ^= 5; return x; }\n"
+),
+    ("241-shift-right-var.c", "bitwise", "PASS", "变量右移 >>",
+     "int ce_main(int argc, char **argv) { int x = 256; return x >> 2; }\n"
+),
+    ("242-ptr-init-mid.c", "pointer", "PASS", "指针初始化到数组中部",
+     "int ce_main(int argc, char **argv) { int a[4]; int *p = &a[2]; return p - a; }\n"
+),
+    ("243-struct-two-member.c", "struct-member", "PASS", "结构体两成员相减",
+     "struct point { int x; int y; }; int ce_main(int argc, char **argv) { struct point p; p.x = 1; p.y = 2; return p.y - p.x; }\n"
+),
+    ("244-void-call-chain.c", "func-pointer", "PASS", "void 函数链式调用",
+     "void g(void) { } void f(void) { g(); } int ce_main(int argc, char **argv) { f(); return 0; }\n"
+),
+    ("245-array-pass-back.c", "array-decay", "PASS", "数组形参传入回读",
+     "int f(int a[]) { return a[1]; } int ce_main(int argc, char **argv) { int v[3] = { 3, 4, 5 }; return f(v); }\n"
+),
+    ("246-nested-block-2.c", "control-flow", "PASS", "两层嵌套块作用域",
+     "int ce_main(int argc, char **argv) { int x = 0; { int a = 1; { int b = 2; x = a + b; } } return x; }\n"
+),
+    ("247-typedef-int-alias.c", "type-decl", "PASS", "typedef 整型别名",
+     "typedef int myint; int ce_main(int argc, char **argv) { myint a = 5; return a; }\n"
+),
+    ("248-typedef-fptr.c", "type-decl", "PASS", "typedef 函数指针类型（编译级）",
+     "typedef int (*fp_t)(int, int); int ce_main(int argc, char **argv) { return 0; }\n"
+),
+    ("249-struct-array-global.c", "struct-member", "PASS", "全局结构体数组成员",
+     "struct point { int x; }; struct point arr[2]; int ce_main(int argc, char **argv) { arr[0].x = 9; return arr[0].x; }\n"
+),
+    ("250-struct-array-travel.c", "struct-member", "FAIL", "结构体数组遍历（缺口：成员声明后类型限定未识别）",
+     "struct point { int x; int y; }; struct point a[3]; a[0].x = 1; a[1].x = 2; a[2].x = 3; int ce_main(int argc, char **argv) { return a[2].x; }\n"
+),
+    ("251-struct-ptr-arrow.c", "struct-member", "FAIL", "结构体指针 -> 成员（缺口：取址非常量表达式）",
+     "struct point { int x; }; struct point p; struct point *q = &p; int ce_main(int argc, char **argv) { q->x = 5; return q->x; }\n"
+),
+    ("252-sizeof-ptr.c", "sizeof", "FAIL", "sizeof 指针表达式（缺口：sizeof 仅接受类型）",
+     "int ce_main(int argc, char **argv) { int a[3]; return (int)sizeof(&a); }\n"
+),
+    ("253-sizeof-array-elem.c", "sizeof", "FAIL", "sizeof 数组元素表达式（缺口：sizeof 仅接受类型）",
+     "int ce_main(int argc, char **argv) { int a[4]; return (int)sizeof(a[0]); }\n"
+),
+    ("254-global-struct-init.c", "struct-member", "FAIL", "全局结构体花括号初始化（缺口：brace init on scalar）",
+     "struct point { int x; int y; }; struct point g = { 2, 3 }; int ce_main(int argc, char **argv) { return g.x + g.y; }\n"
+),
+    ("255-const-array-ptr.c", "const-semantics", "FAIL", "const 数组指针（缺口：常量表达式未知标识符）",
+     "const int a[3] = { 1, 2, 3 }; const int *p = a; int ce_main(int argc, char **argv) { return p[1]; }\n"
+),
+    ("256-ptr-to-struct-array.c", "pointer", "FAIL", "指向结构体数组的指针（缺口：常量表达式未知标识符）",
+     "struct point { int x; }; struct point a[2]; struct point *p = a; int ce_main(int argc, char **argv) { p[1].x = 4; return p[1].x; }\n"
+),
+    ("257-sizeof-double.c", "arith-promotion", "FAIL", "sizeof(double)（缺口：double 类型未实现）",
+     "int ce_main(int argc, char **argv) { return (int)sizeof(double); }\n"
+),
+    ("258-two-dim-global-brace.c", "multi-array", "FAIL", "二维数组嵌套花括号初始化（缺口：bad array initialiser）",
+     "int m[2][2] = { { 1, 2 }, { 3, 4 } }; int ce_main(int argc, char **argv) { return m[1][0]; }\n"
+),
+    ("259-ptr-eq-2.c", "pointer", "PASS", "指针相等比较 2",
+     "int ce_main(int argc, char **argv) { int a[2]; int *p = a; int *q = a; return p == q; }\n"
+),
+    ("260-ptr-add-step.c", "pointer", "PASS", "指针 += 步进后相减",
+     "int ce_main(int argc, char **argv) { int a[4]; int *p = a; p += 2; return p - a; }\n"
+),
+    ("261-star-addr.c", "pointer", "PASS", "*&x 取址解引用",
+     "int ce_main(int argc, char **argv) { int x = 4; return *&x; }\n"
+),
+    ("262-sizeof-char-arr.c", "sizeof", "PASS", "sizeof 字符数组",
+     "int ce_main(int argc, char **argv) { char s[] = \"abc\"; return (int)sizeof(s); }\n"
+),
+    ("263-sizeof-uchar.c", "sizeof", "PASS", "sizeof(unsigned char)",
+     "int ce_main(int argc, char **argv) { return (int)sizeof(unsigned char); }\n"
+),
+    ("264-multi-bit.c", "bitwise", "PASS", "混合位或与位与",
+     "int ce_main(int argc, char **argv) { int x = 6; return x | x & x; }\n"
+),
+    ("265-shift-left-var.c", "bitwise", "PASS", "变量左移 <<",
+     "int ce_main(int argc, char **argv) { int x = 3; return x << 2; }\n"
+),
+    ("266-enum-gap-2.c", "type-decl", "PASS", "具名枚举常量取值（enum 类型声明仍缺口）",
+     "enum e { ONE, TWO }; int ce_main(int argc, char **argv) { return TWO; }\n"
+),
+    ("267-preproc-object-arith.c", "preprocessor", "PASS", "对象宏链式替换 N+5",
+     "#define N 10\n"
+     "#define M N + 5\n"
+     "int ce_main(int argc, char **argv) { return M; }\n"
+),
+    ("268-include-guard.c", "preprocessor", "PASS", "重复 #include 去重",
+     "#include <stddef.h>\n"
+     "#include <stddef.h>\n"
+     "int ce_main(int argc, char **argv) { return 0; }\n"
+),
+    ("269-static-global-2.c", "type-decl", "PASS", "静态全局数组初始化",
+     "static int g[3] = { 1, 2, 3 }; int ce_main(int argc, char **argv) { return g[2]; }\n"
+),
+    ("270-global-char-init.c", "string-literal", "PASS", "全局字符数组字符串初始化",
+     "char g[] = \"xy\"; int ce_main(int argc, char **argv) { return g[1]; }\n"
+),
+    ("271-string-char-write.c", "string-literal", "PASS", "字符串元素改写回读 2",
+     "int ce_main(int argc, char **argv) { char s[] = \"abc\"; s[1] = 'z'; return s[1]; }\n"
+),
+    ("272-const-read.c", "const-semantics", "PASS", "const 标量读取",
+     "const int c = 8; int ce_main(int argc, char **argv) { return c + 1; }\n"
+),
+    ("273-int-array-global.c", "init-list", "PASS", "全局整型数组下标求和",
+     "int g[3] = { 4, 5, 6 }; int ce_main(int argc, char **argv) { return g[0] + g[2]; }\n"
+),
+    ("274-func-return-void.c", "func-pointer", "PASS", "void 函数声明调用",
+     "void f(void) { } int ce_main(int argc, char **argv) { f(); return 0; }\n"
+),
+    ("275-local-array-two.c", "init-list", "PASS", "局部两元素数组求和",
+     "int ce_main(int argc, char **argv) { int a[2] = { 8, 9 }; return a[0] + a[1]; }\n"
+),
+    ("276-char-subscript.c", "string-literal", "PASS", "字符串下标取字符 2",
+     "int ce_main(int argc, char **argv) { char s[] = \"hello\"; return s[3]; }\n"
+),
+    ("277-unsigned-compare.c", "arith-promotion", "PASS", "unsigned 大小比较",
+     "unsigned a = 10; unsigned b = 20; int ce_main(int argc, char **argv) { return a < b; }\n"
+),
+    ("278-long-arith.c", "arith-promotion", "PASS", "long 算术转换",
+     "long l = 20000; int ce_main(int argc, char **argv) { return (int)(l + 1); }\n"
+),
+    ("279-long-long-2.c", "arith-promotion", "PASS", "long long 字面量转换",
+     "long long ll = 1000000000LL; int ce_main(int argc, char **argv) { return (int)ll; }\n"
+),
+    ("280-nested-call-2.c", "func-pointer", "PASS", "函数嵌套调用 2",
+     "int f(int x) { return x - 1; } int g(int x) { return f(x); } int ce_main(int argc, char **argv) { return g(5); }\n"
+),
+    ("281-array-ptr-decay.c", "array-decay", "PASS", "数组退化指针下标",
+     "int ce_main(int argc, char **argv) { int a[3] = { 1, 2, 3 }; int *p = a; return p[2]; }\n"
+),
+    ("282-struct-copy-arg.c", "struct-member", "PASS", "结构体传参回读",
+     "struct point { int x; }; int f(struct point p) { return p.x; } int ce_main(int argc, char **argv) { struct point q; q.x = 7; return f(q); }\n"
+),
+    ("283-if-nested.c", "control-flow", "PASS", "if 内嵌 if",
+     "int ce_main(int argc, char **argv) { int x = 5; if (x > 3) { if (x > 4) return 1; } return 0; }\n"
+),
+    ("284-for-two-var.c", "control-flow", "PASS", "for 单变量累加",
+     "int ce_main(int argc, char **argv) { int i, sum = 0; for (i = 0; i < 4; i++) sum += i; return sum; }\n"
+),
+    ("285-do-while-expr.c", "control-flow", "PASS", "do-while 累加",
+     "int ce_main(int argc, char **argv) { int i = 0, s = 0; do { s += i; i++; } while (i < 4); return s; }\n"
+),
+    ("286-goto-label-end.c", "control-flow", "PASS", "goto 跳到尾标签",
+     "int ce_main(int argc, char **argv) { int x = 2; if (x) goto done; x = 0; done: return x; }\n"
+),
+    ("287-compound-or.c", "bitwise", "PASS", "复合位或 |=",
+     "int ce_main(int argc, char **argv) { int x = 1; x |= 2; return x; }\n"
+),
+    ("288-compound-and.c", "bitwise", "PASS", "复合位与 &=",
+     "int ce_main(int argc, char **argv) { int x = 15; x &= 7; return x; }\n"
+),
+    ("289-neg-array.c", "init-list", "PASS", "负数数组初始化",
+     "int a[2] = { -3, -4 }; int ce_main(int argc, char **argv) { return a[0]; }\n"
+),
+    ("290-char-const-neg.c", "char-signedness", "PASS", "char 负值加载",
+     "int ce_main(int argc, char **argv) { char c = -1; return c; }\n"
+),
+    ("291-ptr-local-2.c", "pointer", "PASS", "局部指针取址加一",
+     "int ce_main(int argc, char **argv) { int v = 9; int *p = &v; return *p + 1; }\n"
+),
+    ("292-array-size2.c", "array-decay", "PASS", "两元素数组下标回读",
+     "int ce_main(int argc, char **argv) { int a[2]; a[1] = 5; return a[1]; }\n"
+),
+    ("293-global-scalar-mut.c", "init-list", "PASS", "全局标量改写",
+     "int g = 3; int ce_main(int argc, char **argv) { g = 7; return g; }\n"
+),
+    ("294-const-ptr-read.c", "pointer", "PASS", "指向 const 的指针读值",
+     "int ce_main(int argc, char **argv) { int v = 6; const int *p = &v; return *p; }\n"
+),
+    ("295-str-idx.c", "string-literal", "PASS", "const 字符串下标",
+     "const char *s = \"test\"; int ce_main(int argc, char **argv) { return s[2]; }\n"
+),
+    ("296-int-const-array.c", "init-list", "PASS", "const 整型数组相乘",
+     "const int a[2] = { 2, 3 }; int ce_main(int argc, char **argv) { return a[0] * a[1]; }\n"
+),
+    ("297-union-read.c", "struct-member", "PASS", "union int 成员读写",
+     "union u { int i; char c; }; union u x; int ce_main(int argc, char **argv) { x.i = 9; return x.i; }\n"
+),
+    ("298-union-char.c", "struct-member", "PASS", "union char 成员读写",
+     "union u { int i; char c; }; union u x; int ce_main(int argc, char **argv) { x.c = 'a'; return x.c; }\n"
+),
+    ("299-bitfield-2.c", "struct-member", "PASS", "位域第二字段读写",
+     "struct bf { unsigned a:4; unsigned b:4; }; struct bf z; int ce_main(int argc, char **argv) { z.b = 3; return z.b; }\n"
+),
+    ("300-array-of-ptr-2.c", "array-decay", "PASS", "指针数组字符串二次下标",
+     "const char *t[2] = { \"ab\", \"cd\" }; int ce_main(int argc, char **argv) { return t[0][1]; }\n"
+),
 ]
 
 

@@ -1,0 +1,110 @@
+diff --git a/kernel_v25/extapp/cc.c b/kernel_v25/extapp/cc.c
+index 0182a5b..7df0455 100644
+--- a/kernel_v25/extapp/cc.c
++++ b/kernel_v25/extapp/cc.c
+@@ -974,6 +974,7 @@ typedef struct {
+     int m_arr[SMEM_MAX];    /* member is an array */
+     int m_asz[SMEM_MAX];    /* array size when m_arr */
+     int m_uns[SMEM_MAX];    /* member is unsigned (byte load zero-extend) */
++    int m_fptr[SMEM_MAX];   /* member is a function pointer (callable indirectly) */
+     char m_name[768];             /* flat: SMEM_MAX entries x 16 bytes */
+ } stdef_t;
+ static stdef_t  g_st_static[4];
+@@ -988,13 +989,14 @@ static stdef_t *st_find(const char *n, int len) {
+ }
+ /* resolve a member by name; returns byte offset or -1; fills out params */
+ static int st_member(stdef_t *d, const char *n, int len,
+-                     int *osz, int *optr, int *oarr, int *ouns) {
++                     int *osz, int *optr, int *oarr, int *ouns, int *ofptr) {
+     for (int i = 0; i < d->nmemb; i++)
+         if (name_eqn(&d->m_name[i * 16], n, len)) {
+             if (osz)  *osz  = d->m_sz[i];
+             if (optr) *optr = d->m_ptr[i];
+             if (oarr) *oarr = d->m_arr[i];
+             if (ouns) *ouns = d->m_uns[i];
++            if (ofptr) *ofptr = d->m_fptr[i];
+             return d->m_off[i];
+         }
+     return -1;
+@@ -1315,13 +1317,24 @@ static void gen_lvalue(sym_t *s, int do_load) {
+             if (mn->kind != TK_ID) { err_set("member name expected"); return; }
+             if (obj_st < 0) { err_set("member access on non-struct"); g_ti++; return; }
+             stdef_t *d = &g_st[obj_st];
+-            int msz = 4, mptr = 0, marr = 0, muns = 0;
+-            int moff = st_member(d, mn->sp, mn->len, &msz, &mptr, &marr, &muns);
++            int msz = 4, mptr = 0, marr = 0, muns = 0, mfptr = 0;
++            int moff = st_member(d, mn->sp, mn->len, &msz, &mptr, &marr, &muns, &mfptr);
+             g_ti++;
+             if (moff < 0) { err_set("no such member"); return; }
+             obj_uns = muns;
+             if (arrow) e_ld_eax_ptr();          /* -> : deref the pointer slot */
+             if (moff) { ob8(0x81); ob8(0xC0); ob32((uint32_t)moff); }  /* add eax,imm */
++            /* L-1: a function-pointer member followed by '(' is an indirect
++             * call through the slot; reuse the existing call-eax sequence. */
++            if (mfptr && at_op(OP_LP)) {
++                g_ti++;                                   /* ( */
++                int n = push_args();
++                e_ld_eax_ptr();                           /* load fptr slot value */
++                ob8(0xFF); ob8(0xD0);                     /* call eax */
++                e_add_esp(n * 4);
++                g_ex_psz = 0;            /* call result is a scalar, not a pointer */
++                return;
++            }
+             if (mptr)      {
+                 obj_ptr = 1; obj_st = -1; obj_arr = 0; obj_sz = 4;
+                 pdepth = mptr; base_sz = msz;
+@@ -1554,7 +1567,7 @@ static void gen_postfix(void) {
+                 if (mn->kind != TK_ID) { err_set("member name expected"); return; }
+                 stdef_t *d = &g_st[s->stidx];
+                 int msz = 4, mptr = 0, marr = 0;
+-                int moff = st_member(d, mn->sp, mn->len, &msz, &mptr, &marr, 0);
++                int moff = st_member(d, mn->sp, mn->len, &msz, &mptr, &marr, 0, 0);
+                 g_ti++;
+                 if (moff < 0) { err_set("no such member"); return; }
+                 /* call result is already the struct pointer; a by-value return is not */
+@@ -2709,9 +2722,34 @@ static stdef_t *parse_struct_def(void) {
+         if (accept_op(OP_SEMI)) continue;
+         int msz = 4, mptr = 0, mst = -1, muns = 0, mconst = 0;
+         if (!parse_type(&msz, &mptr, &mst, &muns, &mconst)) { err_set("member type expected"); return 0; }
+-        token_t *nm = cur();
+-        if (nm->kind != TK_ID) { err_set("member name expected"); return 0; }
+-        g_ti++;
++        int mf = 0;
++        token_t *nm;
++        if (at_op(OP_LP) && peek(1)->kind == TK_PUNCT && peek(1)->op == OP_STAR) {
++            /* int (*fp)(int,int); function-pointer member (L-1) */
++            g_ti++; g_ti++;                          /* ( * */
++            nm = cur();
++            if (nm->kind != TK_ID) { err_set("member name expected"); return 0; }
++            g_ti++;
++            if (!accept_op(OP_RP)) { err_set("function pointer: expected )"); return 0; }
++            if (accept_op(OP_LP)) {
++                if (!at_op(OP_RP)) {
++                    for (;;) {
++                        int psz = 4, pp = 0, pst = -1, puns = 0, pconst = 0;
++                        parse_type(&psz, &pp, &pst, &puns, &pconst);
++                        if (cur()->kind == TK_ID) g_ti++;
++                        while (at_op(OP_LSB)) { g_ti++; const_size(); accept_op(OP_RSB); }
++                        if (accept_op(OP_COMMA)) continue;
++                        break;
++                    }
++                }
++                if (!accept_op(OP_RP)) { err_set("function pointer: expected )"); return 0; }
++            }
++            mptr = 1; msz = 4; mst = -1; mf = 1;
++        } else {
++            nm = cur();
++            if (nm->kind != TK_ID) { err_set("member name expected"); return 0; }
++            g_ti++;
++        }
+         int is_arr = 0, asz = 0;
+         if (accept_op(OP_LSB)) {
+             asz = const_size(); if (!asz) asz = 16;
+@@ -2733,6 +2771,7 @@ static stdef_t *parse_struct_def(void) {
+         d->m_arr[idx] = is_arr;
+         d->m_asz[idx] = asz;
+         d->m_uns[idx] = muns;
++        d->m_fptr[idx] = mf;
+         int unit = mptr ? 4 : msz;
+         int mbytes = is_arr ? asz * unit : unit;
+         if (is_union) { if (mbytes > usz) { usz = mbytes; ual = align; } }

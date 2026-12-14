@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 139264 src 172032 tok 32500 data 131072 sym 1024 st 16
+source: /tmp/r41/fpl/host/CC.C
+  158372 bytes, 31336 tokens
+  code 135604 B, data 89601 B
+  image 225229 bytes
+OK -> /tmp/r41/fpl/host/bin/CC2.CE

@@ -1,0 +1,55 @@
+diff --git a/kernel_v25/extapp/cc.c b/kernel_v25/extapp/cc.c
+index 0540c57..24db87b 100644
+--- a/kernel_v25/extapp/cc.c
++++ b/kernel_v25/extapp/cc.c
+@@ -1322,6 +1322,18 @@ static void gen_lvalue(sym_t *s, int do_load) {
+             obj_uns = muns;
+             if (arrow) e_ld_eax_ptr();          /* -> : deref the pointer slot */
+             if (moff) { ob8(0x81); ob8(0xC0); ob32((uint32_t)moff); }  /* add eax,imm */
++            /* fptr member called: b.fp(...) / bp->fp(...).  member address is in
++             * eax; load the slot and reuse the existing indirect `call eax`
++             * sequence (same shape as the p32 fptr-slot call), no new emitter. */
++            if (mptr && at_op(OP_LP)) {
++                g_ti++;                                   /* ( */
++                int n = push_args();
++                e_ld_eax_ptr();                           /* load fptr slot value */
++                ob8(0xFF); ob8(0xD0);                     /* call eax */
++                e_add_esp(n * 4);
++                g_ex_psz = 0;            /* call result is a scalar, not a pointer */
++                return;
++            }
+             if (mptr)      {
+                 obj_ptr = 1; obj_st = -1; obj_arr = 0; obj_sz = 4;
+                 pdepth = mptr; base_sz = msz;
+@@ -2725,8 +2737,29 @@ static stdef_t *parse_struct_def(void) {
+         int msz = 4, mptr = 0, mst = -1, muns = 0, mconst = 0;
+         if (!parse_type(&msz, &mptr, &mst, &muns, &mconst)) { err_set("member type expected"); return 0; }
+         token_t *nm = cur();
+-        if (nm->kind != TK_ID) { err_set("member name expected"); return 0; }
+-        g_ti++;
++        if (nm->kind == TK_PUNCT && nm->op == OP_LP && peek_op(1, OP_STAR)) {
++            /* int (*fp)(...); fptr member: a plain 4-byte pointer slot, reuse
++             * the existing pointer-member plumbing; no new per-member field. */
++            g_ti++; g_ti++;                                  /* ( * */
++            nm = cur();
++            if (nm->kind != TK_ID) { err_set("member name expected"); return 0; }
++            g_ti++;
++            if (!accept_op(OP_RP)) { err_set("function pointer: expected )"); return 0; }
++            if (at_op(OP_LP)) {                              /* skip balanced param list */
++                int depth = 0;
++                do {
++                    if (cur()->kind == TK_PUNCT) {
++                        if (cur()->op == OP_LP) depth++;
++                        else if (cur()->op == OP_RP) depth--;
++                    }
++                    g_ti++;
++                } while (depth > 0 && cur()->kind != TK_EOF);
++            }
++            mptr = 1; msz = 4;
++        } else {
++            if (nm->kind != TK_ID) { err_set("member name expected"); return 0; }
++            g_ti++;
++        }
+         int is_arr = 0, asz = 0;
+         if (accept_op(OP_LSB)) {
+             asz = const_size(); if (!asz) asz = 16;

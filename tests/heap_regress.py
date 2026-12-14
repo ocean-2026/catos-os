@@ -32,12 +32,13 @@ import re
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from qemu_driver import (clear_screen, cmd, find_qemu, kill_qemu,  # noqa: E402
                           read_screen, screen_text, sendkey, type_text,
-                          wait_for_prompt, force_text)
+                          wait_for_prompt, force_text, reach_text_shell)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MONITOR = ("127.0.0.1", 4444)
@@ -45,7 +46,7 @@ VGA_TEXT = 0xB8000
 VGA_COLS = 80
 VGA_ROWS = 25
 
-def boot(iso, qemu, disk, port=None):
+def boot(iso, qemu, disk, port=None, serial_path=None):
     from qemu_driver import _stage_image
     iso = _stage_image(iso)
     if disk:
@@ -62,6 +63,8 @@ def boot(iso, qemu, disk, port=None):
                "-cdrom", iso, "-boot", "order=d",
                "-display", "none",
                "-monitor", "tcp:%s:%d,server,nowait" % (MONITOR[0], mon_port)]
+    if serial_path:
+        cmdline += ["-serial", "file:%s" % serial_path]
     if disk:
         cmdline += ["-drive", "file=%s,format=raw,if=ide" % disk]
     print("boot:", " ".join(cmdline))
@@ -126,12 +129,15 @@ def main():
         with open(disk, "wb") as fh:
             fh.truncate(64 * 1024 * 1024)
 
-    proc, s = boot(iso, qemu, disk, port=port)
+    serial_path = os.path.join(tempfile.gettempdir(), "heap_regress_serial.txt")
+    proc, s = boot(iso, qemu, disk, port=port, serial_path=serial_path)
     print("monitor connected")
+    # 分支感知退壳 + 串口就绪兜底（对齐 cc_bootstrap_driver / qemu_driver main）
+    if not reach_text_shell(s, serial_path=serial_path, timeout=120.0):
+        print("FATAL: shell prompt never appeared (wizard escape failed)")
+        kill_qemu(proc)
+        return 3
     force_text(s)          # v2.56: boot defaults to gfx24; text suite
-    # Wait for the shell instead of sleeping a fixed 25 s: a command
-    # typed before the shell is listening is dropped, and a dropped
-    # `format` leaves the disk image blank with no visible error.
     if not wait_for_prompt(s):
         print("FATAL: shell prompt never appeared")
         kill_qemu(proc)
