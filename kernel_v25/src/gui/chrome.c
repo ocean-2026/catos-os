@@ -5642,6 +5642,7 @@ static void sts_frame_tick(void) {
 
 static int gui_idle_step(void) {
     gui_sak_poll();
+    cua_pump();                        /* CLI CUA：取走命令行注入的键鼠命令 */
     gui_pump_input();
     tb_poll();
     clock_refresh(0);
@@ -5669,6 +5670,10 @@ static void gui_idle_loop(void) {
         task_sleep_ticks(1);         /* 100Hz 节拍，帧由 3-tick 门控节流 */
     }
 }
+
+/* CLI CUA（cua.c）：把桌面单拍对外暴露一格，供命令行注入的服务循环复用。
+ * 语义与 gui_idle_loop 里那一拍完全一致，不新增任何状态。 */
+void gui_cua_step(void) { gui_idle_step(); }
 
 /* v2.83 需求 8 探针：desk_default 形状档 + 智能吸附。
  * 面板贴左边缘（6px，落在 8px 阈值内）时该角必须降为方角；关掉吸附后同一位置

@@ -228,7 +228,13 @@ void      gui_modal_inert(block_id overlay_id);
 
 /* v2.80 hotfix: 进桌面时的状态归零（输入态 / chrome 静态句柄） */
 void      gui_input_reset(void);
-void      gui_chrome_reset(void);
+
+/* chrome.c: 桌面骨架构建（demo 桌面壳：任务栏/侧栏/样本图标）。
+ * 原为内部函数，CLI CUA（cua.c）引导进桌面时复用同一份构建。 */
+void      gui_demo_build(void);
+/* chrome.c: 桌面单拍（输入泵 + 帧门控 + 组件 tick + cua_pump）。
+ * 供 cua.c 的服务循环复用，避免把 gui_idle_step 的静态实现复制一份。 */
+void      gui_cua_step(void);void      gui_chrome_reset(void);
 
 /* chrome.c 开始菜单状态 */
 void      gui_menu_open(void);
