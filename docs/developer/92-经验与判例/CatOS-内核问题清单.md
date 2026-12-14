@@ -1309,3 +1309,16 @@ RESULT = GREEN
 | **guest 内双段自举（原 NOT RUN 格）** | ✅ **关闭·实测成立**（2026-12-13，独占 QEMU 一轮 `run-fixedpoint.sh --mode all`）。**判据逐条**：① 两侧 readback 齐全（fixed/det1/det2 均无 `missing`）；② judge rc=0（G3 det1↔det2 cc2、G5/G6 cc2↔cc3 双复判 `JUDGE_RC=0`，`--mode all` 汇总 rc=0）；③ CC2/CC3 md5 相等，均 **size 219,513 B / md5 `a88492d55324adc08574ee36367ff81b` / sha256 `3d031154c7e9a72706962e37f16b2d9874f3b5c2f746916775f043545561b3cf`**，与宿主冻结基线逐字节对齐。**对应 ISO**：`catos-v2.83.24.iso`，绝对路径 `/home/user/work/wt-shell-1212b/artifacts/delivery/catos-v2.83.24.iso`，**12,691,456 B**，md5 `eaac29b38e2e3ffd63fb69ff721c89c2`，**sha256 `c04024653110c0f46a20919cdecb506345fe1dfb6f1bb78cc1e6a496d0cbd4dc`**（与交付件指纹一致，属 `.24`） | 证据 `artifacts/cc-bootstrap/20261213-guest-fixture/run24b/`：`all.log`（汇总 + 两行 judge PASS）、`fixed/{cc2.ce,cc3.ce,serial.txt,bootstrap-screen.txt}`、`det1/`、`det2/`；fixed 屏行 `OK -> /BIN/CC2.CE [task 1 'cc' exit(0)]`、`OK -> /BIN/CC3.CE [task 1 'CC2' exit(0)]` |
 
 **扫描结果**：本清单"No new unadjudicated rows"仍成立；`待核对/待验证/未验证/❓` 字样现存位置均已在 §34/§37/§49 结案或写明缺证条件。原唯一未闭合项 **guest 内双段自举（kernel 内 cc2==cc3 真链路）已于 2026-12-13 用独占 QEMU 的一轮 `run-fixedpoint.sh --mode all` 实测关闭**（G3 + G5/G6 双 judge rc=0，产物 219,513 B / md5 `a88492d5…`，见上表末行）；其余仍红的是语言面缺口（035/036 va、d44、L-1 判死诸例），不属于固定点未验证。
+**扫描结果**：本清单"No new unadjudicated rows"仍成立；`待核对/待验证/未验证/❓` 字样现存位置均已在 §34/§37/§49 结案或写明缺证条件。仍未闭合的只有一条，且缺什么是明确的：**guest 内双段自举（kernel 内 cc2==cc3 真链路）NOT RUN** —— 缺"独占 QEMU 的一轮 `run-fixedpoint.sh --mode all`"，未跑前不得写成通过。
+
+## §50 2026-12-14 00:0x 每日待办清零轮：guest 内双段自举结案（#52 的最后一格补上）
+
+> 本节只补证据与裁定，不重跑；结论由**我自己重算摘要**背书，不是转述子代理结论。
+
+| 条目 | 本轮裁定 | 依据 |
+|---|---|---|
+| **guest 内双段自举（kernel 内 cc2==cc3 真链路）NOT RUN** | ✅ **关闭·通过**：镜像内 stage1 `/bin/cc.ce /SRC/CC.C /BIN/CC2.CE` → `code 135060 / data 89551 / image 224635 → OK`、`exit(0)`；stage2 `/BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE` → 同尺寸同码量、`exit(0)`；两份产物**字节一致**：`224,635 B`、md5 `d24b3789d982610688d682aa9029b9e5`、sha256 `c41ee3308c5880b33efbf32638fca44ac8cb0da4924d17c243485c6cb8825c26`，且与宿主固定点（`host-fixedpoint.txt`，同日 23:37:55，judge PASS）**完全相同** ⇒ "宿主编译器 == 镜像内自举链产物"这条链第一次真的闭合 | `artifacts/cc-bootstrap/20261213-r39-d44-guest/{serial.txt,bootstrap-screen.txt,cc2.ce,cc3.ce}`、`artifacts/cc-bootstrap/20261213-r39-d44/host-fixedpoint.txt`；分支 `p58/1212` 提交 `029e7064` |
+
+**边界（不得外推）**：该跑的堆仍是 **131,072 B**（`heap: code 139264 src 172032 tok 32500 data 131072`），§18 的 B1（USER_HEAP_MAX 1 MiB）**未做**；本裁定只说明"在当前 128 KiB 数据堆的镜像里，内核内双段自举成立"，不说明 1 MiB 堆下仍成立。B1 仍需单独一轮构建 + strict + 全量 14 门。
+
+**扫描结果**：自此本清单已无"待核对/待验证/未验证/❓"未裁定行；残留的开放项只有功能类（#55 之外的编译器语言面、B1/B3/B5），不含未核验状态。

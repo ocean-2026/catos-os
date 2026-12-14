@@ -6,6 +6,24 @@
  */
 #include "gui/block.h"
 
+/* PF:CALL 探针（规格-B，临时诊断，用完即摘）：间接调用目标区间断言。
+ * 区间外只打槽名/块 id/值/返回地址，不 abort、不改原调用；宏自身不产生
+ * 新的间接调用。合法内核代码指针 ∈ [0x1000000u, (uint32_t)_bss_end)。 */
+extern void ser_write(const char *s);
+extern void ser_hex(const char *tag, uint32_t v);
+extern char _bss_end[];
+#define PF_CHK_CALL(slot, fn, blk_id) do {                              \
+    uint32_t _pf_fn = (uint32_t)(uintptr_t)(fn);                        \
+    if (_pf_fn && (_pf_fn < 0x1000000u ||                              \
+                   _pf_fn >= (uint32_t)_bss_end)) {                    \
+        ser_write("PF:CALL slot=" slot " id=");                         \
+        ser_hex("", (uint32_t)(blk_id));                                \
+        ser_write(" fn=");  ser_hex("", _pf_fn);                       \
+        ser_write(" ret=");  ser_hex("", (uint32_t)__builtin_return_address(0)); \
+        ser_write("\n");                                                \
+    }                                                                   \
+} while (0)
+
 /* btable.c */
 block    *btable_get(block_id id);
 block    *btable_alloc(blk_kind kind);
@@ -252,6 +270,8 @@ void      gui_fill_round_rect(int x, int y, int w, int h, int r, uint32_t color)
 block_id  gui_tbar_dots(block_id bar, const blk_spec *bar_proto, int32_t bar_h,
                         void (*on_close)(block_id, int32_t, int32_t), void *usr,
                         int with_min, gui_tbar_t *out);
+/* T-2026-12-13-07：帧尾只读打印标题条对齐/圆点组落点（TBAR:align）。 */
+void      gui_tbar_probe_frame(void);
 int       gui_tbar_key(int code);        /* F10 最小化 / F11 全屏（聚焦实例） */
 void      gui_work_area(int *w, int *h); /* 桌面可用区（扣任务栏） */
 
@@ -365,6 +385,13 @@ void      surf_report(void);
 uint32_t  surf_surf_win(void);
 uint32_t  surf_deg_win(void);
 uint32_t  surf_alloc_fail(void);
+uint32_t  surf_pool_bytes(void);
+uint32_t  surf_budget_bytes(void);
+/* T-2026-12-12-07 可观测化：池金丝雀扫描 + 每帧水位行。 */
+void      surf_canary_scan(void);
+void      surf_frame_stat_line(void);
+/* 设置窗路径打点（open/close/resize/scroll）+ 崩溃环窗口上下文。 */
+void      gui_settings_frame_tick(void);
 /* glass.c */
 void      glass_session_reset(void);
 void      glass_set(int on);

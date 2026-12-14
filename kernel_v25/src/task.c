@@ -45,6 +45,15 @@
 #define CATOS_SPAWN_TRACE 0
 #endif
 
+/* PF:KS print-only ksp guard (复核报告-B §24.6.1).  Off by default; build
+ * with -DCATOS_PF_KSP_GUARD=1.  Before cpu_switch_to, sanity-check the
+ * incoming cooperative frame's saved RA (+0x10) and saved ebp (+0x0c).
+ * DIAGNOSTIC ONLY: prints a COM1 line; it never aborts, never changes
+ * control flow or the return value. */
+#ifndef CATOS_PF_KSP_GUARD
+#define CATOS_PF_KSP_GUARD 0
+#endif
+
 #ifdef CATOS_BENCH
 #include "perf.h"    /* perf_now(): bench-only rdtsc split timing */
 #endif
@@ -335,6 +344,41 @@ static void schedule_to(task_t *next) {
                                                   ring3 (e.g. after an
                                                   exit reset cr3 to kdir) */
         }
+#if CATOS_PF_KSP_GUARD
+        {
+            /* 复核-B §24.6.1:  incoming cooperative frame sanity check.
+             * Read-only; on mismatch print one COM1 line, then continue. */
+            uint32_t gks = next->ksp;
+            int g_ks_ok = (gks >= 0x011d78a0u && gks < 0x011db8a0u) ||
+                          (gks >= 0x01300000u && gks < 0x01310000u);
+            if (g_ks_ok) {
+                uint32_t g_edi = *(uint32_t *)(gks + 0x00);
+                uint32_t g_esi = *(uint32_t *)(gks + 0x04);
+                uint32_t g_ebx = *(uint32_t *)(gks + 0x08);
+                uint32_t g_ebp = *(uint32_t *)(gks + 0x0c);
+                uint32_t g_ra  = *(uint32_t *)(gks + 0x10);
+                uint32_t g_w14 = *(uint32_t *)(gks + 0x14);
+                int ra_ok = g_ra >= 0x01000000u && g_ra < 0x01b00000u;
+                int ebp_ok = g_ebp >= 0x011d78a0u && g_ebp < 0x011db8a0u;
+                if (!ra_ok || !ebp_ok) {
+                    ser_write("PF:KS ksp="); ser_hex("", gks);
+                    ser_hex(" edi=", g_edi); ser_hex(" esi=", g_esi);
+                    ser_hex(" ebx=", g_ebx); ser_hex(" ebp=", g_ebp);
+                    ser_hex(" ra=", g_ra); ser_hex(" w14=", g_w14);
+                    ser_hex(" tid=", next->tid);
+                    ser_hex(" rf=", next->resume_frame);
+                    ser_hex(" cur=", cur_task->tid);
+                    ser_write("\n");
+                }
+            } else {
+                ser_write("PF:KS bad-ksp="); ser_hex("", gks);
+                ser_hex(" tid=", next->tid);
+                ser_hex(" rf=", next->resume_frame);
+                ser_hex(" cur=", cur_task->tid);
+                ser_write("\n");
+            }
+        }
+#endif
         cpu_switch_to(&prev->ksp, next->ksp);
         /* returned => we are `prev`, rescheduled onto our old stack */
         return;

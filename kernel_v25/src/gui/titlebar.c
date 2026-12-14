@@ -38,6 +38,59 @@ static void tbar_dec(uint32_t v) {
     while (n) ser_putc(b[--n]);
 }
 
+/* T-2026-12-13-07 只读探针：登记 gui_tbar_dots 建出的 (bar, grp) 对，帧尾打印
+ * 一次对齐/落点（值变化才打，避免刷屏）。只读，不参与布局与绘制。 */
+#define TBAR_PROBE_MAX 8
+static struct {
+    block_id bar, grp;
+    int32_t  last_x, last_align, last_w;
+} s_tbar_probe[TBAR_PROBE_MAX];
+static int s_tbar_probe_n;
+
+static void tbar_probe_note(block_id bar, block_id grp) {
+    int slot = -1;
+    for (int i = 0; i < s_tbar_probe_n; i++)
+        if (s_tbar_probe[i].bar == bar) { slot = i; break; }
+    if (slot < 0 && s_tbar_probe_n < TBAR_PROBE_MAX) slot = s_tbar_probe_n++;
+    if (slot < 0) return;
+    s_tbar_probe[slot].bar = bar;
+    s_tbar_probe[slot].grp = grp;
+    s_tbar_probe[slot].last_x = -1;
+    s_tbar_probe[slot].last_align = -1;
+    s_tbar_probe[slot].last_w = -1;
+}
+
+void gui_tbar_probe_frame(void) {
+    for (int i = 0; i < s_tbar_probe_n; i++) {
+        block *b = btable_get(s_tbar_probe[i].bar);
+        block *g = btable_get(s_tbar_probe[i].grp);
+        if (!b || !g) continue;
+        int32_t grp_x = g->x - b->x;
+        /* 沿父链走到窗口根（parent 为 BLK_ROOT 的那一层，同 tbar_owner），
+         * 算圆点组右缘到「窗口右缘」的像素间距（断言口径，目标
+         * TBAR_DOT_PAD=8，容差 8..10）。只读，不回写几何。 */
+        block *owner = b;
+        while (owner->parent && owner->parent->kind != BLK_ROOT) owner = owner->parent;
+        int32_t root_right = owner->x + owner->w;
+        int32_t grp_right  = g->x + g->w;
+        int32_t gap_r = root_right - grp_right;
+        if (grp_x == s_tbar_probe[i].last_x &&
+            (int32_t)b->align_main == s_tbar_probe[i].last_align &&
+            b->w == s_tbar_probe[i].last_w) continue;
+        s_tbar_probe[i].last_x = grp_x;
+        s_tbar_probe[i].last_align = b->align_main;
+        s_tbar_probe[i].last_w = b->w;
+        ser_write("TBAR:align bar="); tbar_dec(b->id);
+        ser_write(" align="); tbar_dec((uint32_t)b->align_main);
+        ser_write(" grp_x="); tbar_dec((uint32_t)grp_x);
+        ser_write(" grp_w="); tbar_dec((uint32_t)g->w);
+        ser_write(" bar_w="); tbar_dec((uint32_t)b->w);
+        ser_write(" pad_r="); tbar_dec((uint32_t)b->pad_r);
+        ser_write(" gap_r="); tbar_dec((uint32_t)gap_r);
+        ser_write("\n");
+    }
+}
+
 /* 按钮 → 所属窗口根（root 的直接子块）。 */
 static block *tbar_owner(block_id btn) {
     block *b = btable_get(btn);
@@ -256,6 +309,21 @@ block_id gui_tbar_dots(block_id bar, const blk_spec *bar_proto, int32_t bar_h,
     grp.align_main = ALN_END;
     block_id grp_id = b_row(bar, &grp);
     if (!grp_id) return 0;
+    /* T-2026-12-13-07：组内 ALN_END 只让三圆在组内右对齐，整组仍按父 bar 的
+     * align_main 落位；任务管理器 / 安装向导的标题条 spec 缺 align_main（默认
+     * ALN_START），圆点组就贴到标题文字左侧。单点收口：建组后若父 bar 已有
+     * 其它子块（标题文字等），把父 bar 改 SPACE_BETWEEN，由布局把剩余空间
+     * 全部让给「文字 ↔ 圆点组」之间；只有圆点组自己的 bar 保持原语义不动。 */
+    block *pb = btable_get(bar);
+    if (pb) {
+        int others = 0;
+        for (block *c = pb->first_child; c; c = c->next_sibling)
+            if (c->id != grp_id) others++;
+        if (others > 0) {
+            pb->align_main = ALN_SPACE_BETWEEN;
+            pb->dirty_layout = 1;
+        }
+    }
     /* v2.83 T-2026-12-06-09：用户口径左起 黄(最小化) / 绿(全屏) / 红(关闭)。
      * b_row 按建块先后排列，所以必须按显示顺序建：先 min、再 full、最后 close。 */
     block_id bmin = with_min
@@ -276,6 +344,7 @@ block_id gui_tbar_dots(block_id bar, const blk_spec *bar_proto, int32_t bar_h,
     ser_write(" full="); tbar_dec(bfull);
     ser_write(" bar_h="); tbar_dec((uint32_t)bar_h);
     ser_write("\n");
+    tbar_probe_note(bar, grp_id);
     return grp_id;
 }
 

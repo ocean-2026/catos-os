@@ -102,6 +102,7 @@ static void gui_frame_cb_tick(void) {
         if (elapsed > 3) s->drops += (elapsed - 3) / 3;
         s->last_tick = timer_ticks;
         s->frames++;
+        PF_CHK_CALL("anim_cb", s->cb, (uint32_t)(uintptr_t)s->usr);
         s->cb(s->usr, s->frames, elapsed * 10u);         /* dt_ms = ticks × 10ms */
     }
 }
@@ -796,6 +797,10 @@ void gui_frame(void) {
     }
     s_frames++;
 
+    gui_tbar_probe_frame();
+    surf_canary_scan();
+    surf_frame_stat_line();
+    gui_settings_frame_tick();
     gui_presence_sweep();
 }
 

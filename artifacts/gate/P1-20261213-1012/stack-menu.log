@@ -1,0 +1,16 @@
+SHA256 ef52ca8daa40200b454baa410649a8159fbe2f31f7ac643507a98564f3265687  stack-menu  10:56:44
+# 批次 C 像素门禁（gui_stack_gate.py）
+# 证据输出：artifacts/gate/20261213-105644
+# 本批预期：层叠组 STACK_BUTTON = RED（红即修复前证据）；
+#           区域组 REGION_CLOSE = GREEN（对照基线）。
+# VGA: vmware（与 gui_pixel_regress.capture 对齐）；帧 >=800x600。
+== MENU_SEL_ROW 菜单高亮落点行矩形守卫 ==
+sel=0 rows=10 first=(16, 451, 56, 28) last=(127, 328, 252, 24)
+selected-row ink=1406
+  PASS :: rows >= 8
+  PASS :: sel == 0 (首行选中)
+  PASS :: expected row on screen
+  PASS :: highlight/text ink in selected row >= 20
+  PASS :: cross-column rows (y-order N/A, guarded by anchor ink)
+MENU_SEL_ROW result=GREEN
+== SUMMARY: STACK_BUTTON=SKIP REGION_CLOSE=SKIP RAISE_FLIP=SKIP ZORDER_TERM=SKIP WINDOW_INK=SKIP MENU_SEL_ROW=GREEN ==

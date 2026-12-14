@@ -43,7 +43,13 @@ def scan_pixel(path):
 
 
 def scan_plain(path):
-    """非分组日志：出现 RESULT=FAIL 或 RED 起始行即红。"""
+    """非分组日志：出现 RESULT=FAIL、RED 起始行、SUMMARY 里的 =ERROR/=FAIL、
+    或"SKIP 组视为未验证 rc=2"提示行即红。
+
+    2026-12-13 15:30 的 stack-window / stack-menu 就是漏网样本：日志只有一行
+    `== SUMMARY: ... WINDOW_INK=ERROR ...`，既没有 RESULT=FAIL 也不以 RED 开头，
+    旧校验器判 OK，--finalize 把它算进 15/15 —— 又一层假绿。ERROR 是"探针没跑成"，
+    必须和 RED 一样进黑名单。"""
     bad = []
     for line in open(path, "rb").read().decode("utf-8", "replace").splitlines():
         s = line.strip()
@@ -52,6 +58,12 @@ def scan_plain(path):
             break
         if s.startswith("RED"):
             bad.append(s)
+            break
+        if s.startswith("== SUMMARY:") and ("=ERROR" in s or "=FAIL" in s):
+            bad.append("SUMMARY-ERROR-OR-FAIL")
+            break
+        if s.startswith("# SKIP 组视为未验证"):
+            bad.append("SKIP-as-unverified(rc=2)")
             break
     return bad
 

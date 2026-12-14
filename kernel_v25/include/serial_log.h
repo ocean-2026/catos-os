@@ -23,4 +23,14 @@ void ser_write(const char *s);
 /* Hex helper: tag + 8-digit hex + trailing space. */
 void ser_hex(const char *tag, uint32_t v);
 
+/* ---- T-2026-12-12-07 崩溃前环形缓冲（BUG-B 可观测化） ---------------------
+ * 固定 .bss 环形记录最近 32 条 GUI/设置窗路径事件；异常入口一次性吐出，
+ * 让「崩前最后几步」能直接从串口读出来。只写内存，不分配、不加锁。 */
+void crash_note(char tag, int32_t a, int32_t b, int32_t c);
+void crash_set_win(uint32_t id, uint32_t w, uint32_t h,
+                   uint32_t pool, uint32_t heap);
+uint32_t crash_win_id(void);
+/* 把环形缓冲按时间顺序一次性打到 COM1（重入保护）。 */
+void crash_ring_dump(void);
+
 #endif /* CATOS_SERIAL_LOG_H */

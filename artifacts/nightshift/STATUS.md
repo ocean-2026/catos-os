@@ -1065,7 +1065,7 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 - **玻璃"采样不上"是三处独立缺陷叠加**：① 离屏 surface 合成从未落像素（`vbe24_surf_off()` 早于 blit，置 `g_surf=0` 使 blit 空转）② A.3 遮挡方向反了（下层窗误判覆盖上层玻璃窗，capture/composite 被跳过）③ 采样槽位读错（单缓冲被后捕获窗覆写）。不是时序玄学，也不是单点 bug。
 - **"路径没通所以断言恒真"的假绿要单独标记**：H9 那次 `dlg`/`corner` PASS 是 surface 不落像素时的假绿（legacy 直画把弹窗画在桌面上，角区自然取到桌面色）。以后遇到"某路径刚接通就出现大批 pixel 红"，先判"旧基线是否建立在路径未通的前提上"，再判回归。
 
-### 合并状态
+### 合并状态（2026-12-13 17:10 更正）
 
 - 远端 main 已由上级合并推送：`61f54107..cdf37e2b`；合并后 `--strict` `_bss_end=0x01a2dc68`、`layout OK`、RC=0。
 - 分支 `feat/shell-1212b` 本地 tip `5ad4b3d4`（远端先推到 `569da32`，后续两笔未再推）。
@@ -1142,3 +1142,15 @@ B1 常量已落 `feat/cc-bootstrap2`（`USER_HEAP_MAX 0x200000`、`SRC_MAX 172,0
 1. 完整三段 install-boot A/B/C 全门（不以 IB300 单段替代全门结论）。
 2. **先空盘**复跑 user_regress 排除旧种子盘 FAT 污染；再不带前缀全量跑，**26/26 才算闭合**，15/26 不得报已修复。
 3. 15 门按新 payload `4a035c4a` 重新跑一遍并复盖门禁日志首行 sha，再判 finalize GREEN。
+- 远端 `main` = `9804788a`（只含交接文档，**未合任何代码**）；`5573f900` 是它的父提交。
+- 分支 `feat/shell-1212b` 本地 tip 见本节末尾；远端已同步（12:1x 推过 `a2514658`，16:xx 推过 `e1e77a56`，17:1x 推本段所在提交）。
+- 交付件仍是 `.24`（`c0402465…`）；今天没出新的对外 ISO。
+- 本夜未动 `D:\CatOs`（本轮补同步，见 §12-13 收束）。
+
+### 2026-12-13 收束（17:00–17:2x）
+
+- 当天三笔产品改动（`25b978b2` T-07、`a2514658` 可观测化、`4789a6bd` 崩溃转储）重编复验：载荷 `2df3d8c3…`、strict RC=0、**13/15 绿 + 2 组 ERROR**（stack-window / stack-menu）。当前**不存在**含今日改动的 15/15；05:08 载荷那份 15/15 仍有效但只对它自己负责。
+- 新发现并登记 `T-2026-12-13-11`：桌面 `gui`→`Alt+T`→`Enter` 开 Terminal 触发 #PF，`eip=cr2=0x2612??0c`，属 PDE9 mmap/PIE 区野指针取指；同族形态早于今日两笔（00:05 A16 0x2612200c、03:05 shell 0x2612060c）。
+- 二分进展：`4827551e` 把 `btable_free` 毒化收进 `CATOS_GUI_POISON`（默认关）后仍崩 ⇒ 毒化非必要条件；后续 `PF:HOOK/BTF/BTA/CALL/MC` 探针轮 10 次（6 window + 4 menu）全无 fault，判 heisenbug（插桩改变时序）。根因**未闭合**。
+- 门禁校验器补洞：`gate_logcheck.py` 现将 `SUMMARY=ERROR` / `SKIP rc=2` 判红，自测 5/5；此前 `--finalize` 会把两组 ERROR 算进 15/15（假绿）。
+- `feat/shell-1212b` 因带未闭合 #PF **不并入 main**（按"不得把未验证写成完成"纪律）；main 保持 `9804788a`。

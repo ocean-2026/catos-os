@@ -1,0 +1,70 @@
+# trace-symbols-ef90781d.txt
+# 用途: QEMU 指令级 trace (-d exec,int,in_asm) 分析脚本直接 grep: 给定最后 TB 内的间接跳转/调用地址, 归位符号与槽位。
+# 目标 PE: /home/user/work/wt-pf-ctrl/kernel_v25/build/kernel.pe
+#   sha256(前缀): ef90781d4548f660  (完整 ef90781d4548f660a42eb61229403f7d012f1bf1484ec38582617402cea2ec86)
+#   md5: 4a434f00fe1161f23003203915761a1f  (另一哈希, 勿与 sha256 混)
+#   对应对照 ISO 52ad9eea; commit 4827551e。符号与本构建 trace 对齐。
+# 列: 地址<TAB>符号<TAB>指令<TAB>槽位/备注
+# 范围: 绘制递归/body、帧回调、输入分发(pump/inject/press/release/wheel/drag/right)、后端 vtable、相邻布局/角色 switch 表。
+# 未列入: 音频/网络/文件系统/IRQ 分发表/解压与密码段等非崩溃链间接跳转。
+# 注意: _paint_node_body @0x010824c0 是空壳(可见性判空后落入实体), 实体在 _paint_node_body.part.0 @0x010816f0; 勿把薄壳当崩点。
+# 判读: jmp* 表项均为编译期 .rodata 静态标签(链接期固化), 堆/栈越界写不到表项; 脏的只能是表索引, 越界下标落其他 rodata 静态地址, 取不到 PDE9。
+# 编译 gcc -O2: 未发现 return fnptr 尾调用被优化成 jmp*; 尾调用均为直接 jmp。
+
+0x01015212	_paint	call eax	后端绘制钩子(寄存器间接, 偏移待核)
+0x01015222	_paint	call DWORD PTR [eax+0x38]	后端 vtable 槽 +0x38
+0x0101523a	_paint	call eax	后端绘制钩子(寄存器间接, 偏移待核)
+0x01015250	_paint	call eax	后端绘制钩子(寄存器间接, 偏移待核)
+0x0101607c	_redraw_all.part.0	call DWORD PTR [ebx+0x24]	后端 vtable 槽 +0x24
+0x0101616f	_switch_backend	call DWORD PTR [edi+0x20]	后端 vtable 槽 +0x20
+0x01016172	_switch_backend	call DWORD PTR [ebx+0x1c]	后端 vtable 槽 +0x1c
+0x01016268	_switch_backend	call DWORD PTR [edi+0x1c]	后端 vtable 槽 +0x1c
+0x01016699	_con_repaint_frame	call DWORD PTR [eax+0x24]	后端 vtable 槽 +0x24
+0x01016e88	_render_init	call DWORD PTR ds:0x11c7244	全局初始化钩子
+0x010199ed	_con_mouse_poll	call eax	be->mouse_cursor 类(be+0x3c 取出后间接调用)
+0x01019c77	_con_mouse_poll	call esi	be 第二个鼠标钩子(寄存器间接)
+0x0107c205	_leaf_natural_w	jmp DWORD PTR [edx*4+0x11804c0]	rodata kind 表(静态标签)
+0x0107c28e	_leaf_natural_h	jmp DWORD PTR [eax*4+0x11804ec]	rodata kind 表(静态标签)
+0x0107ca15	_layout_node.part.0	jmp DWORD PTR [eax*4+0x1180518]	rodata kind 表(静态标签)
+0x0107dca7	_role_token	jmp DWORD PTR [eax*4+0x1180560]	rodata kind 表(静态标签)
+0x01081844	_paint_node_body.part.0	jmp DWORD PTR [eax*4+0x1180580]	kind 分发表(rodata 静态标签)
+0x0108197f	_paint_node_body.part.0	call eax	块 render 槽(block 0x1b0); §19.1 已由现场 rnd=0 降级为对照项, 仅当新现场 rnd≠0 复活
+0x01082de0	_framelog_rects	call esi	诊断日志钩子(framelog)
+0x01083e8f	_gui_frame	call DWORD PTR [ebx]	s_frame_cbs[i].cb 帧回调槽
+0x01083ed2	_gui_frame	call eax	帧节拍/后端刷新槽(_gui_frame 内联路径)
+0x01084591	_gui_frame	call eax	帧节拍/后端刷新槽(_gui_frame 内联路径)
+0x010854df	_on_drag_move.part.0	call eax	块 on_drag 槽
+0x01085658	_on_drag_move.part.0	call eax	块 on_drag 槽
+0x01085a9b	_on_wheel	call eax	全局 wheel_hook 0x1a11464
+0x01085b16	_on_right_press	call ecx	块 on_rclick 槽
+0x01085b78	_on_release	call edx	块 on_click/on_release 槽
+0x01085c5a	_on_release	call ecx	块 on_click/on_release 槽
+0x01085e94	_on_press	call eax	块 on_click 槽
+0x0108602a	_on_press	call eax	块 on_click 槽
+0x01086396	_gui_pump_input	call eax	全局 key_hook 0x1a1146c(pump 路径)
+0x01086896	_gui_inject_key	call eax	全局 key_hook(inject 路径)
+0x01086f9c	_shell_app_launch	jmp DWORD PTR [eax*4+0x1183540]	shell 启动表(非绘制链)
+
+# 计数: call* 27 条; jmp* 6 条; 合计 33 条(本 PE 崩溃可达链)。
+# 关键符号区间(nm -n, 供 TB 归位):
+#   _paint_node_body.part.0  0x010816f0
+#   _paint_node_r            0x01082140
+#   _paint_node_body         0x010824c0  (薄壳)
+#   _paint_node              0x010824e0
+#   _paint_node_clipped      0x01082510
+#   _paint_node_body_clipped 0x01082570
+#   _gui_frame               0x01083d40
+#   _on_drag_move.part.0     0x010853f0
+#   _on_wheel                0x01085a20
+#   _on_right_press          0x01085ae0
+#   _on_release              0x01085b30
+#   _on_press                0x01085c70
+#   _gui_hover_target        0x01086150
+#   _gui_pump_input          0x010861c0
+#   _gui_inject_key          0x01086880
+# 相邻绘制段(反汇编内无 call*/jmp*, 仅直接调用静态函数 + 位图/数组指针解引用):
+#   _body_fill 0x0107fcb0; _body_border.part.0 0x01080cc0; _gui_blit24_stride 0x010811f0;
+#   _gui_blit24 0x010813b0; _gui_blit24_scaled 0x010813e0; _gui_eff_clip 0x0107d7a0;
+#   _draw_glyph 0x010cbd20; _txt_draw_block_lr 0x010cbed0; _txt_draw_block 0x010cbb00;
+#   _icon_glyph_run 0x010cc0e0; _sh_paint 0x010d2670; _glass_apply 0x010d4ea0;
+#   _gui_hover_target 0x01086150(命中链内无间接跳转)。

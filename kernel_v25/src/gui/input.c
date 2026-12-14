@@ -318,6 +318,17 @@ static void on_wheel(int x, int y, int dz) {
     }
     /* 自绘组件（终端 / 记事本）单槽滚轮钩子：无滚动条容器时优先交给当前活动
      * 组件；钩子消费（返回 1）即不再回投 owner。 */
+    /* PF:HOOK：滚轮钩子目标区间核对（同 key，只打不 abort）。 */
+    {
+        uint32_t fn = (uint32_t)(uintptr_t)wheel_hook;
+        ser_write("PF:HOOK kind=wheel fn="); ser_hex("", fn);
+        ser_write(" ud="); ser_hex("", (uint32_t)(uintptr_t)wheel_ud);
+        if (fn < 0x1000000u || fn >= (uint32_t)_bss_end) {
+            ser_write(" BAD ret=");
+            ser_hex("", (uint32_t)__builtin_return_address(0));
+        }
+        ser_write("\n");
+    }
     if (wheel_hook && wheel_hook(dz, wheel_ud)) return;
     block *own = b;
     while (own && !own->owner) own = own->parent;
@@ -415,8 +426,10 @@ static void on_press(int x, int y) {
     if (armed) { armed_block = act; armed_x0 = x; armed_y0 = y; }
     if (is_dbl && act_dbl && act_dbl->on_dblclick)
         act_dbl->on_dblclick(act_dbl->id, x - act_dbl->x, y - act_dbl->y);
-    else if (!armed && act && act->on_click)
+    else if (!armed && act && act->on_click) {
+        PF_CHK_CALL("on_click", act->on_click, act->id);
         act->on_click(act->id, x - act->x, y - act->y);
+    }
     /* 声明式应用块：命中事件回投到所属应用队列；fit 缩放块按逆映射换算到源坐标。 */
     if (b->owner) {
         int isx = x - b->x, isy = y - b->y;
@@ -500,8 +513,10 @@ static void on_release(int x, int y) {
             block *rb = hit_test(x, y);
             block *ract = rb;
             while (ract && !ract->on_click) ract = ract->parent;
-            if (ract == ab && ab->on_click)
+            if (ract == ab && ab->on_click) {
+                PF_CHK_CALL("on_click-drag", ab->on_click, ab->id);
                 ab->on_click(ab->id, x - ab->x, y - ab->y);
+            }
         }
     }
     pressed_block = 0;
@@ -592,6 +607,18 @@ void gui_pump_input(void) {
              * 会被桌面重新打开选中条目，旧的未保存缓冲被丢弃（表现为"回车内容消失"）。 */
             k = -1;
         } else if (key_hook) {
+            /* PF:HOOK：全局键钩子目标留档；区间外打调用者返回地址，不改控制流。 */
+            {
+                uint32_t fn = (uint32_t)(uintptr_t)key_hook;
+                ser_write("PF:HOOK kind=key fn="); ser_hex("", fn);
+                ser_write(" ud=");   ser_hex("", (uint32_t)(uintptr_t)key_ud);
+                ser_write(" code="); ser_hex("", (uint32_t)k);
+                if (fn < 0x1000000u || fn >= (uint32_t)_bss_end) {
+                    ser_write(" BAD ret=");
+                    ser_hex("", (uint32_t)__builtin_return_address(0));
+                }
+                ser_write("\n");
+            }
             if (key_hook(k, key_ud)) k = -1;          /* 组件消费，不走默认路径 */
         } else if (pop_key(k)) {
             k = -1;                                  /* 浮层导航消费 */
@@ -656,7 +683,21 @@ void gui_inject_hover(int x, int y) { last_mx = x; last_my = y; hover_block = hi
 void gui_cursor_get(int *x, int *y) { if (x) *x = last_mx; if (y) *y = last_my; }
 void gui_inject_press_block(block_id id) { pressed_block = btable_get(id); }
 void gui_inject_hover_block(block_id id) { hover_block = btable_get(id); }
-void gui_inject_key(int code) { if (key_hook) key_hook(code, key_ud); }
+void gui_inject_key(int code) {
+    /* PF:HOOK：注入路径同一 key_hook 第二调用点（kind=inject），同形留档。 */
+    if (key_hook) {
+        uint32_t fn = (uint32_t)(uintptr_t)key_hook;
+        ser_write("PF:HOOK kind=inject fn="); ser_hex("", fn);
+        ser_write(" ud="); ser_hex("", (uint32_t)(uintptr_t)key_ud);
+        ser_write(" code="); ser_hex("", (uint32_t)code);
+        if (fn < 0x1000000u || fn >= (uint32_t)_bss_end) {
+            ser_write(" BAD ret=");
+            ser_hex("", (uint32_t)__builtin_return_address(0));
+        }
+        ser_write("\n");
+        key_hook(code, key_ud);
+    }
+}
 block_id gui_hit_test(int x, int y) {
     block *b = hit_test(x, y);
     return b ? b->id : 0;

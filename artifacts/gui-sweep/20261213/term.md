@@ -1,0 +1,1 @@
+window=term | classification=注册类 INST_KIND_TERM (registry.c:175) | entry=gui shot-term | resolution=1280x1024（串口 GFX:mode=1280x1024x32 src=svga） | open_ok=YES | evidence=TERM:open idx=0 cwd=/ | evidence_source=primary | pixel=unique_colors=11 max_stddev=20.12 mean_rgb=33.0,33.4,42.4 | anomaly=无 | png=term.png

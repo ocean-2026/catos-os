@@ -70,11 +70,56 @@ if [ "${REPRO:-0}" = "1" ]; then
     echo "== repro build: -DSETTINGS_REPRO=1 rounds=${REPRO_ROUNDS:-3} =="
 fi
 
+# 设置窗崩溃压力序列（SETTINGS_STRESS=1）：idle 里连续 开/改尺寸/滚动/关。
+# 与 GUI_AUTOSTART=1 搭配由宿主跑 10 分钟，串口判死（T-2026-12-12-07）。
+if [ "${SETTINGS_STRESS:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DSETTINGS_STRESS=1"
+    echo "== stress build: -DSETTINGS_STRESS=1 =="
+fi
+
 # 探针镜像（FM_PROBE=1 / CATOS_FM_PROBE=1）：autostart 跳过阻塞 shell 的 `gui`
 # 桌面命令，便于宿主机向 shell 注入文件管理器探针；宏未定义时行为与主线一致。
 if [ "${CATOS_FM_PROBE:-0}" = "1" ] || [ "${FM_PROBE:-0}" = "1" ]; then
     CFLAGS="$CFLAGS -DCATOS_FM_PROBE"
     echo "== probe build: CATOS_FM_PROBE=1 =="
+fi
+
+# PF:KS 协作帧 ksp 只打印守卫（diag，默认关）。诊断构建 PF_KSP_GUARD=1 开启：
+# schedule_to 协作支校验 next->ksp 的 RA/saved ebp 区间，不符打 PF:KS 行。
+if [ "${PF_KSP_GUARD:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_KSP_GUARD=1"
+    echo "== PF:KS guard build: -DCATOS_PF_KSP_GUARD=1 =="
+fi
+
+# PF A/B 路径二分开关（默认关；仅诊断短路，不动产品主线逻辑）。
+# PF_AB_MOUSE=1: con_mouse_poll 入口直接 return；PF_AB_DIRTY=1: menu_paint_sel 内 mark_dirty 调用短路。
+if [ "${PF_AB_MOUSE:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_AB_MOUSE=1"
+    echo "== A/B: mouse poll shorted =="
+fi
+if [ "${PF_AB_DIRTY:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_AB_DIRTY=1"
+    echo "== A/B: mark_dirty call shorted =="
+fi
+# PF_AB_MOUSE_LOOP=1: con_mouse_poll 入口/观测保留，事件一到即 return，不进 dispatch。
+if [ "${PF_AB_MOUSE_LOOP:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_AB_MOUSE_LOOP=1"
+    echo "== A/B: mouse event loop dispatch shorted =="
+fi
+# PF_AB_PASTE=1: 中键粘贴 paste_hook 一路短路，其余 poll 逻辑保留。
+if [ "${PF_AB_PASTE:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_AB_PASTE=1"
+    echo "== A/B: middle-button paste shorted =="
+fi
+# PF_AB_SEL=1: 左键选区与拖拽重绘短路，其余 poll 逻辑保留。
+if [ "${PF_AB_SEL:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_AB_SEL=1"
+    echo "== A/B: left-selection/drag repaint shorted =="
+fi
+# PF_RAG=1: 返回地址守卫只打印（diag，默认关）。
+if [ "${PF_RAG:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_PF_RAG=1"
+    echo "== PF:RAG return-address guard on =="
 fi
 
 # install-line 预览模式（PREVIEW=1）：安装介质镜像默认只读——界面可浏览、

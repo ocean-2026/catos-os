@@ -34,12 +34,20 @@ extern uint32_t kvheap_inuse_bytes(void);
 
 typedef struct {
     block_id  id;
-    uint8_t  *buf;
-    uint32_t  w, h, pitch, bytes;
+    uint8_t  *raw;                 /* 含前后 guard 的整块，kvmfree 用这个 */
+    uint8_t  *buf;                 /* 可绘制区起点（raw + SURF_GUARD） */
+    uint32_t  w, h, pitch, bytes;  /* bytes = 可绘制字节数（不含 guard） */
 } surf_t;
+
+/* T-2026-12-12-07：每幅 surface 前后各 16B 金丝雀。绘制只允许落在
+ * [buf, buf+bytes)，guard 被改写即说明越界写（池袭扰/负坐标/pitch 错）。 */
+#define SURF_GUARD        16u
+#define SURF_CAN_HEAD     0xC0DEF00Du
+#define SURF_CAN_TAIL     0xDEADBEEFu
 
 static surf_t pool[SURF_MAX];
 static uint32_t pool_bytes;
+static uint32_t pool_peak;         /* 历史峰值（含 guard 前的 payload 口径） */
 
 /* ---- 取证计数器（串口可读，禁止口头描述） ---------------------------------- */
 
@@ -81,16 +89,50 @@ static void surf_dec_u(uint32_t v) {
 /* ---- surface 池 ---------------------------------------------------------- */
 
 static void surf_free_entry(surf_t *e) {
-    if (!e->buf) return;
-    kvmfree(e->buf);
+    if (!e->raw) return;
+    kvmfree(e->raw);
     pool_bytes -= e->bytes;
-    e->buf = 0; e->w = e->h = e->pitch = e->bytes = 0;
+    /* 归还后把金丝雀抹掉，防止 stale 指针再被描一次仍"看起来正常"。 */
+    e->raw = 0; e->buf = 0;
+    e->w = e->h = e->pitch = e->bytes = 0;
     e->id = 0;
+}
+
+/* 金丝雀写入 / 校验（T-2026-12-12-07）。校验失败打串口并记入崩溃环。 */
+static void surf_canary_write(surf_t *e) {
+    uint32_t *h = (uint32_t *)e->raw;
+    uint32_t *t = (uint32_t *)(e->raw + SURF_GUARD + e->bytes);
+    h[0] = SURF_CAN_HEAD ^ e->id;
+    t[0] = SURF_CAN_TAIL ^ e->id;
+}
+
+void surf_canary_scan(void) {
+    for (int i = 0; i < SURF_MAX; i++) {
+        surf_t *e = &pool[i];
+        if (!e->raw) continue;
+        uint32_t *h = (uint32_t *)e->raw;
+        uint32_t *t = (uint32_t *)(e->raw + SURF_GUARD + e->bytes);
+        uint32_t eh = SURF_CAN_HEAD ^ e->id, et = SURF_CAN_TAIL ^ e->id;
+        if (*h != eh || *t != et) {
+            ser_write("SURF:canary FAIL slot="); surf_dec_u((uint32_t)i);
+            ser_write(" id="); surf_dec_u((uint32_t)e->id);
+            ser_write(" head="); surf_dec_u(*h);
+            ser_write("/"); surf_dec_u(eh);
+            ser_write(" tail="); surf_dec_u(*t);
+            ser_write("/"); surf_dec_u(et);
+            ser_write("\n");
+            crash_note('K', (int32_t)e->id, i,
+                       (*h != eh) ? 1 : 2);   /* 1=head 2=tail */
+            /* 重写回去，避免同一帧重复刷屏；越界证据已落串口/环。 */
+            surf_canary_write(e);
+        }
+    }
 }
 
 void surf_session_reset(void) {
     for (int i = 0; i < SURF_MAX; i++) surf_free_entry(&pool[i]);
     pool_bytes = 0;
+    pool_peak = 0;
     c_alloc_ok = c_alloc_fail = 0;
     c_surf_frame = c_deg_frame = 0;
     c_occl_win = c_occl_frame = 0;
@@ -124,11 +166,14 @@ uint8_t *surf_acquire(block_id id, int w, int h, uint32_t *pitch) {
     if (!e->buf) {
         if (bytes > SURF_SINGLE_MAX) { c_alloc_fail++; return 0; }
         if (pool_bytes + bytes > SURF_BUDGET_BYTES) { c_alloc_fail++; return 0; }
-        uint8_t *buf = kvmalloc(bytes, 0);
-        if (!buf) { c_alloc_fail++; return 0; }
-        e->buf = buf; e->w = (uint32_t)w; e->h = (uint32_t)h;
+        uint8_t *raw = kvmalloc(bytes + 2u * SURF_GUARD, 0);
+        if (!raw) { c_alloc_fail++; return 0; }
+        e->raw = raw; e->buf = raw + SURF_GUARD;
+        e->w = (uint32_t)w; e->h = (uint32_t)h;
         e->pitch = (uint32_t)w * 3u; e->bytes = bytes; e->id = id;
         pool_bytes += bytes;
+        if (pool_bytes > pool_peak) pool_peak = pool_bytes;
+        surf_canary_write(e);
         c_alloc_ok++;
     }
     *pitch = e->pitch;
@@ -292,3 +337,19 @@ uint32_t surf_deg_win(void)    { return c_deg_frame; }
 uint32_t surf_alloc_fail(void) { return c_alloc_fail; }
 uint32_t surf_pool_bytes(void)  { return pool_bytes; }
 uint32_t surf_budget_bytes(void) { return SURF_BUDGET_BYTES; }
+
+/* T-2026-12-12-07：每帧一行池水位（每 30 帧或 alloc_fail 变化时打）。
+ * 口径：pool_used/pool_peak 为 payload 字节（不含 2×16B guard），与预算同口径。 */
+void surf_frame_stat_line(void) {
+    static uint32_t tick, last_fail;
+    tick++;
+    if ((tick % 30) != 0 && c_alloc_fail == last_fail) return;
+    last_fail = c_alloc_fail;
+    ser_write("SURF:stat pool_used="); surf_dec_u(pool_bytes);
+    ser_write(" pool_peak="); surf_dec_u(pool_peak);
+    ser_write(" alloc_fail="); surf_dec_u(c_alloc_fail);
+    ser_write(" surf="); surf_dec_u(c_surf_frame);
+    ser_write(" deg="); surf_dec_u(c_deg_frame);
+    ser_write(" heap="); surf_dec_u(kvheap_inuse_bytes());
+    ser_write("\n");
+}

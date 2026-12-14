@@ -147,6 +147,63 @@ static void ser_exc_log(int_frame_t *f) {
     ser_write("\n");
 }
 
+/* PF:CR 崩态自抓（diag，BSOD 打点之前）。只读转储：不 abort、不改控制流、
+ * 不改返回值；根因闭合后随探针一并摘除。范围越界的指针不解引用，避免二次 #PF。 */
+static int pf_cr_valid(uint32_t a) {
+    /* boot 主栈宽区间 + 内核 bss/任务区；其余按不可解引用处理。 */
+    return (a >= 0x011d7000u && a < 0x011dc000u) ||
+           (a >= 0x01300000u && a < 0x01310000u);
+}
+
+static void pf_crash_dump(int_frame_t *f) {
+    task_t *cur = task_current();
+    uint32_t cr3 = cpu_cr3_read();
+    uint32_t cr2 = cpu_cr2_read();
+    /* 故障前 esp E：err 槽落在 E-0x10，故 E = &f->err + 0x10。
+     * 转储段 [E-0x60, E+0x40)，标段基址；不按 esp 自己估帧锚。 */
+    uint32_t E = (uint32_t)&f->err + 0x10u;
+    uint32_t seg = E - 0x60u;
+
+    ser_write("\nPF:CR ");
+    ser_hex("cr3=", cr3); ser_hex(" cs=", f->cs);
+    ser_hex(" eip=", f->eip); ser_hex(" cr2=", cr2);
+    ser_hex(" E=", E); ser_hex(" seg=", seg);
+    ser_write("\n");
+
+    /* 一段 40 字 [seg .. seg+0x9c]，逐字标地址；越界指针不解引用。 */
+    if (pf_cr_valid(seg)) {
+        for (int i = 0; i < 40; i++) {
+            uint32_t a = seg + 4u * (uint32_t)i;
+            uint32_t v = pf_cr_valid(a) ? *(uint32_t *)a : 0u;
+            ser_hex(" a=", a); ser_hex(" v=", v);
+            if (i == 19 || i == 39) ser_write("\n");
+        }
+    } else {
+        ser_write("PF:CR seg=bad\n");
+    }
+
+    if (cur) {
+        uint32_t ksp = cur->ksp;
+        ser_write("PF:CR task ");
+        ser_hex("tid=", (uint32_t)cur->tid);
+        ser_hex(" ksp=", ksp);
+        ser_hex(" rf=", (uint32_t)cur->resume_frame);
+        ser_hex(" space.dir=", cur->space.dir);
+        ser_hex(" tss.esp0=", tss.esp0);
+        ser_write("\n");
+        if (pf_cr_valid(ksp)) {
+            ser_write(" ksp帧:");
+            for (int j = 0; j < 5; j++)
+                ser_hex(" w=", *(uint32_t *)(ksp + 4u * (uint32_t)j));
+            ser_write("\n");
+        } else {
+            ser_write(" ksp=bad\n");
+        }
+    } else {
+        ser_write("PF:CR task=null\n");
+    }
+}
+
 static const char *exc_name[32] = {
     "divide by zero", "debug", "nmi", "breakpoint", "overflow", "bound range",
     "invalid opcode", "device n/a", "double fault", "coproc seg", "invalid tss",
@@ -232,6 +289,7 @@ void isr_exception(int_frame_t *f) {
      * BSOD (v2.59).  The record stays queryable via `faultinfo`; the
      * serial breadcrumb above survives even a triple fault. */
     fault_record(f->intno, f->err, f->eip, cpu_cr2_read(), f->cs, f->eflags);
+    if (f->intno == 14) pf_crash_dump(f);   /* PF:CR 崩态自抓（diag，BSOD 前） */
     ser_write("[intr] ring0 -> bsod\n");
     bsod_enter(exc_name[f->intno < 32 ? f->intno : 31], f, 0);
     /* unreachable: bsod_enter() does not return on a fatal ring0 entry */
