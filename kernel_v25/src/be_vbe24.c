@@ -357,12 +357,16 @@ static void mc_restore(void) {
     if (!mc_valid) return;
     int shadow = dst_is_shadow();
     if (!shadow && !lfb) return;
+    /* 影子降级到 640x480 时，鼠标坐标仍可能落在 1024x768 的显示范围内：
+     * 边界必须按“实际目标缓冲”的尺寸算，不能一律用 GFX24_W/H。 */
+    int wlim = shadow ? (int)g_shadow_w : GFX24_W;
+    int hlim = shadow ? (int)g_shadow_h : GFX24_H;
     for (int j = 0; j < MC_H; j++) {
         int dy = mc_y + j;
-        if (dy < 0 || dy >= GFX24_H) continue;
+        if (dy < 0 || dy >= hlim) continue;
         for (int i = 0; i < MC_W; i++) {
             int dx = mc_x + i;
-            if (dx < 0 || dx >= GFX24_W) continue;
+            if (dx < 0 || dx >= wlim) continue;
             const uint8_t *s = mc_save + (j * MC_W + i) * 4;
             if (shadow) {
                 uint8_t *p = g_shadow + (uint32_t)dy * g_shadow_pitch
@@ -385,12 +389,14 @@ static void mc_invalidate(void) { mc_valid = 0; }
 static void mc_save_and_draw(int x, int y) {
     mc_x = x; mc_y = y;
     int shadow = dst_is_shadow();
+    int wlim = shadow ? (int)g_shadow_w : GFX24_W;
+    int hlim = shadow ? (int)g_shadow_h : GFX24_H;
     for (int j = 0; j < MC_H; j++) {
         int dy = y + j;
-        if (dy < 0 || dy >= GFX24_H) continue;
+        if (dy < 0 || dy >= hlim) continue;
         for (int i = 0; i < MC_W; i++) {
             int dx = x + i;
-            if (dx < 0 || dx >= GFX24_W) continue;
+            if (dx < 0 || dx >= wlim) continue;
             uint8_t *s = mc_save + (j * MC_W + i) * 4;
             if (shadow) {
                 const uint8_t *p = g_shadow + (uint32_t)dy * g_shadow_pitch
@@ -407,11 +413,11 @@ static void mc_save_and_draw(int x, int y) {
     const uint16_t *spr = mouse_cfg_style() ? MC_ARROW_W : MC_ARROW;
     for (int j = 0; j < MC_H; j++) {
         int dy = y + j;
-        if (dy < 0 || dy >= GFX24_H) continue;
+        if (dy < 0 || dy >= hlim) continue;
         for (int i = 0; i < MC_W; i++) {
             if (!(spr[j] & (1u << (11 - i)))) continue;
             int dx = x + i;
-            if (dx < 0 || dx >= GFX24_W) continue;
+            if (dx < 0 || dx >= wlim) continue;
             put3(dx, dy, 0xFFFFFFu);
         }
     }
@@ -626,6 +632,10 @@ void vbe24_shadow_blit_rect(int x, int y, int w, int h) {
     if (!g_shadow || !lfb) return;
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
+    /* 裁剪上界取“影子实际尺寸”，不是显示尺寸：shadow_mode=2 时影子只有
+     * 640x480，按 GFX24_W/H 裁会读出 g_shadow 末尾之外。 */
+    if (x + w > (int)g_shadow_w) w = (int)g_shadow_w - x;
+    if (y + h > (int)g_shadow_h) h = (int)g_shadow_h - y;
     if (x + w > GFX24_W) w = GFX24_W - x;
     if (y + h > GFX24_H) h = GFX24_H - y;
     if (w <= 0 || h <= 0) return;
@@ -660,6 +670,11 @@ void vbe24_surf_off(void) { g_surf = 0; }
 /* 把 surface 局部矩形 (sx,sy,sw,sh) 合成进整屏后台缓冲的 (dx,dy)。 */
 void vbe24_surf_blit_to_back(int sx, int sy, int sw, int sh, int dx, int dy) {
     if (!g_surf || !g_shadow) return;
+    /* 源矩形也必须夹到 surface 实际尺寸：调用方传错尺寸时不能读穿 g_surf。 */
+    if (sx < 0) { sw += sx; sx = 0; }
+    if (sy < 0) { sh += sy; sy = 0; }
+    if (sx + sw > (int)g_surf_w) sw = (int)g_surf_w - sx;
+    if (sy + sh > (int)g_surf_h) sh = (int)g_surf_h - sy;
     if (dx < 0) { sw += dx; dx = 0; }
     if (dy < 0) { sh += dy; dy = 0; }
     if (dx + sw > (int)g_shadow_w) sw = (int)g_shadow_w - dx;

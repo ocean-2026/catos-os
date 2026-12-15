@@ -543,7 +543,24 @@ static void on_right_press(int x, int y) {
         act->on_rclick(act->id, x - act->x, y - act->y);
 }
 
+/* T-2026-12-13-11：块槽回收后 btable 只清 id，input 侧的 hover/pressed/
+ * armed/drag 指针不会收到通知。这里用“id 反查必须仍是同一指针”做一次
+ * 代际校验，避免后续按悬垂指针遍历 parent 链/标脏。 */
+static void input_revalidate(void) {
+    if (hover_block && btable_get(hover_block->id) != hover_block)
+        hover_block = 0;
+    if (pressed_block && btable_get(pressed_block->id) != pressed_block)
+        pressed_block = 0;
+    if (armed_block && btable_get(armed_block->id) != armed_block)
+        armed_block = 0;
+    if (drag_block && btable_get(drag_block->id) != drag_block) {
+        drag_block = 0;
+        drag_mode = DRAG_NONE;
+    }
+}
+
 void gui_pump_input(void) {
+    input_revalidate();
     mouse_event_t e;
     while (mouse_poll_event(&e)) {
         surf_note_event();
