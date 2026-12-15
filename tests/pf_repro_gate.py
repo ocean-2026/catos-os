@@ -4,7 +4,10 @@
 
 口径：
   * 场景：GUI -> Alt+T（长按）-> 开 Terminal -> 参数化鼠标轨迹；
-  * 有效运行：出现 TERM:open 且 GUI 帧数 >= 60（--require term）；
+  * 有效运行：IB:desktop-up 已出现且 GUI 帧数 >= 60（--require desktop）。
+    2026-12-15 修正：原判据用 --require term（TERM:open），但本环境下
+    alt-t 在 1280x1024 从未真正开出终端，旧 ISO 崩溃时 term_open 同样是
+    false —— 用 term 做有效条件会让门永远 INVALID，判不出缺陷。
   * PASS：所有有效运行都无 #PF，且串口无 `BAD-BE` / `BAD-cur`；
   * FAIL：任一次触发 #PF，或出现野 be/mouse_cursor 槽（门禁红即缺陷复现）。
 
@@ -34,7 +37,7 @@ def main():
     out = a.out or os.path.join(REPO, "artifacts", "gate",
                                 "pf-repro-" + __import__("time").strftime("%Y%m%d-%H%M%S"))
     cmd = [sys.executable, os.path.join(HERE, "pf_repro_mouse.py"),
-           "--runs", str(a.runs), "--group", "terminal", "--require", "term",
+           "--runs", str(a.runs), "--group", "terminal", "--require", "desktop",
            "--duration", str(a.duration), "--settle", "3",
            "--boot-settle", "8", "--min-frames", "60", "--out", out]
     print("+", " ".join(cmd))
