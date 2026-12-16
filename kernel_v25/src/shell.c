@@ -489,6 +489,7 @@ static void cmd_help(void) {
 
     help_head("audio (SB16 ISA / ES1370-1371 PCI, POSIX options)");
     help_row("sndinfo [OPT]", "audio info: -h -v -l -p -c -d N -w -j -s -q -t (long forms too)");
+    help_row("play FILE.WAV", "play a 16-bit PCM WAV file (mono/stereo)");
     help_row("sndtest [HZ MS RATE FMT CH AMP PAN]", "play tone; FMT 0=u8 1=s16 CH 1/2 AMP 0-100 PAN 0=both 1=L 2=R");
     help_row("snddiag", "PCI audio scan + backend/READY + per-candidate verdict");
 
@@ -762,6 +763,118 @@ static void cmd_sndtest(const char *arg) {
     else
         vga_write(trs("SNDTEST FAIL (incomplete block)\n",
                       "SNDTEST 失败（块未播完）\n"));
+}
+
+/* v2.86: play <file.wav> — RIFF/WAVE 16-bit PCM playback through
+ * snd_play_fmt().  Parses RIFF chunks (fmt / data) and streams the data
+ * payload in <=32 KiB blocks through the kernel PCM facade, so any
+ * backend (HDA/AC97/ES1371/SB16/CS4231A) gets its native format via
+ * snd_convert().  Only PCM(1) 16-bit mono/stereo is accepted; other
+ * layouts print the detected fields and refuse (no silent garbage). */
+static uint32_t wav_le16(const uint8_t *p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8); }
+static uint32_t wav_le32(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+static void cmd_play(const char *arg) {
+    while (*arg == ' ' || *arg == '\t') arg++;
+    if (!*arg) { vga_write(trs("usage: play FILE.WAV\n", "用法：play 文件.wav\n")); return; }
+    uint32_t clus0 = 0, fsz = 0;
+    if (fs_resolve_file(arg, &clus0, &fsz) != 0) {
+        vga_write(trs("play: no such file\n", "play: 找不到文件\n")); return;
+    }
+    if (fsz < 44u) { vga_write(trs("play: not a WAV (too small)\n", "play: 不是 WAV（太小）\n")); return; }
+    uint8_t hdr[64];
+    if (fs_read_at(arg, (char *)hdr, 0, 12) != 12 ||
+        strncmp_((const char *)hdr, "RIFF", 4) != 0 ||
+        strncmp_((const char *)hdr + 8, "WAVE", 4) != 0) {
+        vga_write(trs("play: not a RIFF/WAVE file\n", "play: 不是 RIFF/WAVE 文件\n")); return;
+    }
+    uint32_t off = 12u, fmt_tag = 0, nch = 0, rate = 0, bits = 0, data_off = 0, data_sz = 0;
+    int got_fmt = 0, got_data = 0;
+    while (off + 8u <= fsz) {
+        uint8_t chdr[8];
+        if (fs_read_at(arg, (char *)chdr, (int)off, 8) != 8) break;
+        uint32_t csz = wav_le32(chdr + 4);
+        if (strncmp_((const char *)chdr, "fmt ", 4) == 0 && csz >= 16u) {
+            uint8_t f[16];
+            if (fs_read_at(arg, (char *)f, (int)(off + 8u), 16) != 16) break;
+            fmt_tag = wav_le16(f);
+            nch     = wav_le16(f + 2);
+            rate    = wav_le32(f + 4);
+            bits    = wav_le16(f + 14);
+            got_fmt = 1;
+        } else if (strncmp_((const char *)chdr, "data", 4) == 0) {
+            data_off = off + 8u;
+            data_sz  = csz;
+            got_data = 1;
+            break;
+        }
+        off += 8u + csz + (csz & 1u);
+    }
+    if (!got_fmt || !got_data) {
+        vga_write(trs("play: missing fmt/data chunk\n", "play: 缺 fmt/data 块\n")); return;
+    }
+    if (data_off + data_sz > fsz) data_sz = fsz - data_off;
+    if (fmt_tag != 1u || bits != 16u || (nch != 1u && nch != 2u) || rate < 4000u || rate > 96000u) {
+        vga_write(trs("play: unsupported WAV (need PCM 16-bit mono/stereo 4k..96k)\n",
+                      "play: 不支持的 WAV（需 PCM 16-bit 单/双声道 4k..96k）\n"));
+        vga_write("  tag="); print_int((int)fmt_tag);
+        vga_write(" bits="); print_int((int)bits);
+        vga_write(" ch="); print_int((int)nch);
+        vga_write(" rate="); print_int((int)rate);
+        vga_write("\n");
+        return;
+    }
+    if (!snd_info(SND_INFO_READY)) {
+        vga_write(trs("play: no audio backend\n", "play: 没有声卡后端\n")); return;
+    }
+    vga_write("play: "); vga_write(arg);
+    vga_write(" pcm16 ch="); print_int((int)nch);
+    vga_write(" rate="); print_int((int)rate);
+    vga_write(" bytes="); print_int((int)data_sz);
+    vga_write("\n");
+    ser_hex("[play] fmt=", fmt_tag);
+    ser_hex("[play] ch=", nch);
+    ser_hex("[play] rate=", rate);
+    ser_hex("[play] bits=", bits);
+    ser_hex("[play] data=", data_sz);
+
+    uint8_t *dma = snd_dma_buffer();
+    uint32_t bpf = 2u * nch;              /* bytes per frame */
+    uint32_t blk = 32768u;                /* 32 KiB = 64 DMA-page-safe  */
+    uint32_t pos = 0, blocks = 0, frames_tot = 0;
+    int rc = 0;
+    while (pos < data_sz) {
+        uint32_t n = data_sz - pos;
+        if (n > blk) n = blk;
+        n -= n % bpf;
+        if (n == 0) break;
+        int got = fs_read_at(arg, (char *)dma, (int)(data_off + pos), (int)n);
+        if (got <= 0) break;
+        got -= got % (int)bpf;
+        if (got == 0) break;
+        rc = snd_play_fmt(dma, (uint32_t)got / bpf, rate, SND_FMT_S16, (int)nch);
+        if (rc < 0) break;
+        uint32_t deadline = task_uptime_ms() + 16000u;
+        while (snd_info(SND_INFO_PLAYING) && task_uptime_ms() < deadline)
+            __asm__ volatile ("hlt");
+        pos += (uint32_t)got;
+        blocks++;
+        frames_tot += (uint32_t)got / bpf;
+    }
+    ser_hex("[play] blocks=", blocks);
+    ser_hex("[play] frames=", frames_tot);
+    ser_hex("[play] rc=", (uint32_t)rc);
+    if (rc < 0) {
+        vga_write("PLAY FAIL rc="); print_int(rc); vga_write("\n");
+        ser_write("[play] result=FAIL\n");
+        return;
+    }
+    vga_write("PLAY OK blocks="); print_int((int)blocks);
+    vga_write(" frames="); print_int((int)frames_tot);
+    vga_write(" back="); vga_write(snd_backend_name());
+    vga_write("\n");
+    ser_write("[play] result=OK\n");
 }
 
 /* v2.84: one-line capability dump (screen + serial). */
@@ -8210,7 +8323,7 @@ static const char *sh_cmds[] = {
     "netcfg","netdiag","pkg","passwd","ping","ps","reboot","rm","rmdir","run","sshd",
     "locktest",
     "fpu",
-    "setenv","rain","sl","sndinfo","sndtest","snddiag","sndcaps","hdadbg","pcspkchk","es1370gr","cs4231dbg","cs4231code","cs4231set","opl2dbg","opl2chk","stop","style","su","sudo","text","top",
+    "setenv","rain","sl","sndinfo","sndtest","play","snddiag","sndcaps","hdadbg","pcspkchk","es1370gr","cs4231dbg","cs4231code","cs4231set","opl2dbg","opl2chk","stop","style","su","sudo","text","top",
     "head","tail","wc","tree","touch","udp","uname","unalias","unset","uptime","usb","useradd","userdel","useredit",
     "users","vdiag","whoami","yes","shutdown","poweroff","theme","accent","round","lnk","open","hive","reg","colors","preview","installwiz",  /* v2.72 / T-32 / install-firstboot-1211 */
 };
@@ -8992,6 +9105,7 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "locktest"))   locktest_cmd();  /* J7: mutex/wq 探针 */
         else if (!strcmp_(cmd, "sndmap"))      cmd_sndmap();    /* v2.72 */
         else if (!strcmp_(cmd, "sndtest"))     cmd_sndtest(arg);
+        else if (!strcmp_(cmd, "play"))        cmd_play(arg);
         else if (!strcmp_(cmd, "snddiag"))     cmd_snddiag(arg);
         else if (!strcmp_(cmd, "sndcaps"))     cmd_sndcaps();
         else if (!strcmp_(cmd, "hdadbg"))      cmd_hdadbg();
