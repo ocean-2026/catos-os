@@ -204,6 +204,10 @@ for g in stack region flip ztwo window menu; do
     fi
 done
 want link && run link     90 python3 "$K/tools/check_link_layout.py" "$PE" --strict
+# v2.86/v2.87 新增三门：音频 WAV 闭环 / SMP AP 起核 / net-proof 实测
+want playwav  && run playwav  300 python3 tests/play_wav_gate.py
+want smp      && run smp      200 python3 tests/smp_gate.py
+want netproof && run netproof 200 python3 tests/net_proof_gate.py
 
 # 分片模式：在收尾断言之前退出——PARTIAL 永不构成通过结论，也不做 14 门点名
 if [ "$FINALIZE" != "1" ] && [ "$FULLSET_RUN" != "1" ]; then
@@ -216,7 +220,7 @@ fi
 # 收尾断言（整轮或 --finalize 才做）：每份门禁日志首行 sha 必须与"镜像里实际被 boot 的载荷"sha 一致
 # 点名核对（不是只数个数）：每个门禁日志必须存在，且首行 sha 与本次载荷一致。
 # 只数总数会放过"e3.log 被换成别的日志"这类偷换。
-GATES="ce e3 vprobe locktest pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link"
+GATES="ce e3 vprobe locktest pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link playwav smp netproof"
 # 份数由 GATES 列表长度推出：加/删门禁只改 GATES 一处，不再手写 EXPECT
 # build.log 不算门禁日志，单独判存在
 EXPECT=$(echo "$GATES" | wc -w)

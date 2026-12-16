@@ -4315,6 +4315,7 @@ static void cmd_curl(const char *arg) {
     static char buf[8192];
     int n = net_http_get(arg, buf, sizeof(buf));
     if (n < 0) {
+        ser_write("[curl] FAIL rc="); shell_ser_dec(n); ser_write("\n");
         vga_write(trs("curl: error ", "curl: 错误 "));
         print_int(n);
         vga_write(" (1=NIC 2=host 3=connect 4=http 5=resp 6=send 7=https 8=redirects 9=certificate/trust)\n");
@@ -4342,6 +4343,8 @@ static void cmd_curl(const char *arg) {
     vga_write(buf);
     if (n > 0 && buf[n-1] != '\n') vga_write("\n");
     vga_write("--- "); print_int(n); vga_write(" bytes ---\n");
+    ser_write("[curl] OK status="); shell_ser_dec(st);
+    ser_write(" bytes="); shell_ser_dec(n); ser_write("\n");
     /* 野站 HTTPS 成功打点：串口留 status/bytes 供回归探针断言（CBC 路径不在此改动）。 */
     if (strncmp_(arg, "https://", 8) == 0) {
         ser_write("TLS:wild status="); shell_ser_dec(st);

@@ -236,3 +236,5 @@ CatOS[易错点] 探针造块用 `b_stack(0, …)` 直接挂根会走根流式�
 - CatOS[易错点] **AP 起核的 INIT/SIPI 间隔不能用 `uptime_ms()` 等时钟**：`uptime_ms()` 靠 PIT IRQ 推进（`timer_ticks*10`），INIT 投递后忙等会卡死；改成 `volatile` 计数忙等（QEMU TCG 约 400k 次/ms，取 `ms*400000`）。
 - CatOS[易错点] **`paging_kmap()` 不会拆 4MiB PSE 页**：对已存在的 PSE PDE（`kdir[0]=0x83`）它会 `t=(uint32_t*)(kdir[0]&~0xFFF)=0x80` 直接往低物理地址写 PTE（把 IVT 区写坏）且不生效，所以低 1MiB/已 identity-map 的 RAM 不需要也不能再用 `paging_kmap` 映射；只有装在 RAM 之外的 MMIO（LAPIC `0xFEE00000`、LFB）才用它。
 - CatOS[易错点] **`ser_hex()` 输出 8 位十六进制、无 `0x` 前缀**（`00000001`），门禁脚本断言别写 `0x00000001`；`ser_write` 的 `[smp]` 行在一个串口缓冲块内合并输出（`[smp] ap_ipi_sent=... [smp] ap_online=...` 同行），匹配时用子串别锚整行。
+- CatOS[易错点] **`qemu_driver.boot()` 默认带 `-net none`，但再追加 `-netdev user,id=n0 -device e1000,netdev=n0` 仍可正常起网卡**：内核 `net_init()` 优先 e1000（`[net] e1000 up, MAC=...`），未显式挂网卡时才打 `[net] FAIL: no PCnet`。guest 侧固定用静态 10.0.2.15/gw 10.0.2.2，访问宿主机回环走 `http://10.0.2.2:<hostport>/`，这是最稳的 net-proof 口径；外网 `curl http://example.com/` 也可通（宿主机有网时）。
+- CatOS[易错点] **guest 的 `curl` 走 HTTP/1.0**（`GET /HELLO.TXT HTTP/1.0`），宿主机侧断言别写死 `HTTP/1.1`；`cmd_curl` 成功/失败现在有串口行 `[curl] OK status=N bytes=M` / `[curl] FAIL rc=N`。
