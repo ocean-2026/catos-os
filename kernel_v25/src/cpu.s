@@ -295,3 +295,68 @@ _isr_stub_table:
 
 /* _tss slot is reserved at the bottom of .bss by pe.ld (see KEY_TABLES
  * in tools/check_link_layout.py); storage is not defined here. */
+
+/* ---- v2.86 SMP AP trampoline ----------------------------------------
+ * Copied verbatim to physical 0x8000 by smp.c (identity-mapped low RAM).
+ * Runs once per AP after INIT-SIPI-SIPI:
+ *   16-bit real mode -> set own flat GDT -> CR0.PE -> far jump 0x08:pm
+ *   32-bit protected -> esp = patched stack, cr3 = patched kdir,
+ *                       CR0.PG -> jmp patched entry (smp_ap_entry)
+ * The BSP patches the three .long slots (cr3 / entry / stack) in the
+ * 0x8000 copy right before sending the SIPI; the blob itself stays
+ * read-only in .text.  Own GDT: null / code32 / data32, all flat.
+ * This file is linked with -fleading-underscore: symbols carry '_'.
+ */
+.globl _smp_tramp_start, _smp_tramp_end
+.globl _smp_tramp_cr3, _smp_tramp_cr4, _smp_tramp_entry, _smp_tramp_stack
+
+.section .text
+.p2align 4
+_smp_tramp_start:
+    .code16
+    cli
+    xorw %ax, %ax
+    movw %ax, %ds
+    movw %ax, %es
+    movw %ax, %ss
+    movw $0x7000, %sp
+    lgdt (0x8000 + _smp_tramp_gdt - _smp_tramp_start)
+    movl %cr0, %eax
+    orl $1, %eax
+    movl %eax, %cr0
+    ljmp $0x08, $(0x8000 + _smp_tramp_pm - _smp_tramp_start)
+
+    .code32
+_smp_tramp_pm:
+    movw $0x10, %ax
+    movw %ax, %ds
+    movw %ax, %es
+    movw %ax, %fs
+    movw %ax, %gs
+    movw %ax, %ss
+    movl (0x8000 + _smp_tramp_stack - _smp_tramp_start), %esp
+    movl (0x8000 + _smp_tramp_cr4 - _smp_tramp_start), %eax
+    movl %eax, %cr4            /* PSE (bit4) is mandatory: the identity map
+                                  uses 4 MiB pages; CR4=0 => #PF after PG=1 */
+    movl (0x8000 + _smp_tramp_cr3 - _smp_tramp_start), %eax
+    movl %eax, %cr3
+    movl %cr0, %eax
+    orl $0x80000000, %eax
+    movl %eax, %cr0
+    jmp *(0x8000 + _smp_tramp_entry - _smp_tramp_start)
+
+.p2align 2
+_smp_tramp_cr4:   .long 0
+_smp_tramp_cr3:   .long 0
+_smp_tramp_entry: .long 0
+_smp_tramp_stack: .long 0
+.p2align 3
+_smp_tramp_gdt:
+    .word 23
+    .long (0x8000 + _smp_tramp_gdts - _smp_tramp_start)
+    .word 0
+_smp_tramp_gdts:
+    .quad 0
+    .quad 0x00CF9A000000FFFF
+    .quad 0x00CF92000000FFFF
+_smp_tramp_end:

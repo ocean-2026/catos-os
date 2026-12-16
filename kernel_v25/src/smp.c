@@ -8,6 +8,9 @@
 #include "smp.h"
 #include "acpi.h"
 #include "task.h"
+#include "paging.h"
+#include "cpu.h"
+#include "intr.h"
 #include "vga.h"
 #include "serial_log.h"
 #include <stdint.h>
@@ -46,6 +49,100 @@ static void wdec(uint32_t v) {
     vga_write(b + i + 1);
 }
 
+/* ---- v2.86: minimal AP release (INIT-SIPI-SIPI -> trampoline @0x8000) ----
+ * Scope guard: the AP only proves the release path works -- it reads its
+ * own LAPIC ID, publishes it, prints one serial line and parks in cli;hlt.
+ * No scheduler / GDT-TSS / IOAPIC changes; BSP keeps running alone. */
+#define LAPIC_ID_REG    0x020u
+#define LAPIC_SVR       0x0F0u
+#define LAPIC_ICR_LO    0x300u
+#define LAPIC_ICR_HI    0x310u
+#define TRAMP_PHYS      0x8000u
+
+extern uint8_t  smp_tramp_start[], smp_tramp_end[];
+extern uint32_t smp_tramp_cr3, smp_tramp_cr4, smp_tramp_entry, smp_tramp_stack;
+
+static uint8_t  ap_stack[4096] __attribute__((aligned(16)));
+volatile int      smp_ap_online;
+volatile uint32_t smp_ap_apic_id = 0xFFFFFFFFu;
+
+static uint32_t lapic_rd(uint32_t off) { return *(volatile uint32_t *)(lapic_base + off); }
+static void     lapic_wr(uint32_t off, uint32_t v) { *(volatile uint32_t *)(lapic_base + off) = v; }
+
+static void smp_ser_u32(const char *tag, uint32_t v) {
+    char b[16]; int i = 15; b[i] = 0;
+    if (!v) b[--i] = '0';
+    while (v && i > 0) { b[--i] = (char)('0' + (v % 10)); v /= 10; }
+    ser_write(tag); ser_write(b + i);
+}
+
+/* Runs on the AP (32-bit protected mode, paging on, own stack). */
+void smp_ap_entry(void) {
+    uint32_t id = 0xFFFFFFFFu;
+    if (lapic_base) id = lapic_rd(LAPIC_ID_REG) >> 24;
+    smp_ap_apic_id = id;
+    smp_ap_online = 1;
+    smp_ser_u32("[smp] AP apic_id=", id);
+    ser_write(" online (BSP untouched)\n");
+    for (;;) __asm__ volatile ("cli; hlt");
+}
+
+static void smp_delay_ms(uint32_t ms) {
+    /* Busy-wait: uptime_ms() advances only on PIT IRQs and the INIT IPI
+     * may park IRQ delivery while the AP is in reset; a volatile loop
+     * never depends on timer state.  ~200k iters/ms on QEMU TCG. */
+    volatile uint32_t n = ms * 400000u;
+    while (n) n--;
+}
+
+static int smp_ipi_sent;
+static int smp_ipi_online_id = -1;
+
+static void smp_release_aps(void) {
+    if (!lapic_base || !lapic_enabled) return;
+    if (fw_cpus <= 1) return;
+    /* LAPIC MMIO page must be reachable: 0xFEE00000 is outside installed
+     * RAM, so the identity PSE map does not cover it. */
+    paging_kmap(lapic_base, lapic_base, 1);
+    lapic_wr(LAPIC_SVR, lapic_rd(LAPIC_SVR) | 0x1FFu);
+
+    /* Copy the trampoline blob to low memory and patch its 3 data slots. */
+    uint32_t n = (uint32_t)(smp_tramp_end - smp_tramp_start);
+    if (n == 0 || n > 4080u) return;
+    uint8_t *d = (uint8_t *)TRAMP_PHYS;
+    for (uint32_t i = 0; i < n; i++) d[i] = smp_tramp_start[i];
+    uint32_t cr3 = cpu_cr3_read();
+    uint32_t cr4 = 0;
+    __asm__ volatile ("mov %%cr4, %0" : "=r"(cr4));
+    *(uint32_t *)(d + ((const uint8_t *)&smp_tramp_cr4   - smp_tramp_start)) = cr4;
+    *(uint32_t *)(d + ((const uint8_t *)&smp_tramp_cr3   - smp_tramp_start)) = cr3;
+    *(uint32_t *)(d + ((const uint8_t *)&smp_tramp_entry - smp_tramp_start)) = (uint32_t)(uintptr_t)&smp_ap_entry;
+    *(uint32_t *)(d + ((const uint8_t *)&smp_tramp_stack - smp_tramp_start)) = (uint32_t)(uintptr_t)(ap_stack + sizeof(ap_stack) - 16u);
+
+    int ncpu = acpi_cpu_count();
+    for (int i = 0; i < ncpu; i++) {
+        const acpi_cpu_t *c = acpi_cpu(i);
+        if (c->apic_id == bsp_apic_id) continue;
+        uint32_t hi = ((uint32_t)c->apic_id) << 24;
+        lapic_wr(LAPIC_ICR_HI, hi);
+        lapic_wr(LAPIC_ICR_LO, 0x0000C500u);      /* INIT assert */
+        smp_delay_ms(10);
+        lapic_wr(LAPIC_ICR_HI, hi);
+        lapic_wr(LAPIC_ICR_LO, 0x00008500u);      /* INIT de-assert */
+        smp_delay_ms(10);
+        lapic_wr(LAPIC_ICR_HI, hi);
+        lapic_wr(LAPIC_ICR_LO, 0x00004608u);      /* SIPI vector 0x08 -> 0x8000 */
+        smp_delay_ms(2);
+        lapic_wr(LAPIC_ICR_HI, hi);
+        lapic_wr(LAPIC_ICR_LO, 0x00004608u);      /* 2nd SIPI (standard) */
+        smp_ipi_sent = 1;
+        uint32_t t0 = uptime_ms();
+        while (!smp_ap_online && uptime_ms() - t0 < 2000u) { }
+        if (smp_ap_online) smp_ipi_online_id = (int)smp_ap_apic_id;
+        break;                                    /* one AP is the proof */
+    }
+}
+
 void smp_init(void) {
     acpi_init();
 
@@ -66,6 +163,16 @@ void smp_init(void) {
     ser_write("[smp] fw_cpus="); ser_putc('0' + (fw_cpus % 10));
     ser_write(" bsp_apic="); ser_putc('0' + bsp_apic_id);
     ser_write(" lapic="); ser_hex("", lapic_base); ser_write("\n");
+
+    /* v2.86: release one AP through the real LAPIC INIT-SIPI path. */
+    if (fw_cpus > 1) {
+        smp_release_aps();
+        if (smp_ap_online) online_cpus = 2;
+        ser_hex("[smp] ap_ipi_sent=", (uint32_t)smp_ipi_sent);
+        ser_hex("[smp] ap_online=", (uint32_t)smp_ap_online);
+        ser_hex("[smp] ap_id=", smp_ap_apic_id);
+        ser_hex("[smp] online_cpus=", (uint32_t)online_cpus);
+    }
 }
 
 int smp_firmware_cpus(void) { return fw_cpus; }
@@ -103,6 +210,8 @@ void smp_dump(void) {
         vga_write("  ");
         if (cpu->apic_id == bsp_apic_id)
             vga_write("online (BSP)");
+        else if (smp_ap_online && (uint32_t)cpu->apic_id == smp_ap_apic_id)
+            vga_write("online (AP released, id printed, parked in hlt)");
         else
             vga_write("deferred (AP not released; UP scheduler)");
         vga_write("\n");
