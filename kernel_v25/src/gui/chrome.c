@@ -7327,6 +7327,7 @@ void gui_shell_cmd(const char *arg) {
     const char *rest = 0;
     int set_page = -1, set_expand = 0;   /* shot-settings <页> <展开>：持久桌面内切页 */
     const char *sr_mode = 0;   /* P3b 滚动残影探针：bottom|up，空=未启用 */
+    int anim_mode = 0, anim_hold_f = 0;   /* v2.87：内容动画演示/取证（1=逐帧跑完，2=停帧供 screendump） */
     char word[24];
     split_word(arg, word, sizeof(word), &rest);
     if (!strcmp_probe(word, "scroll-residue")) sr_mode = rest ? rest : "bottom";
@@ -7384,6 +7385,17 @@ void gui_shell_cmd(const char *arg) {
     else if (!strcmp_probe(word, "fm2-rects"))   { app_open = APP_FILEMGR; fm_p_rects = 1; }
     else if (!strcmp_probe(word, "shot-images"))  { app_open = APP_IMAGES; app_path[0] = 0; }
     else if (!strcmp_probe(word, "shot-browser")) { app_open = APP_BROWSER; app_path[0] = 0; probe_no_sample = 1; }
+    else if (!strcmp_probe(word, "anim-settings")) {
+        /* v2.87 内容动画：设置页卡片逐张淡入。`run` 逐帧打印 alpha 跑完；
+         * `<n>` 步进到第 n 帧后停帧（不再 gui_frame），供宿主 HMP screendump。 */
+        app_open = APP_SETTINGS; probe_no_sample = 1;
+        if (rest && !strcmp_probe(rest, "run")) anim_mode = 1;
+        else {
+            anim_mode = 2;
+            if (rest) { const char *q = rest; while (*q >= '0' && *q <= '9') { anim_hold_f = anim_hold_f * 10 + (*q - '0'); q++; } }
+            if (anim_hold_f < 1) anim_hold_f = 4;
+        }
+    }
     else if (!strcmp_probe(word, "shot-settings")) {
         app_open = APP_SETTINGS; probe_no_sample = 1;
         if (rest) {
@@ -7677,6 +7689,27 @@ void gui_shell_cmd(const char *arg) {
     if (shot_decl_img)   shot_decl_img_build();
     if (sr_mode) scroll_residue_run(sr_mode);
     if (!shot_crop && !shot_drag && !free_sample) gui_frame();
+    if (anim_mode) {
+        int f = 0, nc = st_anim_cards();
+        for (;;) {
+            task_sleep_ticks(2);
+            gui_frame();
+            f++;
+            int done = (anim_mode == 1) ? (!anim_busy() && f >= 2) : (f >= anim_hold_f);
+            if (anim_mode == 1 || done) {
+                ser_write(anim_mode == 1 ? "GUI:anim-settings f=" : "GUI:anim-settings-hold f=");
+                ser_dec(f);
+                ser_write(" cards="); ser_dec(nc);
+                ser_write(" a=");
+                for (int i = 0; i < nc; i++) { if (i) ser_putc(','); ser_dec((uint32_t)st_anim_card_alpha(i)); }
+                ser_write(" busy="); ser_dec(anim_busy());
+                ser_write("\n");
+            }
+            if (anim_mode == 1) { if (done || f >= 40) break; }
+            else if (done) break;
+        }
+        if (anim_mode == 2) { for (;;) task_sleep_ticks(6); }   /* 停帧：等宿主 screendump 后杀机 */
+    }
     if (shot_hov && desk_n > 0) {
         block *b0 = btable_get(desk_item_blk[0]);
         if (b0) {

@@ -1,0 +1,12 @@
+GUI:anim-settings f=1 cards=3 a=77,1,1 busy=1
+GUI:anim-settings f=2 cards=3 a=121,27,1 busy=1
+GUI:anim-settings f=3 cards=3 a=159,77,1 busy=1
+GUI:anim-settings f=4 cards=3 a=191,121,27 busy=1
+GUI:anim-settings f=5 cards=3 a=216,159,77 busy=1
+GUI:anim-settings f=6 cards=3 a=235,191,121 busy=1
+GUI:anim-settings f=7 cards=3 a=248,216,159 busy=1
+GUI:anim-settings f=8 cards=3 a=255,235,191 busy=1
+GUI:anim-settings f=9 cards=3 a=255,248,216 busy=1
+GUI:anim-settings f=10 cards=3 a=255,255,235 busy=1
+GUI:anim-settings f=11 cards=3 a=255,255,248 busy=1
+GUI:anim-settings f=12 cards=3 a=255,255,255 busy=0

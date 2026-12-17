@@ -173,6 +173,9 @@ int       anim_slot_free(void);
 void      anim_cancel(block_id id);
 void      anim_reduced(int on);
 int       anim_busy(void);
+/* settings.c：设置页卡片（视口直接子块）探针，供 anim-settings 演示/取证 */
+int       st_anim_cards(void);
+int       st_anim_card_alpha(int i);
 
 /* popover.c：锚定 -> 收缩 -> 钳制(8px) -> 翻转 -> 超 max_h 内部滚动 */
 void      pop_layout(block *b);

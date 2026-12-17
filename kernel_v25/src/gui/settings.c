@@ -402,6 +402,14 @@ static block_id st_card(block_id parent, int w) {
     c.pad_l = 16; c.pad_r = 16; c.pad_t = 12; c.pad_b = 12;
     c.gap = 10;
     c.role_bg = ROLE_PANEL;
+    /* v2.87 内容动画：卡片入场淡入（逐张延迟由 st_rebuild_content 的
+     * anim_stagger 编排）。只动 alpha 不动几何——设置窗几何探针
+     * （st-grow 的 stgeom 读块 y/w）不受动画帧值影响。
+     * 关「动画」开关 / reduced motion 时 anim_kick 不建档 = 直接终态。 */
+    c.anim_ms = 144; c.anim_ease = 3;      /* out 缓动 */
+    c.anim_mask = 16;                       /* bit4 = alpha */
+    c.anim_flags = 2;                       /* ENTER_A：从透明淡入 */
+    c.anim_a0 = 0;
     block_id id = b_column(parent, &c);
     block *b = btable_get(id);
     if (b) b->st.corner_radius = 8;
@@ -694,6 +702,15 @@ static void st_rebuild_content(void) {
         default:           st_build_general(st_view); break;
     }
     layout_run();
+    /* v2.87 内容动画：内容视口声明逐卡 stagger（32ms/张），提交后整树编排
+     * 一次，卡片由透明依次淡入；无动画开关下 walk 内直接跳过（零开销）。 */
+    {
+        block *v = btable_get(st_view);
+        if (v) {
+            v->anim_stagger = 2;
+            anim_kick_walk(v);
+        }
+    }
     gui_mark_dirty(st_view);
 }
 
@@ -1114,6 +1131,21 @@ void st_probe_rects(int i, int *x, int *y, int *w, int *h) {
     if (y) *y = b->y;
     if (w) *w = b->w;
     if (h) *h = b->h;
+}
+
+/* v2.87 内容动画探针：设置页视口内卡片（st_view 直接子块）数量与 alpha。 */
+int st_anim_cards(void) {
+    block *v = btable_get(st_view);
+    int n = 0;
+    for (block *c = v ? v->first_child : 0; c; c = c->next_sibling) n++;
+    return n;
+}
+
+int st_anim_card_alpha(int i) {
+    block *v = btable_get(st_view);
+    block *c = v ? v->first_child : 0;
+    while (c && i-- > 0) c = c->next_sibling;
+    return c ? (int)c->alpha : -1;
 }
 
 /* ---- 无头探针（既有契约保留） ----------------------------------------------------------- */

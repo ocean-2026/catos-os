@@ -88,6 +88,37 @@ def read_serial(serial):
         return ""
 
 
+
+
+def check_settings_frames(frames):
+    """设置页卡片逐张淡入：f1 卡0中间态/后卡起始态1；逐帧单调；末帧全255且busy=0。"""
+    if len(frames) < 4:
+        return False, "frames=%d (need >=4)" % len(frames)
+    seq = []
+    for l in frames:
+        try:
+            a_part = l.split(" a=", 1)[1].split(" ", 1)[0]
+            al = [int(x) for x in a_part.split(",")]
+            busy = int(l.split("busy=", 1)[1].strip())
+            f_n = int(l.split("f=", 1)[1].split(" ", 1)[0])
+        except Exception:
+            return False, "unparsable: " + l
+        seq.append((f_n, al, busy))
+    first = seq[0][1]
+    last = seq[-1][1]
+    mono = True
+    for i in range(1, len(seq)):
+        for c in range(len(first)):
+            if seq[i][1][c] < seq[i - 1][1][c]:
+                mono = False
+    ok = (len(first) >= 2 and 1 < first[0] < 255 and
+          all(a == 1 for a in first[1:]) and
+          mono and all(a == 255 for a in last) and seq[-1][2] == 0)
+    note = "frames=%d f1=%s last=%s busy_last=%d mono=%d" % (
+        len(seq), ",".join(map(str, first)), ",".join(map(str, last)),
+        seq[-1][2], 1 if mono else 0)
+    return ok, note
+
 def main():
     keep = "--keep" in sys.argv
     iso = ISO
@@ -133,6 +164,22 @@ def main():
             print("ANIM-CONTENT %-15s %s | %s" % (case, "PASS" if ok else "FAIL", line[:160]))
             # 等回到 shell 提示符再发下一条
             wait_for_prompt(sock, timeout=20.0, poll=0.5)
+        # ---- 生产消费点：设置页卡片逐张淡入（gui anim-settings run）----
+        if proc is not None:
+            type_text(sock, "gui anim-settings run")
+            sendkey(sock, "ret", 0.6)
+            deadline = time.time() + 45.0
+            frames = []
+            while time.time() < deadline:
+                txt = read_serial(serial)
+                frames = [l.strip() for l in txt.splitlines()
+                          if l.startswith("GUI:anim-settings f=")]
+                if frames and "busy=0" in frames[-1]:
+                    break
+                time.sleep(0.4)
+            st_ok, st_note = check_settings_frames(frames)
+            results["anim-settings"] = (st_ok, st_note)
+            print("ANIM-CONTENT %-15s %s | %s" % ("anim-settings", "PASS" if st_ok else "FAIL", st_note[:200]))
     finally:
         if proc is not None:
             try:
@@ -144,8 +191,9 @@ def main():
             os.remove(disk)
 
     passed = sum(1 for ok, _ in results.values() if ok)
-    print("ANIM-CONTENT SUMMARY: %d/%d PASS" % (passed, len(CASES)))
-    return 0 if passed == len(CASES) else 1
+    total = len(results)
+    print("ANIM-CONTENT SUMMARY: %d/%d PASS" % (passed, total))
+    return 0 if passed == total and total >= len(CASES) + 1 else 1
 
 
 if __name__ == "__main__":
