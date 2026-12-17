@@ -549,6 +549,9 @@ static void st_toggle_click(block_id id, int32_t lx, int32_t ly) {
     *sl->ptr = *sl->ptr ? 0 : 1;
     if (sl->path && sl->key)
         st_save_kv(sl->path, sl->key, *sl->ptr ? sl->onv : sl->offv);
+    /* v2.87：设置页「动画」开关直接接 reduced motion——关=在途动画立刻落终态、
+     * 后续 kick 不建档（此前只有开机 st_load 与已死的 combo 分支接过）。 */
+    if (sl->ptr == &g_anim_on) anim_reduced(*sl->ptr ? 0 : 1);
     gui_mark_dirty(id);
     gui_mark_dirty(gui_root_block()->id);
     gui_force_next_frame();
@@ -901,6 +904,7 @@ static void st_reset_click(block_id id, int32_t lx, int32_t ly) {
     experimental = 0; devmode = 0; startlog = 0;
     st_save_kv(ST_CDE_PATH, "theme", "auto");
     st_save_kv(ST_CDE_PATH, "anim", "on");
+    anim_reduced(0);                        /* 重置 = 动画开回 */
     st_rebuild_content();
 }
 

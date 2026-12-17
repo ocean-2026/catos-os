@@ -275,8 +275,22 @@ void anim_apply(block *b) {
 void anim_reduced(int on) {
     reduced_motion = on ? 1 : 0;
     if (reduced_motion) {
-        /* 开关落下：在途动画全部作废，下一帧布局值即终态。 */
-        for (int i = 0; i < ANIM_SLOTS; i++) slots[i].active = 0;
+        /* 开关落下：在途槽先把目标值落回块（否则会停在半途帧值上），再作废。 */
+        for (int i = 0; i < ANIM_SLOTS; i++) {
+            anim_slot_t *s = &slots[i];
+            if (!s->active) continue;
+            block *b = btable_get(s->id);
+            if (b) {
+                if (!s->pending) {           /* 未采集目标 = 布局值仍是目标，不动 */
+                    b->x = s->tx; b->y = s->ty; b->w = s->tw; b->h = s->th;
+                    b->alpha = s->ta; b->elevation = s->te;
+                    if (s->mask & ANIM_MK_SCY) { b->scroll_y = s->tsy; b->anim_scy = s->tsy; }
+                    if (s->mask & ANIM_MK_SCX) { b->scroll_x = s->tsx; b->anim_scx = s->tsx; }
+                }
+                gui_mark_dirty(b->id);
+            }
+            s->active = 0;
+        }
     }
 }
 

@@ -1338,3 +1338,10 @@ RESULT = GREEN
 - **判据**：`g_ob_n + n > g_ob_cap`；用把 `OB_MAX` 临时改成 160000 的源副本编一遍，就能量出真实超限量（不改真源码）。
 - **处置**：原型存 `artifacts/cc-bootstrap/20261214-r51-fnmacro/fn-macro-attempt.diff`，**先做回收刀再套用**；不要靠抬 `OB_MAX` 过关（用户红线 144 KiB 不批）。
 - **教训**：语言面新特性开工前先量"最糙可用版"的 Δcode，再决定做不做；一致性套件判据只是"编译级"，能用 ≠ 该塞。
+
+### #235 decl.c 重建时 `p->root` 未清零：包装根被释放后 id 悬空（v2.87 双审发现，**v2.86 基线既有**，未修）
+
+- **现象**：`decl_apply` / `decl_apply2` 开头 `if (p->root) tree_free_subtree(btable_get(p->root));` 的注释写「保留根块本身」，但 `tree_free_subtree()`（tree.c:44）会连自身一起 `btable_free`（id 置 0）。随后 `decl_ensure_root(p)` 见 `p->root != 0` 直接返回，不重新建包装根。
+- **后果**：`btable_alloc` 取最小空闲槽 → 第一条记录往往复用旧根 id，`p->root` 从此指向 record0（挂在桌面根上），包装根 COLUMN 实际消失；`btable_get(p->root)` 若刚好落到空槽则为 0（walk / 挂树退化为挂桌面根）。当前 CE 应用与 ce 门都绿，说明在「最小空闲槽」下它碰巧自洽，但属潜在 defect：id 分配次序一变（其他 owner 占槽）就会走偏。
+- **判据**：`btable.c:btable_alloc` 扫最小空闲槽；`tree.c:tree_free_subtree` 尾行 `btable_free(b)`；decl.c:375/440 释放后无 `p->root = 0`。
+- **处置（待排期）**：要么 `tree_free_subtree` 后显式 `p->root = 0` 再 `decl_ensure_root`（恢复包装根语义，但会改变 CE 块树形状/id，需要重核 ce 门与 pixel 快照），要么把注释与语义统一成「record0 即根」。本轮 v2.87 只做内容动画，不动它；`anim_kick_walk(btable_get(p->root))` 对两种形态都成立（null 时 walk 提前返回，不崩）。

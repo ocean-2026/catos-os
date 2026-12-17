@@ -42,7 +42,7 @@ OWNER = "anim-content-gate"
 CASES = [
     "anim-stagger", "anim-enter", "anim-scroll", "anim-cap",
     "anim-zero", "anim-reenter",
-    "anim-outback", "anim-interrupt", "anim-reduced",
+    "anim-outback", "anim-interrupt", "anim-reduced", "anim-reduced2",
 ]
 
 

@@ -147,8 +147,7 @@ def main():
     os.makedirs(ART, exist_ok=True)
     lease("acquire")
     try:
-        for p in os.popen("pgrep -x qemu-system-i386").read().split():
-            os.system("kill -9 " + p)
+        # 不在这里按名字杀全部 QEMU：租约已保证独占，kill_qemu(proc) 只停本脚本起的实例
         if mode == "run":
             return phase_run()
         return phase_shots(frames)

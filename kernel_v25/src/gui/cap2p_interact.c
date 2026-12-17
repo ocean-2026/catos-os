@@ -646,6 +646,41 @@ static int case_sb_edge(const char *arg) {
 
 extern void anim_reset(void);
 
+/* ---- anim-reduced2：中途关动画（reduced motion）→ 在途槽立刻落终态 --- */
+static int case_anim_reduced2(const char *arg) {
+    (void)arg;
+    if (!probe_enter()) { line_head("anim-reduced2"); ser_write("FAIL enter=0\n"); return 1; }
+    anim_reduced(0);
+    block_id fr = free_root();
+    blk_spec s = mk_spec(LAYER_WORK, 80, 40);
+    s.px_x = 0; s.px_y = 0;
+    s.anim_ms = 192; s.anim_ease = 1; s.anim_mask = 1;
+    block_id id = b_rect(fr, &s);
+    layout_run();
+    gui_frame();
+    block *b = btable_get(id);
+    anim_kick(b);
+    blk_spec t2 = s; t2.px_x = 160;
+    b_set_props(id, &t2);
+    b->dirty_layout = 1;
+    layout_run();
+    for (int f = 0; f < 3; f++) { anim_tick(16); anim_apply(b); }
+    int mid = b->x;
+    anim_reduced(1);                       /* 开关落下：半途槽必须落终态，不许卡帧值 */
+    int x_after = b->x;
+    int busy = anim_busy();
+    anim_reduced(0);
+    int ok = mid > 0 && mid < 160 && x_after == 160 && busy == 0;
+    line_head("anim-reduced2");
+    ser_write(ok ? "PASS" : "FAIL");
+    ser_write(" mid="); wi(mid);
+    ser_write(" after="); wi(x_after);
+    ser_write(" busy="); wi(busy);
+    ser_putc('\n');
+    probe_leave();
+    return 1;
+}
+
 /* ---- anim-stagger：3 子块、step=32ms、96ms 淡入+上浮 ---------------- */
 static int case_anim_stagger(const char *arg) {
     (void)arg;
@@ -918,6 +953,7 @@ int cap2_probe_interact(const char *arg) {
     if (eq_str(arg, "anim-outback"))   return case_anim_outback(arg);
     if (eq_str(arg, "anim-interrupt"))  return case_anim_interrupt(arg);
     if (eq_str(arg, "anim-reduced"))    return case_anim_reduced(arg);
+    if (eq_str(arg, "anim-reduced2"))   return case_anim_reduced2(arg);
     if (eq_str(arg, "anim-stagger"))    return case_anim_stagger(arg);
     if (eq_str(arg, "anim-enter"))      return case_anim_enter(arg);
     if (eq_str(arg, "anim-scroll"))     return case_anim_scroll(arg);
