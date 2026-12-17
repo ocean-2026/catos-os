@@ -1,7 +1,11 @@
 #!/bin/sh
-# 六门禁单一入口（P5 §4.2 落地）：先构建，把 kernel.pe 的 sha256 写进每份门禁日志首行，
-# 收尾断言六份日志的 sha 与最终 kernel.pe 一致 —— 让"最终 ISO 是否被门禁验证过"
-# 从人的记性变成文件的事实，杜绝"门禁跑在等价构建、最终 ISO 只复跑 pixel"。
+# 门禁单一入口（P5 §4.2 落地，v2.86 起共 19 门）：先构建，把 kernel.pe 的 sha256 写进
+# 每份门禁日志首行，收尾断言全部日志的 sha 与最终 kernel.pe 一致 —— 让"最终 ISO 是否
+# 被门禁验证过"从人的记性变成文件的事实，杜绝"门禁跑在等价构建、最终 ISO 只复跑 pixel"。
+#
+# 19 门：ce e3 vprobe locktest pixel drag dedup kinds stack-{stack,region,flip,ztwo,window,
+#        menu} link playwav playedge smp netproof（playwav/playedge 音频、smp 多核、
+#        netproof 网络各有独立门；playedge 专测 AC97 重采样与 WAV 截断判红路径）。
 #
 # 用法：
 #   sh tools/gate_all.sh            # 构建 + 跑全部门禁
@@ -206,6 +210,7 @@ done
 want link && run link     90 python3 "$K/tools/check_link_layout.py" "$PE" --strict
 # v2.86/v2.87 新增三门：音频 WAV 闭环 / SMP AP 起核 / net-proof 实测
 want playwav  && run playwav  300 python3 tests/play_wav_gate.py
+want playedge && run playedge 300 python3 tests/play_wav_edge_gate.py
 want smp      && run smp      200 python3 tests/smp_gate.py
 want netproof && run netproof 200 python3 tests/net_proof_gate.py
 
@@ -220,7 +225,7 @@ fi
 # 收尾断言（整轮或 --finalize 才做）：每份门禁日志首行 sha 必须与"镜像里实际被 boot 的载荷"sha 一致
 # 点名核对（不是只数个数）：每个门禁日志必须存在，且首行 sha 与本次载荷一致。
 # 只数总数会放过"e3.log 被换成别的日志"这类偷换。
-GATES="ce e3 vprobe locktest pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link playwav smp netproof"
+GATES="ce e3 vprobe locktest pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link playwav playedge smp netproof"
 # 份数由 GATES 列表长度推出：加/删门禁只改 GATES 一处，不再手写 EXPECT
 # build.log 不算门禁日志，单独判存在
 EXPECT=$(echo "$GATES" | wc -w)

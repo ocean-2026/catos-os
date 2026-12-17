@@ -4,23 +4,24 @@
 /*
  * smp.h -- platform SMP diagnostics for CatOS.
  *
- * Status (deliberate): this kernel is still UP-scheduled.  This module
- * only *observes* the firmware topology discovered via ACPI MADT + CPUID
- * and the BSP's own LAPIC state.  It does NOT release application
- * processors (no INIT-SIPI-SIPI), does not program the IOAPIC redirection
- * table, and does not run a per-core scheduler.  AP bring-up and multi-core
- * task parallelism are a rewrite-level change (see docs: identity map /
- * per-core GDT-TSS-stack / preemptive scheduler) tracked separately.
+ * Status: the scheduler is still UP.  v2.86 added a *minimal AP release*:
+ * when MADT lists more than one ENABLED processor, `smp_init()` starts one
+ * AP through LAPIC INIT-SIPI-SIPI and the 16->32 bit trampoline at physical
+ * 0x8000; the AP reports its own APIC ID on the serial line and parks in
+ * cli;hlt.  There is no IOAPIC remap, no per-core GDT/TSS and no multi-core
+ * task parallelism -- that remains a rewrite-level change (identity map /
+ * per-core stack / preemptive scheduler) tracked separately.
+ *
+ * Deliverable of v2.86 (`-smp 2`):  `[smp] AP apic_id=1 online`.
  *
  * The `smp` shell command dumps: firmware-present CPUs, BSP APIC ID, each
- * MADT entry's state (BSP online / AP deferred), LAPIC/IOAPIC addresses,
- * and the UP scheduler's alive-task count and idle ticks.
+ * MADT entry's state, LAPIC/IOAPIC addresses, and the alive-task count.
  */
 
 void smp_init(void);
 
-int  smp_firmware_cpus(void);   /* CPUs listed by MADT (1 if no MADT)   */
-int  smp_online_cpus(void);     /* CPUs this kernel is running on (= 1) */
+int  smp_firmware_cpus(void);   /* ENABLED CPUs in MADT (1 if no MADT)  */
+int  smp_online_cpus(void);     /* 2 once the AP reported in, else 1    */
 
 void smp_dump(void);            /* shell `smp` diagnostic               */
 

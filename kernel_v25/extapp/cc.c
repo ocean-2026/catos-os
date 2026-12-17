@@ -40,8 +40,8 @@ catos_api_t *__ce_api = 0;
 #endif
 /* constants formerly #define-d */
 enum {
-    OB_MAX = 139264, CE_LOAD_BASE = 33554432, SRC_MAX = 172032,
-    TOK_MAX = 32500,
+    OB_MAX = 196608, CE_LOAD_BASE = 33554432, SRC_MAX = 196608,
+    TOK_MAX = 36000,
     /* TOK_HEAP: how many tokens are actually requested from the heap.
      *
      * The self-hosting source draws NINE working sets from the per-task heap
@@ -50,25 +50,29 @@ enum {
      * USER_HEAP_MAX - heap reservation = 2,092,000 B.  i386
      * struct sizes: token_t 24 B, sym_t 84 B, stdef_t 1956 B:
      *
-     *   OB_MAX                        139,264
-     *   SRC_MAX                        172,032  (168 KiB; self-host source
-     *                                  145,981 B measured, +26,051 B margin)
-     *   g_pp scratch (SRC_MAX)         172,032  (ninth set, R8)
-     *   TOK_HEAP * sizeof(token_t)    780,000   (32,500 * 24; peak 29,789,
-     *                                  +2,711 token margin)
-     *   DATA_MAX                      131,072  (128 KiB, R9)
+     *   OB_MAX                        196,608  (v2.86-rc2: the self-host
+     *                                  image outgrew the old 139,264 code cap)
+     *   SRC_MAX                        196,608  (192 KiB; self-host source
+     *                                  172,961 B measured, +23,647 B margin)
+     *   g_pp scratch (SRC_MAX)         196,608  (ninth set, R8)
+     *   TOK_HEAP * sizeof(token_t)    864,000   (36,000 * 24; v2.86-rc2
+     *                                  source 172,961 B hit the old 32,500
+     *                                  ceiling -> "lexer: source too complex")
+     *   DATA_MAX                      163,840  (160 KiB; the self-host
+     *                                  string pool measured 103,551 B)
      *   SYM_MAX * sizeof(sym_t)        96,768   (1,152 * 84)
      *   STRUCT_MAX * sizeof(stdef_t)   31,296   (16 * 1,956)
      *   2 * REL_MAX * sizeof(int)      12,288   (1,536 * 2 * 4)
      *   2 * CALLMAX * sizeof(int)      12,288   (1,536 * 2 * 4)
      *                                  ---------
-     *                                 1,547,040  <= 2,092,000 (slack 544,960 B)
+     *                                 1,770,304  <= 2,092,000 (slack 321,696 B)
      *
      * TOK_HEAP equals the TOK_MAX compile-time ceiling; the self-hosting
-     * source draws ~29.3K tokens (measured 29,789), which fits the heap
-     * instead of falling back to the 512-token static buffer.
+     * source draws ~34K tokens since the function-like-macro preprocessor
+     * went in (36,000 leaves ~2K of head-room) instead of falling back to
+     * the 512-token static buffer.
      */
-    TOK_HEAP = 32500,
+    TOK_HEAP = 36000,
     /* SYM_MAX: the self-hosting source sits right at 1,024 symbols (globals +
      * every block-scoped local counts), so a single new local in a cut
      * overflowed the table with "too many symbols".  1,152 leaves ~128 slots
@@ -79,8 +83,8 @@ enum {
     SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 24, CONST_MAX = 96,
     MAXDIM = 3,               /* array dimensions carried per symbol */
     MAXSTRIDE = 4,            /* MAXDIM+1: decayed-parameter stride chain */
-    BRK_MAX = 64, LBL_MAX = 48, IMG_MAX = 262144,
-    DATA_MAX = 131072
+    BRK_MAX = 64, LBL_MAX = 48, IMG_MAX = 393216,
+    DATA_MAX = 163840
 };
 
 /* ---- runtime-initialised tables (brace init cannot take strings) ---- */
@@ -235,7 +239,11 @@ static void ob_patch(uint32_t at, uint32_t v) {
  * tokens
  * ================================================================== */
 /* source text: heap preferred, small static fallback */
-#define SRC_MAX (168 * 1024)     /* 168 KiB source buffer (B1 2026-12-11) */
+/* 192 KiB source buffer (v2.86-rc2).  Function-like macros grew cc.c from
+ * 150,193 to 172,961 B, so 168 KiB no longer held its own source plus a
+ * 27 KB margin.  NOTE: keep this a separate block comment -- a multi-line
+ * comment trailing a #define body breaks the self-hosted preprocessor. */
+#define SRC_MAX (192 * 1024)
 static char   g_src_static[8192];
 static char  *g_src;              /* set to the fallback in ce_main */
 static uint32_t g_src_cap = 8192;
@@ -483,19 +491,26 @@ static int tokenize(void) {
  * preprocessor (B3 batch 2): object-like macros, conditional compilation,
  * #include.  A text pre-pass over g_src runs BEFORE tokenize(): it resolves
  * directives and expands object macros, so the existing lexer/parser only see
- * plain C.  Function-like macros and the # / ## token operators are recognised
- * but explicitly reported unsupported -- never silently swallowed.
+ * plain C.  Function-like macros are expanded by argument substitution plus
+ * one rescan (stringize `#x` supported); token pasting `##` is recognised and
+ * explicitly reported unsupported -- never silently swallowed.
  * ================================================================== */
 #define PP_MAC_MAX 64
 #define PP_INC_MAX 32
 #define PP_INC_DEPTH 8
 #define PP_NAME 32
 #define PP_REPL 160
+#define PP_PARAM_MAX 8      /* parameters per function-like macro          */
+#define PP_PARAM_LEN 24     /* stored FLAT: struct members cannot be 2-D   */
+#define PP_EXP 384          /* one expansion / argument-substitution body  */
+#define PP_PN 192           /* PP_PARAM_MAX * PP_PARAM_LEN, spelled out     */
+#define PP_TMPBUF 385       /* PP_EXP + 1; array dims cannot be expressions */
 
 typedef struct {
     char name[PP_NAME];
     char repl[PP_REPL];
-    int  fn;        /* 1 = function-like macro (unsupported this round) */
+    char pn[PP_PN];
+    int  fn;        /* 1 = function-like: pn[0..argc-1] hold the names   */
     int  argc;
 } pp_macro_t;
 static pp_macro_t g_mac[PP_MAC_MAX];
@@ -722,6 +737,134 @@ static void pp_putc(char c, char *out, uint32_t *o, uint32_t cap) {
     (*o)++;
 }
 
+/* ---- function-like macro expansion (v2.86-rc2) ----------------------
+ * `#define ADD(a,b) ((a)+(b))` used to be a hard error ("function-like
+ * macro not supported"), which left 1/300 of the B5 conformance suite red.
+ * Substitution is textual and then rescanned once, so nested macros such as
+ * F(x) -> G(x) keep working.  Stringize (#x) is supported; token pasting
+ * (##) stays an explicit error -- silently dropping it would corrupt code.
+ */
+static int pp_depth;      /* macro expansion recursion guard */
+
+static char *pp_pname(pp_macro_t *m, int k) {
+    return m->pn + k * PP_PARAM_LEN;
+}
+
+static int pp_parm_idx(pp_macro_t *m, const char *s, int n) {
+    int k;
+    for (k = 0; k < m->argc; k++)
+        if (name_eqn(pp_pname(m, k), s, n)) return k;
+    return -1;
+}
+
+static void pp_copy_range(const char *src, char *out, uint32_t *o, uint32_t cap,
+                          int s, int e) {
+    int i;
+    for (i = s; i < e; i++) pp_putc(src[i], out, o, cap);
+}
+
+static void pp_expand_line(const char *line, int len, char *out, uint32_t *o,
+                           uint32_t cap);
+
+static void pp_expand_body(pp_macro_t *m, const char *a, int an,
+                           char *out, uint32_t *o, uint32_t cap);
+
+/* one plain line: object macros expand in place, function-like macros read
+ * their argument list from the call site */
+static void pp_expand_body(pp_macro_t *m, const char *a, int an,
+                           char *out, uint32_t *o, uint32_t cap) {
+    int as[PP_PARAM_MAX], ae[PP_PARAM_MAX];
+    int na = 0, i, d = 0, st = 0, k, blen;
+    char tmp[PP_TMPBUF];
+    uint32_t to = 0;
+    const char *b = m->repl;
+
+    /* split top-level commas, honouring "..." / '...' and nesting */
+    for (i = 0; i <= an; i++) {
+        char c = (i < an) ? a[i] : ',';
+        if (i < an && (c == '"' || c == '\'')) {
+            char q = c;
+            i++;
+            while (i < an && a[i] != q) { if (a[i] == '\\') i++; i++; }
+            continue;
+        }
+        if (i < an && (c == '(' || c == '[' || c == '{')) d++;
+        else if (i < an && (c == ')' || c == ']' || c == '}')) d--;
+        else if (c == ',' && d == 0) {
+            int s0 = st, e0 = i;
+            while (s0 < e0 && (a[s0] == ' ' || a[s0] == '\t')) s0++;
+            while (e0 > s0 && (a[e0-1] == ' ' || a[e0-1] == '\t')) e0--;
+            if (na < PP_PARAM_MAX) { as[na] = s0; ae[na] = e0; na++; }
+            st = i + 1;
+        }
+    }
+    if (an == 0 && m->argc == 0) na = 0;      /* F() of a 0-parameter macro */
+    if (na != m->argc) {
+        g_err = 1;
+        sncpy(g_msg, "macro argument count mismatch", sizeof(g_msg) - 1);
+        return;
+    }
+
+    blen = slen(b);
+    i = 0;
+    while (i < blen) {
+        char c = b[i];
+        if (c == '"' || c == '\'') {
+            char q = c;
+            pp_putc(b[i++], tmp, &to, PP_EXP);
+            while (i < blen && b[i] != q) {
+                if (b[i] == '\\' && i + 1 < blen) pp_putc(b[i++], tmp, &to, PP_EXP);
+                pp_putc(b[i++], tmp, &to, PP_EXP);
+            }
+            if (i < blen) pp_putc(b[i++], tmp, &to, PP_EXP);
+            continue;
+        }
+        if (c == '#' && i + 1 < blen && b[i+1] == '#') {
+            g_err = 1;
+            sncpy(g_msg, "token pasting (##) not supported", sizeof(g_msg) - 1);
+            return;
+        }
+        if (c == '#') {
+            int s2 = i + 1, e2 = s2;
+            while (e2 < blen && (b[e2] == ' ' || b[e2] == '\t')) e2++;
+            s2 = e2;
+            while (e2 < blen && pp_ident(b[e2])) e2++;
+            k = pp_parm_idx(m, b + s2, e2 - s2);
+            if (k >= 0) {                       /* stringize: #x -> "x"  */
+                int q;
+                pp_putc('"', tmp, &to, PP_EXP);
+                for (q = as[k]; q < ae[k]; q++) {
+                    char ac = a[q];
+                    if (ac == '"' || ac == '\\') pp_putc('\\', tmp, &to, PP_EXP);
+                    pp_putc(ac, tmp, &to, PP_EXP);
+                }
+                pp_putc('"', tmp, &to, PP_EXP);
+                i = e2;
+                continue;
+            }
+        }
+        if (pp_ident(c)) {
+            int s2 = i, e2 = i;
+            while (e2 < blen && pp_ident(b[e2])) e2++;
+            k = pp_parm_idx(m, b + s2, e2 - s2);
+            if (k >= 0) pp_copy_range(a, tmp, &to, PP_EXP, as[k], ae[k]);
+            else        pp_copy_range(b, tmp, &to, PP_EXP, s2, e2);
+            i = e2;
+            continue;
+        }
+        pp_putc(c, tmp, &to, PP_EXP);
+        i++;
+    }
+    tmp[to] = 0;
+    if (pp_depth < 8) {                         /* rescan nested macros  */
+        pp_depth++;
+        pp_expand_line(tmp, (int)to, out, o, cap);
+        pp_depth--;
+    } else {
+        pp_copy_range(tmp, out, o, cap, 0, (int)to);
+    }
+}
+
 static void pp_expand_line(const char *line, int len, char *out, uint32_t *o, uint32_t cap) {
     int i=0;
     while (i<len) {
@@ -741,10 +884,25 @@ static void pp_expand_line(const char *line, int len, char *out, uint32_t *o, ui
             pp_macro_t *m=pp_mac_find(line+s,nl);
             if (m) {
                 if (m->fn) {
-                    g_err=1;
-                    sncpy(g_msg,"function-like macro not supported",sizeof(g_msg)-1);
+                    int j=i;
+                    while (j<len && (line[j]==' '||line[j]=='\t')) j++;
+                    if (j<len && line[j]=='(') {
+                        int as=j+1, ae=as, d=1;
+                        while (ae<len && d>0) {
+                            char c2=line[ae];
+                            if (c2=='"'||c2=='\'') { char q=c2; ae++;
+                                while (ae<len && line[ae]!=q) { if(line[ae]=='\\') ae++; ae++; } }
+                            else if (c2=='(') d++;
+                            else if (c2==')') { d--; if(d==0) break; }
+                            ae++;
+                        }
+                        pp_expand_body(m, line+as, ae-as, out, o, cap);
+                        i = (ae<len) ? ae+1 : len;
+                        continue;
+                    }
+                    { int k2; for(k2=0;k2<nl;k2++) pp_putc(line[s+k2],out,o,cap); }
                 } else {
-                    pp_expand_line(m->repl, slen(m->repl), out, o, cap);
+                    if (pp_depth<8) { pp_depth++; pp_expand_line(m->repl, slen(m->repl), out, o, cap); pp_depth--; }
                 }
             } else {
                 int k; for(k=0;k<nl;k++) pp_putc(line[s+k],out,o,cap);
@@ -833,10 +991,26 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
                 char name[PP_NAME]; int nl=xs-ns, z; if(nl>PP_NAME-1)nl=PP_NAME-1;
                 for(z=0;z<nl;z++)name[z]=in[ns+z]; name[nl]=0;
                 int argc=0, fn=0;
+                char pnm[PP_PN];
+                int z0; for (z0=0; z0<PP_PN; z0++) pnm[z0]=0;
                 if (xs<e && in[xs]=='(') {
                     fn=1; xs++;
                     while(xs<e && in[xs]!=')') {
-                        if (pp_ident(in[xs])) argc++;
+                        /* skip blanks FIRST: "#define F(a, b)" put the space
+                         * in front of `b`, and the old scan then skipped the
+                         * whole identifier (argc came out 1). */
+                        while(xs<e && (in[xs]==' '||in[xs]=='\t')) xs++;
+                        if (pp_ident(in[xs])) {
+                            int ps=xs, pl, c2;
+                            while(xs<e && pp_ident(in[xs])) xs++;
+                            pl=xs-ps;
+                            if (argc<PP_PARAM_MAX) {
+                                if (pl>PP_PARAM_LEN-1) pl=PP_PARAM_LEN-1;
+                                for (c2=0;c2<pl;c2++) pnm[argc*PP_PARAM_LEN+c2]=in[ps+c2];
+                                pnm[argc*PP_PARAM_LEN+pl]=0;
+                                argc++;
+                            }
+                        }
                         while(xs<e && in[xs]!=',' && in[xs]!=')') xs++;
                         if (xs<e && in[xs]==',') xs++;
                     }
@@ -871,6 +1045,10 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
                 }
                 sncpy(m->name,name,PP_NAME-1);
                 sncpy(m->repl,repl,PP_REPL-1);
+                {
+                    int q2;
+                    for (q2=0; q2<PP_PN; q2++) m->pn[q2]=pnm[q2];
+                }
                 m->fn=fn; m->argc=argc;
             } else if (pp_is_dir(in,ds,dl,"undef")) {
                 int xs=di; while(xs<e&&(in[xs]==' '||in[xs]=='\t'))xs++;
@@ -3650,8 +3828,8 @@ int ce_main(int argc, char **argv) {
      * The `fallback_cap` argument is the real capacity of the static
      * buffer in bytes; cc_alloc() writes it to *cap when the heap
      * request fails so the derived element count stays meaningful.
-     * The nine requests total 1,519,840 B, which fits the 2,092,000 B
-     * arena payload of the 2 MiB heap with 572,160 B to spare. */
+     * The nine requests total 1,770,304 B, which fits the 2,092,000 B
+     * arena payload of the 2 MiB heap with 321,696 B to spare. */
     g_ob  = (uint8_t *)cc_alloc(api, OB_MAX,  g_ob_static,
                                  (uint32_t)sizeof(g_ob_static),  &g_ob_cap);
     g_src = (char *)   cc_alloc(api, SRC_MAX, (void *)g_src_static,

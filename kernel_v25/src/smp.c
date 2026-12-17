@@ -1,8 +1,14 @@
 /*
- * smp.c -- SMP topology observation + diagnostics (see include/smp.h).
+ * smp.c -- SMP topology observation + AP release (see include/smp.h).
  *
- * Read-only: MADT/CPUID enumeration and BSP LAPIC base/MSR inspection.
- * No AP startup, no IOAPIC reprogramming, no scheduler changes.
+ * v2.86: MADT/CPUID enumeration, BSP LAPIC base/MSR inspection, and a
+ * MINIMAL AP release: one AP is started through the real LAPIC
+ * INIT-SIPI-SIPI path with a 16->32 bit trampoline at physical 0x8000
+ * (src/cpu.s, _smp_tramp_*).  The AP reads its own APIC ID, prints one
+ * serial line and parks in cli;hlt.
+ *
+ * Still NOT done on purpose: no IOAPIC reprogramming, no per-core GDT/TSS,
+ * no scheduler changes -- the BSP keeps running every task (UP schedule).
  */
 
 #include "smp.h"
@@ -81,9 +87,15 @@ void smp_ap_entry(void) {
     uint32_t id = 0xFFFFFFFFu;
     if (lapic_base) id = lapic_rd(LAPIC_ID_REG) >> 24;
     smp_ap_apic_id = id;
-    smp_ap_online = 1;
+    /* Publish the "online" flag only AFTER the line is out.  Serial output
+     * has no lock: if the BSP sees the flag first it starts printing its
+     * own [smp] lines and the two cores interleave byte-wise, which makes
+     * the gate's substring assertions flaky. */
     smp_ser_u32("[smp] AP apic_id=", id);
     ser_write(" online (BSP untouched)\n");
+    __asm__ volatile ("" ::: "memory");
+    smp_ap_online = 1;
+    __asm__ volatile ("" ::: "memory");
     for (;;) __asm__ volatile ("cli; hlt");
 }
 
@@ -123,6 +135,10 @@ static void smp_release_aps(void) {
     for (int i = 0; i < ncpu; i++) {
         const acpi_cpu_t *c = acpi_cpu(i);
         if (c->apic_id == bsp_apic_id) continue;
+        /* flags bit0 = enabled.  Real firmware often ships disabled LAPIC
+         * records; sending INIT-SIPI to one of those just burns the 2 s
+         * timeout. */
+        if (!(c->flags & 1u)) continue;
         uint32_t hi = ((uint32_t)c->apic_id) << 24;
         lapic_wr(LAPIC_ICR_HI, hi);
         lapic_wr(LAPIC_ICR_LO, 0x0000C500u);      /* INIT assert */
@@ -156,7 +172,13 @@ void smp_init(void) {
     lapic_base   = (uint32_t)(base & 0xFFFFF000u);
     lapic_enabled= (int)((base >> 11) & 1);
 
-    int n = acpi_cpu_count();
+    /* fw_cpus counts ENABLED processors only (MADT flags bit0).  The raw
+     * acpi_cpu_count() also returns disabled records on real firmware. */
+    int n = 0;
+    for (int i = 0; i < acpi_cpu_count(); i++) {
+        const acpi_cpu_t *c = acpi_cpu(i);
+        if (c && (c->flags & 1u)) n++;
+    }
     fw_cpus = n > 0 ? n : 1;
     online_cpus = 1;   /* UP scheduler: only the BSP runs tasks        */
 

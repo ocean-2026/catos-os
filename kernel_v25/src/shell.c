@@ -280,6 +280,13 @@ static void shell_ser_dec(int v) {
     while (v) { b[n++] = (char)('0' + v % 10); v /= 10; }
     while (n) ser_putc(b[--n]);
 }
+/* v2.86-rc2: signed variant.  shell_ser_dec() prints 0 for every v <= 0, so
+ * the curl failure line used to read `[curl] FAIL rc=0` for every negative
+ * net_http_get() code (-1..-13) -- a diagnostic that actively lied. */
+static void shell_ser_sdec(int v) {
+    if (v < 0) { ser_write("-"); v = -v; }
+    shell_ser_dec(v);
+}
 
 /* ---------- multiboot info ---------- */
 extern uint32_t multiboot_info_ptr;
@@ -789,13 +796,21 @@ static void cmd_play(const char *arg) {
         strncmp_((const char *)hdr + 8, "WAVE", 4) != 0) {
         vga_write(trs("play: not a RIFF/WAVE file\n", "play: 不是 RIFF/WAVE 文件\n")); return;
     }
+    /* Chunk walk.  Every size that comes out of the file is attacker data:
+     * csz near 2^32 used to wrap `off` back to itself (infinite loop, shell
+     * dead) or blow through `data_off + data_sz > fsz` and skip the clamp.
+     * Rule: never trust csz beyond the bytes that actually exist, and never
+     * advance by less than the 8-byte header. */
     uint32_t off = 12u, fmt_tag = 0, nch = 0, rate = 0, bits = 0, data_off = 0, data_sz = 0;
-    int got_fmt = 0, got_data = 0;
+    uint32_t data_decl = 0;                   /* size the header claimed */
+    int got_fmt = 0, got_data = 0, data_trunc = 0;
     while (off + 8u <= fsz) {
         uint8_t chdr[8];
         if (fs_read_at(arg, (char *)chdr, (int)off, 8) != 8) break;
         uint32_t csz = wav_le32(chdr + 4);
-        if (strncmp_((const char *)chdr, "fmt ", 4) == 0 && csz >= 16u) {
+        uint32_t avail = fsz - off - 8u;          /* bytes really present  */
+        uint32_t eff = (csz > avail) ? avail : csz;
+        if (strncmp_((const char *)chdr, "fmt ", 4) == 0 && eff >= 16u) {
             uint8_t f[16];
             if (fs_read_at(arg, (char *)f, (int)(off + 8u), 16) != 16) break;
             fmt_tag = wav_le16(f);
@@ -804,17 +819,20 @@ static void cmd_play(const char *arg) {
             bits    = wav_le16(f + 14);
             got_fmt = 1;
         } else if (strncmp_((const char *)chdr, "data", 4) == 0) {
-            data_off = off + 8u;
-            data_sz  = csz;
-            got_data = 1;
+            data_off  = off + 8u;
+            data_sz   = eff;
+            data_decl = csz;
+            data_trunc = (csz > avail);
+            got_data  = 1;
             break;
         }
-        off += 8u + csz + (csz & 1u);
+        uint32_t adv = 8u + eff + (eff & 1u);
+        if (adv <= 8u || adv > fsz - off) break;  /* progress or stop */
+        off += adv;
     }
     if (!got_fmt || !got_data) {
         vga_write(trs("play: missing fmt/data chunk\n", "play: 缺 fmt/data 块\n")); return;
     }
-    if (data_off + data_sz > fsz) data_sz = fsz - data_off;
     if (fmt_tag != 1u || bits != 16u || (nch != 1u && nch != 2u) || rate < 4000u || rate > 96000u) {
         vga_write(trs("play: unsupported WAV (need PCM 16-bit mono/stereo 4k..96k)\n",
                       "play: 不支持的 WAV（需 PCM 16-bit 单/双声道 4k..96k）\n"));
@@ -825,8 +843,34 @@ static void cmd_play(const char *arg) {
         vga_write("\n");
         return;
     }
+    uint32_t bpf = 2u * nch;                     /* bytes per frame */
+    if (data_trunc) {
+        /* A transfer that stopped mid-file leaves the RIFF header claiming
+         * more bytes than exist.  Playing the surviving prefix and printing
+         * OK hides a broken file; say what is wrong. */
+        vga_write(trs("play: WAV data truncated -- header says ", "play: WAV 数据被截断——头部声明 "));
+        print_int((int)data_decl);
+        vga_write(trs(" bytes, only ", " 字节，实际只有 "));
+        print_int((int)data_sz);
+        vga_write(trs(" present\n", " 字节\n"));
+        ser_hex("[play] decl=", data_decl);
+        ser_hex("[play] data=", data_sz);
+        ser_write("[play] result=FAIL\n");
+        return;
+    }
+    if (data_sz < bpf) {
+        vga_write(trs("play: empty data chunk\n", "play: data 块为空\n")); return;
+    }
     if (!snd_info(SND_INFO_READY)) {
         vga_write(trs("play: no audio backend\n", "play: 没有声卡后端\n")); return;
+    }
+    /* Tone-only backends (PC speaker / OPL2) have no PCM engine: they would
+     * "play" the block's fundamental and still report OK.  Say so instead. */
+    if (snd_caps() & SND_CAP_TONEONLY) {
+        vga_write(trs("play: backend is tone-only (", "play: 后端只能发声（"));
+        vga_write(snd_backend_name());
+        vga_write(trs("), no PCM engine -- use sndtest\n", "），没有 PCM 引擎——请用 sndtest\n"));
+        return;
     }
     vga_write("play: "); vga_write(arg);
     vga_write(" pcm16 ch="); print_int((int)nch);
@@ -839,34 +883,59 @@ static void cmd_play(const char *arg) {
     ser_hex("[play] bits=", bits);
     ser_hex("[play] data=", data_sz);
 
+    /* Block size must fit the DEVICE buffer after resampling.  AC97/HDA run
+     * a fixed 48 kHz engine and snd_convert() silently clamps at the buffer
+     * end (out = cap), so a flat 32 KiB block truncated ~14% of a 22 kHz
+     * source and up to 92% of a 4 kHz one -- while still printing OK. */
     uint8_t *dma = snd_dma_buffer();
-    uint32_t bpf = 2u * nch;              /* bytes per frame */
-    uint32_t blk = 32768u;                /* 32 KiB = 64 DMA-page-safe  */
+    int cap_bytes = snd_info(SND_INFO_BUFSZ);
+    if (cap_bytes <= 0) cap_bytes = (int)SND_DMA_BUF_SZ;
+    uint32_t cap_frames = (uint32_t)cap_bytes / 4u;   /* S16 stereo worst case */
+    if (cap_frames < 64u) cap_frames = 64u;
+    uint32_t blk_frames = (rate < 48000u) ? (cap_frames * rate / 48000u) : cap_frames;
+    if (blk_frames < 64u) blk_frames = 64u;
+    uint32_t blk = blk_frames * bpf;
+    if (blk > SND_DMA_BUF_SZ) { blk = SND_DMA_BUF_SZ; blk -= blk % bpf; }
+    if (blk < bpf) blk = bpf;
+
+    uint32_t want_frames = data_sz / bpf;         /* whole frames in data   */
     uint32_t pos = 0, blocks = 0, frames_tot = 0;
+    int last_frames_seen = 0;   /* device-side count, 0 on backends that
+                                 * do not publish it (AC97/ES1371/HDA)    */
     int rc = 0;
+    ser_hex("[play] blk=", blk);
+    ser_hex("[play] cap=", (uint32_t)cap_bytes);
     while (pos < data_sz) {
         uint32_t n = data_sz - pos;
         if (n > blk) n = blk;
         n -= n % bpf;
         if (n == 0) break;
         int got = fs_read_at(arg, (char *)dma, (int)(data_off + pos), (int)n);
-        if (got <= 0) break;
+        if (got <= 0) { rc = -5; break; }         /* short read = truncated */
         got -= got % (int)bpf;
-        if (got == 0) break;
+        if (got == 0) { rc = -5; break; }
         rc = snd_play_fmt(dma, (uint32_t)got / bpf, rate, SND_FMT_S16, (int)nch);
         if (rc < 0) break;
         uint32_t deadline = task_uptime_ms() + 16000u;
         while (snd_info(SND_INFO_PLAYING) && task_uptime_ms() < deadline)
             __asm__ volatile ("hlt");
+        last_frames_seen = snd_info(SND_INFO_LASTFRAMES);
         pos += (uint32_t)got;
         blocks++;
         frames_tot += (uint32_t)got / bpf;
     }
+    /* integrity: a truncated file / 0-byte data / EOF must not look like OK */
+    if (rc == 0 && frames_tot != want_frames) rc = -5;
     ser_hex("[play] blocks=", blocks);
     ser_hex("[play] frames=", frames_tot);
+    ser_hex("[play] want=", want_frames);
+    ser_hex("[play] last=", (uint32_t)last_frames_seen);
     ser_hex("[play] rc=", (uint32_t)rc);
     if (rc < 0) {
-        vga_write("PLAY FAIL rc="); print_int(rc); vga_write("\n");
+        vga_write("PLAY FAIL rc="); print_int(rc);
+        if (rc == -5) vga_write(trs(" (data truncated / short read)", "（数据被截断/短读）"));
+        if (rc == -6) vga_write(trs(" (device refused the block)", "（设备拒收该块）"));
+        vga_write("\n");
         ser_write("[play] result=FAIL\n");
         return;
     }
@@ -4315,7 +4384,7 @@ static void cmd_curl(const char *arg) {
     static char buf[8192];
     int n = net_http_get(arg, buf, sizeof(buf));
     if (n < 0) {
-        ser_write("[curl] FAIL rc="); shell_ser_dec(n); ser_write("\n");
+        ser_write("[curl] FAIL rc="); shell_ser_sdec(n); ser_write("\n");
         vga_write(trs("curl: error ", "curl: 错误 "));
         print_int(n);
         vga_write(" (1=NIC 2=host 3=connect 4=http 5=resp 6=send 7=https 8=redirects 9=certificate/trust)\n");
