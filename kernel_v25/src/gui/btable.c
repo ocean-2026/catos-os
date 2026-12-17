@@ -76,6 +76,7 @@ void btable_free(block *b) {
         ser_write(" usr=");        ser_hex("", (uint32_t)(uintptr_t)b->usr);
         ser_write("\n");
     }
+    anim_cancel(b->id);      /* v2.87：块释放即撤销其动画槽，防 id 复用后幽灵动画 */
     b->id = 0;
     b->parent = b->first_child = b->next_sibling = 0;
     /* T-2026-12-12-07 毒化（可观测性，默认关闭）：仅在显式定义

@@ -525,12 +525,6 @@ static int decl_apply2(struct pid_meta *p, const ce_blk_rec2_t *r, int n,
         }
         if (d->icon_sz == 16 || d->icon_sz == 24) blk->icon_sz = d->icon_sz;
 
-        /* 生产路径建档点：声明了动画（anim_ms>0 且 anim_mask!=0）即按声明值
-         * kick。anim_kick 内部对 ease==0 / reduced_motion 自洽空转；已在途的
-         * 同 id 槽按可中断接管语义续跑（起点=当前帧值）。这里只在建档/整批
-         * 重建时触发一次，帧循环（compose.c）不重复 kick。 */
-        if (blk->anim_ms > 0 && blk->anim_mask != 0) anim_kick(blk);
-
         /* 锚点：同批 local id 解析为全局块 id；既有子树锚点保留全局 id。 */
         uint32_t anchor = d->anchor_id;
         if (anchor != 0) {
@@ -557,6 +551,10 @@ static int decl_apply2(struct pid_meta *p, const ce_blk_rec2_t *r, int n,
         p->hash = fnv(p->hash, b->req_h);
         p->hash = fnv(p->hash, b->res);
     }
+    /* v2.87 内容动画：整批建完后再编排 —— 循环内子块还没挂树，容器先于
+     * 子块创建，只有整棵树建好才能按兄弟序号算 stagger 延迟。无 stagger /
+     * 无 anim_ms 的旧块 walk 出来的结果与原逐块 anim_kick 等价（delay 0）。 */
+    anim_kick_walk(btable_get(p->root));
     return 0;
 }
 

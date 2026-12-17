@@ -1,11 +1,12 @@
 #!/bin/sh
-# 门禁单一入口（P5 §4.2 落地，v2.86 起共 19 门）：先构建，把 kernel.pe 的 sha256 写进
+# 门禁单一入口（P5 §4.2 落地，v2.87 起共 20 门）：先构建，把 kernel.pe 的 sha256 写进
 # 每份门禁日志首行，收尾断言全部日志的 sha 与最终 kernel.pe 一致 —— 让"最终 ISO 是否
 # 被门禁验证过"从人的记性变成文件的事实，杜绝"门禁跑在等价构建、最终 ISO 只复跑 pixel"。
 #
-# 19 门：ce e3 vprobe locktest pixel drag dedup kinds stack-{stack,region,flip,ztwo,window,
-#        menu} link playwav playedge smp netproof（playwav/playedge 音频、smp 多核、
-#        netproof 网络各有独立门；playedge 专测 AC97 重采样与 WAV 截断判红路径）。
+# 20 门：ce e3 vprobe locktest pixel drag dedup kinds stack-{stack,region,flip,ztwo,window,
+#        menu} link playwav playedge smp netproof animcontent（playwav/playedge 音频、smp 多核、
+#        netproof 网络各有独立门；playedge 专测 AC97 重采样与 WAV 截断判红路径；
+#        animcontent = v2.87 内容动画门：stagger/ENTER/scroll/cap/zero/reenter + 3 条旧动画回归）。
 #
 # 用法：
 #   sh tools/gate_all.sh            # 构建 + 跑全部门禁
@@ -213,6 +214,8 @@ want playwav  && run playwav  300 python3 tests/play_wav_gate.py
 want playedge && run playedge 300 python3 tests/play_wav_edge_gate.py
 want smp      && run smp      200 python3 tests/smp_gate.py
 want netproof && run netproof 200 python3 tests/net_proof_gate.py
+# v2.87：内容动画门（逐子 stagger / ENTER 起点 / OVF_SCROLL 偏移 / 槽上限 / 零开销 / 幂等）
+want animcontent && run animcontent 320 python3 tests/anim_content_gate.py
 
 # 分片模式：在收尾断言之前退出——PARTIAL 永不构成通过结论，也不做 14 门点名
 if [ "$FINALIZE" != "1" ] && [ "$FULLSET_RUN" != "1" ]; then
@@ -225,7 +228,7 @@ fi
 # 收尾断言（整轮或 --finalize 才做）：每份门禁日志首行 sha 必须与"镜像里实际被 boot 的载荷"sha 一致
 # 点名核对（不是只数个数）：每个门禁日志必须存在，且首行 sha 与本次载荷一致。
 # 只数总数会放过"e3.log 被换成别的日志"这类偷换。
-GATES="ce e3 vprobe locktest pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link playwav playedge smp netproof"
+GATES="ce e3 vprobe locktest pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link playwav playedge smp netproof animcontent"
 # 份数由 GATES 列表长度推出：加/删门禁只改 GATES 一处，不再手写 EXPECT
 # build.log 不算门禁日志，单独判存在
 EXPECT=$(echo "$GATES" | wc -w)

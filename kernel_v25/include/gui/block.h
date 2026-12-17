@@ -203,6 +203,17 @@ typedef struct {
      * COLUMN/ROW 内 grow>0 的子块按权重吸收本轴剩余空间（窗口拉高/最大化后
      * body 跟着长高）；未声明 grow 的容器子树布局结果与旧实现逐像素一致。 */
     uint8_t  grow;
+
+    /* ---- v2.87 内容动画（append-only；全 0 = 旧行为） ----
+     * 几何动画 = 盒子变形（x/y/w/h/alpha/elevation）；
+     * 内容动画 = 子树级「起点覆盖 + 逐子延迟」：容器声明 anim_stagger，
+     * 第 i 个直接子块的延迟 = i * anim_stagger * 16 ms；子块声明
+     * anim_ms/anim_ease/anim_mask 时可带 ENTER 起点（anim_flags，
+     * 起点从目标偏移 dy 或从 alpha=a0 淡入），语义见 anim.c 头注释。 */
+    uint8_t  anim_stagger;          /* 子块逐项延迟步长（×16ms）；0=off，建议 1..6 */
+    int8_t   anim_dy;               /* ENTER_Y 起始 y 相对目标偏移 px（-64..63） */
+    uint8_t  anim_a0;               /* ENTER_A 起始 alpha（0=从透明；255=不覆盖） */
+    uint8_t  anim_flags;            /* bit0=ENTER_Y bit1=ENTER_A（其余保留） */
 } blk_spec;
 
 /* 一帧 build() 产出的描述项；gui_commit_desc 按 id 与上帧 diff。 */
@@ -257,6 +268,10 @@ typedef struct block {
     uint8_t  wrap_lines, ellipsis, font_size, font_bold, font_tabular, line_h;
     uint16_t anim_ms;
     uint8_t  anim_ease, anim_mask;
+    /* v2.87 内容动画镜像（append-only，不进 CE ABI） */
+    uint8_t  anim_stagger, anim_flags, anim_a0;
+    int8_t   anim_dy;
+    int16_t  anim_scx, anim_scy;        /* 上一帧已渲染的 scroll 偏移（中断接管起点） */
     uint8_t  scrollbar, scroll_axis, border_sides, hc_force;
     uint32_t anchor_id;
     uint8_t  pop_prefer;

@@ -639,6 +639,272 @@ static int case_sb_edge(const char *arg) {
     return 1;
 }
 
+/* ==== v2.87 内容动画探针（几何动画 → 内容动画）==========================
+ * 覆盖：逐子 stagger 时序 / ENTER 起点 / OVF_SCROLL 偏移动画 / 槽上限溢出 /
+ *       无动画零开销 / 同声明重复提交不重置进度。
+ * 输出格式与既有 anim-* 一致：GUI:cap2-<case> PASS k=v ...               */
+
+extern void anim_reset(void);
+
+/* ---- anim-stagger：3 子块、step=32ms、96ms 淡入+上浮 ---------------- */
+static int case_anim_stagger(const char *arg) {
+    (void)arg;
+    if (!probe_enter()) { line_head("anim-stagger"); ser_write("FAIL enter=0\n"); return 1; }
+    anim_reset();
+    block_id fr = free_root();
+    blk_spec cs = mk_spec(LAYER_WORK, 200, 240);
+    cs.px_x = 0; cs.px_y = 0;
+    cs.anim_stagger = 2;                   /* 2 * 16ms = 32ms 步进 */
+    block_id cont = b_free(fr, &cs);
+
+    block_id ids[3];
+    for (int i = 0; i < 3; i++) {
+        blk_spec s = mk_spec(LAYER_WORK, 40, 24);
+        s.px_x = 0; s.px_y = (int16_t)(i * 30);
+        s.anim_ms = 96; s.anim_ease = 1;
+        s.anim_mask = 16 | 2;              /* alpha + y */
+        s.anim_flags = 3;                  /* ENTER_A | ENTER_Y */
+        s.anim_a0 = 0; s.anim_dy = -8;
+        ids[i] = b_rect(cont, &s);
+    }
+    layout_run();
+    anim_reset();                          /* 清掉建块时逐块 kick 的槽，重来一遍干净编排 */
+    anim_kick_walk(btable_get(cont));
+
+    int ty[3];
+    for (int i = 0; i < 3; i++) ty[i] = btable_get(ids[i])->y;
+
+    int a1[3] = {0,0,0}, a3[3] = {0,0,0}, al[3] = {0,0,0}, y1[3] = {0,0,0}, yl[3] = {0,0,0};
+    for (int f = 1; f <= 24; f++) {
+        anim_tick(16);
+        for (int i = 0; i < 3; i++) anim_apply(btable_get(ids[i]));
+        for (int i = 0; i < 3; i++) {
+            block *b = btable_get(ids[i]);
+            if (f == 1) { a1[i] = b->alpha; y1[i] = b->y; }
+            if (f == 3) a3[i] = b->alpha;
+            if (f == 24) { al[i] = b->alpha; yl[i] = b->y; }
+        }
+    }
+    int ok = a1[0] > 1 && a1[1] == 1 && a1[2] == 1 &&
+             a3[1] > 1 && a3[2] == 1 &&
+             al[0] == 255 && al[1] == 255 && al[2] == 255 &&
+             y1[0] == ty[0] - 8 && yl[0] == ty[0] && yl[1] == ty[1] && yl[2] == ty[2] &&
+             !anim_busy();
+    line_head("anim-stagger");
+    ser_write(ok ? "PASS" : "FAIL");
+    ser_write(" n=3 step=32 f1="); wi(a1[0]); ser_putc(','); wi(a1[1]); ser_putc(','); wi(a1[2]);
+    ser_write(" f3="); wi(a3[0]); ser_putc(','); wi(a3[1]); ser_putc(','); wi(a3[2]);
+    ser_write(" last="); wi(al[0]); ser_putc(','); wi(al[1]); ser_putc(','); wi(al[2]);
+    ser_write(" y1="); wi(y1[0]); ser_write(" ty0="); wi(ty[0]);
+    ser_write(" busy="); wi(anim_busy());
+    ser_putc('\n');
+    probe_leave();
+    return 1;
+}
+
+/* ---- anim-enter：ENTER_Y + ENTER_A 起点，末帧精确落目标 --------------- */
+static int case_anim_enter(const char *arg) {
+    (void)arg;
+    if (!probe_enter()) { line_head("anim-enter"); ser_write("FAIL enter=0\n"); return 1; }
+    anim_reset();
+    block_id fr = free_root();
+    blk_spec s = mk_spec(LAYER_WORK, 80, 40);
+    s.px_x = 40; s.px_y = 60;
+    s.anim_ms = 96; s.anim_ease = 1;
+    s.anim_mask = 2 | 16;
+    s.anim_flags = 3;                      /* ENTER_Y | ENTER_A */
+    s.anim_dy = -12; s.anim_a0 = 0;
+    block_id id = b_rect(fr, &s);
+    layout_run();
+    block *b = btable_get(id);
+    int ty = b->y;
+    anim_reset();
+    anim_kick(b);
+    anim_apply(b);                          /* 起始帧：v=0 */
+    int y0 = b->y, a0 = b->alpha;
+    for (int f = 0; f < 12; f++) { anim_tick(16); anim_apply(b); }
+    int ok = y0 == ty - 12 && a0 == 1 && b->y == ty && b->alpha == 255 && !anim_busy();
+    line_head("anim-enter");
+    ser_write(ok ? "PASS" : "FAIL");
+    ser_write(" y0="); wi(y0); ser_write(" ty="); wi(ty);
+    ser_write(" a0="); wi(a0);
+    ser_write(" last_y="); wi(b->y); ser_write(" last_a="); wi(b->alpha);
+    ser_write(" busy="); wi(anim_busy());
+    ser_putc('\n');
+    probe_leave();
+    return 1;
+}
+
+/* ---- anim-scroll：OVF_SCROLL 视口 scroll_y 0→40（mask bit6） ---------- */
+static int case_anim_scroll(const char *arg) {
+    (void)arg;
+    if (!probe_enter()) { line_head("anim-scroll"); ser_write("FAIL enter=0\n"); return 1; }
+    anim_reset();
+    block_id fr = free_root();
+    blk_spec vp = mk_spec(LAYER_WORK, 120, 40);
+    vp.px_x = 0; vp.px_y = 0;
+    vp.overflow = OVF_SCROLL;
+    vp.scroll_y = 0;
+    block_id vid = b_free(fr, &vp);
+    blk_spec ch = mk_spec(LAYER_WORK, 100, 200);
+    ch.px_x = 0; ch.px_y = 0;
+    b_rect(vid, &ch);
+    layout_run();
+    block *v = btable_get(vid);
+
+    blk_spec v2 = vp;
+    v2.scroll_y = 40;
+    v2.anim_ms = 96; v2.anim_ease = 1; v2.anim_mask = 64;   /* bit6 = scroll_y */
+    b_set_props(vid, &v2);
+    layout_run();
+
+    int s1 = -1, smid = -1, slast = -1;
+    for (int f = 1; f <= 12; f++) {
+        b_set_props(vid, &v2);             /* 模拟应用每帧重复提交同一份声明 */
+        layout_run();
+        anim_tick(16);
+        anim_apply(v);
+        if (f == 1) s1 = v->scroll_y;
+        if (f == 3) smid = v->scroll_y;
+        if (f == 12) slast = v->scroll_y;
+    }
+    int ok = s1 > 0 && s1 < smid && smid < 40 && slast == 40 && !anim_busy();
+    line_head("anim-scroll");
+    ser_write(ok ? "PASS" : "FAIL");
+    ser_write(" s1="); wi(s1); ser_write(" s3="); wi(smid); ser_write(" last="); wi(slast);
+    ser_write(" clip=1 busy="); wi(anim_busy());
+    ser_putc('\n');
+    probe_leave();
+    return 1;
+}
+
+/* ---- anim-cap：20 子块抢 16 槽，后 4 个不建档、直接终态 ------------- */
+static int case_anim_cap(const char *arg) {
+    (void)arg;
+    if (!probe_enter()) { line_head("anim-cap"); ser_write("FAIL enter=0\n"); return 1; }
+    anim_reset();
+    block_id fr = free_root();
+    blk_spec cs = mk_spec(LAYER_WORK, 300, 500);
+    cs.px_x = 0; cs.px_y = 0;
+    cs.anim_stagger = 1;
+    block_id cont = b_free(fr, &cs);
+
+    block_id ids[20];
+    for (int i = 0; i < 20; i++) {
+        blk_spec s = mk_spec(LAYER_WORK, 20, 16);
+        s.px_x = 0; s.px_y = (int16_t)(i * 18);
+        s.anim_ms = 96; s.anim_ease = 1;
+        s.anim_mask = 16;                  /* 仅 alpha */
+        s.anim_flags = 2;                  /* ENTER_A */
+        s.anim_a0 = 0;
+        ids[i] = b_rect(cont, &s);
+    }
+    layout_run();
+    anim_reset();
+    anim_kick_walk(btable_get(cont));
+    int free_after = anim_slot_free();
+
+    anim_tick(16);
+    for (int i = 0; i < 20; i++) anim_apply(btable_get(ids[i]));
+    int started = 0, skipped = 0;
+    for (int i = 0; i < 20; i++) {
+        int a = btable_get(ids[i])->alpha;
+        if (a >= 1) started++;
+        if (a == 0) skipped++;
+    }
+    for (int f = 0; f < 20; f++) {
+        anim_tick(16);
+        for (int i = 0; i < 20; i++) anim_apply(btable_get(ids[i]));
+    }
+    int done16 = 0, still0 = 0;
+    for (int i = 0; i < 20; i++) {
+        int a = btable_get(ids[i])->alpha;
+        if (a == 255) done16++;
+        if (a == 0) still0++;
+    }
+    int ok = free_after == 0 && started == 16 && skipped == 4 &&
+             done16 == 16 && still0 == 4 && !anim_busy();
+    line_head("anim-cap");
+    ser_write(ok ? "PASS" : "FAIL");
+    ser_write(" need=20 got="); wi(started);
+    ser_write(" skip="); wi(skipped);
+    ser_write(" done="); wi(done16);
+    ser_write(" still0="); wi(still0);
+    ser_write(" free_after="); wi(free_after);
+    ser_write(" busy="); wi(anim_busy());
+    ser_putc('\n');
+    probe_leave();
+    return 1;
+}
+
+/* ---- anim-zero：anim_ms==0 的子树不建档、零开销 ---------------------- */
+static int case_anim_zero(const char *arg) {
+    (void)arg;
+    if (!probe_enter()) { line_head("anim-zero"); ser_write("FAIL enter=0\n"); return 1; }
+    anim_reset();
+    block_id fr = free_root();
+    blk_spec cs = mk_spec(LAYER_WORK, 200, 200);
+    cs.px_x = 0; cs.px_y = 0;
+    cs.anim_stagger = 3;                   /* 只声明 stagger、子块没有 anim_ms */
+    block_id cont = b_free(fr, &cs);
+    for (int i = 0; i < 4; i++) {
+        blk_spec s = mk_spec(LAYER_WORK, 40, 20);
+        s.px_x = 0; s.px_y = (int16_t)(i * 24);
+        b_rect(cont, &s);
+    }
+    layout_run();
+    anim_reset();
+    anim_kick_walk(btable_get(cont));
+    int ok = anim_slot_free() == 16 && !anim_busy();
+    line_head("anim-zero");
+    ser_write(ok ? "PASS" : "FAIL");
+    ser_write(" slots_free="); wi(anim_slot_free());
+    ser_write(" busy="); wi(anim_busy());
+    ser_putc('\n');
+    probe_leave();
+    return 1;
+}
+
+/* ---- anim-reenter：同一份声明重复提交不重置 elapsed（幂等） ---------- */
+static int case_anim_reenter(const char *arg) {
+    (void)arg;
+    if (!probe_enter()) { line_head("anim-reenter"); ser_write("FAIL enter=0\n"); return 1; }
+    block_id fr = free_root();
+    blk_spec s = mk_spec(LAYER_WORK, 80, 40);
+    s.px_x = 0; s.px_y = 0;
+    s.anim_ms = 192; s.anim_ease = 1; s.anim_mask = 1;
+    block_id id = b_rect(fr, &s);
+    layout_run();
+    gui_frame();
+    block *b = btable_get(id);
+    anim_kick(b);                          /* 起点 = 0 */
+    blk_spec t2 = s; t2.px_x = 160;
+    b_set_props(id, &t2);
+    b->dirty_layout = 1;
+    layout_run();                          /* 目标 = 160 */
+
+    int xs[12];
+    for (int f = 0; f < 12; f++) {
+        if (f == 2) b_set_props(id, &t2);  /* 同一份声明原样再提一次：不得重置进度 */
+        anim_tick(16);
+        anim_apply(b);
+        xs[f] = b->x;
+    }
+    int mono = 1;
+    for (int f = 1; f < 12; f++) if (xs[f] < xs[f - 1]) mono = 0;
+    /* 幂等：若 f=2 被重置，走 10 帧 = 160ms < 192ms 就到不了 160 */
+    int ok = mono && xs[0] > 0 && xs[0] < 160 && xs[11] == 160 && !anim_busy();
+    line_head("anim-reenter");
+    ser_write(ok ? "PASS" : "FAIL");
+    ser_write(" mono="); wi(mono);
+    ser_write(" x=");
+    for (int f = 0; f < 12; f++) { if (f) ser_putc(','); wi(xs[f]); }
+    ser_write(" busy="); wi(anim_busy());
+    ser_putc('\n');
+    probe_leave();
+    return 1;
+}
+
 int cap2_probe_interact(const char *arg) {
     if (!arg) return 0;
     if (eq_str(arg, "pop-down"))       return case_down(arg);
@@ -652,6 +918,12 @@ int cap2_probe_interact(const char *arg) {
     if (eq_str(arg, "anim-outback"))   return case_anim_outback(arg);
     if (eq_str(arg, "anim-interrupt"))  return case_anim_interrupt(arg);
     if (eq_str(arg, "anim-reduced"))    return case_anim_reduced(arg);
+    if (eq_str(arg, "anim-stagger"))    return case_anim_stagger(arg);
+    if (eq_str(arg, "anim-enter"))      return case_anim_enter(arg);
+    if (eq_str(arg, "anim-scroll"))     return case_anim_scroll(arg);
+    if (eq_str(arg, "anim-cap"))        return case_anim_cap(arg);
+    if (eq_str(arg, "anim-zero"))       return case_anim_zero(arg);
+    if (eq_str(arg, "anim-reenter"))    return case_anim_reenter(arg);
     if (eq_str(arg, "sb-wheel"))        return case_sb_wheel(arg);
     if (eq_str(arg, "sb-drag"))         return case_sb_drag(arg);
     if (eq_str(arg, "sb-edge"))         return case_sb_edge(arg);

@@ -58,6 +58,7 @@ static void apply_spec(block *b, const blk_spec *s) {
     b->resize_min_h = s->resize_min_h ? s->resize_min_h : 24;
     b->resize_max_w = s->resize_max_w; b->resize_max_h = s->resize_max_h;
     b->resize_step = s->resize_step;
+    b->anim_scx = b->scroll_x; b->anim_scy = b->scroll_y;   /* 旧值留给滚动动画做起点 */
     b->scroll_x = s->scroll_x; b->scroll_y = s->scroll_y;
 
     /* ---- cap2 镜像（append-only）：声明 0 一律视为旧行为 ---- */
@@ -77,9 +78,21 @@ static void apply_spec(block *b, const blk_spec *s) {
     b->font_bold = s->font_bold;
     b->font_tabular = s->font_tabular;
     b->line_h = s->line_h;
-    b->anim_ms = s->anim_ms;
-    b->anim_ease = s->anim_ease;
-    b->anim_mask = s->anim_mask;
+    {
+        int anim_chg = (b->anim_ms != s->anim_ms || b->anim_ease != s->anim_ease ||
+                        b->anim_mask != s->anim_mask ||
+                        b->anim_flags != s->anim_flags ||
+                        b->anim_stagger != s->anim_stagger ||
+                        b->anim_dy != s->anim_dy || b->anim_a0 != s->anim_a0);
+        b->anim_ms = s->anim_ms;
+        b->anim_ease = s->anim_ease;
+        b->anim_mask = s->anim_mask;
+        b->anim_stagger = s->anim_stagger;
+        b->anim_flags = s->anim_flags;
+        b->anim_dy = s->anim_dy;
+        b->anim_a0 = s->anim_a0;
+        if (anim_chg && b->anim_ms > 0 && b->anim_mask != 0) anim_kick(b);
+    }
     b->scrollbar = s->scrollbar;
     b->scroll_axis = s->scroll_axis;
     b->border_sides = s->border_sides;

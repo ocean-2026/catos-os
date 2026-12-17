@@ -167,6 +167,10 @@ int       sb_mouse(block *b, int x, int y, uint8_t phase);
 void      anim_tick(uint16_t dt_ms);
 void      anim_apply(block *b);
 void      anim_kick(block *b);
+void      anim_kick_ex(block *b, uint16_t delay_ms);
+void      anim_kick_walk(block *root);
+int       anim_slot_free(void);
+void      anim_cancel(block_id id);
 void      anim_reduced(int on);
 int       anim_busy(void);
 
