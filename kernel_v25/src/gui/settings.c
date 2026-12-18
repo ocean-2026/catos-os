@@ -220,6 +220,16 @@ void gui_style_load(void) {
         style_calm = st_eq(val, "calm");
 }
 
+/* v2.88：动画偏好（设置页「动画」开关，落 /etc/cde.conf 的 anim=on|off）。
+ * 开机动画/登录界面在 gui_demo_build 之前就要判 reduced-motion，故单独暴露
+ * 只读入口；缺省（无键）视为开启。 */
+int gui_anim_pref_on(void) {
+    char v[16];
+    if (cfg_get(ST_CDE_PATH, "anim", v, sizeof(v)) == 1)
+        return !st_key_eq(v, "off");
+    return 1;
+}
+
 void gui_style_set(int calm) {
     style_calm = calm ? 1 : 0;
     st_save_kv(ST_PATH, "style", style_calm ? "calm" : "app");

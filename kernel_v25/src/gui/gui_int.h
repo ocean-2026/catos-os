@@ -220,6 +220,14 @@ void      gui_inject_hover(int x, int y);
 void      gui_inject_press_block(block_id id);
 void      gui_inject_hover_block(block_id id);
 void      gui_inject_key(int code);
+
+/* v2.88 bootui.c：开机动画 + 登录界面（无参 gui/desktop 流程与探针） */
+int       gui_boot_login_flow(void);
+void      gui_probe_bootanim(const char *mode);
+void      gui_probe_login(const char *mode);
+int       gui_anim_pref_on(void);
+int       gui_session_uid(void);
+int       gui_session_login(const char *name);
 void      gui_inject_wheel(int x, int y, int dz);
 block_id  gui_hit_test(int x, int y);
 int       gui_interaction_at(int x, int y, block_id *out, uint8_t *rdir);

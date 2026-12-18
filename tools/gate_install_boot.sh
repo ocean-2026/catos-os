@@ -110,6 +110,8 @@ step_a() {  # $1 = blank disk path
         --step "wait:IB:installed=no" \
         --step "wait:IB:boot-branch=wizard-first" \
         --step "wait:IB:desktop-up mode=vbe24" \
+        --step "wait:GUI:login ready" \
+        --step "keyraw:ret" \
         --step "wait:IB:ui-open" \
         --step "wait:IB:ui-step=lang" \
         --step "keyraw:ret" \
@@ -135,6 +137,9 @@ step_b() {  # $1 = installed disk (in place; readback is what counts)
         --step "shot:B1-disk-desktop" \
         --step "key:gui" \
         --step "wait:IB:desktop-up" \
+        --step "wait:GUI:login ready" \
+        --step "keyraw:ret" \
+        --step "wait:GUI:desktop ready" \
         --step "shot:B2-desktop" \
         --step "keyraw:esc" \
         --step "sleep:3" \

@@ -7265,6 +7265,13 @@ void gui_shell_cmd(const char *arg) {
             split_word(arg, aw, sizeof(aw), &ar);
             if (!strcmp_probe(aw, "audit")) { gui_probe_audit(ar ? ar : "none"); return; }
         }
+        /* v2.88 开机动画 / 登录界面探针（无参 gui 走真实流程，不在此） */
+        {
+            char bw[24]; const char *br = 0;
+            split_word(arg, bw, sizeof(bw), &br);
+            if (!strcmp_probe(bw, "boot-anim")) { gui_probe_bootanim(br ? br : "run"); return; }
+            if (!strcmp_probe(bw, "login"))     { gui_probe_login(br ? br : "run"); return; }
+        }
         /* cap2 能力扩展探针族：`gui cap2-<case>`（cap2probe.c 分派三包） */
         {
             int n = 0;
@@ -7484,6 +7491,20 @@ void gui_shell_cmd(const char *arg) {
     int flush_probe = probe_flush_inset || probe_flush_hpair ||
                       probe_flush_vgroup || probe_flush_bleed;
     gui_begin();
+    /* v2.88：仅无参 gui/desktop 走「开机动画 → 登录界面 → 桌面」。带参探针全部在
+     * 上方 `if (arg && *arg)` 块内已分派返回，不会经过这里；CUA 桌面入口独立。
+     * 登录界面按 Esc 返回 0 → 与桌面 Esc 同一条干净退出路径回文本控制台。 */
+    int boot_login_flow = 0;
+    if (!arg || !*arg) {
+        boot_login_flow = 1;
+        if (!gui_boot_login_flow()) {
+            gui_end();
+            con_set_gui_mode(0);
+            con_force_text();
+            con_clear();
+            return;
+        }
+    }
     /* install-firstboot-1211：向导优先会话（full + 未安装）不铺 demo 桌面壳
      * （任务栏/侧栏/样本图标），向导是唯一前台窗口；preview 与已安装盘仍走完整桌面。 */
     int wizard_first = !boot_mode_is_preview() && instwiz_not_installed()
@@ -7689,6 +7710,7 @@ void gui_shell_cmd(const char *arg) {
     if (shot_decl_img)   shot_decl_img_build();
     if (sr_mode) scroll_residue_run(sr_mode);
     if (!shot_crop && !shot_drag && !free_sample) gui_frame();
+    if (boot_login_flow) ser_write("GUI:desktop ready\n");
     if (anim_mode) {
         int f = 0, nc = st_anim_cards();
         for (;;) {

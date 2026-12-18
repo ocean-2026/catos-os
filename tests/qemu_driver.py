@@ -411,10 +411,18 @@ def reach_text_shell(s, serial_path=None, timeout=120.0, wizard_wait=45.0):
     if branch == "wizard":
         d2 = time.time() + 15.0
         saw_open = False
+        saw_login = False
         while time.time() < d2:
             if _serial_has(serial_path, "IB:ui-open"):
                 saw_open = True
                 break
+            if not saw_login and _serial_has(serial_path, "GUI:login ready"):
+                # v2.88：wizard-first 自启进图形桌面先播开机动画 → 登录界面；
+                # 需按一次 Enter（root 默认空口令直通）才会建桌面并弹向导
+                # （IB:ui-open）。不补这一键会永远停在登录界面直到超时。
+                saw_login = True
+                sendkey(s, "ret", 0.8)
+                d2 = time.time() + 15.0
             time.sleep(0.5)
         if saw_open:
             sendkey(s, "esc", 1.2)      # 弹确认框（串口留 IB:ui-confirm cancel）

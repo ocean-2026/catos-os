@@ -5097,6 +5097,19 @@ static void session_apply(void) {
     if (u) { g_gid = u->gid; g_caps = u->caps; }
 }
 
+/* v2.88: 图形登录界面（gui/bootui.c）用的会话接口。校验口令由调用方完成，
+ * 这里只做「切身份 + 落盘脏表」（脏表 = 旧口令哈希透明升级等），与 cmd_login
+ * 成功路径同口径（g_uid/g_gid/g_caps + session_apply）。 */
+int gui_session_uid(void) { return g_uid; }
+int gui_session_login(const char *name) {
+    user_rec_t *u = user_by_name(name);
+    if (!u) return -1;
+    if (user_db_dirty()) user_save();
+    g_uid = u->uid;
+    session_apply();
+    return 0;
+}
+
 static void print_caps(uint32_t caps) {
     if (caps == CAP_ALL) { vga_write("all"); return; }
     static const struct { uint32_t bit; const char *nm; } T[] = {

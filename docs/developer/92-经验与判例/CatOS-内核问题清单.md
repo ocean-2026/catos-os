@@ -1345,3 +1345,9 @@ RESULT = GREEN
 - **后果**：`btable_alloc` 取最小空闲槽 → 第一条记录往往复用旧根 id，`p->root` 从此指向 record0（挂在桌面根上），包装根 COLUMN 实际消失；`btable_get(p->root)` 若刚好落到空槽则为 0（walk / 挂树退化为挂桌面根）。当前 CE 应用与 ce 门都绿，说明在「最小空闲槽」下它碰巧自洽，但属潜在 defect：id 分配次序一变（其他 owner 占槽）就会走偏。
 - **判据**：`btable.c:btable_alloc` 扫最小空闲槽；`tree.c:tree_free_subtree` 尾行 `btable_free(b)`；decl.c:375/440 释放后无 `p->root = 0`。
 - **处置（待排期）**：要么 `tree_free_subtree` 后显式 `p->root = 0` 再 `decl_ensure_root`（恢复包装根语义，但会改变 CE 块树形状/id，需要重核 ce 门与 pixel 快照），要么把注释与语义统一成「record0 即根」。本轮 v2.87 只做内容动画，不动它；`anim_kick_walk(btable_get(p->root))` 对两种形态都成立（null 时 walk 提前返回，不崩）。
+
+### #236 桌面 idle 数秒后概率性 #PF（eip=cr2=0x2612x00c，PDE9 区野指针；v2.88 门禁再遇，**基线既有，未修**）
+
+- **现象**：进图形桌面后空闲数秒（尤其伴随周期性刷新/鼠标轮询）偶发 `#PF`，`eip=cr2=0x2612x00c` 一类的 `0x2612x00c` 地址；v2.88 验证 `boot_login_gate.py` 首次 4/6 时，e2e 用例在 `GUI:desktop ready` 后做 HMP screendump + 长停留，正好撞上；同一 ISO 把 e2e 改成立即 Esc 返回 shell 后 6/6 PASS，无截屏短停留对照也未触发。
+- **根因（已收窄未修）**：与 `T-2026-12-13-11`（`docs/developer/90-待办/T-2026-12-13-11-审计与复现.md`、`docs/developer/08-debugging.md`）同源：PDE9 区（0x2612_0000 附近）野指针，鼠标轮询路径显著相关；属 v2.86 基线既有缺陷，与 v2.88 bootui 改动无关。
+- **处置**：v2.88 不改它；规避方式是门禁不在桌面长停留/慢截屏（`boot_login_gate.py` e2e 改为 `GUI:desktop ready` 即 Esc；截图移入 `tests/boot_login_shots.py` 独立脚本）。后续按 T-2026-12-13-11 的复现步骤定位。

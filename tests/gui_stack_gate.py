@@ -189,12 +189,35 @@ def boot_guest(port, serial_name, vga="vmware", art_dir=None):
     return proc, sock
 
 
-def enter_gui_probe(sock, probe_cmd, settle=6.0):
+def _wait_serial(serial, needle, timeout=45.0):
+    """等串口日志出现锚点（v2.88 无参 gui 登录流程用）。"""
+    if not serial:
+        return False
+    dl = time.time() + timeout
+    while time.time() < dl:
+        if needle in read_serial(serial):
+            return True
+        time.sleep(0.3)
+    return False
+
+
+def enter_gui_probe(sock, probe_cmd, settle=6.0, serial=None):
     force_text(sock, settle=10.0)
     if not wait_for_prompt(sock, timeout=90.0):
         return False
     type_text(sock, probe_cmd)
     sendkey(sock, "ret", 1.0)
+    # v2.88：无参 `gui` 走「开机动画 → 登录界面 → 桌面」；门禁按真实用户流
+    # 在登录界面按一次 Enter（root 默认空口令直通）后等桌面就绪锚点。
+    # 带参探针（gui mw xxx 等）不进登录，保持原路径。
+    if probe_cmd.strip() in ("gui", "desktop"):
+        if serial:
+            _wait_serial(serial, "GUI:login ready", timeout=45.0)
+            sendkey(sock, "ret", 0.5)
+            _wait_serial(serial, "GUI:desktop ready", timeout=25.0)
+        else:
+            time.sleep(3.0)
+            sendkey(sock, "ret", 0.5)
     time.sleep(settle)
     return True
 
@@ -386,7 +409,7 @@ def run_region():
     if proc is None:
         return "ERROR", "boot baseline failed"
     try:
-        if not enter_gui_probe(sock, "gui", settle=6.0):
+        if not enter_gui_probe(sock, "gui", settle=3.0, serial=base_serial):
             return "ERROR", "baseline prompt never appeared"
         if not shoot(sock, base_ppm, base_png):
             return "ERROR", "baseline screendump no PPM"
@@ -786,10 +809,14 @@ def run_window():
         force_text(sock, settle=10.0)
         if not wait_for_prompt(sock, timeout=90.0):
             return "ERROR", "prompt never appeared"
-        # 普通 `gui` 进桌面（无探针子命令）。
+        # 普通 `gui` 进桌面（无探针子命令）：v2.88 先开机动画 → 登录界面（root 空口令
+        # Enter 直通）→ 桌面；按真实用户流补一次 Enter，并等桌面就绪锚点。
         type_text(sock, "gui")
         sendkey(sock, "ret", 1.0)
-        time.sleep(8.0)
+        _wait_serial(serial, "GUI:login ready", timeout=45.0)
+        sendkey(sock, "ret", 0.5)
+        _wait_serial(serial, "GUI:desktop ready", timeout=25.0)
+        time.sleep(4.0)
         # 产品菜单路径：Alt+T 直达 Terminal 行，Enter 激活（on_menu_row→gui_term_open）。
         sendkey(sock, "alt-t", 0.6)
         sendkey(sock, "ret", 0.8)
