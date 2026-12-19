@@ -243,6 +243,12 @@ build_apps
 build_packages
 build_shared_libs
 
+# L3 MVP (B4/L3 整系统自举原型): in-tree host assembler + CE01 packager
+# produce extapp/bin/l3hello.ce, which gen_builtin.py embeds at /bin.
+# Host stage only; self-hosting port is a later milestone.  See
+# docs/developer/93-设计规格/kernel/L3原型-2026-12-19.md.
+sh ../tools/l3/build_l3.sh || echo "WARNING: L3 l3hello.ce build skipped"
+
 # early dispatch: the disk target packages extapp/bin into a FAT32 image
 # and does NOT need the kernel compile below.
 case "$1" in
