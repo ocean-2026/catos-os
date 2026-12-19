@@ -624,9 +624,6 @@ static void st_build_general(block_id vp) {
     st_push(r4);
     st_combo(r4, &def_size);
 
-    block_id r5 = st_row(card, "Tint in wallpaper", "允许在墙纸中染色", "Color accents over wallpaper", "墙纸叠加强调色");
-    st_push(r5);
-    st_toggle(r5, &tint_on, 0, ST_PATH, "tint");
 
     /* 语言与区域卡 */
     block_id card2 = st_card(vp, cw);
@@ -643,12 +640,6 @@ static void st_build_general(block_id vp) {
     st_txt(adv, &hd, st_advanced_open ? trs("Advanced  -", "高级  -")
                                       : trs("Advanced  +", "高级  +"));
     if (st_advanced_open) {
-        block_id a1 = st_row(adv, "Experimental features", "实验性功能", "Unstable builds", "不稳定版本");
-        st_push(a1); st_toggle(a1, &experimental, 0, ST_CDE_PATH, "experimental");
-        block_id a2 = st_row(adv, "Developer mode", "开发者模式", "For development", "供开发使用");
-        st_push(a2); st_toggle(a2, &devmode, 0, ST_CDE_PATH, "devmode");
-        block_id a3 = st_row(adv, "Start-up log", "启动日志", "Boot log on screen", "开机显示启动日志");
-        st_push(a3); st_toggle(a3, &startlog, 0, ST_CDE_PATH, "startlog");
         block_id a4 = st_row(adv, "Animation", "动画", "Interface motion", "界面动效");
         st_push(a4); st_toggle(a4, &g_anim_on, 0, ST_CDE_PATH, "anim");
         block_id a5 = st_row(adv, "Font size", "字号", "Interface text size", "界面文字大小");
@@ -665,34 +656,20 @@ static void st_build_notif(block_id vp) {
     int cw = ST_CONTENT_W - 48;
     block_id card = st_card(vp, cw);
     st_card_title(card, "Notifications", "通知");
-
-    block_id r0 = st_row(card, "Allow notifications", "允许通知", "Master switch", "主开关");
-    st_push(r0);
-    {
-        block_id t = st_toggle(r0, &notif_on, 0, ST_CDE_PATH, "notif");
-        block *tb = btable_get(t);
-        if (tb) tb->on_click = st_notif_master_click;
-    }
-
-    st_banner_row = st_row(card, "Banner notifications", "横幅通知", "Show banners", "弹出横幅");
-    st_push(st_banner_row);
-    st_toggle(st_banner_row, &banner_on, !notif_on, ST_CDE_PATH, "banner");
-
-    st_sound_row = st_row(card, "Notification sound", "声音", "Play a sound", "播放提示音");
-    st_push(st_sound_row);
-    st_toggle(st_sound_row, &sound_on, !notif_on, ST_CDE_PATH, "sound");
+    blk_spec tx = st_panel(LAYER_WORK, 0, 28, 0);
+    tx.role_fg = ROLE_FG;
+    st_txt(card, &tx, trs("This build has no notification center yet. Nothing to configure here.",
+                          "本版本尚未提供通知中心，此处没有可配置项。"));
 }
 
 static void st_build_privacy(block_id vp) {
     int cw = ST_CONTENT_W - 48;
     block_id card = st_card(vp, cw);
     st_card_title(card, "Privacy", "隐私");
-
-    block_id r1 = st_row(card, "Use data to improve", "使用数据改善产品", "Anonymous diagnostics", "匿名诊断数据");
-    st_push(r1); st_toggle(r1, &telemetry, 0, ST_CDE_PATH, "telemetry");
-
-    block_id r2 = st_row(card, "Personalized recommendations", "个性化推荐", "Tailored suggestions", "定制化建议");
-    st_push(r2); st_toggle(r2, &personalize, 0, ST_CDE_PATH, "personalize");
+    blk_spec tx = st_panel(LAYER_WORK, 0, 28, 0);
+    tx.role_fg = ROLE_FG;
+    st_txt(card, &tx, trs("This build collects no diagnostics and offers no personalised feeds.",
+                          "本版本不采集任何诊断数据，也不提供个性化推荐。"));
 }
 
 static void st_build_about(block_id vp) {
