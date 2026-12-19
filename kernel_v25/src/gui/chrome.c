@@ -2687,8 +2687,12 @@ void gui_probe_drag(void) {
 
     block *pa = btable_get(A);
     block *pb = btable_get(B);
+    /* v2.91.1: input.c 已取消「drag_mode==0 回落标题带可拖」，真实窗口根都显式
+     * 声明 DRAG_TITLE；夹具同步声明，拖拽门禁才测的是真窗口行为。 */
+    pa->drag_mode = DRAG_TITLE;
     /* B 挪到右下，避免与 A 在原点重叠造成命中归属歧义。 */
     pb->x = 200; pb->y = 100; pb->moved = 1;
+    pb->pos_x = 200; pb->pos_y = 100;   /* v2.91.1: moved 块几何取 pos_x/pos_y，跨帧不重置 */
     int b0x = pb->x, b0y = pb->y, b0w = pb->w, b0h = pb->h;
 
     gui_inject_press(20, 10);    /* A 标题栏区域 */
@@ -2696,7 +2700,6 @@ void gui_probe_drag(void) {
     gui_inject_release();
 
     gui_frame();
-
     uint32_t measured = stat_layout_nodes();
     uint32_t rects = stat_damage_rects();
     uint32_t area = stat_damage_area();

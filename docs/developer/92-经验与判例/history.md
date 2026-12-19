@@ -290,3 +290,8 @@ CatOS[易错点] 探针造块用 `b_stack(0, …)` 直接挂根会走根流式�
 - CatOS[易错点] **`boot_autostart()` 的已安装分支曾只回落文本 shell**（要盲打 `desktop` 才进 GUI）：`install.ok` 存在时也必须 `cmd_gui()`；仅保留 preview→preview-desktop、未安装→wizard-first 两个特例。
 - CatOS[易错点] **`ib_render()` 空框占位符用 `gui_draw_text` 画会出 `???`**：GB2312/中文占位（"搜索设置"）必须走 `gui_draw_text_utf8`；另 `gui_probe` 流程无登录会话，`gui_session_uid()` 查不到用户，Settings 用户卡要回落 `user_by_uid(UID_SYSTEM)`。
 - CatOS[易错点] **Settings 右上角三圆点容器宽 40 装不下 12×3+8×2=52**：被压成细条并裁剪；容器宽改 52 并让 `gui_tbar_dots` 的 `bar_h` 跟随实际标题条高（安装向导 2× 标题条为 34 而非旧的 16）。
+
+CatOS[易错点] 门禁分片 pixel（10 组各起一次 QEMU）在慢机上耗时可超过 15 分钟：`qemu_window.sh run <name> 14` 会把整片 timeout 900s 杀掉（rc=124），即便 pixel.log 所有组已 RESULT=PASS 也不会打印 GREEN。run_v291_gates_final.sh 已给 pixel 26 分钟预算、其它重分片 20–26 分钟。
+CatOS[易错点] Bash 里按字符串 kill 进程时，`grep -E "[q]emu_window"` 之类仍可能匹配到自己的命令行（命令文本里含目标名），导致自杀 exit 143/137；改用 `ps -eo pid,args | awk '$2=="sh" && $3 ~ /pattern/ {print $1}'` 仅按 argv 字段匹配。另 Bash 工具的 timeout 默认 120s/最大 300s，轮询 sleep 不要超过 ~230s。
+CatOS[易错点] build.sh iso 直接覆盖 kernel_v25/catos.iso，而正在跑的门禁每个分片启动 QEMU 时才读该 ISO；改码后要等门禁杀干净（或换 OUT 目录）再重编，否则分片会读到半写文件。
+CatOS[经验] “重启仍花屏/开始菜单左上角彩色噪声”类现象先查后台缓冲种子：`shadow_seed_from_lfb()` 把 LFB（热重启后 VRAM 可能残留上次崩溃帧噪声）当已绘制内容拷入 shadow，damage 未覆盖区会永久保留噪声；种子清零 + 离屏 surface 新分配清零是低风险止血。

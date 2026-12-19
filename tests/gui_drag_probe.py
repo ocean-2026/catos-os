@@ -55,11 +55,14 @@ DENY_MUST = ["sample_moved=1", "result=1"]
 
 # 场景构造决定的 drag 基线常量（与 gui_probe_drag 一一对应）：
 # 根下 A(stack)+text、B(stack)+text，total=5；A 子树 subtree=2；
-# 拖拽只动 A，B 几何不变；损伤 1 条矩形、768 px²。
+# v2.91.1：input.c 取消「drag_mode==0 回落标题带可拖」后，夹具显式给 A 声明
+# DRAG_TITLE（真实窗口根同款）且 B 用 pos_x/pos_y 固定；于是拖拽真正把 A 从
+# (0,0) 拖到 (110,100)，B 几何不变 (200,100)，1 条损伤矩形，面积 = 旧A∪新A
+# = 120*80*2 + pad = 48216 px²（上限 120000 不变）。
 DRAG_EXACT = {
-    "ax": 0, "ay": 0, "bx": 200, "by": 100,
-    "measured": 0, "total": 5, "subtree": 2,
-    "damage_rects": 1, "damage_area": 768, "b_same": 1,
+    "ax": 110, "ay": 100, "bx": 200, "by": 100,
+    "measured": 2, "total": 5, "subtree": 2,
+    "damage_rects": 1, "damage_area": 48216, "b_same": 1,
 }
 DAMAGE_AREA_CAP = 120000
 

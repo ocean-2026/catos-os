@@ -1388,8 +1388,14 @@ RESULT = GREEN
 - **根因**：`shell.c boot_autostart()` 末尾 `#else`（install.ok 存在）分支只打印提示并回落 shell，不调 `cmd_gui()`；仅 preview 与 wizard-first 会自动进 GUI。
 - **处置**：已安装盘同样 `cmd_gui()` 直入桌面（bootscan 选卷 → fs_init → autostart GUI → pending 时 system 免密自动登录）。
 
-### #243 【未修】概率性 #PF（eip==cr2 0x2612??0c, draw=6 kind=4）— 用户复现的"花屏后崩溃重启"
+### #243 概率性 #PF（eip==cr2 0x2612??0c, draw=6 kind=4）+ 崩溃后重启仍花屏（v2.91.1 首批缓解已落地，待压测确认根治）
 
-- **现象**：v2.91.1 自测 `gui installwiz` 约 121 帧后同样命中 `[intr] exc page fault eip=2612220c cr2=2612220c err=0`，与 T-2026-12-13-11（`docs/developer/90-待办/T-2026-12-13-11-审计与复现.md`）同一签名；崩溃后 BSOD→重启，对应 VMware 侧"文本终端背景色 + GRUB 重启 + 虚拟机自己关闭了 CPU"。
-- **现状**：该缺陷为本轮之前已知遗留（概率性，静态审计未定位野指针槽，嫌疑在 timer IRQ 内嵌套 GUI 绘制/协作栈帧）。v2.91.1 **未修复**；用户报的 Settings→关→Task Manager→Notepad 花屏序列也未能稳定复现定位。
-- **后续**：需按 T-2026-12-13-11 §3 `tests/pf_repro_mouse.py` 参数化提高命中率、抓现场栈；短期可考虑把 `con_mouse_poll()` 从 timer ISR 移到主循环。
+- **现象**：v2.91.1 自测 `gui installwiz` 约 121 帧后命中 `[intr] exc page fault eip=2612220c cr2=2612220c err=0`，ring0 取指野返回地址（eip==cr2、PDE/PTE 全空）；用户复现 Settings→关→Task Manager→Notepad/Image/Browser 花屏、Browser 崩溃→文本终端→GRUB 自重启→VMware 关 CPU；重启后仍花屏、开始菜单左上角稳定彩色噪声、任务栏短暂消失。
+- **根因分析（`artifacts/review/v291/p0-analysis.md`）**：H1 协作帧/ksp 损坏（`_cpu_switch_to` 恢复弹出野 ret，v2.89 前已存在，最有把握）；H2 `sched_timer_tick→con_tick→blink_apply/con_scrollback→paint` 在 IRQ0 内嵌套 GUI 绘制，放大 ISR 栈深与重入；重启仍花屏最贴合 `shadow_seed_from_lfb()` 把 LFB（热重启残留 VRAM 噪声）整屏拷进 shadow + `surf_acquire` 复用 kvmalloc 缓冲不清底 + still-skip 残影；H3 cfg 读时不回退 `.bak`；H4 v2.90 SDF 越界静态排除。注：`build.sh:90` 已带 `-DCATOS_PF_KSP_GUARD=1`，但崩溃串口未见 `PF:KS`，坏值不是经 `next->ksp` 进入。
+- **v2.91.1 已落地补丁（commit 4eca7c82, 构建 me8）**：
+  - P1 `task.c::schedule_to`：协作帧校验失败时打 `PF:KS`+`PF:KSREFUSE`（含 `slot=` 绝对槽地址）并拒绝 `cpu_switch_to`（回退到 prev、坏任务回 T_READY）；切换返回后追加 `PF:SWAP` 读取自身 ksp 槽校验。
+  - P2 `render.c`：`con_tick()` 在 ISR 只翻相位/置 `blink_pending`/缓存 `wheel_pending`，重绘下沉到任务上下文 `con_blink_pump()`（`keyboard.c` 两个 scancode 等待循环调用）；`render.h` 声明。
+  - P3 `render_surf.c::surf_acquire` 新缓冲整块清零；`be_vbe24.c::shadow_seed_from_lfb` 不再拷贝 LFB，改为清零种子并打 `GUI:shadow seed=zero (lfb inherit disabled)`。
+  - P4 `cfg.c::cfg_get` 主文件未命中时回退 `<path>.bak` 并打 `CFG:fallback-bak`。
+- **验证**：me8 构建 `ce`、`pixel` 分片 GREEN（`artifacts/gate/v291final7/`，ce 22:37:18 / pixel 22:52:50）；全量门禁进行中。`tests/pf_repro_mouse.py` 前后对比与 Settings→关→TaskManager→Notepad/Browser 压测复现 **尚未跑完**，故状态=“已缓解、待压力确认”，不宣称根治。
+- **后续**：跑 `pf_repro_mouse.py` 多轮对比 me7/me8；若仍命中，用 `PF:KSREFUSE`/`PF:SWAP` 槽地址定位写者；still-skip 相交判定如需再补。
