@@ -1,5 +1,14 @@
 # 交付索引
 
+## catos-v2.91.iso（v2.91.1，2026-12-19，HEAD b075cde4 + 下述收口；构建 me7）
+- 文件 `artifacts/delivery/catos-v2.91.iso`，**12,818,432 B**，sha256 `a46a1718498c13d0a3dcc719e26136b9cdd8b3d2fa76451b71fa9a62f3005543`
+- payload (kernel.bin) **2,051,368 B** sha256 `7995a34a783150603eab609610cf0501aba77323e7744b90c259625e348be821`（offset 10,725,376）
+- v2.91.1 增量相对上方 v2.91 条目：
+  - 鼠标纯色块（10×10 白块，去箭头精灵）、bootscan 多盘启动选择菜单、已安装盘 `BOOT:autostart desktop` 直入桌面（诊断夹具 `/etc/textboot` 时 `diag-shell`）、首启 pending 免密 system 直入 + `initstate.c` 事务（staging/final、断电重演、完成后 system 隐藏 + `INIT: committed done; system account hidden`）、`power.c` 首启禁关机重启（`SHUTDOWN: result=refused reason=init-pending`）、口令哈希 `$C$/$S$` + 空口令只接受空输入、全局 caret 覆盖登录口令框、sndtest 判据（LASTFRAMES>0 + 停播 + IRQ 增量）、Settings 语言即时生效持久化/搜索框 placeholder/用户卡真实用户名/重置持久化全部键/图标大小档位重建桌面/字号档位偏置、文字块黑底修复（st_txt）、textlayout scale=2 四重绘制修复、system CAP_ALL 文件权限放行、安装向导 680×510 2× 重排、开机动画柔光覆盖率表预计算（avg 59→39ms，84 帧契约不变）。
+  - 门禁适配：门禁夹具盘写 `/etc/textboot`，真实产品盘不受影响；v291final5 `ce` GREEN，v291final6 全量重跑进行中/结果见 `artifacts/gate/v291final6/SUMMARY.txt`。
+  - 未闭合：P0 #243（#PF 与崩溃/重启后花屏）仅有静态根因报告 `artifacts/review/v291/p0-analysis.md` 与补丁方案（P1-P5），**未落地**；VMware e1000 NAT curl 真机、ES1371/AC97 真实发声与 WAV 捕获、摆设设置项（tint/notif/banner/sound/telemetry/personalize/experimental/devmode/startlog）、filemgr/bootscan 汉化、部分 v2.91 实拍截图仍待做。
+
+## catos-v2.91.iso（v2.91 初版，2026-12-19，历史条目）
 ## catos-v2.91.iso（2026-12-19，子代理迭代：鼠标纯色块降级 / 首启初始化模型 / 多系统启动选择 / 口令加固 / caret 覆盖 / sndtest 假通过收口；**21 门 + install-boot 复跑与实拍截图待独立验收轮补齐**）
 - 文件 `artifacts/delivery/catos-v2.91.iso`，**12,814,336 B**，sha256 `5a464a10a1dad68e96a627915e36e5aacc33cd4ba7b5ca36f6f84c86a09701a2`
 - payload (kernel.bin) **2,047,096 B** sha256 `8a0ca82767074d601a5b84d72b9972a26d8eddb705634452f083eb095e77f8eb`；`verify_iso_payload` = **MATCH**（offset 10,725,376 / size 2,047,096）
