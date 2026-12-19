@@ -410,6 +410,7 @@ def run_once(args, idx, outdir):
         return {"run": idx, "invalid": True, "reason": "qemu-not-found"}
 
     extra = ["-smp", "1", "-cpu", "qemu32", "-vga", args.vga]
+    extra += [x for x in os.environ.get("PF_QEMU_EXTRA", "").split() if x]
     proc = None
     crashed = False
     try:
