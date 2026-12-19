@@ -1,5 +1,16 @@
 # 交付索引
 
+## catos-v2.90.iso（2026-12-19，main HEAD 收口，视觉/交互精修：圆角阴影 SDF + 静止指针 + 全局 caret + 开始菜单修正 + 默认圆角 + 电影感开机动画，21/21 门 + install-boot GREEN）
+- 文件 `artifacts/delivery/catos-v2.90.iso`，**12,810,240 B**，sha256 `54c7c72eccb63b2d71ddf104881a333d3ffc15293ab1286896ed1f7f4db3658f`
+- payload (kernel.bin) **2,042,760 B** sha256 `ce70ebce90ab9238565f0eef862504456daf5c40eb1032b384f696eee45422a3`；`verify_iso_payload` = **MATCH**（offset 10,725,376 / size 2,042,760）；`build/kernel.pe` 2,182,506 B sha256 `5369593bc3d76c34c3287b2863046c8f7cda5b045c132306698f11dfc2badc9f`；`/bin/cc.ce` 88,372 B sha256 `6591ebee…`、`/bin/l3hello.ce` 176 B sha256 `00372603…`（cc.ce/l3hello.ce 与 v2.89 逐字节相同，本轮未重编 cc/l3）
+- 门禁 `artifacts/gate/v290final/`：`gate_all.sh --finalize` → `logs verified = 21/21`、`log content = OK`、`pixel groups = all groups PASS`、`RESULT = GREEN`（payload sha `ce70ebce…`；21 份日志首行 SHA 逐份核对一致，与 kernel.bin / ISO 载荷 / `verify_iso_payload` 三方一致；source HEAD `2ac5b420`）。逐门：ce / e3 2/2 / vprobe 10/10 / locktest / pixel 10 组全 PASS / drag / dedup / kinds / stack-{stack,region,flip,ztwo,window,menu} 六组全 GREEN / link / playwav / playedge / smp / netproof / animcontent 11/11 / bootlogin 7/7。pixel 分片撞 `qemu_window` 14 分钟看门狗 rc=124（末组 `br-grow` 已出 `RESULT=PASS`）：日志含 10 个 `--- pixel group=` 段、10 个 PASS、0 FAIL，`gate_logcheck` 复核 rc=0，按内容判 PASS（同 v2.89 例）
+- install-boot（第 15 门，单独报告）：`artifacts/gate/v290final/install-boot/`，stepA/B/C PASS，`install-boot = GREEN`（frames A1/B1/B2/B3/C1 截图留存），不计入 21 门
+- 本轮未另起 cc/l3 客态 aux 复验：cc.ce/l3hello.ce 与 v2.89 逐字节相同，沿用 `v289final-aux` 结论（CC2==CC3 253,497 B、`cc_float_guest_probe` exit(94) PASS、l3 三行 banner PASS）
+- 取证截图：`artifacts/boot-login/boot-new-f6.png` / `-f28` / `-f50` / `-f72`（电影感开机动画 4 帧）、`artifacts/boot-login/menu-open-v290.png`（开始菜单圆角 / 分组不乱码 / 左栏按钮底部对齐）
+- 版本 `CATOS_VERSION 2.90`；代码提交 `2ac5b420`（feat 精修），收口文档提交 `b0d59bb1`
+- 遗留：v2.89 审美 P1 中未动的口令框/按钮 2px 对齐、登录卡片下移、口令框内底对比、按钮白字对比；普通桌面窗默认圆角未做（问题清单 #237，动则须复核 21 门像素基线）；cc 语言缺口（三元混合、NaN、unsigned、include 守卫、struct 对齐、iso646/stdalign、镜像余量 8.6 KB）；L3 M4-3/M4-4；`be_vbe24` 抑制影子回拷 P2；Windows `D:\CatOs` 快进与 VMware 实测待执行；install-boot 仍单独报未并入 21 门计数
+- 上一件 `catos-v2.89.iso` / `catos-v2.89-bundle.zip` 原样保留未覆盖
+
 ## catos-v2.89.iso（2026-12-19，main HEAD 收口，三线合并：cc-m1b M1b 浮点 + L3 原型 + 开机/登录视觉精修，21/21 门 + install-boot GREEN）
 - 文件 `artifacts/delivery/catos-v2.89.iso`，**12,802,048 B**，sha256 `4e206f2c9eeb6b05529c81707102f0f30d852ae7f3026fcdac9113f9a1a7d101`
 - payload (kernel.bin) **2,034,372 B** sha256 `8b70988bf3faff1c1adf146aa62b261716ce58692bd60ba279c1c4db9f24cb6a`；`verify_iso_payload` = **MATCH**（offset 10,725,376 / size 2,034,372）；`/bin/cc.ce` 88,372 B sha256 `6591ebee…`（gcc 自举 stage0；自养成像 CC2==CC3 253,497 B md5 `45fcca54…`）；`/bin/l3hello.ce` 176 B sha256 `00372603…`
