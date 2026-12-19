@@ -111,6 +111,9 @@ class Machine:
         self.pc = LOAD_BASE
         self.entry = 0
         self.progname = "APP.CE"
+        # x87 model used by cc's M1b floating-point codegen (empty stack top at [0])
+        self.st = []
+        self.x87_cw = 0x037F
 
     # ---- memory ----
     # ---- memory (bounds-checked: a stray pointer is a bug, not a wrap) ----
@@ -344,7 +347,7 @@ class Machine:
                               % (self.max_steps, pc))
             # returning into the fake return address (0) ends the program
             if pc == 0:
-                return
+                return self.regs["eax"]
             pc = self.step(pc)
 
     # ---- instruction dispatch ----
@@ -352,7 +355,12 @@ class Machine:
         self.pc = pc
         op = self.rb(pc)
         r = self.regs
-        if op in (0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65, 0x66, 0x67, 0xF2, 0xF3):
+        if op == 0x66:
+            nx = self.rb(pc + 1)
+            if nx in (0x8B, 0x89):
+                return self.op_mov16(nx, pc + 2)
+            return self.step(pc + 1)                 # other 16-bit prefixes: no-op
+        if op in (0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65, 0x67, 0xF2, 0xF3):
             return self.step(pc + 1)                 # segment/rep prefixes: no-op
         # mov r32, imm32
         if 0xB8 <= op <= 0xBF:
@@ -576,7 +584,108 @@ class Machine:
             self.set_reg(op - 0x40, self.get_reg(op - 0x40) + 1); return pc + 1
         if 0x48 <= op <= 0x4F:                           # dec r32
             self.set_reg(op - 0x48, self.get_reg(op - 0x48) - 1); return pc + 1
+        if op in (0xD8, 0xD9, 0xDA, 0xDB, 0xDC, 0xDD, 0xDE, 0xDF):
+            return self.op_x87(op, pc)
         raise CeError("unsupported opcode 0x%02x at 0x%08x" % (op, pc))
+
+    # ---- M1b: x87 subset emitted by cc for float/double ----
+    def rf32(self, a):
+        return struct.unpack("<f", struct.pack("<I", self.rw(a)))[0]
+
+    def wf32(self, a, v):
+        self.ww(a, struct.unpack("<I", struct.pack("<f", v))[0])
+
+    def rf64(self, a):
+        return struct.unpack("<d", struct.pack("<II", self.rw(a), self.rw(a + 4)))[0]
+
+    def wf64(self, a, v):
+        lo, hi = struct.unpack("<II", struct.pack("<d", v))
+        self.ww(a, lo)
+        self.ww(a + 4, hi)
+
+    def op_mov16(self, op, pc):
+        mod, reg, rm, npc, ea = self.modrm(pc)
+        if op == 0x8B:
+            v = (self.get_reg(rm) & 0xFFFF) if mod == 3 else (self.rw(ea) & 0xFFFF)
+            self.set_reg(reg, (self.get_reg(reg) & 0xFFFF0000) | v)
+        else:
+            v = self.get_reg(reg) & 0xFFFF
+            if mod == 3:
+                self.set_reg(rm, (self.get_reg(rm) & 0xFFFF0000) | v)
+            else:
+                self.wb(ea, v & 0xFF)
+                self.wb(ea + 1, (v >> 8) & 0xFF)
+        return npc
+
+    def op_x87(self, op, pc):
+        if op == 0xD9 and self.rb(pc + 1) == 0xC9:             # fxch st1
+            if len(self.st) < 2:
+                raise CeError("x87 stack underflow (fxch)")
+            self.st[0], self.st[1] = self.st[1], self.st[0]
+            return pc + 2
+        if op == 0xD9 and self.rb(pc + 1) == 0xE0:             # fchs
+            self.st[0] = -self.st[0]
+            return pc + 2
+        if op == 0xDD and self.rb(pc + 1) == 0xD8:             # fstp st0
+            self.st.pop(0)
+            return pc + 2
+        mod, reg, rm, npc, ea = self.modrm(pc + 1)
+        if mod == 3:
+            b = self.rb(pc + 1)
+            if op == 0xDE:                                    # arith pop forms, st(i) op= st(0)
+                if len(self.st) < 2:
+                    raise CeError("x87 stack underflow (DE /%d)" % reg)
+                a, b0 = self.st[1], self.st[0]
+                if reg == 0:   res = a + b0
+                elif reg == 1: res = a * b0
+                elif reg == 4: res = b0 - a
+                elif reg == 5: res = a - b0
+                elif reg == 6: res = b0 / a
+                elif reg == 7: res = a / b0
+                else: raise CeError("x87 DE /%d unsupported" % reg)
+                self.st[1] = res
+                self.st.pop(0)
+                return npc
+            if op == 0xDF:                                    # FUCOMIP/FCOMIP st0, st1
+                a, b0 = self.st[0], self.st[1]
+                if a != a or b0 != b0:
+                    self.zf = 1; self.cf = 1
+                elif a > b0:
+                    self.zf = 0; self.cf = 0
+                elif a < b0:
+                    self.zf = 0; self.cf = 1
+                else:
+                    self.zf = 1; self.cf = 0
+                self.st.pop(0)
+                return npc
+            raise CeError("x87 mod=3 opcode 0x%02x cb=0x%02x" % (op, b))
+        if op == 0xD9:
+            if reg == 0:                                      # fld m32
+                self.st.insert(0, self.rf32(ea)); return npc
+            if reg == 3:                                      # fstp m32
+                self.wf32(ea, self.st.pop(0)); return npc
+            if reg == 5:                                      # fldcw m16
+                self.x87_cw = self.rw(ea) & 0xFFFF; return npc
+            if reg == 7:                                      # fnstcw m16
+                self.wb(ea, self.x87_cw & 0xFF)
+                self.wb(ea + 1, (self.x87_cw >> 8) & 0xFF)
+                return npc
+        if op == 0xDD:
+            if reg == 0:                                      # fld m64
+                self.st.insert(0, self.rf64(ea)); return npc
+            if reg == 3:                                      # fstp m64
+                self.wf64(ea, self.st.pop(0)); return npc
+        if op == 0xDF:
+            if reg == 0:                                      # fild m32 (DF /0)
+                self.st.insert(0, float(sx32(self.rw(ea)))); return npc
+        if op == 0xDB:
+            if reg == 0:                                      # fild m32
+                self.st.insert(0, float(sx32(self.rw(ea)))); return npc
+            if reg == 3:                                      # fistp m32 (truncate)
+                v = self.st.pop(0)
+                iv = int(v)                                    # Python int() truncates toward 0
+                self.ww(ea, iv & 0xFFFFFFFF); return npc
+        raise CeError("x87 opcode 0x%02x /%d unsupported at 0x%08x" % (op, reg, pc))
 
     def get_reg(self, i):
         return self.regs[REG32[i]]
@@ -1125,8 +1234,9 @@ def main():
     m.progname = args[0].replace(chr(92), "/").split("/")[-1].upper()
     m.install_api()
     try:
-        m.run_program(args[1:])
-        rc = 0
+        rc = m.run_program(args[1:])
+        if rc is None:
+            rc = 0
     except SystemExit as e:
         rc = e.code
     except CeError as e:

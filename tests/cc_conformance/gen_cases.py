@@ -1209,6 +1209,43 @@ CASES_DEF = [
     ("300-array-of-ptr-2.c", "array-decay", "PASS", "指针数组字符串二次下标",
      "const char *t[2] = { \"ab\", \"cd\" }; int ce_main(int argc, char **argv) { return t[0][1]; }\n"
 ),
+    ('301-float-literal-f.c', 'float', 'PASS', 'float 字面量与 f 后缀', 'int ce_main(int argc, char **argv) { float f = 1.5f; return (int)(f * 4.0f); }\n', '6'),
+    ('302-double-arith.c', 'double', 'PASS', 'double 四则混合', 'int ce_main(int argc, char **argv) { double a = 3.5; double b = 1.25; return (int)((a + b) * 10.0 - (a - b) * 10.0); }\n', '25'),
+    ('303-float-arith.c', 'float', 'PASS', 'float 除与减', 'int ce_main(int argc, char **argv) { float a = 7.5f; float b = 2.5f; int r = (int)(a / b); return r * 10 + (int)(a - b); }\n', '35'),
+    ('304-double-div.c', 'double', 'PASS', 'double 除法', 'int ce_main(int argc, char **argv) { double x = 1.0; return (int)(x / 4.0 * 100.0); }\n', '25'),
+    ('305-unary-neg-fp.c', 'float', 'PASS', '一元负 float/double', 'int ce_main(int argc, char **argv) { double d = 2.5; double e = -d; float f = 1.25f; return (int)((e + f) * -4.0); }\n', '5'),
+    ('306-mixed-promotion.c', 'float', 'PASS', 'int 与 double 混合提升', 'int ce_main(int argc, char **argv) { int i = 3; double d = 2.5; double r = d + i; float f = r * 2; return (int)(f * 10.0); }\n', '110'),
+    ('307-double-cmp-all.c', 'double', 'PASS', 'double 六种比较与取反', 'int ce_main(int argc, char **argv) { int r = 0; if (1.5 < 2.5) r += 1; if (2.5 > 1.5) r += 2; if (1.5 <= 1.5) r += 4; if (2.5 >= 2.5) r += 8; if (1.5 == 1.5) r += 16; if (1.5 != 2.5) r += 32; if (!(1.5 > 2.5)) r += 64; return r; }\n', '127'),
+    ('308-float-cmp-mixed.c', 'float', 'PASS', 'float 与 int 混合比较', 'int ce_main(int argc, char **argv) { float f = 0.5f; int i = 1; int r = 0; if (f < i) r += 1; if (f == 0.5f) r += 2; if (i > f) r += 4; return r; }\n', '7'),
+    ('309-int-double-conv.c', 'double', 'PASS', 'int 与 double 双向转换', 'int ce_main(int argc, char **argv) { double d = 7; int n = (int)(d * 2.5); double e = -3.9; int m = (int)e; return n * 10 + m + 40; }\n', '207'),
+    ('310-int-float-conv.c', 'float', 'PASS', 'int 与 float 双向转换', 'int ce_main(int argc, char **argv) { float f = 9; int n = (int)(f / 2.0f); return n; }\n', '4'),
+    ('311-double-fn-args.c', 'float', 'PASS', 'double 形参/返回值 ABI', 'double add3(double a, double b, int c) { return a + b + c; }\nint ce_main(int argc, char **argv) { return (int)(add3(1.25, 2.5, 3) * 4.0); }\n', '27'),
+    ('312-float-fn-args.c', 'float', 'PASS', 'float 形参/返回值', 'float half(float x) { return x / 2.0f; }\nint ce_main(int argc, char **argv) { return (int)(half(5.0f) * 10.0f); }\n', '25'),
+    ('313-global-double.c', 'double', 'PASS', '全局 double 读写', 'double g = 4.25;\nint ce_main(int argc, char **argv) { g = g + 1.5; return (int)(g * 4.0); }\n', '23'),
+    ('314-double-array-ptr.c', 'double', 'PASS', 'double 数组与指针算术', 'int ce_main(int argc, char **argv) { double a[3]; double *p; a[0] = 1.5; a[1] = 2.5; a[2] = 3.5; p = a; p++; return (int)((p[0] + p[1]) * 2.0); }\n', '12'),
+    ('315-float-ptr-deref.c', 'float', 'PASS', 'float 指针解引用与存储', 'int ce_main(int argc, char **argv) { float a[2]; float *p = &a[0]; *p = 2.25f; *(p + 1) = 0.75f; return (int)((a[0] + a[1]) * 4.0f); }\n', '12'),
+    ('316-struct-fp-member.c', 'struct-member', 'PASS', '结构体 float/double 成员读写', 'struct S { int k; double d; float f; };\nint ce_main(int argc, char **argv) { struct S s; s.k = 2; s.d = 1.25; s.f = 0.5f; return (int)((s.d + s.f) * s.k * 10.0); }\n', '35'),
+    ('317-struct-fp-ptr.c', 'struct-member', 'PASS', '结构体指针 -> 访问浮点成员', 'struct S { int k; double d; float f; };\nint ce_main(int argc, char **argv) { struct S s; struct S *p = &s; p->k = 1; p->d = 2.5; p->f = 0.5f; return (int)((p->d - p->f) * 10.0); }\n', '20'),
+    ('318-compound-double.c', 'double', 'PASS', 'double 复合赋值 += *= -= /=', 'int ce_main(int argc, char **argv) { double d = 1.0; d += 2.5; d *= 2.0; d -= 1.0; d /= 4.0; return (int)(d * 100.0); }\n', '150'),
+    ('319-inc-dec-fp.c', 'float', 'PASS', 'float/double 自增自减', 'int ce_main(int argc, char **argv) { double d = 2.5; float f = 1.5f; d++; d--; ++d; d--; f++; return (int)((d + f) * 10.0); }\n', '50'),
+    ('320-ternary-fp.c', 'double', 'PASS', 'double 条件表达式', 'int ce_main(int argc, char **argv) { double x = 2.0; double y = (x > 1.0) ? 3.5 : 1.5; return (int)(y * 2.0); }\n', '7'),
+    ('321-logical-fp.c', 'double', 'PASS', '浮点值逻辑运算 && || !', 'int ce_main(int argc, char **argv) { double z = 0.0; double w = 0.5; int r = 0; if (!z) r += 1; if (w && 1) r += 2; if (z || 0.25) r += 4; if (0.0) r += 8; return r; }\n', '7'),
+    ('322-casts-fp.c', 'float', 'PASS', 'int/float/double 互转强转', 'int ce_main(int argc, char **argv) { double d = 3.7; int i = (int)d; float f = (float)d; double e = (double)i + f; return (int)(e * 10.0); }\n', '67'),
+    ('323-sizeof-fp.c', 'float', 'PASS', 'sizeof float/double/指针', 'int ce_main(int argc, char **argv) { return (int)(sizeof(float) * 100 + sizeof(double) * 10 + sizeof(double *)); }\n', '484'),
+    ('324-double-scientific.c', 'double', 'PASS', '科学计数法字面量（float/double）', 'int ce_main(int argc, char **argv) { double a = 1.5e2; double b = 2.5e-1; float c = 1.0e2f; return (int)((a * b + c) / 10.0); }\n', '13'),
+    ('325-float-h-consts.c', 'headers', 'PASS', '<float.h> 常量数值可用', '#include <float.h>\nint ce_main(int argc, char **argv) { int r = 0; if (FLT_RADIX == 2) r += 1; if (FLT_MAX > 3.0e38f) r += 2; if (DBL_EPSILON < 2.3e-16) r += 4; return r; }\n', '7'),
+    ('326-double-mixed-args.c', 'float', 'PASS', 'int/double 交替形参栈布局', 'double mix(int a, double b, int c, double d) { return a + b * 2.0 + c * 3 + d * 4.0; }\nint ce_main(int argc, char **argv) { return (int)mix(1, 0.5, 2, 1.25); }\n', '13'),
+    ('327-recursion-fp.c', 'double', 'PASS', '递归函数返回 double', 'double sumto(int n) { if (n <= 0) return 0.0; return n + sumto(n - 1); }\nint ce_main(int argc, char **argv) { return (int)sumto(5); }\n', '15'),
+    ('328-double-precision.c', 'double', 'PASS', 'double 1/3 精度', 'int ce_main(int argc, char **argv) { double x = 1.0 / 3.0; return (int)(x * 3000.0); }\n', '1000'),
+    ('329-stdnoreturn-include.c', 'headers', 'PASS', '<stdnoreturn.h> noreturn 宏展开', '#include <stdnoreturn.h>\nnoreturn void stop(void) { for (;;) { } }\nint ce_main(int argc, char **argv) { if (argc > 100) stop(); return 5; }\n', '5'),
+    ('330-noreturn-direct.c', 'headers', 'PASS', '_Noreturn 函数说明符直接使用', '_Noreturn void stop(void) { for (;;) { } }\nint ce_main(int argc, char **argv) { if (argc > 100) stop(); return 6; }\n', '6'),
+    ('331-noreturn-no-include.c', 'headers', 'PASS', '负向：未包含 stdnoreturn.h 的裸 noreturn', 'noreturn void stop(void) { for (;;) { } }\nint ce_main(int argc, char **argv) { return 0; }\n', 'reject'),
+    ('332-neg-fp-modulo.c', 'float', 'PASS', '负向：double 做 % 取模', 'int ce_main(int argc, char **argv) { double a = 5.5; return (int)(a % 2.0); }\n', 'reject'),
+    ('333-neg-fp-bitwise.c', 'float', 'PASS', '负向：double 做位运算', 'int ce_main(int argc, char **argv) { double a = 1.0; return (int)(a & 1); }\n', 'reject'),
+    ('334-float-rounding.c', 'float', 'PASS', 'float 单精度除法截断', 'int ce_main(int argc, char **argv) { float a = 1.0f / 3.0f; return (int)(a * 300.0f); }\n', '100'),
+    ('335-double-5args.c', 'float', 'PASS', '五参数混合 double 栈偏移', 'double f(int a, double b, int c, double d, int e) { return a + b + c + d + e; }\nint ce_main(int argc, char **argv) { return (int)f(1, 2.5, 3, 4.5, 5); }\n', '16'),
+    ('336-float-array-init.c', 'float', 'PASS', 'float 局部数组初始化', 'int ce_main(int argc, char **argv) { float a[3] = { 1.5f, 2.0f, 2.5f }; return (int)((a[0] + a[1] + a[2]) * 2.0f); }\n', '12'),
+    ('337-double-array-init.c', 'double', 'PASS', 'double 局部数组初始化', 'int ce_main(int argc, char **argv) { double a[2] = { 1.25, 2.75 }; double s = a[0] + a[1]; return (int)(s * 4.0); }\n', '16'),
 ]
 
 
@@ -1223,8 +1260,10 @@ def main():
             " * baseline: %s\n"
             " * feature: %s\n" % (fname, category, baseline, feature)
         )
-        if expect:
-            header += " * expect: %s\n" % expect
+        if expect == "reject":
+            header += " * expect: reject\n"
+        elif expect:
+            header += " * exit: %s\n" % expect
         header += " */\n"
         with open(os.path.join(CASES, fname), "w", encoding="utf-8") as f:
             f.write(header + body)
