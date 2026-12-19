@@ -1,0 +1,5 @@
+== compile ==
+root@catos:/# /BIN/CC.CE /SRC/CC.C /BIN/F.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 196608 src 237568 tok 44000 data 163840 sym 1400 st 16 source: /SRC/CC.C 242 bytes, 91 tokens code 760 B, data 0 B image 784 bytes OK -> /BIN/F.CE [task 1 'CC' exit(0)] root@catos:/# 
+
+== run ==
+root@catos:/# /BIN/F.CE [task 1 'F' exit(94)] root@catos:/# 

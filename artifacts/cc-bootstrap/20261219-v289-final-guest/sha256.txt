@@ -1,0 +1,2 @@
+9154b2d229d4650c9649a653b7cf05d0bf80a5773c9fcaa41adcf1843f0a2fc9  artifacts/cc-bootstrap/20261219-v289-final-guest/CC2.CE
+9154b2d229d4650c9649a653b7cf05d0bf80a5773c9fcaa41adcf1843f0a2fc9  artifacts/cc-bootstrap/20261219-v289-final-guest/CC3.CE

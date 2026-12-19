@@ -1,5 +1,16 @@
 # 交付索引
 
+## catos-v2.89.iso（2026-12-19，main HEAD 收口，三线合并：cc-m1b M1b 浮点 + L3 原型 + 开机/登录视觉精修，21/21 门 + install-boot GREEN）
+- 文件 `artifacts/delivery/catos-v2.89.iso`，**12,802,048 B**，sha256 `4e206f2c9eeb6b05529c81707102f0f30d852ae7f3026fcdac9113f9a1a7d101`
+- payload (kernel.bin) **2,034,372 B** sha256 `8b70988bf3faff1c1adf146aa62b261716ce58692bd60ba279c1c4db9f24cb6a`；`verify_iso_payload` = **MATCH**（offset 10,725,376 / size 2,034,372）；`/bin/cc.ce` 88,372 B sha256 `6591ebee…`（gcc 自举 stage0；自养成像 CC2==CC3 253,497 B md5 `45fcca54…`）；`/bin/l3hello.ce` 176 B sha256 `00372603…`
+- 门禁 `artifacts/gate/v289final/`：`gate_all.sh --finalize` → `logs verified = 21/21`、`log content = OK`、`pixel groups = all groups PASS`、`RESULT = GREEN`（payload sha `8b70988b…`；手算 21 门日志首行 SHA 全等 payload）；`install-boot` 第 15 门单独一轮 **GREEN**（stepA 向导首屏 A1 无残影、stepB 单盘 installed-shell、stepC accent `#f85149` 持久化）
+- aux 客态复验 `artifacts/gate/v289final-aux/`：cc 客态固定点（CC2==CC3 253,497 B 与宿主产物 md5 一致）、`cc_float_guest_probe` exit(94) PASS、`l3_guest_probe` 三行 banner PASS
+- 打包 `artifacts/delivery/catos-v2.89-bundle.zip`（102 项，2.99 MB）：shots 7 张（2.89 载荷重拍，右下版本号 v2.89）+ install-A1/C1、21 门/install-boot/aux 日志、cc 固定点与浮点证据、l3 证据、设计规格/双审报告/总表/history/experience、GATES.md、SHA256.txt
+- 双审：功能审（`artifacts/reviews/functional-audit-v289.md`，无 P0，2×P1 已整改：全局 FP 整型常量初始化 `fp_int_bits`；一致性 342/342 PASS；宿主/客态固定点复验 253,497 B）；审美审 r1（`artifacts/reviews/aesthetic-review-v289-r1.md`）：**ACCEPT 7.7/10**，无 P0，5 条 P1 与底色 1 级差登记 v2.90 候选
+- 版本 `CATOS_VERSION 2.89`；合并 commit `f0d0afce` / `5692a9af` / `fb8f2cf6`，升版 `26b08d5e`，P1 整改 `a4b40263` + `ba2fe162`，收口文档 `41ae52cb`
+- 遗留：v2.90 视觉候选；cc 语言缺口（三元混合 int/double、NaN unordered、unsigned、include 守卫、struct 对齐、iso646/stdalign、镜像余量 8.6 KB）；L3 M4-3/M4-4；`be_vbe24` 抑制影子回拷 P2；install-boot 仍单独报；Windows `D:\CatOs` 快进与 VMware 实测待执行
+- 上一件 `catos-v2.88.iso` / `catos-v2.88-bundle.zip` 原样保留未覆盖（`tools/iso_archive.sh` 仅接受三段式命名，两段式沿用 v2.88 惯例）
+
 ## catos-v2.83.25.iso（2026-12-13 23:0x，feat/integrate-1212 @ HEAD `ee738b5b`，门禁交付收口线，15/15 门禁 GREEN）
 - 文件 `artifacts/delivery/catos-v2.83.25.iso`，**12,695,552 B**
 - 整镜像 sha256 `3047bd2ed8eee2af507b65a971e1687a6a06b1649f3bf839e30530358e276f9a`

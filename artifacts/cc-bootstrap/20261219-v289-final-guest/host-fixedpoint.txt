@@ -1,0 +1,12 @@
+timestamp: 2026-12-19T13:10:29+08:00
+mode: host shim chain (no QEMU, no ISO); judge-only recheck
+host gcc: gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+python: Python 3.12.11
+source: /home/user/Doubao/chats/38453665424926722/CatOs/kernel_v25/extapp/cc.c
+stage1 log: artifacts/cc-bootstrap/20261219-v289-final-guest/host-stage1.log
+stage2 log: artifacts/cc-bootstrap/20261219-v289-final-guest/host-stage2.log
+CC2: artifacts/cc-bootstrap/20261219-v289-final-guest/CC2.CE
+  size=253497 md5=45fcca5423d44f74b5d0bfb7ea72edb6 sha256=9154b2d229d4650c9649a653b7cf05d0bf80a5773c9fcaa41adcf1843f0a2fc9
+CC3: artifacts/cc-bootstrap/20261219-v289-final-guest/CC3.CE
+  size=253497 md5=45fcca5423d44f74b5d0bfb7ea72edb6 sha256=9154b2d229d4650c9649a653b7cf05d0bf80a5773c9fcaa41adcf1843f0a2fc9
+verdict: PASS
