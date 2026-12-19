@@ -151,8 +151,8 @@ static void ser_exc_log(int_frame_t *f) {
  * 不改返回值；根因闭合后随探针一并摘除。范围越界的指针不解引用，避免二次 #PF。 */
 static int pf_cr_valid(uint32_t a) {
     /* boot 主栈宽区间 + 内核 bss/任务区；其余按不可解引用处理。 */
-    return (a >= 0x011d7000u && a < 0x011dc000u) ||
-           (a >= 0x01300000u && a < 0x01310000u);
+    return (a >= 0x011d0000u && a < 0x01210000u) ||
+           (a >= 0x01300000u && a < 0x01360000u);
 }
 
 static void pf_crash_dump(int_frame_t *f) {
@@ -172,11 +172,11 @@ static void pf_crash_dump(int_frame_t *f) {
 
     /* 一段 40 字 [seg .. seg+0x9c]，逐字标地址；越界指针不解引用。 */
     if (pf_cr_valid(seg)) {
-        for (int i = 0; i < 40; i++) {
+        for (int i = 0; i < 64; i++) {
             uint32_t a = seg + 4u * (uint32_t)i;
             uint32_t v = pf_cr_valid(a) ? *(uint32_t *)a : 0u;
             ser_hex(" a=", a); ser_hex(" v=", v);
-            if (i == 19 || i == 39) ser_write("\n");
+            if (i == 19 || i == 39 || i == 63) ser_write("\n");
         }
     } else {
         ser_write("PF:CR seg=bad\n");

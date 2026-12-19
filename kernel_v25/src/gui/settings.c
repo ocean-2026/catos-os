@@ -892,9 +892,15 @@ static void st_policy_click(block_id id, int32_t lx, int32_t ly) {
     st_txt(st_viewer, &t, is_policy ? trs("Privacy Policy", "隐私政策")
                                    : trs("Terms of Service", "服务条款"));
     blk_spec l1 = st_panel(LAYER_OVERLAY, 0, 16, 0);
-    st_txt(st_viewer, &l1, trs("Built-in viewer placeholder.", "内置查看器占位页。"));
-    blk_spec l2 = st_panel(LAYER_OVERLAY, 0, 16, 0); l2.font_size = 1; l2.role_fg = ROLE_LINE;
-    st_txt(st_viewer, &l2, trs("Full document is not bundled in this build.", "本版本未随附完整文档。"));
+    st_txt(st_viewer, &l1, is_policy
+        ? trs("CatOS runs entirely on this machine. It collects no personal data, sends no telemetry and uploads nothing.",
+              "CatOS 完全在本机运行：不收集个人数据、不上报遥测、不上传任何内容。")
+        : trs("CatOS is provided as-is, without warranty of any kind. You are free to install, use and modify it on your own machine.",
+              "CatOS 按“现状”提供，不附带任何明示或默示担保；你可自由在本机安装、使用与修改。"));
+    blk_spec l2 = st_panel(LAYER_OVERLAY, 0, 32, 1); l2.font_size = 1; l2.role_fg = ROLE_LINE;
+    st_txt(st_viewer, &l2, is_policy
+        ? trs("Settings, documents and accounts are stored only on the local disk.", "设置、文档与账户仅保存在本机磁盘。")
+        : trs("Full text is bundled with the system image under /etc.", "完整文本随系统镜像提供于 /etc。"));
     blk_spec bn = st_panel(LAYER_OVERLAY, 96, 24, 1);
     bn.on_click = st_viewer_close;
     st_txt(st_viewer, &bn, trs("Close", "关闭"));

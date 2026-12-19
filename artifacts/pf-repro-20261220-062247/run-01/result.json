@@ -1,0 +1,571 @@
+{
+  "crashed": true,
+  "valid": true,
+  "frames": 2131,
+  "term_open": false,
+  "menu_open": false,
+  "eip": 638722828,
+  "cr2": 638722828,
+  "esp": 18845076,
+  "cr3": 20234240,
+  "cs": 8,
+  "err": 0,
+  "draw": 6,
+  "kind": 4,
+  "rnd": 0,
+  "pfcr": {
+    "cr3": 20234240,
+    "cs": 8,
+    "eip": 638722828,
+    "cr2": 638722828,
+    "E": 18845112,
+    "seg": 18845016
+  },
+  "stack": [
+    {
+      "addr": 18845016,
+      "val": 31,
+      "class": "small"
+    },
+    {
+      "addr": 18845020,
+      "val": 23,
+      "class": "small"
+    },
+    {
+      "addr": 18845024,
+      "val": 8,
+      "class": "small"
+    },
+    {
+      "addr": 18845028,
+      "val": 1,
+      "class": "small"
+    },
+    {
+      "addr": 18845032,
+      "val": 24,
+      "class": "small"
+    },
+    {
+      "addr": 18845036,
+      "val": 16777565,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845040,
+      "val": 18845044,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845044,
+      "val": 1,
+      "class": "small"
+    },
+    {
+      "addr": 18845048,
+      "val": 8,
+      "class": "small"
+    },
+    {
+      "addr": 18845052,
+      "val": 24,
+      "class": "small"
+    },
+    {
+      "addr": 18845056,
+      "val": 18845076,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845060,
+      "val": 23,
+      "class": "small"
+    },
+    {
+      "addr": 18845064,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845068,
+      "val": 1,
+      "class": "small"
+    },
+    {
+      "addr": 18845072,
+      "val": 20054828,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845076,
+      "val": 16,
+      "class": "small"
+    },
+    {
+      "addr": 18845080,
+      "val": 16,
+      "class": "small"
+    },
+    {
+      "addr": 18845084,
+      "val": 16,
+      "class": "small"
+    },
+    {
+      "addr": 18845088,
+      "val": 16,
+      "class": "small"
+    },
+    {
+      "addr": 18845092,
+      "val": 14,
+      "class": "small"
+    },
+    {
+      "addr": 18845096,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845100,
+      "val": 638722828,
+      "class": "other-pde152"
+    },
+    {
+      "addr": 18845104,
+      "val": 8,
+      "class": "small"
+    },
+    {
+      "addr": 18845108,
+      "val": 518,
+      "class": "small"
+    },
+    {
+      "addr": 18845112,
+      "val": 20054828,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845116,
+      "val": 20052816,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845120,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845124,
+      "val": 17697996,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845128,
+      "val": 8941,
+      "class": "other-pde0"
+    },
+    {
+      "addr": 18845132,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845136,
+      "val": 18845232,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845140,
+      "val": 8941,
+      "class": "other-pde0"
+    },
+    {
+      "addr": 18845144,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845148,
+      "val": 18845232,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845152,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845156,
+      "val": 16918527,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845160,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845164,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845168,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845172,
+      "val": 17340623,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845176,
+      "val": 1,
+      "class": "small"
+    },
+    {
+      "addr": 18845180,
+      "val": 16804002,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845184,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845188,
+      "val": 16804002,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845192,
+      "val": 17,
+      "class": "small"
+    },
+    {
+      "addr": 18845196,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845200,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845204,
+      "val": 16777753,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845208,
+      "val": 18845212,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845212,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845216,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845220,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845224,
+      "val": 18845244,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845228,
+      "val": 17,
+      "class": "small"
+    },
+    {
+      "addr": 18845232,
+      "val": 20071632,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845236,
+      "val": 20054828,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845240,
+      "val": 20054784,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845244,
+      "val": 20054784,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845248,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845252,
+      "val": 16792893,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845256,
+      "val": 20054828,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845260,
+      "val": 18845092,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845264,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845268,
+      "val": 16798861,
+      "class": "kernel-image"
+    }
+  ],
+  "pfks": [],
+  "trap": {
+    "intno": 14,
+    "err": 0,
+    "eip": 638722828,
+    "cs": 8,
+    "eflags": 518
+  },
+  "stack_after_E": [
+    {
+      "addr": 18845112,
+      "val": 20054828,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845116,
+      "val": 20052816,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845120,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845124,
+      "val": 17697996,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845128,
+      "val": 8941,
+      "class": "other-pde0"
+    },
+    {
+      "addr": 18845132,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845136,
+      "val": 18845232,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845140,
+      "val": 8941,
+      "class": "other-pde0"
+    },
+    {
+      "addr": 18845144,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845148,
+      "val": 18845232,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845152,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845156,
+      "val": 16918527,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845160,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845164,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845168,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845172,
+      "val": 17340623,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845176,
+      "val": 1,
+      "class": "small"
+    },
+    {
+      "addr": 18845180,
+      "val": 16804002,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845184,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845188,
+      "val": 16804002,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845192,
+      "val": 17,
+      "class": "small"
+    },
+    {
+      "addr": 18845196,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845200,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845204,
+      "val": 16777753,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845208,
+      "val": 18845212,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845212,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845216,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845220,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845224,
+      "val": 18845244,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845228,
+      "val": 17,
+      "class": "small"
+    },
+    {
+      "addr": 18845232,
+      "val": 20071632,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845236,
+      "val": 20054828,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845240,
+      "val": 20054784,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845244,
+      "val": 20054784,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845248,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845252,
+      "val": 16792893,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845256,
+      "val": 20054828,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845260,
+      "val": 18845092,
+      "class": "kernel-image"
+    },
+    {
+      "addr": 18845264,
+      "val": 0,
+      "class": "small"
+    },
+    {
+      "addr": 18845268,
+      "val": 16798861,
+      "class": "kernel-image"
+    }
+  ],
+  "eip_class": "other-pde152",
+  "pde": 152,
+  "run": 1,
+  "reason": "crash",
+  "serial_bytes": 1176924,
+  "group": "terminal",
+  "params": {
+    "trajectory": "hscan",
+    "step": 20,
+    "interval": 0.2,
+    "cycles": 6,
+    "jitter": 0,
+    "clicks": 0,
+    "duration": 25.0
+  }
+}
