@@ -347,6 +347,8 @@ class Machine:
                               % (self.max_steps, pc))
             # returning into the fake return address (0) ends the program
             if pc == 0:
+                if len(self.st) != 0:
+                    raise CeError("x87 stack not balanced at exit (%d left)" % len(self.st))
                 return self.regs["eax"]
             pc = self.step(pc)
 

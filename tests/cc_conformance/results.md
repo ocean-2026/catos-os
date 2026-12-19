@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-19 12:19:25
+- 运行时间: 2026-12-19 12:58:40
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **337**
-- 实际 PASS: **337**；实际 FAIL: **0**
+- 用例总数: **342**
+- 实际 PASS: **342**；实际 FAIL: **0**
 
 > 判定口径：编译级 + M1b 起带 `* exit: N` 的用例经 `tests/ce_sim.py`（宿主 CE/x87 模拟器）运行并校验 ce_main 返回值。PASS = 编译成功且（有 exit 时）运行返回期望值；reject 用例要求编译拒绝。基线 FAIL 数保留为历史对照，不美化。
 
@@ -347,3 +347,8 @@
 | 335 | `335-double-5args.c` | float | PASS | **PASS** | 534 | rc=16 expect=16 | - |
 | 336 | `336-float-array-init.c` | float | PASS | **PASS** | 314 | rc=12 expect=12 | - |
 | 337 | `337-double-array-init.c` | double | PASS | **PASS** | 347 | rc=16 expect=16 | - |
+| 338 | `338-global-double-int-init.c` | double | PASS | **PASS** | 186 | rc=10 expect=10 | - |
+| 339 | `339-global-double-neg-int.c` | double | PASS | **PASS** | 186 | rc=3 expect=3 | - |
+| 340 | `340-global-double-array-int.c` | double | PASS | **PASS** | 294 | rc=30 expect=30 | - |
+| 341 | `341-global-float-array-int.c` | float | PASS | **PASS** | 233 | rc=12 expect=12 | - |
+| 342 | `342-global-float-int-init.c` | float | PASS | **PASS** | 151 | rc=9 expect=9 | - |

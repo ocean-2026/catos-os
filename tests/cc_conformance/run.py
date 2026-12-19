@@ -146,8 +146,10 @@ def main():
         # language-semantics bug, not a win).
         rt = "-"
         if meta["expect"] == "reject":
-            ok = not res["pass"]
-            rt = "compile-reject"
+            # A clean rejection is exit 1 with a "cc:" diagnostic; a crash
+            # (signal / other exit code / no diagnostic) must NOT count.
+            ok = (not res["pass"]) and res["exit"] == 1 and res["diag"].startswith("cc:")
+            rt = "compile-reject" if ok else ("crash-exit=%s diag=%r" % (res["exit"], res["diag"][:40]))
         else:
             ok = res["pass"]
             if ok and meta["exit"] != "-":

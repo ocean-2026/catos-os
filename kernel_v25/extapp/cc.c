@@ -48,7 +48,7 @@ enum {
      * (cc_alloc() below).  B1 (2026-12-11) raises the heap to 2 MiB
      * (USER_HEAP_MAX = 0x200000); usable arena payload is
      * USER_HEAP_MAX - heap reservation = 2,092,000 B.  i386
-     * struct sizes: token_t 24 B, sym_t 84 B, stdef_t 1956 B:
+     * struct sizes: token_t 24 B, sym_t 88 B, stdef_t 1956 B:
      *
      *   OB_MAX                        196,608  (v2.86-rc2: the self-host
      *                                  image outgrew the old 139,264 code cap)
@@ -66,22 +66,20 @@ enum {
      *                                 2,078,848  <= 2,092,000 (slack 13,152 B)
      *
      * TOK_HEAP equals the TOK_MAX compile-time ceiling; the self-hosting
-     * source draws ~34K tokens since the function-like-macro preprocessor
-     * went in (36,000 leaves ~2K of head-room) instead of falling back to
-     * the 512-token static buffer.
+     * M1b source draws ~42.2K tokens (44,000 leaves ~1.7K head-room)
+     * instead of falling back to the 256-token static buffer.
      */
     TOK_HEAP = 44000,
-    /* SYM_MAX: the self-hosting source sits right at 1,024 symbols (globals +
-     * every block-scoped local counts), so a single new local in a cut
-     * overflowed the table with "too many symbols".  1,152 leaves ~128 slots
-     * of head-room; the 10,752 B it costs come out of the heap slack, not the
-     * code budget (see the nine-set table above). */
+    /* SYM_MAX: globals + every block-scoped local count; the M1b source
+     * needs >1,152 (new fp locals in parse_type), so 1,400 leaves ~100+
+     * slots of head-room; 123,200 B comes out of the heap slack (see the
+     * nine-set table above). */
     SYM_MAX = 1400, LOC_MAX = 128, REL_MAX = 2048,
     CALLMAX = 2048, APIREF_MAX = 256, DREL_MAX = 64, STRUCT_MAX = 16,
     SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 24, CONST_MAX = 96,
     MAXDIM = 3,               /* array dimensions carried per symbol */
     MAXSTRIDE = 4,            /* MAXDIM+1: decayed-parameter stride chain */
-    BRK_MAX = 64, LBL_MAX = 48, IMG_MAX = 393216,
+    BRK_MAX = 64, LBL_MAX = 48,
     DATA_MAX = 163840
 };
 
@@ -538,7 +536,7 @@ static int fp_is_tok(token_t *t) { return t->kind == TK_NUM && t->op >= 1 && t->
  * writes little-endian bits; advances the cursor on success. */
 static int fp_const_at(int want, int *olo, int *ohi) {
     int neg = 0, lo, hi, kind;
-    if (at_op(OP_MINUS)) { neg = 1; g_ti++; }
+    if (at_op(OP_MINUS) && fp_is_tok(peek(1))) { neg = 1; g_ti++; }
     if (!fp_is_tok(cur())) return 0;
     kind = cur()->op;
     fp_tok_bits(cur(), &lo, &hi);
@@ -548,6 +546,30 @@ static int fp_const_at(int want, int *olo, int *ohi) {
     if (want == 1) { if (neg) lo = lo | fp_sign(); *olo = lo; *ohi = 0; }
     else { if (neg) hi = hi | fp_sign(); *olo = lo; *ohi = hi; }
     return 1;
+}
+
+/* P1: fold a signed 32-bit integer constant into IEEE bits (want 1=float,
+ * 2=double) at compile time, so global `double g = 5;` and
+ * `double a[2] = {1, 2};` match the local initialiser semantics.  Pure
+ * 32-bit integer arithmetic: magnitude -> 4x16-bit limbs, normalise to a
+ * 53-bit mantissa, then round to float through f64_to_f32. */
+static void fp_int_bits(int v, int want, int *olo, int *ohi) {
+    int m[4], sign = 0, k, lo, hi;
+    uint32_t mag;
+    if (v < 0) { sign = 1; mag = (uint32_t)(-v); }
+    else mag = (uint32_t)v;
+    if (mag == 0) { *olo = 0; *ohi = 0; return; }
+    m[0] = (int)(mag & 0xFFFFu);
+    m[1] = (int)((mag >> 16) & 0xFFFFu);
+    m[2] = 0; m[3] = 0;
+    k = m64_bitlen(m);                 /* 1..32 significant bits */
+    m64_shl(m, 53 - k);                /* leading bit -> bit 52 (implicit) */
+    lo = m[0] | (m[1] << 16);
+    hi = (m[2] | ((m[3] & 0xF) << 16)) & 0xFFFFF;
+    hi = hi | ((1023 + k - 1) << 20);
+    if (sign) hi = hi | fp_sign();
+    if (want == 1) { *olo = f64_to_f32(hi, lo); *ohi = 0; }
+    else { *olo = lo; *ohi = hi; }
 }
 
 static int g_cond_depth, g_cond_skip;   /* #ifdef state for the lexer */
@@ -4237,7 +4259,11 @@ static void parse_program(void) {
             if (accept_op(OP_ASG)) {
                 if (!is_arr && !ptr && fp) {
                     int lo, hi;
-                    if (!fp_const_at(fp, &lo, &hi)) { err_set("bad floating initialiser"); return; }
+                    if (!fp_const_at(fp, &lo, &hi)) {
+                        int iv = cexpr_value();
+                        if (g_err) return;
+                        fp_int_bits(iv, fp, &lo, &hi);
+                    }
                     {
                         uint32_t b0 = (uint32_t)g->addr;
                         g_data[b0] = (uint8_t)lo; g_data[b0+1] = (uint8_t)(lo >> 8);
@@ -4351,8 +4377,13 @@ static void parse_program(void) {
                             } else {
                                 int v = cexpr_value();
                                 if (g_err) return;
-                                g_data[b2] = (uint8_t)v; g_data[b2+1] = (uint8_t)(v >> 8);
-                                g_data[b2+2] = (uint8_t)(v >> 16); g_data[b2+3] = (uint8_t)(v >> 24);
+                                fp_int_bits(v, fp, &lo, &hi);
+                                g_data[b2] = (uint8_t)lo; g_data[b2+1] = (uint8_t)(lo >> 8);
+                                g_data[b2+2] = (uint8_t)(lo >> 16); g_data[b2+3] = (uint8_t)(lo >> 24);
+                                if (fp == 2) {
+                                    g_data[b2+4] = (uint8_t)hi; g_data[b2+5] = (uint8_t)(hi >> 8);
+                                    g_data[b2+6] = (uint8_t)(hi >> 16); g_data[b2+7] = (uint8_t)(hi >> 24);
+                                }
                             }
                         } else {
                             /* integer constant expression: enum id, sizeof,
@@ -4592,8 +4623,8 @@ int ce_main(int argc, char **argv) {
      * The `fallback_cap` argument is the real capacity of the static
      * buffer in bytes; cc_alloc() writes it to *cap when the heap
      * request fails so the derived element count stays meaningful.
-     * The nine requests total 1,770,304 B, which fits the 2,092,000 B
-     * arena payload of the 2 MiB heap with 321,696 B to spare. */
+     * The nine requests total 2,078,848 B, which fits the 2,092,000 B
+     * arena payload of the 2 MiB heap with 13,152 B to spare. */
     g_ob  = (uint8_t *)cc_alloc(api, OB_MAX,  g_ob_static,
                                  (uint32_t)sizeof(g_ob_static),  &g_ob_cap);
     g_src = (char *)   cc_alloc(api, SRC_MAX, (void *)g_src_static,

@@ -1246,6 +1246,11 @@ CASES_DEF = [
     ('335-double-5args.c', 'float', 'PASS', '五参数混合 double 栈偏移', 'double f(int a, double b, int c, double d, int e) { return a + b + c + d + e; }\nint ce_main(int argc, char **argv) { return (int)f(1, 2.5, 3, 4.5, 5); }\n', '16'),
     ('336-float-array-init.c', 'float', 'PASS', 'float 局部数组初始化', 'int ce_main(int argc, char **argv) { float a[3] = { 1.5f, 2.0f, 2.5f }; return (int)((a[0] + a[1] + a[2]) * 2.0f); }\n', '12'),
     ('337-double-array-init.c', 'double', 'PASS', 'double 局部数组初始化', 'int ce_main(int argc, char **argv) { double a[2] = { 1.25, 2.75 }; double s = a[0] + a[1]; return (int)(s * 4.0); }\n', '16'),
+    ('338-global-double-int-init.c', 'double', 'PASS', '全局 double 标量整型常量初始化', 'double g = 5;\nint ce_main(int argc, char **argv) { return (int)(g * 2.0); }\n', '10'),
+    ('339-global-double-neg-int.c', 'double', 'PASS', '全局 double 负整数初始化', 'double g = -7;\nint ce_main(int argc, char **argv) { return (int)(g + 10.0); }\n', '3'),
+    ('340-global-double-array-int.c', 'double', 'PASS', '全局 double 数组整型常量初始化', 'double a[2] = { 1, 2 };\nint ce_main(int argc, char **argv) { return (int)((a[0] + a[1]) * 10.0); }\n', '30'),
+    ('341-global-float-array-int.c', 'float', 'PASS', '全局 float 数组整型常量初始化', 'float a[3] = { 0, 1, 2 };\nint ce_main(int argc, char **argv) { return (int)((a[1] + a[2]) * 4.0f); }\n', '12'),
+    ('342-global-float-int-init.c', 'float', 'PASS', '全局 float 标量整型常量初始化', 'float g = 3;\nint ce_main(int argc, char **argv) { return (int)(g * 3.0f); }\n', '9'),
 ]
 
 
