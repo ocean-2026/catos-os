@@ -1,0 +1,10 @@
+=== info registers ===
+<<send failed: BrokenPipeError>>
+=== memory esp-0x40 (0x11f8d54) ===
+<<send failed: BrokenPipeError>>
+=== memory esp (0x11f8d94) ===
+<<send failed: BrokenPipeError>>
+=== memory esp+0x40 (0x11f8dd4) ===
+<<send failed: BrokenPipeError>>
+=== info mem ===
+<<send failed: BrokenPipeError>>

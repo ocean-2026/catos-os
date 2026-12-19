@@ -128,3 +128,5 @@ CatOS[v2.91.1] build.sh iso 是确定性的：同源码重编 kernel.bin/catos.i
 
 CatOS[v2.91.1] #243 栈帧定位法：崩溃栈上的内核代码地址用 `nm -n build/kernel.pe` 符号化即可得到调用点；`0x10227bf` 落在 `_kb_getkey_timed` 内 `call _con_blink_pump` 之后，配合 `objdump -d` 看到 `con_blink_pump` 尾跳 `_blink_apply`，从而把概率性 #PF 定位到任务上下文的文本 blink 重绘路径。GUI 会话（PF:MC2 `own=1`）里该路径毫无意义，直接早退即可止血。
 CatOS[v2.91.1] gate pixel 续跑陷阱：`stamp pixel` 用 `>` 截断日志，续跑逻辑必须改成「已有 pixel.log 且首行 sha 匹配就保留不重 stamp」，否则会把已 PASS 组全抹掉。runner.log 若含历史 RED 行会被 finalize 内容扫描抓到（logcontent:[runner.log:RED …]），重跑成功前先把旧 runner.log 移到 $OUT 外的历史目录，避免旧红拖累最终 SUMMARY。
+
+CatOS[v2.91.1] #243 长压测取证要点：pf_repro_mouse.py 的 no-crash 轮数不足以宣称根治（b13 上 2 好 1 坏）；崩溃 esp 固定(011f8d94)、ksp=011f8e34 只差 0xA0，说明故障在浅栈处（大量栈未用），结合崩溃前最后一条业务日志(`GUI:frame`/`corner cap2`/`SURF:stat`)可缩小到对应渲染函数的局部缓冲溢出或坏函数指针，而不是深递归。
