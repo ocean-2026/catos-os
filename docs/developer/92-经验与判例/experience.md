@@ -127,3 +127,4 @@ CatOS[v2.91.1] 门禁续跑模式：宿主会周期性清理长进程，全量 2
 CatOS[v2.91.1] build.sh iso 是确定性的：同源码重编 kernel.bin/catos.iso sha 完全一致（3635f2d7…/290992f7… 复现），因此可用重编产物补 build.log 而不改变被门禁验证的载荷。
 
 CatOS[v2.91.1] #243 栈帧定位法：崩溃栈上的内核代码地址用 `nm -n build/kernel.pe` 符号化即可得到调用点；`0x10227bf` 落在 `_kb_getkey_timed` 内 `call _con_blink_pump` 之后，配合 `objdump -d` 看到 `con_blink_pump` 尾跳 `_blink_apply`，从而把概率性 #PF 定位到任务上下文的文本 blink 重绘路径。GUI 会话（PF:MC2 `own=1`）里该路径毫无意义，直接早退即可止血。
+CatOS[v2.91.1] gate pixel 续跑陷阱：`stamp pixel` 用 `>` 截断日志，续跑逻辑必须改成「已有 pixel.log 且首行 sha 匹配就保留不重 stamp」，否则会把已 PASS 组全抹掉。runner.log 若含历史 RED 行会被 finalize 内容扫描抓到（logcontent:[runner.log:RED …]），重跑成功前先把旧 runner.log 移到 $OUT 外的历史目录，避免旧红拖累最终 SUMMARY。

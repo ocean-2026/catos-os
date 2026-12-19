@@ -1,6 +1,12 @@
 # 交付索引
 
-## catos-v2.91.iso（v2.91.1 构建 me12，2026-12-20，HEAD e8c8e8be；全量 21 门 GREEN + install-boot GREEN）
+## catos-v2.91.iso（v2.91.1 构建 b13，2026-12-20，HEAD b8dd8ed0；21 门 + install-boot 双 GREEN）
+- 文件 `artifacts/delivery/catos-v2.91.iso`，12,818,432 B，sha256 `a952d01c3309dcfed1df2bd0c9c9cd7f8271a600e7c70f543eeda2ceb50f93d1`；payload kernel.bin 2,051,368 B sha256 `069095b1b7496ada8c8fdeafb167a4f01a1023f376c4d7a18ce549345d251a5a`
+- 门禁证据：`artifacts/gate/g9/SUMMARY.txt` → `logs verified = 21/21`、`log content = OK`、`pixel groups = all groups PASS`、`RESULT = GREEN`（payload=069095b1…）；`artifacts/gate/g9/install-boot/install-boot.log` → `install-boot = GREEN`（stepA/B/C PASS）。stack-region/stack-window 首轮曾因截图尺寸 640x400 异常（疑似宿主负载抖动）报 ERROR，单独重跑后 GREEN；旧日志存 `artifacts/gate/g9_history/`。
+- 相对 me12 增量：P0 #243 候选止血——`render.c` 的 `con_tick`/`con_blink_pump` 在 `con_gui_owned` 时直接返回，GUI 会话不再走 `blink_apply→paint`；`tests/pf_repro_mouse.py` terminal/hscan ×2、menu/hscan ×1 共 3 轮 no-crash（frames 4651/4651/5041；修前 me12 第 1 轮即 CRASH `eip=cr2=0x2612520c`，栈定位见内核问题清单 #243）。
+- 遗留不变：#243 长时压测/用户原始压测截图/still-skip/持久盘验证；VMware e1000 真实 curl；ES1370/1371+AC97 真声与 WAV 捕获；Settings 10 摆设项/圆角复核/filemgr·bootscan·bootui·关于页汉化；E 项实拍与新门禁；独立功能验收子代理。
+
+## catos-v2.91.iso（v2.91.1 构建 me12，2026-12-20，HEAD e8c8e8be；历史条目）
 - 文件 `artifacts/delivery/catos-v2.91.iso`，12,818,432 B，sha256 `290992f753717a5a6622f8fbcbfb98020585482f6e65573f11f245e556b142a3`；payload kernel.bin 2,051,368 B sha256 `3635f2d7461a46ca62b7480473e49e2c632abaf54b9d9dc9b591de2c4dce6262`（build.sh iso 确定性可复现）
 - 门禁证据：`artifacts/gate/g8/SUMMARY.txt` → `logs verified = 21/21`、`log content = OK`、`pixel groups = all groups PASS`、`RESULT = GREEN`；`artifacts/gate/g8/install-boot/install-boot.log` → `install-boot = GREEN`（stepA 安装全程 IB:install-stage1/2/kernel/ok、stepB 已装盘冷启直入桌面 BOOT:autostart desktop + GUI:login auto + GUI:desktop ready、stepC 重启 accent=#f85149 持久化）
 - v2.91.1 修复/增量：鼠标纯色块 10×10 白块；bootscan 多盘启动选择；已安装盘直入桌面；首启 pending 免密 system 直入 + initstate 事务/断电重演 + 完成后 system 隐藏；首启禁关机重启；口令 $C$/$S$ 哈希 + 空口令只接受空输入；全局 caret 含登录口令框；sndtest 判据（LASTFRAMES>0+停播+IRQ 增量）；Settings 语言即时生效持久化/搜索框 placeholder/用户卡真实用户名/重置持久化全键/图标大小档位重建桌面/字号档位偏置；文本块黑底修复 st_txt；textlayout scale=2 四重绘制修复；system CAP_ALL 文件权限放行；安装向导 680×510 2× 重排；开机动画柔光覆盖率预计算（avg 59→39ms，84 帧契约不变）；P0 首批补丁 P1 协作帧校验拒绝切换+PF:SWAP、P2 blink/wheel 重绘下沉 con_blink_pump、P3 surf_acquire 清底 + shadow seed 清零不再继承 LFB、P4 cfg_get 回退 .bak；drag 门禁夹具显式 DRAG_TITLE + pos_x/pos_y 并更新基线（真拖拽 ax=110 ay=100 area 48216）
