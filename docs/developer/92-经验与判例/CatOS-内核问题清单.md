@@ -1388,6 +1388,7 @@ RESULT = GREEN
 - **根因**：`shell.c boot_autostart()` 末尾 `#else`（install.ok 存在）分支只打印提示并回落 shell，不调 `cmd_gui()`；仅 preview 与 wizard-first 会自动进 GUI。
 - **处置**：已安装盘同样 `cmd_gui()` 直入桌面（bootscan 选卷 → fs_init → autostart GUI → pending 时 system 免密自动登录）。
 
+- **v2.91.1 候选止血（构建 b13，payload 069095b1…）**：`render.c` 的 `con_tick()` 与 `con_blink_pump()` 在 `con_gui_owned`（GUI 持有屏幕）时直接返回（ISR 仅丢弃 wheel、清 blink_pending），GUI 会话里完全不再走 `blink_apply→paint` 这条崩溃路径（PF:MC2 `own=1` 时文本控制台本就不可见，paint 入口也会早退，纯属多余遍历）。`tests/pf_repro_mouse.py`：terminal/hscan ×2、menu/hscan ×1 共 3 轮 `no-crash`（frames 4651/4651/5041）；此前 me12 同一命令第 1 轮即 CRASH。仍需多轮压测与全量门禁复跑确认。另注意 `_paint` 的 `be->draw_cell/mouse_over_repaint` 间接调用在 `con_gui_owned=0` 的文本会话仍需审计。
 ### #243 概率性 #PF（eip==cr2 0x2612??0c, draw=6 kind=4）+ 崩溃后重启仍花屏（v2.91.1 首批缓解已落地，待压测确认根治）
 
 - **现象**：v2.91.1 自测 `gui installwiz` 约 121 帧后命中 `[intr] exc page fault eip=2612220c cr2=2612220c err=0`，ring0 取指野返回地址（eip==cr2、PDE/PTE 全空）；用户复现 Settings→关→Task Manager→Notepad/Image/Browser 花屏、Browser 崩溃→文本终端→GRUB 自重启→VMware 关 CPU；重启后仍花屏、开始菜单左上角稳定彩色噪声、任务栏短暂消失。

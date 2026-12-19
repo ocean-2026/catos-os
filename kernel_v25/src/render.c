@@ -484,6 +484,9 @@ static volatile int wheel_pending;
 int con_scrollback(int delta);
 void con_tick(void) {
     if (!be) return;
+    /* v2.91.1 (#243): GUI 持有屏幕时文本控制台不可见，blink/wheel 重绘无意义；
+     * 彻底跳过可避免在 GUI 会话里走 blink_apply→paint 这条崩溃路径。 */
+    if (con_gui_owned) { (void)mouse_take_wheel(); return; }
     int w = mouse_take_wheel();
     if (w) wheel_pending = w;
     if (++blink_ticks < BLINK_TICKS) return;
@@ -494,6 +497,7 @@ void con_tick(void) {
 
 void con_blink_pump(void) {
     if (!be || render_busy) return;
+    if (con_gui_owned) { blink_pending = 0; wheel_pending = 0; return; }
     int w = wheel_pending;
     if (w) {
         wheel_pending = 0;

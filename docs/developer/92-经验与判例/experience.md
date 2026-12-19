@@ -125,3 +125,5 @@ CatOS[经验] 给自举编译器加语言特性时，把"预算自检"做成固�
 
 CatOS[v2.91.1] 门禁续跑模式：宿主会周期性清理长进程，全量 21 门单次跑不完时，把 gate_all.sh 的 pixel 循环做成按组断点续跑（读已 PASS 的组跳过），runner 用 `>> runner.log` 追加并复用 `.ok-<shard>` 标记；install-boot 三段按新产品口径（wizard-first 免密直入桌面：无 `GUI:login ready`；已装盘 `BOOT:autostart desktop`+`GUI:login auto`+`GUI:desktop ready`）更新期望，且 IB: 里程碑用 wait: 而非 need:（异步打点竞态）。最终 g8：21/21 logs verified、log content OK、pixel all PASS、install-boot GREEN（build.log 为 --no-build 分片时缺失，补跑一次确定性构建落 build.log 即可）。
 CatOS[v2.91.1] build.sh iso 是确定性的：同源码重编 kernel.bin/catos.iso sha 完全一致（3635f2d7…/290992f7… 复现），因此可用重编产物补 build.log 而不改变被门禁验证的载荷。
+
+CatOS[v2.91.1] #243 栈帧定位法：崩溃栈上的内核代码地址用 `nm -n build/kernel.pe` 符号化即可得到调用点；`0x10227bf` 落在 `_kb_getkey_timed` 内 `call _con_blink_pump` 之后，配合 `objdump -d` 看到 `con_blink_pump` 尾跳 `_blink_apply`，从而把概率性 #PF 定位到任务上下文的文本 blink 重绘路径。GUI 会话（PF:MC2 `own=1`）里该路径毫无意义，直接早退即可止血。
