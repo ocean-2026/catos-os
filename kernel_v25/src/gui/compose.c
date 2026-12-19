@@ -535,6 +535,33 @@ void gui_perf_dump(void) {
     ser_write("\n");
 }
 
+/* ---- v2.90: 全局输入光标（caret）闪烁相位 ------------------------------ */
+/* 100Hz 节拍下每 50 tick 翻转一次（0.5s 亮 / 0.5s 灭）；初始与按键后恒为
+ * 可见相位（poke 重置），各输入控件只在可见相位绘制光标。相位翻转时由
+ * gui_caret_targets_mark() 给当前带光标的控件打脏位，本帧重绘出/擦掉光标。 */
+#define CARET_HALF_TICKS 50u
+static uint32_t s_caret_t0;
+static int      s_caret_on = 1;
+static int      s_caret_init;
+
+int  gui_caret_visible(void) { return s_caret_on; }
+void gui_caret_poke(void) {
+    s_caret_t0 = timer_ticks;
+    s_caret_on = 1;
+    s_caret_init = 1;
+}
+static void gui_caret_poll(void) {
+    if (!s_caret_init) {
+        s_caret_init = 1; s_caret_t0 = timer_ticks; s_caret_on = 1;
+        return;
+    }
+    int on = (((timer_ticks - s_caret_t0) / CARET_HALF_TICKS) & 1u) == 0;
+    if (on != s_caret_on) {
+        s_caret_on = on;
+        gui_caret_targets_mark();
+    }
+}
+
 /* ---- 帧 ----------------------------------------------------------------- */
 
 void gui_frame(void) {
@@ -543,6 +570,9 @@ void gui_frame(void) {
         return;
     }
     s_last_tick = timer_ticks;
+
+    /* v2.90 caret 相位：在快照/损伤收集之前翻转并标脏，本帧即重绘光标态。 */
+    gui_caret_poll();
 
     uint64_t t0 = perf_now();
 
@@ -574,10 +604,7 @@ void gui_frame(void) {
     paint_px_reset();
     paint_clip_record_reset();
 
-    /* 帧前 hide：先把光标存底还原进影子，本帧新内容画在干净底色上；
-     * 箭头在 dmg 矩形回拷之后由 show 重画（#229）。 */
     struct render_be *be = con_backend();
-    if (be && be->mouse_cursor_hide) be->mouse_cursor_hide();
 
     /* 第一遍：收集脏块子树包围盒，合并成 damage 链表。
      * 移动损伤 = 旧子树包围盒 ∪ 新子树包围盒（遍历子树取绝对坐标并集，
@@ -603,6 +630,27 @@ void gui_frame(void) {
                         b->parent->w, b->parent->h);
     }
     dmg_coalesce();
+
+    /* v2.90：静止光标且本帧损伤不碰箭头矩形时，整帧跳过 hide/show——否则
+     * 每帧擦除再重画箭头，host 采样下静止指针也会持续闪烁（#闪烁）。 */
+    int cur_skip = 0;
+    {
+        int cx, cy, cw, ch;
+        if (be && be->mouse_cursor_hide && be->mouse_cursor_show &&
+            be->mouse_cursor_still && be->mouse_cursor_still(&cx, &cy, &cw, &ch)) {
+            cur_skip = 1;
+            for (int r = 0; r < dmg_n; r++) {
+                if (dmg[r].x < cx + cw && dmg[r].x + dmg[r].w > cx &&
+                    dmg[r].y < cy + ch && dmg[r].y + dmg[r].h > cy) {
+                    cur_skip = 0;
+                    break;
+                }
+            }
+        }
+    }
+    /* 帧前 hide：先把光标存底还原，本帧新内容画在干净底色上；箭头在 dmg
+     * 矩形回拷之后由 show 重画（#229）。 */
+    if (be && be->mouse_cursor_hide && !cur_skip) be->mouse_cursor_hide();
 
     int shadow = s_shadow_ready;
     if (shadow) vbe24_shadow_sink(1);
@@ -660,7 +708,12 @@ void gui_frame(void) {
         /* 本窗上屏前快照背景：前序窗已合成进后台，本窗面板尚未写入。 */
         if (glass_enabled() && glass_capture(r)) glass_roots[gn++] = r;
         uint32_t pitch = 0;
-        uint8_t *buf = surf_enabled() ?
+        /* 声明圆角的顶层浮层（开始菜单等）不走离屏 surface：surface 清底是
+         * 不透明面板色，圆角外的像素会留下一个方形底色块覆盖下层；让它们
+         * 走 legacy 直画路径，圆角外透出已恢复的底层桌面。 */
+        int r4[4]; gui_block_radii(r, r4);
+        int rounded_root = r4[0] || r4[1] || r4[2] || r4[3];
+        uint8_t *buf = (surf_enabled() && !rounded_root) ?
             surf_acquire(r->id, r->w, r->h, &pitch) : 0;
         if (buf) {
             surf_note_surf();
@@ -687,7 +740,7 @@ void gui_frame(void) {
                                         r->x + sx, r->y + sy);
             }
             vbe24_surf_off();   /* 必须在 blit 循环之后：off 会清 g_surf，提前清则拷空 */
-        } else {
+        } else if (surf_enabled() && !rounded_root) {
             surf_note_deg();
         }
     }
@@ -760,7 +813,7 @@ void gui_frame(void) {
 
     /* 帧后 show：dmg 矩形已先到 LFB，再重采影子底色、画箭头、仅回拷箭头矩形，
      * 箭头不会被后续 dmg blit 切角；静止帧底色也取最新影子，不自延旧存底（#229）。 */
-    if (be && be->mouse_cursor_show) be->mouse_cursor_show();
+    if (be && be->mouse_cursor_show && !cur_skip) be->mouse_cursor_show();
 
     uint64_t t1 = perf_now();
 

@@ -495,6 +495,25 @@ static void v24_mouse_cursor_show(void) {
         vbe24_shadow_blit_rect(mc_x, mc_y, MC_W, MC_H);
 }
 
+/* v2.90：静止光标查询。箭头已按当前鼠标坐标完整画在屏上时返回 1，供合成器
+ * 在“指针未动且本帧损伤不碰箭头”的帧上跳过 hide/show，消除静止闪烁。 */
+static int v24_mouse_cursor_still(int *x, int *y, int *w, int *h) {
+    if (mc_suppressed || !mc_visible || !mc_valid) return 0;
+    if (!lfb && !dst_is_shadow()) return 0;
+    int mx, my; uint8_t bt;
+    mouse_get_state(&mx, &my, &bt);
+    if (mx < 0) mx = 0;
+    if (my < 0) my = 0;
+    if (mx > GFX24_W - MC_W) mx = GFX24_W - MC_W;
+    if (my > GFX24_H - MC_H) my = GFX24_H - MC_H;
+    if (mx != mc_x || my != mc_y) return 0;
+    if (x) *x = mc_x;
+    if (y) *y = mc_y;
+    if (w) *w = MC_W;
+    if (h) *h = MC_H;
+    return 1;
+}
+
 /* v2.89: 持久抑制软件指针箭头（开机动画/停帧阶段隐藏）。on=1 隐藏并擦除现存箭头；
  * on=0 解除，下一帧由 show 钩子按最新鼠标状态重绘。非 vbe24 后端为 no-op（声明在 gfx24.h）。 */
 void gfx24_pointer_suppress(int on) {
@@ -1194,6 +1213,7 @@ render_be_t be_vbe24 = {
     .mouse_over_repaint = v24_mouse_over_repaint,
     .mouse_cursor_hide = v24_mouse_cursor_hide,
     .mouse_cursor_show = v24_mouse_cursor_show,
+    .mouse_cursor_still = v24_mouse_cursor_still,
     .diag       = v24_diag,
     .cell_w     = 8, .cell_h = 16,
     .set_scale  = v24_set_scale

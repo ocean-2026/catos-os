@@ -47,6 +47,7 @@ void ib_activate(block_id id) {
     block *b = btable_get(id);
     ib_owner = b ? b->owner : 0;
     if (b) b->render = ib_render;
+    gui_caret_poke();
 }
 
 void ib_attach(block_id id, void (*on_submit)(block_id, const char *text)) {
@@ -58,6 +59,7 @@ void ib_attach(block_id id, void (*on_submit)(block_id, const char *text)) {
     ib_owner = 0;
     block *b = btable_get(id);
     if (b) b->render = ib_render;
+    gui_caret_poke();
 }
 
 void ib_reset(void) {
@@ -92,8 +94,15 @@ void ib_render(block_id id) {
     int x = b->x + b->pad_l;
     int y = b->y + (b->h - 16) / 2;
     gui_draw_text(x, y, ib_buf, tok->fg, 1);
-    int cx = x + 8 * ib_pos;
-    gui_fill_rect(cx, y, 1, 16, tok->fg);
+    if (gui_caret_visible()) {
+        int cx = x + 8 * ib_pos;
+        gui_fill_rect(cx, y, 1, 16, tok->fg);
+    }
+}
+
+/* v2.90：caret 相位翻转时重绘输入框（显/隐光标）。 */
+void ib_caret_mark(void) {
+    if (ib_active && ib_root) gui_mark_dirty(ib_root);
 }
 
 /* ---- 键盘 ---------------------------------------------------------------- */
@@ -120,6 +129,7 @@ int ib_key(int code, void *ud) {
     /* 块已被提交替换 / 回收：钩子失效，复位后把键交回默认路径。 */
     block *live = btable_get(ib_root);
     if (!live) { ib_reset(); return 0; }
+    gui_caret_poke();   /* 按键重置闪烁相位 */
 
     switch (code) {
     case 8:  ib_backspace(); break;                          /* Backspace */

@@ -2057,6 +2057,23 @@ static int menu_place_above = 1;   /* 1=above 任务栏之上；0=below（翻转
 static int menu_flip        = 0;
 static int menu_natural_h   = 0;
 
+/* v2.90：b_text 只存指针不拷贝串——分组头字母曾用栈缓冲 char g[2] 传入，
+ * 函数返回后悬空，27 个分组头全渲染成 '?'。改存常驻缓冲。 */
+static char menu_grp_buf[32][2];
+static int  menu_grp_n;
+
+/* v2.90：搜索框随全局 caret 相位闪烁。空搜索词时光标停在左端，占位文本
+ * 带一个前导空格把文字让开光标位。 */
+static void menu_search_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b) return;
+    if (!gui_caret_visible()) return;
+    const char *s = menu_search[0] ? menu_search : "";
+    int x = b->x + gui_text_width_utf8(s);
+    int y = b->y + (b->h > 16 ? (b->h - 16) / 2 : 0);
+    gui_fill_rect(x, y, 2, 16, gui_active_style()->accent);
+}
+
 /* A row that accepts focus/activation: separator (MENU_ROW_NONE) rows are
  * skipped by keyboard navigation and ignored by Enter/mouse click. */
 static int row_is_active(int i) {
@@ -2099,6 +2116,7 @@ static void menu_paint_sel(void) {
 static int menu_key(int code, void *ud) {
     (void)ud;
     if (!menu_open) return 0;
+    gui_caret_poke();   /* 按键即重置闪烁相位：光标先保持可见半秒再闪 */
     switch (code) {
     case KB_UP: {
         if (menu_row_n <= 0) return 1;
@@ -2203,17 +2221,21 @@ static int app_ci_less(const char *x, const char *y) {
 
 /* 一行应用条目：图标 + 标签；pinned=1 登记为固定项（右键切换固定）。 */
 static block_id menu_app_row(block_id parent, const shell_app_t *a, int pinned) {
-    blk_spec row = spec_panel(LAYER_OVERLAY, 252, 24, 0);
+    /* req_w=0：跟随主列宽度（父列 XALN_STRETCH 拉满），不再写死 252。 */
+    blk_spec row = spec_panel(LAYER_OVERLAY, 0, 24, 0);
     row.pad_l = 8; row.gap = 6;
-    row.align_cross = XALN_CENTER;
+    /* 行自身在父列里横向拉满（align_cross 对父列是水平轴）；行内图标/文字
+     * 的纵向居中改由各自 align_cross 负责（对父 ROW 是垂直轴）。 */
+    row.align_cross = XALN_STRETCH;
     row.on_click = on_menu_row;
     row.on_rclick = on_menu_row_rclick;
     block_id rid = b_row(parent, &row);
     { block *r = btable_get(rid); if (r) r->click_on_up = 1; }
     blk_spec ic = spec_panel(LAYER_OVERLAY, 16, 16, 0);
-    ic.tint_role = 3;
+    ic.tint_role = 3; ic.align_cross = XALN_CENTER;
     b_icon(rid, &ic, a->icon);
-    b_text(rid, 0, app_label(a));
+    block_id txid = b_text(rid, 0, app_label(a));
+    { block *tb = btable_get(txid); if (tb) tb->align_cross = XALN_CENTER; }
     menu_register(pinned ? MENU_ROW_PIN : MENU_ROW_ACTION, a->act, rid);
     return rid;
 }
@@ -2223,20 +2245,30 @@ void gui_menu_open(void) {
     block_id root_id = gui_root_block()->id;
 
     blk_spec menu = spec_panel(LAYER_OVERLAY, 0, 0, 2);
-    menu.pad_l = 4; menu.pad_r = 4; menu.pad_t = 4; menu.pad_b = 4; menu.gap = 6;
-    menu.align_cross = XALN_STRETCH;
+    /* pad 6：圆角 r16 的弧内缩量 r*(1-cos45°)≈4.7px，内边距 ≥5 才能保证
+     * 子块矩形完全落在圆角轮廓内（不把方角填色漏到弧外）。 */
+    menu.pad_l = 6; menu.pad_r = 6; menu.pad_t = 6; menu.pad_b = 6; menu.gap = 6;
+    /* 不声明 align_cross=STRETCH：根 STACK 会把直挂子块纵向拉到父内容框高，
+     * 首次 layout 把菜单自然高顶成 896（页面撑满大半屏、内容只占上段）。 */
+    /* §16.1 菜单外框 r16：圆角必须声明在逐角字段上，body/shadow/halo 才用
+     * 同一圆角轮廓（只写 st.corner_radius 不参与绘制判定）。 */
+    menu.corner_tl = menu.corner_tr = menu.corner_br = menu.corner_bl = 16;
     /* Win10 骨架：根为左右两行栏——左窄栏（头像 + 弹簧 + 重启/关机），
-     * 右主列（搜索 + 固定 + A–Z 全部应用）；宽 ≈1/3 屏，高贴满可用区。 */
+     * 右主列（搜索 + 固定 + A–Z 全部应用）；宽 ≈1/3 屏，高按内容收敛贴任务栏上方。 */
     menu_root = b_row(root_id, &menu);
     block *mr = btable_get(menu_root);
     mr->moved = 1;   /* 浮层固定锚点，根 STACK 布局不得改写其绝对位置 */
     mr->st.corner_radius = 16;   /* §16.1 菜单外框 r16 */
 
     menu_row_n = 0;
+    menu_grp_n = 0;
 
     /* ---- 左窄栏 ---- */
-    blk_spec rail = spec_panel(LAYER_OVERLAY, 64, 0, 0);
-    rail.gap = 6; rail.align_cross = XALN_CENTER;
+    /* 76 宽 + 按钮 68：8px 字体下 "Shutdown"(8 字符=64px) 不再被裁尾。 */
+    blk_spec rail = spec_panel(LAYER_OVERLAY, 76, 0, 0);
+    /* 在父 ROW 里纵向拉伸到整行高（子块居中由各自 align_cross 负责）；
+     * 头像贴顶、弹簧撑开、Restart/Shutdown 贴底。 */
+    rail.gap = 6; rail.align_cross = XALN_STRETCH;
     block_id rail_id = b_column(menu_root, &rail);
 
     blk_spec av = spec_panel(LAYER_OVERLAY, 40, 40, 0);
@@ -2247,12 +2279,12 @@ void gui_menu_open(void) {
     rail_sp.grow = 1;
     b_column(rail_id, &rail_sp);
 
-    blk_spec reb = spec_panel(LAYER_OVERLAY, 56, 28, 1);
+    blk_spec reb = spec_panel(LAYER_OVERLAY, 68, 28, 1);
     reb.align_cross = XALN_CENTER; reb.role_bg = ROLE_PANEL;
     reb.on_click = on_menu_row;
     block_id reb_id = b_button(rail_id, &reb, trs(menu_reb_en, menu_reb_zh));
     menu_register(MENU_ROW_ACTION, ACT_REBOOT, reb_id);
-    blk_spec power = spec_panel(LAYER_OVERLAY, 56, 28, 1);
+    blk_spec power = spec_panel(LAYER_OVERLAY, 68, 28, 1);
     power.align_cross = XALN_CENTER; power.role_bg = ROLE_PANEL;
     power.on_click = on_menu_row;
     block_id pow_id = b_button(rail_id, &power, trs(menu_off_en, menu_off_zh));
@@ -2265,15 +2297,16 @@ void gui_menu_open(void) {
 
     /* 搜索行：放大镜图标 + 搜索框文本（占位提示）。 */
     blk_spec sr = spec_panel(LAYER_OVERLAY, 0, 24, 1);
-    sr.pad_l = 6; sr.pad_r = 6; sr.gap = 6; sr.align_cross = XALN_CENTER;
+    sr.pad_l = 6; sr.pad_r = 6; sr.gap = 6; sr.align_cross = XALN_STRETCH;
     block_id sr_id = b_row(main_id, &sr);
     blk_spec sic = spec_panel(LAYER_OVERLAY, 16, 16, 0);
-    sic.tint_role = 3;
+    sic.tint_role = 3; sic.align_cross = XALN_CENTER;
     b_icon(sr_id, &sic, 1);
     blk_spec stx = spec_panel(LAYER_OVERLAY, 0, 16, 0);
-    stx.grow = 1;
+    stx.grow = 1; stx.align_cross = XALN_CENTER;
     menu_search_text = b_text(sr_id, &stx,
-        menu_search[0] ? menu_search : trs("Search apps", "搜索应用"));
+        menu_search[0] ? menu_search : trs(" Search apps", " 搜索应用"));
+    { block *sb = btable_get(menu_search_text); if (sb) sb->render = menu_search_render; }
 
     int searching = menu_search[0] != 0;
 
@@ -2342,9 +2375,15 @@ void gui_menu_open(void) {
             }
         }
         if (grp != last_grp) {
-            char g[2] = { grp, 0 };
+            /* b_text 只保存指针：字母必须放进常驻缓冲，不能放栈上。 */
+            const char *gl = "?";
+            if (menu_grp_n < 32) {
+                menu_grp_buf[menu_grp_n][0] = grp;
+                menu_grp_buf[menu_grp_n][1] = 0;
+                gl = menu_grp_buf[menu_grp_n++];
+            }
             blk_spec gh = spec_panel(LAYER_OVERLAY, 0, 14, 0);
-            b_text(apps_col, &gh, g);
+            b_text(apps_col, &gh, gl);
             last_grp = grp;
         }
         menu_app_row(apps_col, a, 0);
@@ -2379,11 +2418,14 @@ void gui_menu_open(void) {
     int max_w = avail_r - avail_l;
     int max_h = avail_b - avail_t;
 
-    /* 宽 ≈1/3 屏；高贴满可用区；列表超高由内部 OVF_SCROLL 滚动。 */
+    /* 宽 ≈1/3 屏；高按内容收敛（上限 = 可用区高），底边贴任务栏上方 MENU_GAP；
+     * 列表超高（自然高 > max_h）时仍由内部 OVF_SCROLL 滚动。旧实现 mh=max_h
+     * 把菜单强行撑满可用区，看起来上对齐贴顶。 */
     int mw = max_w / 3;
     if (mw > max_w) mw = max_w;
     if (mw < 180) mw = 180;   /* 窄屏下限，保证两栏可读 */
-    int mh = max_h;
+    int mh = menu_natural_h;
+    if (mh <= 0 || mh > max_h) mh = max_h;
     mr->max_w = (int16_t)max_w;
     mr->max_h = (int16_t)max_h;
     mr->req_w = mw; mr->req_h = mh;   /* 二次 measure 保留钳制后的视口尺寸 */
@@ -2418,6 +2460,7 @@ void gui_menu_open(void) {
     gui_modal_inert(menu_root);
     gui_set_key_hook(menu_key, 0);
     menu_open = 1;
+    gui_caret_poke();
 }
 
 void gui_menu_close(void) {
@@ -5642,6 +5685,15 @@ static void sts_frame_tick(void) {
     }
 }
 #endif
+
+/* v2.90：caret 相位翻转时给所有当前显示光标的控件打脏位（仅打脏，不改状态）。 */
+void gui_caret_targets_mark(void) {
+    if (menu_open && menu_search_text) gui_mark_dirty(menu_search_text);
+    ib_caret_mark();
+    np_caret_mark();
+    term_caret_mark();
+    fm_caret_mark();
+}
 
 static int gui_idle_step(void) {
     gui_sak_poll();

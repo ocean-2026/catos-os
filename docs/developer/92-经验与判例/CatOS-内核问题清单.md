@@ -1351,3 +1351,9 @@ RESULT = GREEN
 - **现象**：进图形桌面后空闲数秒（尤其伴随周期性刷新/鼠标轮询）偶发 `#PF`，`eip=cr2=0x2612x00c` 一类的 `0x2612x00c` 地址；v2.88 验证 `boot_login_gate.py` 首次 4/6 时，e2e 用例在 `GUI:desktop ready` 后做 HMP screendump + 长停留，正好撞上；同一 ISO 把 e2e 改成立即 Esc 返回 shell 后 6/6 PASS，无截屏短停留对照也未触发。
 - **根因（已收窄未修）**：与 `T-2026-12-13-11`（`docs/developer/90-待办/T-2026-12-13-11-审计与复现.md`、`docs/developer/08-debugging.md`）同源：PDE9 区（0x2612_0000 附近）野指针，鼠标轮询路径显著相关；属 v2.86 基线既有缺陷，与 v2.88 bootui 改动无关。
 - **处置**：v2.88 不改它；规避方式是门禁不在桌面长停留/慢截屏（`boot_login_gate.py` e2e 改为 `GUI:desktop ready` 即 Esc；截图移入 `tests/boot_login_shots.py` 独立脚本）。后续按 T-2026-12-13-11 的复现步骤定位。
+
+### #237 `style.corner_radius/radius4` 声明字段未接入绘制（desk_default / 菜单圆角不生效；v2.90 修菜单，桌面窗默认仍方角）
+
+- **现象**：`gui_desk_default()` 默认 r16、`gui_menu_open` 写 `mr->st.corner_radius = 16`，但窗口/菜单本体、阴影、接触环在 app 风格下仍按方角绘制（v2.89 用户实测开始菜单四角直角；登录卡片是 bootui 直接写 `blk_spec.corner_tl..=16` 才圆角）。
+- **根因**：绘制判定 `resolve_corner()` / `cap2_shape_declared()` / `paint.c` 只读逐角 `b->corner_tl/tr/br/bl`（`block_create` 的 desk_default 回退与各处 `st.corner_radius=` 只写 `struct style` 字段，无任何 consumer）。
+- **处置（v2.90）**：开始菜单改在 `blk_spec` 上显式写 `corner_tl/tr/br/bl=16`，阴影/接触环改走 `gui_block_radii()` 同一圆角判定（见 shadows.c/paint.c）；`desc.c` 的 desk_default 继承暂时保持只写 st.*（若要让普通桌面窗圆角需另行把 radius4 镜像到 corner_* 并复核 21 门像素基线）。

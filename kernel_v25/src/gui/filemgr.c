@@ -866,7 +866,7 @@ static void fm_toolbar_render(block_id id) {
         else xcopy(ph, sizeof(ph), trs("Search", "搜索"));
         fm_ell(ph, FM_SEARCH_W - 48, ph, sizeof(ph));
         fm_draw(ph, b->x + sx + 32, b->y + sy + 6, f->filter[0] ? tok->fg : tok->muted);
-        if (f->search_mode) {
+        if (f->search_mode && gui_caret_visible()) {
             int cw = gui_text_width_utf8(ph);
             gui_fill_rect(b->x + sx + 32 + cw, b->y + sy + 6, 1, 16, tok->fg);
         }
@@ -1194,7 +1194,8 @@ static void fm_content_render(block_id id) {
                 x + 16, y + 12, tok->fg);
         fm_card(x + 16, y + 40, w - 32, 28, 6, tok->panel);
         fm_draw(f->edit_buf, x + 24, y + 46, tok->fg);
-        gui_fill_rect(x + 24 + gui_text_width_utf8(f->edit_buf), y + 46, 1, 16, tok->fg);
+        if (gui_caret_visible())
+            gui_fill_rect(x + 24 + gui_text_width_utf8(f->edit_buf), y + 46, 1, 16, tok->fg);
         fm_draw(trs("Enter to confirm · Esc to cancel", "回车确认 · Esc 取消"),
                 x + 16, y + h - 24, tok->muted);
     }
@@ -1475,6 +1476,7 @@ static void fm_edit_commit(fm_inst_t *f) {
 static int fm_key(int code, void *ud) {
     fm_inst_t *f = (fm_inst_t *)ud;
     if (!f || !f->in_use) return 0;
+    gui_caret_poke();   /* 按键重置闪烁相位 */
 
     if (f->edit_mode != FM_EDIT_NONE) {
         if (code == 10) { fm_edit_commit(f); return 1; }
@@ -1747,6 +1749,16 @@ int gui_filemgr_count(void) {
 }
 
 /* B12：语言切换同步 */
+/* v2.90：caret 相位翻转时重绘搜索框（工具条）/ 内联编辑框（内容区）。 */
+void fm_caret_mark(void) {
+    for (int i = 0; i < FM_MAX; i++) {
+        fm_inst_t *f = fm_slot_inst(i);
+        if (!f) continue;
+        if (f->search_mode && f->toolbar) gui_mark_dirty(f->toolbar);
+        if (f->edit_mode != FM_EDIT_NONE && f->content) gui_mark_dirty(f->content);
+    }
+}
+
 void fm_lang_sync(void) {
     for (int s = 0; s < FM_MAX; s++) {
         fm_inst_t *f = pool[s];

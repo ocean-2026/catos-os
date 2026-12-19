@@ -1,11 +1,13 @@
 /*
- * shadows.c -- cap2 elevation 0..5 九宫阴影（9-slice，光源固定右下）。
+ * shadows.c -- cap2 elevation 0..5 柔和投影（v2.90：跟随块体圆角轮廓）。
  *
- * 启动期按档位预生成角部掩码与边缘衰减剖面（分档，不逐像素算距离）；
- * 绘制时 9 切片拼缝共用同一剖面，缝 0px。强度取活动令牌 shadow[el]；
- * HC 主题令牌 shadow 全 0，改用描边替代阴影。
- *
- * 静态占用：6 档 × 10×10 角掩码 + 6 档 × 10 边缘剖面 ≈ 0.7KiB，未越 4KiB 红线。
+ * 旧实现按直角矩形 9-slice 拼接阴影带：块体有圆角（cap2 声明角 / calm 自动
+ * 圆角）时，阴影仍是直角方框，圆角外露出一块方形暗角；且剖面方向反了
+ * （外缘最暗、贴块处最亮，外缘硬切）。现在改为逐像素圆角矩形 SDF：
+ *   阴影形状 = 块体轮廓偏移 (SH_OX, SH_OY)、同一组圆角半径；
+ *   覆盖率 = 令牌强度 str × clamp(1 - d / pad, 0, 1)（d = 到轮廓的像素距离，
+ *            轮廓内 d<=0 取满强度，向外线性衰减到 0，无硬边）。
+ * 块体本体随后绘制并遮住轮廓内部分；圆角处阴影沿同一圆弧收口。
  */
 #include "gui/block.h"
 #include "gui/tokens.h"
@@ -22,25 +24,42 @@ static const int SH_PAD[6] = { 0, 2, 3, 5, 7, SH_MAX_PAD };
 static const int SH_OX[6]  = { 0, 1, 2, 3, 4, 6 };
 static const int SH_OY[6]  = { 0, 1, 2, 3, 4, 6 };
 
-static uint8_t sh_corner[6][SH_MAX_PAD][SH_MAX_PAD];
-static uint8_t sh_edge[6][SH_MAX_PAD];
-static int     sh_ready;
-
-static void sh_init(void) {
-    if (sh_ready) return;
-    for (int e = 0; e < 6; e++) {
-        int pad = SH_PAD[e];
-        for (int d = 0; d < pad; d++) {
-            /* 内边（贴块体）255，外缘 0；线性衰减。 */
-            sh_edge[e][d] = (uint8_t)(pad ? 255u * (uint32_t)(pad - d) / (uint32_t)pad : 0);
-            for (int c = 0; c < pad; c++) {
-                int dist = d > c ? d : c;
-                sh_corner[e][d][c] =
-                    (uint8_t)(pad ? 255u * (uint32_t)(pad - dist) / (uint32_t)pad : 0);
-            }
-        }
+/* 整数平方根（向下取整）；逐位法足够便宜。 */
+static unsigned sh_isqrt(unsigned v) {
+    unsigned r = 0, bit = 1u << 30;
+    while (bit > v) bit >>= 2;
+    while (bit) {
+        if (v >= r + bit) { v -= r + bit; r = (r >> 1) + bit; }
+        else r >>= 1;
+        bit >>= 2;
     }
-    sh_ready = 1;
+    return r;
+}
+
+/* 圆角矩形有符号距离×2：坐标均为 2 倍像素单位（像素中心 = 2*col+1）。
+ * 返回 2×像素距离：轮廓外为正、轮廓内为负。四角半径可各不相同（0=方角）。 */
+int gui_round_sdf2(int px2, int py2, int w2, int h2,
+                   int rtl2, int rtr2, int rbl2, int rbr2) {
+    int dx = 0, dy = 0, rad = -1;
+    if (rtl2 > 0 && px2 < rtl2 && py2 < rtl2) {
+        dx = rtl2 - px2; dy = rtl2 - py2; rad = rtl2;
+    } else if (rtr2 > 0 && px2 > w2 - rtr2 && py2 < rtr2) {
+        dx = px2 - (w2 - rtr2); dy = rtr2 - py2; rad = rtr2;
+    } else if (rbl2 > 0 && px2 < rbl2 && py2 > h2 - rbl2) {
+        dx = rbl2 - px2; dy = py2 - (h2 - rbl2); rad = rbl2;
+    } else if (rbr2 > 0 && px2 > w2 - rbr2 && py2 > h2 - rbr2) {
+        dx = px2 - (w2 - rbr2); dy = py2 - (h2 - rbr2); rad = rbr2;
+    }
+    if (rad >= 0) {
+        if (dx < 0) dx = 0;
+        if (dy < 0) dy = 0;
+        return (int)sh_isqrt((unsigned)(dx * dx + dy * dy)) - rad;
+    }
+    {
+        int ox = px2 < 0 ? -px2 : (px2 > w2 ? px2 - w2 : 0);
+        int oy = py2 < 0 ? -py2 : (py2 > h2 ? py2 - h2 : 0);
+        return (int)sh_isqrt((unsigned)(ox * ox + oy * oy));
+    }
 }
 
 static void sh_blend(int x, int y, uint32_t str) {
@@ -80,39 +99,45 @@ void sh_paint(block *b, uint8_t elevation) {
 
     uint32_t str = tok->shadow[el];
     if (!str) return;
-    sh_init();
 
     int pad = SH_PAD[el], ox = SH_OX[el], oy = SH_OY[el];
     if (pad <= 0) return;
+
+    /* 圆角半径：与块体本体同一判定（声明角 / calm 自动角 / 方角）。 */
+    int r[4];
+    gui_block_radii(b, r);
+    int lim = (b->w < b->h ? b->w : b->h) / 2;
+    int rt2[4];
+    for (int k = 0; k < 4; k++) {
+        int v = r[k];
+        if (v < 0) v = 0;
+        if (v > lim) v = lim;
+        if (v > 63) v = 63;
+        rt2[k] = v * 2;
+    }
+
     int sx = b->x + ox, sy = b->y + oy;
-    int sw = b->w, sh = b->h;
+    int w2 = b->w * 2, h2 = b->h * 2;
+    int pad2 = pad * 2;
+    int x0 = sx - pad, y0 = sy - pad;
+    int x1 = sx + b->w + pad, y1 = sy + b->h + pad;
+    int dw = disp_w(), dh = disp_h();
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > dw) x1 = dw;
+    if (y1 > dh) y1 = dh;
 
-    /* 强度缩放：剖面 0..255 × 令牌强度 0..255。 */
-#define SH_STR(d, c) ((uint32_t)sh_edge[el][d] * str / 255u)
-#define SH_STRC(d, c) ((uint32_t)sh_corner[el][d][c] * str / 255u)
-
-    /* 上下边带（不含角）。 */
-    for (int d = 0; d < pad; d++) {
-        uint32_t e = SH_STR(d, 0);
-        for (int x = sx; x < sx + sw; x++) {
-            sh_blend(x, sy - pad + d, e);          /* 顶边 */
-            sh_blend(x, sy + sh + d,  e);          /* 底边 */
-        }
-        for (int y = sy; y < sy + sh; y++) {
-            sh_blend(sx - pad + d, y, e);          /* 左边 */
-            sh_blend(sx + sw + d,  y, e);          /* 右边 */
+    for (int y = y0; y < y1; y++) {
+        int py2 = 2 * (y - sy) + 1;
+        for (int x = x0; x < x1; x++) {
+            int px2 = 2 * (x - sx) + 1;
+            int d = gui_round_sdf2(px2, py2, w2, h2,
+                                   rt2[0], rt2[1], rt2[2], rt2[3]);
+            if (d >= pad2) continue;
+            uint32_t cov;
+            if (d <= 0) cov = str;
+            else cov = (uint32_t)str * (uint32_t)(pad2 - d) / (uint32_t)pad2;
+            if (cov) sh_blend(x, y, cov);
         }
     }
-    /* 四角 9-slice 掩码。 */
-    for (int dy = 0; dy < pad; dy++) {
-        for (int dx = 0; dx < pad; dx++) {
-            uint32_t c = SH_STRC(dy, dx);
-            sh_blend(sx - pad + dx, sy - pad + dy, c);            /* TL */
-            sh_blend(sx + sw + pad - 1 - dx, sy - pad + dy, c);   /* TR */
-            sh_blend(sx - pad + dx, sy + sh + pad - 1 - dy, c);  /* BL */
-            sh_blend(sx + sw + pad - 1 - dx, sy + sh + pad - 1 - dy, c); /* BR */
-        }
-    }
-#undef SH_STR
-#undef SH_STRC
 }

@@ -296,7 +296,16 @@ static void t_render(block_id id) {
     pre[pk] = 0;
     int cx = b->x + T_PAD + gui_text_width_utf8(prompt) + gui_text_width_utf8(pre);
     int cy = b->y + T_PAD + row * 16;
-    gui_fill_rect(cx, cy, 2, 16, accent);
+    if (gui_caret_visible())
+        gui_fill_rect(cx, cy, 2, 16, accent);
+}
+
+/* v2.90：caret 相位翻转时重绘所有在用终端的输入区（显/隐光标）。 */
+void term_caret_mark(void) {
+    for (int i = 0; i < TERM_MAX; i++) {
+        term_t *t = t_at(i);
+        if (t && t->in_use && t->body) gui_mark_dirty(t->body);
+    }
 }
 
 /* 串口滚动口径：当前首行(1 起) / 总行数，供探针核验。 */
@@ -566,6 +575,7 @@ static int t_wheel(int dz, void *ud) {
 static int t_key(int code, void *ud) {
     term_t *t = (term_t *)ud;
     if (!t || !t->in_use) return 0;
+    gui_caret_poke();   /* 按键重置闪烁相位 */
 
     if (code == 14) { gui_term_open(); return 1; }        /* Ctrl+N 新建 */
     if (code == 27) { gui_term_close_active(); return 1; } /* Esc 只关当前 */

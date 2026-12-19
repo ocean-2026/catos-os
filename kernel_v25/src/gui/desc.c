@@ -152,6 +152,17 @@ static block *create_block(blk_kind kind, block_id parent_id,
     b->icon_fit = 0;                                /* 默认整格 2× 居中；桌面条目显式置 1 */
     block *p = btable_get(parent_id);
     apply_spec(b, s);
+    /* v2.90：按钮/输入框默认圆角档（按请求高度选 8/12/16）；显式逐角声明、
+     * 明确直角模式或已设 corner_radius 的保持原样。 */
+    if ((kind == BLK_BUTTON || kind == BLK_INPUT ||
+         (kind != BLK_TEXT && s && s->border_w > 0)) &&
+        !(b->corner_tl || b->corner_tr || b->corner_bl || b->corner_br) &&
+        b->st.corner_radius == 0 && b->st.corner_mode != 1 &&
+        p && p->kind != BLK_ROOT) {
+        int h = s ? s->req_h : 0;
+        if (h <= 0) h = 24;
+        b->st.corner_radius = (uint8_t)(h >= 48 ? 16 : (h >= 32 ? 12 : 8));
+    }
     /* v2.83 需求 8：root 的直属子块（窗口 / 菜单 / 桌面条目）未显式声明
      * corner_radius 时，取 desk_default 形状档。显式声明（>0）仍优先；
      * chrome/bg 层（任务栏、桌面底）不参与。 */

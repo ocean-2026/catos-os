@@ -354,11 +354,16 @@ static void np_render(block_id id) {
     }
     vrow += disp / np_cols();
     int ccol = disp % np_cols();
-    if (vrow >= np_scroll && vrow < np_scroll + rows_visible) {
+    if (vrow >= np_scroll && vrow < np_scroll + rows_visible && gui_caret_visible()) {
         int cy = b->y + NP_PAD + (vrow - np_scroll) * 16;
         int cx = b->x + NP_PAD + ccol * 8;
         gui_fill_rect(cx, cy, 2, 16, accent);
     }
+}
+
+/* v2.90：caret 相位翻转时重绘编辑区（显/隐光标）。 */
+void np_caret_mark(void) {
+    if (np_body) gui_mark_dirty(np_body);
 }
 
 /* ---- 面板规格（本地副本，跟随活动令牌角色） ----------------------------- */
@@ -797,6 +802,7 @@ static int np_save(void) {
 static int np_key(int code, void *ud) {
     (void)ud;
     if (!np_is_open()) return 0;
+    gui_caret_poke();   /* 按键重置闪烁相位 */
 
     /* 关闭三态弹窗优先接管键盘：保存 / 不保存 / 取消。 */
     if (dlg_open) {

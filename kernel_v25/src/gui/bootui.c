@@ -21,6 +21,7 @@
 #include "display.h"
 #include "gfx24.h"
 #include "render.h"
+#include "render_be.h"
 #include "rtc.h"
 #include "task.h"
 #include "keyboard.h"
@@ -140,72 +141,312 @@ static block_id bu_bg(block_id parent, int W, int H) {
 }
 
 /* ======================== 开机动画 ======================== */
+/* v2.90 电影感开机动画：猫眼微光 → 像素猫头逐行点亮 + 扫描光束 → 柔光呼吸
+ * → CatOS 逐字落位（O 青色）→ 副标 → 底部状态行 / 渐变进度条 / 四枚猫爪 →
+ * 整屏淡出。整段 84 帧 × 50ms = 4.2s；reduced 直接落终态。所有元素由四个
+ * 小矩形自绘块完成（各自脏矩形，避免整屏重绘）。 */
+#define BU_CYAN     0x00E5FFu
+#define BU_CYAN_LT  0xB8F7FFu
+#define BU_F_BOOT   50       /* 每帧 50ms（PIT 100Hz → 5 ticks） */
 
 static block_id s_boot_root, s_boot_stage;
-static block_id s_boot_tile, s_boot_glyph, s_boot_word, s_boot_tag;
-static block_id s_boot_spin, s_boot_prog, s_boot_pct, s_boot_cap;
-static int s_boot_frame, s_boot_pct_val, s_boot_spin_val;
-static char s_boot_pct_buf[8];
+static block_id s_blk_eye, s_blk_logo, s_blk_brand, s_blk_foot;
+static int s_boot_frame, s_boot_pct_val, s_boot_logo_a, s_boot_reduced, s_boot_dim;
 
-static void bu_glyph_render(block_id id) {
-    block *b = btable_get(id);
-    if (!b) return;
-    icon_glyph_run(b, 8, bu_accent(), b->x, b->y, 4);
+static const uint16_t bu_logo_rows[15] = {
+    (uint16_t)((1u<<6)|(1u<<9)),
+    (uint16_t)((3u<<5)|(3u<<9)),
+    (uint16_t)(0xFFu<<4),
+    (uint16_t)((1u<<3)|(0x3Fu<<5)|(1u<<12)),
+    (uint16_t)((7u<<2)|(0xFu<<6)|(7u<<11)),
+    (uint16_t)((0x1Fu<<1)|(0x1Fu<<10)),
+    (uint16_t)(0x3Fu|(0x1FFu<<7)),
+    (uint16_t)(0x3Fu|(0x1FFu<<7)),
+    (uint16_t)((0x1Fu<<1)|(0x1Fu<<10)),
+    (uint16_t)((7u<<2)|(0xFu<<6)|(7u<<11)),
+    (uint16_t)((1u<<3)|(0x3Fu<<5)|(1u<<12)),
+    (uint16_t)(0xFFu<<4),
+    (uint16_t)(0x3Fu<<5),
+    (uint16_t)(0xFu<<6),
+    (uint16_t)(3u<<7)
+};
+
+static int bu_clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+static int bu_ramp(int t, int t0, int dur) {
+    if (t <= t0) return 0;
+    if (t >= t0 + dur) return 1000;
+    return (t - t0) * 1000 / dur;
 }
-
-static void bu_prog_render(block_id id) {
-    block *b = btable_get(id);
-    if (!b) return;
-    uint32_t acc = bu_accent();
-    int w = b->w, h = b->h, r = h / 2;
-    gui_fill_round_rect(b->x, b->y, w, h, r, BU_BG_TRACK);
-    int fw = w * s_boot_pct_val / 100;
-    if (fw > 0) {
-        if (fw < h) fw = h;
-        gui_fill_round_rect(b->x, b->y, fw, h, r, acc);
-        int hd = h + 4;
-        if (fw >= hd) gui_fill_round_rect(b->x + fw - hd + 2, b->y - 2, hd, hd, hd / 2, BU_WHITE);
+static int bu_ease(int x) { return 1000 - (1000 - x) * (1000 - x) / 1000; }
+static uint32_t bu_mix_bg(uint32_t c, int a1000) {
+    a1000 = a1000 * s_boot_dim / 1000;
+    return bu_lerp_rgb(BU_BG_TOP, c, bu_clamp(a1000, 0, 1000));
+}
+static void bu_blend_px(int x, int y, uint32_t rgb, int cov256) {
+    if (cov256 <= 0) return;
+    if (cov256 >= 256) { gfx24_putpx(x, y, rgb); return; }
+    uint32_t u = gfx24_getpx(x, y);
+    int ia = 256 - cov256;
+    int r = ((int)((u >> 16) & 255u) * ia + (int)((rgb >> 16) & 255u) * cov256) >> 8;
+    int g = ((int)((u >> 8) & 255u) * ia + (int)((rgb >> 8) & 255u) * cov256) >> 8;
+    int b = ((int)(u & 255u) * ia + (int)(rgb & 255u) * cov256) >> 8;
+    gfx24_putpx(x, y, ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b);
+}
+static void bu_text_a(int x, int y, const char *txt, uint32_t fg, int a1000, uint8_t scale) {
+    gui_draw_text_utf8(x, y, txt, bu_mix_bg(fg, a1000), scale);
+}
+static int bu_sw(const char *s, int scale) {
+    return gui_text_width_utf8(s) * (scale ? scale : 1);
+}
+/* 8x16 点阵字放大绘制（标题 CatOS 用，scale=2 → 16x32）。 */
+static void bu_big_char(char ch, int x, int y, int sc, uint32_t color) {
+    const unsigned char *g = render_font_glyph((unsigned char)ch);
+    if (!g) return;
+    for (int row = 0; row < 16; row++) {
+        unsigned char bits = g[row];
+        for (int col = 0; col < 8; col++) {
+            if (!(bits & (0x80u >> col))) continue;
+            gui_fill_rect(x + col * sc, y + row * sc, sc, sc, color);
+        }
     }
 }
 
-static void bu_spin_render(block_id id) {
-    block *b = btable_get(id);
-    if (!b) return;
-    uint32_t acc = bu_accent();
-    int cx = b->x + b->w / 2, cy = b->y + b->h / 2;
-    static const int8_t dxs[8] = { 0, 7, 10, 7, 0, -7, -10, -7 };
-    static const int8_t dys[8] = { -10, -7, 0, 7, 10, 7, 0, -7 };
-    int hot = (s_boot_spin_val / 2) % 8;
-    for (int i = 0; i < 8; i++) {
-        int inten = 8 - ((hot - i + 8) % 8);       /* hot=8 -> acc, 尾点最暗 */
-        if (inten < 1) inten = 1;
-        uint32_t c = bu_lerp_rgb(0x2C3850u, acc, inten * 125);
-        gui_fill_round_rect(cx + dxs[i] - 2, cy + dys[i] - 2, 4, 4, 2, c);
+/* ---- 0. 猫眼微光 ---- */
+static void bu_eye_render(block_id id) {
+    (void)id;
+    int t = s_boot_frame * BU_F_BOOT;
+    if (t < 80 || t >= 780) return;
+    int cx = disp_w() / 2, cy = disp_h() / 2;
+    int w, h = 1;
+    if (t < 420) {
+        int p = bu_ease(bu_ramp(t, 80, 340));
+        w = 140 * p / 1000;
+        if (p > 250) h = 3;
+    } else if (t < 520) {
+        int p = bu_ramp(t, 420, 100);
+        w = 140 - 50 * p / 1000;
+        h = 3 - 2 * p / 1000;
+    } else {
+        int p = bu_ramp(t, 520, 260);
+        w = 90 - 66 * p / 1000;
+        h = 1;
+    }
+    int a = t < 640 ? 1000 : (780 - t) * 1000 / 140;
+    if (a > 1000) a = 1000;
+    if (w < 1) w = 1;
+    int x = cx - w / 2;
+    for (int dy = -5; dy <= 5; dy++) {
+        int ad = dy < 0 ? -dy : dy;
+        int k = ad == 0 ? 1000 : (ad == 1 ? 420 : (ad == 2 ? 200 : (ad == 3 ? 100 : (ad == 4 ? 50 : 24))));
+        uint32_t c = ad == 0 ? BU_WHITE : BU_CYAN;
+        int ah = ad == 0 ? h : 1;
+        for (int r = 0; r < ah; r++)
+            gui_fill_rect(x, cy + dy - (ah > 1 ? (ah - 1) / 2 : 0) + r, w, 1, bu_mix_bg(c, a * k / 1000));
     }
 }
 
-static void bu_boot_spec_anim(blk_spec *s, uint16_t ms, uint8_t flags, int16_t dy, uint8_t a0) {
-    s->anim_ms = ms;
-    s->anim_ease = 3;
-    s->anim_mask = (uint8_t)((flags & 1 ? 2u : 0u) | (flags & 2 ? 16u : 0u));
-    s->anim_flags = flags;
-    s->anim_dy = dy;
-    s->anim_a0 = a0;
+/* ---- 1. 柔光背光 + 像素猫头 + 扫描光束 ---- */
+static int bu_logo_geom(int *cell, int *topY, int *lw, int *lh) {
+    int H = disp_h(), cy = H / 2;
+    int c = H >= 900 ? 8 : 5;
+    int w = 16 * c, h = 15 * c;
+    *cell = c; *lw = w; *lh = h;
+    *topY = cy - h / 2 - 110;
+    return cy;
+}
+static void bu_logo_render(block_id id) {
+    (void)id;
+    int t = s_boot_frame * BU_F_BOOT;
+    int cell, topY, lw, lh;
+    int cy = bu_logo_geom(&cell, &topY, &lw, &lh);
+    int cx = disp_w() / 2;
+    int x0 = cx - lw / 2;
+    int cyLogo = topY + lh / 2;
+
+    /* 柔光背光：入场 900ms，之后 1.8s 周期呼吸 */
+    if (t >= 900) {
+        int hi = bu_ease(bu_ramp(t, 900, 500));
+        int ph = (t % 1800);
+        int up = ph < 900 ? ph : 1800 - ph;
+        int br = 500 + 450 * up / 900;                 /* 0.50 .. 0.95 */
+        int R = cell * 19;                             /* ~133 */
+        R = R * (950 + 150 * up / 900) / 1000;
+        static const int ring[8] = { 1000, 880, 760, 640, 520, 400, 280, 160 };
+        static const int ra[8]   = { 10, 12, 14, 16, 18, 20, 22, 24 };   /* permil 叠加 */
+        for (int k = 0; k < 8; k++) {
+            int r = R * ring[k] / 1000;
+            if (r < 2) continue;
+            int a = hi * br / 1000 * ra[k] / 1000;     /* 0..1000 覆盖率 */
+            gui_fill_round_rect(cx - r, cyLogo - r, 2 * r, 2 * r, r,
+                                bu_mix_bg(BU_CYAN, a));
+        }
+    }
+
+    /* 弹入位移：8 → -2 → 0 */
+    int dy = 0;
+    if (t < 720) dy = 8 - 10 * bu_ease(bu_ramp(t, 420, 300)) / 1000;
+    else if (t < 1100) dy = -2 + 2 * bu_ramp(t, 720, 380) / 1000;
+
+    /* 逐行像素点亮：420ms 起每行 +55ms，单行 160ms */
+    for (int row = 0; row < 15; row++) {
+        int st = 420 + row * 55;
+        int rr = bu_ramp(t, st, 160);
+        if (rr <= 0) continue;
+        int a = rr < 300 ? rr * 1000 / 300 : 1000;
+        uint32_t col;
+        if (rr < 550) col = bu_lerp_rgb(BU_CYAN, BU_CYAN_LT, rr * 1000 / 550);
+        else          col = bu_lerp_rgb(BU_CYAN_LT, BU_WHITE, (rr - 550) * 1000 / 450);
+        col = bu_mix_bg(col, a);
+        uint16_t m = bu_logo_rows[row];
+        int py = topY + dy + row * cell;
+        for (int x = 0; x < 16; x++) {
+            if (!(m & (1u << x))) continue;
+            gui_fill_rect(x0 + x * cell, py, cell, cell, col);
+        }
+    }
+
+    /* 扫描光束：420..1220ms 从 logo 顶扫到底，青白高光 */
+    if (t >= 420 && t < 1220) {
+        int p = bu_ramp(t, 420, 800);
+        int by = topY + dy + 6 + (lh - 10) * p / 1000;
+        int bx0 = x0 - 14, bx1 = x0 + lw + 14;
+        for (int x = bx0; x < bx1; x++) {
+            int q = (x - x0) * 1000 / (lw > 0 ? lw : 1);    /* 0..1000 */
+            int c = q - 500; if (c < 0) c = -c;
+            if (c >= 500) continue;
+            int prof = 1000 - c * 2;                         /* 0..1000 */
+            prof = prof * prof / 1000;
+            uint32_t col = c < 110 ? BU_WHITE : BU_CYAN;
+            int a = 900 * prof / 1000;
+            if (t < 480) a = a * (t - 420) / 60;
+            if (t > 1140) a = a * (1220 - t) / 80;
+            int cov = a * s_boot_dim / 1000 * 256 / 1000;
+            bu_blend_px(x, by, col, cov);
+            bu_blend_px(x, by - 1, BU_CYAN, cov * 26 / 100);
+            bu_blend_px(x, by + 1, BU_CYAN, cov * 26 / 100);
+            bu_blend_px(x, by - 2, BU_CYAN, cov * 10 / 100);
+            bu_blend_px(x, by + 2, BU_CYAN, cov * 10 / 100);
+        }
+    }
+    (void)cy;
 }
 
+/* ---- 2. 品牌字标（逐字入场，O 青色）+ 副标 ---- */
+static void bu_brand_render(block_id id) {
+    (void)id;
+    int t = s_boot_frame * BU_F_BOOT;
+    int cell, topY, lw, lh;
+    bu_logo_geom(&cell, &topY, &lw, &lh);
+    int cx = disp_w() / 2;
+    int sc = 2;
+    int cw = 8 * sc, adv = cw + 4;
+    int total = adv * 5 - 4;
+    int tx = cx - total / 2;
+    int ty = topY + lh + 24;
+    static const char *letters = "CatOS";
+    for (int i = 0; i < 5; i++) {
+        int st = 1180 + i * 70;
+        int p = bu_ease(bu_ramp(t, st, 450));
+        if (p <= 0) continue;
+        int a = p < 500 ? p * 2 : 1000;
+        int dy = 8 - 8 * p / 1000;
+        uint32_t col = (i == 3) ? BU_CYAN : BU_WHITE;
+        bu_big_char(letters[i], tx + i * adv, ty + dy, sc, bu_mix_bg(col, a));
+    }
+    /* 副标 */
+    const char *sub = "Self-Developed Operating System";
+    int sp = bu_ramp(t, 1560, 550);
+    if (sp > 0) {
+        int sw = bu_sw(sub, 1);
+        int dy = 5 - 5 * bu_ease(sp) / 1000;
+        bu_text_a(cx - sw / 2, ty + 32 + 14 + dy, sub, BU_MUTED, sp, 1);
+    }
+}
+
+/* ---- 3. 底部状态行 / 进度条 / 猫爪 / 光标 ---- */
+static int bu_boot_pct_t(int t) {
+    if (t < 1800) return 0;
+    if (t < 2150) return 24 * bu_ramp(t, 1800, 250) / 1000;
+    if (t < 2500) return 24 + 28 * bu_ramp(t, 2150, 250) / 1000;
+    if (t < 2850) return 52 + 29 * bu_ramp(t, 2500, 250) / 1000;
+    if (t < 3200) return 81 + 19 * bu_ramp(t, 2850, 250) / 1000;
+    return 100;
+}
 static int bu_boot_pct(int f) {
-    if (f < 8) return 0;
-    int span = BU_BOOT_FRAMES - 1 - 8;
-    if (span < 1) span = 1;
-    int p = (f - 8) * 100 / span;
-    if (p > 100) p = 100;
-    if (p < 0) p = 0;
-    return p;
+    int t = f * BU_F_BOOT;
+    if (t < 1800) return 0;
+    if (t < 2150) return 24;
+    if (t < 2500) return 52;
+    if (t < 2850) return 81;
+    return 100;
+}
+static void bu_footer_render(block_id id) {
+    (void)id;
+    int t = s_boot_frame * BU_F_BOOT;
+    int W = disp_w(), H = disp_h(), cx = W / 2;
+    int fw = W * 82 / 100; if (fw > 420) fw = 420;
+    int fx = cx - fw / 2;
+    int ylog = H - 112;
+    int ytrk = H - 88;
+    int ypaw = H - 68;
+
+    int a = bu_ramp(t, 1680, 350);
+    if (a <= 0) return;
+    int pct = bu_boot_pct_t(t);
+
+    /* 状态行 */
+    const char *msg;
+    if (t < 1800)      msg = "Loading CatOS kernel...";
+    else if (t < 2150) msg = "Loading kernel modules...";
+    else if (t < 2500) msg = "Initializing paw-drivers...";
+    else if (t < 2850) msg = "Starting desktop environment...";
+    else               msg = "CatOS ready.";
+    bu_text_a(fx, ylog, msg, 0x8C97ADu, a * 1100 / 1000, 1);
+    /* 右侧百分比 + 闪烁光标 */
+    char pb[8]; int o = 0;
+    if (pct >= 100) { pb[o++]='1'; pb[o++]='0'; pb[o++]='0'; }
+    else if (pct >= 10) { pb[o++]=(char)('0'+pct/10); pb[o++]=(char)('0'+pct%10); }
+    else pb[o++]=(char)('0'+pct);
+    pb[o++]='%'; pb[o]=0;
+    int pw = bu_sw(pb, 1);
+    int px = fx + fw - pw - 12;
+    bu_text_a(px, ylog, pb, BU_CYAN, a, 1);
+    if (((t / 400) & 1) == 0) {
+        int blink = 1000;
+        gui_fill_rect(fx + fw - 6, ylog + 2, 6, 11, bu_mix_bg(BU_CYAN, a * blink / 1000));
+    }
+
+    /* 进度条：轨道 + 白→青渐变填充 + 亮头 */
+    int ta = bu_ramp(t, 1680, 300);
+    gui_fill_round_rect(fx, ytrk, fw, 2, 1, bu_mix_bg(BU_BG_TRACK, ta));
+    int fillw = fw * pct / 100;
+    if (fillw > 0) {
+        if (fillw < 4) fillw = 4;
+        uint32_t fc = bu_lerp_rgb(BU_WHITE, BU_CYAN, 700);
+        gui_fill_round_rect(fx, ytrk, fillw, 2, 1, bu_mix_bg(fc, ta));
+        if (fillw >= 6) {
+            gui_fill_round_rect(fx + fillw - 4, ytrk, 4, 2, 1, bu_mix_bg(BU_WHITE, ta));
+        }
+    }
+
+    /* 四枚猫爪：达到阶段即点亮 */
+    static const int thr[4] = { 24, 52, 81, 100 };
+    int gap = 14 + 8;
+    int totalw = 4 * 8 + 3 * gap;
+    int px0 = cx - totalw / 2;
+    for (int i = 0; i < 4; i++) {
+        int on = (t >= 1800 && thr[i] <= pct) ? 1 : 0;
+        int d = on ? 10 : 8;
+        int x = px0 + i * (8 + gap) + 4 - d / 2;
+        int y = ypaw + 4 - d / 2;
+        uint32_t c = on ? BU_CYAN : BU_WHITE;
+        int aa = on ? 1000 : 180;
+        gui_fill_round_rect(x, y, d, d, d / 2, bu_mix_bg(c, aa * a / 1000));
+    }
 }
 
 static void bu_boot_build(void) {
-    int W = disp_w(), H = disp_h(), cx = W / 2, cy = H / 2;
-    uint32_t acc = bu_accent();
+    int W = disp_w(), H = disp_h();
     block *rb = gui_root_block();
     rb->pad_l = rb->pad_r = rb->pad_t = rb->pad_b = 0;
     rb->w = W; rb->h = H;
@@ -214,123 +455,68 @@ static void bu_boot_build(void) {
     blk_spec st = bu_spec(LAYER_CONTENT, W, H);
     st.anchor = ANC_L | ANC_T;
     s_boot_stage = b_free(s_boot_root, &st);
-    {
-        block *sb = btable_get(s_boot_stage);
-        if (sb) sb->anim_stagger = 2;       /* 32 ms / 项 */
-    }
 
-    int tileY = cy - 176; if (tileY < 20) tileY = 20;
-    int wordY = cy - 72;
-    int tagY = wordY + txt_font_h(4, 1) + 4;
-    int progY = cy + 86;
-    if (progY + 64 > H - 40) progY = H - 104;
+    int cell, topY, lw, lh;
+    bu_logo_geom(&cell, &topY, &lw, &lh);
+    int cx = W / 2, cy = H / 2;
 
-    /* 0: 徽标底片（BLK_FREE 容器：自带圆角底/描边/阴影；ENTER_A 淡入） */
-    blk_spec ts = bu_spec(LAYER_CONTENT, 88, 88);
-    ts.anchor = ANC_L | ANC_T;
-    ts.px_x = (int16_t)(cx - 44); ts.px_y = (int16_t)tileY;
-    ts.bg = BU_CARD; ts.border_w = 1;
-    ts.corner_tl = ts.corner_tr = ts.corner_br = ts.corner_bl = 24;
-    ts.elevation = 3;
-    bu_boot_spec_anim(&ts, 288, 2, 0, 0);          /* ENTER_A */
-    s_boot_tile = b_free(s_boot_stage, &ts);
+    blk_spec e = bu_spec(LAYER_CONTENT, 340, 32);
+    e.anchor = ANC_L | ANC_T; e.px_x = (int16_t)(cx - 170); e.px_y = (int16_t)(cy - 16);
+    e.render = bu_eye_render;
+    s_blk_eye = b_free(s_boot_stage, &e);
 
-    /* 徽标猫头 64x64（scale=4，继承父 alpha） */
-    blk_spec gs = bu_spec(LAYER_CONTENT, 64, 64);
-    gs.anchor = ANC_HCENTER | ANC_VCENTER;
-    gs.render = bu_glyph_render;
-    s_boot_glyph = b_free(s_boot_tile, &gs);
+    int hw = cell * 22;
+    blk_spec lg = bu_spec(LAYER_CONTENT, hw * 2, hw * 2);
+    lg.anchor = ANC_L | ANC_T;
+    lg.px_x = (int16_t)(cx - hw);
+    lg.px_y = (int16_t)(topY + lh / 2 - hw);
+    lg.render = bu_logo_render;
+    s_blk_logo = b_free(s_boot_stage, &lg);
 
-    /* 1: 字标 "CatOS" 32px 粗体 */
-    blk_spec ws = bu_spec(LAYER_CONTENT, 0, 0);
-    ws.anchor = ANC_HCENTER | ANC_T; ws.px_y = (int16_t)wordY;
-    ws.fg = BU_TEXT; ws.font_size = 4; ws.font_bold = 1;
-    bu_boot_spec_anim(&ws, 288, 3, -10, 0);        /* ENTER_A + ENTER_Y */
-    s_boot_word = b_text(s_boot_stage, &ws, "CatOS");
+    blk_spec br = bu_spec(LAYER_CONTENT, 440, 120);
+    br.anchor = ANC_L | ANC_T;
+    br.px_x = (int16_t)(cx - 220);
+    br.px_y = (int16_t)(topY + lh + 16);
+    br.render = bu_brand_render;
+    s_blk_brand = b_free(s_boot_stage, &br);
 
-    /* 2: 副标 */
-    blk_spec ag = bu_spec(LAYER_CONTENT, 0, 0);
-    ag.anchor = ANC_HCENTER | ANC_T; ag.px_y = (int16_t)tagY;
-    ag.fg = BU_MUTED; ag.font_size = 2;
-    bu_boot_spec_anim(&ag, 192, 2, 0, 0);          /* ENTER_A */
-    s_boot_tag = b_text(s_boot_stage, &ag,
-                        trs("Ocean's Tools - Block Desktop", "Ocean's Tools - 块化桌面"));
+    blk_spec ft = bu_spec(LAYER_CONTENT, 440, 110);
+    ft.anchor = ANC_L | ANC_T;
+    ft.px_x = (int16_t)(cx - 220);
+    ft.px_y = (int16_t)(H - 124);
+    ft.render = bu_footer_render;
+    s_blk_foot = b_free(s_boot_stage, &ft);
 
-    /* 3: 旋转指示 22x22 */
-    blk_spec ss = bu_spec(LAYER_CONTENT, 22, 22);
-    ss.anchor = ANC_L | ANC_T;
-    ss.px_x = (int16_t)(cx - 160); ss.px_y = (int16_t)(progY - 8);
-    ss.render = bu_spin_render;
-    bu_boot_spec_anim(&ss, 192, 1, 8, 0);          /* ENTER_Y */
-    s_boot_spin = b_free(s_boot_stage, &ss);
-
-    /* 4: 进度条 240x6 */
-    blk_spec ps = bu_spec(LAYER_CONTENT, 240, 6);
-    ps.anchor = ANC_L | ANC_T;
-    ps.px_x = (int16_t)(cx - 128); ps.px_y = (int16_t)progY;
-    ps.render = bu_prog_render;
-    bu_boot_spec_anim(&ps, 192, 1, 8, 0);
-    s_boot_prog = b_free(s_boot_stage, &ps);
-
-    /* 5: 百分比文本 */
-    blk_spec ns = bu_spec(LAYER_CONTENT, 0, 0);
-    ns.anchor = ANC_L | ANC_T;
-    ns.px_x = (int16_t)(cx - 128 + 240 + 12); ns.px_y = (int16_t)(progY - 6);
-    ns.fg = BU_TEXT; ns.font_size = 2; ns.font_tabular = 1;
-    bu_boot_spec_anim(&ns, 192, 1, 8, 0);
-    s_boot_pct = b_text(s_boot_stage, &ns, "0%");
-
-    /* 6: 描述行 */
-    blk_spec cs = bu_spec(LAYER_CONTENT, 0, 0);
-    cs.anchor = ANC_HCENTER | ANC_T; cs.px_y = (int16_t)(progY + 22);
-    cs.fg = BU_MUTED; cs.font_size = 2;
-    bu_boot_spec_anim(&cs, 192, 3, 6, 0);
-    s_boot_cap = b_text(s_boot_stage, &cs, trs("Starting up…", "正在启动…"));
-
-    /* 底栏（静态） */
-    blk_spec fs = bu_spec(LAYER_CONTENT, 0, 0);
-    fs.anchor = ANC_L | ANC_B; fs.px_x = 28; fs.px_y = 22;
-    fs.fg = BU_DIM; fs.font_size = 1;
-    b_text(s_boot_stage, &fs, "CatOS v" CATOS_VERSION "  -  Ocean's Tools");
-
-    (void)acc;
-    (void)s_boot_glyph;
+    (void)cy;
 }
 
 static void bu_boot_apply(int f) {
     s_boot_frame = f;
     s_boot_pct_val = bu_boot_pct(f);
-    s_boot_spin_val = f;
-    char tmp[8]; int o = 0, p = s_boot_pct_val;
-    if (p >= 100) { tmp[o++] = '1'; tmp[o++] = '0'; tmp[o++] = '0'; }
-    else if (p >= 10) { tmp[o++] = (char)('0' + p / 10); tmp[o++] = (char)('0' + p % 10); }
-    else tmp[o++] = (char)('0' + p);
-    tmp[o++] = '%'; tmp[o] = 0;
-    for (int i = 0; i <= o && i < (int)sizeof(s_boot_pct_buf); i++) s_boot_pct_buf[i] = tmp[i];
-    block *pb = btable_get(s_boot_pct);
-    if (pb) { pb->text = s_boot_pct_buf; pb->dirty_layout = 1; gui_mark_dirty(pb->id); }
-    if (s_boot_prog) gui_mark_dirty(s_boot_prog);
-    if (s_boot_spin) gui_mark_dirty(s_boot_spin);
+    int a = f * 255 / 12;
+    if (a > 255) a = 255;
+    s_boot_logo_a = a;
+    int ids[4] = { s_blk_eye, s_blk_logo, s_blk_brand, s_blk_foot };
+    for (int i = 0; i < 4; i++) if (ids[i]) gui_mark_dirty(ids[i]);
 }
 
 static int bu_tile_alpha(void) {
-    block *tb = btable_get(s_boot_tile);
-    if (!tb) return 0;
-    return tb->alpha ? tb->alpha : 255;
+    return s_boot_logo_a;
 }
 
 static void bu_boot_free(void) {
     block *r = btable_get(s_boot_root);
     if (r) tree_free_subtree(r);
     s_boot_root = s_boot_stage = 0;
-    s_boot_tile = s_boot_glyph = s_boot_word = s_boot_tag = 0;
-    s_boot_spin = s_boot_prog = s_boot_pct = s_boot_cap = 0;
+    s_blk_eye = s_blk_logo = s_blk_brand = s_blk_foot = 0;
 }
 
 /* 返回 1=播完, -1=用户退出, 2=停帧（hold_f 已到，调用方自旋） */
 static int bu_boot_play(int log_frames, int hold_f, int reduced) {
     int total = BU_BOOT_FRAMES;
     anim_reduced(reduced ? 1 : 0);
+    s_boot_reduced = reduced ? 1 : 0;
+    s_boot_dim = 1000;
     bu_boot_build();
     if (reduced) {
         bu_boot_apply(total - 1);
@@ -355,17 +541,21 @@ static int bu_boot_play(int log_frames, int hold_f, int reduced) {
         return 1;
     }
     layout_run();
-    anim_kick_walk(btable_get(s_boot_stage));
     ser_write("GUI:bootanim start frames="); bu_dec((uint32_t)total);
     ser_write(" reduced=0\n");
     for (int f = 0; f < total; f++) {
-        task_sleep_ticks(1);
+        task_sleep_ticks(5);                 /* 50ms / 帧 */
+        int t = f * BU_F_BOOT;
+        s_boot_dim = t > 3700 ? (4200 - t) * 1000 / 500 : 1000;
+        if (s_boot_dim < 0) s_boot_dim = 0;
+        if (s_boot_dim > 1000) s_boot_dim = 1000;
         bu_boot_apply(f);
         gui_pump_input();
+        gui_force_next_frame();
         gui_frame();
         if (log_frames) {
             ser_write("GUI:bootanim f="); bu_dec((uint32_t)f);
-            ser_write(" ms="); bu_dec((uint32_t)f * 16u);
+            ser_write(" ms="); bu_dec((uint32_t)f * 50u);
             ser_write(" pct="); bu_dec((uint32_t)s_boot_pct_val);
             ser_write(" a="); bu_dec((uint32_t)bu_tile_alpha());
             ser_write(" busy="); bu_dec((uint32_t)anim_busy());

@@ -287,6 +287,24 @@ void      gui_tbar_build(block_id root, const blk_spec *bar_proto,
 int       gui_radius_fit(int r_req, int w, int h);
 void      gui_fill_round_rect(int x, int y, int w, int h, int r, uint32_t color);
 
+/* v2.90 圆角轮廓复用：块体实际四角半径（与 body_fill/body_border 同一判定，
+ * 顺序 TL,TR,BL,BR；0=方角），及圆角矩形有符号距离×2（输入为 2 倍坐标，
+ * 返回 2×像素距离，负值=形状内）。阴影 / 接触环按同一圆角几何绘制。 */
+void      gui_block_radii(block *b, int r[4]);
+int       gui_round_sdf2(int px2, int py2, int w2, int h2,
+                         int rtl2, int rtr2, int rbl2, int rbr2);
+
+/* v2.90 输入光标（caret）全局闪烁相位：visible=当前相位是否可见；poke=按键
+ * 后重置为可见并重新计时；targets_mark=相位翻转时给带光标的控件打脏位。 */
+int       gui_caret_visible(void);
+void      gui_caret_poke(void);
+void      gui_caret_targets_mark(void);
+/* 各组件在相位翻转时标脏自己的光标宿主（未激活/未打开时为 no-op）。 */
+void      ib_caret_mark(void);
+void      np_caret_mark(void);
+void      term_caret_mark(void);
+void      fm_caret_mark(void);
+
 /* 只建右侧三色圆点组（自绘标题条的组件共用同一几何/配色） */
 block_id  gui_tbar_dots(block_id bar, const blk_spec *bar_proto, int32_t bar_h,
                         void (*on_close)(block_id, int32_t, int32_t), void *usr,

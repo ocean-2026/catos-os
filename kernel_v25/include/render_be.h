@@ -105,6 +105,13 @@ typedef struct render_be {
      * single-shot mouse_cursor() path. */
     void (*mouse_cursor_hide)(void);
     void (*mouse_cursor_show)(void);
+    /* v2.90 optional: stationary-cursor query used to avoid hide/show churn on
+     * idle frames.  Returns 1 when the arrow is already drawn (mc_valid &&
+     * visible && not suppressed) at its current mouse position, and fills the
+     * arrow rectangle.  The compositor then skips hide+show entirely unless a
+     * damage rectangle intersects that rect (otherwise the arrow flashes at
+     * frame rate even while the pointer is motionless). */
+    int  (*mouse_cursor_still)(int *x, int *y, int *w, int *h);
     void (*diag)(void);
 
     /* v2.25: adjustable glyph scale (vbe24 only today).  NULL = fixed

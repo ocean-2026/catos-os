@@ -934,8 +934,20 @@ static int eff_border_on(block *b) {
     return b->st.border_w;
 }
 
+/* v2.90：未逐角声明但带形状档（st.corner_radius>0）的控件/组件也按圆角绘制。
+ * 排除：根块、全出血块、顶层窗口/浮层（其圆角须显式声明，避免改变离屏合成
+ * 路径）、HC 强制、显式直角模式。 */
+static int auto_corner_radius(const block *b) {
+    if (!b || b->kind == BLK_ROOT || b->bleed) return 0;
+    if (b->parent && b->parent->kind == BLK_ROOT) return 0;
+    if (hc_forced(b)) return 0;
+    if (b->st.corner_mode == 1) return 0;
+    return b->st.corner_radius > 0 ? (int)b->st.corner_radius : 0;
+}
+
 static int cap2_shape_declared(const block *b) {
-    return b->corner_tl || b->corner_tr || b->corner_br || b->corner_bl;
+    if (b->corner_tl || b->corner_tr || b->corner_br || b->corner_bl) return 1;
+    return auto_corner_radius(b) > 0;
 }
 
 static uint8_t corner_raw(block *b, int k) {
@@ -997,8 +1009,10 @@ static void cap2_resolve(block *b, int r[4]) {
     int fl, fr, ft, fb;
     flush_edges(b, &fl, &fr, &ft, &fb);
     int flush[4] = { fl || ft, fr || ft, fl || fb, fr || fb };
+    int ar = (b->corner_tl || b->corner_tr || b->corner_bl || b->corner_br)
+             ? 0 : auto_corner_radius(b);
     for (int k = 0; k < 4; k++) {
-        int v = resolve_corner(b, k, w, h, flush[k]);
+        int v = ar > 0 ? ar : resolve_corner(b, k, w, h, flush[k]);
         if (v > 0) {
             /* T-2026-12-05-07：两点必须同时成立，否则边中部会出现缺口——
              * (1) 半径量化到桶值：cap2_corner_cov() 用桶半径 R 算弧内偏移、
@@ -1192,6 +1206,26 @@ static void body_fill(block *b, uint32_t color) {
     }
 }
 
+/* v2.90：导出块体实际四角半径，判定顺序与 body_fill/body_border 完全一致：
+ * 声明了逐角圆角（或带 alpha）走 cap2_resolve；否则 calm 形态走自动圆角档；
+ * 其余方角。阴影与接触环据此按同一圆角轮廓绘制，不再默认当直角矩形。 */
+void gui_block_radii(block *b, int r[4]) {
+    r[0] = r[1] = r[2] = r[3] = 0;
+    if (!b) return;
+    if (cap2_shape_declared(b) || b->alpha) {
+        cap2_resolve(b, r);
+        return;
+    }
+    if (calm_shape_eligible(b)) {
+        int tl, tr, bl, br;
+        corner_ris(b, calm_r_index(b->w, b->h), &tl, &tr, &bl, &br);
+        r[0] = tl < 0 ? 0 : CALM_RADII[tl];
+        r[1] = tr < 0 ? 0 : CALM_RADII[tr];
+        r[2] = bl < 0 ? 0 : CALM_RADII[bl];
+        r[3] = br < 0 ? 0 : CALM_RADII[br];
+    }
+}
+
 static void body_border(block *b, uint32_t color, uint32_t bg,
                         uint8_t bw, uint8_t sides) {
     if (bw < 1) return;
@@ -1239,6 +1273,54 @@ static uint32_t mix_black(uint32_t c, int kpermil) {
     return ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)bl;
 }
 
+/* v2.90：按块体同一圆角轮廓画 1px 接触/投影环（下移 oy），覆盖率 =
+ * 外轮廓覆盖率 − 内缩 1px 轮廓覆盖率（同心圆角），再按 permil/1000 混黑。
+ * 方角块走旧直角路径（像素完全等价），圆角块不再画成直角方框。 */
+static void halo_ring(block *b, const int r[4], int oy, int permil) {
+    int x0 = b->x, y0 = b->y + oy;
+    int w = b->w, h = b->h;
+    if (w <= 0 || h <= 0) return;
+    int px0 = x0 - 1, py0 = y0 - 1, px1 = x0 + w + 1, py1 = y0 + h + 1;
+    int dw = disp_w(), dh = disp_h();
+    if (px0 < 0) px0 = 0;
+    if (py0 < 0) py0 = 0;
+    if (px1 > dw) px1 = dw;
+    if (py1 > dh) py1 = dh;
+    int rt2[4], ir2[4];
+    for (int k = 0; k < 4; k++) {
+        int v = r[k]; if (v < 0) v = 0; if (v > 63) v = 63;
+        rt2[k] = v * 2;
+        v = r[k] - 1; if (v < 0) v = 0; if (v > 63) v = 63;
+        ir2[k] = v * 2;
+    }
+    int w2 = w * 2, h2 = h * 2;
+    int iw = w - 2, ih = h - 2;
+    for (int y = py0; y < py1; y++) {
+        for (int x = px0; x < px1; x++) {
+            int dout = gui_round_sdf2(2 * (x - x0) + 1, 2 * (y - y0) + 1,
+                                      w2, h2, rt2[0], rt2[1], rt2[2], rt2[3]);
+            int co = 1 - dout;                 /* 0..2：外轮廓像素覆盖率×2 */
+            if (co <= 0) continue;
+            if (co > 2) co = 2;
+            int ci = 0;
+            if (iw > 0 && ih > 0 && ir2[0] >= 0) {
+                int din = gui_round_sdf2(2 * (x - (x0 + 1)) + 1,
+                                         2 * (y - (y0 + 1)) + 1,
+                                         iw * 2, ih * 2,
+                                         ir2[0], ir2[1], ir2[2], ir2[3]);
+                ci = 1 - din;
+                if (ci < 0) ci = 0;
+                if (ci > 2) ci = 2;
+            }
+            int ring = co - ci;
+            if (ring <= 0) continue;
+            int cov = ring * permil * 255 / (2 * 1000);
+            if (cov <= 0) continue;
+            blend_px(x, y, 0x000000u, cov);
+        }
+    }
+}
+
 /* 双层柔和阴影：WORK 卡片单层接触；OVERLAY/TOAST 双层。贴边/成组紧贴的块
  * 不投影（接缝处不得造假空隙或暗带），阴影只出现在自由边外侧。 */
 static void paint_halo(block *b) {
@@ -1252,6 +1334,17 @@ static void paint_halo(block *b) {
     flush_edges(b, &fl, &fr, &ft, &fb);
     /* 成组紧贴（上下接兄弟）或贴父上/下边：不投接触/投影层。 */
     if (ft || fb) return;
+
+    int r[4];
+    gui_block_radii(b, r);
+    if (r[0] || r[1] || r[2] || r[3]) {
+        halo_ring(b, r, 1, 180);           /* 接触层：黑 18% */
+        if (el == 2) {
+            halo_ring(b, r, 3, 100);       /* 投影层：黑 10% */
+            halo_ring(b, r, 4, 100);
+        }
+        return;
+    }
 
     uint32_t under = b->parent ? resolve_color(b->parent, 1)
                                : gui_active_style()->bg;
