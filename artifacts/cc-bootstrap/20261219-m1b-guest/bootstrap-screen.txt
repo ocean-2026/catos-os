@@ -1,0 +1,5 @@
+== stage 1 ==
+root@catos:/# /bin/cc.ce /SRC/CC.C /BIN/CC2.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 196608 src 237568 tok 44000 data 163840 sym 1400 st 16 source: /SRC/CC.C 209758 bytes, 42240 tokens code 177631 B, data 74554 B image 252209 bytes OK -> /BIN/CC2.CE [task 1 'cc' exit(0)] root@catos:/# 
+
+== stage 2 ==
+root@catos:/# /BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 196608 src 237568 tok 44000 data 163840 sym 1400 st 16 source: /SRC/CC.C 209758 bytes, 42240 tokens code 177631 B, data 74554 B image 252209 bytes OK -> /BIN/CC3.CE [task 1 'CC2' exit(0)] root@catos:/# 

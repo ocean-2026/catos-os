@@ -1,0 +1,5 @@
+42e260cc78e0a1d1ea4b2076bdc2d8b4e7339a07f790df53123b6f3fdab23957  artifacts/cc-bootstrap/20261219-m1b-guest/CC2.CE
+42e260cc78e0a1d1ea4b2076bdc2d8b4e7339a07f790df53123b6f3fdab23957  artifacts/cc-bootstrap/20261219-m1b-guest/CC3.CE
+1ebedfecae39d84e4b4bbc2d213541f0b0a54a5ffd84fd754fbfd07c674ef0ef  kernel_v25/catos.iso
+6de30d30f536684f76c96803007c8778144a26f2f94773d2f9666b8e816c2786  kernel_v25/extapp/bin/cc.ce
+eeeaa77501de6257a7e54603ee35a4fec0a17ce68b95f4ffbf6992fdc72d4aaf  kernel_v25/build/kernel.bin
