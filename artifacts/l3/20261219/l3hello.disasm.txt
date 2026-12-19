@@ -1,0 +1,67 @@
+
+/tmp/l3tools/h.bin:     file format binary
+
+
+Disassembly of section .data:
+
+00000000 <.data>:
+   0:	8b 1d 98 00 00 02    	mov    ebx,DWORD PTR ds:0x2000098
+   6:	68 30 00 00 02       	push   0x2000030
+   b:	ff 13                	call   DWORD PTR [ebx]
+   d:	81 c4 04 00 00 00    	add    esp,0x4
+  13:	68 4b 00 00 02       	push   0x200004b
+  18:	ff 13                	call   DWORD PTR [ebx]
+  1a:	81 c4 04 00 00 00    	add    esp,0x4
+  20:	68 79 00 00 02       	push   0x2000079
+  25:	ff 13                	call   DWORD PTR [ebx]
+  27:	81 c4 04 00 00 00    	add    esp,0x4
+  2d:	33 c0                	xor    eax,eax
+  2f:	c3                   	ret    
+  30:	4c                   	dec    esp
+  31:	33 20                	xor    esp,DWORD PTR [eax]
+  33:	62 6f 6f             	bound  ebp,QWORD PTR [edi+0x6f]
+  36:	74 73                	je     0xab
+  38:	74 72                	je     0xac
+  3a:	61                   	popa   
+  3b:	70 20                	jo     0x5d
+  3d:	70 72                	jo     0xb1
+  3f:	6f                   	outs   dx,DWORD PTR ds:[esi]
+  40:	74 6f                	je     0xb1
+  42:	74 79                	je     0xbd
+  44:	70 65                	jo     0xab
+  46:	20 4f 4b             	and    BYTE PTR [edi+0x4b],cl
+  49:	0a 00                	or     al,BYTE PTR [eax]
+  4b:	61                   	popa   
+  4c:	73 33                	jae    0x81
+  4e:	38 36                	cmp    BYTE PTR [esi],dh
+  50:	20 2b                	and    BYTE PTR [ebx],ch
+  52:	20 70 61             	and    BYTE PTR [eax+0x61],dh
+  55:	63 6b 63             	arpl   WORD PTR [ebx+0x63],bp
+  58:	65 20 70 72          	and    BYTE PTR gs:[eax+0x72],dh
+  5c:	6f                   	outs   dx,DWORD PTR ds:[esi]
+  5d:	64 75 63             	fs jne 0xc3
+  60:	65 64 20 74 68 69    	gs and BYTE PTR fs:[eax+ebp*2+0x69],dh
+  66:	73 20                	jae    0x88
+  68:	43                   	inc    ebx
+  69:	45                   	inc    ebp
+  6a:	30 31                	xor    BYTE PTR [ecx],dh
+  6c:	20 66 6c             	and    BYTE PTR [esi+0x6c],ah
+  6f:	61                   	popa   
+  70:	74 20                	je     0x92
+  72:	69 6d 61 67 65 0a 00 	imul   ebp,DWORD PTR [ebp+0x61],0xa6567
+  79:	6c                   	ins    BYTE PTR es:[edi],dx
+  7a:	6f                   	outs   dx,DWORD PTR ds:[esi]
+  7b:	61                   	popa   
+  7c:	64 65 64 20 62 79    	fs gs and BYTE PTR fs:[edx+0x79],ah
+  82:	20 43 61             	and    BYTE PTR [ebx+0x61],al
+  85:	74 4f                	je     0xd6
+  87:	53                   	push   ebx
+  88:	20 74 61 73          	and    BYTE PTR [ecx+eiz*2+0x73],dh
+  8c:	6b 5f 73 70          	imul   ebx,DWORD PTR [edi+0x73],0x70
+  90:	61                   	popa   
+  91:	77 6e                	ja     0x101
+  93:	5f                   	pop    edi
+  94:	63 65 0a             	arpl   WORD PTR [ebp+0xa],sp
+  97:	00 00                	add    BYTE PTR [eax],al
+  99:	00 00                	add    BYTE PTR [eax],al
+	...

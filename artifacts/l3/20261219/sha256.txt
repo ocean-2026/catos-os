@@ -1,0 +1,5 @@
+00372603cd007c887b95d620bba8e491ce15a4e72c473e33d6c657acd96dd37a  kernel_v25/extapp/bin/l3hello.ce
+54a52ce6335123b383970be93300994795ffb1ee896a102c3f69021ccf55569f  kernel_v25/catos.iso
+
+-rw-r--r-- 1 user user 12785664 Dec 19 12:13 kernel_v25/catos.iso
+-rw-r--r-- 1 user user      176 Dec 19 12:12 kernel_v25/extapp/bin/l3hello.ce

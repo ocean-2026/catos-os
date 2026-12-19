@@ -78,6 +78,9 @@ FILES += [
 # hand-written scripts/docs that a partial tree may not have.
 OPTIONAL = [
     ("/bin/node.ce",           os.path.join(ROOT, "node", "node.ce")),
+    # L3 MVP: CE01 image produced in-tree by tools/l3 (as386 + packce),
+    # see docs/developer/93-设计规格/kernel/L3原型-2026-12-19.md.
+    ("/bin/l3hello.ce",        os.path.join(ROOT, "extapp", "bin", "l3hello.ce")),
     ("/bin/TEST.JS",           os.path.join(ROOT, "node", "TEST.JS")),
     ("/appdevelop/HELLO.C",    os.path.join(ROOT, "extapp", "docs", "hello_c.txt")),
     ("/bin/OCNTOOLS.CFG",      os.path.join(ROOT, "extapp", "ocntools.cfg")),
