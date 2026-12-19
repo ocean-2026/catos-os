@@ -1402,3 +1402,11 @@ RESULT = GREEN
 - **验证**：me8 构建 `ce`、`pixel` 分片 GREEN（`artifacts/gate/v291final7/`，ce 22:37:18 / pixel 22:52:50）；全量门禁进行中。`tests/pf_repro_mouse.py` 前后对比与 Settings→关→TaskManager→Notepad/Browser 压测复现 **尚未跑完**，故状态=“已缓解、待压力确认”，不宣称根治。
 - **v2.91.1 复现新证据（构建 me12 / payload 3635f2d7，2026-12-20 00:52）**：`tests/pf_repro_mouse.py --runs 2 --group terminal --trajectory hscan --step 24 --interval 0.25 --duration 20` 第 1 轮即命中 `eip=cr2=0x2612520c err=0 cs=8 esp=011f8d94 tid=0`（`artifacts/pf-repro-20261220-005213/run-01/serial.log`），说明 P1–P4 首批补丁**未阻止**该 #PF，也未见 `PF:KS`/`PF:KSREFUSE`。崩溃栈字 `0x010227bf` 符号化 = `_kb_getkey_timed` 中 `call _con_blink_pump` 的下一条指令；`con_blink_pump` 尾跳 `_blink_apply`（0x1015d20）→ 循环 `call _paint`。崩溃时 ebx=ebp=0x34、edi=1、esi=8、eax=0132032c、ecx=1，栈上另有 `_pop_key` 内地址 0x010e0fdc。即崩溃发生在 **任务上下文 blink_apply→paint 路径内**（不是 ISR 嵌套，也非 ksp 切换），下一步应审计 `_paint` 内的间接调用/`be` 钩子/`cells` 迭代与 `_pop_key` 同栈帧交叠，或在 `_paint` 入口对 `be`/函数指针做区间校验。
 - **后续**：跑 `pf_repro_mouse.py` 多轮对比 me7/me8；若仍命中，用 `PF:KSREFUSE`/`PF:SWAP` 槽地址定位写者；still-skip 相交判定如需再补。
+
+### #244 VMware 路径（e1000 + slirp NAT）真实公网请求：HTTP 通、HTTPS 卡在证书解析（未修）
+
+- **证据（2026-12-20 03:2x，构建 b13，payload 069095b1…）**：`tests/curl_https_probe.py`（QEMU `-netdev user,id=n0 -device e1000,netdev=n0 -cpu qemu32 -vga vmware`）：
+  - `curl http://example.com/` → `[curl] OK status=200 bytes=577`（真实公网、宿主机有网；`artifacts/review/v291/curl/http.serial.log`）
+  - `curl https://example.com/` → `TLS:rec msgs=1 port=443 host=example.com` ×2 → **`TLS:cert parse failed host=example.com`** → `[curl] FAIL rc=-9`（`artifacts/review/v291/curl/https.serial.log`）
+- **定位**：`src/tls.c::tls_https_get` 在 `cert_parse_message(body, blen) < 0` 处返回 -9（同 -9 也用于 SKE 验签失败与 `tls_verify_peer` 失败，本次日志明确是 cert parse）。握手已走到 Certificate 消息，ClientHello/ServerHello/套件协商正常。
+- **下一步**：给 `cert_parse_message` 加失败原因探针（链长度/单证书超长/扩展或算法 OID 不支持/时间字段），再补解析支持；或用本地 RSA2048 单证书 + 可信根夹具验证 `tls_verify_peer` 链路。
