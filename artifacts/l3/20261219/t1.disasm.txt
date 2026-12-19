@@ -1,0 +1,26 @@
+
+/tmp/l3tools/t1.bin:     file format binary
+
+
+Disassembly of section .data:
+
+00000000 <.data>:
+   0:	8b c3                	mov    eax,ebx
+   2:	b8 40 e2 01 00       	mov    eax,0x1e240
+   7:	8b 03                	mov    eax,DWORD PTR [ebx]
+   9:	8d 03                	lea    eax,[ebx]
+   b:	53                   	push   ebx
+   c:	5b                   	pop    ebx
+   d:	03 c3                	add    eax,ebx
+   f:	2b c3                	sub    eax,ebx
+  11:	0f af c3             	imul   eax,ebx
+  14:	23 c3                	and    eax,ebx
+  16:	0b c3                	or     eax,ebx
+  18:	33 c0                	xor    eax,eax
+  1a:	3b c3                	cmp    eax,ebx
+  1c:	f7 d8                	neg    eax
+  1e:	f7 d0                	not    eax
+  20:	e9 00 00 00 00       	jmp    0x25
+  25:	e8 00 00 00 00       	call   0x2a
+  2a:	0f 84 f5 ff ff ff    	je     0x25
+  30:	c3                   	ret    
