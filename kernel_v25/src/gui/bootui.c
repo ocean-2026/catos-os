@@ -39,14 +39,16 @@ extern int gui_session_uid(void);
 extern int gui_session_login(const char *name);
 
 /* ---- 品牌调色（开机/登录为固定深色品牌画面，强调色跟随活动 token） ---- */
-#define BU_BG_TOP   0x0A0E16u
-#define BU_BG_BOT   0x161E2Cu
+/* v2.89 视觉精修：底色向桌面中性灰（TOK_DARK bg 0x1E1E26）靠拢，与桌面背景一致；
+ * 不再使用深蓝黑渐变。 */
+#define BU_BG_TOP   0x1E1E26u
+#define BU_BG_BOT   0x1E1E26u
 #define BU_BG_TRACK 0x27324Au
 #define BU_CARD     0x1B2333u
 #define BU_FIELD    0x111826u
 #define BU_TEXT     0xF2F5FAu
 #define BU_MUTED    0x8C97ADu
-#define BU_DIM      0x5D6880u
+#define BU_DIM      0x7E8AA0u
 #define BU_RED      0xFF6B6Bu
 #define BU_WHITE    0xFFFFFFu
 
@@ -611,8 +613,8 @@ static void bu_login_build(void) {
         s_login_date_txt = b_text(s_login_root, &ds, "");
     }
 
-    /* 居中卡片 384x320 */
-    int cardW = 384, cardH = 320;
+    /* 居中卡片 384x308（v2.89：高 320→308，收掉底部偏大留白；内部子块 y 不动） */
+    int cardW = 384, cardH = 308;
     int cardX = (W - cardW) / 2;
     int cardY = H >= 700 ? 236 : 178;
     if (cardY + cardH > H - 32) cardY = H - 32 - cardH;
@@ -837,8 +839,11 @@ int gui_boot_login_flow(void) {
     int reduced = !gui_anim_pref_on();
     bu_palette_init();
     anim_reduced(reduced ? 1 : 0);
+    /* v2.89：开机动画阶段隐藏鼠标指针；进登录界面前恢复（登录/桌面保留指针）。 */
+    gfx24_pointer_suppress(1);
     int rc = bu_boot_play(0, -1, reduced);
     bu_boot_free();
+    gfx24_pointer_suppress(0);
     if (rc < 0 || gui_should_exit()) return 0;
     if (!bu_login_open(1, reduced)) {
         ser_write("GUI:login no-account\n");
@@ -890,9 +895,13 @@ void gui_probe_bootanim(const char *mode) {
             if (hold_f >= BU_BOOT_FRAMES) hold_f = BU_BOOT_FRAMES - 1;
         }
     }
-    int rc = bu_boot_play(1, hold_f, reduced);
+    int rc = 0;
+    /* v2.89：探针停帧截图同样隐藏指针（hold 自旋期间保持隐藏）。 */
+    gfx24_pointer_suppress(1);
+    rc = bu_boot_play(1, hold_f, reduced);
     if (rc == 2) { for (;;) task_sleep_ticks(6); }
     bu_boot_free();
+    gfx24_pointer_suppress(0);
     bu_probe_leave();
 }
 

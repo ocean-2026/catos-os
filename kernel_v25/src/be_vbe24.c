@@ -329,6 +329,7 @@ static void fill(int x, int y, int w, int h, uint32_t c) {
 #define MC_H 12
 static int      mc_valid, mc_x, mc_y;
 static int      mc_visible;            /* arrow is currently shown (retained across restore) */
+static int      mc_suppressed;         /* v2.89: persistent pointer suppress (boot anim) */
 static uint8_t  mc_save[MC_W * MC_H * 4];
 
 /* v2.66: registered by render.c -- force-repaints the CELLS under a pixel
@@ -473,8 +474,14 @@ static void v24_mouse_cursor_hide(void) {
 }
 
 /* 帧后 show：从影子重采最新底色、重画白箭头，仅回拷箭头矩形（dmg 矩形已先到）。
- * GUI 产品路径不经 legacy mouse_cursor，指针坐标在此帧末从鼠标状态取回。 */
+ * GUI 产品路径不经 legacy mouse_cursor，指针坐标在此帧末从鼠标状态取回。
+ * v2.89：mc_suppressed 期间不重绘箭头，先把现存箭头从帧缓冲擦干净。 */
 static void v24_mouse_cursor_show(void) {
+    if (mc_suppressed) {
+        if (mc_valid) mc_restore();
+        mc_visible = 0;
+        return;
+    }
     if (!lfb && !dst_is_shadow()) return;
     int x, y; uint8_t bt;
     mouse_get_state(&x, &y, &bt);
@@ -486,6 +493,16 @@ static void v24_mouse_cursor_show(void) {
     mc_save_and_draw(x, y);
     if (dst_is_shadow())
         vbe24_shadow_blit_rect(mc_x, mc_y, MC_W, MC_H);
+}
+
+/* v2.89: 持久抑制软件指针箭头（开机动画/停帧阶段隐藏）。on=1 隐藏并擦除现存箭头；
+ * on=0 解除，下一帧由 show 钩子按最新鼠标状态重绘。非 vbe24 后端为 no-op（声明在 gfx24.h）。 */
+void gfx24_pointer_suppress(int on) {
+    mc_suppressed = on ? 1 : 0;
+    if (mc_suppressed) {
+        if (mc_valid) mc_restore();
+        mc_visible = 0;
+    }
 }
 
 /* ---- public drawing API (gfx24.h) -------------------------------------- */
