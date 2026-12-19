@@ -38,3 +38,17 @@
 ## 变更记录
 
 - 2026-12-13 R24：对齐现行 cc.c（3,471 行）。刷新类型宽度（short/long/long long/float 占位现状）、位域占位口径、字符符号性残余缺陷（指针解引用路径）；行号锚点重核。旧版按 2,322 行快照所记「short/long/long long 未实现」等结论已过时。
+
+## 2026-12-19 M1b 修订（float/double 落地，覆盖上文条目 2/3/7 与未覆盖条目）
+
+- **条目 2（类型宽度）**：`float=4`（IEEE754 单精度）、`double=8`（IEEE754 双精度）已真落地，
+  x87 硬件求值；不再「4-B 占位」。`sizeof(float)=4`、`sizeof(double)=8`、`sizeof(double*)=4`。
+- **条目 3（对齐）**：局部 double 8 字节槽对齐；全局/结构体成员 double 按 4 字节对齐（i386 默认）。
+- **条目 7（转换截断）**：`(int)float/double` 与浮点→整数转换向零截断（x87 控制字置截断位）。
+- **浮点环境**：`FLT_RADIX=2`、`FLT_ROUNDS=1`（最近偶数）、`FLT_EVAL_METHOD=2`（x87 80 位
+  内部精度求值，float 结果在出栈/写回时舍入到单精度）。`float.h` 为真摄入。
+- **`_Noreturn` / `stdnoreturn.h`**：`_Noreturn` 为函数说明符；`<stdnoreturn.h>` 定义
+  `noreturn` 宏；未包含头时的裸 `noreturn` 报错。
+- **已知缺口**：NaN 比较不做 unordered 精确区分；三元混合 int/double 未做类型修正；
+  浮点 `%`、位运算、unsigned 转换未支持（显式报错）；无 include 守卫。
+- 详见 `cc-M1b-浮点落地-2026-12-19.md`。

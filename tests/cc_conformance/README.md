@@ -1,8 +1,8 @@
-# tests/cc_conformance — cc 一致性用例套件（B5 / M1a 骨架）
+# tests/cc_conformance — cc 一致性用例套件（B5 / M1b）
 
 对应待办 §18.3 第 4 条：freestanding C89 一致性用例，**宿主层运行**，
-不碰 QEMU、不重打 ISO、不跑 14 门。本轮是骨架 + 基线实测；M1b 阶段扩到
-≥300 例（可裁 c-testsuite），并补运行时值断言。
+不碰 QEMU、不重打 ISO、不跑 14 门。本轮是骨架 + 基线实测；M1b 阶段已扩到 **337 例**（301–337 为
+float/double/stdnoreturn 专项），并补运行时值断言（`* exit: N` 经宿主 CE/x87 模拟器校验 ce_main 返回值）。
 
 ## 目录
 
@@ -10,7 +10,7 @@
 tests/cc_conformance/
 ├── run.py            # 宿主 runner：gcc 编 host_shim.c + cc.c，逐例喂 cc，写 results.md
 ├── gen_cases.py      # 用例生成器（重新生成 cases/ 下全部 .c）
-├── cases/            # 71 个 .c 用例（生成产物，可重新生成）
+├── cases/            # 337 个 .c 用例（生成产物，可重新生成）
 ├── results.md        # 真实跑出来的逐例 PASS/FAIL 表（勿手工美化）
 └── README.md
 ```
@@ -44,10 +44,14 @@ python3 tests/cc_conformance/run.py
 | `category` | 覆盖域（见下表） |
 | `baseline` | **预期**基线标签，见下；不是实测结论 |
 | `feature` | 本用例考的语言点 |
+| `expect` | 可选 `reject`：编译必须被拒绝（负向用例） |
+| `exit` | 可选整数：编译后用 `tests/ce_sim.py` 运行，ce_main 返回值必须等于它 |
 
 ## 判分口径（编译级，本轮）
 
-- **PASS**：宿主 cc 退出码 0，且写出非空输出镜像（`.ce`）。
+- **PASS**：宿主 cc 退出码 0，且写出非空输出镜像（`.ce`）；
+  带 `* exit: N` 的用例还须 `ce_sim.py` 运行返回 N；带 `* expect: reject`
+  的负向用例须编译失败。
 - **FAIL**：退出码非零，或无镜像 / 空镜像；诊断列记录首条 `cc:` 行。
 - **SEMI**：编译被接受，但被测的**语义属性** cc 既不检查也不保证。
   R2 起 `const` 赋值、`noreturn` 已改为显式诊断（FAIL），不再静默接受；
@@ -67,7 +71,7 @@ python3 tests/cc_conformance/run.py
 `results.md` 里「基线」与「实际」两列分开记；两者不一致时以**实际**为准，
 并在差距文档里登记原因，不许改结果凑基线。
 
-## 覆盖矩阵（71 例）
+## 覆盖矩阵（M1a 71 例 + M1b 301–337）
 
 | 类别 | 用例 | 对应 §18.3 第 2 条语言点 |
 |------|------|--------------------------|
@@ -93,3 +97,20 @@ python3 tests/cc_conformance/run.py
 2. 诊断只取首条 `cc:` 行；后续行在宿主 cc 输出里，未逐条入库。
 3. 用例只要求 `ce_main` 入口；不含 libc 调用（cc 无标准库，只有自有 API 表）。
 4. 数量口径：本轮 71 例；§18.3 第 4 条的 ≥300 例是 M1b 目标，不在本轮。
+
+## M1b 增量（301–337，37 例）
+
+| 用例 | 覆盖点 |
+|------|--------|
+| 301–305 | float/double 字面量、四则、一元负、f 后缀/scientific |
+| 306–310 | int↔float↔double 提升、六种比较、混合比较、双向强转 |
+| 311–313 | 浮点形参/返回值 ABI、全局 double |
+| 314–317 | 浮点数组/指针算术、结构体 float/double 成员（值/箭头） |
+| 318–323 | 复合赋值、自增自减、三元、逻辑运算、强转链、sizeof |
+| 324–330 | 科学计数、<float.h>、混合交替形参、递归、<stdnoreturn.h> |
+| 331–333 | 负向：裸 noreturn 未包含头、double `%`、double 位运算（须 reject） |
+| 334–337 | float 舍入、5 参数栈偏移、float/double 局部数组初始化 |
+
+> 浮点运行时断言基于 `tests/ce_sim.py` 的 x87 子集解释器（宿主验证用，
+> 不替代 QEMU 客态门禁）；x87 以 80 位内部精度求值（FLT_EVAL_METHOD=2），
+> NaN 比较不做 unordered 精确处理，属已知缺口。

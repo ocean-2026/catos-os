@@ -42,7 +42,7 @@ import gen_cases  # noqa: E402
 
 
 def parse_header(text):
-    meta = {"category": "-", "baseline": "-", "feature": "-", "expect": "-"}
+    meta = {"category": "-", "baseline": "-", "feature": "-", "expect": "-", "exit": "-"}
     for key in meta:
         m = re.search(r"^\s*\*?\s*%s:\s*(.+?)\s*$" % key, text, re.M)
         if m:
@@ -95,7 +95,24 @@ def run_case(host_bin, src, tmpdir):
         "size": size,
         "diag": diag,
         "pass": ok,
+        "out": out,
     }
+
+
+def run_ce_sim(ce_path, timeout=25):
+    """M1b: execute the compiled .ce on the host CE emulator and return
+    (exit_code, diagnostic).  None means the emulator rejected the image."""
+    sim = os.path.join(ROOT, "tests", "ce_sim.py")
+    try:
+        r = subprocess.run([sys.executable, sim, ce_path],
+                           capture_output=True, text=True, timeout=timeout)
+    except Exception as e:  # noqa: BLE001
+        return None, "sim exception: %s" % e
+    m = re.search(r"rc=(-?\d+)", r.stdout)
+    if r.returncode != 0 or not m:
+        tail = (r.stdout + r.stderr).strip().splitlines()
+        return None, "sim: " + (tail[-1] if tail else "no output")
+    return int(m.group(1)), ""
 
 
 def main():
@@ -127,10 +144,25 @@ def main():
         # Negative cases carry "* expect: reject": the compiler MUST refuse
         # them, so "rejected" is the pass condition (and compiling them is a
         # language-semantics bug, not a win).
+        rt = "-"
         if meta["expect"] == "reject":
             ok = not res["pass"]
+            rt = "compile-reject"
         else:
             ok = res["pass"]
+            if ok and meta["exit"] != "-":
+                try:
+                    want = int(meta["exit"])
+                except ValueError:
+                    want = -1
+                ce = res["out"]
+                rc, sdiag = run_ce_sim(ce)
+                ok = (rc == want)
+                rt = ("rc=%s expect=%s" % (rc if rc is not None else "ERR", want))
+                if sdiag:
+                    rt += " " + sdiag[:60]
+                if sdiag:
+                    res["diag"] = sdiag
         verdict = "PASS" if ok else "FAIL"
         if ok:
             n_pass += 1
@@ -143,6 +175,7 @@ def main():
             "feature": meta["feature"],
             "verdict": verdict,
             "size": res["size"],
+            "rt": rt,
             "diag": res["diag"] or "-",
         })
 
@@ -155,17 +188,17 @@ def main():
     lines.append("- 用例总数: **%d**" % len(rows))
     lines.append("- 实际 PASS: **%d**；实际 FAIL: **%d**" % (n_pass, n_fail))
     lines.append("")
-    lines.append("> 判定口径：编译级。PASS = cc 退出 0 且产出非空镜像；"
-                 "FAIL = 退出非零/无镜像/空镜像。运行时值与内存布局不在本轮校验范围"
-                 "（需门禁/QEMU 环境）。基线大量 FAIL 是当前语言面缺口的真实反映，"
-                 "未做美化。\n")
-    lines.append("| # | 用例 | 类别 | 基线 | 实际 | 镜像 B | 诊断 |")
-    lines.append("|---|------|------|------|------|--------|------|")
+    lines.append("> 判定口径：编译级 + M1b 起带 `* exit: N` 的用例经 "
+                 "`tests/ce_sim.py`（宿主 CE/x87 模拟器）运行并校验 ce_main 返回值。"
+                 "PASS = 编译成功且（有 exit 时）运行返回期望值；reject 用例要求编译拒绝。"
+                 "基线 FAIL 数保留为历史对照，不美化。\n")
+    lines.append("| # | 用例 | 类别 | 基线 | 实际 | 镜像 B | 运行 | 诊断 |")
+    lines.append("|---|------|------|------|------|--------|------|------|")
     for i, r in enumerate(rows, 1):
-        diag = r["diag"].replace("|", "\\|")
-        lines.append("| %d | `%s` | %s | %s | **%s** | %d | %s |" % (
+        diag = r["diag"].replace("|", "\\|")[:80]
+        lines.append("| %d | `%s` | %s | %s | **%s** | %d | %s | %s |" % (
             i, r["file"], r["category"], r["baseline"], r["verdict"],
-            r["size"], diag))
+            r["size"], r["rt"], diag))
     lines.append("")
 
     with open(RESULTS_MD, "w", encoding="utf-8") as f:
