@@ -7510,6 +7510,23 @@ void gui_shell_cmd(const char *arg) {
     int wizard_first = !boot_mode_is_preview() && instwiz_not_installed()
                        && ata_drive_count() > 0;
     if (!free_sample && !flush_probe && !wizard_first) gui_demo_build();
+    /* v2.88 修（A1 残影）：wizard-first 不铺 demo 桌面壳，但 v2.88 起进桌面之前
+     * 开机动画/登录界面刚在帧缓冲上画过；它们的块树释放后不会擦屏，向导窗口
+     * 外只剩旧像素（实测 install-boot stepA 截图见开机进度条 + 登录卡片残影）。
+     * 补一张与桌面同色的全出血底色（仅 LAYER_BG，不建任务栏/图标），把旧像素盖掉。 */
+    if (wizard_first) {
+        block *wroot = gui_root_block();
+        wroot->w = disp_w(); wroot->h = disp_h();
+        wroot->pad_l = 64; wroot->pad_r = 64; wroot->pad_t = 64; wroot->pad_b = 64;
+        blk_spec wbg = spec_panel(LAYER_BG, disp_w(), disp_h(), 0);
+        block_id wbg_id = b_rect(wroot->id, &wbg);
+        if (wbg_id) {
+            btable_get(wbg_id)->bleed = 1;
+            /* create_block 只置 dirty_layout；随后 gui_instwiz_open 里的 layout_run
+             * 会把它清掉，gui_frame 快照就跳过这张底 → 残影仍在。显式标漆脏保住它。 */
+            gui_mark_dirty(wbg_id);
+        }
+    }
     /* ui-shell-1211：任务栏固定项套用 + 应用图标取证入口（与向导优先互不干扰，
      * 向导会话下固定项套用无害、图标取证探针不会与向导同时开启）。 */
     if (pins_mode) pins_apply(pins_mode);
