@@ -112,6 +112,7 @@ void        con_set_out_indent(int on);   /* v2.73: CLI output 2-space indent */
 void        con_flush_utf8(void);            /* flush a dangling sequence */
 /* Called from the 100 Hz PIT IRQ: animates BLINK and the software cursor. */
 void        con_tick(void);
+void        con_blink_pump(void);
 
 /* Colour setters.  The uint8_t forms take CLUT indices (0..255); the
  * _rgb forms take a literal 0x00RRGGBB and work at full depth on VBE. */

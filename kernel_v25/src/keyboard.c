@@ -4,6 +4,7 @@
 #include "vga.h"
 #include "ime.h"
 #include "mouse.h"
+#include "render.h"
 #include "clip.h"
 #include "task.h"
 #include "pf_rag.h"
@@ -189,6 +190,7 @@ static int kb_next_scancode(void) {
     for (;;) {
         usb_service();                     /* v2.29: latch hot-plug attach */
         con_mouse_poll();                  /* v2.57: drain mouse events    */
+        con_blink_pump();                  /* v2.91.1: task-context blink/wheel paint */
         int sc = scq_pop();
         if (sc >= 0) return sc;
         /* poll, don't block: usb_service() must run even with no key
@@ -203,6 +205,7 @@ static int kb_next_scancode_timed(uint32_t deadline) {
     for (;;) {
         usb_service();                     /* v2.29 */
         con_mouse_poll();                  /* v2.57 */
+        con_blink_pump();
         int sc = scq_pop();
         if (sc >= 0) return sc;
         if ((int32_t)(timer_ticks - deadline) >= 0) return -1;

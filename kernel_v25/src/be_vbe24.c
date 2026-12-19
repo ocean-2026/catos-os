@@ -759,18 +759,17 @@ uint32_t gfx24_getpx(int x, int y) {
  * 时不清零（新帧才逐字节清零），影子若留旧堆数据，后续被遮挡区一旦露出会
  * 烙上与本屏无关的杂色；首帧先与屏幕对齐。sink 关闭时 getpx 读 LFB。 */
 static void shadow_seed_from_lfb(void) {
-    if (!g_shadow || !lfb) return;
-    int sw = (int)g_shadow_w, sh = (int)g_shadow_h;
-    for (int y = 0; y < sh; y++) {
-        for (int x = 0; x < sw; x++) {
-            uint32_t c = gfx24_getpx(x, y);
-            uint8_t *p = g_shadow + (uint32_t)y * g_shadow_pitch
-                         + (uint32_t)x * 3u;
-            p[0] = (uint8_t)c;
-            p[1] = (uint8_t)(c >> 8);
-            p[2] = (uint8_t)(c >> 16);
-        }
-    }
+    if (!g_shadow) return;
+    /* v2.91.1 P3 (#243/"重启仍花屏"): 旧实现把当前 LFB 整屏拷进影子。热重启
+     * / VMware 关 CPU 后 VRAM 里残留的是上次崩溃帧的彩色噪声，拷贝等于把
+     * 脏数据当成"已绘制内容"：本帧 damage 未覆盖的区域会永久沿用这些噪声
+     * （开始菜单左上角、任务栏条带等）。改为种子清成纯黑，未重绘区域只可能
+     * 是干净底色，绝不再继承 LFB 残留。 */
+    int sh = (int)g_shadow_h;
+    uint32_t bytes = (uint32_t)sh * g_shadow_pitch;
+    volatile uint8_t *p = (volatile uint8_t *)g_shadow;
+    for (uint32_t i = 0; i < bytes; i++) p[i] = 0;
+    ser_write("GUI:shadow seed=zero (lfb inherit disabled)\n");
 }
 
 /* Fixed picture.  Coordinates/colours are asserted byte-for-byte by

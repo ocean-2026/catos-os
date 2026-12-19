@@ -168,6 +168,8 @@ uint8_t *surf_acquire(block_id id, int w, int h, uint32_t *pitch) {
         if (pool_bytes + bytes > SURF_BUDGET_BYTES) { c_alloc_fail++; return 0; }
         uint8_t *raw = kvmalloc(bytes + 2u * SURF_GUARD, 0);
         if (!raw) { c_alloc_fail++; return 0; }
+        /* v2.91.1 P3: kvmalloc 不清零，复用 extent 会带旧帧像素 -> 新缓冲整块清底。 */
+        { volatile uint8_t *z = (volatile uint8_t *)e->buf; for (uint32_t i = 0; i < bytes; i++) z[i] = 0; }
         e->raw = raw; e->buf = raw + SURF_GUARD;
         e->w = (uint32_t)w; e->h = (uint32_t)h;
         e->pitch = (uint32_t)w * 3u; e->bytes = bytes; e->id = id;

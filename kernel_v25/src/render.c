@@ -477,22 +477,30 @@ static void blink_apply(void) {
     if (be->draw_cursor) paint(cur_x, cur_y);
 }
 
+/* v2.91.1 P2 (#243/H2): timer ISR 只翻相位、置标志，绝不在中断上下文绘制
+ * （旧的 blink_apply/con_scrollback 在 IRQ0 里跑 paint()，ISR 栈深与重入
+ * 放大协作帧被踩的概率）。真正重绘下沉到任务上下文 con_blink_pump()。 */
+static volatile int wheel_pending;
+int con_scrollback(int delta);
 void con_tick(void) {
     if (!be) return;
-    /* v2.62: drain wheel notches buffered by IRQ12 at a render-safe point.
-     * This runs every 10 ms regardless of blink phase, so wheel scrolling
-     * responds even while a foreground task owns the shell (the old code
-     * only polled the mouse inside the keyboard read loop). */
-    if (!render_busy) {
-        int w = mouse_take_wheel();
-        if (w) con_scrollback(w > 0 ? (w > 8 ? 24 : w * 3)
-                                     : (w < -8 ? -24 : w * 3));
-    }
+    int w = mouse_take_wheel();
+    if (w) wheel_pending = w;
     if (++blink_ticks < BLINK_TICKS) return;
     blink_ticks = 0;
     blink_phase ^= 1u;
-    if (!render_busy) { blink_pending = 0; blink_apply(); }
-    else               blink_pending = 1;
+    blink_pending = 1;
+}
+
+void con_blink_pump(void) {
+    if (!be || render_busy) return;
+    int w = wheel_pending;
+    if (w) {
+        wheel_pending = 0;
+        con_scrollback(w > 0 ? (w > 8 ? 24 : w * 3)
+                             : (w < -8 ? -24 : w * 3));
+    }
+    if (blink_pending) { blink_pending = 0; blink_apply(); }
 }
 
 static void render_flush(void) {

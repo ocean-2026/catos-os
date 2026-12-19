@@ -368,19 +368,54 @@ static void schedule_to(task_t *next) {
                     ser_hex(" tid=", next->tid);
                     ser_hex(" rf=", next->resume_frame);
                     ser_hex(" cur=", cur_task->tid);
+                    ser_hex(" slot=", (uint32_t)&next->ksp);
                     ser_write("\n");
+                    /* v2.91.1 P1 (#243): 协作帧非法 -> 拒绝切换并回 idle(ring0) 继续，
+                     * 不执行野 ret；坏任务转 T_READY 等待下次被调度重试。 */
+                    ser_write("PF:KSREFUSE tid="); ser_hex("", next->tid);
+                    ser_hex(" cur=", prev ? prev->tid : 0xffffffffu);
+                    ser_write("\n");
+                    next->state = T_READY;
+                    if (prev && prev != next) { cur_task = prev; prev->state = T_RUNNING; }
+                    return;
                 }
             } else {
                 ser_write("PF:KS bad-ksp="); ser_hex("", gks);
                 ser_hex(" tid=", next->tid);
                 ser_hex(" rf=", next->resume_frame);
                 ser_hex(" cur=", cur_task->tid);
+                ser_hex(" slot=", (uint32_t)&next->ksp);
                 ser_write("\n");
+                ser_write("PF:KSREFUSE tid="); ser_hex("", next->tid);
+                ser_hex(" cur=", prev ? prev->tid : 0xffffffffu);
+                ser_write("\n");
+                next->state = T_READY;
+                if (prev && prev != next) { cur_task = prev; prev->state = T_RUNNING; }
+                return;
             }
         }
 #endif
         cpu_switch_to(&prev->ksp, next->ksp);
         /* returned => we are `prev`, rescheduled onto our old stack */
+#if CATOS_PF_KSP_GUARD
+        {
+            uint32_t rks = prev->ksp;
+            int r_ok = (rks >= 0x011d78a0u && rks < 0x011db8a0u) ||
+                       (rks >= 0x01300000u && rks < 0x01310000u);
+            if (r_ok) {
+                uint32_t rra = *(uint32_t *)(rks + 0x10);
+                if (!(rra >= 0x01000000u && rra < 0x01b00000u)) {
+                    ser_write("PF:SWAP after-return bad-ra="); ser_hex("", rra);
+                    ser_hex(" ksp=", rks); ser_hex(" tid=", prev->tid);
+                    ser_hex(" slot=", (uint32_t)&prev->ksp);
+                    ser_write("\n");
+                }
+            } else {
+                ser_write("PF:SWAP after-return bad-ksp="); ser_hex("", rks);
+                ser_hex(" tid=", prev->tid); ser_write("\n");
+            }
+        }
+#endif
         return;
     }
     /* park ourselves, then enter ring3 through its saved frame */

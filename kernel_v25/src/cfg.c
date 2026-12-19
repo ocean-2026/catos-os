@@ -163,21 +163,41 @@ static int get_cb(const char *key, const char *val, void *ud) {
     return 0;
 }
 
+static int join_sibling(const char *path, const char *suffix, char *out, int cap);
+#define join_sibling_fwd join_sibling
+static int cfg_get_raw(const char *path, const char *key, char *out, int cap, int *parsed) {
+    static char buf[CFG_BUF_MAX + 1];
+    int n = fs_read_text(path, buf, (int)sizeof(buf) - 1);
+    *parsed = 0;
+    if (n <= 0) return 0;
+    buf[n] = 0;
+    *parsed = n;
+    struct get_ud u = { key, out, cap, 0 };
+    struct walk_ud w = { get_cb, &u, 0, 0 };
+    cfg_parse_text(buf, path, &w);
+    return u.found;
+}
+
 int cfg_get(const char *path, const char *key, char *out, int cap) {
     if (!path || !*path || !key || !out || cap < 1) return -1;
     out[0] = 0;
     if (!fs_fs_ready()) return -1;
 
-    static char buf[CFG_BUF_MAX + 1];
-    int n = fs_read_text(path, buf, (int)sizeof(buf) - 1);
-    if (n <= 0) return 0;
-    buf[n] = 0;
-
-    struct get_ud u = { key, out, cap, 0 };
-    struct walk_ud w = { get_cb, &u, 0, 0 };
-    cfg_parse_text(buf, path, &w);
-
-    if (u.found) {
+    int parsed = 0;
+    int found = cfg_get_raw(path, key, out, cap, &parsed);
+    if (!found) {
+        /* v2.91.1: 主文件缺失/撕裂/没命中 -> 回退 <path>.bak（cfg_set 的提交前备份）。 */
+        char bak[80];
+        if (join_sibling_fwd(path, ".bak", bak, (int)sizeof(bak)) == 0) {
+            int p2 = 0;
+            if (cfg_get_raw(bak, key, out, cap, &p2)) {
+                found = 1;
+                ser_write("CFG:fallback-bak path="); ser_write(path);
+                ser_write(" key="); ser_write(key); ser_write("\n");
+            }
+        }
+    }
+    if (found) {
         ser_write("CFG:get key=");
         ser_write(key);
         ser_write(" val=");
