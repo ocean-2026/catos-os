@@ -122,3 +122,6 @@ CatOS[经验] 给自举编译器加语言特性时，把"预算自检"做成固�
 - CatOS[经验] **电源收口要以中央入口为唯一闸门**：`sys_shutdown()` 集中做首启拒绝、脏记事本守卫、FS/设备卸载与 ACPI/8042 复位；所有旁路（SAK 面板/文本 SAK）禁止裸 8042 复位，必须走中央入口，否则闸门可被旁路绕过。
 - CatOS[经验] **开机动画柔光背光预计算覆盖率图**：`bootui.c` 原来每帧画 8 层大盘 `gui_fill_round_rect`（逐像素 SDF + 混合）是最大热点。构建期按最大呼吸半径算一张 uint8 覆盖率图（各环 permil 叠加），逐帧按当前 R 定点缩放采样并 `gfx24_putpx` 直接混色；QEMU 实测 84 帧 avg 59ms→39ms、total 4970ms→3290ms（约 -34%），84×50ms 契约与 bootlogin 门禁口径不变。
 - CatOS[经验] **安装向导放大字号的正确姿势**：正文/选项行直接 `gui_draw_text_utf8(..., 2)` 自绘（干净 2×）；标题/按钮若走 `b_text/b_button` 用 `blk_spec.scale=2` 需先修 `draw_line` 的 4 重绘制 bug；窗口/行高/按钮尺寸按 800×600 重算（680×510、行高 46、按钮 150×40），长句要缩短避免 2× 越界。
+
+CatOS[v2.91.1] 门禁续跑模式：宿主会周期性清理长进程，全量 21 门单次跑不完时，把 gate_all.sh 的 pixel 循环做成按组断点续跑（读已 PASS 的组跳过），runner 用 `>> runner.log` 追加并复用 `.ok-<shard>` 标记；install-boot 三段按新产品口径（wizard-first 免密直入桌面：无 `GUI:login ready`；已装盘 `BOOT:autostart desktop`+`GUI:login auto`+`GUI:desktop ready`）更新期望，且 IB: 里程碑用 wait: 而非 need:（异步打点竞态）。最终 g8：21/21 logs verified、log content OK、pixel all PASS、install-boot GREEN（build.log 为 --no-build 分片时缺失，补跑一次确定性构建落 build.log 即可）。
+CatOS[v2.91.1] build.sh iso 是确定性的：同源码重编 kernel.bin/catos.iso sha 完全一致（3635f2d7…/290992f7… 复现），因此可用重编产物补 build.log 而不改变被门禁验证的载荷。
