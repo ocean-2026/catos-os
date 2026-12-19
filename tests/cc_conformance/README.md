@@ -1,7 +1,7 @@
 # tests/cc_conformance — cc 一致性用例套件（B5 / M1b）
 
 对应待办 §18.3 第 4 条：freestanding C89 一致性用例，**宿主层运行**，
-不碰 QEMU、不重打 ISO、不跑 14 门。本轮是骨架 + 基线实测；M1b 阶段已扩到 **337 例**（301–337 为
+不碰 QEMU、不重打 ISO、不跑 14 门。本轮是骨架 + 基线实测；M1b 阶段已扩到 **342 例**（301–342 为
 float/double/stdnoreturn 专项），并补运行时值断言（`* exit: N` 经宿主 CE/x87 模拟器校验 ce_main 返回值）。
 
 ## 目录
@@ -10,7 +10,7 @@ float/double/stdnoreturn 专项），并补运行时值断言（`* exit: N` 经�
 tests/cc_conformance/
 ├── run.py            # 宿主 runner：gcc 编 host_shim.c + cc.c，逐例喂 cc，写 results.md
 ├── gen_cases.py      # 用例生成器（重新生成 cases/ 下全部 .c）
-├── cases/            # 337 个 .c 用例（生成产物，可重新生成）
+├── cases/            # 342 个 .c 用例（生成产物，可重新生成）
 ├── results.md        # 真实跑出来的逐例 PASS/FAIL 表（勿手工美化）
 └── README.md
 ```
@@ -50,8 +50,8 @@ python3 tests/cc_conformance/run.py
 ## 判分口径（编译级，本轮）
 
 - **PASS**：宿主 cc 退出码 0，且写出非空输出镜像（`.ce`）；
-  带 `* exit: N` 的用例还须 `ce_sim.py` 运行返回 N；带 `* expect: reject`
-  的负向用例须编译失败。
+  带 `* exit: N` 的用例还须 `ce_sim.py` 运行返回 N 且退出时 x87 栈平衡；
+  带 `* expect: reject` 的负向用例须干净拒绝（exit=1 且带 `cc:` 诊断，崩溃不计通过）。
 - **FAIL**：退出码非零，或无镜像 / 空镜像；诊断列记录首条 `cc:` 行。
 - **SEMI**：编译被接受，但被测的**语义属性** cc 既不检查也不保证。
   R2 起 `const` 赋值、`noreturn` 已改为显式诊断（FAIL），不再静默接受；
@@ -71,7 +71,7 @@ python3 tests/cc_conformance/run.py
 `results.md` 里「基线」与「实际」两列分开记；两者不一致时以**实际**为准，
 并在差距文档里登记原因，不许改结果凑基线。
 
-## 覆盖矩阵（M1a 71 例 + M1b 301–337）
+## 覆盖矩阵（M1a 71 例 + M1b 301–342）
 
 | 类别 | 用例 | 对应 §18.3 第 2 条语言点 |
 |------|------|--------------------------|
@@ -98,7 +98,7 @@ python3 tests/cc_conformance/run.py
 3. 用例只要求 `ce_main` 入口；不含 libc 调用（cc 无标准库，只有自有 API 表）。
 4. 数量口径：本轮 71 例；§18.3 第 4 条的 ≥300 例是 M1b 目标，不在本轮。
 
-## M1b 增量（301–337，37 例）
+## M1b 增量（301–342，42 例）
 
 | 用例 | 覆盖点 |
 |------|--------|
@@ -110,6 +110,7 @@ python3 tests/cc_conformance/run.py
 | 324–330 | 科学计数、<float.h>、混合交替形参、递归、<stdnoreturn.h> |
 | 331–333 | 负向：裸 noreturn 未包含头、double `%`、double 位运算（须 reject） |
 | 334–337 | float 舍入、5 参数栈偏移、float/double 局部数组初始化 |
+| 338–342 | 全局 float/double 标量/数组整型常量初始化（P1 整改，fp_int_bits） |
 
 > 浮点运行时断言基于 `tests/ce_sim.py` 的 x87 子集解释器（宿主验证用，
 > 不替代 QEMU 客态门禁）；x87 以 80 位内部精度求值（FLT_EVAL_METHOD=2），
