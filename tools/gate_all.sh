@@ -172,11 +172,12 @@ want locktest && run locktest 300 python3 tests/locktest_probe.py "$ISO"
 if want pixel; then
     # v2.91.1: 断点续跑——已在本 OUT 的 pixel.log 里 RESULT=PASS 的组跳过（断言不变），
     # 适配宿主环境周期性清理长进程、单分片无法连续跑满 15 分钟的现状。
-    if [ -f "$OUT/pixel.log" ]; then
-        [ -f "$OUT/.pixel-resume" ] || rm -f "$OUT/pixel.log"
+    if [ -s "$OUT/pixel.log" ] && head -1 "$OUT/pixel.log" | grep -q "^SHA256 $SHA "; then
+        :   # 续跑：保留已累积的组结果，不截断
+    else
+        stamp pixel
     fi
     touch "$OUT/.pixel-resume"
-    stamp pixel
     pixel_rc=0
     for pg in dark dots dots-hc dots-term tbar-keys dlg corner st-grow im-grow br-grow; do
         if grep -q "^--- pixel group=$pg" "$OUT/pixel.log" 2>/dev/null && \
