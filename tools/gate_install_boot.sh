@@ -104,14 +104,13 @@ step_a() {  # $1 = blank disk path
     # 启动期里程碑用 wait: 轮询等产出，不用 need: 即时判定：installed=no /
     # boot-branch=wizard-first 紧随 iso-grub 之后异步打点，5.0 s 内可能尚未落盘，
     # need: 会在该行产出前误判 MISSING（2026-12-14 IB300 单段 RC=0 复现竞态）。
+    # v2.91.1: wizard-first 首启免密 system 自动登录直入桌面并自动弹安装向导，无登录卡片。
     run_q stepA "$OUT/stepA-install.log" a \
         --iso "$K/catos.iso" --disk "$1" \
         --step "wait:IB:boot=iso-grub magic=0x2badb002" \
         --step "wait:IB:installed=no" \
         --step "wait:IB:boot-branch=wizard-first" \
         --step "wait:IB:desktop-up mode=vbe24" \
-        --step "wait:GUI:login ready" \
-        --step "keyraw:ret" \
         --step "wait:IB:ui-open" \
         --step "wait:IB:ui-step=lang" \
         --step "keyraw:ret" \
@@ -127,19 +126,19 @@ step_a() {  # $1 = blank disk path
 }
 
 step_b() {  # $1 = installed disk (in place; readback is what counts)
+    # v2.91.1: 已安装盘冷启动/重启直接免密进桌面（BOOT:autostart desktop + GUI:login auto），
+    # 不再停文本 shell 手敲 gui，也不再停登录卡片。
     run_q stepB "$OUT/stepB-disk.log" b \
         --disk "$1" \
-        --step "wait:S9 shell prompt ready" \
         --step "forbid:BOOTDEV:iso-grub" \
         --step "need:BOOTDEV:disk-stage1 magic=0x43415431 stage1_param=ok" \
-        --step "need:IB:installed=yes" \
-        --step "need:IB:boot-branch=installed-shell" \
-        --step "shot:B1-disk-desktop" \
-        --step "key:gui" \
-        --step "wait:IB:desktop-up" \
-        --step "wait:GUI:login ready" \
-        --step "keyraw:ret" \
+        --step "wait:IB:installed=yes" \
+        --step "wait:IB:boot-branch=installed-shell" \
+        --step "wait:BOOT:autostart desktop" \
+        --step "wait:IB:desktop-up mode=vbe24" \
+        --step "wait:GUI:login auto" \
         --step "wait:GUI:desktop ready" \
+        --step "shot:B1-disk-desktop" \
         --step "shot:B2-desktop" \
         --step "keyraw:esc" \
         --step "sleep:3" \
@@ -152,11 +151,13 @@ step_b() {  # $1 = installed disk (in place; readback is what counts)
 step_c() {  # $1 = disk carrying the persisted setting
     run_q stepC "$OUT/stepC-reboot.log" c \
         --disk "$1" \
-        --step "wait:S9 shell prompt ready" \
         --step "need:BOOTDEV:disk-stage1 magic=0x43415431" \
-        --step "need:IB:installed=yes" \
-        --step "need:IB:boot-branch=installed-shell" \
-        --step "need:IB:cfg accent=$ACCENT" \
+        --step "wait:IB:installed=yes" \
+        --step "wait:IB:boot-branch=installed-shell" \
+        --step "wait:IB:cfg accent=$ACCENT" \
+        --step "wait:BOOT:autostart desktop" \
+        --step "wait:GUI:login auto" \
+        --step "wait:GUI:desktop ready" \
         --step "shot:C1-reboot-persisted"
 }
 
