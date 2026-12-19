@@ -1408,6 +1408,11 @@ RESULT = GREEN
 - **v2.91.1 复现新证据（构建 me12 / payload 3635f2d7，2026-12-20 00:52）**：`tests/pf_repro_mouse.py --runs 2 --group terminal --trajectory hscan --step 24 --interval 0.25 --duration 20` 第 1 轮即命中 `eip=cr2=0x2612520c err=0 cs=8 esp=011f8d94 tid=0`（`artifacts/pf-repro-20261220-005213/run-01/serial.log`），说明 P1–P4 首批补丁**未阻止**该 #PF，也未见 `PF:KS`/`PF:KSREFUSE`。崩溃栈字 `0x010227bf` 符号化 = `_kb_getkey_timed` 中 `call _con_blink_pump` 的下一条指令；`con_blink_pump` 尾跳 `_blink_apply`（0x1015d20）→ 循环 `call _paint`。崩溃时 ebx=ebp=0x34、edi=1、esi=8、eax=0132032c、ecx=1，栈上另有 `_pop_key` 内地址 0x010e0fdc。即崩溃发生在 **任务上下文 blink_apply→paint 路径内**（不是 ISR 嵌套，也非 ksp 切换），下一步应审计 `_paint` 内的间接调用/`be` 钩子/`cells` 迭代与 `_pop_key` 同栈帧交叠，或在 `_paint` 入口对 `be`/函数指针做区间校验。
 - **后续**：跑 `pf_repro_mouse.py` 多轮对比 me7/me8；若仍命中，用 `PF:KSREFUSE`/`PF:SWAP` 槽地址定位写者；still-skip 相交判定如需再补。
 
+- **#244 已修复（2026-12-20 04:53，commit 随本次推送）**：真实 `curl https://example.com/` → `[curl] OK status=200 bytes=577`（`artifacts/review/v291/curl/https.serial.log`；同一启动 `curl http://example.com/` 也 200/577）。根因两处均在 `src/tls.c`：
+  1. `spki_parse()` 把 EC 公钥的 AlgorithmIdentifier OID 与 **secp256r1 曲线 OID (…3.1.7)** 比较，实际应为 **id-ecPublicKey (1.2.840.10045.2.1)**；新增 `OID_EC_PUBKEY` 比较算法 OID，并在存在参数 OID 时校验必须是 `OID_SECP256R1`。
+  2. `ecdsa_decode_rs()` 中 `der_child()` 语义是 `off = TLV 结束处`，读完外层 SEQUENCE 后未把 `off` 回退到内容起点，导致 `der_read_int()` 永远失败 → SKE 的 ECDSA 验签失败。修：`off = vo;`。
+  - 诊断探针保留：`cert_parse_message/one` 失败返回 `-__LINE__`，`tls_https_get` 打 `TLS:certfail code=<msg行> inner=<one行> blen=`，不成功不打印。
+  - 旁注：HTTP 偶发 `[curl] FAIL rc=-5`（`netstack.c:1286 tcp.rcv_buf_len<=0` 收包超时），重试即 200；属 slirp 抖动，暂记观察项。
 ### #244 VMware 路径（e1000 + slirp NAT）真实公网请求：HTTP 通、HTTPS 卡在证书解析（未修）
 
 - **证据（2026-12-20 03:2x，构建 b13，payload 069095b1…）**：`tests/curl_https_probe.py`（QEMU `-netdev user,id=n0 -device e1000,netdev=n0 -cpu qemu32 -vga vmware`）：

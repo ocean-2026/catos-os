@@ -132,3 +132,5 @@ CatOS[v2.91.1] gate pixel 续跑陷阱：`stamp pixel` 用 `>` 截断日志，�
 CatOS[v2.91.1] #243 长压测取证要点：pf_repro_mouse.py 的 no-crash 轮数不足以宣称根治（b13 上 2 好 1 坏）；崩溃 esp 固定(011f8d94)、ksp=011f8e34 只差 0xA0，说明故障在浅栈处（大量栈未用），结合崩溃前最后一条业务日志(`GUI:frame`/`corner cap2`/`SURF:stat`)可缩小到对应渲染函数的局部缓冲溢出或坏函数指针，而不是深递归。
 
 CatOS[v2.91.1] -fstack-protector-all 在 freestanding 内核里全局开要慎重：会与手写 ISR/栈切换打架（#UD eip=000a0001）；只能按文件局部开（需要提供 __stack_chk_guard 全局与 __stack_chk_fail 端口打印）。另外 kernel_v25 的 source 列表里加任何新 .c 都会改变链接布局与载荷 sha（069095b1 → 7c8e02bb），诊断改动必须回退后重编复现原 sha 才能保住门禁证据有效性。
+
+CatOS[v2.91.1] DER 解析通用判例：der_child() 是游标式（入口=TLV起点，出口=TLV末尾）；读取某个 SEQUENCE 的子项前必须 `off = vo` 回到内容起点。SPKI 的 EC 公钥算法 OID 是 id-ecPublicKey(1.2.840.10045.2.1)，曲线 OID secp256r1(1.2.840.10045.3.1.7) 只是参数；两者混淆会让所有 ECDSA 证书解析失败。

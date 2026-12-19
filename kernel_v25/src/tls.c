@@ -405,6 +405,7 @@ static int oid_eq(const uint8_t *v, int vl, const uint8_t *oid, int ol) {
 /* DER OID value bytes (content only, no 06 tag). */
 static const uint8_t OID_RSA_ENC[]  = {0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x01};
 static const uint8_t OID_SECP256R1[]= {0x2a,0x86,0x48,0xce,0x3d,0x03,0x01,0x07};
+static const uint8_t OID_EC_PUBKEY[]= {0x2a,0x86,0x48,0xce,0x3d,0x02,0x01};   /* 1.2.840.10045.2.1 id-ecPublicKey */
 static const uint8_t OID_CN[]       = {0x55,0x04,0x03};
 static const uint8_t OID_SAN[]      = {0x55,0x1d,0x11};   /* 2.5.29.17 id-ce-subjectAltName */
 
@@ -513,11 +514,14 @@ static int spki_parse(const uint8_t *spki, int spki_len, tls_cert_t *c) {
     uint8_t oid_tag; int o_vo, o_vl;
     if (der_child(spki, a_vo + a_vl, &ooff, &oid_tag, &o_vo, &o_vl) != 0) return -1;
     int is_rsa = oid_eq(spki + o_vo, o_vl, OID_RSA_ENC, 9);
-    int is_ec   = oid_eq(spki + o_vo, o_vl, OID_SECP256R1, 8);
+    int is_ec   = oid_eq(spki + o_vo, o_vl, OID_EC_PUBKEY, 7);
     if (!is_rsa && !is_ec) return -1;
     {
-        uint8_t pt; int pvo, pvl;   /* consume NULL param if present */
-        der_child(spki, a_vo + a_vl, &ooff, &pt, &pvo, &pvl);
+        uint8_t pt; int pvo, pvl;   /* consume NULL (RSA) or namedCurve (EC) param if present */
+        if (der_child(spki, a_vo + a_vl, &ooff, &pt, &pvo, &pvl) == 0 && is_ec && pt == 0x06) {
+            /* v2.91.1 #244: only secp256r1 named curve is supported by uECC */
+            if (!oid_eq(spki + pvo, pvl, OID_SECP256R1, 8)) return -1;
+        }
     }
     /* subjectPublicKey BIT STRING (sibling after the alg SEQUENCE) */
     if (der_child(spki, spki_len, &off, &tag, &b_vo, &b_vl) != 0 || tag != 0x03) return -1;
@@ -563,70 +567,72 @@ static void san_parse_extension(const uint8_t *ext, int ext_len, tls_cert_t *c) 
 }
 
 /* Parse one DER certificate into c. Returns 0 / -1. */
+static int cert_fail_code;
+
 static int cert_parse_one(const uint8_t *cert, int certlen, tls_cert_t *c) {
     memset(c, 0, sizeof(*c));
     int off = 0;
     uint8_t tag; int vo, vl;
-    if (der_child(cert, certlen, &off, &tag, &vo, &vl) != 0 || tag != 0x30) return -1;
+    if (der_child(cert, certlen, &off, &tag, &vo, &vl) != 0 || tag != 0x30) return -__LINE__;
     int o_end = vo + vl;
 
     /* tbsCertificate (capture the full DER SEQUENCE: tag+length+content, as
      * the CA signature is computed over that encoded TBSCertificate). */
     int tbs_start = vo;
     int tbs_off = vo;
-    if (der_child(cert, o_end, &tbs_off, &tag, &vo, &vl) != 0 || tag != 0x30) return -1;
+    if (der_child(cert, o_end, &tbs_off, &tag, &vo, &vl) != 0 || tag != 0x30) return -__LINE__;
     int tbs_raw_len = (vo + vl) - tbs_start;
-    if (tbs_raw_len > (int)sizeof(c->tbs)) return -1;
+    if (tbs_raw_len > (int)sizeof(c->tbs)) return -__LINE__;
     memcpy(c->tbs, cert + tbs_start, tbs_raw_len); c->tbs_len = tbs_raw_len;
 
     /* outer signatureAlgorithm OID (sibling of tbsCertificate) */
     int aoff = tbs_off;
     uint8_t alg_tag; int a_vo, a_vl;
-    if (der_child(cert, o_end, &aoff, &alg_tag, &a_vo, &a_vl) != 0) return -1;
+    if (der_child(cert, o_end, &aoff, &alg_tag, &a_vo, &a_vl) != 0) return -__LINE__;
     int ooff = a_vo; uint8_t oid_tag; int o_vo, o_vl;
-    if (der_child(cert, a_vo + a_vl, &ooff, &oid_tag, &o_vo, &o_vl) != 0) return -1;
+    if (der_child(cert, a_vo + a_vl, &ooff, &oid_tag, &o_vo, &o_vl) != 0) return -__LINE__;
     c->cert_sig_rsa = oid_eq(cert + o_vo, o_vl, OID_RSA_ENC, 9);
 
     /* signatureValue BIT STRING */
     uint8_t bs_tag; int b_vo, b_vl;
     if (der_child(cert, o_end, &aoff, &bs_tag, &b_vo, &b_vl) != 0 || bs_tag != 0x03)
-        return -1;
-    if (b_vl < 2 || cert[b_vo] != 0) return -1;
+        return -__LINE__;
+    if (b_vl < 2 || cert[b_vo] != 0) return -__LINE__;
     c->cert_siglen = b_vl - 1;
-    if (c->cert_siglen > 256) return -1;
+    if (c->cert_siglen > 256) return -__LINE__;
     memcpy(c->cert_sig, cert + b_vo + 1, c->cert_siglen);
 
     /* TBS children: version[0], serial, sigAlg, issuer, validity, subject,
      * SPKI, extensions[3] (optional). */
     int t = vo;
     uint8_t ttag; int tv, tl;
-    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -1;   /* version [0] */
-    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -1;   /* serial */
-    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -1;   /* sigAlg */
+    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -__LINE__;   /* version [0] */
+    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -__LINE__;   /* serial */
+    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -__LINE__;   /* sigAlg */
 
     /* issuer Name (DN hash only; issuer CN is not the subject CN) */
     char issuer_cn[96];
-    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -1;
-    if (name_extract(cert + tv, tl, issuer_cn, sizeof(issuer_cn), c->issuer_hash) != 0) return -1;
+    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -__LINE__;
+    if (name_extract(cert + tv, tl, issuer_cn, sizeof(issuer_cn), c->issuer_hash) != 0) return -__LINE__;
 
     /* validity SEQUENCE { notBefore, notAfter } */
-    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -1;
+    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -__LINE__;
     int voff = tv;
     uint8_t vtag; int v_vo, v_vl;
-    if (der_child(cert, tv + tl, &voff, &vtag, &v_vo, &v_vl) != 0) return -1;
-    if (parse_x509_time(cert + v_vo, v_vl, &c->not_before) != 0) return -1;
-    if (der_child(cert, tv + tl, &voff, &vtag, &v_vo, &v_vl) != 0) return -1;
-    if (parse_x509_time(cert + v_vo, v_vl, &c->not_after) != 0) return -1;
+    if (der_child(cert, tv + tl, &voff, &vtag, &v_vo, &v_vl) != 0) return -__LINE__;
+    if (parse_x509_time(cert + v_vo, v_vl, &c->not_before) != 0) return -__LINE__;
+    if (der_child(cert, tv + tl, &voff, &vtag, &v_vo, &v_vl) != 0) return -__LINE__;
+    if (parse_x509_time(cert + v_vo, v_vl, &c->not_after) != 0) return -__LINE__;
 
     /* subject Name (c->cn holds the subject CN) */
-    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -1;
+    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -__LINE__;
     char subj_cn[96];
-    if (name_extract(cert + tv, tl, subj_cn, sizeof(subj_cn), c->subj_hash) != 0) return -1;
+    if (name_extract(cert + tv, tl, subj_cn, sizeof(subj_cn), c->subj_hash) != 0) return -__LINE__;
     memcpy(c->cn, subj_cn, sizeof(subj_cn));
 
     /* SPKI */
-    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -1;
-    if (spki_parse(cert + tv, tl, c) != 0) return -1;
+    if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) != 0) return -__LINE__;
+    if (spki_parse(cert + tv, tl, c) != 0) return -__LINE__;
 
     /* extensions [3] (optional): SEQUENCE { extnID OID, [critical BOOLEAN],
      * extnValue OCTET STRING } */
@@ -665,20 +671,20 @@ static int cert_parse_one(const uint8_t *cert, int certlen, tls_cert_t *c) {
  * 3-byte length + DER.  Fills certs[]; returns count or -1. */
 static int cert_parse_message(const uint8_t *body, int blen) {
     cert_n = 0;
-    if (blen < 3) return -1;
+    if (blen < 3) return -__LINE__;
     int total = ((int)body[0] << 16) | ((int)body[1] << 8) | body[2];
     int off = 3;
-    if (total <= 0 || off + total > blen) return -1;
+    if (total <= 0 || off + total > blen) return -__LINE__;
     int end = off + total;
     while (off + 3 <= end && cert_n < TLS_MAX_CERTS) {
         int clen = ((int)body[off] << 16) | ((int)body[off + 1] << 8) | body[off + 2];
         off += 3;
-        if (clen <= 0 || off + clen > end) return -1;
-        if (cert_parse_one(body + off, clen, &certs[cert_n]) != 0) return -1;
+        if (clen <= 0 || off + clen > end) return -__LINE__;
+        { int rv_ = cert_parse_one(body + off, clen, &certs[cert_n]); if (rv_ != 0) { cert_fail_code = -rv_; return -__LINE__; } }
         cert_n++;
         off += clen;
     }
-    return cert_n > 0 ? cert_n : -1;
+    if (cert_n <= 0) return -__LINE__; return cert_n;
 }
 
 /* ---- signature verification over a SHA-256 digest ------------------ */
@@ -687,6 +693,7 @@ static int cert_parse_message(const uint8_t *body, int blen) {
 static int ecdsa_decode_rs(const uint8_t *sig, int siglen, uint8_t rs[64]) {
     int off = 0; uint8_t tag; int vo, vl;
     if (der_child(sig, siglen, &off, &tag, &vo, &vl) != 0 || tag != 0x30) return -1;
+    off = vo;   /* v2.91.1 #244: der_child leaves off past the TLV; rewind to SEQUENCE content */
     if (der_read_int(sig, siglen, &off, rs) != 0) return -1;
     if (der_read_int(sig, siglen, &off, rs + 32) != 0) return -1;
     return 0;
@@ -1032,10 +1039,11 @@ int tls_https_get(const uint8_t peer[4], uint16_t port,
     /* ---- Certificate: parse chain (leaf first).  Parse failure aborts. ---- */
     if (hs_read(&mtype, &body, &blen) != 0) return -6;
     if (mtype != 11) return -6;
-    if (cert_parse_message(body, blen) < 0) {
+    cert_fail_code = 0;
+    { int rc_ = cert_parse_message(body, blen); if (rc_ < 0) { ser_write("TLS:certfail code="); tls_dec(-rc_); ser_write(" inner="); tls_dec(cert_fail_code); ser_write(" blen="); tls_dec(blen); ser_write("\n"); } if (rc_ < 0) {
         ser_write("TLS:cert parse failed host="); ser_write(hs_host); ser_write("\n");
         return -9;
-    }
+    } }
 
     /* ---- ServerKeyExchange: parse curve + peer pub, verify signature ---- */
     if (hs_read(&mtype, &body, &blen) != 0) return -6;
