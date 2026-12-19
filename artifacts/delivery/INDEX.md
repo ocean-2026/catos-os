@@ -1,5 +1,19 @@
 # 交付索引
 
+## catos-v2.91.iso（2026-12-19，子代理迭代：鼠标纯色块降级 / 首启初始化模型 / 多系统启动选择 / 口令加固 / caret 覆盖 / sndtest 假通过收口；**21 门 + install-boot 复跑与实拍截图待独立验收轮补齐**）
+- 文件 `artifacts/delivery/catos-v2.91.iso`，**12,814,336 B**，sha256 `5a464a10a1dad68e96a627915e36e5aacc33cd4ba7b5ca36f6f84c86a09701a2`
+- payload (kernel.bin) **2,047,096 B** sha256 `8a0ca82767074d601a5b84d72b9972a26d8eddb705634452f083eb095e77f8eb`；`verify_iso_payload` = **MATCH**（offset 10,725,376 / size 2,047,096）
+- 实现清单：
+  - 需求1 鼠标：`be_vbe24.c` 去箭头/纯白精灵，指针改 10×10 纯色块（白），坐标/命中/点击目标不变；存底还原保留防移动留痕，静止帧 still-skip 不变
+  - 需求3 启动选择：`bootscan.c/.h` 枚举各盘 FAT32 分区探测 `/etc/install.ok`（兜底 passwd）；0 安装回落默认卷，1 台自动选，多台 VGA 键盘菜单（↑/↓/Enter，Esc 回默认）；选择经 `bootscan_choice()` 发布，`fat_probe()` 选根为真实挂载卷
+  - 需求4 直入桌面：首启 pending 免密 `gui_session_login("system")` 直进桌面，不再停留登录卡片；完成态才走登录
+  - 需求5 / 新1 / 新2：种子只留内置 system(uid 2, CAP_ALL)；`initstate.c/.h` 事务化首启标记（pending/done，staging 先写再交换，断电重演）；完成条件=非内置账号存在且已设口令，`useradd/passwd` 后收口；收口后 system 隐藏；`user_visible_for/user_resolve_visible` 可见性闸（仅 root/CAP_ALL 可见隐藏账号），`lsuser`/登录列表/`su·login` 同源；口令哈希校验，**空口令只接受空输入**，修掉任意输入绕过；`sys_shutdown()` 首启闸门，SAK GUI/文本旁路裸 8042 复位改走中央入口
+  - 新3 caret：登录口令框纳入全局 caret 相位（50 tick 半周期），按键 `gui_caret_poke()`，登录框进全局 `gui_caret_targets_mark()` 标脏集合
+  - 新5 sndtest：PASS 判据 = 非零提交帧（LASTFRAMES>0）+ 停播 + IRQ 增量非零；0 帧/未发声 FAIL；证据 `frames=/irqs=/busy=` 落串口
+- 冒烟证据：`artifacts/gate/v291-smoke/serial.log`（本地 QEMU 直挂 ISO，30s；到达 `S9 shell prompt ready`，无 PANIC/triple fault/BAD-BE/BAD-cur/GUARD-CLOBBER；`BOOTSCAN installs=0`、`INIT phase=pending`）。**全量 21 门 + install-boot 未在本轮复跑**，结论以独立验收轮为准
+- 遗留 / 待办：bootlogin 门旧断言写死 `user=root`，需随 system 自动登录模型更新判据（不得放宽）；启动菜单/直入桌面/隐藏 system 的 QEMU 实拍截图待补；动画帧耗时实测与静态缓存优化；标题栏全屏拉伸待视觉复核；cc 缺口、L3 M4-3/M4-4、Windows `D:\CatOs` 同步与 VMware 真机实测
+- 版本 `CATOS_VERSION 2.91`；本轮未 push（按收口流程由父代理统一 commit / push）
+
 ## catos-v2.90.iso（2026-12-19，main HEAD 收口，视觉/交互精修：圆角阴影 SDF + 静止指针 + 全局 caret + 开始菜单修正 + 默认圆角 + 电影感开机动画，21/21 门 + install-boot GREEN）
 - 文件 `artifacts/delivery/catos-v2.90.iso`，**12,810,240 B**，sha256 `54c7c72eccb63b2d71ddf104881a333d3ffc15293ab1286896ed1f7f4db3658f`
 - payload (kernel.bin) **2,042,760 B** sha256 `ce70ebce90ab9238565f0eef862504456daf5c40eb1032b384f696eee45422a3`；`verify_iso_payload` = **MATCH**（offset 10,725,376 / size 2,042,760）；`build/kernel.pe` 2,182,506 B sha256 `5369593bc3d76c34c3287b2863046c8f7cda5b045c132306698f11dfc2badc9f`；`/bin/cc.ce` 88,372 B sha256 `6591ebee…`、`/bin/l3hello.ce` 176 B sha256 `00372603…`（cc.ce/l3hello.ce 与 v2.89 逐字节相同，本轮未重编 cc/l3）

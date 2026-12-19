@@ -42,6 +42,11 @@
 #define MAX_USERS    32
 #define ACL_MAX      256
 
+/* v2.91: built-in privileged account for system processes.  uid 2 sits
+ * below the unprivileged 100 range; it is seeded on a fresh volume and is
+ * hidden from low-privilege enumeration once first-time setup completes. */
+#define UID_SYSTEM   2
+
 typedef struct {
     char     name[16];
     uint16_t uid;
@@ -49,6 +54,10 @@ typedef struct {
     char     home[48];
     char     shell[32];
     uint32_t caps;
+    /* v2.91: hidden-account flag.  Hidden accounts are omitted from login
+     * lists and ordinary listings; they are visible only to strictly higher
+     * privilege (root / admin).  Persisted as passwd field 8. */
+    uint8_t  hidden;
     /* password record, stored verbatim in /etc/passwd field 7:
      *   ""                        = open account (no password)
      *   "<8 hex>"                 = legacy djb2 (pre-v2.22, verified then
@@ -97,6 +106,18 @@ int         user_preset_caps(const char *preset, uint32_t *out);
 int         user_pw_is_set(const user_rec_t *u);/* non-empty password record    */
 int         user_db_dirty(void);                 /* unpersisted table changes    */
 void        user_pw_set_rec(user_rec_t *u, const char *pw); /* salt+store      */
+/* v2.91: hidden-account visibility.  A hidden record is visible only to a
+ * strictly higher-privilege caller: root always sees it; an admin caller
+ * (CAP_USERADM / CAP_ALL) sees it; everyone else cannot enumerate, resolve,
+ * or log into it.  `viewer_caps` may be 0. */
+int         user_is_hidden(const user_rec_t *u);
+void        user_set_hidden(user_rec_t *u, int hidden);
+int         user_visible_for(const user_rec_t *u, int viewer_uid,
+                             uint32_t viewer_caps);
+/* v2.91: resolve a name the same way the login path must: refuses a hidden
+ * target unless the caller is privileged.  Returns the record or 0. */
+user_rec_t *user_resolve_visible(const char *name, int viewer_uid,
+                                 uint32_t viewer_caps);
 
 /* ---- v2.53 supplementary groups (persistent /etc/group) ----
  * Line format: name:gid:member,member,...  Members are stored as NAMES on

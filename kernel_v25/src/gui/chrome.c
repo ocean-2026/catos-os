@@ -5689,6 +5689,7 @@ static void sts_frame_tick(void) {
 /* v2.90：caret 相位翻转时给所有当前显示光标的控件打脏位（仅打脏，不改状态）。 */
 void gui_caret_targets_mark(void) {
     if (menu_open && menu_search_text) gui_mark_dirty(menu_search_text);
+    bu_login_caret_mark();   /* v2.91: login password field */
     ib_caret_mark();
     np_caret_mark();
     term_caret_mark();
@@ -6467,8 +6468,14 @@ static void gui_probe_tbar(void) {
         int ow = w->w, oh = w->h;
         tbar_click(btn[1]);
         gui_force_next_frame(); layout_run(); gui_frame();
+        /* v2.91 需求9: 全屏/最大化后标题条必须随窗口宽度拉伸。量 root 内容宽 cw
+         * 与 bar 实测宽 bar_w：相同即标题条已铺满；不一致即拉伸未生效（遗留缺陷）。 */
+        int cw_full = w->w - (w->pad_l + w->pad_r);
         ser_write("TBAR:full w="); tbar_probe_dec((uint32_t)w->w);
         ser_write(" h="); tbar_probe_dec((uint32_t)w->h);
+        ser_write(" cw="); tbar_probe_dec((uint32_t)cw_full);
+        ser_write(" bar_w="); tbar_probe_dec((uint32_t)bar->w);
+        ser_write(" stretch="); tbar_probe_dec(bar->w == cw_full ? 1u : 0u);
         ser_write(" want="); tbar_probe_dec((uint32_t)aw);
         ser_write(","); tbar_probe_dec((uint32_t)ah);
         ser_write(" maxed="); tbar_probe_dec(w->maxed); ser_write("\n");

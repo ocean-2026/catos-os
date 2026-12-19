@@ -28,10 +28,14 @@
 #include "install.h"
 #include "keyboard.h"
 
-#define IW_PAD     8
-#define IW_ROWH    20
-#define IW_BODY_W  480
-#define IW_BODY_H  300
+/* v2.91：正文字号放大到 2×（8×16 -> 16×32 点阵），窗口与行高同步按 800×600 重排。 */
+#define IW_PAD     20
+#define IW_ROWH    46
+#define IW_TITLE_H 34
+#define IW_BODY_W  640
+#define IW_BODY_H  380
+#define IW_BTN_W   150
+#define IW_BTN_H   40
 #define IW_MAX_DRV 4
 
 enum { IW_ST_LANG = 0, IW_ST_DISK = 1, IW_ST_CONFIRM = 2, IW_ST_RESULT = 3 };
@@ -118,62 +122,58 @@ static void iw_body_render(block_id id) {
     const struct style *tok = gui_active_style();
     gui_fill_rect(b->x, b->y, b->w, b->h, tok->bg);
 
-    int x = b->x + IW_PAD, y = b->y + IW_PAD;
+    int x = b->x + IW_PAD, y = b->y + IW_PAD + 6;
     int row_y = y + IW_ROWH;
 
     if (iw_confirm) {
-        gui_draw_text_utf8(x, y, trs("Cancel installation?", "确认取消安装？"), tok->fg, 1);
+        gui_draw_text_utf8(x, y, trs("Cancel installation?", "确认取消安装？"), tok->fg, 2);
         gui_draw_text_utf8(x, row_y,
-            trs("No changes have been written to the disk yet.", "尚未向磁盘写入任何内容。"),
-            tok->fg, 1);
+            trs("Nothing has been written to disk yet.", "尚未向磁盘写入任何内容。"),
+            tok->fg, 2);
         gui_draw_text_utf8(x, row_y + IW_ROWH,
-            trs("Choose Continue to go back, or Quit to leave the installer.",
-                "选择「继续安装」返回向导，或「退出向导」离开安装程序。"),
-            tok->fg, 1);
+            trs("Continue = back   Quit = leave", "继续安装 = 返回   退出 = 离开"),
+            tok->fg, 2);
         return;
     }
 
     if (iw_step == IW_ST_LANG) {
-        gui_draw_text_utf8(x, y, trs("Choose language", "选择语言"), tok->fg, 1);
+        gui_draw_text_utf8(x, y, trs("Choose language", "选择语言"), tok->fg, 2);
         for (int i = 0; i < 2; i++) {
             int ry = row_y + IW_ROWH * i;
-            if (i == iw_lang) gui_fill_rect(b->x, ry, b->w, IW_ROWH, tok->sel_bg);
-            gui_draw_text_utf8(x, ry, iw_lang_label(i), tok->fg, 1);
+            if (i == iw_lang) gui_fill_rect(b->x + 8, ry, b->w - 16, IW_ROWH, tok->sel_bg);
+            gui_draw_text_utf8(x + 8, ry + 6, iw_lang_label(i), tok->fg, 2);
         }
     } else if (iw_step == IW_ST_DISK) {
-        gui_draw_text_utf8(x, y, trs("Select target disk", "选择目标磁盘"), tok->fg, 1);
+        gui_draw_text_utf8(x, y, trs("Select target disk", "选择目标磁盘"), tok->fg, 2);
         if (iw_ndrv == 0) {
             gui_draw_text_utf8(x, row_y,
-                trs("No writable hard disk attached", "未发现可安装的硬盘"), tok->fg, 1);
+                trs("No writable hard disk found", "未发现可安装的硬盘"), tok->fg, 2);
             gui_draw_text_utf8(x, row_y + IW_ROWH,
-                trs("Attach a disk and retry, or Cancel to quit.",
-                    "请挂载硬盘后重试，或取消向导退出。"), tok->fg, 1);
+                trs("Attach a disk and retry.", "请挂载硬盘后重试。"), tok->fg, 2);
         }
         for (int i = 0; i < iw_ndrv; i++) {
             int ry = row_y + IW_ROWH * i;
-            if (i == iw_drv) gui_fill_rect(b->x, ry, b->w, IW_ROWH, tok->sel_bg);
-            gui_draw_text_utf8(x, ry, iw_disk_txt[i], tok->fg, 1);
+            if (i == iw_drv) gui_fill_rect(b->x + 8, ry, b->w - 16, IW_ROWH, tok->sel_bg);
+            gui_draw_text_utf8(x + 8, ry + 6, iw_disk_txt[i], tok->fg, 2);
         }
     } else if (iw_step == IW_ST_CONFIRM) {
-        gui_draw_text_utf8(x, y, trs("Confirm installation", "确认安装"), tok->fg, 1);
+        gui_draw_text_utf8(x, y, trs("Confirm installation", "确认安装"), tok->fg, 2);
         char line[120]; line[0] = 0;
         xcat(line, sizeof(line), trs("Install CatOS to: ", "将 CatOS 安装到："));
         xcat(line, sizeof(line), iw_ndrv > 0 ? iw_disk_txt[iw_drv] : trs("(none)", "(无)"));
-        gui_draw_text_utf8(x, row_y, line, tok->fg, 1);
+        gui_draw_text_utf8(x, row_y, line, tok->fg, 2);
         gui_draw_text_utf8(x, row_y + IW_ROWH,
-            trs("All data on this disk will be formatted and erased.",
-                "该磁盘上的现有数据将被格式化并清除。"), tok->fg, 1);
+            trs("Disk data will be erased.", "该磁盘上的数据将被清除。"), tok->fg, 2);
         gui_draw_text_utf8(x, row_y + IW_ROWH * 2,
-            trs("Press Install to begin.", "点击「安装」开始。"), tok->fg, 1);
+            trs("Press Install to begin.", "点击「安装」开始。"), tok->fg, 2);
     } else { /* IW_ST_RESULT */
-        gui_draw_text_utf8(x, y, trs("Installation result", "安装结果"), tok->fg, 1);
+        gui_draw_text_utf8(x, y, trs("Installation result", "安装结果"), tok->fg, 2);
         if (iw_installing) {
             gui_draw_text_utf8(x, row_y,
-                trs("Installing, please wait...", "正在安装，请稍候…"), tok->fg, 1);
+                trs("Installing, please wait...", "正在安装，请稍候…"), tok->fg, 2);
         } else if (iw_rc == INST_OK) {
             gui_draw_text_utf8(x, row_y,
-                trs("Install complete. Reboot to enter the system.",
-                    "安装完成。请重启计算机进入系统。"), tok->fg, 1);
+                trs("Install complete. Reboot now.", "安装完成，请重启计算机。"), tok->fg, 2);
         } else {
             char line[120]; line[0] = 0;
             xcat(line, sizeof(line), trs("Install failed: ", "安装失败：code="));
@@ -181,7 +181,9 @@ static void iw_body_render(block_id id) {
             xcat(line, sizeof(line), cb);
             xcat(line, sizeof(line), "  ");
             xcat(line, sizeof(line), install_strerror(iw_rc));
-            gui_draw_text_utf8(x, row_y, line, tok->fg, 1);
+            /* 错误消息可能较长：长行退回 1× 以免越界截断。 */
+            int lw = gui_text_width_utf8(line) * 2;
+            gui_draw_text_utf8(x, row_y, line, tok->fg, lw <= (b->w - 2 * IW_PAD) ? 2 : 1);
         }
     }
 }
@@ -279,8 +281,10 @@ static void iw_btn_close(block_id id, int32_t lx, int32_t ly) {
 
 static void iw_add_btn(block_id row, const char *label,
                        void (*fn)(block_id, int32_t, int32_t)) {
-    blk_spec s = iw_proto(LAYER_WORK, 96, 22, 1);
+    blk_spec s = iw_proto(LAYER_WORK, IW_BTN_W, IW_BTN_H, 1);
     s.role_bg = ROLE_PANEL;
+    s.scale = 2;                      /* 按钮文字 2× */
+    s.font_size = 0;
     s.corner_tl = s.corner_tr = s.corner_bl = s.corner_br = 8;
     s.on_click = fn;
     b_button(row, &s, label);
@@ -381,26 +385,38 @@ void gui_instwiz_open(void) {
     iw_rc = 0;
 
     block_id root_id = gui_root_block()->id;
-    blk_spec root = iw_proto(LAYER_WORK, IW_BODY_W + IW_PAD * 2,
-                             IW_BODY_H + 60, 1);
+    int win_w = IW_BODY_W + IW_PAD * 2;      /* 680 */
+    int win_h = IW_TITLE_H + IW_BODY_H + IW_BTN_H + IW_PAD * 3;  /* 510 */
+    blk_spec root = iw_proto(LAYER_WORK, win_w, win_h, 1);
     root.pad_l = root.pad_r = root.pad_t = root.pad_b = IW_PAD;
     root.gap = IW_PAD;
     root.focusable = 1;
     root.drag_mode = DRAG_TITLE;
     iw_root = b_column(root_id, &root);
     block *pr = btable_get(iw_root);
-    gui_set_pos(pr, 80, 60);
+    {
+        int px = (disp_w() - win_w) / 2, py = (disp_h() - win_h) / 2;
+        if (px < 0) px = 0;
+        if (py < 0) py = 0;
+        gui_set_pos(pr, px, py);
+    }
     pr->st.corner_radius = 16;
     ui_z_front(pr);
 
-    /* 标题条。 */
-    blk_spec title = iw_proto(LAYER_WORK, IW_BODY_W, 16, 0);
+    /* 标题条（2× 字号，高度同步放大）。 */
+    blk_spec title = iw_proto(LAYER_WORK, IW_BODY_W, IW_TITLE_H, 0);
     title.role_bg = ROLE_BAR; title.bg = INHERIT_COLOR;
     title.align_cross = XALN_STRETCH;
+    title.pad_l = 4; title.pad_r = 4;
     block_id ibar = b_row(iw_root, &title);
-    b_text(ibar, 0, trs("CatOS Installer", "CatOS 安装向导"));
+    {
+        blk_spec ts = iw_proto(LAYER_WORK, 0, 32, 0);
+        ts.role_bg = ROLE_NONE; ts.bg = 0;
+        ts.scale = 2;
+        b_text(ibar, &ts, trs("CatOS Installer", "CatOS 安装向导"));
+    }
     gui_tbar_t tbar;
-    gui_tbar_dots(ibar, &title, 16, iw_close_click, 0, 1, &tbar);
+    gui_tbar_dots(ibar, &title, IW_TITLE_H, iw_close_click, 0, 1, &tbar);
 
     /* 正文（自绘，按步骤切换）。 */
     blk_spec body = iw_proto(LAYER_WORK, IW_BODY_W, IW_BODY_H, 0);
@@ -412,9 +428,10 @@ void gui_instwiz_open(void) {
     iw_body = b_rect(iw_root, &body);
 
     /* 底部按钮行。 */
-    blk_spec ftr = iw_proto(LAYER_WORK, IW_BODY_W, 22, 0);
-    ftr.align_cross = XALN_STRETCH;
-    ftr.gap = 8;
+    blk_spec ftr = iw_proto(LAYER_WORK, IW_BODY_W, IW_BTN_H, 0);
+    ftr.align_cross = XALN_CENTER;
+    ftr.align_main = ALN_END;
+    ftr.gap = 12;
     iw_footer = b_row(iw_root, &ftr);
 
     layout_run();

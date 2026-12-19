@@ -268,6 +268,36 @@ int user_pw_is_set(const user_rec_t *u) {
     return u && u->pw[0] != 0;
 }
 
+/* v2.91: hidden-account visibility helpers.  A hidden account is visible
+ * only to a strictly higher-privilege caller: root (uid 0) unconditionally,
+ * and any account holding CAP_ALL.  A plain admin without CAP_ALL cannot
+ * enumerate a hidden system account -- matching "除非权限比该用户高否则找不到". */
+int user_is_hidden(const user_rec_t *u) { return u && u->hidden; }
+
+void user_set_hidden(user_rec_t *u, int hidden) {
+    if (!u) return;
+    u->hidden = hidden ? 1 : 0;
+    users_dirty = 1;
+}
+
+static int viewer_is_privileged(int viewer_uid, uint32_t viewer_caps) {
+    if (viewer_uid == UID_ROOT) return 1;
+    return (viewer_caps & CAP_ALL) == CAP_ALL;
+}
+
+int user_visible_for(const user_rec_t *u, int viewer_uid, uint32_t viewer_caps) {
+    if (!u || !u->used) return 0;
+    if (!u->hidden) return 1;
+    return viewer_is_privileged(viewer_uid, viewer_caps);
+}
+
+user_rec_t *user_resolve_visible(const char *name, int viewer_uid,
+                                 uint32_t viewer_caps) {
+    user_rec_t *u = user_by_name(name);
+    if (!u) return 0;
+    return user_visible_for(u, viewer_uid, viewer_caps) ? u : 0;
+}
+
 /* F11: non-zero when the in-memory record table has changes not yet
  * persisted (e.g. a transparent legacy->v3 password upgrade on login). */
 int user_db_dirty(void) {
@@ -276,7 +306,12 @@ int user_db_dirty(void) {
 
 int user_check_pw(user_rec_t *u, const char *pw) {
     if (!u) return -1;
-    if (u->pw[0] == 0) return 0;               /* open account */
+    if (u->pw[0] == 0) {
+        /* v2.91: an open (empty-password) account accepts ONLY an empty
+         * input.  A non-empty typed password is rejected -- previously this
+         * shortcut returned 0 for any input, i.e. any string could log in. */
+        return (pw == 0 || pw[0] == 0) ? 0 : -1;
+    }
     const char *p = pw ? pw : "";
 
     if (u->pw[0] == '$' && u->pw[1] == 'C' && u->pw[2] == '$') {
@@ -374,6 +409,7 @@ int user_add(const char *name, int uid, int gid,
     ucopy(u->shell, shell && *shell ? shell : "/bin/shell.ce", 32);
     u->caps = caps;
     u->pw[0] = 0;
+    u->hidden = 0;
     u->used = 1;
     users_dirty = 1;
     return 0;
@@ -443,6 +479,10 @@ int user_save(void) {
         emit_uint(num, u->caps, 16); buf_num(buf, &o, cap, num);
         buf_put(buf, &o, cap, ':');
         buf_str(buf, &o, cap, u->pw);
+        /* v2.91: field 8 = hidden flag (0/1).  Older files omit it; the
+         * load path defaults hidden=0 when the field is absent. */
+        buf_put(buf, &o, cap, ':');
+        buf_put(buf, &o, cap, u->hidden ? '1' : '0');
         buf_put(buf, &o, cap, '\n');
     }
     buf[o] = 0;
@@ -459,12 +499,14 @@ int user_save(void) {
 
 static void user_seed_default(void) {
     for (int i = 0; i < MAX_USERS; i++) users[i].used = 0;
-    /* root: the initial account.  Full capabilities, no password. */
-    user_add("root", UID_ROOT, 0, "/root", "/bin/shell.ce", CAP_ALL);
-    /* default unprivileged account: enough for the historical uid-100
-     * behaviour (net/kill/audio/device), no administration rights. */
-    user_add("user", UID_USER, UID_USER, "/home/user", "/bin/shell.ce",
-             CAP_NET | CAP_KILL | CAP_AUDIO | CAP_DEVICE);
+    /* v2.91: the only preset account is the built-in system account for
+     * kernel-level system processes.  It carries full capabilities, has no
+     * password, and is NOT hidden yet: first-time setup runs as this
+     * account.  Once setup commits `done`, initstate marks system hidden
+     * (user_set_hidden) and persists.  Historical root / unprivileged
+     * preset accounts are no longer created; ordinary users are added by
+     * the operator during setup. */
+    user_add("system", UID_SYSTEM, 0, "/sys", "/bin/shell.ce", CAP_ALL);
     user_save();
 }
 
@@ -501,8 +543,8 @@ void user_db_init(void) {
         while (*nl && *nl != '\n') nl++;
         int eol = (*nl == '\n');
         *nl = 0;
-        char *fld[7];
-        if (split_fields(line, fld, 7) == 7 && fld[0][0]) {
+        char *fld[8];
+        if (split_fields(line, fld, 8) >= 7 && fld[0][0]) {
             user_rec_t *u = user_alloc_slot();
             if (u) {
                 ucopy(u->name, fld[0], 16);
@@ -512,6 +554,7 @@ void user_db_init(void) {
                 ucopy(u->shell, fld[4], 32);
                 u->caps = parse_uint(fld[5], 16);
                 ucopy(u->pw, fld[6], 96);
+                u->hidden = (fld[7] && (fld[7][0] == '1')) ? 1 : 0;
                 /* #185: an open account is the explicit legacy marker "0"
                  * (or a valid all-zero hex word).  A field that cannot be
                  * parsed as hex (e.g. "xyz") used to be cleared here and
@@ -989,7 +1032,9 @@ int grants_at(int idx, const char **grantor, const char **grantee,
 int fs_perm_check(const char *path, int uid, int gid, int need) {
     /* need is a bitmask of PERM_READ/WRITE/EXEC.  mode is the standard
      * 12-bit unix layout: owner bits 6-8, group 3-5, other 0-2. */
-    if (uid == UID_ROOT) return 0;
+    /* v2.91: built-in system account holds CAP_ALL (kernel-level privilege for
+     * system processes) and is exempt from the uid==0 shortcut, same as root. */
+    if (uid == UID_ROOT || (user_caps_of(uid) & CAP_ALL) == CAP_ALL) return 0;
     /* #97: canonicalise BOTH the ACL lookup and the scratch whitelist.
      * Without this, "/TMP/x" misses "/tmp/" and, worse, a case variant
      * of an ACL entry falls into "no entry -> read/exec allowed". */

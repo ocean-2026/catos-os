@@ -19,6 +19,7 @@
 #include "palette.h"
 #include "fs.h"
 #include "ro_mode.h"
+#include "user.h"
 #include "gfx24.h"
 #include "mouse.h"
 #include "serial_log.h"
@@ -331,6 +332,14 @@ static blk_spec st_panel(uint16_t layer, int32_t w, int32_t h, uint8_t border) {
     return s;
 }
 
+/* v2.91：文本叶子绝不铺底——st_panel 默认带 role_bg=ROLE_PANEL，若直接交给
+ * b_text 会视为"显式声明底色"，在卡片/标题条上切出深色矩形（用户截图黑底块）。
+ * 统一走 st_txt：清掉 bg/role_bg，文字只画字形、透明叠加。 */
+static block_id st_txt(block_id parent, blk_spec *s, const char *txt) {
+    if (s) { s->bg = 0; s->role_bg = ROLE_NONE; }
+    return b_text(parent, s, txt);
+}
+
 /* 行内右对齐弹性间隔。 */
 static void st_push(block_id row) {
     block_id sid = b_space(row, 0, 0);
@@ -430,7 +439,7 @@ static void st_card_title(block_id card, const char *en, const char *zh) {
     blk_spec t = st_panel(LAYER_WORK, 0, 16, 0);
     t.role_fg = ROLE_ACCENT;
     t.font_size = 0;
-    b_text(card, &t, trs(en, zh));
+    st_txt(card, &t, trs(en, zh));
 }
 
 static block_id st_row(block_id card, const char *title_en, const char *title_zh,
@@ -447,12 +456,12 @@ static block_id st_row(block_id card, const char *title_en, const char *title_zh
     block_id lc = b_column(row, &lcol);
     blk_spec t = st_panel(LAYER_WORK, 0, 16, 0);
     t.font_size = 0;
-    b_text(lc, &t, trs(title_en, title_zh));
+    st_txt(lc, &t, trs(title_en, title_zh));
     if (sub_en || sub_zh) {
         blk_spec s = st_panel(LAYER_WORK, 0, 8, 0);
         s.font_size = 1;
         s.role_fg = ROLE_LINE;
-        b_text(lc, &s, trs(sub_en, sub_zh));
+        st_txt(lc, &s, trs(sub_en, sub_zh));
     }
     return row;
 }
@@ -527,7 +536,11 @@ static void st_combo_click(block_id id, int32_t lx, int32_t ly) {
     if (!d) return;
     *d->ptr = (*d->ptr + 1) % d->n;
     if (st_key_eq(d->key, "lang")) {
+        /* v2.91: 语言可点——切完立刻同步全 UI 文案（GUI 树+各窗+任务栏）并持久化。 */
         lang_set(*d->ptr ? LANG_ZH : LANG_EN);
+        st_combo_set(id, d);
+        gui_lang_sync();
+        return;
     } else {
         st_combo_set(id, d);
         if (st_key_eq(d->key, "theme")) st_apply_theme();
@@ -621,7 +634,7 @@ static void st_build_general(block_id vp) {
     blk_spec hd = st_panel(LAYER_WORK, 0, 28, 0);
     hd.on_click = st_adv_toggle;
     hd.role_fg = ROLE_ACCENT;
-    b_text(adv, &hd, st_advanced_open ? trs("Advanced  -", "高级  -")
+    st_txt(adv, &hd, st_advanced_open ? trs("Advanced  -", "高级  -")
                                       : trs("Advanced  +", "高级  +"));
     if (st_advanced_open) {
         block_id a1 = st_row(adv, "Experimental features", "实验性功能", "Unstable builds", "不稳定版本");
@@ -806,6 +819,7 @@ static void st_build_sidebar(void) {
     si.focusable = 1;
     st_search_input = b_input(st_side, &si, 0);
     ib_set_change(st_search_change);
+    ib_set_placeholder(trs("Search settings", "搜索设置"));
 
     /* 用户卡 */
     blk_spec uc = st_panel(LAYER_WORK, 0, 44, 0);
@@ -820,9 +834,16 @@ static void st_build_sidebar(void) {
     blk_spec ucol = st_panel(LAYER_WORK, 0, 0, 0); ucol.gap = 2;
     block_id ucl = b_column(ucid, &ucol);
     blk_spec un = st_panel(LAYER_WORK, 0, 16, 0);
-    b_text(ucl, &un, trs("User", "用户"));
+    {
+        /* v2.91：用户卡显示当前登录用户名（system / 新用户），未登录回落 "User"。 */
+        const char *uname = "User";
+        user_rec_t *cu = user_by_uid(gui_session_uid());
+        if (!cu) cu = user_by_uid(UID_SYSTEM);   /* 探针/未登录会话回落内置 system */
+        if (cu && cu->name[0]) uname = cu->name;
+        st_txt(ucl, &un, uname);
+    }
     blk_spec us = st_panel(LAYER_WORK, 0, 8, 0); us.font_size = 1; us.role_fg = ROLE_LINE;
-    b_text(ucl, &us, "CatOS");
+    st_txt(ucl, &us, "CatOS");
 
     blk_spec dv = st_panel(LAYER_WORK, 0, 1, 0); dv.role_bg = ROLE_LINE;
     b_divider(st_side, &dv);
@@ -843,7 +864,7 @@ static void st_build_sidebar(void) {
         ni.role_bg = ROLE_NONE; ni.bg = INHERIT_COLOR;
         b_rect(st_nav[i], &ni);
         blk_spec nl = st_panel(LAYER_WORK, 0, 16, 0);
-        b_text(st_nav[i], &nl, trs(st_nav_en[i], st_nav_zh[i]));
+        st_txt(st_nav[i], &nl, trs(st_nav_en[i], st_nav_zh[i]));
     }
 }
 
@@ -885,15 +906,15 @@ static void st_policy_click(block_id id, int32_t lx, int32_t ly) {
 
     int is_policy = st_key_eq(which, "policy");
     blk_spec t = st_panel(LAYER_OVERLAY, 0, 24, 0); t.font_size = 3;
-    b_text(st_viewer, &t, is_policy ? trs("Privacy Policy", "隐私政策")
+    st_txt(st_viewer, &t, is_policy ? trs("Privacy Policy", "隐私政策")
                                    : trs("Terms of Service", "服务条款"));
     blk_spec l1 = st_panel(LAYER_OVERLAY, 0, 16, 0);
-    b_text(st_viewer, &l1, trs("Built-in viewer placeholder.", "内置查看器占位页。"));
+    st_txt(st_viewer, &l1, trs("Built-in viewer placeholder.", "内置查看器占位页。"));
     blk_spec l2 = st_panel(LAYER_OVERLAY, 0, 16, 0); l2.font_size = 1; l2.role_fg = ROLE_LINE;
-    b_text(st_viewer, &l2, trs("Full document is not bundled in this build.", "本版本未随附完整文档。"));
+    st_txt(st_viewer, &l2, trs("Full document is not bundled in this build.", "本版本未随附完整文档。"));
     blk_spec bn = st_panel(LAYER_OVERLAY, 96, 24, 1);
     bn.on_click = st_viewer_close;
-    b_text(st_viewer, &bn, trs("Close", "关闭"));
+    st_txt(st_viewer, &bn, trs("Close", "关闭"));
     layout_run();
 }
 
@@ -1047,7 +1068,7 @@ void gui_settings_open(void) {
      * 与 gui_tbar_dots 的「组内三圆 + 组贴右」保持同一视觉。 */
     blk_spec tt = st_panel(LAYER_WORK, 0, 16, 0);
     tt.align_main = ALN_START; tt.font_size = 0;
-    st_title_blk = b_text(tbar, &tt, trs("Settings", "设置"));
+    st_title_blk = st_txt(tbar, &tt, trs("Settings", "设置"));
 
     {
         block_id sp = b_space(tbar, 0, 0);
@@ -1055,7 +1076,7 @@ void gui_settings_open(void) {
         if (spb) spb->grow = 1;
     }
 
-    blk_spec dots = st_panel(LAYER_WORK, 40, 12, 0);
+    blk_spec dots = st_panel(LAYER_WORK, 52, 12, 0);
     dots.gap = 8; dots.role_bg = ROLE_NONE; dots.bg = INHERIT_COLOR;
     dots.align_main = ALN_END;
     block_id dotsid = b_row(tbar, &dots);
@@ -1092,7 +1113,7 @@ void gui_settings_open(void) {
         blk_spec pv = st_panel(LAYER_CONTENT, 0, 16, 0);
         pv.role_bg = ROLE_NONE; pv.role_fg = ROLE_ACCENT;
         st_copy(st_pv_txt, (int)sizeof(st_pv_txt), ro_mode_banner());
-        st_pv_blk = b_text(st_view, &pv, st_pv_txt);
+        st_pv_blk = st_txt(st_view, &pv, st_pv_txt);
     }
 
     st_nav_select(PAGE_GENERAL);

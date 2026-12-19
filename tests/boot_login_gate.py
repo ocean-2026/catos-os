@@ -12,9 +12,9 @@
   login-reduced     `cfgprobe set /etc/cde.conf anim off` 后 `gui login run`：
                     `GUI:login probe PASS reduced=1` 且 wrong-pw 行 `shake=0 reduced=1`
                     （reduced-motion 降级：错口令不 shake）；随后恢复 anim=on
-  e2e-bare-gui      真敲无参 `gui`：`GUI:bootanim start` → `GUI:login ready` →
-                    Enter → `GUI:login ok`（root 空口令直通）→ `GUI:login enter` →
-                    `GUI:desktop ready`
+  e2e-bare-gui      真敲无参 `gui`（全新安装，init pending）：`GUI:bootanim start` →
+                    `GUI:bootanim done` → 免密自动登录内置 `system`（`GUI:login auto system`）
+                    → `GUI:desktop ready`。v2.91 起首启不再停留登录卡片；完成态才走登录。
   e2e-esc-console   桌面 Esc 干净退回文本 shell 提示符
   probe-passthrough `gui anim-settings run`（带参探针）不得出现 bootanim / login 锚点，
                     直接跑探针并回 shell（既有 20 门路径不受拦截）
@@ -214,27 +214,27 @@ def main():
         sendkey(sock, "ret", 0.6)
         wait_for_prompt(sock, timeout=15.0, poll=0.3)
 
-        # ---- 4) e2e：真敲无参 gui → 开机动画 → 登录 → Enter(root 空口令) → 桌面 ----
+        # ---- 4) e2e：真敲无参 gui → 开机动画 → 首启 pending 免密自动登录 system → 桌面 ----
         base = len(read_serial(serial))
         type_text(sock, "gui")
         sendkey(sock, "ret", 0.6)
-        txt = wait_serial(serial, "GUI:login ready", timeout=40.0, start=base)
-        ready = lines_with(txt[base:], "GUI:login ready")
-        boot_started = bool(lines_with(txt[base:], "GUI:bootanim start"))
-        boot_finished = bool(lines_with(txt[base:], "GUI:bootanim done"))
-        time.sleep(0.4)
-        sendkey(sock, "ret", 0.8)
-        txt = wait_serial(serial, "GUI:desktop ready", timeout=25.0, start=base)
+        # 全新盘处于 init pending：跳过登录卡片，直接自动登录 system 进桌面，无需 Enter。
+        txt = wait_serial(serial, "GUI:desktop ready", timeout=40.0, start=base)
         new = txt[base:]
+        ready = lines_with(new, "GUI:login ready")
+        auto_line = lines_with(new, "GUI:login auto system")
+        boot_started = bool(lines_with(new, "GUI:bootanim start"))
+        boot_finished = bool(lines_with(new, "GUI:bootanim done"))
         ok_line = lines_with(new, "GUI:login ok")
         enter_line = lines_with(new, "GUI:login enter")
         desk_line = lines_with(new, "GUI:desktop ready")
-        ok = (boot_started and boot_finished and bool(ready) and "user=root" in ready[0] and
-              "pwset=0" in ready[0] and bool(ok_line) and "user=root" in ok_line[0] and
-              "pwset=0" in ok_line[0] and bool(enter_line) and bool(desk_line))
-        note = "boot=%d/%d ready=%s ok=%s desk=%d" % (
+        # 严格判据：pending 态不应出现登录卡片；自动登录身份为 system；必须到达桌面。
+        ok = (boot_started and boot_finished and bool(auto_line) and not ready and
+              bool(desk_line) and not ok_line and not enter_line)
+        note = "boot=%d/%d auto=%s ready=%d ok=%s desk=%d" % (
             1 if boot_started else 0, 1 if boot_finished else 0,
-            ready[0] if ready else "none", ok_line[0] if ok_line else "none", 1 if desk_line else 0)
+            auto_line[0] if auto_line else "none", 1 if ready else 0,
+            ok_line[0] if ok_line else "none", 1 if desk_line else 0)
         report("e2e-bare-gui", ok, note)
         # Esc 回 shell（桌面桌面帧证据由 boot_login_shots.py 独立停帧取证；
         # 门禁这里只断言退出路径，尽量缩短桌面驻留，避开基线概率性 #PF 时序窗口）

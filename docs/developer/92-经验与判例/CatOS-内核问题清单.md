@@ -1357,3 +1357,39 @@ RESULT = GREEN
 - **现象**：`gui_desk_default()` 默认 r16、`gui_menu_open` 写 `mr->st.corner_radius = 16`，但窗口/菜单本体、阴影、接触环在 app 风格下仍按方角绘制（v2.89 用户实测开始菜单四角直角；登录卡片是 bootui 直接写 `blk_spec.corner_tl..=16` 才圆角）。
 - **根因**：绘制判定 `resolve_corner()` / `cap2_shape_declared()` / `paint.c` 只读逐角 `b->corner_tl/tr/br/bl`（`block_create` 的 desk_default 回退与各处 `st.corner_radius=` 只写 `struct style` 字段，无任何 consumer）。
 - **处置（v2.90）**：开始菜单改在 `blk_spec` 上显式写 `corner_tl/tr/br/bl=16`，阴影/接触环改走 `gui_block_radii()` 同一圆角判定（见 shadows.c/paint.c）；`desc.c` 的 desk_default 继承暂时保持只写 st.*（若要让普通桌面窗圆角需另行把 radius4 镜像到 corner_* 并复核 21 门像素基线）。
+
+### #238 v2.91 首启初始化模型：pending 闸门 + 内置 system 隐藏 + 空口令绕过修复（已落地，待全量门禁复核）
+
+- **背景/需求**：① 内置 `system` 账号持内核级特权服务系统进程；② 全新安装首启免密自动登录 system；③ 设密码并创建至少一个新用户前，禁止一切关机/重启（菜单/快捷键/Shell/系统调用）；④ 初始化状态持久化、事务化，中途断电/重启视为未完成，下次开机重演；⑤ 完成后 system 隐藏，低权限不可枚举/登录/查找；⑥ 鼠标降级为纯色块；⑦ 多 CatOS 启动选择；⑧ sndtest 0 帧不得假通过。
+- **落地**：`initstate.c/.h` 事务化首启标记（`/etc/init.state`，staging 先写再交换）；`user.c` 加 `hidden` 字段（passwd 第 8 列，缺省 0，向后兼容）、种子只留 system(uid 2, CAP_ALL)、`user_visible_for/user_resolve_visible` 可见性闸；`power.c sys_shutdown()` 首启拒绝，SAK GUI/文本旁路改走中央入口；`bootscan.c/.h` 枚举分区探测安装并经 `fat_probe()` 选根；`be_vbe24.c` 指针改 10×10 纯色块、去精灵位图；`shell.c cmd_sndtest` 以非零提交帧 + 停播 + IRQ 增量为 PASS 判据；`bootui.c` 首启免密直入桌面、登录框纳入全局 caret 相位。
+- **遗留/风险**：21 门 + install-boot 全量复跑未在本轮执行；bootlogin 门旧断言写死 `user=root`，需随新模型（system 自动登录）更新判据（不得放宽）；启动菜单/直入桌面/隐藏 system 的 QEMU 实拍截图待补；动画帧耗时未实测；标题栏全屏拉伸待视觉复核。
+
+### #239 v2.91.1 文本块继承 st_panel 的 role_bg → 卡片/标题条上出现黑底矩形（已修）
+
+- **现象**：Settings 卡片小字（副标题/头像下 "CatOS"）、标题条文字背后出现黑色矩形底块，不透明叠加。
+- **根因**：`settings.c` 所有控件 spec 走 `st_panel()`（默认写 `role_bg=ROLE_PANEL`），再交给 `b_text()`；`b_text()` 的「文本叶子不继承父底色」守卫只在 `!s->bg && !s->role_bg` 时清底色，`role_bg` 非零被当成"显式声明底色"→ `body_fill` 以 panel 色实心填充文字矩形（panel≠卡片/标题条底色 → 黑块）。
+- **处置**：`settings.c` 全部文本改走 `st_txt()`（`bg=0; role_bg=ROLE_NONE` 后调 `b_text`）。后续新增文本块不要直接复用 `st_panel` 的 spec。
+
+### #240 textlayout `scale=2` 把整字画 4 遍 → 文字重影（已修）
+
+- **现象**：`blk_spec.scale=2` 的标题/按钮出现 "CCaaOOss" 式重影。
+- **根因**：`textlayout.c draw_line()` 的 `if (sc == 2)` 分支在 2×2 象限各用 `draw_glyph(..., bw, sl->h, ...)` 画完整字形（自身已被缩放）→ 同一字叠 4 份且步进 `adv*2` 只有 2 倍。
+- **处置**：删除该分支，统一 `draw_glyph(b, x, y, idx, wide, g, cw, ch, ...)`（内部按 cw/aw 缩放）。`gui_draw_text_utf8(scale=2)` 路径独立且正常。
+
+### #241 内置 system 账号（uid 2, CAP_ALL）不是 uid 0 → fs_perm_check 被拒（已修）
+
+- **现象**：首启免密 system 自动登录后 `vprobe fw` 写 `/VPROBE.DAT` 失败（旧门 VPROBE 10/10 → 9/10）。
+- **根因**：`user.c fs_perm_check()` 只对 `uid == UID_ROOT` 直接放行，system 有 CAP_ALL 但 uid!=0 仍走 ACL。
+- **处置**：`if (uid == UID_ROOT || (user_caps_of(uid) & CAP_ALL) == CAP_ALL) return 0;`——与「system 具内核级特权」一致。
+
+### #242 已安装盘 startup 落入文本 shell，需盲打 `desktop`（已修）
+
+- **现象**：安装好的盘重启后停在文本终端（用户误以为"空闲掉终端"），输入 `desktop` 才进 GUI。
+- **根因**：`shell.c boot_autostart()` 末尾 `#else`（install.ok 存在）分支只打印提示并回落 shell，不调 `cmd_gui()`；仅 preview 与 wizard-first 会自动进 GUI。
+- **处置**：已安装盘同样 `cmd_gui()` 直入桌面（bootscan 选卷 → fs_init → autostart GUI → pending 时 system 免密自动登录）。
+
+### #243 【未修】概率性 #PF（eip==cr2 0x2612??0c, draw=6 kind=4）— 用户复现的"花屏后崩溃重启"
+
+- **现象**：v2.91.1 自测 `gui installwiz` 约 121 帧后同样命中 `[intr] exc page fault eip=2612220c cr2=2612220c err=0`，与 T-2026-12-13-11（`docs/developer/90-待办/T-2026-12-13-11-审计与复现.md`）同一签名；崩溃后 BSOD→重启，对应 VMware 侧"文本终端背景色 + GRUB 重启 + 虚拟机自己关闭了 CPU"。
+- **现状**：该缺陷为本轮之前已知遗留（概率性，静态审计未定位野指针槽，嫌疑在 timer IRQ 内嵌套 GUI 绘制/协作栈帧）。v2.91.1 **未修复**；用户报的 Settings→关→Task Manager→Notepad 花屏序列也未能稳定复现定位。
+- **后续**：需按 T-2026-12-13-11 §3 `tests/pf_repro_mouse.py` 参数化提高命中率、抓现场栈；短期可考虑把 `con_mouse_poll()` 从 timer ISR 移到主循环。

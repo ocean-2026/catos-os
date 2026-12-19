@@ -444,15 +444,9 @@ static void draw_line(block *b, int x0, int y, const txt_line_t *ln,
         adv *= sc;
         int cw = (wide ? sl->ww : sl->aw) * sc;
         int ch = sl->h * sc;
-        if (sc == 2) {
-            int bw = wide ? sl->ww : sl->aw;
-            for (int sy = 0; sy < 2; sy++)
-                for (int sx = 0; sx < 2; sx++)
-                    draw_glyph(b, x + sx * bw, y + sy * sl->h,
-                               idx, wide, g, bw, sl->h, bold, fg, eight);
-        } else {
-            draw_glyph(b, x, y, idx, wide, g, cw, ch, bold, fg, eight);
-        }
+        /* v2.91: sc==2 原实现把整字画 4 遍（2×2 象限各画一遍完整字形）→ 重影
+         * "CCaaOOss"；改为一次缩放绘制到 cw×ch（draw_glyph 内部已按 cw/aw 放大）。 */
+        draw_glyph(b, x, y, idx, wide, g, cw, ch, bold, fg, eight);
         if (ul_pending) {
             /* 下划线：贴字符底部一行，按块覆盖率混合，与文字同色。 */
             int uy = y + ch - 1;

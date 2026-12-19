@@ -27,6 +27,7 @@
 #include "keyboard.h"
 #include "lang.h"
 #include "user.h"
+#include "initstate.h"
 #include "cdeconf.h"
 #include "serial_log.h"
 #include "catos_version.h"
@@ -254,6 +255,38 @@ static int bu_logo_geom(int *cell, int *topY, int *lw, int *lh) {
     *topY = cy - h / 2 - 110;
     return cy;
 }
+/* v2.91 需求2（卡顿优化）：柔光背光原来每帧 8 层大盘 gui_fill_round_rect（逐像素
+ * SDF + 混合），是开机动画最大热点。改为构建期预计算一次"覆盖率图"（uint8，
+ * 每像素=各环 permil 叠加），逐帧只按当前呼吸半径缩放采样 + 直接 putpx，
+ * 几何/颜色口径与原 8 环一致，84 帧×50ms 契约不变。 */
+#define BU_GLOW_RMAX 176
+static uint8_t s_glow_cov[BU_GLOW_RMAX * 2 * BU_GLOW_RMAX * 2];
+static int s_glow_rmax;
+
+static void bu_glow_build(int cell) {
+    static const int ring[8] = { 1000, 880, 760, 640, 520, 400, 280, 160 };
+    static const int ra[8]   = { 10, 12, 14, 16, 18, 20, 22, 24 };
+    int Rmax = (cell * 19 * 1100 + 999) / 1000;
+    if (Rmax > BU_GLOW_RMAX - 2) Rmax = BU_GLOW_RMAX - 2;
+    s_glow_rmax = Rmax;
+    int stride = 2 * BU_GLOW_RMAX;
+    int rr[8];
+    for (int k = 0; k < 8; k++) {
+        int r = Rmax * ring[k] / 1000;
+        rr[k] = (r >= 2) ? r * r : -1;
+    }
+    for (int y = -Rmax; y <= Rmax; y++) {
+        uint8_t *rowp = &s_glow_cov[(uint32_t)(y + BU_GLOW_RMAX) * stride + BU_GLOW_RMAX];
+        for (int x = -Rmax; x <= Rmax; x++) {
+            int d2 = x * x + y * y, cov = 0;
+            for (int k = 0; k < 8; k++)
+                if (rr[k] >= 0 && d2 <= rr[k]) cov += ra[k];
+            if (cov > 255) cov = 255;
+            rowp[x] = (uint8_t)cov;
+        }
+    }
+}
+
 static void bu_logo_render(block_id id) {
     (void)id;
     int t = s_boot_frame * BU_F_BOOT;
@@ -263,22 +296,32 @@ static void bu_logo_render(block_id id) {
     int x0 = cx - lw / 2;
     int cyLogo = topY + lh / 2;
 
-    /* 柔光背光：入场 900ms，之后 1.8s 周期呼吸 */
-    if (t >= 900) {
+    /* 柔光背光：入场 900ms，之后 1.8s 周期呼吸（v2.91 预计算覆盖率图采样） */
+    if (t >= 900 && s_glow_rmax > 0) {
         int hi = bu_ease(bu_ramp(t, 900, 500));
         int ph = (t % 1800);
         int up = ph < 900 ? ph : 1800 - ph;
         int br = 500 + 450 * up / 900;                 /* 0.50 .. 0.95 */
-        int R = cell * 19;                             /* ~133 */
+        int R = cell * 19;
         R = R * (950 + 150 * up / 900) / 1000;
-        static const int ring[8] = { 1000, 880, 760, 640, 520, 400, 280, 160 };
-        static const int ra[8]   = { 10, 12, 14, 16, 18, 20, 22, 24 };   /* permil 叠加 */
-        for (int k = 0; k < 8; k++) {
-            int r = R * ring[k] / 1000;
-            if (r < 2) continue;
-            int a = hi * br / 1000 * ra[k] / 1000;     /* 0..1000 覆盖率 */
-            gui_fill_round_rect(cx - r, cyLogo - r, 2 * r, 2 * r, r,
-                                bu_mix_bg(BU_CYAN, a));
+        if (R > s_glow_rmax) R = s_glow_rmax;
+        int a1000 = hi * br / 1000;                    /* 0..1000 */
+        int stride = 2 * BU_GLOW_RMAX;
+        int step = (s_glow_rmax << 16) / (R > 0 ? R : 1);
+        int off = s_glow_rmax << 16;
+        for (int dy = -R; dy <= R; dy++) {
+            int sy = (dy * step + off) >> 16;
+            if (sy < 0 || sy >= 2 * BU_GLOW_RMAX) continue;
+            const uint8_t *rowp = &s_glow_cov[(uint32_t)sy * stride];
+            int Y = cyLogo + dy;
+            for (int dx = -R; dx <= R; dx++) {
+                int sx = (dx * step + off) >> 16;
+                int cov = rowp[sx];
+                if (!cov) continue;
+                int a = a1000 * cov / 1000;
+                if (a <= 0) continue;
+                gfx24_putpx(cx + dx, Y, bu_mix_bg(BU_CYAN, a));
+            }
         }
     }
 
@@ -458,6 +501,7 @@ static void bu_boot_build(void) {
 
     int cell, topY, lw, lh;
     bu_logo_geom(&cell, &topY, &lw, &lh);
+    bu_glow_build(cell);
     int cx = W / 2, cy = H / 2;
 
     blk_spec e = bu_spec(LAYER_CONTENT, 340, 32);
@@ -517,6 +561,9 @@ static int bu_boot_play(int log_frames, int hold_f, int reduced) {
     anim_reduced(reduced ? 1 : 0);
     s_boot_reduced = reduced ? 1 : 0;
     s_boot_dim = 1000;
+    /* v2.91 需求2: 逐帧渲染耗时打点（gui_frame() 墙钟），聚合 avg/min/max 落到
+     * perf 行，作为开机动画优化前后的实测对比。5 ticks/帧 的节奏契约不变。 */
+    uint32_t perf_sum = 0, perf_n = 0, perf_min = ~0u, perf_max = 0;
     bu_boot_build();
     if (reduced) {
         bu_boot_apply(total - 1);
@@ -552,7 +599,12 @@ static int bu_boot_play(int log_frames, int hold_f, int reduced) {
         bu_boot_apply(f);
         gui_pump_input();
         gui_force_next_frame();
+        uint32_t t0 = task_uptime_ms();
         gui_frame();
+        uint32_t dt = task_uptime_ms() - t0;
+        perf_sum += dt; perf_n++;
+        if (dt < perf_min) perf_min = dt;
+        if (dt > perf_max) perf_max = dt;
         if (log_frames) {
             ser_write("GUI:bootanim f="); bu_dec((uint32_t)f);
             ser_write(" ms="); bu_dec((uint32_t)f * 50u);
@@ -576,6 +628,14 @@ static int bu_boot_play(int log_frames, int hold_f, int reduced) {
     ser_write(" a="); bu_dec((uint32_t)bu_tile_alpha());
     ser_write(" busy="); bu_dec((uint32_t)anim_busy());
     ser_write(" reduced=0\n");
+    if (perf_n) {
+        ser_write("GUI:bootanim perf frames="); bu_dec((uint32_t)perf_n);
+        ser_write(" avg="); bu_dec(perf_sum / perf_n);
+        ser_write("ms min="); bu_dec(perf_min);
+        ser_write(" max="); bu_dec(perf_max);
+        ser_write(" total="); bu_dec(perf_sum);
+        ser_write("ms\n");
+    }
     return 1;
 }
 
@@ -625,8 +685,13 @@ static void bu_field_render(block_id id) {
     int x = b->x, y = b->y, w = b->w, h = b->h;
     gui_fill_round_rect(x, y, w, h, 12, acc);
     gui_fill_round_rect(x + 2, y + 2, w - 4, h - 4, 10, BU_FIELD);
+    /* v2.91: the field caret follows the global caret phase (50 tick half
+     * cycle, gui_caret_visible()) instead of a per-frame local counter.  The
+     * caret is painted while the login field is focused, on both empty and
+     * non-empty buffer. */
+    int caret_on = gui_caret_visible();
     if (s_login_pwlen == 0) {
-        gui_fill_rect(x + 16, y + (h - 18) / 2, 2, 18, acc);
+        if (caret_on) gui_fill_rect(x + 16, y + (h - 18) / 2, 2, 18, acc);
         gui_draw_text_utf8(x + 28, y + (h - 16) / 2, trs("Enter password", "输入口令"), BU_MUTED, 1);
         return;
     }
@@ -637,18 +702,28 @@ static void bu_field_render(block_id id) {
     int dy = y + (h - 8) / 2;
     for (int i = 0; i < s_login_pwlen; i++)
         gui_fill_round_rect(x + 14 + i * step, dy, 8, 8, 4, BU_TEXT);
-    if (((s_login_step_n / 5) & 1) == 0) {
+    if (caret_on) {
         int cxp = x + 14 + s_login_pwlen * step + 2;
         if (cxp > x + w - 10) cxp = x + w - 10;
         gui_fill_rect(cxp, y + (h - 18) / 2, 2, 18, acc);
     }
 }
 
+/* v2.91: repaint the login password field when the global caret phase flips. */
+void bu_login_caret_mark(void) {
+    if (s_login_active && s_login_field) gui_mark_dirty(s_login_field);
+}
+
 static void bu_login_scan_accounts(void) {
     s_login_nacct = 0;
     for (int i = 0; i < MAX_USERS && s_login_nacct < BU_MAX_ACCT; i++) {
         user_rec_t *u = user_at(i);
-        if (u && u->used) s_login_acct[s_login_nacct++] = i;
+        /* v2.91: hidden accounts are not enumerated at the login screen.  A
+         * privileged session could still resolve one by name; the visible
+         * gate lives in user_visible_for(). */
+        if (u && u->used &&
+            user_visible_for(u, gui_session_uid(), gui_session_caps()))
+            s_login_acct[s_login_nacct++] = i;
     }
     s_login_sel = 0;
     if (s_login_nacct <= 0) return;
@@ -881,6 +956,7 @@ static int bu_login_key(int code, void *ud) {
     if (code == 8) {
         if (s_login_pwlen > 0) { s_login_pwlen--; s_login_pw[s_login_pwlen] = 0; }
         if (s_login_err_buf[0]) bu_login_set_err("");
+        gui_caret_poke();
         if (s_login_field) gui_mark_dirty(s_login_field);
         return 1;
     }
@@ -889,6 +965,7 @@ static int bu_login_key(int code, void *ud) {
             s_login_pw[s_login_pwlen++] = (char)code;
             s_login_pw[s_login_pwlen] = 0;
             if (s_login_err_buf[0]) bu_login_set_err("");
+            gui_caret_poke();
             if (s_login_field) gui_mark_dirty(s_login_field);
         }
         return 1;
@@ -928,7 +1005,10 @@ static void bu_login_submit(void) {
     user_rec_t *u = bu_login_user();
     if (!u) return;
     int need = user_pw_is_set(u);
-    int ok = (!need) ? 1 : (user_check_pw(u, s_login_pw) == 0);
+    /* v2.91: an open account accepts only an empty input; a non-empty typed
+     * password is rejected.  A protected account verifies the stored hash. */
+    int ok = need ? (user_check_pw(u, s_login_pw) == 0)
+                  : (s_login_pw[0] == 0);
     if (ok) {
         s_login_status = 1;
         bu_copy(s_login_last_ok, sizeof(s_login_last_ok), u->name);
@@ -1035,6 +1115,19 @@ int gui_boot_login_flow(void) {
     bu_boot_free();
     gfx24_pointer_suppress(0);
     if (rc < 0 || gui_should_exit()) return 0;
+    /* v2.91: first-time setup is still pending.  Skip the login card: the
+     * session auto-logs in as the built-in system account (no password) and
+     * goes straight to the desktop.  Power / reboot are refused until setup
+     * commits `done` (sys_shutdown gate). */
+    if (initstate_pending()) {
+        ser_write("GUI:login auto system (init pending)\n");
+        if (gui_session_login("system") == 0) {
+            gui_force_next_frame();
+            return 1;
+        }
+        ser_write("GUI:login auto system failed\n");
+        return 0;
+    }
     if (!bu_login_open(1, reduced)) {
         ser_write("GUI:login no-account\n");
         return 0;
@@ -1153,35 +1246,21 @@ void gui_probe_login(const char *mode) {
 
     /* ---- run：登录交互自检 ---- */
     int all_ok = 1;
-    int created_kitest = 0, created_open = 0;
+    int created_kitest = 0;
 
-    /* case 1: 空口令账户 Enter 直通（优先 root） */
-    user_rec_t *r = user_by_name("root");
+    /* v2.91: 种子账户只有内置 system（UID_SYSTEM，空口令，未隐藏）。case 1 用
+     * system 验证空口令 Enter 直通；临时带口令账户 kitest 用于错/对口令路径。 */
+    user_rec_t *sys = user_by_name("system");
     int c1_ok = 0, c1_pwset = -1, c1_uid = -1;
-    if (r && !user_pw_is_set(r)) {
-        if (bu_login_open(1, reduced)) {
-            bu_login_select_uid(0);
-            gui_force_next_frame(); gui_frame();
-            gui_inject_key(10);
-            c1_ok = (s_login_status == 1 && gui_session_uid() == 0);
-            c1_uid = gui_session_uid();
-            bu_login_close();
-        }
-    } else {
-        /* root 已设口令：用临时空口令账户验证同一路径 */
-        if (bu_mk_temp_user("kiopen", 96, 0)) {
-            created_open = 1;
-            if (bu_login_open(1, reduced)) {
-                bu_login_select_uid(96);
-                gui_force_next_frame(); gui_frame();
-                gui_inject_key(10);
-                c1_ok = (s_login_status == 1 && gui_session_uid() == 96);
-                c1_uid = gui_session_uid();
-                bu_login_close();
-            }
-        }
+    if (sys && bu_login_open(1, reduced)) {
+        bu_login_select_uid(UID_SYSTEM);
+        gui_force_next_frame(); gui_frame();
+        gui_inject_key(10);
+        c1_ok = (s_login_status == 1 && gui_session_uid() == UID_SYSTEM);
+        c1_uid = gui_session_uid();
+        bu_login_close();
     }
-    c1_pwset = created_open ? 0 : (r ? (user_pw_is_set(r) ? 1 : 0) : -1);
+    c1_pwset = sys ? (user_pw_is_set(sys) ? 1 : 0) : -1;
     bu_pcase("empty-enter", c1_ok);
     ser_write(" ok="); bu_dec((uint32_t)(c1_ok ? 1u : 0u));
     ser_write(" pwset="); bu_dec((uint32_t)(c1_pwset < 0 ? 9 : c1_pwset));
@@ -1256,7 +1335,7 @@ void gui_probe_login(const char *mode) {
     int c4_ok = 0, c4_changed = 0, c4_back = 0, c4_users = 0;
     if (bu_login_open(0, reduced)) {
         c4_users = s_login_nacct;
-        bu_login_select_uid(0);
+        bu_login_select_uid(UID_SYSTEM);
         char before[24]; bu_copy(before, sizeof(before), s_login_name);
         gui_inject_key(KB_TAB);
         c4_changed = !bu_streq(before, s_login_name);
@@ -1272,17 +1351,13 @@ void gui_probe_login(const char *mode) {
     ser_write("\n");
     if (!c4_ok) all_ok = 0;
 
-    /* 清理：删临时账户，会话回 root */
+    /* 清理：删临时账户，会话回内置 system */
     if (created_kitest) {
         user_del("kitest");
         user_save();
     }
-    if (created_open) {
-        user_del("kiopen");
-        user_save();
-    }
-    gui_session_login("root");
-    int cok = (gui_session_uid() == 0);
+    gui_session_login("system");
+    int cok = (gui_session_uid() == UID_SYSTEM);
     bu_pcase("cleanup", cok);
     ser_write(" uid="); bu_dec((uint32_t)gui_session_uid());
     ser_write("\n");

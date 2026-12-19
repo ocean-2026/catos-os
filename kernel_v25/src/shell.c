@@ -16,6 +16,8 @@
 #include "diag.h"       /* faultinfo: last-fault record */
 #include "ce.h"
 #include "install.h"
+#include "bootscan.h"    /* v2.91: boot-time CatOS install selection */
+#include "initstate.h"   /* v2.91: first-time setup transactional state */
 #include "net.h"
 #include "task.h"
 #include "lock.h"
@@ -753,11 +755,16 @@ static void cmd_sndtest(const char *arg) {
     }
 
     /* PCM backends must complete; software-timed ones (ES1371 looped DMA,
-     * AC97, PC speaker) are judged by their own poll state machine. */
+     * AC97, PC speaker) are judged by their own poll state machine.
+     * v2.91: a submitted-but-zero frame count is NOT a real playback.  PASS
+     * requires a nonzero number of frames handed to the backend, the block to
+     * have stopped playing, and (for the IRQ backend) a non-zero IRQ delta. */
     int backend = snd_info(SND_INFO_BACKEND);
     int needs_irq = (backend == 1);
+    uint32_t frames = snd_info(SND_INFO_LASTFRAMES);
     int completed = needs_irq ? (after > before) : 1;
-    if (completed && !snd_info(SND_INFO_PLAYING)) {
+    int played = completed && !snd_info(SND_INFO_PLAYING) && frames > 0;
+    if (played) {
         if (backend == SND_BACKEND_PCSPK || backend == SND_BACKEND_OPL2) {
             vga_write(trs("SNDTEST PASS (tone-only: PCM not used, audio chip did NOT play this block)\n",
                           "SNDTEST 通过（仅蜂鸣器：PCM 未使用，声卡芯片没有参与）\n"));
@@ -2806,11 +2813,10 @@ static void shell_sak_text(void) {
             vga_write("reboot: refused -- unsaved notepad\n");
             return;
         }
+        /* v2.91: 走统一 sys_shutdown 入口，受首启初始化闸门拦截；不再裸 8042 复位。 */
         ser_write("GUI:sak reboot\n");
-        bootlog_mark_clean();
-        vga_write("Rebooting...\n");
-        outb(0x64, 0xFE);
-        while (1) __asm__ volatile ("hlt");
+        sys_shutdown(1);
+        return;
     }
     if (ans[0] == 'l' || ans[0] == 'L') {
         ser_write("GUI:sak lock\n");
@@ -5101,6 +5107,7 @@ static void session_apply(void) {
  * 这里只做「切身份 + 落盘脏表」（脏表 = 旧口令哈希透明升级等），与 cmd_login
  * 成功路径同口径（g_uid/g_gid/g_caps + session_apply）。 */
 int gui_session_uid(void) { return g_uid; }
+uint32_t gui_session_caps(void) { return g_caps; }
 int gui_session_login(const char *name) {
     user_rec_t *u = user_by_name(name);
     if (!u) return -1;
@@ -5304,6 +5311,8 @@ static void cmd_lsuser(void) {
     for (int i = 0; i < MAX_USERS; i++) {
         user_rec_t *u = user_at(i);
         if (!u || !u->used) continue;
+        /* v2.91: hidden accounts are omitted from an unprivileged listing. */
+        if (!user_visible_for(u, g_uid, g_caps)) continue;
         print_pad(u->uid, 4); vga_write(" ");
         print_pad(u->gid, 4); vga_write(" ");
         if (!user_pw_is_set(u)) {
@@ -5473,7 +5482,10 @@ static void cmd_login(char *arg, int as_su) {
     int argc = split_words(arg, argv, 3);
     const char *name = argc >= 1 ? argv[0] : "root";
     const char *pw   = argc >= 2 ? argv[1] : 0;
-    user_rec_t *u = user_by_name(name);
+    /* v2.91: a hidden account cannot be logged into by an unprivileged caller
+     * (user_resolve_visible applies the same visibility gate as the login
+     * list).  A privileged session still resolves it. */
+    user_rec_t *u = user_resolve_visible(name, g_uid, g_caps);
     if (!u) { vga_write(trs("login: no such user\n", "login: 找不到用户\n")); return; }
     if (u->uid == g_uid) { vga_write("already session user\n"); return; }
     int need_pw = user_pw_is_set(u);
@@ -5685,6 +5697,7 @@ static void cmd_useradd(char *arg) {
     if (user_save() != 0) vga_write(trs("useradd: WARNING: could not persist /etc/passwd\n", "useradd: 警告： could not persist /etc/passwd\n"));
     else {
         vga_write(trs("user added (persisted to /etc/passwd)\n", "用户已添加（已写入 /etc/passwd）\n"));
+        initstate_maybe_complete();   /* v2.91: commit setup once account + password exist */
         ser_write("ACCT:created uid=");
         { char b[12]; int n = 0, v = uid; char t[12]; int tn = 0;
           if (v == 0) t[tn++] = '0';
@@ -5758,6 +5771,7 @@ static void cmd_passwd(char *arg) {
     user_set_pw(name, pw);
     if (user_save() != 0) vga_write(trs("passwd: WARNING: could not persist\n", "passwd: 警告： could not persist\n"));
     else vga_write(trs("password set\n", "口令已设置\n"));
+    initstate_maybe_complete();   /* v2.91: commit setup once password + account exist */
 }
 
 static void cmd_chcaps(char *arg) {
@@ -8583,6 +8597,12 @@ void shell_run(void) {
     btime_mark("S0 shell_run enter");
 
     vga_clear();
+    /* v2.91: scan attached drives for installed CatOS systems and let the
+     * user pick which volume to boot.  The chosen partition becomes the root
+     * mounted by fs_init/fat_probe.  No install falls back to the default
+     * boot volume. */
+    bootscan_discovery();
+    bootscan_menu();
     fs_init();
     bootlog_init();           /* P0: persist the previous boot's crash state */
     /* T-33 install-boot gate: state on serial whether this volume carries a
@@ -8642,10 +8662,11 @@ void shell_run(void) {
     /* v2.13: load the persistent user database + ACL (seeds root/user and
      * the default owner/group/other table when the files are absent) */
     user_db_init();
+    initstate_init();       /* v2.91: load/seed first-time setup phase */
     acl_init();
     group_db_init();        /* v2.53 supplementary groups (/etc/group) */
     grants_init();          /* T-02: capability delegation lineage (/etc/grants) */
-    session_apply();                /* boot session = root (initial user) */
+    session_apply();                /* boot session = system (initial user) */
     btime_mark("S5 user/acl/session");
     if (!fs_fs_ready()) {
         vga_write(tr(L_NO_FAT32));
@@ -9515,17 +9536,17 @@ static void boot_autostart(void) {
             ser_write("BOOT:autostart gui\n");
             cmd_gui((char *)0);
 #else
-            /* install-firstboot-1211：
-             *   - preview 只读会话 → 自动进预览桌面（带预览角标，绝不装盘）；
-             *   - full 引导态且未安装 → 开机自动进桌面并随即弹出安装向导
-             *     （IB:ui-open），无需人敲 `gui`；
-             *   - 已安装盘（install.ok 存在）不自动进桌面，停在 shell 走正常流程。
-             * 判据与上面 IB:installed= / IB:boot-branch= 同源。 */
+            /* v2.91 需求4：开机立马进桌面。已安装盘正常启动也直接自动进桌面，
+             * 不再停在文本 shell（此前装好的盘重启需盲打 `desktop` 才进 GUI）。
+             * 既有分支保留：preview→preview-desktop；未安装且挂盘→wizard-first。
+             * 判据与上面 IB:installed= / IB:boot-branch= 同源（/etc/install.ok）。 */
             if (boot_mode_is_preview()) {
                 ser_write("BOOT:autostart preview-desktop\n");
                 cmd_gui((char *)0);
-            } else if (instwiz_not_installed() &&
-                       ata_drive_count() > 0) {
+            } else if (!instwiz_not_installed()) {
+                ser_write("BOOT:autostart desktop\n");
+                cmd_gui((char *)0);
+            } else if (ata_drive_count() > 0) {
                 ser_write("BOOT:autostart wizard-first\n");
                 cmd_gui((char *)0);
             }

@@ -116,3 +116,9 @@ CatOS[经验] 给自举编译器加语言特性时，把"预算自检"做成固�
 - CatOS[经验] 圆角浮层的透明角只能靠“不在不透明离屏 surface 里画”实现（compose 每根 surface 清 panel 色）；需要真透明圆角的顶层根要么跳过 surface，要么 surface 带 alpha 掩码。
 - CatOS[经验] **「默认圆角」最省事的实现是建块期按尺寸写形状档 + 绘制期让形状档真正生效**：`desc.c create_block` 按 `req_h` 给按钮/输入框/带边框内嵌控件写 `st.corner_radius`（8/12/16），`paint.c auto_corner_radius()` 让 `st.corner_radius` 参与 cap2 判定（仅排除 root / bleed / 顶层窗口浮层 / HC / `corner_mode=1`）。一套改动让全部按钮、输入框、卡片内嵌框同时圆角，且不触碰顶层窗口/浮层的离屏合成路径（它们仍须显式声明，像素基线可控）。
 - CatOS[经验] **全屏「电影感」开机动画用 4 个自绘小块 + 标量时间轴比全屏逐帧重绘省得多**：把画面拆成 猫眼 / 猫头 / 字标 / 页脚 四个 `BLK_FREE` render 块，每帧各自按 `t = f*50ms` 的 `bu_ramp / bu_ease` 重画自己那一小块（只有这几块进损伤矩形），整屏淡出用一个全局 `s_boot_dim` 乘进混色函数 `bu_mix_bg()`；84 帧 × 50ms 的墙钟由 `task_sleep_ticks(5)` 定拍，reduced-motion 直接落终态 1 帧，探针 `gui boot-anim run|<N>|reduced` 可逐帧 / 停帧取证。
+
+- CatOS[经验] **首启初始化状态做成「事务化标记 + 完成条件收口」而非一次性开关**：`/etc/init.state` 记 `phase=pending|done`，先写 staging 文件再交换终态标记，中途断电/重启仍留 pending，下次开机重演首启流程；完成条件=存在非内置账号且某账号已设口令，在 `useradd/passwd` 后 `maybe_complete()` 收口，避免把"设过口令"误当成"初始化完成"。
+- CatOS[经验] **内置特权账号的可见性模型用两级判定**：记录位 `hidden` + 调用方权限（root / CAP_ALL 才可见）；列表枚举、按名解析、登录三条路径都过同一 `user_visible_for` 闸，隐藏账号对低权限不可见、不可登录、不可查找。普通账号也可自隐，遵守同一规则。
+- CatOS[经验] **电源收口要以中央入口为唯一闸门**：`sys_shutdown()` 集中做首启拒绝、脏记事本守卫、FS/设备卸载与 ACPI/8042 复位；所有旁路（SAK 面板/文本 SAK）禁止裸 8042 复位，必须走中央入口，否则闸门可被旁路绕过。
+- CatOS[经验] **开机动画柔光背光预计算覆盖率图**：`bootui.c` 原来每帧画 8 层大盘 `gui_fill_round_rect`（逐像素 SDF + 混合）是最大热点。构建期按最大呼吸半径算一张 uint8 覆盖率图（各环 permil 叠加），逐帧按当前 R 定点缩放采样并 `gfx24_putpx` 直接混色；QEMU 实测 84 帧 avg 59ms→39ms、total 4970ms→3290ms（约 -34%），84×50ms 契约与 bootlogin 门禁口径不变。
+- CatOS[经验] **安装向导放大字号的正确姿势**：正文/选项行直接 `gui_draw_text_utf8(..., 2)` 自绘（干净 2×）；标题/按钮若走 `b_text/b_button` 用 `blk_spec.scale=2` 需先修 `draw_line` 的 4 重绘制 bug；窗口/行高/按钮尺寸按 800×600 重算（680×510、行高 46、按钮 150×40），长句要缩短避免 2× 越界。

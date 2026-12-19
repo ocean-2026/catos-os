@@ -227,6 +227,7 @@ void      gui_probe_bootanim(const char *mode);
 void      gui_probe_login(const char *mode);
 int       gui_anim_pref_on(void);
 int       gui_session_uid(void);
+uint32_t  gui_session_caps(void);
 int       gui_session_login(const char *name);
 void      gui_inject_wheel(int x, int y, int dz);
 block_id  gui_hit_test(int x, int y);
@@ -260,6 +261,7 @@ int       gui_menu_accel(int code);   /* v2.83 Alt+字母：开菜单 / 直达�
 /* inputbox.c BLK_INPUT 单行输入框（v1 单实例） */
 void      ib_attach(block_id id, void (*on_submit)(block_id id, const char *text));
 void      ib_set_change(void (*cb)(block_id id, const char *text));
+void      ib_set_placeholder(const char *ph);
 void      ib_activate(block_id id);
 void      ib_reset(void);
 void      ib_reset_if_owner(int tid);
@@ -298,7 +300,10 @@ int       gui_round_sdf2(int px2, int py2, int w2, int h2,
  * 后重置为可见并重新计时；targets_mark=相位翻转时给带光标的控件打脏位。 */
 int       gui_caret_visible(void);
 void      gui_caret_poke(void);
+/* v2.91: login password field caret target (phase flip repaints it). */
+void      bu_login_caret_mark(void);
 void      gui_caret_targets_mark(void);
+void      gui_lang_sync(void);
 /* 各组件在相位翻转时标脏自己的光标宿主（未激活/未打开时为 no-op）。 */
 void      ib_caret_mark(void);
 void      np_caret_mark(void);

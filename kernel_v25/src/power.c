@@ -9,6 +9,7 @@
 #include "fat.h"
 #include "ahci.h"
 #include "diag.h"
+#include "initstate.h"
 
 static uint32_t rsdp_phys;
 static uint32_t fadt_phys;
@@ -256,6 +257,18 @@ int sys_shutdown(int mode) {
     /* One-shot guard: a second (re-entrant) call returns immediately instead
      * of draining the FS / marking volumes a second time. */
     if (shutdown_in_progress) return -1;
+
+    /* v2.91: first-time setup gate.  Until setup commits `done` (password set
+     * and at least one ordinary account created), every shutdown / reboot
+     * path is refused -- menu, SAK panel, shell and any syscall that routes
+     * here.  An interrupted setup is left pending so the next boot repeats
+     * the flow.  The refusal is recorded on the SHUTDOWN: line. */
+    if (initstate_pending()) {
+        sh_line("init", "none", "no", "none", "refused");
+        ser_write("SHUTDOWN: result=refused reason=init-pending\n");
+        return -1;
+    }
+
     shutdown_in_progress = 1;
 
     /* 1) drain FS cache / FAT journal for every mounted volume. */

@@ -1,4 +1,5 @@
 #include "fat.h"
+#include "bootscan.h"    /* v2.91: boot-chosen root volume */
 #include "boot_mode.h"   /* T-32 预览只读判定 */
 #include "ro_mode.h"      /* T-31/T-32 只读会话闸门 */
 #include "rtc.h"
@@ -1524,6 +1525,13 @@ int fat_probe(void) {
 
     /* discover the IDE slots first */
     if (ata_scan() == 0) return -1;
+
+    /* v2.91: bootscan may have published an explicit CatOS install to boot;
+     * mount that volume as root instead of the first FAT32 partition. */
+    uint8_t bdrive = 0; uint32_t blba = 0;
+    if (bootscan_choice(&bdrive, &blba)) {
+        return probe_volume(0, bdrive, blba);
+    }
 
     if (ata_read(0, 0, 1, mbr) != 0) return -1;
     if (!(mbr[510] == 0x55 && mbr[511] == 0xAA)) return -1;

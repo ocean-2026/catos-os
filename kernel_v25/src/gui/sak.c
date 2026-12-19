@@ -25,6 +25,7 @@
 #include "vga.h"
 #include "lang.h"
 #include "io.h"
+#include "power.h"
 #include <stdint.h>
 #include "kstring.h"
 
@@ -152,10 +153,9 @@ static void sak_row_click(block_id id, int32_t lx, int32_t ly) {
         sak_mode = SAK_LOCKED;
         ser_write("GUI:sak lock\n");
         break;
-    case 4:  /* 重新启动：warm reboot（同 `reboot` 命令口径） */
+    case 4:  /* 重新启动：走统一 sys_shutdown 入口（v2.91 受首启闸门拦截） */
         ser_write("GUI:sak reboot\n");
-        outb(0x64, 0xFE);
-        for (;;) __asm__ volatile ("hlt");
+        sys_shutdown(1);
         break;
     }
 }

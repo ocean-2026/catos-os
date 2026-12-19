@@ -25,8 +25,10 @@ static int      ib_active;
 static uint8_t  ib_owner;        /* 激活时记录归属 tid；块被替换/回收后仍可对账 */
 static void   (*ib_submit)(block_id id, const char *text);
 static void   (*ib_change)(block_id id, const char *text);  /* 每次编辑实时回调（搜索过滤） */
+static const char *ib_placeholder;   /* v2.91：空内容时的占位提示（搜索框） */
 
 void ib_set_change(void (*cb)(block_id id, const char *text)) { ib_change = cb; }
+void ib_set_placeholder(const char *ph) { ib_placeholder = ph; }
 
 void ib_render(block_id id);
 
@@ -93,7 +95,10 @@ void ib_render(block_id id) {
     const struct style *tok = gui_active_style();
     int x = b->x + b->pad_l;
     int y = b->y + (b->h - 16) / 2;
-    gui_draw_text(x, y, ib_buf, tok->fg, 1);
+    if (ib_len == 0 && ib_placeholder && ib_placeholder[0])
+        gui_draw_text_utf8(x, y, ib_placeholder, tok->muted, 1);
+    else
+        gui_draw_text(x, y, ib_buf, tok->fg, 1);
     if (gui_caret_visible()) {
         int cx = x + 8 * ib_pos;
         gui_fill_rect(cx, y, 1, 16, tok->fg);
