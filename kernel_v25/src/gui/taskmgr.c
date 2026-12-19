@@ -134,7 +134,7 @@ static int tm_row_cpu(int i) {
 
 static void tm_bar(int x, int y, int w, const char *label, int pct,
                    uint32_t fg, uint32_t accent, uint32_t line) {
-    gui_draw_text(x, y, label, fg, 1);
+    gui_draw_text_utf8(x, y, label, fg, 1);
     int bx = x + 56; int bw = w - 56 - 40;
     gui_fill_rect(bx, y + 3, bw, 8, line);
     int on = pct * bw / 100; if (on > bw) on = bw;
@@ -160,8 +160,8 @@ static void tm_strip_render(block_id id) {
 
     int x = b->x + TM_PAD, y = b->y + TM_PAD;
     tm_bar(x, y, b->w / 2 - TM_PAD, "CPU", tm_cpu_busy(), tok->fg, tok->accent, tok->line);
-    tm_bar(x + b->w / 2, y, b->w / 2 - TM_PAD, "MEM", mem_pct, tok->fg, tok->accent, tok->line);
-    gui_draw_text(x, y + TM_ROW_H, "DSK", tok->fg, 1);
+    tm_bar(x + b->w / 2, y, b->w / 2 - TM_PAD, trs("MEM", "内存"), mem_pct, tok->fg, tok->accent, tok->line);
+    gui_draw_text_utf8(x, y + TM_ROW_H, trs("DSK", "磁盘"), tok->fg, 1);
     gui_draw_text(x + 56, y + TM_ROW_H, dsk, tok->fg, 1);
 }
 
@@ -174,11 +174,11 @@ static void tm_body_render(block_id id) {
     gui_fill_rect(b->x, b->y, b->w, b->h, tok->bg);
 
     int x = b->x + TM_PAD, y = b->y + TM_PAD;
-    gui_draw_text(x, y, "PID", tok->fg, 1);
-    gui_draw_text(x + 48, y, "NAME", tok->fg, 1);
-    gui_draw_text(x + 150, y, "STATE", tok->fg, 1);
-    gui_draw_text(x + 210, y, "CPU%", tok->fg, 1);
-    gui_draw_text(x + 260, y, "MEM(K)", tok->fg, 1);
+    gui_draw_text_utf8(x, y, "PID", tok->fg, 1);
+    gui_draw_text_utf8(x + 48, y, trs("NAME", "名称"), tok->fg, 1);
+    gui_draw_text_utf8(x + 150, y, trs("STATE", "状态"), tok->fg, 1);
+    gui_draw_text_utf8(x + 210, y, "CPU%", tok->fg, 1);
+    gui_draw_text_utf8(x + 260, y, trs("MEM(K)", "内存(K)"), tok->fg, 1);
 
     for (int i = 0; i < nr; i++) {
         int ry = y + TM_ROW_H * (i + 1);

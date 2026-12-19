@@ -162,30 +162,54 @@ def _ensure_etc(g, img):
     return etc
 
 
-def seed_install_ok(img, marker=b"installed\n"):
-    """Write /etc/install.ok into `img` in place. Idempotent."""
+def seed_textboot(img):
+    """v2.91: drop /etc/TEXTBOOT diagnostic marker so an installed fixture disk
+    stays on the text-shell boot branch (normal installed disks auto-start the
+    desktop).  Idempotent."""
     g = _geometry(img)
-    if already_installed(g, img):
-        return False
-
     etc_clus = _ensure_etc(g, img)
-
+    for _o, _a, _c, _s, ee in _dir_entries(g, img, etc_clus):
+        if ee[0:11] == name83("textboot"):
+            return False
     slot = _free_slot_in(g, img, etc_clus)
     if slot is None:
         raise RuntimeError("etc directory full")
-
     new_clus = _alloc_cluster(g, img)
-    chunk = marker.ljust(g["spc"] * g["bps"], b"\x00")
-    _write(img, _clus_off(g, new_clus), chunk)
-
+    body = b"1\n"
+    _write(img, _clus_off(g, new_clus), body.ljust(g["spc"] * g["bps"], b"\x00"))
     ent = bytearray(32)
-    ent[0:11] = name83("install", "ok")
+    ent[0:11] = name83("textboot")
     ent[11] = 0x20
     ent[20:22] = struct.pack("<H", (new_clus >> 16) & 0xFFFF)
     ent[26:28] = struct.pack("<H", new_clus & 0xFFFF)
-    ent[28:32] = struct.pack("<I", len(marker))
+    ent[28:32] = struct.pack("<I", len(body))
     _write(img, slot, bytes(ent))
     return True
+
+
+def seed_install_ok(img, marker=b"installed\n"):
+    """Write /etc/install.ok into `img` in place. Idempotent.
+    Also seeds /etc/TEXTBOOT (gate/diagnostic fixture marker -> text shell)."""
+    g = _geometry(img)
+    etc_clus = _ensure_etc(g, img)
+    added = False
+    if not already_installed(g, img):
+        slot = _free_slot_in(g, img, etc_clus)
+        if slot is None:
+            raise RuntimeError("etc directory full")
+        new_clus = _alloc_cluster(g, img)
+        chunk = marker.ljust(g["spc"] * g["bps"], b"\x00")
+        _write(img, _clus_off(g, new_clus), chunk)
+        ent = bytearray(32)
+        ent[0:11] = name83("install", "ok")
+        ent[11] = 0x20
+        ent[20:22] = struct.pack("<H", (new_clus >> 16) & 0xFFFF)
+        ent[26:28] = struct.pack("<H", new_clus & 0xFFFF)
+        ent[28:32] = struct.pack("<I", len(marker))
+        _write(img, slot, bytes(ent))
+        added = True
+    seed_textboot(img)
+    return added
 
 
 if __name__ == "__main__":

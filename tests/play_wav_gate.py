@@ -71,7 +71,10 @@ def make_disk(path, wav_bytes):
     etc = dirs.get("etc") or img.mkdir(root, "etc")
     ok = b"ok 2026-12-16 play-gate\n"
     first = img.write_file(ok)
-    img.dir_add(etc, "INSTALL.OK", 0x20, first, len(ok))
+    img.dir_add(etc, "INSTALL.OK", 0x20, first, len(ok))    # v2.91: 已安装盘现默认直入桌面；门禁夹具放诊断标记 /etc/TEXTBOOT 以停在文本 shell
+    first_tb = img.write_file(b"1\n")
+    img.dir_add(etc, "TEXTBOOT", 0x20, first_tb, 2)
+
     wclus = img.write_file(wav_bytes)
     img.dir_add(root, "TEST.WAV", 0x20, wclus, len(wav_bytes))
     img.finalize_fsinfo()

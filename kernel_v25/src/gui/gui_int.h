@@ -330,6 +330,9 @@ void      im_probe_rects(int i, int *x, int *y, int *w, int *h);
 /* T-2026-12-06-04：browser root/content/status 几何导出 */
 void      br_probe_rects(int i, int *x, int *y, int *w, int *h);
 int       gui_style_calm(void);
+int       gui_pref_iconsize(void);
+int       gui_pref_fontsize(void);
+void      gui_desktop_icons_rebuild(void);
 void      gui_style_set(int calm);
 void      gui_style_load(void);
 void      gui_probe_settings_accent(int idx);   /* I2: headless accent swatch probe */

@@ -1285,6 +1285,17 @@ static void desk_label(const char *name, char *out, int cap) {
  * 也在块层失败。默认 .lnk 改由镜像构建时落盘（build/mkdisk.py 的 /Desktop 段），
  * 即盘装态自带；ISO 预览要有，需先做 RAM 覆盖写，属架构改动。 */
 
+static void build_desktop_icons(block_id root_id);
+
+/* v2.91.1: Settings「图标大小」变更后重建桌面图标列（块几何按新档位重算）。 */
+void gui_desktop_icons_rebuild(void) {
+    block *r = gui_root_block();
+    if (!r) return;
+    build_desktop_icons(r->id);
+    gui_mark_dirty(r->id);
+    gui_force_next_frame();
+}
+
 static void build_desktop_icons(block_id root_id) {
     static char desk_labels[DESK_MAX_ITEMS][FS_NAME_MAX];  /* b_text 只存指针，必须常驻 */
     fs_mkdir("/Desktop");   /* 已存在则忽略 */
@@ -1301,10 +1312,16 @@ static void build_desktop_icons(block_id root_id) {
          * 直接留空；有文件时由下面的图标列承担信息量。 */
         ser_write("DESK:empty n=0\n");
     } else {
+        /* v2.91.1: 图标大小设置接入运行时（0=小 24px / 1=中 32px 现状 / 2=大 40px）。 */
+        int ipref = gui_pref_iconsize();
+        if (ipref < 0 || ipref > 2) ipref = 1;
+        int isz = ipref == 0 ? 24 : (ipref == 2 ? 40 : 32);
+        int dw  = ipref == 0 ? 76 : (ipref == 2 ? 112 : DESK_ITEM_W);
+        int dh  = ipref == 0 ? 44 : (ipref == 2 ? 60  : DESK_ITEM_H);
         /* 兜底纵向列：靠右、从上到下；持久化坐标覆盖兜底位置。 */
-        int fx = disp_w() - 64 - DESK_ITEM_W;
+        int fx = disp_w() - 64 - dw;
         int fy0 = 64;
-        int pitch = DESK_ITEM_H + 8;
+        int pitch = dh + 8;
         for (int i = 0; i < n; i++) {
             char shown[FS_NAME_MAX];
             desk_copy(desk_names[i], FS_NAME_MAX, names[i]);
@@ -1315,7 +1332,7 @@ static void build_desktop_icons(block_id root_id) {
 
             int sx = 0, sy = 0, saved = desk_save_lookup(desk_names[i], &sx, &sy);
 
-            blk_spec item = spec_panel(LAYER_WORK, DESK_ITEM_W, DESK_ITEM_H, 0);
+            blk_spec item = spec_panel(LAYER_WORK, dw, dh, 0);
             item.gap = 1;
             item.role_bg = ROLE_NONE;
             item.bg = INHERIT_COLOR;
@@ -1337,7 +1354,7 @@ static void build_desktop_icons(block_id root_id) {
             gui_set_pos(pi, ix, iy);
             pi->px_x = ix; pi->px_y = iy;
 
-            blk_spec ic = spec_panel(LAYER_WORK, 32, 32, 0);
+            blk_spec ic = spec_panel(LAYER_WORK, isz, isz, 0);
             ic.align_cross = XALN_CENTER;
             ic.tint_role = 3;                  /* accent：跟主题令牌走 */
             uint8_t icon_idx = desk_item_icon(shown, is_dir);

@@ -224,6 +224,10 @@ void gui_style_load(void) {
 /* v2.88：动画偏好（设置页「动画」开关，落 /etc/cde.conf 的 anim=on|off）。
  * 开机动画/登录界面在 gui_demo_build 之前就要判 reduced-motion，故单独暴露
  * 只读入口；缺省（无键）视为开启。 */
+/* v2.91.1: 图标大小 / 字号偏好导出给桌面与文本排版层消费（此前是 file-static 摆设）。 */
+int gui_pref_iconsize(void) { return iconsize; }
+int gui_pref_fontsize(void) { return g_fontsize; }
+
 int gui_anim_pref_on(void) {
     char v[16];
     if (cfg_get(ST_CDE_PATH, "anim", v, sizeof(v)) == 1)
@@ -545,6 +549,8 @@ static void st_combo_click(block_id id, int32_t lx, int32_t ly) {
         st_combo_set(id, d);
         if (st_key_eq(d->key, "theme")) st_apply_theme();
         if (st_key_eq(d->key, "anim")) anim_reduced(*d->ptr ? 0 : 1);
+        if (st_key_eq(d->key, "iconsize")) gui_desktop_icons_rebuild();
+        if (st_key_eq(d->key, "fontsize")) gui_repaint_all();
     }
     gui_mark_dirty(gui_root_block()->id);
     gui_force_next_frame();
@@ -836,7 +842,7 @@ static void st_build_sidebar(void) {
     blk_spec un = st_panel(LAYER_WORK, 0, 16, 0);
     {
         /* v2.91：用户卡显示当前登录用户名（system / 新用户），未登录回落 "User"。 */
-        const char *uname = "User";
+        const char *uname = trs("User", "用户");
         user_rec_t *cu = user_by_uid(gui_session_uid());
         if (!cu) cu = user_by_uid(UID_SYSTEM);   /* 探针/未登录会话回落内置 system */
         if (cu && cu->name[0]) uname = cu->name;
@@ -933,9 +939,25 @@ static void st_reset_click(block_id id, int32_t lx, int32_t ly) {
     notif_on = 1; banner_on = 1; sound_on = 1;
     telemetry = 0; personalize = 0;
     experimental = 0; devmode = 0; startlog = 0;
+    /* v2.91.1: 重置要把全部持久化键都写回默认值，并重新应用主题（旧版只回写 theme/anim，
+     * 其余键留在盘上，重启后又"复活"）。 */
     st_save_kv(ST_CDE_PATH, "theme", "auto");
     st_save_kv(ST_CDE_PATH, "anim", "on");
+    st_save_kv(ST_CDE_PATH, "fontsize", "default");
+    st_save_kv(ST_CDE_PATH, "experimental", "off");
+    st_save_kv(ST_CDE_PATH, "devmode", "off");
+    st_save_kv(ST_CDE_PATH, "startlog", "off");
+    st_save_kv(ST_CDE_PATH, "notif", "on");
+    st_save_kv(ST_CDE_PATH, "banner", "on");
+    st_save_kv(ST_CDE_PATH, "sound", "on");
+    st_save_kv(ST_CDE_PATH, "telemetry", "off");
+    st_save_kv(ST_CDE_PATH, "personalize", "off");
+    st_save_kv(ST_PATH, "iconsize", "medium");
+    st_save_kv(ST_PATH, "tint", "on");
+    st_apply_theme();
     anim_reduced(0);                        /* 重置 = 动画开回 */
+    gui_desktop_icons_rebuild();
+    gui_repaint_all();
     st_rebuild_content();
 }
 

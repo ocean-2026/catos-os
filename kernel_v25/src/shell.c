@@ -9544,8 +9544,18 @@ static void boot_autostart(void) {
                 ser_write("BOOT:autostart preview-desktop\n");
                 cmd_gui((char *)0);
             } else if (!instwiz_not_installed()) {
-                ser_write("BOOT:autostart desktop\n");
-                cmd_gui((char *)0);
+                /* v2.91: 故障诊断显式入口——盘上放了 /etc/textboot 标记时停在文本
+                 * shell（crash_attack/vprobe 等门禁夹具用它取得 prompt）；正常已安装
+                 * 盘没有该标记，一律直入桌面。 */
+                static char tb[8];
+                int diag = fs_fs_ready() &&
+                           fs_read_text("/etc/textboot", tb, (int)sizeof(tb) - 1) > 0;
+                if (diag) {
+                    ser_write("BOOT:autostart diag-shell\n");
+                } else {
+                    ser_write("BOOT:autostart desktop\n");
+                    cmd_gui((char *)0);
+                }
             } else if (ata_drive_count() > 0) {
                 ser_write("BOOT:autostart wizard-first\n");
                 cmd_gui((char *)0);

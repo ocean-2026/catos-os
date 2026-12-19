@@ -32,14 +32,32 @@ static const slot_t SLOT[5] = {
     { 32, 16, 32 },   /* 4 -> 32 */
 };
 
+/* v2.91.1: 全局字号偏好（Settings「字号」）。默认档 1 = 不偏移（像素与既有基线一致）；
+ * 小=整体降一档、大=整体升一档。weak 回落让不带 settings.o 的工具仍可链接。 */
+__attribute__((weak)) int gui_pref_fontsize(void) { return 1; }
 static int slot_idx(uint8_t fs) {
+    int i;
     switch (fs) {
-    case 1: return 1;
-    case 3: return 3;
-    case 4: return 4;
-    case 2: return 2;
-    default: return 0;
+    case 1: i = 1; break;
+    case 3: i = 3; break;
+    case 4: i = 4; break;
+    case 2: i = 2; break;
+    default: i = 0; break;
     }
+    int pref = gui_pref_fontsize();
+    if (pref == 0) {          /* 小 */
+        if (i == 0 || i == 2) return 1;
+        if (i == 3) return 0;
+        if (i == 4) return 3;
+        return i;
+    }
+    if (pref == 2) {          /* 大 */
+        if (i == 0 || i == 2) return 3;
+        if (i == 1) return 0;
+        if (i == 3) return 4;
+        return i;
+    }
+    return i;
 }
 
 /* ---- 探针可见的行结构（cap2p_text.c 镜像同布局） --------------------- */

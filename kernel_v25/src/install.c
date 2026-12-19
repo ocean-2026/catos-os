@@ -19,6 +19,7 @@
 #include "fs.h"
 #include "ce.h"
 #include "ro_mode.h"
+#include "lang.h"
 
 #include <stdint.h>
 #include <stddef.h>
@@ -131,16 +132,16 @@ static int verify_stage2(uint8_t drv) {
 
 const char *install_strerror(int code) {
     switch (code) {
-    case INST_OK:              return "ok";
-    case INST_ERR_NODRIVE:     return "no writable hard disk attached";
-    case INST_ERR_TARGET_RO:   return "target device is read-only or empty";
-    case INST_ERR_MKFS:        return "FAT32 format failed";
-    case INST_ERR_SEED:        return "seeding built-in files failed";
-    case INST_ERR_BOOT_STAGE1: return "stage1 boot sector write/verify failed";
-    case INST_ERR_BOOT_STAGE2:  return "stage2 loader write/verify failed";
-    case INST_ERR_KERNEL:       return "kernel image write/verify failed";
-    case INST_ERR_VERIFY:       return "post-write verification mismatch";
-    default:                    return "unknown install error";
+    case INST_OK:              return trs("ok", "成功");
+    case INST_ERR_NODRIVE:     return trs("no writable hard disk attached", "未挂载可写硬盘");
+    case INST_ERR_TARGET_RO:   return trs("target device is read-only or empty", "目标设备只读或为空");
+    case INST_ERR_MKFS:        return trs("FAT32 format failed", "FAT32 格式化失败");
+    case INST_ERR_SEED:        return trs("seeding built-in files failed", "内置文件写入失败");
+    case INST_ERR_BOOT_STAGE1: return trs("stage1 boot sector write/verify failed", "stage1 引导扇区写入/校验失败");
+    case INST_ERR_BOOT_STAGE2:  return trs("stage2 loader write/verify failed", "stage2 引导扇区写入/校验失败");
+    case INST_ERR_KERNEL:       return trs("kernel image write/verify failed", "内核镜像写入/校验失败");
+    case INST_ERR_VERIFY:       return trs("post-write verification mismatch", "写入后校验不一致");
+    default:                    return trs("unknown install error", "未知安装错误");
     }
 }
 
