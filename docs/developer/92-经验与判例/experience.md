@@ -130,3 +130,5 @@ CatOS[v2.91.1] #243 栈帧定位法：崩溃栈上的内核代码地址用 `nm -
 CatOS[v2.91.1] gate pixel 续跑陷阱：`stamp pixel` 用 `>` 截断日志，续跑逻辑必须改成「已有 pixel.log 且首行 sha 匹配就保留不重 stamp」，否则会把已 PASS 组全抹掉。runner.log 若含历史 RED 行会被 finalize 内容扫描抓到（logcontent:[runner.log:RED …]），重跑成功前先把旧 runner.log 移到 $OUT 外的历史目录，避免旧红拖累最终 SUMMARY。
 
 CatOS[v2.91.1] #243 长压测取证要点：pf_repro_mouse.py 的 no-crash 轮数不足以宣称根治（b13 上 2 好 1 坏）；崩溃 esp 固定(011f8d94)、ksp=011f8e34 只差 0xA0，说明故障在浅栈处（大量栈未用），结合崩溃前最后一条业务日志(`GUI:frame`/`corner cap2`/`SURF:stat`)可缩小到对应渲染函数的局部缓冲溢出或坏函数指针，而不是深递归。
+
+CatOS[v2.91.1] -fstack-protector-all 在 freestanding 内核里全局开要慎重：会与手写 ISR/栈切换打架（#UD eip=000a0001）；只能按文件局部开（需要提供 __stack_chk_guard 全局与 __stack_chk_fail 端口打印）。另外 kernel_v25 的 source 列表里加任何新 .c 都会改变链接布局与载荷 sha（069095b1 → 7c8e02bb），诊断改动必须回退后重编复现原 sha 才能保住门禁证据有效性。
