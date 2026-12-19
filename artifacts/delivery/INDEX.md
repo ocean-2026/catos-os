@@ -365,3 +365,8 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
 - 门禁：`artifacts/gate/CC-20261214-R51/` → `RESULT = GREEN`、`logs 15/15`、`log content = OK`、`pixel groups = all groups PASS`（`install-boot` NOT_RUN，按纪律不计入）
 - 自举：宿主 `CC2==CC3` 与客态 QEMU `/bin/cc.ce→CC2→CC3` 产物同一字节，228,336 B，md5 `2d8cb64653d6598883a86cabf8f0c83a`；套件 299/300（唯一红例 146 函数式宏，Δcode 5,396 B 超预算，补丁存 `artifacts/cc-bootstrap/20261214-r51-fnmacro/`）
 - 相对 v2.83：`CATOS_VERSION "2.84"`，编译器六刀（字面量拼接 / sizeof 表达式 / const 指针 / 全局指针与聚合初始化 / 嵌套结构体成员链）+ `SYM_MAX 1152`
+
+## v2.91.1 增量（2026-12-20 05:00，HEAD 1a4bdb89 → 后续文档提交）
+- ISO：`artifacts/delivery/catos-v2.91.iso` 12,818,432 B sha256 `8bc8f4b15bc5eff5cedfa03e654de52cb3dc32e19a5649308a7936fbb8686400`；payload `kernel_v25/build/kernel.bin` sha256 `48866934bbff453593093bd843734d4cb2192f7964936cb8badc4002588ddf41`（确定性重编一致，见 `artifacts/gate/g10/build.log`）。
+- 本增量内容：① **#244 HTTPS 修复**：`tls.c` SPKI EC 算法 OID 改 id-ecPublicKey + 校验 secp256r1 参数；`ecdsa_decode_rs` 回退 `off=vo`；真实 `curl http://example.com/` 与 `https://example.com/` 同一启动均 `[curl] OK status=200 bytes=577`（`artifacts/review/v291/curl/{http,https}.serial.log`）。② **C 项声卡**：ES1370 8/8、AC97 8/8（`artifacts/audio-v291/*/matrix.json` + 8 个 WAV/设备，见 `artifacts/review/v291/audio-v291.md`）；QEMU 无 ES1371 模型，真机 VM 路径未测。③ **D 项 Settings 下线**：通知/隐私页改为说明文字，移除 tint/experimental/devmode/startlog 开关（9 项摆设全部不再以可用开关呈现）。④ **#243**：栈守卫诊断（全局不可用；仅 GUI 文件开守卫仍 1/4 CRASH 且无 STACKCHK-FAIL），确认 esp 恒在 kstack 顶下 ~0xB0、eip 低 12 位 ?0c；诊断改动已回退；**未根治**（长压测仍概率 CRASH）。⑤ 门禁 g10（本载荷）见 `artifacts/gate/g10/`。
+- 遗留：P0 #243 根治；Settings 圆角黑底复核与 filemgr/bootscan/bootui/关于页剩余汉化；E 项实拍新门禁；独立功能验收；g10 结果。
