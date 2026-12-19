@@ -2,7 +2,7 @@
 # v2.91 全量 21 门分片回归（脱离会话：setsid nohup 启动，断点续跑 .ok 标记）
 cd /home/user/Doubao/chats/38453665424926722/CatOs || exit 1
 export PATH=/home/user/bin:$PATH
-OUT=artifacts/gate/v291final7
+OUT=artifacts/gate/v291final8
 mkdir -p "$OUT"
 
 run_shard() {

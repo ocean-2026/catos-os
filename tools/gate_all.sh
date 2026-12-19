@@ -170,9 +170,20 @@ want locktest && run locktest 300 python3 tests/locktest_probe.py "$ISO"
 # dots 用像素量几何（直径 16±1、圆心距 20±1、右缘留白 8..10、三色落点），不靠 golden；
 # dots-hc 断言 HC 下"中心空 + 描边在 + 圆/方/菱三形状"。任一红则 pixel 门红。
 if want pixel; then
+    # v2.91.1: 断点续跑——已在本 OUT 的 pixel.log 里 RESULT=PASS 的组跳过（断言不变），
+    # 适配宿主环境周期性清理长进程、单分片无法连续跑满 15 分钟的现状。
+    if [ -f "$OUT/pixel.log" ]; then
+        [ -f "$OUT/.pixel-resume" ] || rm -f "$OUT/pixel.log"
+    fi
+    touch "$OUT/.pixel-resume"
     stamp pixel
     pixel_rc=0
     for pg in dark dots dots-hc dots-term tbar-keys dlg corner st-grow im-grow br-grow; do
+        if grep -q "^--- pixel group=$pg" "$OUT/pixel.log" 2>/dev/null && \
+           awk -v g="--- pixel group=$pg" '$0==g{f=1;next} /^--- pixel group=/{f=0} f&&/^RESULT=PASS/{ok=1} END{exit ok?0:1}' "$OUT/pixel.log"; then
+            echo "--- pixel group=$pg (resume: already PASS, skipped)" >> "$OUT/pixel.log"
+            continue
+        fi
         echo "--- pixel group=$pg" >> "$OUT/pixel.log"
         timeout -k 5 120 python3 tests/gui_pixel_regress.py "$ISO" --group "$pg" >> "$OUT/pixel.log" 2>&1 || pixel_rc=1
     done
