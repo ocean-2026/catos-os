@@ -1,0 +1,328 @@
+[
+ {
+  "file": "/home/user/Doubao/chats/38453665424926722/CatOs/artifacts/audio-v291/b33-es1370/es1370_440_8000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 11725,
+  "duration_s": 0.26587301587301587,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "439.78 Hz vs 440 Hz (-0.050%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2659 s vs 0.2500 s (+15.9 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3752 (-8.5 dBFS) vs 0.3897 (-3.7%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 439.7803824899682,
+  "freq_err_pct": -0.04991307046177502,
+  "active_s": 0.2658503401360544,
+  "dur_err_ms": 15.850340136054408,
+  "rms_dbfs": -8.515741601749058,
+  "amp_err_pct": -3.742717053832116,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/Doubao/chats/38453665424926722/CatOs/artifacts/audio-v291/b33-es1370/es1370_440_8000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 11581,
+  "duration_s": 0.2626077097505669,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.02 Hz vs 440 Hz (+0.004%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2626 s vs 0.2500 s (+12.6 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3752 (-8.5 dBFS) vs 0.3897 (-3.7%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.01616794177716,
+  "freq_err_pct": 0.0036745322220807257,
+  "active_s": 0.26258503401360545,
+  "dur_err_ms": 12.585034013605444,
+  "rms_dbfs": -8.515896788606863,
+  "amp_err_pct": -3.7444368237647914,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 8000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "device": "es1370",
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "ok": false,
+  "error": "ValueError: too few samples (0) for FFT"
+ },
+ {
+  "file": "/home/user/Doubao/chats/38453665424926722/CatOs/artifacts/audio-v291/b33-es1370/es1370_440_22050r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 10676,
+  "duration_s": 0.24208616780045353,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.13 Hz vs 440 Hz (+0.030%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2420 s vs 0.2500 s (-8.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3869 (-8.2 dBFS) vs 0.3897 (-0.7%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.1315912259422,
+  "freq_err_pct": 0.029907096805045927,
+  "active_s": 0.24201814058956916,
+  "dur_err_ms": -7.981859410430836,
+  "rms_dbfs": -8.247468778975232,
+  "amp_err_pct": -0.7233212068509431,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 22050,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "device": "es1370",
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 1,
+   "amp": 70,
+   "pan": 0
+  },
+  "ok": false,
+  "error": "ValueError: too few samples (0) for FFT"
+ },
+ {
+  "file": "/home/user/Doubao/chats/38453665424926722/CatOs/artifacts/audio-v291/b33-es1370/es1370_440_48000r_2ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 11583,
+  "duration_s": 0.2626530612244898,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "439.98 Hz vs 440 Hz (-0.005%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2626 s vs 0.2500 s (+12.6 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3870 (-8.2 dBFS) vs 0.3897 (-0.7%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 439.97760789501024,
+  "freq_err_pct": -0.005089114770400597,
+  "active_s": 0.26258503401360545,
+  "dur_err_ms": 12.585034013605444,
+  "rms_dbfs": -8.245430282431334,
+  "amp_err_pct": -0.7000191704822128,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
+  "case": {
+   "freq": 440,
+   "tag": "440",
+   "ms": 250,
+   "rate": 48000,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 0
+  },
+  "device": "es1370"
+ },
+ {
+  "file": "/home/user/Doubao/chats/38453665424926722/CatOs/artifacts/audio-v291/b33-es1370/es1370_1kL_44100r_2ch_L.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 11570,
+  "duration_s": 0.2623582766439909,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.87 Hz vs 1000 Hz (-0.013%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2623 s vs 0.2500 s (+12.3 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3872 (-8.2 dBFS) vs 0.3897 (-0.6%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   },
+   {
+    "name": "crosstalk",
+    "ok": true,
+    "detail": "999.0 dB (quiet ch -999.0 dBFS)"
+   }
+  ],
+  "freq": 999.868688634234,
+  "freq_err_pct": -0.013131136576600966,
+  "active_s": 0.26231292517006805,
+  "dur_err_ms": 12.312925170068045,
+  "rms_dbfs": -8.240370618092571,
+  "amp_err_pct": -0.6421585532945486,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "crosstalk_db": 999.0,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1kL",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 1
+  },
+  "device": "es1370"
+ },
+ {
+  "device": "es1370",
+  "case": {
+   "freq": 1000,
+   "tag": "1kR",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 2
+  },
+  "ok": false,
+  "error": "ValueError: too few samples (0) for FFT"
+ }
+]
