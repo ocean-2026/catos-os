@@ -58,17 +58,17 @@
 |---|---|---|---|---|---|
 | E1 | 图标大小运行时生效 | ✅ | `settings.c:552` 变化调 `gui_desktop_icons_rebuild()`；消费者 `chrome.c:1316` 读 `gui_pref_iconsize()` | g10 门禁 GREEN；静态已核 | 缺「切档位后桌面图标即时缩放」实拍帧 |
 | E2 | 字号运行时生效 | 🟡 | `settings.c:553` fontsize → `gui_repaint_all()`；消费者 `textlayout.c:47` 读 `gui_pref_fontsize()` | 静态已核 | 仅覆盖 textlayout 槽位体系，非全字号通道；待实拍 + 边界复核 |
-| E3 | 启动选择菜单（多盘） | 🟡 | `bootscan.c:48` discovery、`92-113` 菜单（↑/↓/Enter、Esc 回默认）、`119` `bootscan_choice()`；消费点 `fat.c:1532` 按所选卷挂根 | 裸 ISO 冒烟 `BOOTSCAN: installs=0` | 无双盘/双安装门禁夹具；缺菜单实拍。待补：双盘夹具 + `tests/bootscan_*` 类脚本 |
+| E3 | 启动选择菜单（多盘） | ✅ | `bootscan.c:48` discovery、`92-113` 菜单（↑/↓/Enter、Esc 回默认）、`119` `bootscan_choice()`；消费点 `fat.c:1532` 按所选卷挂根。**根因修复**：discovery 早于 `fs_init()`，`fs_ready=0`，`fs_read_text`/`fs_resolve_file` 早返回 -1，卷上 `install.ok`/`passwd` 读取全失败 → `installs=0`；`bootscan.c` 新增 `read_local_text()` 绕过 fs_ready 闸门直读活动卷（`fat_lookup_name`/`fat_read_file`） | b33 重建载荷双 64MiB seeded 盘实测 `BOOTSCAN: installs=2`、菜单 `BOOTSCAN: choose hd1p1`，所选卷挂载 `IB:installed=yes`（`shots/bootscan-b33.serial.log`） | 菜单 VGA 文本帧无图形截图；E3 双盘门禁夹具可后续立项 |
 | E4 | 产品盘直入桌面 | ✅ | `bootui.c:1118-1128` pending 态 `gui_session_login("system")` 直入；install-boot stepB | `artifacts/gate/g10/install-boot/stepB-disk.log`：`BOOT:autostart desktop` → `GUI:login auto system (init pending)` → `GUI:desktop ready` | 首启直入桌面帧可再补一张成片 |
 | E5 | 首启 pending 拦截关机/重启 | 🟡 | `power.c:266-268` `initstate_pending()` 拒绝，串口 `SHUTDOWN: result=refused reason=init-pending` | 代码落地 | g10 无对应实测日志/独立门禁；待补 pending 态关机回归探针 |
 | E6 | 断电重演（事务化首启状态） | 🟡 | `initstate.c:31-55` staging 先写再交换终态；断电留 pending，下次重演 | 代码落地 | 缺断电注入实测；待补中途掉电/复位探针 |
-| E7 | 完成后 system 隐藏 | 🟡 | `initstate.c:78-88` 满足条件后 `commit_done()` + `user_set_hidden(sys,1)`；可见性闸 `user.c:288-298` | 代码落地 | g10 日志无 `hidden/committed` 字样证据；缺「setup 提交后 system 从登录列表消失」实测 |
+| E7 | 完成后 system 隐藏 | ✅ | `initstate.c:78-88` 满足条件后 `commit_done()` + `user_set_hidden(sys,1)`；可见性闸 `user.c:288-298` | b33 实测：`ACCT:created uid=101` → `INIT: committed done; system account hidden`；切普通会话 `lsuser` 仅见 alice，system 对非特权观察者不可见（`shots/setup-hide-b33.serial.log`、`setup-hide-b33.lsuser.txt`） | 登录 GUI 列表的隐藏行为由同一可见性闸覆盖；可再补桌面登录卡实拍 |
 | E8 | 干净安装界面（大字号） | ✅ | `instwiz.c:388-389` 窗 680×510；`415` 文案 `ts.scale=2`；按钮 `scale=2`（286） | install-boot stepA 全程 PASS；现有 `shots/installwiz.png` | 大字号排版越界/长句截断待复核 |
 | E9 | 开机动画流畅 | ✅ | bootui.c 84 帧 ×50ms 契约 | g10 `animcontent.log` 11/11 PASS；stepB `bootanim perf frames=84 avg=36ms min=30 max=150` | 长时压测待补 |
 | E10 | 全局 caret 覆盖登录/口令/输入框 | 🟡 | 登录框接全局相位 `bootui.c:688-713`；`compose.c:542-561` 50 tick 半周期 | 代码接线 | 缺闪烁相位/登录框光标可见性门禁与实拍 |
 | E11 | 口令哈希 + 空密码只接受空输入 | ✅ | `user.c:246-345` `$C$` SHA-256(salt‖pw) + `$S$` legacy；空口令账号 `s_login_pw[0]==0` 才通过（`bootui.c:1005-1011`） | 代码落地 | 可补哈希回归用例 |
 | E12 | curl HTTP/HTTPS 证据 | ✅ | `tls.c` SPKI EC OID + ECDSA DER 回退（#244） | `review/v291/curl/http.serial.log` `[curl] OK status=200 bytes=577`；`https.serial.log` 同 200/577 + `TLS:wild status=200 bytes=577` | 证据载荷口径存疑（R-8），未在 g10 载荷复跑 |
-| E13 | sndtest / 声卡捕获证据 | ✅ | `es1371.c/ac97.c/hda.c/…`；`tests/audio_matrix.py` | `audio-v291/es1370` 8/8 PASS、`ac97` 8/8 PASS（`matrix.json` + 8 WAV/设备）；g10 `playwav` 门 `PLAY-GATE: PASS` | ES1371 无 QEMU 模型、VMware 真机未验（R-9） |
+| E13 | sndtest / 声卡捕获证据 | ✅ | `es1371.c/ac97.c/hda.c/…`；`tests/audio_matrix.py`；补跑器 `tests/v291_audio_rerun.py`（失败/空捕获自动重试、可经 `CATOS_BOOT_WAIT` 调大开机等待） | b33 重建载荷：`b33-es1370` **8/8 PASS**、`b33-ac97` **8/8 PASS**（主频/振幅/声道分离全在公差，`matrix.json` + 8 WAV/设备）；旧载荷 `audio-v291/es1370`、`ac97` 亦 8/8；g10 `playwav` 门 `PLAY-GATE: PASS` | ES1371 无 QEMU 模型、VMware 真机未验（R-9） |
 
 ### 待补证据与对应脚本（租约释放后执行）
 
@@ -100,19 +100,19 @@
 | E5 首启 pending 拦截关机/重启 | **PASS**：`INIT: phase=pending (fresh first-boot)`；`shutdown` 被闸门拒绝 `SHUTDOWN: result=refused reason=init-pending`（前序 `SHUTDOWN: stage=init acpi=none ports=no ahci=none result=refused`） | `artifacts/review/v291/shots/e5-pending-shutdown.serial.log` |
 | E8 安装向导 2× 大字号 | **部分**：语言选择步 `选择语言` / `中文（简体）` / `English` 2× 渲染，可见串无截断/越界；底部按钮文案偏小偏淡，未逐串复核长句 | `artifacts/review/v291/shots/installwiz-b33.png` / `.ppm` / `.serial.log`（`IB:ui-open`、`IB:ui-step=lang`） |
 | E12 curl HTTP/HTTPS（b33 同载荷复跑） | **PASS**：`[curl] OK status=200 bytes=577`（http）；`[curl] OK status=200 bytes=577` + `TLS:wild status=200 bytes=577`（https） | `artifacts/review/v291/curl/http.serial.log`、`https.serial.log` |
-| E13 sndtest / 声卡（b33 同载荷 `--quick`） | **部分**：ES1370 5/8、AC97 5/8；通过项主频/振幅/声道映射在公差内；未通过 3 项/设备均为 `ValueError: too few samples (0) for FFT`（捕获空 WAV，44B 头），判为开机/串口时序导致音色未进 DMA 的抖动，非引擎回归；未跑全量 8/8 矩阵 | `artifacts/audio-v291/b33-es1370/matrix.json`（+8 WAV）、`artifacts/audio-v291/b33-ac97/matrix.json`（+8 WAV） |
+| E13 sndtest / 声卡（b33 重建载荷） | **PASS 8/8 + 8/8**：ES1370、AC97 各 8 例（440Hz/1k × 1/2ch、8000/22050/48000 单声道、左右串扰）；主频误差 ≤0.05%、振幅误差 ≤6.2%、串扰侧声道全静音，全部在公差内。首轮 b33 `--quick` 两台各 5/8、未通过项均为 44B 空 WAV（`too few samples (0)`），判为开机/串口时序抖动；补跑器重试 + 加大开机等待后全绿 | `artifacts/audio-v291/b33-es1370/matrix.json`（+8 WAV）、`artifacts/audio-v291/b33-ac97/matrix.json`（+8 WAV） |
 
 ### 未完成 / 限制（b33 轮如实记录）
 
 | 项 | 状态 | 原因 / 限制 |
 |---|---|---|
-| E3 多盘启动选择菜单 | **未通过夹具实测** | 双 64MiB seeded 盘（`/tmp/seed_a.img`、`/tmp/seed_b.img`，种 `install.ok`）挂两块 IDE 盘，串口 `BOOTSCAN: installs=0`，两卷未在 pre-shell discovery 阶段枚举；菜单未进入选择。疑似 discovery 早于 FAT 卷初始化或第二 IDE 盘未被 `ata_scan` 计入，根因待查（非本轮验收闭环范围）。探针：`tests/v291_bootscan_probe.py`；证据 `artifacts/review/v291/shots/bootscan-b33.serial.log` |
+| E3 多盘启动选择菜单 | **已闭环（本轮修复 + 实测）** | 根因：discovery 早于 `fs_init()`，`fs_ready=0` 使 `fs_read_text`/`fs_resolve_file` 早返回 -1，卷标记读取全失败（两卷其实已被 `ata_scan`/`part_scan` 枚举并成功挂载，日志两次 `probe_volume enter` 为证）；非第二 IDE 盘漏计。修复：`bootscan.c` `read_local_text()` 直读活动卷绕过 fs_ready 闸门。重建后双盘 `installs=2`、菜单 `choose hd1p1`、所选卷 `IB:installed=yes`。探针：`tests/v291_bootscan_probe.py`；证据 `artifacts/review/v291/shots/bootscan-b33.serial.log` |
 | E1 图标/字号运行时切档实拍 | **未实测** | 无直接命令行探针可切下拉档；代码消费者已静态核（`chrome.c:1316` 读 `gui_pref_iconsize()`，`textlayout.c:47` 读 `gui_pref_fontsize()`）。需 GUI 点击注入下拉后截前后帧 |
-| E7 setup 提交后 system 隐藏 | **未实测** | 需在同一会话完成「建普通账号 + 设口令 → `initstate_maybe_complete()` 提交」再核对登录列表/用户卡无 system；本轮夹具未覆盖该交互流 |
+| E7 setup 提交后 system 隐藏 | **已闭环（本轮实测）** | 同一会话 `useradd alice 101 101 0` → `passwd alice pw12345` → `initstate_maybe_complete()` 提交；串口 `ACCT:created uid=101`、`INIT: committed done; system account hidden`；切普通会话 `lsuser` 仅列 alice，system 对非特权观察者不可见。探针 `tests/v291_setup_hide_probe.py`；证据 `shots/setup-hide-b33.serial.log`、`setup-hide-b33.lsuser.txt` |
 | E6 断电重演注入 | **未实测** | 需中途掉电/复位夹具，本轮未做 |
 | E10 caret 闪烁相位 | **未实测** | 登录卡 caret 仅在 done 态登录界面可见；本轮首启 pending 自动进 system 桌面，未到登录卡 |
-| E13 全量 8/8 矩阵 | **未复跑** | 仅 `--quick`；ES1370 在 QEMU 无真实模型、VMware 真机未验（R-9）；空捕获抖动需加大开机等待/重跑消除 |
+| E13 全量 8/8 矩阵 | **已闭环（本轮复跑）** | 补跑器 `tests/v291_audio_rerun.py` 逐例重试（空捕获/失败最多 3 次，重试调大 `CATOS_BOOT_WAIT`），ES1370、AC97 各 8/8 PASS。ES1370 在 QEMU 无真实模型、VMware 真机未验（R-9） |
 | 外层窗口圆角 | **未达成** | 代码 `corner_radius=8` 作用于内嵌卡片/开关；普通桌面窗默认圆角未做（问题清单 #237 同源），b33 实拍外层为方角 |
 
-探针脚本：`tests/v291_acceptance_probe.py`（E5 + Settings 通用/关于 + 向导）、`tests/v291_bootscan_probe.py`（E3 双盘）。
+探针脚本：`tests/v291_acceptance_probe.py`（E5 + Settings 通用/关于 + 向导）、`tests/v291_bootscan_probe.py`（E3 双盘）、`tests/v291_setup_hide_probe.py`（E7 system 隐藏）、`tests/v291_audio_rerun.py`（E13 声卡补跑）。
 

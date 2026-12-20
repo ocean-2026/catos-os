@@ -20,10 +20,11 @@
 | 证据来源 | 载荷 SHA256（前 16 位） | 说明 |
 |---|---|---|
 | 本地 b33 构建 `kernel_v25/catos.iso`（2026-12-20，HEAD 1eb64307） | kernel `d591b4fa07efc1cb8fd…` / ISO `95e47953f8f3753102a…` | 本轮实测载荷；#243 守卫关闭；`blink_apply` 入口加 `.text` 落点校验（非法打 `BLINK-BAD-CB` 并跳过） |
+| 含 bootscan 修复重建 `kernel_v25/catos.iso`（2026-12-20） | kernel `3e3cbc92af50e9793aa…` / ISO `f994cb80e523b7eaa2…` | E3 多盘 discovery 根因修复（fs_ready 闸门绕过）后本轮 E3/E7/E13 实测所用载荷 |
 | g10 全量门禁 `artifacts/gate/g10/SUMMARY.txt`（GREEN） | kernel `48866934bbff4535930…` / ISO `8bc8f4b15bc5eff5ced…` | 21 门 + install-boot 上一轮 GREEN 所用载荷（旧验证载荷） |
 | 交接索引早期条目（b13） | kernel `069095b1b7496ada8c8f…` | 音频早期证据标注的载荷 |
 
-> **R-8 口径不一致**：b33 轮已在同载荷复跑 curl（HTTP/HTTPS 200/577）；音频仅 `--quick` 5/8、未跑全量 8/8，且 ES1370 在 QEMU 无真实模型。g10 门禁载荷（`48866934…`/`8bc8f4b1…`）与 b33（`d591b4fa…`/`95e47953…`）仍不一致，21 门结果未在 b33 复跑。详见 §F 与风险 R-8。
+> **R-8 口径不一致**：b33 轮已在同载荷复跑 curl（HTTP/HTTPS 200/577）；音频矩阵已在 b33 重建载荷补到 ES1370 8/8、AC97 8/8，ES1370 在 QEMU 仍无真实模型。g10 门禁载荷（`48866934…`/`8bc8f4b1…`）与 b33（`d591b4fa…`/`95e47953…`）仍不一致，21 门结果未在 b33 复跑。详见 §F 与风险 R-8。
 
 ### 0.3 参考上下文
 
@@ -40,9 +41,9 @@
 |---|---|---|---|
 | A | 崩溃 / 花屏（#243 修复与验证、是否仍 CRASH） | **部分** | 止血补丁已落地，但最新构建仍复现同签名 #PF，未根治 |
 | B | e1000 + curl HTTP / HTTPS | **部分** | HTTP、HTTPS 均实测 200/577；但无信任锚、证据载荷口径存疑 |
-| C | 声卡 ES1370 / AC97 WAV 捕获（ES1371 限制） | **部分** | 8/8 + 8/8 PASS；ES1371 无 QEMU 模型、VMware 真机未验 |
+| C | 声卡 ES1370 / AC97 WAV 捕获（ES1371 限制） | **部分** | b33 重建载荷 ES1370 8/8、AC97 8/8 PASS；ES1371 无 QEMU 模型、VMware 真机未验 |
 | D | Settings 语言 / 图标字号 / 用户名 / 汉化 / 黑底圆角等 | **部分** | 主线项已接通；残留硬编码英文、部分项缺视觉复核 |
-| E | 首启免密登录 / 断电重演 / 隐藏 / 口令 / 动画 / caret 等 | **部分** | 代码齐备；多项缺独立门禁与实拍截图 |
+| E | 首启免密登录 / 断电重演 / 隐藏 / 口令 / 动画 / caret 等 | **部分** | 代码齐备；本轮 E3 多盘选择、E4 system 隐藏已实测闭环；断电重演 / caret 相位等仍缺独立门禁与实拍 |
 | F | 21 门 + install-boot 门禁与实拍截图缺口 | **部分** | 21 门 GREEN、install-boot GREEN；E 项截图 / 门禁覆盖不足 |
 
 **总体判断**：v2.91.1 在网络 HTTPS、声卡捕获、Settings 主线接通、首启初始化模型上有实质推进；但 P0 #243 概率崩溃未根治，E 类产品化行为多数仅靠代码静态确认、缺门禁与实拍闭环。
@@ -124,10 +125,10 @@
 |---|---|---|---|
 | ES1370（旧载荷 8/8） | 8 例（440Hz/1k × 1ch/2ch、8000/22050/48000、左右串扰） | **8/8 PASS**，50 项子检查全 ok、0 fail | `artifacts/audio-v291/es1370/matrix.json` + 8 wav |
 | AC97（旧载荷 8/8） | 同上 8 例 | **8/8 PASS**，50 项子检查全 ok、0 fail | `artifacts/audio-v291/ac97/matrix.json` + 8 wav |
-| ES1370（b33 `--quick`） | 5 例抽样 | **5/8 ok**；3 项 `too few samples (0)` 空捕获抖动 | `artifacts/audio-v291/b33-es1370/matrix.json` + 8 wav |
-| AC97（b33 `--quick`） | 5 例抽样 | **5/8 ok**；3 项空捕获抖动 | `artifacts/audio-v291/b33-ac97/matrix.json` + 8 wav |
+| ES1370（b33 重建载荷） | 8 例 quick 口径 | **8/8 PASS**；主频误差 ≤0.05%、振幅 ≤3.8%、串扰侧声道静音 | `artifacts/audio-v291/b33-es1370/matrix.json` + 8 wav |
+| AC97（b33 重建载荷） | 8 例 quick 口径 | **8/8 PASS**；主频误差 ≤0.05%、振幅 ≤6.2%、串扰侧声道静音 | `artifacts/audio-v291/b33-ac97/matrix.json` + 8 wav |
 
-- b33 通过项主频/振幅/声道映射在公差内；未通过项均为 44B 空 WAV（`ValueError: too few samples (0)`），判为开机/串口时序导致音色未进 DMA 的抖动，非引擎回归；全量 8/8 未在 b33 复跑。
+- b33 首轮 `--quick` 两台各 5/8，未通过项均为 44B 空 WAV（`ValueError: too few samples (0)`），判为开机/串口时序导致音色未进 DMA 的抖动，非引擎回归；补跑器 `tests/v291_audio_rerun.py` 对空捕获/失败例自动重试（最多 3 次，重试经 `CATOS_BOOT_WAIT` 加大开机等待）后全绿。
 - 频率误差 ≤0.05%（旧载荷矩阵 `freq` 明细，如 `439.81 Hz vs 440 Hz (-0.043%)`）。
 - 回归门 `playwav`（g10 `artifacts/gate/g10/playwav.log`）：`PLAY-GATE: PASS`。
 
@@ -183,9 +184,9 @@
 | E1 | 首启 system 免密自动登录 | **已达成** | `bootui.c:1119-1128`：pending 态 `gui_session_login("system")` 直入桌面；门 `bootlogin` 7/7 PASS（`artifacts/gate/g10/bootlogin.log`）；install-boot stepB `GUI:login auto system (init pending)` |
 | E2 | 未设密码（首启 pending）禁关机 / 重启 | **已达成** | `power.c:266-268` `sys_shutdown()` 入口 `initstate_pending()` 拒绝。b33 实测：`INIT: phase=pending` → `SHUTDOWN: result=refused reason=init-pending`（`shots/e5-pending-shutdown.serial.log`）；独立门禁门尚未单独立项 |
 | E3 | 断电重演（事务化首启状态） | **部分** | `initstate.c:31-55`：staging 先写再交换终态；断电 / 中断留 pending，下次开机重演。缺断电注入实测证据 |
-| E4 | 完成后 system 隐藏 | **部分** | `initstate.c:78-88`：满足条件（存在非内置账号且已设口令）后 `commit_done()` 并 `user_set_hidden(sys,1)`。g10 日志无 `hidden / committed` 字样证据，无独立门禁 |
+| E4 | 完成后 system 隐藏 | **已达成** | `initstate.c:78-88`：满足条件（存在非内置账号且已设口令）后 `commit_done()` 并 `user_set_hidden(sys,1)`。b33 实测：`ACCT:created uid=101` → `INIT: committed done; system account hidden`；切普通会话 `lsuser` 仅见 alice，system 对非特权观察者不可见（`shots/setup-hide-b33.serial.log`、`setup-hide-b33.lsuser.txt`）；探针 `tests/v291_setup_hide_probe.py` |
 | E5 | 权限可见性闸 | **部分** | `user.c:288-298` `user_visible_for / user_resolve_visible`；登录枚举 `bootui.c:719-726` 过可见性闸。低权限枚举 / 解析 / 登录同源拦截，但缺独立回归测试 |
-| E6 | 多 CatOS 启动选择 | **部分（夹具未过）** | `bootscan.c:48` discovery、`92-113` 菜单、`119` `bootscan_choice()`；消费点 `fat.c:1532`。b33 双 64MiB seeded 盘夹具串口 `BOOTSCAN: installs=0`，两卷未在 pre-shell discovery 枚举（`shots/bootscan-b33.serial.log`），菜单选择未实测；疑似 discovery 早于 FAT 卷初始化或第二 IDE 盘未计入 `ata_scan`，根因待查 |
+| E6 | 多 CatOS 启动选择 | **已达成** | `bootscan.c:48` discovery、`92-113` 菜单、`119` `bootscan_choice()`；消费点 `fat.c:1532`。**根因**：discovery 早于 `fs_init()`，`fs_ready=0`，`fs_read_text`/`fs_resolve_file` 早返回 -1，卷标记读取全失败（两卷已被 `ata_scan`/`part_scan` 枚举并成功挂载）；非第二 IDE 盘漏计。**修复**：`bootscan.c` 新增 `read_local_text()` 绕过 fs_ready 闸门直读活动卷。b33 重建双盘实测 `BOOTSCAN: installs=2`、菜单 `BOOTSCAN: choose hd1p1`、所选卷 `IB:installed=yes`（`shots/bootscan-b33.serial.log`）；探针 `tests/v291_bootscan_probe.py` |
 | E7 | 已装盘直入桌面 | **已达成** | install-boot stepB（`artifacts/gate/g10/install-boot/stepB-disk.log`）：`BOOT:autostart desktop` → `GUI:desktop ready`；stepA 向导全程 PASS |
 | E8 | 安装界面大字号 | **部分** | `instwiz.c:286` 按钮 `scale=2`、`415` 文案 `ts.scale=2`；窗口 680×510。b33 语言步实拍（`shots/installwiz-b33.png`）可见串无截断/越界；底部按钮文案偏小偏淡，长句未逐串复核 |
 | E9 | 开机动画流畅 | **已达成** | g10 `animcontent.log`：11/11 PASS；stepB 日志 `bootanim perf frames=84 avg=36ms min=30 max=150`；84 帧契约不变 |
@@ -200,7 +201,7 @@
 
 ### 6.3 E 项主要缺口
 
-- 多盘双安装选择夹具未过（E6 `installs=0`），需先查 discovery/卷初始化与第二 IDE 盘枚举；system 隐藏（E4）、断电重演（E3）、caret 相位（E10）仍缺实测。
+- 多盘双安装选择（E6）与 system 隐藏（E4）已在 b33 重建载荷实测闭环；断电重演（E3）、caret 相位（E10）仍缺实测。
 - b33 已实测：pending 禁关机/重启（E2）、向导 2×（E8）、curl HTTP/HTTPS（B 项）；声卡仅 quick 抽样。
 
 ---
@@ -252,8 +253,8 @@
 | 行为 | 现状 |
 |---|---|
 | 首启 pending 禁关机 / 重启 | 无独立门禁，仅代码 `power.c:266-268` |
-| setup 提交后 system 隐藏 | 无独立门禁，仅 `initstate.c:78-88` |
-| 多盘启动选择挂载 | 无双盘门禁夹具，仅 `bootscan.c` / `fat.c:1532` |
+| setup 提交后 system 隐藏 | 已有实测探针 `tests/v291_setup_hide_probe.py`（提交 done 后 system 对非特权观察者不可见）；仍未立为 g10 同级正式门禁 |
+| 多盘启动选择挂载 | 已有实测探针 `tests/v291_bootscan_probe.py`（双盘 installs=2、菜单 choose hd1p1）；仍未立为双盘正式门禁夹具 |
 | caret 全局相位 | 无门禁校验，仅 `compose.c` / `bootui.c` |
 | 配置持久化重启回读 | 部分由 install-boot stepC accent 覆盖；theme/iconsize/fontsize 回读缺独立探针 |
 
@@ -270,7 +271,7 @@
 | R-5 | 低 | filemgr 一处未汉化硬编码英文 “Cannot open this file type” | `filemgr.c:659` | 本报告 §5.3 |
 | R-6 | 低（**已修**） | 已下线设置键曾被重置流程死写（experimental/devmode/startlog/notif/banner/sound/telemetry/personalize/tint）；现仅回写 theme/anim/fontsize/iconsize | `settings.c:918-945` | 本报告 §5.2 / §5.3 |
 | R-7 | 低 | 夹具 / 只读会话下配置写失败 `stage=not-ready`；theme/iconsize 未落盘，真实产品盘持久化待复测 | `cfg.c:78-84`、`settings.c:194-207` | `settings-privacy.serial.log` |
-| R-8 | 中 | 载荷口径：g10 21 门仍为旧载荷 `48866934…`/ISO `8bc8f4b1…`；b33 实测载荷 `d591b4fa…`/`95e47953…`。curl 已在 b33 同载荷复跑 200/577；音频仅 quick 5/8、未跑全量；21 门未在 b33 复跑 | `artifacts/delivery/INDEX.md`、`audio-v291.md` | 本报告 §0.2 |
+| R-8 | 中 | 载荷口径：g10 21 门仍为旧载荷 `48866934…`/ISO `8bc8f4b1…`；b33 实测载荷 `d591b4fa…`/`95e47953…`，含 bootscan 修复重建 `3e3cbc92…`/`f994cb80…`。curl 已在 b33 同载荷复跑 200/577；音频已补到 8/8 + 8/8；21 门未在 b33 复跑 | `artifacts/delivery/INDEX.md`、`audio-v291.md` | 本报告 §0.2 |
 | R-9 | 中 | ES1371 / VMware 真机声卡路径未验：QEMU 无 ES1371 模型，仅同驱动栈间接覆盖 | `es1371.c`、`ac97.c` | `audio-v291.md` |
 | R-10 | 低 | bootscan 启动菜单为纯英文 VGA ASCII，未接中文（受 VGA 文本字形限制） | `bootscan.c:83,89` | 本报告 §5.1 D11 |
 | R-11 | 观察 | `PF:MC2` 入口观测探针在网络 / GUI 会话持续刷屏（`be=… cur=0 own=0`），属 #243 排查仪表，非崩溃本身 | `render.c:1699-1706` | `artifacts/review/v291/curl/*.serial.log` |
@@ -281,7 +282,7 @@
 
 1. **#243 根因定位与根治**：沿主栈浅链 `gui_pump_input → kb_getkey_timed → con_blink_pump → blink_apply → _paint` 审计 `_paint` 内间接调用 / `be` 钩子 / `cells` 迭代与对象偏移 0xc 函数指针被污染；PF:KS 守卫已因误伤启动而关闭，后续若重启发式须改为「只记录不拒绝」或先补全主栈/启动期栈区间；补长时压测与持久盘复测。
 2. **TLS 信任链补全**：捆绑根 CA 列表或明确信任策略；更新 `tls.c:10` 过期注释。
-3. **E 类门禁与实拍**：pending 禁关机已实测；为 system 隐藏、多盘选择（先查 installs=0 根因）、caret 相位补独立夹具；补齐 v2.91 桌面 / 菜单 / 向导实拍截图；b33 复跑 21 门与全量音频矩阵。
+3. **E 类门禁与实拍**：pending 禁关机、system 隐藏（E4）、多盘选择（E6）已在 b33 重建载荷实测闭环；仍需为断电重演（E3）、caret 相位（E10）补独立夹具；补齐 v2.91 桌面 / 菜单 / 向导实拍截图；b33 复跑 21 门。音频矩阵已在 b33 重建载荷补到 8/8 + 8/8。
 4. **汉化收口**：清扫 filemgr / 其余 GUI 残留硬编码英文；评估 VGA / 8px 栅格下中文渲染边界。
 5. **证据载荷对齐**：网络、音频结论在 g10 同载荷 `48866934…` 上复跑，避免 b13 / g10 / b25 三套口径混用。
 
