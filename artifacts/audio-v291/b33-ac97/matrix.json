@@ -1,6 +1,47 @@
 [
  {
-  "device": "ac97",
+  "file": "/home/user/Doubao/chats/38453665424926722/CatOs/artifacts/audio-v291/b33-ac97/ac97_440_8000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13310,
+  "duration_s": 0.3018140589569161,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "439.99 Hz vs 440 Hz (-0.001%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3655 (-8.7 dBFS) vs 0.3897 (-6.2%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 439.9942013991561,
+  "freq_err_pct": -0.0013178638281565534,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.741623279634123,
+  "amp_err_pct": -6.213675788445566,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
   "case": {
    "freq": 440,
    "tag": "440",
@@ -11,16 +52,15 @@
    "amp": 70,
    "pan": 0
   },
-  "ok": false,
-  "error": "ValueError: too few samples (0) for FFT"
+  "device": "ac97"
  },
  {
   "file": "/home/user/Doubao/chats/38453665424926722/CatOs/artifacts/audio-v291/b33-ac97/ac97_440_8000r_2ch_B.wav",
   "rate": 44100,
   "channels": 2,
   "bits": 16,
-  "frames": 13349,
-  "duration_s": 0.3026984126984127,
+  "frames": 13294,
+  "duration_s": 0.3014512471655329,
   "checks": [
    {
     "name": "rate_header",
@@ -30,7 +70,7 @@
    {
     "name": "freq",
     "ok": true,
-    "detail": "440.08 Hz vs 440 Hz (+0.019%)"
+    "detail": "439.81 Hz vs 440 Hz (-0.043%)"
    },
    {
     "name": "duration",
@@ -40,7 +80,7 @@
    {
     "name": "amplitude",
     "ok": true,
-    "detail": "rms 0.3649 (-8.8 dBFS) vs 0.3897 (-6.4%)"
+    "detail": "rms 0.3658 (-8.7 dBFS) vs 0.3897 (-6.1%)"
    },
    {
     "name": "no_clipping",
@@ -48,12 +88,12 @@
     "detail": "longest full-scale run 0, total 0"
    }
   ],
-  "freq": 440.0821276323331,
-  "freq_err_pct": 0.018665370984791707,
+  "freq": 439.81037386916665,
+  "freq_err_pct": -0.04309684791666965,
   "active_s": 0.24997732426303854,
   "dur_err_ms": -0.022675736961463855,
-  "rms_dbfs": -8.75734041463745,
-  "amp_err_pct": -6.383228883658472,
+  "rms_dbfs": -8.734482652923916,
+  "amp_err_pct": -6.136542816374553,
   "clip_run": 0,
   "clip_samples": 0,
   "ok": true,
@@ -74,8 +114,8 @@
   "rate": 44100,
   "channels": 2,
   "bits": 16,
-  "frames": 12923,
-  "duration_s": 0.29303854875283447,
+  "frames": 12883,
+  "duration_s": 0.2921315192743764,
   "checks": [
    {
     "name": "rate_header",
@@ -85,7 +125,7 @@
    {
     "name": "freq",
     "ok": true,
-    "detail": "439.95 Hz vs 440 Hz (-0.011%)"
+    "detail": "440.17 Hz vs 440 Hz (+0.038%)"
    },
    {
     "name": "duration",
@@ -95,7 +135,7 @@
    {
     "name": "amplitude",
     "ok": true,
-    "detail": "rms 0.3747 (-8.5 dBFS) vs 0.3897 (-3.9%)"
+    "detail": "rms 0.3754 (-8.5 dBFS) vs 0.3897 (-3.7%)"
    },
    {
     "name": "no_clipping",
@@ -103,12 +143,12 @@
     "detail": "longest full-scale run 0, total 0"
    }
   ],
-  "freq": 439.95269463470044,
-  "freq_err_pct": -0.010751219386264665,
+  "freq": 440.16912553106977,
+  "freq_err_pct": 0.03843762069767432,
   "active_s": 0.2499546485260771,
   "dur_err_ms": -0.045351473922899954,
-  "rms_dbfs": -8.526938145377237,
-  "amp_err_pct": -3.8667175391426967,
+  "rms_dbfs": -8.511070362979465,
+  "amp_err_pct": -3.690936326707453,
   "clip_run": 0,
   "clip_samples": 0,
   "ok": true,
@@ -129,8 +169,8 @@
   "rate": 44100,
   "channels": 2,
   "bits": 16,
-  "frames": 12905,
-  "duration_s": 0.29263038548752834,
+  "frames": 12843,
+  "duration_s": 0.29122448979591836,
   "checks": [
    {
     "name": "rate_header",
@@ -140,7 +180,7 @@
    {
     "name": "freq",
     "ok": true,
-    "detail": "440.09 Hz vs 440 Hz (+0.021%)"
+    "detail": "439.79 Hz vs 440 Hz (-0.048%)"
    },
    {
     "name": "duration",
@@ -150,7 +190,7 @@
    {
     "name": "amplitude",
     "ok": true,
-    "detail": "rms 0.3750 (-8.5 dBFS) vs 0.3897 (-3.8%)"
+    "detail": "rms 0.3761 (-8.5 dBFS) vs 0.3897 (-3.5%)"
    },
    {
     "name": "no_clipping",
@@ -158,12 +198,12 @@
     "detail": "longest full-scale run 0, total 0"
    }
   ],
-  "freq": 440.0905502287362,
-  "freq_err_pct": 0.02057959744004992,
+  "freq": 439.7890485572849,
+  "freq_err_pct": -0.04794350970797723,
   "active_s": 0.2499546485260771,
   "dur_err_ms": -0.045351473922899954,
-  "rms_dbfs": -8.519901928194603,
-  "amp_err_pct": -3.78881087336906,
+  "rms_dbfs": -8.49446134103379,
+  "amp_err_pct": -3.5065994586942164,
   "clip_run": 0,
   "clip_samples": 0,
   "ok": true,
@@ -180,7 +220,48 @@
   "device": "ac97"
  },
  {
-  "device": "ac97",
+  "file": "/home/user/Doubao/chats/38453665424926722/CatOs/artifacts/audio-v291/b33-ac97/ac97_440_48000r_1ch_B.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13313,
+  "duration_s": 0.30188208616780043,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "440.06 Hz vs 440 Hz (+0.013%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2499 s vs 0.2500 s (-0.1 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3691 (-8.7 dBFS) vs 0.3897 (-5.3%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   }
+  ],
+  "freq": 440.0559590037954,
+  "freq_err_pct": 0.01271795540804729,
+  "active_s": 0.24993197278911564,
+  "dur_err_ms": -0.06802721088436381,
+  "rms_dbfs": -8.656045931145508,
+  "amp_err_pct": -5.285083175770266,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "ok": true,
   "case": {
    "freq": 440,
    "tag": "440",
@@ -191,16 +272,15 @@
    "amp": 70,
    "pan": 0
   },
-  "ok": false,
-  "error": "ValueError: too few samples (0) for FFT"
+  "device": "ac97"
  },
  {
   "file": "/home/user/Doubao/chats/38453665424926722/CatOs/artifacts/audio-v291/b33-ac97/ac97_440_48000r_2ch_B.wav",
   "rate": 44100,
   "channels": 2,
   "bits": 16,
-  "frames": 13361,
-  "duration_s": 0.3029705215419501,
+  "frames": 13299,
+  "duration_s": 0.30156462585034016,
   "checks": [
    {
     "name": "rate_header",
@@ -210,7 +290,7 @@
    {
     "name": "freq",
     "ok": true,
-    "detail": "440.01 Hz vs 440 Hz (+0.002%)"
+    "detail": "439.86 Hz vs 440 Hz (-0.033%)"
    },
    {
     "name": "duration",
@@ -220,7 +300,7 @@
    {
     "name": "amplitude",
     "ok": true,
-    "detail": "rms 0.3683 (-8.7 dBFS) vs 0.3897 (-5.5%)"
+    "detail": "rms 0.3694 (-8.7 dBFS) vs 0.3897 (-5.2%)"
    },
    {
     "name": "no_clipping",
@@ -228,12 +308,12 @@
     "detail": "longest full-scale run 0, total 0"
    }
   ],
-  "freq": 440.0106422973807,
-  "freq_err_pct": 0.002418703950155532,
+  "freq": 439.85612738387175,
+  "freq_err_pct": -0.032698321847329286,
   "active_s": 0.24993197278911564,
   "dur_err_ms": -0.06802721088436381,
-  "rms_dbfs": -8.67572184118595,
-  "amp_err_pct": -5.499395476490057,
+  "rms_dbfs": -8.65014866846598,
+  "amp_err_pct": -5.220754888582121,
   "clip_run": 0,
   "clip_samples": 0,
   "ok": true,
@@ -250,27 +330,12 @@
   "device": "ac97"
  },
  {
-  "device": "ac97",
-  "case": {
-   "freq": 1000,
-   "tag": "1kL",
-   "ms": 250,
-   "rate": 44100,
-   "fmt": 1,
-   "ch": 2,
-   "amp": 70,
-   "pan": 1
-  },
-  "ok": false,
-  "error": "ValueError: too few samples (0) for FFT"
- },
- {
-  "file": "/home/user/Doubao/chats/38453665424926722/CatOs/artifacts/audio-v291/b33-ac97/ac97_1kR_44100r_2ch_R.wav",
+  "file": "/home/user/Doubao/chats/38453665424926722/CatOs/artifacts/audio-v291/b33-ac97/ac97_1kL_44100r_2ch_L.wav",
   "rate": 44100,
   "channels": 2,
   "bits": 16,
-  "frames": 13361,
-  "duration_s": 0.3029705215419501,
+  "frames": 13296,
+  "duration_s": 0.30149659863945577,
   "checks": [
    {
     "name": "rate_header",
@@ -280,7 +345,7 @@
    {
     "name": "freq",
     "ok": true,
-    "detail": "1000.15 Hz vs 1000 Hz (+0.015%)"
+    "detail": "999.82 Hz vs 1000 Hz (-0.018%)"
    },
    {
     "name": "duration",
@@ -290,7 +355,7 @@
    {
     "name": "amplitude",
     "ok": true,
-    "detail": "rms 0.3673 (-8.7 dBFS) vs 0.3897 (-5.8%)"
+    "detail": "rms 0.3684 (-8.7 dBFS) vs 0.3897 (-5.5%)"
    },
    {
     "name": "no_clipping",
@@ -303,12 +368,73 @@
     "detail": "999.0 dB (quiet ch -999.0 dBFS)"
    }
   ],
-  "freq": 1000.1543789791781,
-  "freq_err_pct": 0.015437897917809095,
+  "freq": 999.8187331353004,
+  "freq_err_pct": -0.018126686469963717,
   "active_s": 0.24997732426303854,
   "dur_err_ms": -0.022675736961463855,
-  "rms_dbfs": -8.700245628174798,
-  "amp_err_pct": -5.7658326786804075,
+  "rms_dbfs": -8.674408641335287,
+  "amp_err_pct": -5.485107065463389,
+  "clip_run": 0,
+  "clip_samples": 0,
+  "crosstalk_db": 999.0,
+  "ok": true,
+  "case": {
+   "freq": 1000,
+   "tag": "1kL",
+   "ms": 250,
+   "rate": 44100,
+   "fmt": 1,
+   "ch": 2,
+   "amp": 70,
+   "pan": 1
+  },
+  "device": "ac97"
+ },
+ {
+  "file": "/home/user/Doubao/chats/38453665424926722/CatOs/artifacts/audio-v291/b33-ac97/ac97_1kR_44100r_2ch_R.wav",
+  "rate": 44100,
+  "channels": 2,
+  "bits": 16,
+  "frames": 13292,
+  "duration_s": 0.30140589569160997,
+  "checks": [
+   {
+    "name": "rate_header",
+    "ok": true,
+    "detail": "header 44100, expected 44100"
+   },
+   {
+    "name": "freq",
+    "ok": true,
+    "detail": "999.81 Hz vs 1000 Hz (-0.019%)"
+   },
+   {
+    "name": "duration",
+    "ok": true,
+    "detail": "active 0.2500 s vs 0.2500 s (-0.0 ms)"
+   },
+   {
+    "name": "amplitude",
+    "ok": true,
+    "detail": "rms 0.3684 (-8.7 dBFS) vs 0.3897 (-5.5%)"
+   },
+   {
+    "name": "no_clipping",
+    "ok": true,
+    "detail": "longest full-scale run 0, total 0"
+   },
+   {
+    "name": "crosstalk",
+    "ok": true,
+    "detail": "999.0 dB (quiet ch -999.0 dBFS)"
+   }
+  ],
+  "freq": 999.8139976333633,
+  "freq_err_pct": -0.018600236663667145,
+  "active_s": 0.24997732426303854,
+  "dur_err_ms": -0.022675736961463855,
+  "rms_dbfs": -8.672775187693452,
+  "amp_err_pct": -5.467331083938035,
   "clip_run": 0,
   "clip_samples": 0,
   "crosstalk_db": 999.0,

@@ -132,7 +132,9 @@ def run_one(dev, case, outdir, port):
     extra = ["-audiodev", audiodev] + devargs + machine
     proc, s = boot(QEMU, ISO, port, extra_args=extra, serial=wav_log(dev))
     try:
-        time.sleep(2.5)
+        # 开机等待可经环境变量覆盖：b33 轮空捕获多为音色未进 DMA 前 guest
+        # 尚未就绪（2.5s 在负载抖动下偏短）。默认保持 2.5s 既有口径。
+        time.sleep(float(os.environ.get("CATOS_BOOT_WAIT", "2.5")))
         sendkey(s, "ret", 0.2)          # dismiss any leftover prompt line
         line = "sndtest %d %d %d %d %d %d %d" % (
             case["freq"], case["ms"], case["rate"], case["fmt"], case["ch"],
