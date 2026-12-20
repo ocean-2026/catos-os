@@ -19,6 +19,8 @@
 #include "gui_int.h"
 #include "gfx24.h"
 #include "keyboard.h"
+extern void ser_write(const char *s);
+extern void ser_hex(const char *prefix, unsigned int v);
 
 #define POP_GAP      8
 #define POP_SAFE     8
@@ -255,7 +257,20 @@ int pop_key(int code) {
         pop_paint_sel(top); return 1;
     case 10: {  /* Enter：触发当前高亮项 */
         block *r = pop_item_at(top, pop_sel);
-        if (r && r->on_click) r->on_click(r->id, 0, 0);
+        /* v2.91.1 #243 安全阀：回调指针必须落在内核代码段；写飞则跳过并留痕，
+         * 不让野 call 直接变成 #PF eip=0x2612?x0c。 */
+        if (r) {
+            uintptr_t rp = (uintptr_t)r;
+            uintptr_t cb = (uintptr_t)r->on_click;
+            if (rp < 0x01000000u || rp >= 0x01400000u) {
+                ser_write("POP:bad-item ptr="); ser_hex("", (uint32_t)rp); ser_write("\n");
+            } else if (r->on_click && (cb < 0x01000000u || cb >= 0x01200000u)) {
+                ser_write("POP:bad-cb cb="); ser_hex("", (uint32_t)cb);
+                ser_hex(" id=", (uint32_t)r->id); ser_write("\n");
+            } else if (r->on_click) {
+                r->on_click(r->id, 0, 0);
+            }
+        }
         return 1;
     }
     default: {
