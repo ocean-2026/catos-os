@@ -174,5 +174,19 @@ void kernel_main(uint32_t mb_magic, uint32_t mb_info) {
     mouse_init();
     btime_mark("K7b mouse_init");
 
-    shell_run();
+    /* #243 b39 方案①: 在任务0专属内核栈上进入 shell/GUI 主循环, 不再占用
+     * boot 主栈; 主栈停在 idle 循环里(不再发生协作式切换). */
+    {
+        extern uint32_t task0_kstack_top_get(void);
+        uint32_t sp0 = task0_kstack_top_get();
+        ser_write("SCHED:task0-kstack\n");
+        __asm__ __volatile__(
+            "movl %0, %%esp\n\t"
+            "xorl %%ebp, %%ebp\n\t"
+            "call *%1\n\t"
+            "1: hlt\n\t"
+            "jmp 1b\n\t"
+            :: "r"(sp0), "r"(shell_run) : "memory");
+        for (;;) { __asm__ __volatile__("hlt"); }
+    }
 }

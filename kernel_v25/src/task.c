@@ -232,6 +232,13 @@ uint64_t perf_fr_pre = 0, perf_fr_copyout = 0;
 
 static void idle_main(void);
 
+/* #243 b39: task 0 (ring0 shell + GUI main loop) dedicated kernel stack.
+ * Previously task 0 ran on the 16 KiB boot stack while its kstack_top was 0. */
+static uint8_t task0_kstack_buf[32768] __attribute__((aligned(16)));
+uint32_t task0_kstack_top_get(void) {
+    return (uint32_t)(task0_kstack_buf + sizeof(task0_kstack_buf));
+}
+
 task_t *task_current(void) { return cur_task; }
 task_t *task_by_tid(int tid) {
     if (tid < 0 || tid >= MAX_TASKS) return 0;
@@ -262,6 +269,7 @@ void tasks_init(void) {
     tasks[0].name[0] = 's'; tasks[0].name[1] = 'h'; tasks[0].name[2] = 'e';
     tasks[0].name[3] = 'l'; tasks[0].name[4] = 'l'; tasks[0].name[5] = 0;
     cur_task = &tasks[0];
+    tasks[0].kstack_top = task0_kstack_top_get();
 
     /* the idle pseudo-task: ring0, parked on its own stack.  ksp MUST be
      * initialized - the first schedule_to(&idle) loads it directly into
@@ -312,20 +320,10 @@ static int  thread_detach(int tid);
  * task return into optimized-away frames -> jump to garbage). */
 static void schedule_to(task_t *next) {
     task_t *prev = cur_task;
-    /* #243 b36 候选 C①: 当前 esp 落在主内核栈 (stack_bottom 011f58a0..stack_top 011f98a0,
-     * GUI 主循环/内核主路径) 时禁止协作式 cpu_switch_to 切走，避免主栈与任务 kstack 帧交叉。 */
-    {
-        uint32_t esp_now;
-        __asm__ volatile("mov %%esp,%0" : "=r"(esp_now));
-        /* b38: 主栈符号随链接布局漂移(见过 011f58a0..011f98a0 与 011f68a0..011fa8a0)，
-         * 改用覆盖窗口 011f0000..011fc000，避免再次失配。 */
-        if (esp_now >= 0x011f0000u && esp_now < 0x011fc000u) {
-            static int ms_once;
-            if (!ms_once) { ms_once = 1; ser_write("SCHED:mainstack-skip\n"); }
-            cur_task = prev;
-            return;
-        }
-    }
+    /* #243 b39 方案①真正版: 任务0(shell/GUI 主循环)不再跑在 boot 主栈上,
+     * 改为在 tasks_init() 分配的专属内核栈 task0_kstack 上运行(见 kernel.c),
+     * 因此协作式 cpu_switch_to 的保存帧与任务内核栈不再交叉。原 b36/b37/b38
+     * 的"主栈上下文跳过切换"守卫会让其它任务饿死, 已移除. */
     cur_task = next;
 #ifdef CATOS_BENCH
     if (next->tid >= 0 && next->tid < MAX_TASKS)
