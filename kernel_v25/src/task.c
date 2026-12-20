@@ -51,7 +51,7 @@
  * DIAGNOSTIC ONLY: prints a COM1 line; it never aborts, never changes
  * control flow or the return value. */
 #ifndef CATOS_PF_KSP_GUARD
-#define CATOS_PF_KSP_GUARD 1
+#define CATOS_PF_KSP_GUARD 0
 #endif
 
 #ifdef CATOS_BENCH
