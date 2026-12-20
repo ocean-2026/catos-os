@@ -1719,8 +1719,9 @@ void con_mouse_poll(void) {
 #ifdef CATOS_PF_AB_MOUSE
     return;   /* A/B: 短路鼠标轮询路径（diag，默认关） */
 #endif
-    /* PF:MC2：入口无条件观测 be/cur/own/ret，不再因 con_gui_owned 早退漏看槽位。
-     * 只读取/打印/区间比较，不改原路由与调用；越界只打不 abort。 */
+    /* PF:MC2：入口无条件观测 be/cur/own/ret（b38: 改为编译开关，默认关闭——
+     * 每次鼠标轮询都 ser_write 会阻塞 COM1 把 GUI 拖死）。 */
+#ifdef CATOS_PF_MC2_TRACE
     {
         extern char _bss_end[];
         uint32_t be_p = (uint32_t)(uintptr_t)be;
@@ -1738,6 +1739,7 @@ void con_mouse_poll(void) {
             ser_write(" GUARD-CLOBBER");
         ser_write("\n");
     }
+#endif
     if (con_gui_owned) return;   /* 事件留给 gui_pump_input */
     mouse_event_t e;
     while (mouse_poll_event(&e)) {

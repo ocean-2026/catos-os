@@ -317,8 +317,9 @@ static void schedule_to(task_t *next) {
     {
         uint32_t esp_now;
         __asm__ volatile("mov %%esp,%0" : "=r"(esp_now));
-        /* b37: 按 nm build/kernel.pe 实测 stack_bottom=011f68a0 / stack_top=011fa8a0（b36 后漂移 0x1000） */
-        if (esp_now >= 0x011f68a0u && esp_now < 0x011fa8a0u) {
+        /* b38: 主栈符号随链接布局漂移(见过 011f58a0..011f98a0 与 011f68a0..011fa8a0)，
+         * 改用覆盖窗口 011f0000..011fc000，避免再次失配。 */
+        if (esp_now >= 0x011f0000u && esp_now < 0x011fc000u) {
             static int ms_once;
             if (!ms_once) { ms_once = 1; ser_write("SCHED:mainstack-skip\n"); }
             cur_task = prev;
@@ -363,7 +364,7 @@ static void schedule_to(task_t *next) {
              * Read-only; on mismatch print one COM1 line, then continue. */
             uint32_t gks = next->ksp;
             int g_ks_ok = (gks >= 0x011d78a0u && gks < 0x011db8a0u) ||
-                          (gks >= 0x011f68a0u && gks < 0x011fa8a0u) ||   /* b30: 主内核栈 */
+                          (gks >= 0x011f0000u && gks < 0x011fc000u) ||   /* b30: 主内核栈 */
                           (gks >= 0x01300000u && gks < 0x0133f000u);    /* b30: 全部 task_kstacks */
             if (g_ks_ok) {
                 uint32_t g_edi = *(uint32_t *)(gks + 0x00);
