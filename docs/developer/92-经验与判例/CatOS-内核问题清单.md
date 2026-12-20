@@ -1436,3 +1436,9 @@ RESULT = GREEN
 - 栈顶 0x011f8d7c..：Cpu 异常帧含 intno=6 err=0 eip=0x000a0001 cs=8 efl=0x297；**紧随其下 0x011f8db4 = 0x2612290c**（即旧 #PF 的 eip=cr2=0x2612?x0c 同族值），`find /w 0x011f8000..0x011ff000,0x000a0001` 仅命中帧自身 0x011f8d9c，kvheap 0x01300000..0x01360000 无此值。
 - 向上回溯返回地址：`_kb_getkey_timed+0x3f`(0102288f) ← `_gui_pump_input+0x15f`(010898af) ← `_sched_timer_tick+0x62`(010068a2) ← `_irq_0+0x1e`(01000219) ← `_schedule_to+0x6d`(01003d3d) ← `_reschedule+0x3d`(0100548d)；另有 `_ser_write+0x19`(0105dae9)、`_bu_boot_play+0x62d`(010dee3d 属最近符号，未必真调用)。
 - 结论：崩溃发生在 **IRQ0 时钟中断在任务内核态（gui_pump_input→kb_getkey_timed 等待循环）打进来 → sched_timer_tick → schedule_to 切走** 的路径上；栈上残留 0x2612?x0c 值，控制流跳到 0x000a0001/0x2612?x0c 均为数据值，强烈指向内核态抢占的帧保存/恢复不完整或栈上返回地址/保存帧被覆盖。下一步 b29：cs&3==0 时禁止 schedule_to 切换（置 need_resched 延后到用户态），并核对任务 kstack 大小/esp 边界。
+
+
+### #243 2026-12-20 11:50 进一步定位：栈回溯落点 = con_blink_pump → _blink_apply → _paint
+- 0x102288f(_kb_getkey_timed+0x3f) 是 `call _con_blink_pump`(0x102288a) 的返回点 → `_con_blink_pump` 尾跳 `_blink_apply` → `_blink_apply` 调 `_paint`。即崩溃在 **kb_getkey_timed 的轮询循环内调 con_blink_pump→blink_apply→paint** 这条链上（不是 sched_timer_tick 直接抢占所致：新版 `sched_timer_tick` 已只在 `(f->cs&3)==3` 时才切，内核态只置 need_resched）。
+- 现场 ebx=0131f6a0、esi=01320300、edi=eax=0132032c 为 kvheap/堆址，`_paint`/`_render_init` 内多处 `call *(reg+off)` 后端虚表间接调用；若某函数指针/对象指针被堆覆盖即野跳到 0x2612?x0c 或 0x000a0001。下一步方向：在 `_paint` 各 `call *` 前记录 eax/ebx/esi/edi 所指对象(kgdb 读 0x1320324 等)，核对 01320300 这个堆对象是谁分配的、何时被释放/覆盖；并检查 `render_busy` 在 paint 期间的保护是否覆盖 con_blink_pump/blink_apply 路径。
+- 已 `git revert 8e0d1e9f`（b28 跳表消除无益），保留 b27 重入守卫。
