@@ -1,7 +1,7 @@
 # CatOS v2.91.1 独立功能验收静态审查报告
 
-- 审查日期：2026-12-20
-- 审查方式：只读静态审查（未运行 QEMU、未修改 `kernel_v25` 源码、未执行 git commit/push）
+- 审查日期：2026-12-20（b32 复核轮，HEAD `b377fe4b`）
+- 审查方式：只读静态审查（未运行 QEMU、未修改 `kernel_v25` 源码；本轮已按收口流程 commit/push 文档）。后台 6 轮 `pf_repro` 占用 QEMU 租约，本轮未起第二个 QEMU。
 - 仓库：`/home/user/Doubao/chats/38453665424926722/CatOs`
 - 版本：`CATOS_VERSION 2.91.1`（`kernel_v25/include/catos_version.h:10`）
 
@@ -15,15 +15,15 @@
 | 部分 | 代码已落地，但证据不完整（缺门禁 / 缺实拍 / 仅静态推断），或功能只接通一半 |
 | 未达成 | 代码缺失，或有明确证据表明不满足要求 |
 
-### 0.2 载荷基线（注意存在不一致）
+### 0.2 载荷基线（注意存在不一致，R-8）
 
 | 证据来源 | 载荷 SHA256（前 16 位） | 说明 |
 |---|---|---|
-| g10 全量门禁 `artifacts/gate/g10/SUMMARY.txt` | `48866934bbff4535930…` | 21 门 + install-boot 本轮 GREEN 所用载荷 |
-| 交接索引 `artifacts/delivery/INDEX.md`（b13） | `069095b1b7496ada8c8f…` | 音频 / curl 早期证据标注的载荷 |
-| 本地 `kernel_v25/catos.iso`（2026-12-20 09:19，b25-valve） | `1bec8ae7ddf0d6e1…` | 最新本地构建，#243 复现所用 |
+| g10 全量门禁 `artifacts/gate/g10/SUMMARY.txt`（GREEN） | kernel `48866934bbff4535930…` / ISO `8bc8f4b15bc5eff5ced…` | 21 门 + install-boot 本轮 GREEN 所用载荷（旧验证载荷） |
+| 本地 b32 构建 `kernel_v25/catos.iso`（2026-12-20，HEAD b377fe4b） | kernel `d6e096d75f8165a10…` / ISO `f13286262906ab41464…` | 即 b29 二进制；#243 的 `CATOS_PF_KSP_GUARD` 已关闭（task.c:54 =0） |
+| 交接索引早期条目（b13） | kernel `069095b1b7496ada8c8f…` | 音频 / curl 早期证据标注的载荷 |
 
-> 风险提示：curl / 音频证据的记录载荷（b13 `069095b1…`）与 g10 门禁载荷（`48866934…`）、最新本地 ISO（`1bec8ae7…`）三者不一致；除 g10 门禁本身外，网络 / 音频结论未在 g10 载荷上复跑确认。详见 §F 与风险 R-9。
+> **R-8 口径不一致**：curl / 音频证据记录的载荷（b13 `069095b1…`）与 g10 门禁载荷（`48866934…`/`8bc8f4b1…`）、b32 本地 ISO（`d6e096d7…`/`f1328626…`）三者不一致；除 g10 门禁本身外，网络 / 音频结论未在 g10 同载荷上复跑确认。详见 §F 与风险 R-8。
 
 ### 0.3 参考上下文
 
@@ -62,22 +62,14 @@
 | P3 缓冲清底 / 影子禁继承 | `kernel_v25/src/render_surf.c::surf_acquire`；`kernel_v25/src/be_vbe24.c::shadow_seed_from_lfb` | 新缓冲整块清零；shadow 种子不再拷 LFB，改清零并打 `GUI:shadow seed=zero (lfb inherit disabled)` |
 | P4 配置回退 | `kernel_v25/src/cfg.c` `cfg_get` | 主文件未命中回退 `.bak`（清单 #243 P4） |
 
-### 2.3 仍存在的 CRASH（关键缺陷）
+### 2.3 仍存在的 CRASH（#243 未根治，b32 现状）
 
-**证据**：最新本地构建（b25-valve，载荷 `1bec8ae7…`）2026-12-20 09:19 复现——
-`artifacts/pf-repro-20261220-091905/run-01/serial.log`：
+**b32 载荷**：kernel.bin `d6e096d75f8165a10fa760807fc1692e4c7553856cb56a443c7394c70d41dbb6` / ISO `f13286262906ab4146435bf94f3d028c877008ae1d7d5ae7a183030b52d57bae`（= b29 二进制）。`CATOS_PF_KSP_GUARD` 守卫实测会**误伤启动任务**（b31 tid=0 合法初始任务 ksp=011f9d84 落在未覆盖区间，被 `PF:KSREFUSE` 拒绝后启动卡死），b32 已将守卫关闭（`task.c:54 #define CATOS_PF_KSP_GUARD 0`）。
 
-```
-[intr] exc page fault
-int=0000000e err=00000000 eip=2612240c cr2=2612240c cr3=0134c000 cs=00000008
-eax=0132032c ecx=00000001 edx=00000000 ebx=00000018 ebp=00000013 esi=00000008 edi=00000001 esp=011f8d94
-PANIC: CPU EXCEPTION vector=0000000e eip=2612240c … draw=00000006 kind=00000004 …
-```
-
-- 签名与清单 #243 一致：`eip == cr2 ≈ 0x2612??0c`、`err=0`、`cs=8`、PDE/PTE 全空，`draw=6 kind=4`。
-- 同型复现记录：`artifacts/review/v291/pf-repro-b13-long.log`（CRASH `eip=0x2612210c`）、`pf-repro-b14sc.log`、`pf-repro-b15sc.log`（`eip=0x2612120c`）、`pf-repro-b24.log`（`eip=0x2612230c`）。
-- 崩溃路径定位（清单 #243 行 1417、`p0-analysis.md`）：任务上下文 `blink_apply→paint` 路径内；未见 `PF:KS` / `PF:KSREFUSE`，坏值未经 `next->ksp` 进入。
-- 提交 `4c63819a` 记录 `gui_pump_input ↔ kb_getkey_timed ↔ con_mouse_poll` 三层互相递归，解释栈上交错返回点与约 `0xB0` 栈深；根因尚未闭环。
+- **崩溃落点（已定位到主栈浅链）**：`kernel_main` 主栈上下文 → `gui_pump_input` → `kb_getkey_timed` → `con_blink_pump` → `blink_apply` → `_paint`；崩溃 esp=011f8d94 落在 16KiB 主内核栈（距顶 0xB0C），**不是栈溢出**，而是浅链内某次间接跳转/ret 拿到数据值（`0x2612??0c` / `0x000a0001`）。
+- **签名**：`eip == cr2 ≈ 0x2612??0c`、`err=0`、`cs=8`、PDE/PTE 全空，`draw=6 kind=4`；同型历史记录 `artifacts/review/v291/pf-repro-b13-long.log`（`eip=0x2612210c`）、`b14sc`、`b15sc`（`eip=0x2612120c`）、`b24`（`eip=0x2612230c`）、b25-valve `eip=cr2=0x2612240c`（`artifacts/pf-repro-20261220-091905/run-01/serial.log`）。
+- **已排除**：b29 `con_blink_pump` 入口 be/哨兵自检，`PF:BE init/switch` 完好、无 BLINK-BAD → be 指针与哨兵未被写坏；坏值未经 `next->ksp` 进入（未见有效 `PF:KS`/`PF:KSREFUSE` 触发链）。
+- **进行中**：后台 6 轮 `pf_repro`（`artifacts/review/v291/pf-repro-b32.log`）等待 `PF repro summary` 摘要行；本轮未起第二个 QEMU。根因尚未闭环。
 
 ### 2.4 花屏 / 残影残留
 
@@ -92,7 +84,9 @@ PANIC: CPU EXCEPTION vector=0000000e eip=2612240c … draw=00000006 kind=0000000
 
 ## 3. B — e1000 + curl HTTP / HTTPS
 
-### 3.1 结论：部分
+### 3.1 结论：部分（#244 修复已实测 OK）
+
+- **#244 已修复并验证**：真实 `curl http://example.com/` 与 `https://example.com/` 同一启动均 `[curl] OK status=200 bytes=577`（HTTPS 另有 `TLS:wild status=200 bytes=577`），证据 `artifacts/review/v291/curl/{http,https}.serial.log`。剩余「部分」仅指：无内置信任锚/根 CA（R-1）、TLS 头注释过期（R-2）、HTTP 偶发 rc=-5（R-3）、证据载荷口径未在 g10 复跑（R-4/R-8）。
 
 ### 3.2 实测证据（QEMU `-netdev user` + e1000，`-cpu qemu32 -vga vmware`）
 
@@ -152,7 +146,7 @@ PANIC: CPU EXCEPTION vector=0000000e eip=2612240c … draw=00000006 kind=0000000
 | D2 | 侧边栏 / 桌面图标大小运行时生效 | **已达成** | `settings.c:552` iconsize 变化调 `gui_desktop_icons_rebuild()`；消费者 `chrome.c:1316` 读 `gui_pref_iconsize()` |
 | D3 | 字号运行时生效 | **部分** | `settings.c:553` fontsize → `gui_repaint_all()`；消费者 `textlayout.c:47` 读 `gui_pref_fontsize()` 偏置。仅覆盖 textlayout 槽位体系，非全字号通道，待复核 |
 | D4 | 摆设项 UI 下线 | **已达成（UI 层）** | 通知 / 隐私页改为诚实文案（`settings.c:661-662`、`671-672`）；高级区仅留动画 / 字号 / 重置（643-651）。notif/banner/sound/telemetry/personalize/experimental/devmode/startlog/tint 不再在界面渲染对应控件 |
-| D5 | 关于页真实文本 | **已达成** | `settings.c:675-690`：`CatOS v` + `CATOS_VERSION`，双语副文案 “32-bit IA32 kernel / 32 位 IA32 内核”；隐私政策 / 服务条款仍为内置查看器占位 |
+| D5 | 关于页真实文本 | **已达成** | `settings.c:675-690`：`CatOS v` + `CATOS_VERSION`，双语副文案 “32-bit IA32 kernel / 32 位 IA32 内核”；内置查看器（`st_policy_click` 887-919）已含**真实双语**隐私政策 / 服务条款文本（本机运行、不采遥测、现状提供、条款全文随镜像在 `/etc`），非空占位；无外链 |
 | D6 | 用户卡显示真实用户名 | **已达成** | `settings.c:821-826` 取 `user_by_uid(gui_session_uid())` 显示真实名，未登录回落 “User / 用户”；登录卡片侧 `bootui.c:742-750` `bu_login_refresh_user()` 同步真实名 |
 | D7 | 空输入框（空口令只接受空输入） | **已达成** | `bootui.c:1005-1011`：已设口令走 `user_check_pw()`；空口令账号 `s_login_pw[0]==0` 才通过，非空拒绝 |
 | D8 | 圆角 / 方角 / 黑底复核 | **部分** | 代码：文本叶子 `st_txt` 不铺底（`settings.c:342-343`），面板 `corner_radius=8`（438 / 885 / 1060）。静态无法做视觉复核，需 QEMU 实拍 + 人眼确认圆角 / 黑底观感 |
@@ -161,14 +155,14 @@ PANIC: CPU EXCEPTION vector=0000000e eip=2612240c … draw=00000006 kind=0000000
 | D11 | bootscan 启动菜单汉化 | **部分 / 受限** | `bootscan.c:83` `vga_write("CatOS boot -- select installed system…")`、`89` 操作提示均为纯英文 VGA ASCII；VGA 文本模式字形限制，未接中文 |
 | D12 | bootui 用户名汉化 | **已达成** | 登录 / 用户卡显示真实用户名（见 D6），副标题双语 `bootui.c:754-755` |
 
-### 5.2 重置按钮（对照缺口初评 #11）
+### 5.2 重置按钮（R-6 已修）
 
-- `settings.c:918-945` `st_reset_click()`：现把全部持久化键回写默认值（theme/anim/fontsize/iconsize/tint/notif/banner/sound/telemetry/personalize/experimental/devmode/startlog），并重新应用主题、重建桌面图标、全量重绘——初评 “重置只回写 theme/anim、其余键残留” 的缺陷已整改。
+- `settings.c:918-945` `st_reset_click()`：现仅把 **theme/anim/fontsize/iconsize** 四键回写默认值（`st_save_kv` ×4），再 `st_apply_theme()`、`anim_reduced(0)`、`gui_desktop_icons_rebuild()`、`gui_repaint_all()` 重应用；已下线的摆设键（experimental/devmode/startlog/notif/banner/sound/telemetry/personalize/tint）**不再回写**，避免重置又把废弃键写回 `cde.conf`/`style`。内存态变量仍在函数内复位，但不落盘。初评「重置只回写 theme/anim、其余键残留」与旧版「死写下线键」两个方向的缺陷均已整改。
 
 ### 5.3 残留缺陷 / 风险
 
-- **R-5 未汉化硬编码**：`filemgr.c:659` `xcopy(f->notice, …, "Cannot open this file type")` 为纯英文，未走 `trs()`；同类状态串需逐处复查。
-- **R-6 下线键死写残留**：`settings.c:921-939` 重置仍向已下线的 `experimental/devmode/startlog/notif/banner/sound/telemetry/personalize/tint` 写默认值。这些键在 UI 已无控件，属死写；`cdeconf.c` load_cb 对白名单外键会拒绝并打串口告警（`settings-i18n-gap.md` §1.1）。
+- **R-5 未汉化硬编码（受限保留英文）**：`filemgr.c:659` `xcopy(f->notice, …, "Cannot open this file type")` 为纯英文，未走 `trs()`；该槽位是 8px ASCII 栅格，中文回落 `'?'`，故本轮保留 ASCII 英文（见 `de-closure-checklist.md` D-a）。同类状态串需逐处复查。
+- **R-6 下线键死写残留：已修**。`settings.c:918-945` 重置流程不再向已下线的 `experimental/devmode/startlog/notif/banner/sound/telemetry/personalize/tint` 写默认值，仅回写 theme/anim/fontsize/iconsize；避免废弃键落盘 `cde.conf`/`style`。
 - **R-7 配置写失败观测**：`artifacts/review/v291/shots/settings-privacy.serial.log` 出现 `CFG:write-fail path=/etc/cde.conf stage=not-ready`、`SETTINGS:write-fail key=theme/iconsize`。判为门禁夹具 / 只读会话下 FAT 未就绪的拦截降级（`cfg.c:78-84`、`settings.c:194-207`）；但该会话内主题 / 图标大小未落盘，真实产品盘场景需复测持久化。
 
 ### 5.4 仍为占位的部分
@@ -266,14 +260,14 @@ PANIC: CPU EXCEPTION vector=0000000e eip=2612240c … draw=00000006 kind=0000000
 
 | 编号 | 严重度 | 描述 | 定位 | 证据 |
 |---|---|---|---|---|
-| R-1 | 高 | #243 概率崩溃未根治：最新 b25 构建仍复现 `eip=cr2=0x2612240c` 同签名 #PF，`draw=6 kind=4` | `render.c:485-508`、`task.c:328-398`；崩溃路径 `blink_apply→paint` | `artifacts/pf-repro-20261220-091905/run-01/serial.log`；`pf-repro-b24.log` 等 |
+| R-1 | 高 | #243 概率崩溃未根治：b32（载荷 d6e096d7/f1328626，=b29）仍同签名 #PF；崩溃落点在 kernel_main 主栈 `gui_pump_input→kb_getkey_timed→con_blink_pump→blink_apply→_paint`，`draw=6 kind=4`；PF:KS 守卫误伤启动已关闭 | `render.c:485-508`、`task.c:328-398,54`；清单 #243 | `artifacts/pf-repro-20261220-091905/run-01/serial.log`；`pf-repro-b24/b29.log`；后台 6 轮 `pf-repro-b32.log` |
 | R-2 | 中 | TLS 头注释与现行代码不符：注释称无链 / 主机名校验，实际 `tls_verify_peer()` 已接入 | `tls.c:10` vs `tls.c:785-812` | 本报告 §3.4 |
 | R-3 | 中 | 无内置根 CA / 信任锚：单证书叶子无锚可链，直接判不可信；链路信任不完整 | `tls.c:795-800` | 本报告 §3.4 |
 | R-4 | 中 | HTTP 偶发 `rc=-5`（slirp 收包超时），重试恢复；记观察项 | `netstack.c:1286` | 清单 #244 行 1424 |
 | R-5 | 低 | filemgr 一处未汉化硬编码英文 “Cannot open this file type” | `filemgr.c:659` | 本报告 §5.3 |
-| R-6 | 低 | 已下线设置键仍被重置流程死写（experimental/devmode/startlog/notif/banner/sound/telemetry/personalize/tint） | `settings.c:921-939` | 本报告 §5.3 |
+| R-6 | 低（**已修**） | 已下线设置键曾被重置流程死写（experimental/devmode/startlog/notif/banner/sound/telemetry/personalize/tint）；现仅回写 theme/anim/fontsize/iconsize | `settings.c:918-945` | 本报告 §5.2 / §5.3 |
 | R-7 | 低 | 夹具 / 只读会话下配置写失败 `stage=not-ready`；theme/iconsize 未落盘，真实产品盘持久化待复测 | `cfg.c:78-84`、`settings.c:194-207` | `settings-privacy.serial.log` |
-| R-8 | 中 | 网络 / 音频证据载荷口径不一致：证据记 b13 `069095b1…`，g10 载荷 `48866934…`，本地 ISO `1bec8ae7…`；除 g10 门禁外未在同载荷复跑 | `artifacts/delivery/INDEX.md`、`audio-v291.md` | 本报告 §0.2 |
+| R-8 | 中 | 网络 / 音频证据载荷口径不一致：证据记 b13 `069095b1…`，g10 门禁载荷 `48866934…`/ISO `8bc8f4b1…`，b32 本地 ISO `d6e096d7…`/`f1328626…`；除 g10 门禁外未在同载荷复跑 | `artifacts/delivery/INDEX.md`、`audio-v291.md` | 本报告 §0.2 |
 | R-9 | 中 | ES1371 / VMware 真机声卡路径未验：QEMU 无 ES1371 模型，仅同驱动栈间接覆盖 | `es1371.c`、`ac97.c` | `audio-v291.md` |
 | R-10 | 低 | bootscan 启动菜单为纯英文 VGA ASCII，未接中文（受 VGA 文本字形限制） | `bootscan.c:83,89` | 本报告 §5.1 D11 |
 | R-11 | 观察 | `PF:MC2` 入口观测探针在网络 / GUI 会话持续刷屏（`be=… cur=0 own=0`），属 #243 排查仪表，非崩溃本身 | `render.c:1699-1706` | `artifacts/review/v291/curl/*.serial.log` |
@@ -282,10 +276,10 @@ PANIC: CPU EXCEPTION vector=0000000e eip=2612240c … draw=00000006 kind=0000000
 
 ## 9. 未闭环项（移交后续轮次）
 
-1. **#243 根因定位与根治**：沿 `gui_pump_input ↔ kb_getkey_timed ↔ con_mouse_poll` 三层递归与 `_paint` 间接调用 / `be` 钩子 / `cells` 迭代审计；补长时压测与持久盘复测。
+1. **#243 根因定位与根治**：沿主栈浅链 `gui_pump_input → kb_getkey_timed → con_blink_pump → blink_apply → _paint` 审计 `_paint` 内间接调用 / `be` 钩子 / `cells` 迭代与对象偏移 0xc 函数指针被污染；PF:KS 守卫已因误伤启动而关闭，后续若重启发式须改为「只记录不拒绝」或先补全主栈/启动期栈区间；补长时压测与持久盘复测。
 2. **TLS 信任链补全**：捆绑根 CA 列表或明确信任策略；更新 `tls.c:10` 过期注释。
 3. **E 类门禁与实拍**：为 pending 禁关机、system 隐藏、多盘选择、caret 相位补独立夹具；补齐 v2.91 桌面 / 菜单 / 向导实拍截图。
 4. **汉化收口**：清扫 filemgr / 其余 GUI 残留硬编码英文；评估 VGA / 8px 栅格下中文渲染边界。
 5. **证据载荷对齐**：网络、音频结论在 g10 同载荷 `48866934…` 上复跑，避免 b13 / g10 / b25 三套口径混用。
 
-> 本报告仅基于仓库当前静态代码与已有门禁 / 串口 / 截图证据；未跑 QEMU、未改内核源码、未提交 git。凡标 “部分 / 待复核” 的项，需在可渲染环境实测或人眼确认后方可记为达成。
+> 本报告基于仓库当前静态代码与已有门禁 / 串口 / 截图证据；b32 复核轮未跑 QEMU、未改内核源码。凡标 “部分 / 待复核” 的项，需在租约释放后于可渲染环境实测或人眼确认后方可记为达成（待补清单见 `de-closure-checklist.md`）。
