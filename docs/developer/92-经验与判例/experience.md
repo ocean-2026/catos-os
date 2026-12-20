@@ -144,3 +144,5 @@ CatOS[v2.91.1] #243 回调指针校验判例：`blink_apply` 入口对 `be->draw
 CatOS[v2.91.1] audio_matrix 空捕获判据：WAV 仅 44B（只有头、无样本）时 FFT 报 `too few samples (0)`，这类 FAIL 先判为开机/串口时序抖动（音色没进 DMA 就 quit），不要直接记成声卡引擎回归；排查时加大 boot 等待与 tone 后 sleep，重跑仍空再查 DMA/IRQ。
 
 CatOS[v2.91.1] 多盘 bootscan 排查顺序：`BOOTSCAN: installs=0` 时先看 `ata_drive_count()` 是否认到第二块盘、`part_scan()` 是否枚举出 FAT32 分区，再看 discovery 是否早于 `fat_probe()` 卷初始化（`shell_run` 里 `bootscan_discovery` 在 `fs_init` 之前）；seeder 盘虽种了 `/etc/install.ok`，但 discovery 阶段卷未就绪会读不到标记。
+
+CatOS[v2.91.1] 启动期预初始化代码访问文件系统的判据：任何在 `fs_init()`/`fat_probe()` 之前跑的 discovery/扫描逻辑，不能走 `fs_ready` 闸门后的 `fs_read_text`/`fs_resolve_file`（未就绪即早返回 -1）；应直接用 fat 层原语对已挂载活动槽位做路径遍历。判别信号：日志里 `probe_volume enter` 出现、卷挂载成功，但 `install.ok`/`passwd` 内容读不到 → 先查 fs_ready 闸门，而非第二块盘漏枚举。

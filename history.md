@@ -8,3 +8,4 @@ CatOS[v2.91.1][易错点] 文档提交前须还原/保持三处证据文件不�
 CatOS[v2.91.1][易错点] audio_matrix 出 44B 空 WAV / FFT `too few samples (0)` 先加大开机等待和 tone 后 sleep 重跑，别急着判引擎坏；空捕获是开机时序抖动不是 DMA 回归。
 CatOS[v2.91.1][易错点] 双盘 bootscan `installs=0` 排查先 `ata_drive_count()` → `part_scan()` 分区枚举 → 再看 `bootscan_discovery` 是否早于 `fs_init/fat_probe` 卷初始化；seeder 盘 install.ok 在 discovery 阶段卷未就绪会读不到。
 CatOS[v2.91.1][易错点] 新写 QEMU 探针：`boot()` 后先 `force_text(sock)` 再 `wait_for_prompt`（gfx24 后端不镜像 0xB8000，提示符盲等读不到）；截图 `screendump <ppm>` 后用 PIL 转 PNG，PPM 体积大不入交付。
+CatOS[v2.91.1][易错点] bootscan `installs=0` 真根因不是卷未就绪：discovery 早于 `fs_init()`，`fs_ready=0` 时 `fs_read_text`/`fs_resolve_file` 早返回 -1，卷标记读取全失败；ata_scan/part_scan 枚举与挂载正常（日志两次 `probe_volume enter` 为证）。修法：discovery 路径绕开 fs_ready 闸门，经 `fat_lookup_name`/`fat_read_file` 直读活动槽位（bootscan.c `read_local_text()`）。
