@@ -927,16 +927,9 @@ static void st_reset_click(block_id id, int32_t lx, int32_t ly) {
     st_save_kv(ST_CDE_PATH, "theme", "auto");
     st_save_kv(ST_CDE_PATH, "anim", "on");
     st_save_kv(ST_CDE_PATH, "fontsize", "default");
-    st_save_kv(ST_CDE_PATH, "experimental", "off");
-    st_save_kv(ST_CDE_PATH, "devmode", "off");
-    st_save_kv(ST_CDE_PATH, "startlog", "off");
-    st_save_kv(ST_CDE_PATH, "notif", "on");
-    st_save_kv(ST_CDE_PATH, "banner", "on");
-    st_save_kv(ST_CDE_PATH, "sound", "on");
-    st_save_kv(ST_CDE_PATH, "telemetry", "off");
-    st_save_kv(ST_CDE_PATH, "personalize", "off");
     st_save_kv(ST_PATH, "iconsize", "medium");
-    st_save_kv(ST_PATH, "tint", "on");
+    /* v2.91.1 R-6: 已下线的摆设项（experimental/devmode/startlog/notif/banner/sound/
+     * telemetry/personalize/tint）不再回写默认值，避免重置又把废弃键写回 cde.conf/style。 */
     st_apply_theme();
     anim_reduced(0);                        /* 重置 = 动画开回 */
     gui_desktop_icons_rebuild();
