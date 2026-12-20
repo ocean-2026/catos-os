@@ -1448,3 +1448,11 @@ RESULT = GREEN
 - 在 `con_blink_pump` 入口加 `pf_be_valid(be)` + `g_be_guard_lo/hi` 自检，异常打印 `PF:BE BLINK-BAD` 并跳过 blink_apply。
 - 载荷 b29：kernel `d6e096d75f8165a10fa760807fc1692e4c7553856cb56a443c7394c70d41dbb6` / ISO `f13286262906ab4146435bf94f3d028c877008ae1d7d5ae7a183030b52d57bae`。
 - 压测 run1 CRASH 回旧签名 `#PF int=0e eip=cr2=0x2612300c esp=011f8d94`（eax=0132032c ecx=1 edx=0 ebx=0x1e ebp=0x3a esi=8 edi=1, frames=3451）；串口 `PF:BE init/switch be=011e4220/011e4360 glo/ghi 完好`、无 BLINK-BAD → **be 指针与哨兵未被写坏**，排除"be 指针被覆盖"。注意 b29 经 revert b28 后回到 b27 行为，崩溃仍偶发（run1 即中）。
+
+
+### #243 2026-12-20 12:05 关键新发现：崩溃栈在 boot 主栈（stack_bottom/stack_top 16KiB），不是任务 kstack
+- 符号表：`_stack_bottom=011f58a0`、`_stack_top=011f98a0`（主内核栈 16KiB）；`_task_kstacks=01300b80`（31×8192，覆盖 01300b80..0133eb80）。崩溃 esp=011f8d94 / ksp≈011f8e34 落在**主内核栈**（距顶 0xB0C），不在任何任务 kstack 内。
+- 主栈由 kernel_main/boot 阶段使用；TSS 的 esp0 初值是 stack_top(011f98a0)，只有切换到用户/线程任务时才被 `tss_set_kstack` 改成该任务 kstack_top。若某条 GUI 轮询路径（gui_pump_input→kb_getkey_timed→con_blink_pump→blink_apply→_paint）仍在主栈上执行、且时钟 IRQ 或嵌套切走时帧落到同一主栈，就会互相踩返回地址。
+- 佐证：任务 kstacks 区间 01300b80..0133eb80 正好包含崩溃寄存器里的 0132032c/01320300/0131f6a0（分别是 slot≈15/16 的 kstack 内部地址）→ 野跳转目标/栈字来自别的任务 kstack 数据，而当前执行栈却在主栈。
+- `schedule_to` 的 `CATOS_PF_KSP_GUARD` 只校验 ksp 在 0x011d78a0..0x011db8a0 或 0x01300000..0x01310000 —— 主栈 011f8xxx 与大部分 kstack 根本不在校验范围（g_ks_ok 为假即静默跳过），所以它从未报警。
+- 下一步 b30：①查明谁在主栈上跑 gui_pump_input/内核 GUI 循环（kernel_main 直接调用？还是某任务的 TSS esp0 未切换）；②把 PF:KS 守卫区间改为真实主栈+全部 kstack 区间并追加对非当前任务 ksp 的校验；③考虑给该 GUI 主循环建独立任务/切到任务 kstack 或在主栈时禁用抢占。
