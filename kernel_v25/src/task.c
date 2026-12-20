@@ -312,6 +312,18 @@ static int  thread_detach(int tid);
  * task return into optimized-away frames -> jump to garbage). */
 static void schedule_to(task_t *next) {
     task_t *prev = cur_task;
+    /* #243 b36 候选 C①: 当前 esp 落在主内核栈 (stack_bottom 011f58a0..stack_top 011f98a0,
+     * GUI 主循环/内核主路径) 时禁止协作式 cpu_switch_to 切走，避免主栈与任务 kstack 帧交叉。 */
+    {
+        uint32_t esp_now;
+        __asm__ volatile("mov %%esp,%0" : "=r"(esp_now));
+        if (esp_now >= 0x011f58a0u && esp_now < 0x011f98a0u) {
+            static int ms_once;
+            if (!ms_once) { ms_once = 1; ser_write("SCHED:mainstack-skip\n"); }
+            cur_task = prev;
+            return;
+        }
+    }
     cur_task = next;
 #ifdef CATOS_BENCH
     if (next->tid >= 0 && next->tid < MAX_TASKS)
