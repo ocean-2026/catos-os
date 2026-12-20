@@ -1506,3 +1506,9 @@ RESULT = GREEN
 
 - 判读：`BLINK-BAD-CB` 全程未触发 → 崩溃**不是**被 `.text` 校验拦下的非法回调指针；野目标仍形如 `0x2612??0c`，esp 恒 `011f8d94`，落点仍是主栈浅链 `gui_pump_input→kb_getkey_timed→con_blink_pump→blink_apply→_paint`。b33 校验未拦截说明坏值不在 `be` 三个函数指针上，转向 `_paint` 内间接调用 / 对象偏移 0xc 槽位被写污染方向继续查。
 - 状态：**#243 未根治**；delivery ISO 未刷新，交付口径仍以 g10 验证载荷 `48866934…` / `8bc8f4b1…` 为准。
+
+
+### #243 2026-12-20 16:20 静态排查 0x2612?0c 归属
+- `include/kvheap.h`: `KVHEAP_BASE=0x18000000` → 0x2612?0c（610MiB，超 256MiB RAM）**不是 kvheap 对象**，也超 `_load_end=01a6d388`；grep 全 src 无 0x2612 常量（仅 popover.c:261 注释）。结论：0x2612??0c 只是野数据值（低字节 0x0c 与多个崩溃一致，疑似某结构字段），并非指向某真实缓冲区的合法指针。
+- b33 回调点校验（be->draw_cell/draw_cursor/scroll，BLINK-BAD-CB 从未触发）与 b29 be 哨兵校验（PF:BE 完好）均排除 be 对象被改；仍待查 _paint 内部间接调用与主栈污染；gdb 本轮未命中崩溃样本。
+- 21 门+install-boot b33 复跑、E6/E4 修复、声卡 8/8 尚未推进。
