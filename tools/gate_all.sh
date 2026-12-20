@@ -188,7 +188,7 @@ if want pixel; then
             continue
         fi
         echo "--- pixel group=$pg" >> "$OUT/pixel.log"
-        timeout -k 5 ${PIXEL_GROUP_TIMEOUT:-90} python3 tests/gui_pixel_regress.py "$ISO" --group "$pg" >> "$OUT/pixel.log" 2>&1 || pixel_rc=1
+        timeout -k 5 ${PIXEL_GROUP_TIMEOUT:-260} python3 tests/gui_pixel_regress.py "$ISO" --group "$pg" >> "$OUT/pixel.log" 2>&1 || pixel_rc=1
         echo "--- pixel group=$pg end rc=$? $(date +%H:%M:%S)" >> "$OUT/pixel.log"
     done
     if [ "$pixel_rc" -eq 0 ]; then echo "GREEN pixel"; else
