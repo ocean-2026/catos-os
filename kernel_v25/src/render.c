@@ -497,6 +497,12 @@ void con_tick(void) {
 
 void con_blink_pump(void) {
     if (!be || render_busy) return;
+    /* #243 b29: be 指针/哨兵自检——被越界写坏时不要进 blink_apply→paint 的虚表调用 */
+    if (!pf_be_valid(be) || g_be_guard_lo != 0xBE110C01u || g_be_guard_hi != 0xBE110C02u) {
+        static int blink_bad_once;
+        if (!blink_bad_once) { blink_bad_once = 1; pf_be_record("BLINK-BAD"); }
+        return;
+    }
     if (con_gui_owned) { blink_pending = 0; wheel_pending = 0; return; }
     int w = wheel_pending;
     if (w) {

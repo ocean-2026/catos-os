@@ -1442,3 +1442,9 @@ RESULT = GREEN
 - 0x102288f(_kb_getkey_timed+0x3f) 是 `call _con_blink_pump`(0x102288a) 的返回点 → `_con_blink_pump` 尾跳 `_blink_apply` → `_blink_apply` 调 `_paint`。即崩溃在 **kb_getkey_timed 的轮询循环内调 con_blink_pump→blink_apply→paint** 这条链上（不是 sched_timer_tick 直接抢占所致：新版 `sched_timer_tick` 已只在 `(f->cs&3)==3` 时才切，内核态只置 need_resched）。
 - 现场 ebx=0131f6a0、esi=01320300、edi=eax=0132032c 为 kvheap/堆址，`_paint`/`_render_init` 内多处 `call *(reg+off)` 后端虚表间接调用；若某函数指针/对象指针被堆覆盖即野跳到 0x2612?x0c 或 0x000a0001。下一步方向：在 `_paint` 各 `call *` 前记录 eax/ebx/esi/edi 所指对象(kgdb 读 0x1320324 等)，核对 01320300 这个堆对象是谁分配的、何时被释放/覆盖；并检查 `render_busy` 在 paint 期间的保护是否覆盖 con_blink_pump/blink_apply 路径。
 - 已 `git revert 8e0d1e9f`（b28 跳表消除无益），保留 b27 重入守卫。
+
+
+### #243 2026-12-20 11:56 b29（con_blink_pump 入口 be/哨兵自检）
+- 在 `con_blink_pump` 入口加 `pf_be_valid(be)` + `g_be_guard_lo/hi` 自检，异常打印 `PF:BE BLINK-BAD` 并跳过 blink_apply。
+- 载荷 b29：kernel `d6e096d75f8165a10fa760807fc1692e4c7553856cb56a443c7394c70d41dbb6` / ISO `f13286262906ab4146435bf94f3d028c877008ae1d7d5ae7a183030b52d57bae`。
+- 压测 run1 CRASH 回旧签名 `#PF int=0e eip=cr2=0x2612300c esp=011f8d94`（eax=0132032c ecx=1 edx=0 ebx=0x1e ebp=0x3a esi=8 edi=1, frames=3451）；串口 `PF:BE init/switch be=011e4220/011e4360 glo/ghi 完好`、无 BLINK-BAD → **be 指针与哨兵未被写坏**，排除"be 指针被覆盖"。注意 b29 经 revert b28 后回到 b27 行为，崩溃仍偶发（run1 即中）。
