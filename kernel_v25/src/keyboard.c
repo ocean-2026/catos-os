@@ -140,26 +140,33 @@ void kb_init(void) {
 
 /* Map scancode to a (possibly special) key value; called with modifiers
  * already handled. Returns 0 for keys to ignore. */
-/* v2.91.1 #243: 用只读查找表替代 switch 跳转表 —— 即使该内存被写坏，
- * 结果也只是错误的键值而不是野跳转 eip=0x2612?x0c。 */
-static const int16_t sc_key_map[128] = {
-    [0x0F] = KB_TAB,  [0x3B] = KB_F1,  [0x3C] = KB_F2,  [0x3D] = KB_F3,
-    [0x3E] = KB_F4,   [0x3F] = KB_F5,  [0x40] = KB_F6,  [0x41] = KB_F7,
-    [0x42] = KB_F8,   [0x43] = KB_F9,  [0x44] = KB_F10, [0x57] = KB_F11,
-    [0x58] = KB_F12,  [0x47] = KB_HOME, [0x48] = KB_UP, [0x49] = KB_PGUP,
-    [0x4B] = KB_LEFT, [0x4D] = KB_RIGHT, [0x4F] = KB_END, [0x50] = KB_DOWN,
-    [0x51] = KB_PGDN, [0x52] = KB_INS, [0x53] = KB_DEL,
-};
 static int sc_to_key(uint8_t sc) {
-    if (sc >= 128) return 0;
-    int v = sc_key_map[sc];
-    /* 自检：表项若被写飞（不是 0 也不是已知按键码区间）当 0 忽略 */
-    if (v != 0 && (v < 0x100 || v > 0x400)) {
-        ser_write("KB:BADTAB sc="); ser_hex("", (uint32_t)sc);
-        ser_hex(" ent=", (uint32_t)v); ser_write("\n");
-        return 0;
+    switch (sc) {
+    case 0x48: return KB_UP;
+    case 0x50: return KB_DOWN;
+    case 0x4B: return KB_LEFT;
+    case 0x4D: return KB_RIGHT;
+    case 0x47: return KB_HOME;
+    case 0x4F: return KB_END;
+    case 0x53: return KB_DEL;
+    case 0x52: return KB_INS;
+    case 0x49: return KB_PGUP;
+    case 0x51: return KB_PGDN;
+    case 0x0F: return KB_TAB;         /* v2.28: TAB for completion */
+    case 0x3B: return KB_F1;
+    case 0x3C: return KB_F2;
+    case 0x3D: return KB_F3;
+    case 0x3E: return KB_F4;
+    case 0x3F: return KB_F5;
+    case 0x40: return KB_F6;
+    case 0x41: return KB_F7;
+    case 0x42: return KB_F8;
+    case 0x43: return KB_F9;
+    case 0x44: return KB_F10;
+    case 0x57: return KB_F11;
+    case 0x58: return KB_F12;
+    default:   return 0;
     }
-    return v;
 }
 
 /* v2.21 T51: fold the Ctrl modifier into E0-prefixed special keys.
