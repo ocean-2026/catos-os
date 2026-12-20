@@ -466,8 +466,23 @@ static void repaint_wide_only(void) {
 }
 
 /* Repaint only cells whose appearance changes with the blink phase. */
+static int pf_cb_in_text(uint32_t a) { return a >= 0x01000000u && a < 0x01b00000u; }
 static void blink_apply(void) {
     if (!be || !be->sw_blink) return;
+    /* #243 b33: 回调落点 .text 校验——虚表槽被写坏时不要野跳 */
+    if (!pf_cb_in_text((uint32_t)(uintptr_t)be->draw_cell) ||
+        (be->draw_cursor && !pf_cb_in_text((uint32_t)(uintptr_t)be->draw_cursor)) ||
+        (be->scroll && !pf_cb_in_text((uint32_t)(uintptr_t)be->scroll))) {
+        static int badcb_once;
+        if (!badcb_once) { badcb_once = 1;
+            ser_write("BLINK-BAD-CB obj="); ser_hex("", (uint32_t)(uintptr_t)be);
+            ser_hex(" cell=", (uint32_t)(uintptr_t)be->draw_cell);
+            ser_hex(" cur=", (uint32_t)(uintptr_t)be->draw_cursor);
+            ser_hex(" scr=", (uint32_t)(uintptr_t)be->scroll);
+            ser_write("\n");
+        }
+        return;
+    }
     for (int y = 0; y < rows; y++)
         for (int x = 0; x < cols; x++) {
             con_cell_t *c = &cells[y][x];
