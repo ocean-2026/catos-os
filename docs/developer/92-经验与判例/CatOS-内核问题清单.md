@@ -1469,3 +1469,8 @@ RESULT = GREEN
 - 载荷 b30：kernel `429c5be3f81bf9173b666755edf8a1057160ed4910019890ac10cd8e9dab6d09` / ISO `53fc1d800a6cb4042ff5c9cad3ee7ad6216809f4a2e59629e627530024fd83e9`。
 - pf_repro run1: **no-crash frames=6061**（b27/b29 均为 run1 即 CRASH），串口出现大量 `PF:KS ksp=01320b7c ... ra=010056a0 tid=ffffffff rf=0 cur=ffffffff slot=01320bcc` + `PF:KSREFUSE tid=ffffffff cur=00000000`——启动早期 tid=ffffffff/cur=ffffffff 的初始/无效任务帧被守卫拒绝（误报，需按 tid/state 过滤，只校验 tid 有效且 state 合法的任务）。
 - 需复跑确认 no-crash 是否稳定；注意 b30 属未门禁载荷，delivery 未刷新。
+
+
+### #243 2026-12-20 12:33 b31 实验失败（已回退源码到 b30）
+- 尝试在 PF:KS 守卫过滤 `tid>=MAX_TASKS`（启动期占位帧）后，b31 构建 run1 变成 **INVALID done**：串口 583064 行 `PF:KS bad-ksp=011f9d84 tid=0 rf=0 cur=0` + `PF:KSREFUSE tid=0 cur=ffffffff`——tid=0 的合法初始任务 ksp=011f9d84（在主栈 stack_top=011f98a0 之后，属于另一段 boot 栈/缓冲）不在区间内，被守卫拒绝 → 启动卡死。源码已 `git checkout` 回 b30（`59b574d3`，载荷 429c5be3/53fc1d80）；b31 载荷 919b872d/d7ecf81d 作废。
+- 结论：g_ks_ok 区间仍不完整（011f9d84 一带未覆盖），且该守卫启发式会误伤启动任务；b30 run1 的 no-crash 可能源于误拒启动期帧改变了时序，不能当成修复。下一步应改为**记录不拒绝**（只打印 PF:KS 不 KSREFUSE/不改 state）以免破坏启动，或干脆关闭守卫。
