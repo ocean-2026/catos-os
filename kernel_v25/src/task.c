@@ -399,6 +399,19 @@ static void schedule_to(task_t *next) {
         }
 #endif
         cpu_switch_to(&prev->ksp, next->ksp);
+        /* #243 b35 探针（C 方向）: 协作帧 +0x10 槽应恒为 cpu_switch_to 的返回地址(固定常量);
+         * 被覆写成 0x2612?x0c 等野值时在此抓现行并留证。 */
+        {
+            uint32_t csw_got = *(uint32_t *)(prev->ksp + 0x10);
+            static uint32_t csw_expect;
+            if (!csw_expect) csw_expect = csw_got;
+            else if (csw_got != csw_expect) {
+                ser_write("CSW:BADRA got="); ser_hex("", csw_got);
+                ser_hex(" want=", csw_expect); ser_hex(" ksp=", prev->ksp);
+                ser_hex(" tid=", prev->tid); ser_hex(" cur=", cur_task->tid);
+                ser_write("\n");
+            }
+        }
         /* returned => we are `prev`, rescheduled onto our old stack */
 #if CATOS_PF_KSP_GUARD
         {
