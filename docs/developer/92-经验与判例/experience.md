@@ -134,3 +134,7 @@ CatOS[v2.91.1] #243 长压测取证要点：pf_repro_mouse.py 的 no-crash 轮�
 CatOS[v2.91.1] -fstack-protector-all 在 freestanding 内核里全局开要慎重：会与手写 ISR/栈切换打架（#UD eip=000a0001）；只能按文件局部开（需要提供 __stack_chk_guard 全局与 __stack_chk_fail 端口打印）。另外 kernel_v25 的 source 列表里加任何新 .c 都会改变链接布局与载荷 sha（069095b1 → 7c8e02bb），诊断改动必须回退后重编复现原 sha 才能保住门禁证据有效性。
 
 CatOS[v2.91.1] DER 解析通用判例：der_child() 是游标式（入口=TLV起点，出口=TLV末尾）；读取某个 SEQUENCE 的子项前必须 `off = vo` 回到内容起点。SPKI 的 EC 公钥算法 OID 是 id-ecPublicKey(1.2.840.10045.2.1)，曲线 OID secp256r1(1.2.840.10045.3.1.7) 只是参数；两者混淆会让所有 ECDSA 证书解析失败。
+
+CatOS[v2.91.1] #243 主栈浅链定位法：概率 #PF 崩溃先按 esp/ksp 落在哪段栈区分——`_stack_bottom/top`（16KiB 主栈 011f58a0..011f98a0）与 `_task_kstacks`（01300b80..0133eb80）分开；esp 距顶仅 0xB0C 是浅栈非溢出。崩溃栈字用 `nm -n build/kernel.pe` 符号化回溯调用点，可把野跳转定位到 `kernel_main 主栈 → gui_pump_input → kb_getkey_timed → con_blink_pump → blink_apply → _paint` 这条链，再审计 `_paint` 内 `call *(reg+off)` 虚表间接调用与对象偏移 0xc 函数指针。
+
+CatOS[v2.91.1] 调度帧守卫（PF:KS）启发式陷阱：在 `schedule_to` 里用区间校验 ksp 时，启动早期 tid=ffffffff/0 的占位帧与合法初始任务帧 ksp（如 011f9d84，落在主栈 stack_top 之后的另一段 boot 栈/缓冲）极易漏判；守卫若直接 `KSREFUSE` 拒绝切换会误伤启动、卡死成 INVALID done。要么区间先补全主栈/启动期栈并按 tid/state 过滤，要么改为「只记录不拒绝」（打 PF:KS 不改 state、不拒切）。b32 因误伤已把 `CATOS_PF_KSP_GUARD` 关闭（task.c:54=0）。

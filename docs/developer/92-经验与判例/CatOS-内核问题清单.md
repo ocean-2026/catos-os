@@ -1474,3 +1474,12 @@ RESULT = GREEN
 ### #243 2026-12-20 12:33 b31 实验失败（已回退源码到 b30）
 - 尝试在 PF:KS 守卫过滤 `tid>=MAX_TASKS`（启动期占位帧）后，b31 构建 run1 变成 **INVALID done**：串口 583064 行 `PF:KS bad-ksp=011f9d84 tid=0 rf=0 cur=0` + `PF:KSREFUSE tid=0 cur=ffffffff`——tid=0 的合法初始任务 ksp=011f9d84（在主栈 stack_top=011f98a0 之后，属于另一段 boot 栈/缓冲）不在区间内，被守卫拒绝 → 启动卡死。源码已 `git checkout` 回 b30（`59b574d3`，载荷 429c5be3/53fc1d80）；b31 载荷 919b872d/d7ecf81d 作废。
 - 结论：g_ks_ok 区间仍不完整（011f9d84 一带未覆盖），且该守卫启发式会误伤启动任务；b30 run1 的 no-crash 可能源于误拒启动期帧改变了时序，不能当成修复。下一步应改为**记录不拒绝**（只打印 PF:KS 不 KSREFUSE/不改 state）以免破坏启动，或干脆关闭守卫。
+
+
+### #243 2026-12-20 13:18 b32：PF:KS 守卫关闭，二进制回到 b29 载荷，后台 6 轮复现进行中
+
+- b31 守卫误伤启动任务：tid=0 的合法初始任务 ksp=011f9d84 落在未覆盖区间，被 `PF:KSREFUSE` 拒绝后启动卡死（INVALID done）。b32 将 `CATOS_PF_KSP_GUARD` 置 0（`src/task.c:54 #define … 0`），守卫编译关闭；`PF:KS/PF:KSREFUSE/PF:SWAP` 路径不再参与运行时判定。
+- 载荷 b32：kernel `d6e096d75f8165a10fa760807fc1692e4c7553856cb56a443c7394c70d41dbb6` / ISO `f13286262906ab4146435bf94f3d028c877008ae1d7d5ae7a183030b52d57bae`（= b29 二进制，revert b28 后回到 b27 行为）。
+- 崩溃落点确认在 **kernel_main 主栈浅链**：`gui_pump_input → kb_getkey_timed → con_blink_pump → blink_apply → _paint`；崩溃 esp=011f8d94 距主栈顶 0xB0C（16KiB 主栈），**不是栈溢出**；浅链内某次间接跳转/ret 拿到数据值（`0x2612??0c` / `0x000a0001`）。be 指针与哨兵自检完好（无 BLINK-BAD），坏值未经 `next->ksp` 进入。
+- 后台 6 轮 `pf_repro`（`--group terminal --trajectory hscan --step 20 --interval 0.20s --duration 25s`）：日志 `artifacts/review/v291/pf-repro-b32.log`，输出目录 `artifacts/pf-repro-20261220-131820/`；等待 `PF repro summary` 摘要行收口。本轮未起第二个 QEMU、未杀后台任务。
+- 状态：**#243 未根治**；delivery ISO 未刷新，交付口径仍以 g10 验证载荷 `48866934…` / ISO `8bc8f4b1…` 为准（R-8 载荷口径不一致见独立验收报告 §0.2）。
