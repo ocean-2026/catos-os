@@ -1429,3 +1429,10 @@ RESULT = GREEN
   - `curl https://example.com/` → `TLS:rec msgs=1 port=443 host=example.com` ×2 → **`TLS:cert parse failed host=example.com`** → `[curl] FAIL rc=-9`（`artifacts/review/v291/curl/https.serial.log`）
 - **定位**：`src/tls.c::tls_https_get` 在 `cert_parse_message(body, blen) < 0` 处返回 -9（同 -9 也用于 SKE 验签失败与 `tls_verify_peer` 失败，本次日志明确是 cert parse）。握手已走到 Certificate 消息，ClientHello/ServerHello/套件协商正常。
 - **下一步**：给 `cert_parse_message` 加失败原因探针（链长度/单证书超长/扩展或算法 OID 不支持/时间字段），再补解析支持；或用本地 RSA2048 单证书 + 可信根夹具验证 `tls_verify_peer` 链路。
+
+
+### #243 2026-12-20 11:44 gdb 实测（b28 #UD eip=0x000a0001 确定现场）
+- `hbreak *0x01000144`（pusha 前）命中：ebx=0131f6a0 ecx=1 edx=0 esi=01320300 edi=0132032c eax=0132032c ebp=0x1d esp=011f8d94。
+- 栈顶 0x011f8d7c..：Cpu 异常帧含 intno=6 err=0 eip=0x000a0001 cs=8 efl=0x297；**紧随其下 0x011f8db4 = 0x2612290c**（即旧 #PF 的 eip=cr2=0x2612?x0c 同族值），`find /w 0x011f8000..0x011ff000,0x000a0001` 仅命中帧自身 0x011f8d9c，kvheap 0x01300000..0x01360000 无此值。
+- 向上回溯返回地址：`_kb_getkey_timed+0x3f`(0102288f) ← `_gui_pump_input+0x15f`(010898af) ← `_sched_timer_tick+0x62`(010068a2) ← `_irq_0+0x1e`(01000219) ← `_schedule_to+0x6d`(01003d3d) ← `_reschedule+0x3d`(0100548d)；另有 `_ser_write+0x19`(0105dae9)、`_bu_boot_play+0x62d`(010dee3d 属最近符号，未必真调用)。
+- 结论：崩溃发生在 **IRQ0 时钟中断在任务内核态（gui_pump_input→kb_getkey_timed 等待循环）打进来 → sched_timer_tick → schedule_to 切走** 的路径上；栈上残留 0x2612?x0c 值，控制流跳到 0x000a0001/0x2612?x0c 均为数据值，强烈指向内核态抢占的帧保存/恢复不完整或栈上返回地址/保存帧被覆盖。下一步 b29：cs&3==0 时禁止 schedule_to 切换（置 need_resched 延后到用户态），并核对任务 kstack 大小/esp 边界。
