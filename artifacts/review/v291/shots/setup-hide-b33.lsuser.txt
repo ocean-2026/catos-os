@@ -1,0 +1,1 @@
+alice@catos:/$ lsuser UID GID PW CAPS NAME 0101 0101 * 00000000 alice alice@catos:/$ 
