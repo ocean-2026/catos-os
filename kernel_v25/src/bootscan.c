@@ -28,18 +28,60 @@ static void ser_dec(uint32_t v) {
     while (o--) ser_putc(b[o]);
 }
 
+/* Read a text file out of the ACTIVE mounted volume without going through
+ * the fs_ready-gated fs_read_text.  bootscan discovery runs before fs_init()
+ * sets fs_ready, so the fs.c readers early-return -1 there and every volume
+ * would be skipped as "not installed" (b33 installs=0).  fat_mount_partition
+ * leaves the probed volume active; resolve the path against that slot directly.
+ * Returns bytes read, 0/negative on miss. */
+static int read_local_text(const char *path, char *buf, int max) {
+    if (!path || !buf || max < 1) return -1;
+    char parts[8][16];
+    int ncomp = 0;
+    const char *p = path;
+    while (*p) {
+        while (*p == '/') p++;
+        if (!*p) break;
+        const char *s = p;
+        while (*p && *p != '/') p++;
+        int l = (int)(p - s);
+        if (l >= 16) l = 15;
+        for (int i = 0; i < l; i++) parts[ncomp][i] = s[i];
+        parts[ncomp][l] = 0;
+        ncomp++;
+        if (ncomp >= 8) break;
+    }
+    if (ncomp == 0) return -1;
+
+    uint32_t cur = fat_root();
+    for (int i = 0; i < ncomp; i++) {
+        fat_dirent_t e;
+        if (fat_lookup_name(cur, parts[i], &e, 0) != 0) return -1;
+        if (i == ncomp - 1) {
+            if (e.attr & FAT_ATTR_DIR) return -1;
+            uint32_t n = e.size;
+            if (n >= (uint32_t)max) n = (uint32_t)max - 1;
+            if (fat_read_file(e.cluster, n, buf) != 0) return -1;
+            buf[n] = 0;
+            return (int)n;
+        }
+        cur = e.cluster;
+    }
+    return -1;
+}
+
 static int volume_is_catos(uint8_t drive, uint32_t lba) {
     int slot = -1;
     if (fat_mount_partition(drive, lba, 0, &slot) != 0) return 0;
     char ib[40];
-    int n = fs_read_text("/etc/install.ok", ib, (int)sizeof(ib) - 1);
+    int n = read_local_text("/etc/install.ok", ib, (int)sizeof(ib) - 1);
     int ok = n > 0;
     /* An uninitialized-but-present system also keeps a /etc/passwd; treat a
      * volume with the account store as an install too, so a first-boot volume
      * is still listed rather than skipped. */
     if (!ok) {
         char pw[40];
-        ok = fs_read_text("/etc/passwd", pw, (int)sizeof(pw) - 1) > 0;
+        ok = read_local_text("/etc/passwd", pw, (int)sizeof(pw) - 1) > 0;
     }
     fat_release_slot(slot);
     return ok;
