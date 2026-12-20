@@ -1483,3 +1483,8 @@ RESULT = GREEN
 - 崩溃落点确认在 **kernel_main 主栈浅链**：`gui_pump_input → kb_getkey_timed → con_blink_pump → blink_apply → _paint`；崩溃 esp=011f8d94 距主栈顶 0xB0C（16KiB 主栈），**不是栈溢出**；浅链内某次间接跳转/ret 拿到数据值（`0x2612??0c` / `0x000a0001`）。be 指针与哨兵自检完好（无 BLINK-BAD），坏值未经 `next->ksp` 进入。
 - 后台 6 轮 `pf_repro`（`--group terminal --trajectory hscan --step 20 --interval 0.20s --duration 25s`）：日志 `artifacts/review/v291/pf-repro-b32.log`，输出目录 `artifacts/pf-repro-20261220-131820/`；等待 `PF repro summary` 摘要行收口。本轮未起第二个 QEMU、未杀后台任务。
 - 状态：**#243 未根治**；delivery ISO 未刷新，交付口径仍以 g10 验证载荷 `48866934…` / ISO `8bc8f4b1…` 为准（R-8 载荷口径不一致见独立验收报告 §0.2）。
+
+
+### #243 2026-12-20 14:20 b32 完整 6 轮结果（kernel d6e096d7 / ISO f1328626）
+- run1 CRASH eip=0x2612300c frames=4501；run2 CRASH eip=0x2612470c frames=4441；run3 no-crash 4771；run4 no-crash 4741；run5 no-crash 4771；run6 补跑 CRASH eip=0x2612310c frames=1201（esp 仍 011f8d94，eax=0132032c ecx=1 edx=0 ebx=1f/12/1e 小整数 esi=8 edi=1）。→ 3/6 CRASH，确认概率性未根治；野目标始终形如 `0x2612??0c`。
+- 说明：`sched_timer_tick` 已只在 `(f->cs&3)==3` 抢占，内核态只置 need_resched；IRQ0 内核态抢占保护对当前代码是 no-op；`con_blink_pump` 的 be 哨兵自检（b29）从未报 BLINK-BAD。仍待查 `0x2612??0c` 值的来源（疑似主栈上某槽位被写）。
