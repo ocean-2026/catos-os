@@ -179,14 +179,17 @@ if want pixel; then
     fi
     touch "$OUT/.pixel-resume"
     pixel_rc=0
-    for pg in dark dots dots-hc dots-term tbar-keys dlg corner st-grow im-grow br-grow; do
+    # v2.91.1: 允许用 PIXEL_GROUPS 把 pixel 拆成更短分片（默认仍跑全组）
+    for pg in ${PIXEL_GROUPS:-dark dots dots-hc dots-term tbar-keys dlg corner st-grow im-grow br-grow}; do
+        echo "--- pixel group=$pg start $(date +%H:%M:%S)" >> "$OUT/pixel.log"
         if grep -q "^--- pixel group=$pg" "$OUT/pixel.log" 2>/dev/null && \
            awk -v g="--- pixel group=$pg" '$0==g{f=1;next} /^--- pixel group=/{f=0} f&&/^RESULT=PASS/{ok=1} END{exit ok?0:1}' "$OUT/pixel.log"; then
             echo "--- pixel group=$pg (resume: already PASS, skipped)" >> "$OUT/pixel.log"
             continue
         fi
         echo "--- pixel group=$pg" >> "$OUT/pixel.log"
-        timeout -k 5 120 python3 tests/gui_pixel_regress.py "$ISO" --group "$pg" >> "$OUT/pixel.log" 2>&1 || pixel_rc=1
+        timeout -k 5 ${PIXEL_GROUP_TIMEOUT:-90} python3 tests/gui_pixel_regress.py "$ISO" --group "$pg" >> "$OUT/pixel.log" 2>&1 || pixel_rc=1
+        echo "--- pixel group=$pg end rc=$? $(date +%H:%M:%S)" >> "$OUT/pixel.log"
     done
     if [ "$pixel_rc" -eq 0 ]; then echo "GREEN pixel"; else
         echo "RED   pixel"; FAILS="$FAILS pixel"; fi
