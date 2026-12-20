@@ -217,7 +217,17 @@ static int kb_next_scancode_timed(uint32_t deadline) {
  * and break codes never count).  Returns the key (ASCII or KB_*) or -1
  * on timeout.  Used by `top` so a stale Enter-break never reads as a
  * quit key. */
+static int kb_getkey_timed_body(uint32_t ticks);
 int kb_getkey_timed(uint32_t ticks) {
+    /* v2.91.1 #243 reentrancy guard */
+    static int kb_gk_busy;
+    if (kb_gk_busy) return -1;
+    kb_gk_busy = 1;
+    int kb_gk_r = kb_getkey_timed_body(ticks);
+    kb_gk_busy = 0;
+    return kb_gk_r;
+}
+static int kb_getkey_timed_body(uint32_t ticks) {
     PF_RAG(kb_getkey_timed);   /* PF:RAG 守卫：本帧 RA 槽，只打印一次（diag，默认关） */
     uint32_t deadline = timer_ticks + ticks;
     for (;;) {
