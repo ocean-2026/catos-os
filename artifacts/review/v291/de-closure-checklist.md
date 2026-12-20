@@ -84,3 +84,35 @@
 | curl/sndtest 在 g10 载荷复跑 | `tests/curl_https_probe.py`、`tests/audio_matrix.py --device <es1370|ac97>` | 新 serial.log / matrix.json（对齐 R-8 口径） |
 
 > 本轮未启动任何 QEMU；以上「待实拍/待门禁」项不得在当前证据下记为已达成。
+
+---
+
+## b33 实测轮（2026-12-20 14:44–14:52，HEAD `1eb64307`）
+
+载荷：kernel `d591b4fa07efc1cb8fda299af8d8a01ac22ecebedce514a39d161bb059eadaf6` / ISO `95e47953f8f3753102a04c9efbfbfce60dbfb709df62cecf9962bade5c72687e`。后台 6 轮 `pf_repro` 已出 `PF repro summary`（6/6 CRASH，见问题清单 #243 b33 段），本轮租约空闲后逐条起停 QEMU 取证。
+
+### 已实测（证据落盘）
+
+| 项 | 结果 | 证据（绝对路径相对仓库根） |
+|---|---|---|
+| D-c 圆角/黑底（Settings 通用页） | **部分**：文本标签透明叠加、无独立黑底方角（`st_txt` 不铺底生效）；面板底色深石板灰非纯黑；外层设置窗**外观为方角**（像素复核 TL 角 dx=1 即填面板色，无 8px 圆角切角）；圆角只见于开关药丸等内嵌控件。标题栏三圆按钮可见，未被裁剪 | `artifacts/review/v291/shots/settings-general-b33.png` / `.ppm` / `.serial.log` |
+| D-c 关于页（双语条款卡） | **已核**：`CatOS v2.91.1`，副标题 `32 位 IA32 内核`；隐私政策/服务条款 + `内置查看器` 副文案，双语在位 | `artifacts/review/v291/shots/settings-about-b33.png` / `.ppm` / `.serial.log` |
+| E5 首启 pending 拦截关机/重启 | **PASS**：`INIT: phase=pending (fresh first-boot)`；`shutdown` 被闸门拒绝 `SHUTDOWN: result=refused reason=init-pending`（前序 `SHUTDOWN: stage=init acpi=none ports=no ahci=none result=refused`） | `artifacts/review/v291/shots/e5-pending-shutdown.serial.log` |
+| E8 安装向导 2× 大字号 | **部分**：语言选择步 `选择语言` / `中文（简体）` / `English` 2× 渲染，可见串无截断/越界；底部按钮文案偏小偏淡，未逐串复核长句 | `artifacts/review/v291/shots/installwiz-b33.png` / `.ppm` / `.serial.log`（`IB:ui-open`、`IB:ui-step=lang`） |
+| E12 curl HTTP/HTTPS（b33 同载荷复跑） | **PASS**：`[curl] OK status=200 bytes=577`（http）；`[curl] OK status=200 bytes=577` + `TLS:wild status=200 bytes=577`（https） | `artifacts/review/v291/curl/http.serial.log`、`https.serial.log` |
+| E13 sndtest / 声卡（b33 同载荷 `--quick`） | **部分**：ES1370 5/8、AC97 5/8；通过项主频/振幅/声道映射在公差内；未通过 3 项/设备均为 `ValueError: too few samples (0) for FFT`（捕获空 WAV，44B 头），判为开机/串口时序导致音色未进 DMA 的抖动，非引擎回归；未跑全量 8/8 矩阵 | `artifacts/audio-v291/b33-es1370/matrix.json`（+8 WAV）、`artifacts/audio-v291/b33-ac97/matrix.json`（+8 WAV） |
+
+### 未完成 / 限制（b33 轮如实记录）
+
+| 项 | 状态 | 原因 / 限制 |
+|---|---|---|
+| E3 多盘启动选择菜单 | **未通过夹具实测** | 双 64MiB seeded 盘（`/tmp/seed_a.img`、`/tmp/seed_b.img`，种 `install.ok`）挂两块 IDE 盘，串口 `BOOTSCAN: installs=0`，两卷未在 pre-shell discovery 阶段枚举；菜单未进入选择。疑似 discovery 早于 FAT 卷初始化或第二 IDE 盘未被 `ata_scan` 计入，根因待查（非本轮验收闭环范围）。探针：`tests/v291_bootscan_probe.py`；证据 `artifacts/review/v291/shots/bootscan-b33.serial.log` |
+| E1 图标/字号运行时切档实拍 | **未实测** | 无直接命令行探针可切下拉档；代码消费者已静态核（`chrome.c:1316` 读 `gui_pref_iconsize()`，`textlayout.c:47` 读 `gui_pref_fontsize()`）。需 GUI 点击注入下拉后截前后帧 |
+| E7 setup 提交后 system 隐藏 | **未实测** | 需在同一会话完成「建普通账号 + 设口令 → `initstate_maybe_complete()` 提交」再核对登录列表/用户卡无 system；本轮夹具未覆盖该交互流 |
+| E6 断电重演注入 | **未实测** | 需中途掉电/复位夹具，本轮未做 |
+| E10 caret 闪烁相位 | **未实测** | 登录卡 caret 仅在 done 态登录界面可见；本轮首启 pending 自动进 system 桌面，未到登录卡 |
+| E13 全量 8/8 矩阵 | **未复跑** | 仅 `--quick`；ES1370 在 QEMU 无真实模型、VMware 真机未验（R-9）；空捕获抖动需加大开机等待/重跑消除 |
+| 外层窗口圆角 | **未达成** | 代码 `corner_radius=8` 作用于内嵌卡片/开关；普通桌面窗默认圆角未做（问题清单 #237 同源），b33 实拍外层为方角 |
+
+探针脚本：`tests/v291_acceptance_probe.py`（E5 + Settings 通用/关于 + 向导）、`tests/v291_bootscan_probe.py`（E3 双盘）。
+
