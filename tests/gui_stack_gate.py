@@ -162,6 +162,21 @@ def shoot(sock, ppm, png, wait=1.0):
             break
         time.sleep(0.3)
     ok = os.path.exists(ppm) and os.path.getsize(ppm) > 0
+    # v2.91.1 gate fix: 首帧可能仍是 640x400（VBE 800x600 尚未生效）导致像素断言越界，
+    # 若分辨率不足则等一会重新 screendump（最多约 12s）。
+    for _ in range(12):
+        if not ok:
+            break
+        try:
+            with open(ppm, "rb") as fh:
+                head = fh.read(40)
+            m = re.match(rb"P6\s+(\d+)\s+(\d+)\s", head)
+            if m and int(m.group(1)) >= 800 and int(m.group(2)) >= 600:
+                break
+        except Exception:
+            break
+        time.sleep(1.0)
+        cmd(sock, "screendump %s" % ppm, wait)
     if ok and png:
         convert_png(ppm, png)
     return ok
