@@ -1462,3 +1462,10 @@ RESULT = GREEN
 - `gui_pump_input` 调用点：`src/gui/bootui.c:600/1087`、`src/gui/chrome.c:5722`（桌面主循环，运行在 `kernel_main` 上下文 = 主 16K 内核栈 stack_bottom..stack_top）；`tss_set_kstack` 只在 `schedule_to`（切到!ring0 任务时）和 `posix_proc.c:152` 调用，ring0 主线程的 TSS esp0 恒为 stack_top，故内核态 IRQ 帧直接压在主栈上。
 - 崩溃 esp=011f8d94 → 主栈仅用 0xB0C/16K，**不是栈溢出**；而是浅链 `kernel_main→gui_pump_input→kb_getkey_timed→con_blink_pump→blink_apply→_paint` 内某次间接跳转/ret 拿到数据值(0x2612?x0c / 0x000a0001)。
 - b30 计划：①`schedule_to` 的 `CATOS_PF_KSP_GUARD` 区间改为 主栈 011f58a0..011f98a0 + _task_kstacks 01300b80..0133eb80；②主栈上禁止 timer 抢占切换(只 need_resched)；③在 _paint/blink_apply 间接调试点记录被调用指针。
+
+
+### #243 2026-12-20 12:25 b30：PF:KS 守卫真正启用 + 区间扩到主栈/全部 kstack
+- 发现 `src/task.c:54 #define CATOS_PF_KSP_GUARD 0` —— 之前 PF:KS/PF:KSREFUSE/PF:SWAP 全是**编译掉死代码**，所以"从未触发"不代表没坏帧。b30 置 1；g_ks_ok/ebp_ok/r_ok 区间改为 旧区间 + 主栈 011f58a0..011f98a0 + 全部 kstacks 01300000..0133f000。
+- 载荷 b30：kernel `429c5be3f81bf9173b666755edf8a1057160ed4910019890ac10cd8e9dab6d09` / ISO `53fc1d800a6cb4042ff5c9cad3ee7ad6216809f4a2e59629e627530024fd83e9`。
+- pf_repro run1: **no-crash frames=6061**（b27/b29 均为 run1 即 CRASH），串口出现大量 `PF:KS ksp=01320b7c ... ra=010056a0 tid=ffffffff rf=0 cur=ffffffff slot=01320bcc` + `PF:KSREFUSE tid=ffffffff cur=00000000`——启动早期 tid=ffffffff/cur=ffffffff 的初始/无效任务帧被守卫拒绝（误报，需按 tid/state 过滤，只校验 tid 有效且 state 合法的任务）。
+- 需复跑确认 no-crash 是否稳定；注意 b30 属未门禁载荷，delivery 未刷新。
