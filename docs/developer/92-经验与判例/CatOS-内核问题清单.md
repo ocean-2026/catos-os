@@ -1456,3 +1456,9 @@ RESULT = GREEN
 - 佐证：任务 kstacks 区间 01300b80..0133eb80 正好包含崩溃寄存器里的 0132032c/01320300/0131f6a0（分别是 slot≈15/16 的 kstack 内部地址）→ 野跳转目标/栈字来自别的任务 kstack 数据，而当前执行栈却在主栈。
 - `schedule_to` 的 `CATOS_PF_KSP_GUARD` 只校验 ksp 在 0x011d78a0..0x011db8a0 或 0x01300000..0x01310000 —— 主栈 011f8xxx 与大部分 kstack 根本不在校验范围（g_ks_ok 为假即静默跳过），所以它从未报警。
 - 下一步 b30：①查明谁在主栈上跑 gui_pump_input/内核 GUI 循环（kernel_main 直接调用？还是某任务的 TSS esp0 未切换）；②把 PF:KS 守卫区间改为真实主栈+全部 kstack 区间并追加对非当前任务 ksp 的校验；③考虑给该 GUI 主循环建独立任务/切到任务 kstack 或在主栈时禁用抢占。
+
+
+### #243 2026-12-20 12:18 主栈执行的来源确认
+- `gui_pump_input` 调用点：`src/gui/bootui.c:600/1087`、`src/gui/chrome.c:5722`（桌面主循环，运行在 `kernel_main` 上下文 = 主 16K 内核栈 stack_bottom..stack_top）；`tss_set_kstack` 只在 `schedule_to`（切到!ring0 任务时）和 `posix_proc.c:152` 调用，ring0 主线程的 TSS esp0 恒为 stack_top，故内核态 IRQ 帧直接压在主栈上。
+- 崩溃 esp=011f8d94 → 主栈仅用 0xB0C/16K，**不是栈溢出**；而是浅链 `kernel_main→gui_pump_input→kb_getkey_timed→con_blink_pump→blink_apply→_paint` 内某次间接跳转/ret 拿到数据值(0x2612?x0c / 0x000a0001)。
+- b30 计划：①`schedule_to` 的 `CATOS_PF_KSP_GUARD` 区间改为 主栈 011f58a0..011f98a0 + _task_kstacks 01300b80..0133eb80；②主栈上禁止 timer 抢占切换(只 need_resched)；③在 _paint/blink_apply 间接调试点记录被调用指针。
