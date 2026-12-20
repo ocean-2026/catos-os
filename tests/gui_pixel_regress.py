@@ -107,6 +107,35 @@ def capture(iso, shell_cmd, settle, ppm, png, port=PORT):
         if not (os.path.exists(ppm) and os.path.getsize(ppm) > 0):
             print("FAIL: screendump produced no PPM")
             return 4
+        # v2.91.1 gate fix: 偶发抓到 640x400 VGA 早帧（VBE800x600 尚未生效，见 corner/stack-region）
+        # → 若分辨率不足则等待并重新 screendump，最多约 20s。
+        import re as _re
+        for _try in range(10):
+            try:
+                with open(ppm, "rb") as _fh:
+                    _hd = _fh.read(40)
+                _m = _re.match(rb"P6\s+(\d+)\s+(\d+)\s", _hd)
+                _w, _h = (int(_m.group(1)), int(_m.group(2))) if _m else (0, 0)
+            except Exception:
+                _w = _h = 0
+            if _w >= 800 and _h >= 600:
+                break
+            print("RETRY: early frame %dx%d, waiting for VBE 800x600 (%d)" % (_w, _h, _try))
+            time.sleep(2.0)
+            try:
+                os.remove(ppm)
+            except OSError:
+                pass
+            cmd(sock, "screendump %s" % ppm, 1.0)
+            time.sleep(2.0)
+            _dl = time.time() + 6.0
+            while time.time() < _dl:
+                if os.path.exists(ppm) and os.path.getsize(ppm) > 0:
+                    break
+                time.sleep(0.3)
+            if not (os.path.exists(ppm) and os.path.getsize(ppm) > 0):
+                print("FAIL: screendump produced no PPM after retry")
+                return 4
         if png:
             convert_png(ppm, png)
         return 0
