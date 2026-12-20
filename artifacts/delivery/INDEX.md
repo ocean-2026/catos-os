@@ -377,3 +377,10 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
 - 验收复核结论（`artifacts/review/v291/independent-acceptance.md`）：R-6 重置死写下线键**已修**；#244 HTTPS **OK**（HTTP/HTTPS 200/577）；声卡 ES1370 8/8 + AC97 8/8；#243 **未根治**，崩溃落点在 kernel_main 主栈浅链 `gui_pump_input→kb_getkey_timed→con_blink_pump→blink_apply→_paint`。
 - D/E 收尾清单：`artifacts/review/v291/de-closure-checklist.md`——filemgr:659 / bootscan:83 为 ASCII/VGA 限制保留英文；圆角黑底与关于页双语条款静态已核、视觉待 b32 实拍；E 项代码具备性逐项核对，缺证据与对应测试脚本已列。
 - 进行中：后台 6 轮 `pf_repro`（`artifacts/review/v291/pf-repro-b32.log`）等待 `PF repro summary` 摘要行；本轮未起第二个 QEMU。R-8：网络/音频证据载荷（b13 `069095b1…`）与 g10/b32 口径不一致，待同载荷复跑对齐。
+
+## v2.91.1 b33 实测轮（2026-12-20 14:5x，HEAD 1eb64307 → 文档 commit 11883e2a / c67244ac）
+- 交付口径未变：g10 21 门 GREEN 仍为旧验证载荷 kernel `48866934…` / ISO `8bc8f4b1…`；本轮未刷新 delivery ISO。
+- b33 本地构建：kernel `d591b4fa07efc1cb8fda299af8d8a01ac22ecebedce514a39d161bb059eadaf6` / ISO `95e47953f8f3753102a04c9efbfbfce60dbfb709df62cecf9962bade5c72687e`；`blink_apply` 回调 `.text` 落点校验（`BLINK-BAD-CB`）。
+- #243 b33 6 轮 **6/6 CRASH**（`pf-repro-b33.log`，eip `0x2612??0c`，esp `011f8d94`）；校验未拦下，坏值不在 be 三函数指针。
+- 实测证据：E2 pending 禁关机拦截 PASS（`shots/e5-pending-shutdown.serial.log`）；Settings 通用/关于页 + 向导截图（`shots/settings-*-b33.png`、`shots/installwiz-b33.png`）；curl HTTP/HTTPS 200/577（`curl/{http,https}.serial.log`）；声卡 quick ES1370 5/8、AC97 5/8（`audio-v291/b33-{es1370,ac97}/matrix.json`）。
+- 待办：E6 双盘 `installs=0` 根因；E4 system 隐藏 / E3 断电重演 / E10 caret / E1 图标字号实拍；b33 复跑 21 门与全量音频矩阵；外层窗口圆角（#237）。探针 `tests/v291_acceptance_probe.py`、`tests/v291_bootscan_probe.py`。

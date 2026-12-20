@@ -4,3 +4,7 @@ CatOS[v2.91.1][易错点] git add -A 碰到 .gitignore 里的 artifacts/delivery
 CatOS[v2.91.1][易错点] 后台 pf_repro 占着 `/tmp/catos-qemu.lock` 租约时，静态/文档轮不要起第二个 QEMU、也不要杀后台任务；等 `artifacts/review/v291/pf-repro-b32.log` 出现 `PF repro summary` 摘要行再做实测。
 CatOS[v2.91.1][易错点] #243 的 PF:KS 调度帧守卫区间必须覆盖主栈（011f58a0..011f98a0）与启动期 boot 栈/缓冲（ksp=011f9d84 一带），且按 tid/state 过滤占位帧；否则守卫误拒合法初始任务切换、启动卡死成 INVALID done。b32 已把 `CATOS_PF_KSP_GUARD` 置 0（task.c:54）关闭。
 CatOS[v2.91.1][易错点] 文档提交前须还原/保持三处证据文件不变：`artifacts/lock-1212/serial-locktest.txt`、`artifacts/net-proof-1214/GATES.md`、`artifacts/play-wav/capture.wav`；只 `git add` 明确的源文件/文档路径，不用 `git add -A`。
+
+CatOS[v2.91.1][易错点] audio_matrix 出 44B 空 WAV / FFT `too few samples (0)` 先加大开机等待和 tone 后 sleep 重跑，别急着判引擎坏；空捕获是开机时序抖动不是 DMA 回归。
+CatOS[v2.91.1][易错点] 双盘 bootscan `installs=0` 排查先 `ata_drive_count()` → `part_scan()` 分区枚举 → 再看 `bootscan_discovery` 是否早于 `fs_init/fat_probe` 卷初始化；seeder 盘 install.ok 在 discovery 阶段卷未就绪会读不到。
+CatOS[v2.91.1][易错点] 新写 QEMU 探针：`boot()` 后先 `force_text(sock)` 再 `wait_for_prompt`（gfx24 后端不镜像 0xB8000，提示符盲等读不到）；截图 `screendump <ppm>` 后用 PIL 转 PNG，PPM 体积大不入交付。

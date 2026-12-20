@@ -138,3 +138,9 @@ CatOS[v2.91.1] DER 解析通用判例：der_child() 是游标式（入口=TLV起
 CatOS[v2.91.1] #243 主栈浅链定位法：概率 #PF 崩溃先按 esp/ksp 落在哪段栈区分——`_stack_bottom/top`（16KiB 主栈 011f58a0..011f98a0）与 `_task_kstacks`（01300b80..0133eb80）分开；esp 距顶仅 0xB0C 是浅栈非溢出。崩溃栈字用 `nm -n build/kernel.pe` 符号化回溯调用点，可把野跳转定位到 `kernel_main 主栈 → gui_pump_input → kb_getkey_timed → con_blink_pump → blink_apply → _paint` 这条链，再审计 `_paint` 内 `call *(reg+off)` 虚表间接调用与对象偏移 0xc 函数指针。
 
 CatOS[v2.91.1] 调度帧守卫（PF:KS）启发式陷阱：在 `schedule_to` 里用区间校验 ksp 时，启动早期 tid=ffffffff/0 的占位帧与合法初始任务帧 ksp（如 011f9d84，落在主栈 stack_top 之后的另一段 boot 栈/缓冲）极易漏判；守卫若直接 `KSREFUSE` 拒绝切换会误伤启动、卡死成 INVALID done。要么区间先补全主栈/启动期栈并按 tid/state 过滤，要么改为「只记录不拒绝」（打 PF:KS 不改 state、不拒切）。b32 因误伤已把 `CATOS_PF_KSP_GUARD` 关闭（task.c:54=0）。
+
+CatOS[v2.91.1] #243 回调指针校验判例：`blink_apply` 入口对 `be->draw_cell/draw_cursor/scroll` 做 `.text` 落点校验（非法打 BLINK-BAD-CB 跳过），b33 6 轮 6/6 CRASH 全程未触发该校验 → 坏值**不在** be 这三个函数指针上。排障方向应排除 be 钩子后，转向 `_paint` 内其余间接调用、对象偏移 0xc 槽位被写、主栈某槽位被污染；不要把“be 指针校验没报”当成 be 链路干净的唯一证据。
+
+CatOS[v2.91.1] audio_matrix 空捕获判据：WAV 仅 44B（只有头、无样本）时 FFT 报 `too few samples (0)`，这类 FAIL 先判为开机/串口时序抖动（音色没进 DMA 就 quit），不要直接记成声卡引擎回归；排查时加大 boot 等待与 tone 后 sleep，重跑仍空再查 DMA/IRQ。
+
+CatOS[v2.91.1] 多盘 bootscan 排查顺序：`BOOTSCAN: installs=0` 时先看 `ata_drive_count()` 是否认到第二块盘、`part_scan()` 是否枚举出 FAT32 分区，再看 discovery 是否早于 `fat_probe()` 卷初始化（`shell_run` 里 `bootscan_discovery` 在 `fs_init` 之前）；seeder 盘虽种了 `/etc/install.ok`，但 discovery 阶段卷未就绪会读不到标记。

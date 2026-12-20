@@ -1488,3 +1488,21 @@ RESULT = GREEN
 ### #243 2026-12-20 14:20 b32 完整 6 轮结果（kernel d6e096d7 / ISO f1328626）
 - run1 CRASH eip=0x2612300c frames=4501；run2 CRASH eip=0x2612470c frames=4441；run3 no-crash 4771；run4 no-crash 4741；run5 no-crash 4771；run6 补跑 CRASH eip=0x2612310c frames=1201（esp 仍 011f8d94，eax=0132032c ecx=1 edx=0 ebx=1f/12/1e 小整数 esi=8 edi=1）。→ 3/6 CRASH，确认概率性未根治；野目标始终形如 `0x2612??0c`。
 - 说明：`sched_timer_tick` 已只在 `(f->cs&3)==3` 抢占，内核态只置 need_resched；IRQ0 内核态抢占保护对当前代码是 no-op；`con_blink_pump` 的 be 哨兵自检（b29）从未报 BLINK-BAD。仍待查 `0x2612??0c` 值的来源（疑似主栈上某槽位被写）。
+
+
+### #243 2026-12-20 14:23 b33 完整 6 轮结果（kernel d591b4fa / ISO 95e47953）
+
+- 载荷 b33：kernel `d591b4fa07efc1cb8fda299af8d8a01ac22ecebedce514a39d161bb059eadaf6` / ISO `95e47953f8f3753102a04c9efbfbfce60dbfb709df62cecf9962bade5c72687e`。commit `1eb64307`：`blink_apply` 入口对 `be->draw_cell/draw_cursor/scroll` 做 `.text` 落点校验，非法打印 `BLINK-BAD-CB` 并跳过。
+- **6/6 CRASH**（日志 `artifacts/review/v291/pf-repro-b33.log`，输出 `artifacts/pf-repro-20261220-142346/`）：
+
+| 轮 | 结果 | frames | eip | esp | PDE |
+|---|---|---|---|---|---|
+| 1 | CRASH | 481 | `0x2612200c` | `0x011f8d94` | other-pde152 |
+| 2 | CRASH | 721 | `0x2612270c` | `0x011f8d94` | other-pde152 |
+| 3 | CRASH | 811 | `0x2612330c` | `0x011f8d94` | other-pde152 |
+| 4 | CRASH | 1891 | `0x2612180c` | `0x011f8d94` | other-pde152 |
+| 5 | CRASH | 1681 | `0x2612150c` | `0x011f8d94` | other-pde152 |
+| 6 | CRASH | 361 | `0x2612290c` | `0x011f8d94` | other-pde152 |
+
+- 判读：`BLINK-BAD-CB` 全程未触发 → 崩溃**不是**被 `.text` 校验拦下的非法回调指针；野目标仍形如 `0x2612??0c`，esp 恒 `011f8d94`，落点仍是主栈浅链 `gui_pump_input→kb_getkey_timed→con_blink_pump→blink_apply→_paint`。b33 校验未拦截说明坏值不在 `be` 三个函数指针上，转向 `_paint` 内间接调用 / 对象偏移 0xc 槽位被写污染方向继续查。
+- 状态：**#243 未根治**；delivery ISO 未刷新，交付口径仍以 g10 验证载荷 `48866934…` / `8bc8f4b1…` 为准。
