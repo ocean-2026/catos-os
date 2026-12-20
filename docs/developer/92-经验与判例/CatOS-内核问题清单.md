@@ -1512,3 +1512,88 @@ RESULT = GREEN
 - `include/kvheap.h`: `KVHEAP_BASE=0x18000000` → 0x2612?0c（610MiB，超 256MiB RAM）**不是 kvheap 对象**，也超 `_load_end=01a6d388`；grep 全 src 无 0x2612 常量（仅 popover.c:261 注释）。结论：0x2612??0c 只是野数据值（低字节 0x0c 与多个崩溃一致，疑似某结构字段），并非指向某真实缓冲区的合法指针。
 - b33 回调点校验（be->draw_cell/draw_cursor/scroll，BLINK-BAD-CB 从未触发）与 b29 be 哨兵校验（PF:BE 完好）均排除 be 对象被改；仍待查 _paint 内部间接调用与主栈污染；gdb 本轮未命中崩溃样本。
 - 21 门+install-boot b33 复跑、E6/E4 修复、声卡 8/8 尚未推进。
+
+
+### #243 2026-12-20 16:30 静态反汇编：崩溃点在 cpu_switch_to 协作帧 ret；_paint 间接调用清单 + 补丁候选
+
+> 本轮只做静态分析（nm/objdump/源码 grep），未跑 QEMU、未起子代理、未改 kernel 源码。
+
+**1. 符号锚点（`nm -n kernel_v25/build/kernel.pe`）**
+
+| 符号 | 地址 | 说明 |
+|---|---|---|
+| `_paint` | 0x1015440 | render.c `paint(x,y)` 静态函数 |
+| `_sync_cursor` | 0x1015e00 | render.c `sync_cursor(force)` |
+| `_blink_apply` | 0x10159e0 | render.c `blink_apply()` |
+| `_con_blink_pump` | 0x1019520 | render.c `con_blink_pump()` |
+| `_cpu_switch_to` | 0x1000255 | 协作上下文切换（汇编） |
+| `_schedule_to` | 0x1003cd0 | task.c `schedule_to(next)` |
+| `_reschedule` | 0x1005450 | task.c `reschedule()` |
+| `_sched_timer_tick` | 0x1006840 | task.c 时钟 ISR 回调 |
+| `_tasks` | 0x1320300 | task 描述符数组基址 |
+| `_cur_task` | 0x13202f0 | 当前任务指针槽 |
+| `_task_kstacks` | 0x1300b80 | 31×8192 任务内核栈（覆盖 0x1300b80..0x131eb90） |
+
+**2. `_paint` / `_sync_cursor` 内全部间接调用点（objdump -d）**
+
+按 `render_be_t` 布局（render_be.h 字段顺序）+ `.data` 后端实例 0x11e4220 反解槽位偏移：
+
+| be 槽偏移 | 槽名 | 调用点（指令） | 所在函数 |
+|---|---|---|---|
+| 0x28 | `draw_cell` | 0x10155fb `call *%eax`；0x1015622 `call *%eax`（另一分支） | `_paint` |
+| 0x2c | `set_cursor` | 0x1015e96 `call *%eax` | `_sync_cursor` |
+| 0x38 | `draw_cursor` | 0x101560b `call *0x38(%eax)` | `_paint` |
+| 0x40 | `mouse_over_repaint` | 0x1015638 `call *%eax` | `_paint` |
+| 0x3c | `mouse_cursor` | 本链未调用 | — |
+| 0x44/0x48/0x4c | `mouse_cursor_hide/show/still` | 本链未调用 | — |
+
+`_paint` 源码对应：render.c:320/326/329 `be->draw_cell(...)`、:321 `be->draw_cursor(...)`、:333 `be->mouse_over_repaint(x,y)`；`_sync_cursor` 对应 render.c:343 起的软件光标路径（`be->set_cursor`）。
+**b33 的 BLINK-BAD-CB 只校验了 draw_cell/draw_cursor/scroll；未覆盖** set_cursor(0x2c)、mouse_over_repaint(0x40)、mouse_cursor(0x3c)、hide/show/still、diag、set_scale 等其余钩子。
+
+**3. 崩溃寄存器反推（决定性）**
+
+- esi = 0x01320300 = `_tasks` 基址（即 `&tasks[0]`）。
+- eax = 0x0132032c = `&tasks[0].ksp`。task 结构偏移：tid@0x00 / state@0x04 / uid@0x08 / gid@0x0c / caps@0x10 / ring0@0x14 / name[16]@0x18..0x27 / kstack_top@0x28 / **ksp@0x2c**。
+- ebx = 0x0131f6a0 落在 `_task_kstacks` 区间内部；ebp=0x1f、edi=1、ecx=1、edx=0 为弹栈恢复值。
+
+`cpu_switch_to`（0x1000255）反汇编：
+
+```
+1000255: push ebp / ebx / esi / edi
+1000259: mov 0x14(%esp),%eax   ; eax = arg1 = &prev->ksp
+100025d: mov %esp,(%eax)       ; prev->ksp = 当前 esp（保存侧）
+100025f: mov 0x18(%esp),%esp   ; esp = arg2 = next->ksp（恢复侧）
+1000263: pop edi / esi / ebx / ebp
+1000267: ret                   ; ← 野 RA 在此被弹出
+```
+
+恢复侧 `eax` 不参与弹栈，保持保存侧传入的 `&old->ksp` 槽地址——与 crash eax=0x132032c **完全吻合**。
+**结论：崩溃指令最可能是 `cpu_switch_to` 末尾的 `ret`（0x1000267）**：从被恢复任务（ring0 主任务，协作帧压在主栈 0x11f58a0..0x11f98a0）栈帧 +0x10 槽弹出野 RA 0x2612??0c / 0x000a0001。
+反证：若野跳来自 `_paint` 内 be 虚表 call，`eax` 应当 = 野目标 0x2612??0c；实测 eax 是 ksp 槽地址，故**主因不是 paint 虚表指针被踩，而是调度协作帧（主栈上的保存 RA / 寄存器槽）被越界写覆盖**。esi=&tasks[0]、ebx=kstack 内部地址，正是上一次被切走任务压进协作帧的 callee-saved 字。栈上残留的 0x2612290c（11:44 轮，0x11f8db4）也位于被踩帧内。
+
+**4. 0x2612??0c 归属与 0x0c 尾号**
+
+- 不在任何已映射区间：超出 `USER_ARENA_END=0x2400000`（paging.h:113），不在 KVHEAP 0x18000000..0x1a000000；不是 VBE LFB（LFB identity 物理映射，QEMU std VGA BAR0=0xfd000000）；全源码 / 链接脚本 grep 无 0x2612 常量。
+- 低 12 位样本：0x00c / 0x10c / 0x20c / 0x30c / 0x40c / 0x50c / 0x70c / 0x90c，恒 ≡0x0c (mod 0x100)。两种解释：① 256B stride 记录中偏移 0x0c 的槽位被整体拷上栈；② 32 位字由两个 16 位半字拼成（高半 0x2612，低半 0x??0c）。b28 变体 `#UD eip=0x000a0001` 同理是数据值（VGA 文本缓冲 0xa0000+1）被当代码指针。
+- 判读：0x2612??0c 是被踩帧里的野栈字，不是某真实缓冲区的合法地址。
+
+**5. 候选补丁（静态建议，未改源码）**
+
+**补丁 A（纵深防御 · render.c）：补全 be 钩子落点校验。**
+- 位置：render.c `blink_apply()` 入口 b33 校验块（约 471–489 行）与 `con_blink_pump()` 入口（约 513 行起）。
+- 做法：把校验从 `draw_cell/draw_cursor/scroll` 扩到全部非 NULL 槽——`set_cursor`(0x2c)、`mouse_cursor`(0x3c)、`mouse_over_repaint`(0x40)、`mouse_cursor_hide/show/still`、`diag`、`set_scale`；指针必须落在 `[0x01000000, 0x01b00000)` .text 区间，非法打 `BLINK-BAD-CB2 slot=<off> val=<ptr>` 并跳过该钩子。
+- 为何可能命中：堵住 b33 漏掉的 0x2c / 0x40 槽被踩后野跳；但寄存器反推显示主因是协作帧 RA 被踩，**此补丁不能单独根治**。
+
+**补丁 B（根因拦截 · task.c）：重新启用并修正 PF:KS 协作帧守卫。**
+- 位置：task.c:54 `#define CATOS_PF_KSP_GUARD 0` → `1`；`schedule_to()` 守卫块（347–399 行）。
+- 修正点：① 只对 `tid∈[1,MAX_TASKS)` 且 `state∈{T_RUNNING,T_READY,T_SLEEPING,T_BLOCKED}` 的任务校验，排除 tid=0 / 0xffffffff 启动占位帧（b30 误报源）；② 校验 `next->ksp` 落在主栈 `0x11f58a0..0x11f98a0` 或全部 task_kstacks `0x1300000..0x133f000`；③ 校验 `*(ksp+0x10)` RA ∈ .text 区间、`*(ksp+0x0c)` ebp ∈ 栈区间；非法则拒绝切换、坏任务回 T_READY，串口打 `PF:KS`（含 ksp / RA / 槽地址 / 被踩字）。
+- 为何可能命中：在 `cpu_switch_to` 弹野 RA 之前拦下，把 `#PF eip=0x2612??0c` 变成可诊断日志且不野跳；同时把写者范围从"野跳现场"收窄到被踩帧内容。
+
+**补丁 C（结构性根因 · kernel_main / chrome.c:5722 主循环）：把桌面 GUI 主循环移出主栈。**
+- 现状：`gui_idle_step → gui_pump_input`（chrome.c:5722 链，bootui.c:600/1087）跑在 kernel_main 的 16KiB 主栈；IRQ0 帧、kb_getkey_timed 轮询链、blink_apply→paint 深链全压同一主栈，协作帧 RA 槽被嵌套写互踩（crash esp=011f8d94 距栈顶仅 0xB0C，**不是栈溢出**，是浅链同栈互踩）。
+- 候选：① 首选——把桌面主循环 spawn 成独立 ring0 任务（独立 8KiB kstack，走 task_kstacks），主栈只留 boot/初始化；② 次选——主栈上下文执行期间 `sched_timer_tick` 只置 `need_resched`、不 `schedule_to`（cs==0 且当前栈=主栈时禁抢占），并入现有 ring0 不抢占口径。
+- 为何可能命中：消除 IRQ 帧与 GUI 深链同栈互踩的物理前提，对应 H1 协作帧/ksp 损坏假设。
+
+**附加诊断（不改行为）**：`cpu_switch_to` 的 `ret` 前若读 `*(esp)` RA 越 .text 区间，ser_dump 该帧 5 个字 + prev->tid + ksp + 被踩槽偏移；或在 `paint()` / `cells[]` 迭代处加下标边界断言，排除 cells 越界写到主栈。
+
+**未决**：写踩主栈帧的具体代码路径尚未定位（候选：IRQ0 帧与任务上下文帧叠写、blit/字体栈缓冲溢出、GUI 块回调数组越界）；本轮静态分析未跑 QEMU、未改 kernel 源码。
