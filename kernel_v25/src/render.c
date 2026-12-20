@@ -472,7 +472,9 @@ static void blink_apply(void) {
     /* #243 b33: 回调落点 .text 校验——虚表槽被写坏时不要野跳 */
     if (!pf_cb_in_text((uint32_t)(uintptr_t)be->draw_cell) ||
         (be->draw_cursor && !pf_cb_in_text((uint32_t)(uintptr_t)be->draw_cursor)) ||
-        (be->scroll && !pf_cb_in_text((uint32_t)(uintptr_t)be->scroll))) {
+        (be->scroll && !pf_cb_in_text((uint32_t)(uintptr_t)be->scroll)) ||
+        (be->set_cursor && !pf_cb_in_text((uint32_t)(uintptr_t)be->set_cursor)) ||
+        (be->mouse_over_repaint && !pf_cb_in_text((uint32_t)(uintptr_t)be->mouse_over_repaint))) {
         static int badcb_once;
         if (!badcb_once) { badcb_once = 1;
             ser_write("BLINK-BAD-CB obj="); ser_hex("", (uint32_t)(uintptr_t)be);
