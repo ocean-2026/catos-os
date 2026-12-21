@@ -1,0 +1,15 @@
+E9 bootanim stress (6 rounds)
+start frames=84 count = 6 / done frames=84 count = 6
+perf rounds parsed = 6
+avg render ms: mean=49.2 min=40 max=200
+min frame ms: min=40 max=40
+max frame ms: min=100 max=200
+total render ms per round: min=4100 max=4340
+BAD markers = -
+  perf frames=84 avg=50ms min=40 max=200 total=4250ms
+  perf frames=84 avg=49ms min=40 max=100 total=4120ms
+  perf frames=84 avg=48ms min=40 max=100 total=4110ms
+  perf frames=84 avg=48ms min=40 max=100 total=4100ms
+  perf frames=84 avg=49ms min=40 max=100 total=4140ms
+  perf frames=84 avg=51ms min=40 max=100 total=4340ms
+RESULT=PASS

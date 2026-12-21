@@ -1,0 +1,6 @@
+fontsize i=0 -> font=small frame=e1e2-font-0.png
+fontsize i=1 -> font=default frame=e1e2-font-1.png
+fontsize i=2 -> font=large frame=e1e2-font-2.png
+BAD markers=-
+E2 font boundary readback match=True
+RESULT=PASS

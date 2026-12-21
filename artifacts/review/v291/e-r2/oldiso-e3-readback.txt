@@ -1,0 +1,2 @@
+disk=/tmp/catos_e3_disk.img
+host readback /etc/init.state: None (init.state dent not found)

@@ -146,3 +146,7 @@ CatOS[v2.91.1] audio_matrix 空捕获判据：WAV 仅 44B（只有头、无样�
 CatOS[v2.91.1] 多盘 bootscan 排查顺序：`BOOTSCAN: installs=0` 时先看 `ata_drive_count()` 是否认到第二块盘、`part_scan()` 是否枚举出 FAT32 分区，再看 discovery 是否早于 `fat_probe()` 卷初始化（`shell_run` 里 `bootscan_discovery` 在 `fs_init` 之前）；seeder 盘虽种了 `/etc/install.ok`，但 discovery 阶段卷未就绪会读不到标记。
 
 CatOS[v2.91.1] 启动期预初始化代码访问文件系统的判据：任何在 `fs_init()`/`fat_probe()` 之前跑的 discovery/扫描逻辑，不能走 `fs_ready` 闸门后的 `fs_read_text`/`fs_resolve_file`（未就绪即早返回 -1）；应直接用 fat 层原语对已挂载活动槽位做路径遍历。判别信号：日志里 `probe_volume enter` 出现、卷挂载成功，但 `install.ok`/`passwd` 内容读不到 → 先查 fs_ready 闸门，而非第二块盘漏枚举。
+
+CatOS[经验] #243 崩溃几何恒定：pre-fault esp = ksp − 0x7c（int_frame_t 布局：f = ksp−0x90，E = &f->esp = ksp−0x7c），0x2612??0c 是被踩帧里的野栈字（低字节恒 0x0c）。
+CatOS[经验] 归因用「对照实验」：同一源码只差一组探针（带探针 5/6 崩 vs 摘探针 10 轮连续 no-crash）比单看崩溃现场更能定因；诊断钩子写串口会改变时序/热路径，本身可能是故障源。
+CatOS[经验] 崩溃现场取符号/地址必须每次重建后现跑 `nm -n kernel_v25/build/kernel.pe`，旧地址作废。

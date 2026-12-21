@@ -1,0 +1,197 @@
+diff --git a/kernel_v25/src/intr.c b/kernel_v25/src/intr.c
+index 095ed227..55ea58c1 100644
+--- a/kernel_v25/src/intr.c
++++ b/kernel_v25/src/intr.c
+@@ -152,6 +152,7 @@ static void ser_exc_log(int_frame_t *f) {
+ static int pf_cr_valid(uint32_t a) {
+     /* boot 主栈宽区间 + 内核 bss/任务区；其余按不可解引用处理。 */
+     return (a >= 0x011d0000u && a < 0x01210000u) ||
++           (a >= 0x01280000u && a < 0x01300000u) ||   /* b42: 任务0 独立栈区 */
+            (a >= 0x01300000u && a < 0x01360000u);
+ }
+ 
+@@ -288,6 +289,12 @@ void isr_exception(int_frame_t *f) {
+     /* ring0 kernel fault: record it, then hand off to the full-screen
+      * BSOD (v2.59).  The record stays queryable via `faultinfo`; the
+      * serial breadcrumb above survives even a triple fault. */
++    if (f->intno == 14) {
++        /* #243 b42: WP 陷阱命中（任务0 停栈页被写）-> 打点+解保护，重试该指令 */
++        extern int wp_trap_hit(uint32_t, uint32_t, uint32_t, uint32_t);
++        if (wp_trap_hit(cpu_cr2_read(), f->err, f->eip, (uint32_t)&f->err + 0x10u))
++            return;
++    }
+     fault_record(f->intno, f->err, f->eip, cpu_cr2_read(), f->cs, f->eflags);
+     if (f->intno == 14) pf_crash_dump(f);   /* PF:CR 崩态自抓（diag，BSOD 前） */
+     ser_write("[intr] ring0 -> bsod\n");
+@@ -311,14 +318,10 @@ void isr_irq(int_frame_t *f) {
+     case 0:
+         timer_ticks++;
+         { static int once0; if (!once0) { ser_dbg("[intr] irq0 fired\n"); once0 = 1; } }
+-        { extern void task_stack_watch(const char *); task_stack_watch("irq0-a"); }
+         usb_poll();                 /* v2.26 UHCI/HID keyboard polling */
+-        { extern void task_stack_watch(const char *); task_stack_watch("irq0-after-usb"); }
+         svga_tick();                         /* SVGA II FIFO UPDATE (25 Hz) */
+         con_tick();                          /* BLINK phase + software cursor */
+-        { extern void task_stack_watch(const char *); task_stack_watch("irq0-after-con"); }
+         task_tick_wake();                    /* wake sleepers, set need_resched */
+-        { extern void task_stack_watch(const char *); task_stack_watch("irq0-end"); }
+         break;
+     case 1:
+         kb_irq();                            /* PS/2 scancodes -> ring buffer */
+diff --git a/kernel_v25/src/task.c b/kernel_v25/src/task.c
+index ef71dd14..90043e7b 100644
+--- a/kernel_v25/src/task.c
++++ b/kernel_v25/src/task.c
+@@ -239,6 +239,82 @@ uint32_t task0_kstack_top_get(void) {
+     return (uint32_t)(task0_kstack_buf + sizeof(task0_kstack_buf));
+ }
+ 
++/* #243 b42 WP 陷阱（diag）：任务0 停靠(idle 运行)期间，把它栈所在的 4KB 页写保护。
++ * 做法：再建一份页目录 wp_kdir2（kdir 的拷贝，仅 PDE4 指向 4KB 页表 wp_pt 且目标页清 RW），
++ * 停靠窗口切 CR3 -> wp_kdir2（与 kdir 不同值才会刷 TLB！写回同值 Intel 不刷），
++ * 要切回任务0 前切回 kdir。任何写入 -> #PF(err 含 W) -> wp_trap_hit() 打 WP:TRAP 后解保护放行。 */
++static uint32_t wp_pt[1024] __attribute__((aligned(4096)));
++static uint32_t wp_kdir2[1024] __attribute__((aligned(4096)));
++static int wp_locked;
++static uint32_t wp_page, wp_arm_cnt, wp_hit_cnt;
++
++/* #243 b42b: 内核从来没置过 CR0.WP(bit16) -> ring0 写忽略 PTE.RW，写保护陷阱打不响！ */
++static void wp_set_cr0_wp(int on) {
++    uint32_t c;
++    __asm__ volatile("mov %%cr0, %0" : "=r"(c));
++    if (on) c |= 0x00010000u; else c &= ~0x00010000u;
++    __asm__ volatile("mov %0, %%cr0" : : "r"(c) : "memory");
++}
++
++static void wp_arm(void) {
++    if (wp_locked) return;
++    uint32_t k = tasks[0].ksp;
++    if (!k) return;
++    uint32_t pg = k & ~0xFFFu;
++    if (pg < 0x01000000u || pg >= 0x01400000u) return;
++    for (uint32_t i = 0; i < 1024u; i++) {
++        wp_pt[i] = (0x01000000u + (i << 12)) | 0x003u;
++        wp_kdir2[i] = ((volatile uint32_t *)paging_kdir())[i];
++    }
++    wp_page = pg;
++    wp_pt[(pg >> 12) & 0x3FFu] &= ~0x002u;
++    wp_kdir2[4] = (uint32_t)wp_pt | 0x003u;
++    wp_set_cr0_wp(1);
++    cpu_cr3_write((uint32_t)wp_kdir2);
++    wp_locked = 1; wp_arm_cnt++;
++    if (wp_arm_cnt == 1) {
++        ser_write("WP:SELFTEST write pg+0x100 (expect WP:TRAP next line)\n");
++        *(volatile uint32_t *)(wp_page + 0x100u) = 0xA5A5A5A5u;
++        ser_write("WP:SELFTEST returned (trap+retry ok if WP:TRAP above)\n");
++    }
++    {
++        static uint32_t seen[8]; static int nseen;
++        int isnew = 1;
++        for (int i = 0; i < nseen; i++) if (seen[i] == k) { isnew = 0; break; }
++        if (isnew && nseen < 8) seen[nseen++] = k;
++        if (isnew || wp_arm_cnt == 1 || (wp_arm_cnt % 800u) == 0u) {
++            ser_write("WP:ARM n="); ser_hex("", wp_arm_cnt); ser_hex(" pg=", pg);
++            ser_hex(" ksp=", k); ser_hex(" cr3=", cpu_cr3_read());
++            ser_hex(" new=", (uint32_t)isnew); ser_write("\n");
++        }
++    }
++}
++
++static void wp_disarm(void) {
++    if (!wp_locked) return;
++    wp_locked = 0;
++    cpu_cr3_write(paging_kdir());
++    wp_set_cr0_wp(0);
++    wp_pt[(wp_page >> 12) & 0x3FFu] |= 0x002u;
++}
++
++int wp_trap_hit(uint32_t cr2, uint32_t err, uint32_t eip, uint32_t esp) {
++    if (!wp_locked || (cr2 & ~0xFFFu) != wp_page) return 0;
++    wp_hit_cnt++;
++    ser_write("WP:TRAP n="); ser_hex("", wp_hit_cnt);
++    ser_hex(" eip=", eip); ser_hex(" err=", err); ser_hex(" cr2=", cr2);
++    ser_hex(" esp=", esp);
++    ser_hex(" cur=", cur_task ? (uint32_t)(int32_t)cur_task->tid : 0xFFFFFFFFu);
++    ser_hex(" ksp0=", tasks[0].ksp);
++    ser_write(" code=");
++    { const uint8_t *q = (const uint8_t *)eip;
++      if (eip >= 0x01000000u && eip < 0x01400000u)
++          for (int i = 0; i < 16; i++) ser_hex(" ", q[i]); }
++    ser_write("\n");
++    wp_disarm();
++    return 1;
++}
++
+ task_t *task_current(void) { return cur_task; }
+ task_t *task_by_tid(int tid) {
+     if (tid < 0 || tid >= MAX_TASKS) return 0;
+@@ -318,57 +394,10 @@ static int  thread_detach(int tid);
+  * returns when this task is rescheduled later, and GCC must keep the
+  * callers' return paths alive (a noreturn here made the rescheduled
+  * task return into optimized-away frames -> jump to garbage). */
+-/* #243 b40 探针: 任务0被切走期间, 每个 IRQ0 阶段比对它保存帧前 5 个字是否被改写,
+- * 若变化则打印发现变化的阶段与当时 cur_task -> 定位写入者时间窗. 只读+极少量串口输出. */
+-static uint32_t sw_ksp, sw_val[5]; static int sw_arm;
+-void task_stack_watch(const char *where) {
+-    if (!tasks[0].ksp) return;
+-    if (cur_task == &tasks[0]) { sw_arm = 0; return; }
+-    uint32_t ks = tasks[0].ksp;
+-    uint32_t *p = (uint32_t *)ks;
+-    if (!sw_arm || sw_ksp != ks) {
+-        sw_ksp = ks; sw_arm = 1;
+-        for (int i = 0; i < 5; i++) sw_val[i] = p[i];
+-        ser_write("SW:ARM at="); ser_write(where); ser_hex(" ksp=", ks);
+-        for (int i = 0; i < 5; i++) { ser_hex(" v=", p[i]); }
+-        ser_write("\n");
+-        return;
+-    }
+-    int ch = 0;
+-    for (int i = 0; i < 5; i++) if (p[i] != sw_val[i]) ch = 1;
+-    if (ch) {
+-        ser_write("SW:CHG at="); ser_write(where);
+-        ser_hex(" cur=", cur_task ? (uint32_t)cur_task->tid : 0xffffffffu);
+-        ser_hex(" ks=", ks);
+-        for (int i = 0; i < 5; i++) { ser_hex(" v=", p[i]); sw_val[i] = p[i]; }
+-        ser_write("\n");
+-    }
+-}
+ static void schedule_to(task_t *next) {
+     task_t *prev = cur_task;
+-    /* #243 b41: 在每次调度切换点检查任务0切走时保存的帧是否已被改写 */
+-    if (prev == &tasks[0]) { sw_arm = 0; }
+-    else if (tasks[0].ksp) {
+-        uint32_t wks = tasks[0].ksp; uint32_t *wp = (uint32_t *)wks;
+-        if (!sw_arm || sw_ksp != wks) {
+-            sw_arm = 1; sw_ksp = wks;
+-            for (int i = 0; i < 5; i++) sw_val[i] = wp[i];
+-            ser_write("SW:ARM-SW cur="); ser_hex("", (uint32_t)prev->tid);
+-            ser_hex(" next=", (uint32_t)next->tid); ser_hex(" ksp=", wks);
+-            for (int i = 0; i < 5; i++) ser_hex(" v=", wp[i]);
+-            ser_write("\n");
+-        } else {
+-            int ch = 0;
+-            for (int i = 0; i < 5; i++) if (wp[i] != sw_val[i]) ch = 1;
+-            if (ch) {
+-                ser_write("SW:CHG-SW cur="); ser_hex("", (uint32_t)prev->tid);
+-                ser_hex(" next=", (uint32_t)next->tid); ser_hex(" ksp=", wks);
+-                ser_write(" old:"); for (int i = 0; i < 5; i++) ser_hex(" ", sw_val[i]);
+-                ser_write(" new:"); for (int i = 0; i < 5; i++) { ser_hex(" ", wp[i]); sw_val[i] = wp[i]; }
+-                ser_write("\n");
+-            }
+-        }
+-    }
++    /* #243 b42: 要切回任务0 -> 先解除其栈页的写保护 */
++    if (next == &tasks[0]) wp_disarm();
+     /* #243 b39 方案①真正版: 任务0(shell/GUI 主循环)不再跑在 boot 主栈上,
+      * 改为在 tasks_init() 分配的专属内核栈 task0_kstack 上运行(见 kernel.c),
+      * 因此协作式 cpu_switch_to 的保存帧与任务内核栈不再交叉。原 b36/b37/b38
+@@ -460,6 +489,9 @@ static void schedule_to(task_t *next) {
+         }
+ #endif
+         cpu_switch_to(&prev->ksp, next->ksp);
++        /* #243 b42: 回到了 idle 上下文且任务0 处于停靠 -> 写保护它栈所在页 */
++        if (cur_task == &idle_task_v && tasks[0].ksp && tasks[0].state != T_RUNNING)
++            wp_arm();
+         /* #243 b35 探针（C 方向）: 协作帧 +0x10 槽应恒为 cpu_switch_to 的返回地址(固定常量);
+          * 被覆写成 0x2612?x0c 等野值时在此抓现行并留证。 */
+         {

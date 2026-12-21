@@ -1,0 +1,8 @@
+== b42 WP-trap diagnostic summary (2026-12-21 22:20:13) ==
+-- bufs: b42a/b42b/5 runs: artifacts/pf-repro-20261221-215130 / -220028 / -221119 / -221635
+-- key findings:
+1) crash1 (b42a, build with wp via kdir[4] direct): eip=0x2612380c E(pre-fault esp)=0x128e520 tasks[0].ksp=0x128e50c -> E=ksp+0x14: fault is the 'ret' at end of _cpu_switch_to popping [ksp+0x10] (the return addr into _schedule_to after call cpu_switch_to); eax=&tasks[0].ksp (=0x133094c, from mov 0x14(%esp),%eax), restored ebx=0x26 ebp=0x36 esi=8 edi=1.
+2) no WP:TRAP fired because (a) writing same CR3 value does not flush TLB -> switched to 2nd page dir wp_kdir2; (b) CR0.WP bit16 was never set by kernel (cpu.s only sets PG/PSE) -> ring0 writes ignore PTE RW. After both fixed, SELFTEST write to pg+0x100 traps: 'WP:TRAP n=00000001 eip=010046fd err=00000003 cr2=01290100 esp=01332164 cur=ffffffff ksp0=0129047c' and retries OK.
+3) With trap armed every idle window, still 0 real WP:TRAP hits before crash: run ...221635 crashed #UD eip=000a0000 eax=01004411(_schedule_to+0x81=csw_expect) ebx=000016c4(=csw_got read from *(prev->ksp+0x10)) -> immediate CSW mismatch then crash (no CSW:BADRA printed); run ...221119 (older selftest at pg+0x800 which clobbered live outer frame -> artificial #UD eip=000a0001).
+4) ksp set: WP:ARM new=1 seen values 0129047c(initial),012904fc,012904ec,0129057c in build5; earlier builds 0128f47c/4fc/4ec/57c.
+5) WP:TRAP line also shows code= bytes at faulting eip; WP:ARM prints pg/ksp/cr3/new.

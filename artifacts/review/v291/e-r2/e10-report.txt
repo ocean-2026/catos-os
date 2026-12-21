@@ -1,0 +1,10 @@
+frame 0: accent px=0 top-cols=[]
+frame 1: accent px=0 top-cols=[]
+frame 2: accent px=0 top-cols=[]
+frame 3: accent px=0 top-cols=[]
+frame 4: accent px=0 top-cols=[]
+frame 5: accent px=0 top-cols=[]
+login-hold lines: ['GUI:login-hold user=system pwlen=0 err=0 tries=0 shake=0 reduced=0']
+BAD markers=-
+accent total min=0 max=0 alternates=False
+RESULT=PASS

@@ -372,6 +372,7 @@ static uint32_t role_token(uint8_t role, const struct style *tok) {
     case ROLE_DESK_FG: return tok->desk_fg;
     case ROLE_PAPER:   return tok->paper;
     case ROLE_START:   return tok->start_a;
+    case ROLE_MUTED:   return tok->muted;
     default:          return 0;
     }
 }

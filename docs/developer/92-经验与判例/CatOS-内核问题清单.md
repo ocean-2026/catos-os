@@ -1619,3 +1619,17 @@ RESULT = GREEN
 - **设置窗内真鼠标点击切主题链路实证**（`tests/skin_click_probe.py`，产物 `artifacts/skin-292-click/`）：启动命令**不带** skin 关键字（`gui shot-settings 1 0`）→ `gui_probe_skin_override` 保持 -1 → `theme_cfg_skin()` 走 `cdeconf_skin()` 真实路径；HMP `mouse_move`（±120/步，先 -1200,-1200 归零）+ `mouse_button 1/0` 点三张 158×100 预览卡中心（1280×1024 下三皮肤绝对坐标一致：(586,185)/(752,185)/(925,185)）。串口证据：`SETTINGS:skin=fresh` → `SETTINGS:inst=2` → `ST:path=open w=800 h=600`；`SETTINGS:skin=upstream` → `inst=3` → `ST:path=open w=804 h=604`（上游 fpad=2 窗放大 4px）；`SETTINGS:skin=classic` → `inst=4` → `ST:path=open w=800 h=600`；`ST:path=open` 共 4 次、`BAD=-`。像素：标题条 3A3A48 / AAE3D2 / 42699A，任务栏 343441 / B5E4DA / 2E4B76，帧间变化 96.3% / 75.0% / 96.3%，回到 classic 与起始帧差 0.037%。
 - **探针采样坑**：任务栏采样点别落在居中的「当前窗任务栏按钮」高亮带上——(640,1012) 在 upstream 重开后的窗宽略不同会读到按钮底色 2E4B76 而非条底色 314F7C，误判 FAIL；改 (1000,1012) 后三档一致。
 - **无盘会话落盘提示**：每次设置窗重开串口有 1 条 `SETTINGS:write-fail key=theme`（`st_load()` 路径写 `/etc/cde.conf` 在无持久盘下失败，r3 classic-settings-p 已有）；`cdeconf_save_skin()` 先置内存 `g_skin` 再试写盘，所以会话内生效、不持久化，属既有现象。
+
+### v2.92.1 收尾：#243 定性（交付载荷内的无条件诊断探针是崩溃触发源；b44 摘探针 + VK 守卫）2026-12-22 凌晨
+
+- **发现**：交付载荷 fc0ac3f5（HEAD 293d9df9 / a3ae1684 祖先）的 `task.c`/`intr.c` 里带着三组已提交且**无条件生效**的 #243 诊断钩子：
+  - b40 `task_stack_watch()`：`intr.c` irq0 路径 4 处调用（irq0-a / after-usb / after-con / end），每个 IRQ0 tick 读 `tasks[0].ksp` 起 5 字比对，变即 ser_write；
+  - b41 `schedule_to` 入口 `SW:ARM-SW` 比对打印：每次 schedule_to 都写串口（交付载荷串口刷了 2524 行 SW:ARM-SW）；
+  - b35 `cpu_switch_to` 之后 `CSW:BADRA` 比对。
+  交付载荷压测 5–6/6 崩（eip `0x2612??0c`，pre-fault esp = ksp−0x7c，几何恒定）。
+- **对照实验**（同一源码，只差探针）：摘掉三组探针的干净构建（b39 的任务0独立内核栈设计不动）→ 2 轮 no-crash（6001/6031 帧）；再加 b43 VK 守卫 → 2 轮 no-crash（5791/5791）；再加审美 P1 修复 = **b44**（kernel.bin sha256 `6598c9d1…`，ISO sha256 `f98405ff…`，12,847,104 B）→ **6/6 轮 no-crash**（5821 / 5881 / 5881 / 5851 / 5881 / 5881 帧，`artifacts/pf-repro-20261221-225254/`、`-20261221-231050/`、`-20261222-001904/`、`-20261222-002243/`）。合计无探针构建 10 轮连续 no-crash。证据日志 `artifacts/review/v291/pf-repro-{clean1,clean2,b43,b44}.log`。
+- **判例**：临时诊断探针留在交付载荷的调度/中断热路径里（每 tick / 每次 schedule_to 写串口），压力下反复崩——诊断钩子必须 build flag 门控、默认关；交付前 grep 串口，不应出现 `SW:`/`CSW:`/`SW:ARM-SW` 刷屏。
+- **b43 VK 守卫（切换前帧校验，保留在 b44）**：`schedule_to` 在 `cpu_switch_to` 前读 `*(next->ksp+0x10)`（保存帧 ret 槽），不在 `[0x01000000,0x011f0000)` 则打 `VK:BAD next= prev= nk= ra= st= rf= cur=` + 从 `nk−0x20` 起 24 字转储并**拒绝切换**（恢复 cur_task/state 后 return）。
+  - **已知误报**：b44 第 3 轮（`artifacts/pf-repro-20261221-225254/run-03/serial.log` 第 7738 行）出现 1 次 `VK:BAD next=00000000 prev=00000000 nk=0128cecc ra=00000001 st=00000002 cur=00000000`——是 `prev==next==tasks[0]` 自切换路径上 ksp 是 task0 运行时被自身栈改写的旧帧槽（帧内还见 `2612020c`）。守卫回滚后该轮继续正常跑完 5881 帧、无崩溃。修法（下轮）：`if (next == prev) 跳过 VK 校验直接 cpu_switch_to`。
+- **b42 WP 陷阱诊断归档**：`artifacts/review/v291/b42/{REPORT.txt,b42-diag.patch}`——CR0.WP 开（cpu.s 原只设 PG/PSE）后写保护陷阱可用（自测 `WP:TRAP n=00000001 eip=010046fd err=00000003 cr2=01290100`），但 idle 停靠窗口内对任务0停靠页的 CPU 写零命中；build5 崩 `#UD eip=000a0000` 疑探针副作用。附带经验：写回同值 CR3 不刷 TLB（要换不同 CR3 或 invlpg）。
+- **工具/环境教训**：后台压测（setsid nohup 起的 pf_repro）会被同会话里长 sleep 的 Bash 调用/Wait 连坐杀掉（exit 143，无 result.json、无 CRASH 标记）；被 SIGKILL 的重定向 python 日志因块缓冲丢尾 → 用 `python3 -u`；稳妥做法是租约空闲时前台 `timeout 285 python3 -u tests/pf_repro_mouse.py --runs 1 … --lease-minutes 6 --lease-wait 20`。

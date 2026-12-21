@@ -153,7 +153,8 @@ enum gui_role {
     ROLE_TASKBAR,              /* 任务栏底（渐变） */
     ROLE_DESK_FG,              /* 桌面图标标签 / 任务栏文字 */
     ROLE_PAPER,                /* 正文纸面 */
-    ROLE_START                 /* Start 按钮底 */
+    ROLE_START,                /* Start 按钮底 */
+    ROLE_MUTED                 /* v2.92.1 次要说明文字（审美 P1-2: 达 AA 对比度） */
 };
 
 /* 内置应用图标槽位（append-only，16×16 单色字形，icons.c ICON_GLYPH）。

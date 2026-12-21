@@ -916,7 +916,7 @@ static void st_build_personal(block_id vp) {
             if (tb) tb->font_bold = 1;
         }
         blk_spec ds = st_panel(LAYER_WORK, 0, 8, 0);
-        ds.font_size = 1; ds.role_fg = ROLE_LINE;
+        ds.font_size = 1; ds.role_fg = ROLE_MUTED;   /* v2.92.1 审美 P1-2: 描述行改 muted 档(AA≥4.5) */
         st_txt(tcid, &ds, trs(skin_desc_en[i], skin_desc_zh[i]));
     }
 

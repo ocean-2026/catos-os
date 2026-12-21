@@ -136,7 +136,7 @@ static const struct style tok_upstream = {
     .icon_dir = 0x1D4ED8u, .icon_file = 0x374151u, .icon_image = 0x15803Du,
     .dot_close = 0xE5484Du, .dot_min = 0xF5B400u, .dot_full = 0x30B34Cu,
     .flavor = FLAVOR_UPSTREAM, .bevel = 1, .title_grad = 1, .desk_grad = 1,
-    .desk_pattern = 0, .bold_title = 1, .flat_geom = 1,
+    .desk_pattern = 0, .bold_title = 0, .flat_geom = 1,   /* v2.92.1 审美 P1-1: 8px 位图伪粗膨胀糊字, 回退非粗保证可读 */
     .bevel_hi = 0xFFFFFFu, .bevel_lo = 0x4B5563u,
     .title_a = 0x496F9Fu, .title_b = 0x3B6295u, .title_fg = 0xFFFFFFu,
     .bar_a = 0x476DA2u, .bar_b = 0x304F7Cu, .bar_hi = 0xA9C1E2u,
