@@ -1,5 +1,11 @@
 # 交付索引
 
+## catos-v2.91.iso（v2.91.1 构建 b39，2026-12-21，HEAD 70c5a8f8+；21 门 + install-boot GREEN）
+- 文件 `artifacts/delivery/catos-v2.91.iso`（= candidate-b39.iso），12,818,432 B，sha256 `027ba0d8f752f1074477366bd1a64133265e0621d9e5a73ae270a4968b81e30b`；payload kernel.bin sha256 `aea098c3450b264bb3c1c1a08e2e377ab80bf41c35161a30090f94a4500c757e`。重编复现 kernel.bin 哈希一致（确定性构建，build.log 在 `artifacts/gate/g16/`）。
+- 门禁证据：`artifacts/gate/g16/SUMMARY.txt` → `logs verified = 21/21`、`log content = OK`、`pixel groups = all groups PASS`、`RESULT = GREEN`；install-boot 分片 `EXIT rc=0`（11:21，SUMMARY 第15门仍记 NOT_RUN 因 finalize 无 install 记录口径）。g16 分片脚本 `tools/run_g16.sh`（每片 setsid 独立日志+断点续跑）。
+- 相对 g10 载荷的增量：tls.c 两处（SPKI 改 EC 公钥+secp256r1 校验，ecdsa_decode_rs 回退 off）→ VMware e1000 上 curl http/https 均 status=200（`artifacts/review/v291/curl/`）；ES1370/AC97 捕获复测 16/16 PASS；b34 `render.c` blink 回调 .text 校验；**b39（cdc6cf5d）0 号任务迁至专属 32 KiB 内核栈 `task0_kstack_buf`、移除 b36-b38 主栈跳过切换守卫（消除任务饿死）**；`CatOS-内核问题清单.md` #243 b39 小节。
+- 已知限制（如实）：**#243 未根治**——b39 六轮压测 5/6 no-crash，第 6 轮仍 `eip=cr2=0x2612010c`，esp/ksp 在 0 号任务专属栈（非主栈），确认是任务切走期间保存帧被改写；QEMU 6.2 无 ES1371 模型、本环境无 VMware，ES1371/VMware 真机仅间接覆盖；TLS 无内置根 CA，`tls.c:10` 头注释过时；独立功能验收终审（b39）、E3/E10/E1/E2/E8/E9 实拍、审美复审未做；Windows D:\CatOs 仍为 v2.90。
+
 ## catos-v2.91.iso（v2.91.1 构建 b13，2026-12-20，HEAD b8dd8ed0；21 门 + install-boot 双 GREEN）
 - 文件 `artifacts/delivery/catos-v2.91.iso`，12,818,432 B，sha256 `a952d01c3309dcfed1df2bd0c9c9cd7f8271a600e7c70f543eeda2ceb50f93d1`；payload kernel.bin 2,051,368 B sha256 `069095b1b7496ada8c8fdeafb167a4f01a1023f376c4d7a18ce549345d251a5a`
 - 门禁证据：`artifacts/gate/g9/SUMMARY.txt` → `logs verified = 21/21`、`log content = OK`、`pixel groups = all groups PASS`、`RESULT = GREEN`（payload=069095b1…）；`artifacts/gate/g9/install-boot/install-boot.log` → `install-boot = GREEN`（stepA/B/C PASS）。stack-region/stack-window 首轮曾因截图尺寸 640x400 异常（疑似宿主负载抖动）报 ERROR，单独重跑后 GREEN；旧日志存 `artifacts/gate/g9_history/`。
