@@ -1,0 +1,15 @@
+iso /home/user/Doubao/chats/38453665424926722/CatOs/artifacts/delivery/catos-v2.91.2.iso
+serial SETTINGS:skin= fresh,upstream,classic
+PASS serial skin order fresh,upstream,classic
+serial ST:path=open count=4 (expect >=4)  write-fail=5
+PASS settings close+reopen after each click
+serial BAD=-
+pix 0-start-classic.png    titlebar=3A3A48 sidebar=3A3A48 taskbar=343441 desk=1E1E26 expect(title/side/task)=3A3A48/3A3A48/343441 : PASS
+pix 1-fresh.png            titlebar=AAE3D2 sidebar=C8EADD taskbar=B5E4DA desk=C7EBF3 expect(title/side/task)=AAE3D2/C8EADD/B5E4DA : PASS
+pix 2-upstream.png         titlebar=42699A sidebar=9CA3AF taskbar=2E4B76 desk=091736 expect(title/side/task)=42699A/9CA3AF/2E4B76 : PASS
+pix 3-classic-again.png    titlebar=3A3A48 sidebar=3A3A48 taskbar=343441 desk=1E1E26 expect(title/side/task)=3A3A48/3A3A48/343441 : PASS
+diff 0-start-classic.png -> 1-fresh.png changed=96.3% PASS
+diff 1-fresh.png -> 2-upstream.png changed=75.0% PASS
+diff 2-upstream.png -> 3-classic-again.png changed=96.3% PASS
+classic round-trip 0-start vs 3-classic-again diff=0.037% PASS
+RESULT=PASS

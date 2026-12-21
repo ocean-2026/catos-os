@@ -1,0 +1,46 @@
+gate_all g17
+booted payload sha256 = fc0ac3f5f4714fbaaf52a23e3f93133ae346bd1cb376e25be56b3bed90a1faa2
+logs verified   = 21/21
+log content     = OK
+pixel groups    = all groups PASS
+install-boot    = NOT_RUN  (第15门，默认不计入 21/21；连续两轮稳定绿后再议并入)
+source HEAD     = 90677b57d9571094321d0aaf6986a42f8abfd96a
+work tree       = DIRTY (37 uncommitted entry/entries)
+  |  M artifacts/lock-1212/serial-locktest.txt
+  |  M artifacts/net-proof-1214/GATES.md
+  |  M artifacts/play-wav/capture.wav
+  | ?? artifacts/pf-repro-20261220-062247/run-01/monitor.txt
+  | ?? artifacts/pf-repro-20261220-081858/
+  | ?? artifacts/pf-repro-20261220-091905/
+  | ?? artifacts/pf-repro-20261220-101853/
+  | ?? artifacts/pf-repro-20261220-112404/
+  | ?? artifacts/pf-repro-20261220-115604/
+  | ?? artifacts/pf-repro-20261220-122507/
+  | ?? artifacts/pf-repro-20261220-123323/
+  | ?? artifacts/pf-repro-20261220-131820/
+  | ?? artifacts/pf-repro-20261220-141728/
+  | ?? artifacts/pf-repro-20261220-142346/
+  | ?? artifacts/pf-repro-20261220-191731/
+  | ?? artifacts/pf-repro-20261221-001920/
+  | ?? artifacts/pf-repro-20261221-011856/
+  | ?? artifacts/pf-repro-20261221-031929/
+  | ?? artifacts/pf-repro-20261221-032301/
+  | ?? artifacts/pf-repro-20261221-052403/
+  | ?? artifacts/pf-repro-20261221-052755/
+  | ?? artifacts/pf-repro-20261221-053130/
+  | ?? artifacts/pf-repro-20261221-053506/
+  | ?? artifacts/pf-repro-20261221-053841/
+  | ?? artifacts/pf-repro-20261221-054216/
+  | ?? artifacts/pf-repro-20261221-054552/
+  | ?? artifacts/pf-repro-20261221-131826/
+  | ?? artifacts/pf-repro-20261221-132408/
+  | ?? artifacts/pf-repro-20261221-132743/
+  | ?? artifacts/pf-repro-20261221-133325/
+  | ?? artifacts/pf-repro-20261221-133700/
+  | ?? artifacts/pf-repro-20261221-134006/
+  | ?? artifacts/pf-repro-20261221-134311/
+  | ?? artifacts/pf-repro-20261221-134646/
+  | ?? artifacts/pf-repro-20261221-135021/
+  | ?? tests/skin_click_probe.py
+  | ?? tools/run_g17.sh
+RESULT = GREEN

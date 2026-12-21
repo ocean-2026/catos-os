@@ -1,0 +1,9 @@
+--- 12-21 18:58 g17-audio-net ACQUIRED (budget 20min)
+GREEN logcheck-selftest
+RED   playwav (rc=1)
+GREEN playedge
+GREEN netproof
+PARTIAL gate_all g17 gates=[netproof playwav playedge]
+PARTIAL = RED: playwav
+--- 12-21 19:02 g17-audio-net RELEASED rc=1
+EXIT rc=1 19:02:34

@@ -1,0 +1,3 @@
+--- 12-21 19:06 install-boot ACQUIRED (budget 12min)
+--- 12-21 19:07 install-boot RELEASED rc=0
+EXIT rc=0 19:07:07

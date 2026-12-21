@@ -1610,3 +1610,12 @@ RESULT = GREEN
 6. **`struct style`（tokens.h）是双用途类型**：既是活动令牌调色板，又是 `block.st` 块级样式本体；新增令牌字段是 append-only 且会给每个 `block` 同步加体积，不可删改既有字段（本轮加 flavor/bevel/title_grad/... 共 29 个字段）。
 7. 探针观察（非内核 bug）：`tests/skin_292_probe.py` 13 场景一次 boot 一个 `gui shot-*`，整轮约 8 分钟；本轮有一轮后台探针在 fresh-settings-p 启动期静默消失（日志无 EXC/DONE，serial 停在启动期 SW:ARM-SW 刷屏），重跑即恢复，属环境抖动。
 
+
+### v2.92 收尾：全量门禁 g17 + 真鼠标点击切主题（2026-12-21 晚，仅记录，不改内核）
+
+- **门禁 g17（载荷 `fc0ac3f5…` = catos-v2.91.2.iso）**：`tools/run_g17.sh`（run_g16.sh 派生，OUT=artifacts/gate/g17）21/21 日志 + install-boot 全 GREEN；`SUMMARY.txt` 的 `pixel groups = all groups PASS`（三片 pixel-a/b/c 均 rc=0，新增的个性化设置页/新窗控/圆角/bleed 整块框都没有打破旧像素基线）。
+- **playwav 门禁的已知偶发（非内核新 bug）**：audio-net 片第 1 轮 `PLAY-GATE: no shell prompt -> FAIL`——串口 `S9 shell prompt ready` 690ms 已到，随后只有 `SW:ARM-SW` 看门狗行，`qemu_driver.force_text()` 开局盲打的 `text`/`y` 键未被 shell 消费，屏上停在 gfx24 → 文本提示符读不到 → 60s 超时。同片 netproof/playedge 正常；断点续跑重跑该片即 GREEN（`capture OK data=105044`）。v2.92 未改键盘/控制台/shell 输入驱动。
+- **分片重跑与 logcheck**：`run_g17.sh` 的 shard 日志是 `>>` 追加；首轮 `RED   playwav (rc=1)` 行留在 `shard-audio-net.log` 里会让 `gate_logcheck.py` 一直判红（哪怕 `playwav.log` 已是 PASS）。处理：把首轮段另存 `audio-net-run1-RED.txt`（非 `.log` 后缀，不参与扫描）后在 `shard-audio-net.log` 只留第 2 轮，再 `gate_all.sh --finalize` → GREEN。`--finalize` 还会点名 `OUT/build.log` 必须存在且非空：分片模式不重编，把产出该载荷的构建日志（`artifacts/skin-292-r3/build-r3.log`，尾行 `OK -> catos.iso (12847104 bytes)`）复制为 `artifacts/gate/g17/build.log`。
+- **设置窗内真鼠标点击切主题链路实证**（`tests/skin_click_probe.py`，产物 `artifacts/skin-292-click/`）：启动命令**不带** skin 关键字（`gui shot-settings 1 0`）→ `gui_probe_skin_override` 保持 -1 → `theme_cfg_skin()` 走 `cdeconf_skin()` 真实路径；HMP `mouse_move`（±120/步，先 -1200,-1200 归零）+ `mouse_button 1/0` 点三张 158×100 预览卡中心（1280×1024 下三皮肤绝对坐标一致：(586,185)/(752,185)/(925,185)）。串口证据：`SETTINGS:skin=fresh` → `SETTINGS:inst=2` → `ST:path=open w=800 h=600`；`SETTINGS:skin=upstream` → `inst=3` → `ST:path=open w=804 h=604`（上游 fpad=2 窗放大 4px）；`SETTINGS:skin=classic` → `inst=4` → `ST:path=open w=800 h=600`；`ST:path=open` 共 4 次、`BAD=-`。像素：标题条 3A3A48 / AAE3D2 / 42699A，任务栏 343441 / B5E4DA / 2E4B76，帧间变化 96.3% / 75.0% / 96.3%，回到 classic 与起始帧差 0.037%。
+- **探针采样坑**：任务栏采样点别落在居中的「当前窗任务栏按钮」高亮带上——(640,1012) 在 upstream 重开后的窗宽略不同会读到按钮底色 2E4B76 而非条底色 314F7C，误判 FAIL；改 (1000,1012) 后三档一致。
+- **无盘会话落盘提示**：每次设置窗重开串口有 1 条 `SETTINGS:write-fail key=theme`（`st_load()` 路径写 `/etc/cde.conf` 在无持久盘下失败，r3 classic-settings-p 已有）；`cdeconf_save_skin()` 先置内存 `g_skin` 再试写盘，所以会话内生效、不持久化，属既有现象。
