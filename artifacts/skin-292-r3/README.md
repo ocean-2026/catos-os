@@ -10,3 +10,9 @@
 
 完整 13 场景见 `artifacts/skin-292-r2/`（r2 与终版仅差上述两处：menu 压暗修复、右栏文字色；其余源码路径一致）。
 `build-r3.log` 为终版 ISO 构建日志。
+
+## 命令行 `skin` 实机（skin-cmd.png / skin-cmd.serial.log）
+纯文本 shell 下依次输入 `skin` / `skin fresh` / `skin bogus` / `skin classic`：
+- 无参 → 打印当前风格 + 已保存风格 + 用法；`skin fresh` → 应用成功（无持久盘时提示"仅本次会话，未持久化"）；
+- `skin bogus` → 未知主题报错并列出可选值；`skin classic` 回切成功；全程无 PANIC/CRASH。
+- 文本模式（VGA 80×25）下中文提示按既有约定回落为 `?` 并打印 note（与其它命令一致），图形界面内正常显示中文。
