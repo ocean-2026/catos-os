@@ -317,10 +317,14 @@ void gui_taskmgr_open(const char *path) {
 
     /* 标题条。 */
     blk_spec title = tm_panel(LAYER_WORK, TM_BODY_W, 16, 0);
-    title.role_bg = ROLE_BAR; title.bg = INHERIT_COLOR;
+    title.role_bg = ROLE_TITLE; title.role_fg = ROLE_TITLE_FG; title.bg = INHERIT_COLOR;
     title.align_cross = XALN_STRETCH;
     block_id ibar = b_row(tm_root, &title);
-    b_text(ibar, 0, trs("Task Manager", "任务管理器"));
+    {
+        block_id ttid = b_text(ibar, 0, trs("Task Manager", "任务管理器"));
+        block *ttb = btable_get(ttid);
+        if (ttb && gui_active_style()->bold_title) ttb->font_bold = 1;
+    }
     gui_tbar_t tbar;
     gui_tbar_dots(ibar, &title, 16, tm_close_click, 0, 1, &tbar);
 

@@ -120,7 +120,7 @@ def run_about():
     proc = sock = None
     try:
         proc, sock = boot_one(serial)
-        shoot(proc, sock, serial, "settings-about-b33", "gui shot-settings 3 0")
+        shoot(proc, sock, serial, "settings-about-b33", "gui shot-settings 4 0")  # v2.92: 新增个性化页后关于页号 3→4
         return 0
     finally:
         qd.kill_qemu(proc)

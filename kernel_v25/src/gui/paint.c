@@ -365,6 +365,13 @@ static uint32_t role_token(uint8_t role, const struct style *tok) {
     case ROLE_ACCENT: return tok->accent;
     case ROLE_BORDER: return tok->border;
     case ROLE_LINE:   return tok->line;
+    /* v2.92 主题风格扩展角色（原本主题取等价默认值，零漂移）。 */
+    case ROLE_TITLE:   return tok->title_a;
+    case ROLE_TITLE_FG:return tok->title_fg;
+    case ROLE_TASKBAR: return tok->bar_a;
+    case ROLE_DESK_FG: return tok->desk_fg;
+    case ROLE_PAPER:   return tok->paper;
+    case ROLE_START:   return tok->start_a;
     default:          return 0;
     }
 }
@@ -739,6 +746,7 @@ int gui_radius_fit(int r_req, int w, int h) {
 }
 
 void gui_fill_round_rect(int x, int y, int w, int h, int r, uint32_t color) {
+    if (gui_active_style()->flat_geom) r = 0;     /* v2.92 上游：全界面直角 */
     block tmp;
     unsigned char *z = (unsigned char *)&tmp;
     for (unsigned i = 0; i < sizeof(tmp); i++) z[i] = 0;
@@ -938,8 +946,17 @@ static int eff_border_on(block *b) {
  * 排除：根块、全出血块、顶层窗口/浮层（其圆角须显式声明，避免改变离屏合成
  * 路径）、HC 强制、显式直角模式。 */
 static int auto_corner_radius(const block *b) {
+    const struct style *tk = gui_active_style();
     if (!b || b->kind == BLK_ROOT || b->bleed) return 0;
-    if (b->parent && b->parent->kind == BLK_ROOT) return 0;
+    if (tk->flat_geom) return 0;                 /* v2.92 上游：强制直角 */
+    if (b->parent && b->parent->kind == BLK_ROOT) {
+        /* v2.92 小清新：顶层窗口也吃圆角（更圆润的 24px 弧）。 */
+        if (tk->flavor == FLAVOR_FRESH &&
+            (b->layer == LAYER_WORK || b->layer == LAYER_OVERLAY) &&
+            b->st.corner_radius > 0)
+            return (int)b->st.corner_radius + 8;
+        return 0;
+    }
     if (hc_forced(b)) return 0;
     if (b->st.corner_mode == 1) return 0;
     return b->st.corner_radius > 0 ? (int)b->st.corner_radius : 0;
@@ -974,6 +991,7 @@ static int parent_radius(block *p, int k) {
 }
 
 static int resolve_corner(block *b, int k, int w, int h, int flush) {
+    if (gui_active_style()->flat_geom) return 0;   /* v2.92 上游：强制直角 */
     if (hc_forced(b)) return 0;
     uint8_t raw = corner_raw(b, k);
     if (raw == 0) return 0;
@@ -1265,6 +1283,97 @@ static void body_border(block *b, uint32_t color, uint32_t bg,
     }
 }
 
+/* ================= v2.92 主题风格绘制：渐变 / 经典 3D 凹凸 / 小清新图案 ========= */
+
+static uint32_t mix_rgb(uint32_t ca, uint32_t cb, int t) {
+    if (t < 0) t = 0;
+    if (t > 256) t = 256;
+    uint32_t ar = (ca >> 16) & 0xFFu, ag = (ca >> 8) & 0xFFu, ab = ca & 0xFFu;
+    uint32_t br = (cb >> 16) & 0xFFu, bg = (cb >> 8) & 0xFFu, bb = cb & 0xFFu;
+    uint32_t r = (ar * (uint32_t)(256 - t) + br * (uint32_t)t) >> 8;
+    uint32_t g = (ag * (uint32_t)(256 - t) + bg * (uint32_t)t) >> 8;
+    uint32_t bl = (ab * (uint32_t)(256 - t) + bb * (uint32_t)t) >> 8;
+    return (r << 16) | (g << 8) | bl;
+}
+
+/* 逐行纵向渐变（上 top → 下 bot）。仅用于方角条带（标题条/任务栏/桌面底）。 */
+static void fill_vgrad_r(int x, int y, int w, int h, uint32_t top, uint32_t bot) {
+    if (w <= 0 || h <= 0) return;
+    if (h == 1) { gui_fill_rect(x, y, w, 1, top); return; }
+    for (int row = 0; row < h; row++) {
+        uint32_t c = mix_rgb(top, bot, (row * 256) / (h - 1));
+        gui_fill_rect(x, y + row, w, 1, c);
+    }
+}
+
+/* 按角色底自动选择渐变 / 平铺。返回 1 表示已走主题渐变路径。 */
+static int body_fill_themed(block *b, uint32_t bg, const struct style *tok) {
+    if (b->st.bg) { body_fill(b, bg); return 0; }
+    if (b->st.role_bg == ROLE_TITLE && tok->title_grad) {
+        fill_vgrad_r(b->x, b->y, b->w, b->h, tok->title_a, tok->title_b);
+        if (tok->flavor == FLAVOR_FRESH && b->w > 150 && b->h >= 16) {
+            /* 小清新标题条图案：右侧一列柔和圆点（按钮组左侧） */
+            int dot = mix_rgb(tok->title_b, 0xFFFFFFu, 120);
+            int cy = b->y + b->h / 2 - 2;
+            for (int k = 0; k < 5; k++) {
+                int dx = b->x + b->w - 132 + k * 10;
+                if (dx > b->x + b->w - 60) break;
+                gui_fill_round_rect(dx, cy, 4, 4, 2, dot);
+            }
+        }
+        return 1;
+    }
+    if (b->st.role_bg == ROLE_TASKBAR && (tok->bar_a != tok->bar_b || tok->bar_hi)) {
+        fill_vgrad_r(b->x, b->y, b->w, b->h, tok->bar_a, tok->bar_b);
+        if (tok->bar_hi && b->h >= 3) {
+            gui_fill_rect(b->x + 1, b->y, b->w - 2, 1, mix_rgb(tok->bar_hi, tok->bar_a, 40));
+            gui_fill_rect(b->x + 1, b->y + 1, b->w - 2, 1, mix_rgb(tok->bar_hi, tok->bar_a, 130));
+        }
+        return 1;
+    }
+    if (b->st.role_bg == ROLE_BG && tok->desk_grad) {
+        fill_vgrad_r(b->x, b->y, b->w, b->h, tok->desk_top, tok->desk_bot);
+        return 1;
+    }
+    body_fill(b, bg);
+    return 0;
+}
+
+/* 上游经典 3D 面板：外 1px 黑框 + 内上/左高光 + 内下/右阴影；pressed 凹陷。 */
+static void bevel_panel(block *b, uint32_t face, const struct style *tok, int pressed) {
+    body_fill(b, 0x000000u);
+    int x = b->x, y = b->y, w = b->w, h = b->h;
+    if (w < 4 || h < 4) return;
+    gui_fill_rect(x + 1, y + 1, w - 2, h - 2, face);
+    uint32_t hi = pressed ? tok->bevel_lo : tok->bevel_hi;
+    uint32_t lo = pressed ? tok->bevel_hi : tok->bevel_lo;
+    gui_fill_rect(x + 1, y + 1, w - 2, 1, hi);
+    gui_fill_rect(x + 1, y + 1, 1, h - 2, hi);
+    gui_fill_rect(x + 1, y + h - 2, w - 2, 1, lo);
+    gui_fill_rect(x + w - 2, y + 1, 1, h - 2, lo);
+}
+
+/* 上游窗框：白纸内衬 + 外 1px 深蓝黑 + 内缩 2px 再一道 1px 黑线（与上游一致）。 */
+static void bevel_window(block *b, const struct style *tok) {
+    int x = b->x, y = b->y, w = b->w, h = b->h;
+    if (w <= 0 || h <= 0) return;
+    gui_fill_rect(x, y, w, h, tok->paper ? tok->paper : 0xFFFFFFu);
+    if (w < 10 || h < 10) return;
+    gui_draw_border(x, y, w, h, 0x0A1736u, 1);
+    gui_draw_border(x + 2, y + 2, w - 4, h - 4, 0x000000u, 1);
+}
+
+/* 上游输入框：白底 + 外 1px 黑框 + 内上/左 1px 深灰（经典内凹）。 */
+static void bevel_input(block *b, const struct style *tok) {
+    int x = b->x, y = b->y, w = b->w, h = b->h;
+    if (w <= 0 || h <= 0) return;
+    body_fill(b, tok->paper ? tok->paper : 0xFFFFFFu);
+    if (w < 4 || h < 4) return;
+    gui_draw_border(x, y, w, h, 0x000000u, 1);
+    gui_fill_rect(x + 1, y + 1, w - 2, 1, tok->bevel_lo);
+    gui_fill_rect(x + 1, y + 1, 1, h - 2, tok->bevel_lo);
+}
+
 static uint32_t mix_black(uint32_t c, int kpermil) {
     int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, bl = c & 0xFF;
     r = r * (1000 - kpermil) / 1000;
@@ -1407,15 +1516,19 @@ void paint_node_body(block *b) {
 
     switch (b->kind) {
     case BLK_RECT:
-        body_fill(b, bg);
-        if (border_on)
-            body_border(b, tok->border, bg, bw, b->border_sides);
+        if (tok->bevel && border_on && !b->border_sides) {
+            bevel_panel(b, bg, tok, 0);          /* v2.92 上游：凸起 3D 面板 */
+        } else {
+            body_fill_themed(b, bg, tok);
+            if (border_on)
+                body_border(b, tok->border, bg, bw, b->border_sides);
+        }
         break;
     case BLK_TEXT: {
         /* 只在自己声明了底（st.bg / role_bg）时才铺底色：文本叶子压在同色容器上
          * 若沿父链继承底色，会把父条自身填充割成多段（P1-1 标题条三段拼接）。
          * 透明底 = 只画字形，由父块负责那一层像素。 */
-        if (declared_bg(b)) body_fill(b, bg);
+        if (declared_bg(b)) body_fill_themed(b, bg, tok);
         txt_draw_block(b, fg);      /* cap2：折行/省略/字号/伪粗/等宽统一入口 */
         break;
     }
@@ -1457,8 +1570,13 @@ void paint_node_body(block *b) {
         /* v2.83：声明 NO_FILL_COLOR 的按钮透明——只画字形/图标，底色由
          * 父条透出（标题栏 [-][□][x] 不得在蓝底上再铺一块方块）。 */
         int nofill = (b->st.bg == NO_FILL_COLOR);
-        if (b->focused && !nofill) { fgc = bg; bgc = fg; }   /* 按压/聚焦反色反馈 */
-        if (!nofill) {
+        int up_bevel = tok->bevel && !nofill;
+        if (b->focused && !nofill && !up_bevel) { fgc = bg; bgc = fg; }   /* 按压/聚焦反色反馈 */
+        if (up_bevel) {
+            /* v2.92 上游：经典灰面凸起按钮；聚焦=按下凹陷（不反色）。显式底色优先。 */
+            uint32_t face = b->st.bg ? b->st.bg : tok->bar;
+            bevel_panel(b, face, tok, b->focused ? 1 : 0);
+        } else if (!nofill) {
             body_fill(b, bgc);
             if (border_on)
                 body_border(b, tok->border, bgc, bw, b->border_sides);
@@ -1488,26 +1606,49 @@ void paint_node_body(block *b) {
         break;
     }
     case BLK_INPUT:
-        body_fill(b, bg);
-        if (border_on)
-            body_border(b, tok->border, bg, bw, b->border_sides);
+        if (tok->bevel) {
+            bevel_input(b, tok);                 /* v2.92 上游：经典内凹白框 */
+        } else {
+            body_fill(b, bg);
+            if (border_on)
+                body_border(b, tok->border, bg, bw, b->border_sides);
+        }
         break;
     case BLK_COLUMN:
     case BLK_ROW:
     case BLK_STACK:
     case BLK_FREE:
     case BLK_ROOT:
-        if (declared_bg(b)) body_fill(b, bg);
-        /* 顶层窗根显式声明 border_w 时补 1px 描边（P1-2 窗口无外框）；
-         * 仍由本块声明驱动（eff_border_on），不给所有容器自动补边。 */
-        if (border_on)
-            body_border(b, tok->border, bg, bw, b->border_sides);
+        if (tok->bevel && border_on && !b->border_sides &&
+            b->parent && b->parent->kind == BLK_ROOT &&
+            b->layer == LAYER_WORK) {
+            /* v2.92 上游：顶层窗口 = 深蓝黑外框 + 白衬 + 黑内线 */
+            bevel_window(b, tok);
+        } else if (tok->bevel && border_on && !b->border_sides &&
+                   b->layer != LAYER_CHROME) {
+            /* v2.92 上游：容器 3D 凸起面板（任务栏 chrome 层除外，见下） */
+            if (b->layer == LAYER_OVERLAY || declared_bg(b)) bevel_panel(b, bg, tok, 0);
+        } else if (b->layer == LAYER_CHROME && tok->bevel && border_on &&
+                   !b->border_sides && b->st.bg) {
+            /* 任务栏按钮：显式底色（活动/空闲蓝）+ 3D 凸起 */
+            bevel_panel(b, b->st.bg, tok, 0);
+        } else {
+            if (declared_bg(b)) body_fill_themed(b, bg, tok);
+            /* 顶层窗根显式声明 border_w 时补 1px 描边（P1-2 窗口无外框）；
+             * 仍由本块声明驱动（eff_border_on），不给所有容器自动补边。 */
+            if (border_on)
+                body_border(b, tok->border, bg, bw, b->border_sides);
+        }
         break;
     case BLK_POPOVER:
         /* 浮层本体：底色 + 描边由这里画；几何（翻转/钳制）由 popover.c 在布局期算。 */
-        if (declared_bg(b)) body_fill(b, bg);
-        if (border_on)
-            body_border(b, tok->border, bg, bw, b->border_sides);
+        if (tok->bevel && border_on && !b->border_sides) {
+            bevel_panel(b, bg, tok, 0);
+        } else {
+            if (declared_bg(b)) body_fill_themed(b, bg, tok);
+            if (border_on)
+                body_border(b, tok->border, bg, bw, b->border_sides);
+        }
         break;
     case BLK_ICON:
         icon_draw(b, fg, accent);
@@ -1569,10 +1710,14 @@ static void paint_node_r(block *b, clip_rect_t parent) {
         own = clip_with(parent, ex, ey, ew, eh);
     }
     clip_rect_t saved = g_clip;
-    g_clip = own;
+    /* v2.92：自身 body 画在「整块矩形 ∩ 父口」——pad 是给子块的内边距，
+     * 不能用来裁自己的外框/3D 边框（上游主题窗框 pad=2，旧口径把 2px 边框
+     * 整个裁掉，只剩内容区）。子块帧口仍用 own（内容框）。 */
+    g_clip = clip_self ? clip_with(parent, b->x, b->y, b->w, b->h) : parent;
 
     paint_node_body(b);
 
+    g_clip = own;   /* 子块沿用自身生效区（内容框 ∩ 父口） */
     if (b->overflow == OVF_SCROLL)
         paint_trans_push(b->scroll_x, b->scroll_y);
     for (block *c = b->first_child; c; c = c->next_sibling) {

@@ -405,15 +405,18 @@ void gui_instwiz_open(void) {
 
     /* 标题条（2× 字号，高度同步放大）。 */
     blk_spec title = iw_proto(LAYER_WORK, IW_BODY_W, IW_TITLE_H, 0);
-    title.role_bg = ROLE_BAR; title.bg = INHERIT_COLOR;
+    title.role_bg = ROLE_TITLE; title.role_fg = ROLE_TITLE_FG; title.bg = INHERIT_COLOR;
     title.align_cross = XALN_STRETCH;
     title.pad_l = 4; title.pad_r = 4;
     block_id ibar = b_row(iw_root, &title);
     {
         blk_spec ts = iw_proto(LAYER_WORK, 0, 32, 0);
         ts.role_bg = ROLE_NONE; ts.bg = 0;
+        ts.role_fg = ROLE_TITLE_FG;
         ts.scale = 2;
-        b_text(ibar, &ts, trs("CatOS Installer", "CatOS 安装向导"));
+        block_id iwtid = b_text(ibar, &ts, trs("CatOS Installer", "CatOS 安装向导"));
+        block *iwtb = btable_get(iwtid);
+        if (iwtb && gui_active_style()->bold_title) iwtb->font_bold = 1;
     }
     gui_tbar_t tbar;
     gui_tbar_dots(ibar, &title, IW_TITLE_H, iw_close_click, 0, 1, &tbar);

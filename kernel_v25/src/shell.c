@@ -1656,6 +1656,39 @@ static void cmd_accent(const char *arg) {
     vga_write(trs(" -> /etc/cde.conf\n", " -> /etc/cde.conf\n"));
 }
 
+/* v2.92：个性化主题风格——classic（原本）/ fresh（小清新）/ upstream（上游主题）。
+ * 落盘 /etc/desk.cfg 的 skin= 键，并即时切换到新令牌（桌面/打开中的组件重绘）。 */
+static void cmd_skin(const char *arg) {
+    const char *p = arg;
+    skip_sp(&p);
+    if (!*p) {
+        vga_write(trs("skin: current '", "skin: 当前主题风格 '"));
+        vga_write(gui_flavor_name(gui_flavor()));
+        vga_write(trs("'  (saved: ", "'（已保存："));
+        vga_write(gui_flavor_name(cdeconf_skin()));
+        vga_write(trs(")\nusage: skin classic|fresh|upstream\n",
+                      "）\n用法：skin classic|fresh|upstream\n"));
+        return;
+    }
+    char name[16];
+    int n = 0;
+    while (*p && *p != ' ' && n < 15) name[n++] = *p++;
+    name[n] = 0;
+    int f = gui_flavor_from_name(name);
+    if (f < 0) {
+        vga_write(trs("skin: unknown theme '", "skin: 未知主题 '"));
+        vga_write(name);
+        vga_write(trs("' (classic|fresh|upstream)\n", "'（可选 classic|fresh|upstream）\n"));
+        return;
+    }
+    int rc = cdeconf_save_skin(f);
+    gui_skin_apply(f, 0);
+    vga_write(trs("skin: applied '", "skin: 已应用 '"));
+    vga_write(gui_flavor_name(f));
+    vga_write(rc == 0 ? trs("' -> /etc/desk.cfg\n", "' -> /etc/desk.cfg\n")
+                      : trs("' (session-only, not persisted)\n", "'（仅本次会话，未持久化）\n"));
+}
+
 /* I2: cfg layer probe hook -- drives cfg_get / cfg_set / .bak inspection
  * against an arbitrary /etc path so the roundtrip, atomic-write failure and
  * backup evidence can be asserted from the external probe.  Probe-only:
@@ -2716,6 +2749,7 @@ static const char *BUILTIN_NAMES[] = {
     "pkg", "wc", "tree",       /* NIGHT-P4 */
     "theme",                                  /* v2.61: dark / light token palette switch */
     "accent",                                 /* v2.83 I2: accent colour -> /etc/cde.conf */
+    "skin",                                   /* v2.92: 个性化主题 classic|fresh|upstream */
     "round",                                  /* v2.83 需求 8: 圆角模式 直角/圆润/吸附 */
     "lnk", "open",                            /* v2.83 R15: .lnk 快捷方式 */
     "hive", "reg",                            /* v2.67: binary tree registry */
@@ -8424,7 +8458,7 @@ static const char *sh_cmds[] = {
     "fpu",
     "setenv","rain","sl","sndinfo","sndtest","play","snddiag","sndcaps","hdadbg","pcspkchk","es1370gr","cs4231dbg","cs4231code","cs4231set","opl2dbg","opl2chk","stop","style","su","sudo","text","top",
     "head","tail","wc","tree","touch","udp","uname","unalias","unset","uptime","usb","useradd","userdel","useredit",
-    "users","vdiag","whoami","yes","shutdown","poweroff","theme","accent","round","lnk","open","hive","reg","colors","preview","installwiz",  /* v2.72 / T-32 / install-firstboot-1211 */
+    "users","vdiag","whoami","yes","shutdown","poweroff","theme","accent","skin","round","lnk","open","hive","reg","colors","preview","installwiz",  /* v2.72 / T-32 / install-firstboot-1211 */
 };
 #define SH_NCMDS ((int)(sizeof(sh_cmds) / sizeof(sh_cmds[0])))
 
@@ -9051,6 +9085,7 @@ static void shell_exec(char *cmd, char *arg) {
         else if (!strcmp_(cmd, "theme"))      cmd_theme(arg);  /* v2.61 */
         else if (!strcmp_(cmd, "preview"))    cmd_preview(arg); /* T-32 */
         else if (!strcmp_(cmd, "accent"))     cmd_accent(arg); /* v2.83 I2 */
+        else if (!strcmp_(cmd, "skin"))       cmd_skin(arg);   /* v2.92 个性化主题 */
         else if (!strcmp_(cmd, "cfgprobe"))   cmd_cfgprobe(arg); /* I2 cfg-layer probe */
         else if (!strcmp_(cmd, "round"))      cmd_round(arg);  /* v2.83 需求 8 */
         else if (!strcmp_(cmd, "lnk"))        cmd_lnk(arg);    /* v2.83 R15 */

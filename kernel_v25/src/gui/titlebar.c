@@ -18,12 +18,16 @@
 #include "gfx24.h"
 #include "keyboard.h"
 #include "serial_log.h"
+#include "kstring.h"
 #include <stdint.h>
 
 #define TBAR_DOT_SZ   16        /* 圆点块 16x16；corner=128 → paint 满圆哨兵（直径 = 块宽） */
 #define TBAR_DOT_GAP  4         /* 圆点间隙：16 + 4 = 圆心间距 20 px */
 #define TBAR_DOT_PAD  8         /* 最右圆右缘距「窗口右缘」目标（8..10 可接受） */
 #define TBAR_DOT_MIN_H (TBAR_DOT_SZ + 4)   /* 标题条至少要 20 px（上下各 2 px 余量） */
+/* v2.92 上游：经典方块窗控钮（16x16 灰底 3D 凸起 + 黑字形），间距 2。 */
+#define TBAR_CLS_SZ    16
+#define TBAR_CLS_GAP   2
 
 /* 圆点配色由活动令牌 dot_close/dot_min/dot_full 给出（三主题同值），
  * 组件内不再保存 RGB 字面量。 */
@@ -264,10 +268,62 @@ static void tbar_dot_render_close(block_id id) { tbar_dot_render_kind(id, DOT_KI
 static void tbar_dot_render_min(block_id id)   { tbar_dot_render_kind(id, DOT_KIND_MIN); }
 static void tbar_dot_render_full(block_id id)  { tbar_dot_render_kind(id, DOT_KIND_FULL); }
 
+/* v2.92 上游主题：经典方块窗控钮（[–][□][×]），灰面 3D 凸起 + 黑色字形。 */
+static void tbar_cls_render_kind(block_id id, int kind) {
+    block *b = btable_get(id);
+    if (!b || b->w < 8 || b->h < 8) return;
+    const struct style *tok = gui_active_style();
+    uint32_t face = tok->bar;
+    int x = b->x, y = b->y, w = b->w, h = b->h;
+    gui_fill_rect(x, y, w, h, 0x000000u);
+    gui_fill_rect(x + 1, y + 1, w - 2, h - 2, face);
+    gui_fill_rect(x + 1, y + 1, w - 2, 1, tok->bevel_hi);
+    gui_fill_rect(x + 1, y + 1, 1, h - 2, tok->bevel_hi);
+    gui_fill_rect(x + 1, y + h - 2, w - 2, 1, tok->bevel_lo);
+    gui_fill_rect(x + w - 2, y + 1, 1, h - 2, tok->bevel_lo);
+    uint32_t ink = 0x000000u;
+    if (kind == DOT_KIND_MIN) {
+        gui_fill_rect(x + w / 2 - 4, y + h - 6, 8, 2, ink);
+    } else if (kind == DOT_KIND_FULL) {
+        gui_draw_border(x + w / 2 - 5, y + h / 2 - 5, 10, 9, ink, 2);
+    } else {
+        for (int i = 0; i < 8; i++) {
+            int cx = x + w / 2 - 4 + i;
+            gui_fill_rect(cx, y + h / 2 - 4 + i, 2, 1, ink);
+            gui_fill_rect(cx, y + h / 2 - 3 + i, 1, 1, ink);
+            gui_fill_rect(cx, y + h / 2 + 3 - i, 2, 1, ink);
+            gui_fill_rect(cx, y + h / 2 + 2 - i, 1, 1, ink);
+        }
+    }
+}
+static void tbar_cls_render_close(block_id id) { tbar_cls_render_kind(id, DOT_KIND_CLOSE); }
+static void tbar_cls_render_min(block_id id)   { tbar_cls_render_kind(id, DOT_KIND_MIN); }
+static void tbar_cls_render_full(block_id id)  { tbar_cls_render_kind(id, DOT_KIND_FULL); }
+
+static int tbar_upstream(void) { return gui_active_style()->flavor == FLAVOR_UPSTREAM; }
+
 static block_id tbar_dot(block_id bar, const blk_spec *proto, int32_t h,
                          int kind,
                          void (*cb)(block_id, int32_t, int32_t), void *usr) {
     blk_spec s = *proto;
+    if (tbar_upstream()) {
+        /* v2.92 上游：方块窗控钮 */
+        s.req_w = TBAR_CLS_SZ;
+        s.req_h = (h > 0 && h < TBAR_CLS_SZ) ? h : TBAR_CLS_SZ;
+        s.layer = proto->layer;
+        s.bg = NO_FILL_COLOR;
+        s.role_bg = ROLE_NONE;
+        s.border_w = 0;
+        s.text = 0; s.icon = 0;
+        s.pad_l = s.pad_r = s.pad_t = s.pad_b = 0;
+        s.align_cross = XALN_CENTER;
+        s.on_click = cb;
+        s.usr = usr;
+        s.render = (kind == DOT_KIND_MIN)  ? tbar_cls_render_min
+                 : (kind == DOT_KIND_FULL) ? tbar_cls_render_full
+                 :                           tbar_cls_render_close;
+        return b_button(bar, &s, 0);
+    }
     s.req_w = TBAR_DOT_SZ;
     s.req_h = (h > 0 && h < TBAR_DOT_SZ) ? h : TBAR_DOT_SZ;
     s.layer = proto->layer;
@@ -286,6 +342,26 @@ static block_id tbar_dot(block_id bar, const blk_spec *proto, int32_t h,
     return b_button(bar, &s, 0);
 }
 
+/* v2.92：给自建标题条（设置窗）用——建一个经典方块窗控钮（调用方需已确认上游风味）。 */
+block_id gui_tbar_classic_button(block_id bar, uint16_t layer, int kind,
+                                 void (*cb)(block_id, int32_t, int32_t)) {
+    blk_spec s;
+    memset(&s, 0, sizeof(s));
+    s.req_w = TBAR_CLS_SZ; s.req_h = TBAR_CLS_SZ;
+    s.layer = layer;
+    s.visible = 1; s.scale = 1;
+    s.bg = NO_FILL_COLOR; s.role_bg = ROLE_NONE;
+    s.fg = INHERIT_COLOR; s.role_fg = ROLE_FG;
+    s.accent = INHERIT_COLOR; s.role_accent = ROLE_ACCENT;
+    s.border_w = 0;
+    s.align_cross = XALN_CENTER;
+    s.on_click = cb;
+    s.render = (kind == DOT_KIND_MIN)  ? tbar_cls_render_min
+             : (kind == DOT_KIND_FULL) ? tbar_cls_render_full
+             :                           tbar_cls_render_close;
+    return b_button(bar, &s, 0);
+}
+
 /* 右侧三色圆点组：唯一几何/配色/命中入口。gui_tbar_build 与自绘标题条
  * 的组件（终端 / 图片查看器）共用，避免各自手搓 16x16 方块钮导致尺寸、
  * 间距、右缘留白再次跑偏（这正是本轮 1/2/4 统一要治的病）。
@@ -297,10 +373,12 @@ block_id gui_tbar_dots(block_id bar, const blk_spec *bar_proto, int32_t bar_h,
     if (!bar || !bar_proto || !on_close) return 0;
     /* 关必给；最小化/Option 由调用方声明（设置面板不挂任务栏，故不给最小化）。 */
     int nbtn = 1 + (with_min ? 1 : 0) + 1;
+    int bsz = tbar_upstream() ? TBAR_CLS_SZ : TBAR_DOT_SZ;
+    int bgap = tbar_upstream() ? TBAR_CLS_GAP : TBAR_DOT_GAP;
     blk_spec grp = *bar_proto;
-    grp.req_w = nbtn * TBAR_DOT_SZ + (nbtn - 1) * TBAR_DOT_GAP;
+    grp.req_w = nbtn * bsz + (nbtn - 1) * bgap;
     grp.req_h = bar_h > 0 ? bar_h : TBAR_DOT_MIN_H;
-    grp.gap = TBAR_DOT_GAP;
+    grp.gap = bgap;
     grp.pad_l = grp.pad_r = grp.pad_t = grp.pad_b = 0;
     grp.bg = NO_FILL_COLOR;
     grp.role_bg = ROLE_NONE;
@@ -363,9 +441,9 @@ void gui_tbar_build(block_id root, const blk_spec *bar_proto, const char *text,
     int pad_r = TBAR_DOT_PAD - root_pad_r;
     if (pad_r < 0) pad_r = 0;
     bar.pad_l = 4; bar.pad_r = pad_r;
-    bar.role_bg = ROLE_BAR;
+    bar.role_bg = ROLE_TITLE;              /* v2.92：标题条角色（随主题渐变/配色） */
     bar.bg = INHERIT_COLOR;
-    bar.role_fg = ROLE_FG;
+    bar.role_fg = ROLE_TITLE_FG;
     block_id bid = b_row(root, &bar);
     if (!bid) return;
     block *tb = btable_get(bid);
@@ -378,14 +456,20 @@ void gui_tbar_build(block_id root, const blk_spec *bar_proto, const char *text,
         ser_write(" (不缩圆点，允许少量越界并如实上报)\n");
     }
     block_id txt = b_text(bid, 0, text);
+    if (txt && gui_active_style()->bold_title) {
+        block *tb0 = btable_get(txt);
+        if (tb0) tb0->font_bold = 1;       /* 上游：标题白粗字 */
+    }
 
     /* 右侧按钮组独立成行：bar 是 [标签][钮组] 两段，钮组内部紧凑排列，
      * SPACE_BETWEEN 只把钮组推到右边（否则所有块等分会把钮摊到中间）。 */
     int nbtn = 1 + (with_min ? 1 : 0) + (on_close ? 1 : 0);
+    int bsz = tbar_upstream() ? TBAR_CLS_SZ : TBAR_DOT_SZ;
+    int bgap = tbar_upstream() ? TBAR_CLS_GAP : TBAR_DOT_GAP;
     blk_spec grp = *bar_proto;
-    grp.req_w = nbtn * TBAR_DOT_SZ + (nbtn - 1) * TBAR_DOT_GAP;
+    grp.req_w = nbtn * bsz + (nbtn - 1) * bgap;
     grp.req_h = bh;
-    grp.gap = TBAR_DOT_GAP;
+    grp.gap = bgap;
     grp.pad_l = grp.pad_r = 0;
     grp.bg = NO_FILL_COLOR;
     grp.role_bg = ROLE_NONE;

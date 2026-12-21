@@ -294,7 +294,7 @@ static void np_render(block_id id) {
     block *b = btable_get(id);
     if (!b) return;
     const struct style *tok = gui_active_style();
-    uint32_t fg = tok->fg, bg = tok->panel, accent = tok->accent;
+    uint32_t fg = tok->fg, bg = tok->paper, accent = tok->accent;
     gui_fill_rect(b->x, b->y, b->w, b->h, bg);
     if (!np_linebuf) return;                 /* 缓冲未分配（未开窗）：空画 */
 

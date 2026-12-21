@@ -25,6 +25,7 @@
 
 static char g_scheme[16];   /* last theme= label read from the file ("" if none) */
 static char g_accent[10];   /* last accent= value read ("#RRGGBB", "" if none)   */
+static int  g_skin;         /* v2.92: 个性化主题风格（0 原本 / 1 小清新 / 2 上游），/etc/desk.cfg skin= */
 
 /* ---- local freestanding helpers (mirror the shell/palette local ones) ----- */
 
@@ -153,6 +154,7 @@ static void desk_cfg_load(void);
 void cdeconf_load(void) {
     g_scheme[0] = 0;
     g_accent[0] = 0;
+    g_skin = 0;
     if (!fs_fs_ready()) return;
 
     /* The hive stays the primary source (v2.72 rule).  Adopt the file only
@@ -201,15 +203,21 @@ static void desk_cfg_load(void) {
             else if (cde_eq_ci(val, "on")) { snap = 1; }
             else if (cde_uint(val, &v) == 0) { snap = v > 0; px = v; }
             else cde_reject_value("snap", val);
+        } else if (cde_eq_ci(line, "skin")) {
+            /* v2.92：skin=classic|fresh|upstream（主题风格档） */
+            int f = gui_flavor_from_name(val);
+            if (f >= 0) g_skin = f;
+            else cde_reject_value("skin", val);
         }
     }
     gui_desk_set_shape(mode);
     gui_desk_set_snap(snap, px);
 }
 
-void cdeconf_save_shape(uint8_t mode) {
-    char buf[64]; int o = 0;
-    const char *head = "# CatOS desk shape (v2.83 requirement 8).\n";
+/* v2.92：把 desk.cfg 的全部键（shape / snap / skin）一并重写。 */
+static void desk_cfg_save_all(uint8_t mode) {
+    char buf[128]; int o = 0;
+    const char *head = "# CatOS desk shape (v2.83 requirement 8) + skin (v2.92).\n";
     for (int i = 0; head[i]; i++) buf[o++] = head[i];
     const char *sk = "shape=";
     for (int i = 0; sk[i]; i++) buf[o++] = sk[i];
@@ -225,8 +233,28 @@ void cdeconf_save_shape(uint8_t mode) {
         while (q) buf[o++] = num[--q];
         buf[o++] = '\n';
     }
+    const char *kk = "skin=";
+    for (int i = 0; kk[i]; i++) buf[o++] = kk[i];
+    const char *fn = gui_flavor_name(g_skin);
+    for (int i = 0; fn[i]; i++) buf[o++] = fn[i];
+    buf[o++] = '\n';
     fs_mkdir("/etc");
     fs_write_text(DESK_PATH, buf, (uint32_t)o);
+}
+
+void cdeconf_save_shape(uint8_t mode) {
+    desk_cfg_save_all(mode);
+}
+
+/* v2.92 个性化主题风格：读 / 写 /etc/desk.cfg 的 skin= 键（与 shape 同文件）。 */
+int cdeconf_skin(void) { return g_skin; }
+
+int cdeconf_save_skin(int skin) {
+    if (skin < 0 || skin >= FLAVOR_N) return -1;
+    g_skin = skin;
+    if (!fs_fs_ready()) return -1;
+    desk_cfg_save_all(gui_desk_shape_mode());
+    return 0;
 }
 
 /* Persist the scheme label (and the current accent mirror) through the cfg

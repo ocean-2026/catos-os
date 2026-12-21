@@ -60,14 +60,60 @@ struct style {
     uint32_t dot_close;        /* 标题条圆点：关闭（mac 品牌色，取值不变） */
     uint32_t dot_min;          /* 标题条圆点：最小化 */
     uint32_t dot_full;         /* 标题条圆点：全屏 */
+
+    /* ---- v2.92 个性化主题风格（append-only；classic / fresh / upstream） ----
+     * 原本主题：全部取既有口径，新增字段为中性默认（零像素漂移）。
+     * 小清新：薄荷奶油配色 + 标题条/任务栏/壁纸渐变 + 壁纸图案 + 更大圆角。
+     * 上游：复刻上游经典灰蓝窗格（3D 凹凸边、蓝渐标题条、方块按钮、纯色白纸面）。 */
+    uint8_t  flavor;           /* enum gui_flavor */
+    uint8_t  bevel;            /* 1 = 经典 3D 凸凹边框（上游） */
+    uint8_t  title_grad;       /* 1 = 标题条纵向渐变 title_a → title_b */
+    uint8_t  desk_grad;        /* 1 = 桌面纵向渐变 desk_top → desk_bot */
+    uint8_t  desk_pattern;     /* 1 = 小清新壁纸图案 */
+    uint8_t  bold_title;       /* 1 = 标题条文字加粗（上游） */
+    uint8_t  flat_geom;        /* 1 = 全界面强制直角（上游） */
+    uint8_t  _fl_pad;
+    uint32_t bevel_hi;         /* 3D 边框高光（上/左） */
+    uint32_t bevel_lo;         /* 3D 边框阴影（下/右） */
+    uint32_t title_a, title_b, title_fg;   /* 标题条渐变起止 + 文字色 */
+    uint32_t bar_a, bar_b, bar_hi;         /* 任务栏渐变起止 + 顶部高光线 */
+    uint32_t desk_top, desk_bot, desk_pat, desk_pat2;  /* 壁纸渐变 + 图案主/辅色 */
+    uint32_t desk_fg;          /* 桌面图标标签 / 任务栏文字色 */
+    uint32_t task_active, task_idle;       /* 任务钮：活动 / 空闲 底色 */
+    uint32_t start_a, start_b;             /* Start 按钮渐变 */
+    uint32_t paper;            /* 内容纸面（记事本/终端正文） */
+    uint32_t menu_rail_bg, menu_rail_fg;   /* 开始菜单右栏（上游蓝底白字） */
+    uint32_t menu_sel_bg, menu_sel_fg;     /* 开始菜单选中行 */
+};
+
+/* 个性化主题风格档（v2.92）：设置→个性化 三项。 */
+enum gui_flavor {
+    FLAVOR_CLASSIC = 0,        /* 原本的主题 */
+    FLAVOR_FRESH,              /* 小清新 */
+    FLAVOR_UPSTREAM,           /* 上游主题 */
+    FLAVOR_N
 };
 
 enum gui_token {
     TOK_DARK = 0,
     TOK_LIGHT,
     TOK_HIGH_CONTRAST,
+    TOK_FRESH,                 /* v2.92 append-only：小清新 */
+    TOK_UPSTREAM,              /* v2.92 append-only：上游主题 */
     TOK_NTOK
 };
+
+/* v2.92 个性化主题 API。 */
+int          gui_flavor(void);                         /* 活动主题风格 enum gui_flavor */
+const char  *gui_flavor_name(int flavor);              /* classic / fresh / upstream */
+int          gui_flavor_from_name(const char *s);      /* -1 = 未知 */
+enum gui_token gui_flavor_token(int flavor, int light_mode); /* 风格 → 令牌 */
+
+/* 探针专用：>=0 时覆盖持久化 skin（仅取证，不落盘；-1 = 关闭）。 */
+extern int gui_probe_skin_override;
+
+/* 两色线性插值（t=0 → a，t=256 → b）。 */
+uint32_t gui_mix_rgb(uint32_t a, uint32_t b, int t);
 
 /* v2.83 需求 8：桌面直属子块默认形状档（desk_default）。窗口 / 菜单 / 桌面条目
  * 在未显式声明 corner_radius 时取这一套；显式声明仍优先。
@@ -100,7 +146,14 @@ enum gui_role {
     ROLE_BAR,
     ROLE_ACCENT,
     ROLE_BORDER,
-    ROLE_LINE
+    ROLE_LINE,
+    /* v2.92 append-only：主题风格扩展角色。 */
+    ROLE_TITLE,                /* 标题条底（渐变/纯色） */
+    ROLE_TITLE_FG,             /* 标题条文字 */
+    ROLE_TASKBAR,              /* 任务栏底（渐变） */
+    ROLE_DESK_FG,              /* 桌面图标标签 / 任务栏文字 */
+    ROLE_PAPER,                /* 正文纸面 */
+    ROLE_START                 /* Start 按钮底 */
 };
 
 /* 内置应用图标槽位（append-only，16×16 单色字形，icons.c ICON_GLYPH）。

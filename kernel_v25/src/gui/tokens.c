@@ -19,7 +19,20 @@ static const struct style tok_dark = {
     .muted = 0x9A9AA8u, .hover_bg = 0x32323Eu, .sel_bg = 0x4C8DFFu, .sel_fg = 0xF5F8FFu,
     .sidebar_bg = 0x23232Cu, .toolbar_bg = 0x30303Bu, .status_bg = 0x26262Fu, .preview_bg = 0x23232Cu,
     .icon_dir = 0x5B9DFFu, .icon_file = 0xBFBFCCu, .icon_image = 0x39C6B0u,
-    .dot_close = 0xE5484Du, .dot_min = 0xF5B400u, .dot_full = 0x30B34Cu
+    .dot_close = 0xE5484Du, .dot_min = 0xF5B400u, .dot_full = 0x30B34Cu,
+    /* v2.92：原本主题 = 既有口径（中性默认，零像素漂移） */
+    .flavor = FLAVOR_CLASSIC, .bevel = 0, .title_grad = 0, .desk_grad = 0,
+    .desk_pattern = 0, .bold_title = 0, .flat_geom = 0,
+    .bevel_hi = 0xFFFFFFu, .bevel_lo = 0x000000u,
+    .title_a = 0x3A3A48u, .title_b = 0x3A3A48u, .title_fg = 0xE8E8ECu,
+    .bar_a = 0x3A3A48u, .bar_b = 0x3A3A48u, .bar_hi = 0,
+    .desk_top = 0x1E1E26u, .desk_bot = 0x1E1E26u, .desk_pat = 0, .desk_pat2 = 0,
+    .desk_fg = 0xE8E8ECu,
+    .task_active = 0x2A2A34u, .task_idle = 0x3A3A48u,
+    .start_a = 0x2A2A34u, .start_b = 0x2A2A34u,
+    .paper = 0x2A2A34u,
+    .menu_rail_bg = 0x3A3A48u, .menu_rail_fg = 0xE8E8ECu,
+    .menu_sel_bg = 0x4C8DFFu, .menu_sel_fg = 0xF5F8FFu
 };
 static const struct style tok_light = {
     .fg = 0x181820u, .bg = 0xECECF1u, .accent = 0x2563D8u,
@@ -34,7 +47,19 @@ static const struct style tok_light = {
     .muted = 0x5C6070u, .hover_bg = 0xE6E6EEu, .sel_bg = 0x2563D8u, .sel_fg = 0xFFFFFFu,
     .sidebar_bg = 0xE7E7EEu, .toolbar_bg = 0xD8D8E2u, .status_bg = 0xE2E2EAu, .preview_bg = 0xE7E7EEu,
     .icon_dir = 0x2563D8u, .icon_file = 0x4E5260u, .icon_image = 0x0E8A7Au,
-    .dot_close = 0xE5484Du, .dot_min = 0xF5B400u, .dot_full = 0x30B34Cu
+    .dot_close = 0xE5484Du, .dot_min = 0xF5B400u, .dot_full = 0x30B34Cu,
+    .flavor = FLAVOR_CLASSIC, .bevel = 0, .title_grad = 0, .desk_grad = 0,
+    .desk_pattern = 0, .bold_title = 0, .flat_geom = 0,
+    .bevel_hi = 0xFFFFFFu, .bevel_lo = 0x000000u,
+    .title_a = 0xC8C8D6u, .title_b = 0xC8C8D6u, .title_fg = 0x181820u,
+    .bar_a = 0xC8C8D6u, .bar_b = 0xC8C8D6u, .bar_hi = 0,
+    .desk_top = 0xECECF1u, .desk_bot = 0xECECF1u, .desk_pat = 0, .desk_pat2 = 0,
+    .desk_fg = 0x181820u,
+    .task_active = 0xDDDDE6u, .task_idle = 0xC8C8D6u,
+    .start_a = 0xDDDDE6u, .start_b = 0xDDDDE6u,
+    .paper = 0xDDDDE6u,
+    .menu_rail_bg = 0xC8C8D6u, .menu_rail_fg = 0x181820u,
+    .menu_sel_bg = 0x2563D8u, .menu_sel_fg = 0xFFFFFFu
 };
 static const struct style tok_hc = {
     .fg = 0xFFFFFFu, .bg = 0x000000u, .accent = 0xFFFF00u,
@@ -49,7 +74,79 @@ static const struct style tok_hc = {
     .muted = 0xD0D0D0u, .hover_bg = 0x303030u, .sel_bg = 0xFFFF00u, .sel_fg = 0x000000u,
     .sidebar_bg = 0x080808u, .toolbar_bg = 0x181818u, .status_bg = 0x101010u, .preview_bg = 0x080808u,
     .icon_dir = 0xFFFF00u, .icon_file = 0xFFFFFFu, .icon_image = 0x00FFFFu,
-    .dot_close = 0xE5484Du, .dot_min = 0xF5B400u, .dot_full = 0x30B34Cu
+    .dot_close = 0xE5484Du, .dot_min = 0xF5B400u, .dot_full = 0x30B34Cu,
+    .flavor = FLAVOR_CLASSIC, .bevel = 0, .title_grad = 0, .desk_grad = 0,
+    .desk_pattern = 0, .bold_title = 0, .flat_geom = 0,
+    .bevel_hi = 0xFFFFFFu, .bevel_lo = 0x000000u,
+    .title_a = 0x202020u, .title_b = 0x202020u, .title_fg = 0xFFFFFFu,
+    .bar_a = 0x202020u, .bar_b = 0x202020u, .bar_hi = 0,
+    .desk_top = 0x000000u, .desk_bot = 0x000000u, .desk_pat = 0, .desk_pat2 = 0,
+    .desk_fg = 0xFFFFFFu,
+    .task_active = 0x101010u, .task_idle = 0x202020u,
+    .start_a = 0x101010u, .start_b = 0x101010u,
+    .paper = 0x101010u,
+    .menu_rail_bg = 0x202020u, .menu_rail_fg = 0xFFFFFFu,
+    .menu_sel_bg = 0xFFFF00u, .menu_sel_fg = 0x000000u
+};
+
+/* v2.92 小清新：薄荷绿 + 奶油白 + 淡天蓝，圆润大圆角，标题条/任务栏/壁纸渐变，
+ * 正文米白纸面；系统应用随令牌整体换装（记事本/终端纸面、资源管理器侧栏等）。 */
+static const struct style tok_fresh = {
+    .fg = 0x27473Fu, .bg = 0xE2F4EEu, .accent = 0x3DB89Du,
+    .panel = 0xFAFDFBu, .bar = 0xC8EADDu, .border = 0x9BD2C3u, .line = 0xB6DDD2u,
+    .scale = 1, .pad = 0, .border_w = 1,
+    .radius = 0, .elevation = 0, .anim_ms = 0,
+    .radius4 = { 16, 16, 16, 16 },
+    .shadow = { 0, 16, 26, 38, 54, 72 },
+    .spacing = 8,
+    .font_small = 8, .font_body = 16, .font_title = 24, .font_display = 32,
+    .line_h = 18, .radius_hc_zero = 0, .border_w_hc = 2,
+    .muted = 0x4F7C71u, .hover_bg = 0xE0F2EBu, .sel_bg = 0xBCE8DAu, .sel_fg = 0x143F36u,
+    .sidebar_bg = 0xEAF7F2u, .toolbar_bg = 0xDEF1EAu, .status_bg = 0xE2F2ECu, .preview_bg = 0xEAF7F2u,
+    .icon_dir = 0x2FA48Au, .icon_file = 0x6A9389u, .icon_image = 0xEE9C8Au,
+    .dot_close = 0xFF8F8Fu, .dot_min = 0xF7C663u, .dot_full = 0x7AD6A2u,
+    .flavor = FLAVOR_FRESH, .bevel = 0, .title_grad = 1, .desk_grad = 1,
+    .desk_pattern = 1, .bold_title = 0, .flat_geom = 0,
+    .bevel_hi = 0xFFFFFFu, .bevel_lo = 0x5E8B80u,
+    .title_a = 0xB9E9DBu, .title_b = 0x98DCC8u, .title_fg = 0x18483Eu,
+    .bar_a = 0xC9ECDFu, .bar_b = 0xA6DFCEu, .bar_hi = 0xF2FCF8u,
+    .desk_top = 0xDDF4ECu, .desk_bot = 0xC4EAF4u, .desk_pat = 0xF4FCF9u, .desk_pat2 = 0xB4E4D4u,
+    .desk_fg = 0x1E4F45u,
+    .task_active = 0xFFFFFFu, .task_idle = 0xA9E1D0u,
+    .start_a = 0x6FD2B6u, .start_b = 0x49B99Bu,
+    .paper = 0xFFFDF4u,
+    .menu_rail_bg = 0xF3FBF8u, .menu_rail_fg = 0x1E4F45u,
+    .menu_sel_bg = 0xBCE8DAu, .menu_sel_fg = 0x143F36u
+};
+
+/* v2.92 上游主题：复刻上游经典灰蓝窗格——深蓝渐变桌面、灰蓝渐变标题条白粗字、
+ * 经典方块按钮、#9CA3AF 灰面板 + 白纸内容、3D 凹凸边框、蓝渐变任务栏与经典开始菜单。 */
+static const struct style tok_upstream = {
+    .fg = 0x000000u, .bg = 0x0E2A78u, .accent = 0x4E86C8u,
+    .panel = 0xFFFFFFu, .bar = 0x9CA3AFu, .border = 0x000000u, .line = 0x4B5563u,
+    .scale = 1, .pad = 0, .border_w = 1,
+    .radius = 0, .elevation = 0, .anim_ms = 0,
+    .radius4 = { 0, 0, 0, 0 },
+    .shadow = { 0, 0, 0, 0, 0, 0 },
+    .spacing = 8,
+    .font_small = 8, .font_body = 16, .font_title = 24, .font_display = 32,
+    .line_h = 18, .radius_hc_zero = 0, .border_w_hc = 2,
+    .muted = 0x4B5563u, .hover_bg = 0xCFE7FAu, .sel_bg = 0xCFE7FAu, .sel_fg = 0x0A1A3Fu,
+    .sidebar_bg = 0x9CA3AFu, .toolbar_bg = 0x9CA3AFu, .status_bg = 0x9CA3AFu, .preview_bg = 0x9CA3AFu,
+    .icon_dir = 0x1D4ED8u, .icon_file = 0x374151u, .icon_image = 0x15803Du,
+    .dot_close = 0xE5484Du, .dot_min = 0xF5B400u, .dot_full = 0x30B34Cu,
+    .flavor = FLAVOR_UPSTREAM, .bevel = 1, .title_grad = 1, .desk_grad = 1,
+    .desk_pattern = 0, .bold_title = 1, .flat_geom = 1,
+    .bevel_hi = 0xFFFFFFu, .bevel_lo = 0x4B5563u,
+    .title_a = 0x496F9Fu, .title_b = 0x3B6295u, .title_fg = 0xFFFFFFu,
+    .bar_a = 0x476DA2u, .bar_b = 0x304F7Cu, .bar_hi = 0xA9C1E2u,
+    .desk_top = 0x14318Cu, .desk_bot = 0x08142Bu, .desk_pat = 0x1D3C8Cu, .desk_pat2 = 0x163580u,
+    .desk_fg = 0xFFFFFFu,
+    .task_active = 0x5A93D5u, .task_idle = 0x3F689Eu,
+    .start_a = 0x6BA2E0u, .start_b = 0x4F86C9u,
+    .paper = 0xFFFFFFu,
+    .menu_rail_bg = 0x265786u, .menu_rail_fg = 0xFFFFFFu,
+    .menu_sel_bg = 0xCFE7FAu, .menu_sel_fg = 0x0A1A3Fu
 };
 
 const struct style *gui_token_style(enum gui_token t) {
@@ -57,8 +154,63 @@ const struct style *gui_token_style(enum gui_token t) {
     case TOK_DARK:           return &tok_dark;
     case TOK_LIGHT:          return &tok_light;
     case TOK_HIGH_CONTRAST:  return &tok_hc;
+    case TOK_FRESH:          return &tok_fresh;
+    case TOK_UPSTREAM:       return &tok_upstream;
     default:                 return &tok_dark;
     }
+}
+
+/* v2.92：个性化主题风格（classic / fresh / upstream）<-> 名称 / 令牌。 */
+int gui_probe_skin_override = -1;
+static const struct style *active_style;   /* 定义在下方（先声明供 gui_flavor 读） */
+
+int gui_flavor(void) {
+    return (int)active_style->flavor;
+}
+
+const char *gui_flavor_name(int flavor) {
+    switch (flavor) {
+    case FLAVOR_FRESH:    return "fresh";
+    case FLAVOR_UPSTREAM: return "upstream";
+    default:              return "classic";
+    }
+}
+
+int gui_flavor_from_name(const char *s) {
+    if (!s) return -1;
+    int k = 0;
+    while (s[k]) k++;
+    /* 小写折叠逐字比对（freestanding 无 strcmp）。 */
+    const char *names[3] = { "classic", "fresh", "upstream" };
+    for (int f = 0; f < 3; f++) {
+        int i = 0;
+        while (names[f][i] && s[i]) {
+            char a = names[f][i], b = s[i];
+            if (b >= 'A' && b <= 'Z') b = (char)(b + 32);
+            if (a != b) break;
+            i++;
+        }
+        if (names[f][i] == 0 && s[i] == 0) return f;
+    }
+    return -1;
+}
+
+/* v2.92：两色线性插值（t=0 → a，t=256 → b），渐变/预混色共用。 */
+uint32_t gui_mix_rgb(uint32_t ca, uint32_t cb, int t) {
+    if (t < 0) t = 0;
+    if (t > 256) t = 256;
+    uint32_t ar = (ca >> 16) & 0xFFu, ag = (ca >> 8) & 0xFFu, ab = ca & 0xFFu;
+    uint32_t br = (cb >> 16) & 0xFFu, bg = (cb >> 8) & 0xFFu, bb = cb & 0xFFu;
+    uint32_t r = (ar * (uint32_t)(256 - t) + br * (uint32_t)t) >> 8;
+    uint32_t g = (ag * (uint32_t)(256 - t) + bg * (uint32_t)t) >> 8;
+    uint32_t bl = (ab * (uint32_t)(256 - t) + bb * (uint32_t)t) >> 8;
+    return (r << 16) | (g << 8) | bl;
+}
+
+enum gui_token gui_flavor_token(int flavor, int light_mode) {
+    if (flavor == FLAVOR_FRESH)    return TOK_FRESH;
+    if (flavor == FLAVOR_UPSTREAM) return TOK_UPSTREAM;
+    return light_mode ? TOK_LIGHT : TOK_DARK;
 }
 
 /* 当前生效主题；绘制路径一律取这里，不允许在 UI 路径写死 RGB。 */

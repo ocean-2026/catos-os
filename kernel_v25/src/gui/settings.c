@@ -5,7 +5,9 @@
  *   - 标题条 32px：左侧三枚品牌圆点 + 居中标题；右侧关闭钮。
  *   - 主体 = 左侧导航栏（220：搜索框 + 用户卡 + 四个页面条目）+ 右侧内容视口
  *     （OVF_SCROLL，卡片式分组；内容超高走内核标准滚动条）。
- *   - 四个页面：通用 / 通知 / 隐私 / 关于。
+ *   - 五个页面：通用 / 个性化 / 通知 / 隐私 / 关于。
+ *     v2.92：个性化页提供三套主题包（原本 / 小清新 / 上游），点击即应用并持久化
+ *     到 /etc/desk.cfg 的 skin= 键；明暗模式与强调色微调仅对「原本的主题」生效。
  *
  * 持久化沿用既有 cfg 层（/etc/style 与 /etc/cde.conf），不另造配置系统；
  * 只读（preview）会话降级为内存态 + 提示，不崩、不假成功。
@@ -42,8 +44,8 @@
 #define ST_PATH      "/etc/style"
 #define ST_CDE_PATH  "/etc/cde.conf"
 
-enum { PAGE_GENERAL = 0, PAGE_NOTIF, PAGE_PRIVACY, PAGE_ABOUT, PAGE_N };
-#define ST_NAV_N 4
+enum { PAGE_GENERAL = 0, PAGE_PERSONAL, PAGE_NOTIF, PAGE_PRIVACY, PAGE_ABOUT, PAGE_N };
+#define ST_NAV_N 5
 
 /* ---- 前向声明 --------------------------------------------------------------- */
 static void st_toggle_click(block_id id, int32_t lx, int32_t ly);
@@ -61,6 +63,9 @@ static int  st_key(int code, void *ud);
 static void st_search_change(block_id id, const char *text);
 static void st_dot_render(block_id id);
 static void st_user_icon_render(block_id id);
+static void st_skin_click(block_id id, int32_t lx, int32_t ly);
+static void st_skin_prev_render(block_id id);
+static void st_nav_style(block *n, int sel);
 
 /* ---- 持久化状态 ------------------------------------------------------------- */
 static int       st_active;
@@ -77,6 +82,9 @@ static block_id  st_banner_row, st_sound_row;
 static block_id  st_nav[ST_NAV_N];
 
 static int       st_page;
+static int       skin_sel;         /* v2.92 个性化：当前主题包 0=classic 1=fresh 2=upstream */
+static int       st_pending_skin;  /* 切主题后下一帧重开窗口（点击派发中不能直接 close） */
+static int       st_open_page;     /* 重开时恢复的页（用后清零） */
 static char      st_search[32];
 static char      st_pv_txt[128];
 static char      st_viewer_kind[16];
@@ -107,6 +115,15 @@ static void st_path_probe(const char *what) {
  * 并把窗口上下文（id/几何/池/堆）喂给崩溃环，异常入口直接可读。 */
 void gui_settings_frame_tick(void) {
     if (!st_active) return;
+    if (st_pending_skin) {
+        /* v2.92：主题包切换后整窗按新令牌/新窗控样式重建（下帧再开，避免在
+         * 输入派发栈里释放正在被引用的块）。 */
+        st_pending_skin = 0;
+        st_open_page = st_page;
+        gui_settings_close();
+        gui_settings_open();
+        return;
+    }
     block *r = btable_get(st_root);
     if (!r) return;
     if (st_open_probe && r->w > 0 && r->h > 0) {
@@ -145,8 +162,8 @@ static int       experimental, devmode, startlog;
 
 static int       accent_idx;
 
-static const char *st_nav_en[ST_NAV_N] = { "General", "Notifications", "Privacy", "About" };
-static const char *st_nav_zh[ST_NAV_N] = { "通用", "通知", "隐私", "关于" };
+static const char *st_nav_en[ST_NAV_N] = { "General", "Personalization", "Notifications", "Privacy", "About" };
+static const char *st_nav_zh[ST_NAV_N] = { "通用", "个性化", "通知", "隐私", "关于" };
 
 /* ---- 小工具 ----------------------------------------------------------------- */
 
@@ -284,7 +301,13 @@ static void st_load(void) {
     if (cfg_get(ST_CDE_PATH, "startlog", v, sizeof(v)) == 1)
         startlog = !st_key_eq(v, "off");
 
-    enum gui_token tok = theme_mode == 1 ? TOK_LIGHT : TOK_DARK;
+    /* v2.92 主题包：探针覆盖优先，其次 /etc/desk.cfg skin=；小清新/上游为固定配色，
+     * 明暗模式只在「原本的主题」下参与选令牌。 */
+    skin_sel = (gui_probe_skin_override >= 0) ? gui_probe_skin_override : cdeconf_skin();
+    if (skin_sel < 0 || skin_sel >= FLAVOR_N) skin_sel = FLAVOR_CLASSIC;
+    enum gui_token tok = skin_sel != FLAVOR_CLASSIC
+                       ? gui_flavor_token(skin_sel, theme_mode == 1)
+                       : (theme_mode == 1 ? TOK_LIGHT : TOK_DARK);
     gui_theme_set(tok);
     anim_reduced(g_anim_on ? 0 : 1);
 }
@@ -296,9 +319,11 @@ static enum gui_token st_theme_token(int mode) {
 }
 
 static void st_apply_theme(void) {
-    gui_theme_set(st_theme_token(theme_mode));
     const char *k = theme_mode == 1 ? "light" : theme_mode == 2 ? "dark" : "auto";
     st_save_kv(ST_CDE_PATH, "theme", k);
+    /* v2.92：小清新 / 上游主题为固定配色，明暗偏好只回写、不改当前风格令牌。 */
+    if (skin_sel != FLAVOR_CLASSIC) return;
+    gui_theme_set(st_theme_token(theme_mode));
 }
 
 #define ST_ACCENT_N 4
@@ -311,6 +336,7 @@ static const char *const st_accent_hex[ST_ACCENT_N] = {
 
 static void st_apply_accent(int idx) {
     if (idx < 0 || idx >= ST_ACCENT_N) return;
+    if (skin_sel != FLAVOR_CLASSIC) return;   /* v2.92：个性化主题自带固定强调色 */
     accent_idx = idx;
     if (ro_mode_active()) { ro_mode_block("修改设置 / change setting"); return; }
     pal_set_rgb(PAL_ACCENT, st_accent_rgb[idx]);
@@ -415,7 +441,11 @@ static void st_dot_render(block_id id) {
 static void st_user_icon_render(block_id id) {
     block *b = btable_get(id);
     if (!b) return;
-    gui_fill_round_rect(b->x, b->y, b->w, b->h, b->w / 2, 0x5E5CE6u);
+    const struct style *tok = gui_active_style();
+    uint32_t c = 0x5E5CE6u;
+    if (tok->flavor == FLAVOR_FRESH)         c = 0xFF9E8Au;
+    else if (tok->flavor == FLAVOR_UPSTREAM) c = tok->accent;
+    gui_fill_round_rect(b->x, b->y, b->w, b->h, b->w / 2, c);
 }
 
 /* ---- 卡片 / 行构建 -------------------------------------------------------------- */
@@ -435,7 +465,11 @@ static block_id st_card(block_id parent, int w) {
     c.anim_a0 = 0;
     block_id id = b_column(parent, &c);
     block *b = btable_get(id);
-    if (b) b->st.corner_radius = 8;
+    if (b) {
+        const struct style *tok = gui_active_style();
+        b->st.corner_radius = tok->flavor == FLAVOR_FRESH ? 16 :
+                              tok->flavor == FLAVOR_UPSTREAM ? 0 : 8;
+    }
     return id;
 }
 
@@ -602,24 +636,7 @@ static void st_build_general(block_id vp) {
     block_id card = st_card(vp, cw);
     st_card_title(card, "Appearance", "外观");
 
-    block_id r1 = st_row(card, "Theme", "主题", "Follow system / Light / Dark", "跟随系统 / 浅色 / 深色");
-    st_push(r1);
-    st_combo(r1, &def_theme);
-
-    block_id r2 = st_row(card, "Accent color", "强调色", "Preset palette", "预设色板");
-    st_push(r2);
-    {
-        blk_spec ar = st_panel(LAYER_WORK, 0, 24, 0); ar.gap = 12;
-        block_id arid = b_row(r2, &ar);
-        for (int i = 0; i < ST_ACCENT_N; i++) {
-            blk_spec sw = st_panel(LAYER_WORK, 24, 24, 1);
-            sw.role_bg = ROLE_NONE; sw.bg = INHERIT_COLOR;
-            sw.render = sw_render; sw.usr = (void *)(intptr_t)i;
-            sw.on_click = st_acc_click;
-            b_rect(arid, &sw);
-        }
-    }
-
+    /* v2.92：主题（明暗/强调色）移入「个性化」页；此处保留布局相关项。 */
     block_id r4 = st_row(card, "Sidebar icon size", "侧边栏图标大小", "Small / Medium / Large", "小 / 中 / 大");
     st_push(r4);
     st_combo(r4, &def_size);
@@ -660,6 +677,262 @@ static void st_build_notif(block_id vp) {
     tx.role_fg = ROLE_FG;
     st_txt(card, &tx, trs("This build has no notification center yet. Nothing to configure here.",
                           "本版本尚未提供通知中心，此处没有可配置项。"));
+}
+
+/* ---- 个性化页（v2.92：三套主题包） ----------------------------------------------- */
+
+static const char *skin_en[FLAVOR_N]   = { "Original", "Fresh", "Upstream" };
+static const char *skin_zh[FLAVOR_N]   = { "原本的主题", "小清新", "上游主题" };
+static const char *skin_desc_en[FLAVOR_N] = {
+    "Classic dark UI, as before",
+    "Mint palette, rounded, patterned",
+    "Upstream grey-blue classic"
+};
+static const char *skin_desc_zh[FLAVOR_N] = {
+    "经典深色界面，保持原有观感",
+    "薄荷奶油配色、圆角与波点壁纸",
+    "复刻上游灰蓝经典窗与开始菜单"
+};
+
+static void st_vgrad(int x, int y, int w, int h, uint32_t a, uint32_t b, int bands) {
+    for (int k = 0; k < bands; k++) {
+        int y0 = y + h * k / bands, y1 = y + h * (k + 1) / bands;
+        int t = (bands > 1) ? k * 256 / (bands - 1) : 0;
+        gui_fill_rect(x, y0, w, y1 - y0, gui_mix_rgb(a, b, t));
+    }
+}
+
+/* 三套主题的迷你预览：按各自配色手绘「壁纸 + 窗口 + 任务栏」。 */
+static void st_skin_prev_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b || b->w < 60 || b->h < 40) return;
+    int i = (int)(intptr_t)b->usr;
+    int x = b->x, y = b->y, w = b->w, h = b->h;
+    uint32_t dtop, dbot, face, frame, content, ta, tb, tfg, ba, bb, accent, txt;
+    uint32_t dc[3];
+    int rad, tb_h;
+    if (i == FLAVOR_FRESH) {
+        dtop = 0xDDF4ECu; dbot = 0xC4EAF4u; face = 0xFAFDFBu; frame = 0x9BD2C3u;
+        content = 0xFFFDF4u; ta = 0xB9E9DBu; tb = 0x98DCC8u; tfg = 0x18483Eu;
+        ba = 0xC9ECDFu; bb = 0xA6DFCEu; accent = 0x3DB89Du; txt = 0x27473Fu;
+        dc[0] = 0xFF8F8Fu; dc[1] = 0xF7C663u; dc[2] = 0x7AD6A2u;
+        rad = 10; tb_h = 12;
+    } else if (i == FLAVOR_UPSTREAM) {
+        dtop = 0x14318Cu; dbot = 0x08142Bu; face = 0x9CA3AFu; frame = 0xFFFFFFu;
+        content = 0xFFFFFFu; ta = 0x496F9Fu; tb = 0x3B6295u; tfg = 0xFFFFFFu;
+        ba = 0x476DA2u; bb = 0x304F7Cu; accent = 0x5A93D5u; txt = 0x1F2937u;
+        dc[0] = dc[1] = dc[2] = 0xD1D5DBu;
+        rad = 0; tb_h = 9;
+    } else if (theme_mode == 1) {           /* 原本 · 浅色 */
+        dtop = 0xECECF1u; dbot = 0xE4E4ECu; face = 0xF7F7FBu; frame = 0xC8C8D6u;
+        content = 0xF7F7FBu; ta = 0xD0D0DEu; tb = 0xC4C4D2u; tfg = 0x181820u;
+        ba = 0xE4E4ECu; bb = 0xD6D6E2u; accent = 0x2563D8u; txt = 0x181820u;
+        dc[0] = 0xFF5F57u; dc[1] = 0xFEBC2Eu; dc[2] = 0x28C840u;
+        rad = 8; tb_h = 10;
+    } else {                                /* 原本 · 深色（默认） */
+        dtop = 0x1E1E26u; dbot = 0x1E1E26u; face = 0x2A2A34u; frame = 0x3A3A48u;
+        content = 0x2A2A34u; ta = 0x4C8DFFu; tb = 0x4C8DFFu; tfg = 0xE8E8ECu;
+        ba = 0x3A3A48u; bb = 0x3A3A48u; accent = 0x4C8DFFu; txt = 0xE8E8ECu;
+        dc[0] = 0xFF5F57u; dc[1] = 0xFEBC2Eu; dc[2] = 0x28C840u;
+        rad = 8; tb_h = 10;
+    }
+
+    /* 壁纸 */
+    if (rad > 0) {
+        gui_fill_round_rect(x, y, w, h, rad, gui_mix_rgb(dtop, dbot, 128));
+        st_vgrad(x + 1, y + 1, w - 2, h - 2, dtop, dbot, 8);
+    } else {
+        st_vgrad(x, y, w, h, dtop, dbot, 8);
+    }
+    if (i == FLAVOR_FRESH) {
+        /* 波点 + 云朵 + 小太阳 */
+        for (int py = y + 6, rowi = 0; py < y + h - tb_h - 2; py += 10, rowi++) {
+            int off = (rowi & 1) ? 5 : 0;
+            for (int px = x + 5 + off; px < x + w - 3; px += 10) {
+                int inside = 1;
+                if (rad > 0) {
+                    int dx = (px < x + rad) ? (x + rad - px) : (px > x + w - 2 - rad) ? (px - (x + w - 2 - rad)) : 0;
+                    int dy = (py < y + rad) ? (y + rad - py) : (py > y + h - 2 - rad) ? (py - (y + h - 2 - rad)) : 0;
+                    if (dx * dx + dy * dy > rad * rad) inside = 0;
+                }
+                if (inside) gui_fill_rect(px, py, 2, 2, 0xF4FCF9u);
+            }
+        }
+        gui_fill_round_rect(x + w - 26, y + 5, 11, 11, 5, 0xFDE68Au);
+        gui_fill_round_rect(x + 10, y + 3, 30, 8, 4, 0xF8FEFCu);
+        gui_fill_round_rect(x + 16, y - 1, 12, 9, 4, 0xF8FEFCu);
+        gui_fill_round_rect(x + 25, y, 10, 8, 4, 0xF8FEFCu);
+    }
+
+    /* 迷你窗口 */
+    int wx = x + 12, wy = y + 18, ww = w - 24;
+    int wbot = y + h - tb_h - 4;
+    int wh = wbot - wy;
+    if (wh > 36) {
+        if (i == FLAVOR_UPSTREAM) {
+            gui_fill_rect(wx - 1, wy - 1, ww + 2, wh + 2, 0x000000u);
+            gui_fill_rect(wx, wy, ww, wh, 0xFFFFFFu);
+            st_vgrad(wx + 1, wy + 1, ww - 2, tb_h, ta, tb, 4);
+            gui_fill_rect(wx + 4, wy + 4, ww / 2, 2, tfg);
+            for (int k = 0; k < 3; k++) {
+                int bx = wx + ww - 5 - (3 - k) * 8;
+                gui_fill_rect(bx, wy + 3, 7, 6, 0x000000u);
+                gui_fill_rect(bx + 1, wy + 4, 5, 4, 0xD1D5DBu);
+            }
+            int my = wy + 1 + tb_h;
+            gui_fill_rect(wx + 1, my, ww - 2, 7, face);
+            gui_fill_rect(wx + 4, my + 3, 8, 1, 0x111827u);
+            gui_fill_rect(wx + 15, my + 3, 8, 1, 0x111827u);
+            gui_fill_rect(wx + 26, my + 3, 8, 1, 0x111827u);
+            gui_draw_border(wx + 1, my, ww - 2, 7, 0x4B5563u, 1);
+            int cy2 = my + 12;
+            if (cy2 + 14 < wy + wh - 2) {
+                gui_fill_rect(wx + 6, cy2, ww - 34, 2, 0x9CA3AFu);
+                gui_fill_rect(wx + 6, cy2 + 6, ww - 48, 2, 0xC7CDD5u);
+                gui_fill_rect(wx + 6, cy2 + 12, ww - 26, 2, 0xC7CDD5u);
+            }
+            gui_draw_border(wx, wy, ww, wh, 0xFFFFFFu, 1);
+        } else {
+            int wr = (i == FLAVOR_FRESH) ? 5 : 4;
+            gui_fill_round_rect(wx, wy, ww, wh, wr, frame);
+            gui_fill_round_rect(wx + 1, wy + 1, ww - 2, wh - 2, wr - 1, content);
+            gui_fill_round_rect(wx + 1, wy + 1, ww - 2, tb_h, wr - 1, ta);
+            gui_fill_rect(wx + 1, wy + 1 + tb_h / 2, ww - 2, tb_h - tb_h / 2, ta);
+            gui_fill_round_rect(wx + 4, wy + tb_h / 2 - 1, ww / 2, 2, 1, tfg);
+            for (int k = 0; k < 3; k++)
+                gui_fill_round_rect(wx + ww - 7 - (3 - k) * 6, wy + tb_h / 2 - 1, 4, 4, 2, dc[k]);
+            gui_fill_round_rect(wx + 6, wy + tb_h + 6, ww - 24, 2, 1, txt);
+            gui_fill_round_rect(wx + 6, wy + tb_h + 12, ww - 42, 2, 1, frame);
+            gui_fill_round_rect(wx + 6, wy + wh - 13, 22, 8, (i == FLAVOR_FRESH) ? 4 : 2, accent);
+            gui_fill_round_rect(wx + 10, wy + wh - 10, 14, 2, 1, 0xFFFFFFu);
+        }
+    }
+
+    /* 迷你任务栏 */
+    int ty = y + h - tb_h;
+    st_vgrad(x, ty, w, tb_h, ba, bb, 4);
+    if (i == FLAVOR_UPSTREAM) {
+        gui_fill_rect(x, ty, w, 1, 0xA9C1E2u);
+        gui_fill_rect(x + 4, ty + 2, 27, tb_h - 4, 0x5A93D5u);
+        gui_draw_border(x + 4, ty + 2, 27, tb_h - 4, 0x1E3A5Fu, 1);
+        gui_fill_rect(x + 7, ty + 4, 2, 2, 0xE5484Du);
+        gui_fill_rect(x + 10, ty + 4, 2, 2, 0x30B34Cu);
+        gui_fill_rect(x + 7, ty + 7, 2, 2, 0x3B82F6u);
+        gui_fill_rect(x + 10, ty + 7, 2, 2, 0xF5B400u);
+        gui_fill_rect(x + 16, ty + 4, 10, 2, 0xFFFFFFu);
+        gui_fill_rect(x + 35, ty + 2, 24, tb_h - 4, 0x5A93D5u);
+        gui_draw_border(x + 35, ty + 2, 24, tb_h - 4, 0x1E3A5Fu, 1);
+        gui_fill_rect(x + 39, ty + 4, 14, 2, 0xFFFFFFu);
+        gui_fill_rect(x + w - 14, ty + 4, 8, 2, 0xFFFFFFu);
+    } else {
+        int sh2 = tb_h - 4;
+        gui_fill_round_rect(x + 4, ty + 2, 24, sh2, (i == FLAVOR_FRESH) ? sh2 / 2 : 3, accent);
+        gui_fill_round_rect(x + 8, ty + 2 + sh2 / 2 - 1, 12, 2, 1, 0xFFFFFFu);
+        gui_fill_round_rect(x + 32, ty + 2, 24, sh2, 3, accent);
+        gui_fill_round_rect(x + 36, ty + 2 + sh2 / 2 - 1, 14, 2, 1, 0xFFFFFFu);
+        gui_fill_round_rect(x + w - 14, ty + 2 + sh2 / 2 - 1, 8, 2, 1, tfg);
+    }
+
+    /* 选中徽标（右上角圆徽：accent 外环 + 白心） */
+    if (skin_sel == i && rad == 0) {
+        gui_draw_border(x, y, w, h, gui_active_style()->accent, 2);
+    }
+    if (skin_sel == i) {
+        int cx = x + w - 11, cy = y + 11;
+        uint32_t ring = gui_active_style()->accent;
+        gui_fill_round_rect(cx - 8, cy - 8, 16, 16, 8, ring);
+        gui_fill_round_rect(cx - 3, cy - 3, 6, 6, 3, 0xFFFFFFu);
+    }
+}
+
+static void st_accent_swatches(block_id row) {
+    blk_spec ar = st_panel(LAYER_WORK, 0, 24, 0); ar.gap = 12;
+    block_id arid = b_row(row, &ar);
+    for (int i = 0; i < ST_ACCENT_N; i++) {
+        blk_spec sw = st_panel(LAYER_WORK, 24, 24, 1);
+        sw.role_bg = ROLE_NONE; sw.bg = INHERIT_COLOR;
+        sw.render = sw_render; sw.usr = (void *)(intptr_t)i;
+        sw.on_click = st_acc_click;
+        b_rect(arid, &sw);
+    }
+}
+
+/* 主题切换（点击卡片）：写 /etc/desk.cfg skin= 并立刻生效；设置窗由
+ * gui_settings_frame_tick 下一帧重开（窗控/圆角/配色随档位重建）。 */
+static void st_skin_apply_ui(int f) {
+    if (f < 0 || f >= FLAVOR_N || f == skin_sel) return;
+    if (ro_mode_active()) {
+        ro_mode_block("修改设置 / change setting");
+        skin_sel = f;
+        ser_write("SETTINGS:skin="); ser_write(gui_flavor_name(f)); ser_write("\n");
+        gui_skin_apply(f, 0);          /* 仅本次会话预览，不落盘 */
+        return;
+    }
+    skin_sel = f;
+    ser_write("SETTINGS:skin="); ser_write(gui_flavor_name(f)); ser_write("\n");
+    gui_skin_apply(f, 1);
+}
+
+static void st_skin_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *b = btable_get(id);
+    if (!b) return;
+    st_skin_apply_ui((int)(intptr_t)b->usr);
+}
+
+void gui_settings_on_skin_change(int skin) {
+    skin_sel = (skin >= 0 && skin < FLAVOR_N) ? skin : 0;
+    if (st_active) st_pending_skin = 1;
+}
+
+static void st_build_personal(block_id vp) {
+    int cw = ST_CONTENT_W - 48;
+    block_id card = st_card(vp, cw);
+    st_card_title(card, "Theme style", "主题风格");
+    blk_spec sub = st_panel(LAYER_WORK, 0, 16, 0);
+    sub.font_size = 1; sub.role_fg = ROLE_LINE;
+    st_txt(card, &sub, trs("Pick a personalization theme. Click to apply instantly; saved to /etc/desk.cfg.",
+                           "选择个性化主题：点击即刻生效，并保存到 /etc/desk.cfg。"));
+
+    blk_spec row = st_panel(LAYER_WORK, 0, 0, 0);
+    row.gap = 12; row.align_cross = XALN_START;
+    block_id rid = b_row(card, &row);
+    for (int i = 0; i < FLAVOR_N; i++) {
+        blk_spec tc = st_panel(LAYER_WORK, 158, 0, 0);
+        tc.gap = 4; tc.align_cross = XALN_STRETCH;
+        tc.on_click = st_skin_click;
+        tc.usr = (void *)(intptr_t)i;
+        block_id tcid = b_column(rid, &tc);
+        blk_spec pv = st_panel(LAYER_WORK, 158, 100, 0);
+        pv.role_bg = ROLE_NONE; pv.bg = INHERIT_COLOR;
+        pv.render = st_skin_prev_render; pv.usr = (void *)(intptr_t)i;
+        b_rect(tcid, &pv);
+        blk_spec tl = st_panel(LAYER_WORK, 0, 16, 0);
+        tl.font_size = 0;
+        if (skin_sel == i) tl.role_fg = ROLE_ACCENT;
+        block_id tlid = st_txt(tcid, &tl, trs(skin_en[i], skin_zh[i]));
+        if (skin_sel == i) {
+            block *tb = btable_get(tlid);
+            if (tb) tb->font_bold = 1;
+        }
+        blk_spec ds = st_panel(LAYER_WORK, 0, 8, 0);
+        ds.font_size = 1; ds.role_fg = ROLE_LINE;
+        st_txt(tcid, &ds, trs(skin_desc_en[i], skin_desc_zh[i]));
+    }
+
+    /* 外观微调：明暗模式 / 强调色 —— 仅「原本的主题」生效 */
+    block_id card2 = st_card(vp, cw);
+    st_card_title(card2, "Fine tuning", "外观微调");
+    block_id r1 = st_row(card2, "Theme mode", "明暗模式",
+                         "Auto / Light / Dark (Original only)",
+                         "跟随系统 / 浅色 / 深色（仅原本主题）");
+    st_push(r1);
+    st_combo(r1, &def_theme);
+    block_id r2 = st_row(card2, "Accent color", "强调色",
+                         "Preset palette (Original only)",
+                         "预设色板（仅原本主题）");
+    st_push(r2);
+    st_accent_swatches(r2);
 }
 
 static void st_build_privacy(block_id vp) {
@@ -706,6 +979,7 @@ static void st_rebuild_content(void) {
     switch (st_page) {
         case PAGE_NOTIF:   st_build_notif(st_view);   break;
         case PAGE_PRIVACY: st_build_privacy(st_view); break;
+        case PAGE_PERSONAL: st_build_personal(st_view); break;
         case PAGE_ABOUT:   st_build_about(st_view);  break;
         case PAGE_GENERAL:
         default:           st_build_general(st_view); break;
@@ -725,13 +999,33 @@ static void st_rebuild_content(void) {
 
 /* ---- 侧栏 -------------------------------------------------------------------------- */
 
+/* 导航条目配色：选中=accent（上游取钢蓝菜单右栏色 + 白字），未选=侧栏底色。 */
+static void st_nav_style(block *n, int sel) {
+    if (!n) return;
+    const struct style *tok = gui_active_style();
+    n->st.bg = 0;
+    if (sel && tok->flavor == FLAVOR_UPSTREAM) {
+        n->st.role_bg = ROLE_NONE;
+        n->st.bg = tok->menu_rail_bg;
+        n->st.fg = tok->menu_rail_fg;
+        n->st.role_fg = 0;
+    } else if (sel) {
+        n->st.role_bg = ROLE_ACCENT;
+        n->st.fg = (tok->flavor == FLAVOR_FRESH) ? 0xFFFFFFu : 0;
+        n->st.role_fg = 0;
+    } else {
+        n->st.role_bg = ROLE_BAR;
+        n->st.fg = 0;
+        n->st.role_fg = 0;
+    }
+}
+
 static void st_nav_select(int page) {
     st_page = page;
     for (int i = 0; i < ST_NAV_N; i++) {
         block *n = btable_get(st_nav[i]);
         if (!n) continue;
-        if (i == page) { n->st.role_bg = ROLE_ACCENT; n->st.bg = 0; }
-        else           { n->st.role_bg = ROLE_BAR;    n->st.bg = 0; }
+        st_nav_style(n, i == page);
         gui_mark_dirty(n->id);
     }
     st_rebuild_content();
@@ -832,7 +1126,7 @@ static void st_build_sidebar(void) {
     b_divider(st_side, &dv);
 
     for (int i = 0; i < ST_NAV_N; i++) {
-        if (i == 2) {
+        if (i == 3) {
             blk_spec d2 = st_panel(LAYER_WORK, 0, 1, 0); d2.role_bg = ROLE_LINE;
             b_divider(st_side, &d2);
         }
@@ -841,12 +1135,17 @@ static void st_build_sidebar(void) {
         nr.align_cross = XALN_STRETCH;
         nr.on_click = st_nav_click;
         nr.usr = (void *)(intptr_t)i;
-        nr.role_bg = (i == st_page) ? ROLE_ACCENT : ROLE_BAR;
+        nr.role_bg = ROLE_BAR;
         st_nav[i] = b_row(st_side, &nr);
+        {
+            block *nb = btable_get(st_nav[i]);
+            if (nb) st_nav_style(nb, i == st_page);
+        }
         blk_spec ni = st_panel(LAYER_WORK, 18, 18, 0);
         ni.role_bg = ROLE_NONE; ni.bg = INHERIT_COLOR;
         b_rect(st_nav[i], &ni);
         blk_spec nl = st_panel(LAYER_WORK, 0, 16, 0);
+        nl.role_fg = 0;            /* 继承导航行前景色（上游选中行=白字） */
         st_txt(st_nav[i], &nl, trs(st_nav_en[i], st_nav_zh[i]));
     }
 }
@@ -930,6 +1229,12 @@ static void st_reset_click(block_id id, int32_t lx, int32_t ly) {
     st_save_kv(ST_PATH, "iconsize", "medium");
     /* v2.91.1 R-6: 已下线的摆设项（experimental/devmode/startlog/notif/banner/sound/
      * telemetry/personalize/tint）不再回写默认值，避免重置又把废弃键写回 cde.conf/style。 */
+    if (skin_sel != FLAVOR_CLASSIC) {
+        /* v2.92：重置 = 主题包回到「原本的主题」；只读会话不落盘、仅本次会话生效。 */
+        skin_sel = FLAVOR_CLASSIC;
+        if (!ro_mode_active()) cdeconf_save_skin(FLAVOR_CLASSIC);
+        gui_skin_apply(FLAVOR_CLASSIC, 0);
+    }
     st_apply_theme();
     anim_reduced(0);                        /* 重置 = 动画开回 */
     gui_desktop_icons_rebuild();
@@ -1035,38 +1340,53 @@ void gui_settings_open(void) {
     st_last_w = st_last_h = 0;
     st_last_sy = 0;
 
+    int pg = st_open_page;
+    st_open_page = PAGE_GENERAL;
+    if (pg < 0 || pg >= PAGE_N) pg = PAGE_GENERAL;
+
+    const struct style *tok = gui_active_style();
+    /* 上游风味：1px 黑内线 + 白衬边的窗框需要 3px 留边，窗口随之略放大。 */
+    int up_skin = (tok->flavor == FLAVOR_UPSTREAM);
+    int fpad = up_skin ? 2 : 0;
+    int win_w = ST_WIN_W + 2 * fpad, win_h = ST_WIN_H + 2 * fpad;
+
     block_id root_id = gui_root_block()->id;
-    blk_spec root = st_panel(LAYER_WORK, ST_WIN_W, ST_WIN_H, 1);
-    root.pad_l = 0; root.pad_r = 0; root.pad_t = 0; root.pad_b = 0;
+    blk_spec root = st_panel(LAYER_WORK, win_w, win_h, 1);
+    root.pad_l = fpad; root.pad_r = fpad; root.pad_t = fpad; root.pad_b = fpad;
     root.gap = 0;
     root.focusable = 1;
     root.drag_mode = DRAG_TITLE;
     root.on_click = st_root_click;
+    st_title_blk = 0;
     st_root = b_column(root_id, &root);
     block *pr = btable_get(st_root);
     if (pr) {
-        int x = (disp_w() - ST_WIN_W) / 2;
-        int y = 16;
+        int x = (disp_w() - win_w) / 2;
+        int y = 16 - fpad;
         if (x < 0) x = 0;
         if (y < 0) y = 0;
         gui_set_pos(pr, x, y);
-        pr->st.corner_radius = 8;
+        pr->st.corner_radius = tok->flavor == FLAVOR_FRESH ? 14 :
+                              tok->flavor == FLAVOR_UPSTREAM ? 0 : 8;
     }
 
     /* 标题条 */
     blk_spec title = st_panel(LAYER_WORK, ST_WIN_W, ST_TITLE_H, 0);
-    title.role_bg = ROLE_BAR; title.bg = INHERIT_COLOR;
+    title.role_bg = ROLE_TITLE; title.bg = INHERIT_COLOR;
     title.pad_l = 12; title.pad_r = 10; title.gap = 8;
     title.align_cross = XALN_CENTER;
     block_id tbar = b_row(st_root, &title);
-
-    const struct style *tok = gui_active_style();
     /* T-2026-12-13-07：旧序是 [3圆][grow][居中标题][关闭圆]——圆点跑到左缘、
      * 标题被居中挤位；改为 Windows 口径 [标题左置][grow][圆点组贴右]，
      * 与 gui_tbar_dots 的「组内三圆 + 组贴右」保持同一视觉。 */
     blk_spec tt = st_panel(LAYER_WORK, 0, 16, 0);
     tt.align_main = ALN_START; tt.font_size = 0;
+    tt.role_fg = ROLE_TITLE_FG; tt.role_bg = ROLE_NONE;
     st_title_blk = st_txt(tbar, &tt, trs("Settings", "设置"));
+    if (tok->bold_title) {
+        block *tb = btable_get(st_title_blk);
+        if (tb) tb->font_bold = 1;
+    }
 
     {
         block_id sp = b_space(tbar, 0, 0);
@@ -1074,19 +1394,30 @@ void gui_settings_open(void) {
         if (spb) spb->grow = 1;
     }
 
-    blk_spec dots = st_panel(LAYER_WORK, 52, 12, 0);
-    dots.gap = 8; dots.role_bg = ROLE_NONE; dots.bg = INHERIT_COLOR;
-    dots.align_main = ALN_END;
-    block_id dotsid = b_row(tbar, &dots);
-    uint32_t dotc[3] = { tok->dot_min, tok->dot_full, tok->dot_close };
-    for (int i = 0; i < 3; i++) {
-        blk_spec d = st_panel(LAYER_WORK, 12, 12, 0);
-        d.role_bg = ROLE_NONE; d.bg = INHERIT_COLOR;
-        block *db = btable_get(b_rect(dotsid, &d));
-        if (db) {
-            db->render = st_dot_render;
-            db->usr = (void *)(intptr_t)dotc[i];
-            if (i == 2) db->on_click = st_close_click;   /* 最右红圆 = 关闭 */
+    if (up_skin) {
+        /* 上游：右侧三枚 3D 方块窗控钮（最小化 / 最大化 / 关闭）。 */
+        blk_spec cg = st_panel(LAYER_WORK, 52, 16, 0);
+        cg.gap = 2; cg.role_bg = ROLE_NONE; cg.bg = INHERIT_COLOR;
+        cg.align_main = ALN_END; cg.align_cross = XALN_CENTER;
+        block_id cgid = b_row(tbar, &cg);
+        gui_tbar_classic_button(cgid, LAYER_WORK, 1, 0);
+        gui_tbar_classic_button(cgid, LAYER_WORK, 2, 0);
+        gui_tbar_classic_button(cgid, LAYER_WORK, 0, st_close_click);
+    } else {
+        blk_spec dots = st_panel(LAYER_WORK, 52, 12, 0);
+        dots.gap = 8; dots.role_bg = ROLE_NONE; dots.bg = INHERIT_COLOR;
+        dots.align_main = ALN_END;
+        block_id dotsid = b_row(tbar, &dots);
+        uint32_t dotc[3] = { tok->dot_min, tok->dot_full, tok->dot_close };
+        for (int i = 0; i < 3; i++) {
+            blk_spec d = st_panel(LAYER_WORK, 12, 12, 0);
+            d.role_bg = ROLE_NONE; d.bg = INHERIT_COLOR;
+            block *db = btable_get(b_rect(dotsid, &d));
+            if (db) {
+                db->render = st_dot_render;
+                db->usr = (void *)(intptr_t)dotc[i];
+                if (i == 2) db->on_click = st_close_click;   /* 最右红圆 = 关闭 */
+            }
         }
     }
 
@@ -1114,7 +1445,7 @@ void gui_settings_open(void) {
         st_pv_blk = st_txt(st_view, &pv, st_pv_txt);
     }
 
-    st_nav_select(PAGE_GENERAL);
+    st_nav_select(pg);
     gui_set_key_hook(st_key, 0);
 
     st_inst_id = inst_register(INST_KIND_SET, st_root,

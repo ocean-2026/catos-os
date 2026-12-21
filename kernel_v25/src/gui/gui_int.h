@@ -47,6 +47,10 @@ void      tree_reset_keep_ce(void);
 void      gui_presence_sweep(void);
 void      gui_theme_set(enum gui_token t);
 void      gui_repaint_all(void);   /* B12: 整树标脏重绘（mark_all_paint 对外包装） */
+/* v2.92 个性化主题风格（0 原本 / 1 小清新 / 2 上游）：切换令牌 + 落盘 + 重绘。 */
+void      gui_skin_apply(int skin, int persist);
+/* 设置窗开着时：记录新风格，帧末安全重建设置窗（窗控按钮/圆角随档切换）。 */
+void      gui_settings_on_skin_change(int skin);
 void      gui_mark_dirty(block_id id);
 void      gui_mark_dirty_union(block *b, int x, int y, int w, int h);
 int32_t   layer_max_z(uint16_t layer);
@@ -316,6 +320,10 @@ block_id  gui_tbar_dots(block_id bar, const blk_spec *bar_proto, int32_t bar_h,
                         int with_min, gui_tbar_t *out);
 /* T-2026-12-13-07：帧尾只读打印标题条对齐/圆点组落点（TBAR:align）。 */
 void      gui_tbar_probe_frame(void);
+/* v2.92：上游风味下，给自建标题条（设置窗）补一个 16x16 经典方块窗控钮。
+ * kind 取 0=关闭 / 1=最小化 / 2=最大化（与 gui_tbar_dots 的 DOT_KIND_* 同值）。 */
+block_id  gui_tbar_classic_button(block_id bar, uint16_t layer, int kind,
+                                  void (*cb)(block_id, int32_t, int32_t));
 int       gui_tbar_key(int code);        /* F10 最小化 / F11 全屏（聚焦实例） */
 void      gui_work_area(int *w, int *h); /* 桌面可用区（扣任务栏） */
 

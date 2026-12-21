@@ -27,10 +27,12 @@ def convert_png(ppm, png):
 
 # 名称, 页号(-1=不切), 展开高级
 SCENARIOS = [
-    ("general", 0, 1),
-    ("notif",   1, 0),
-    ("privacy", 2, 0),
-    ("about",   3, 0),
+    # v2.92：导航新增第 2 项「个性化」（PAGE_PERSONAL），其后页号顺延 +1
+    ("general",  0, 1),
+    ("personal", 1, 0),
+    ("notif",    2, 0),
+    ("privacy",  3, 0),
+    ("about",    4, 0),
 ]
 
 

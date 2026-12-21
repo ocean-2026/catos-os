@@ -254,7 +254,7 @@ static void t_render(block_id id) {
     term_t *t = (term_t *)b->usr;
     if (!t) return;
     const struct style *tok = gui_active_style();
-    uint32_t fg = tok->fg, bg = tok->panel, accent = tok->accent;
+    uint32_t fg = tok->fg, bg = tok->paper, accent = tok->accent;
     gui_fill_rect(b->x, b->y, b->w, b->h, bg);
 
     /* P3-b2c 判别 3：render 时刻几何取证（w/h 若为 0 则空画、行循环 0 次）。 */
@@ -427,7 +427,8 @@ static void t_build(int idx) {
     ser_write(" y="); t_ser_dec((uint32_t)pr->y); ser_write("\n");
 
     blk_spec title = t_panel(LAYER_WORK, T_BODY_W, T_TITLE_H, 0);
-    title.role_bg = ROLE_BAR;
+    title.role_bg = ROLE_TITLE;
+    title.role_fg = ROLE_TITLE_FG;
     title.align_cross = XALN_CENTER;
     title.align_main = ALN_SPACE_BETWEEN;   /* 左标签 + 右侧圆点组，组右缘距窗口右缘 8 */
     /* v2.83：右侧关闭钮统一成三色圆点（红关/黄最小/绿全屏），与记事本同一套
@@ -442,7 +443,12 @@ static void t_build(int idx) {
     t_cat(tt, sizeof(t->title_buf), t_digit(t->num));
     blk_spec ttxt = t_panel(LAYER_WORK, 0, T_TITLE_H - 4, 0);
     ttxt.role_bg = ROLE_NONE;
-    b_text(bar, &ttxt, tt);
+    ttxt.role_fg = ROLE_TITLE_FG;
+    block_id ttxt_id = b_text(bar, &ttxt, tt);
+    if (gui_active_style()->bold_title) {
+        block *tbx = btable_get(ttxt_id);
+        if (tbx) tbx->font_bold = 1;
+    }
     /* 右侧三色圆点：关 / 最小化 / 全屏（几何与配色统一走 gui_tbar_dots）。 */
     gui_tbar_dots(bar, &title, T_TITLE_H, t_close_click, t, 1, 0);
 

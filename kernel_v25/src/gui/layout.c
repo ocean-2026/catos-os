@@ -478,6 +478,30 @@ void gui_eff_clip(const block *b, int *ox, int *oy, int *ow, int *oh) {
     int x0, y0, x1, y1;
     if (b->kind == BLK_ROOT) {
         x0 = 0; y0 = 0; x1 = disp_w(); y1 = disp_h();
+    } else if (b->bleed) {
+        /* v2.92：全出血块（桌面底 / 任务栏）自身矩形即生效区——pad 是给子块
+         * 的内边距，不能用来裁自己的底色，否则任务栏两侧露 8px 未上色 gutter。 */
+        x0 = b->x; y0 = b->y;
+        x1 = b->x + b->w; y1 = b->y + b->h;
+        for (const block *p = b->parent, *c = b; p; c = p, p = p->parent) {
+            if (p->kind == BLK_ROOT) break;
+            if (b->layer > p->layer) continue;
+            if (b->overflow == OVF_VISIBLE || p->overflow == OVF_VISIBLE) continue;
+            int px = p->x, py = p->y, pw = p->w, ph = p->h;
+            if (!c->bleed) {
+                int pcw = pw - p->pad_l - p->pad_r;
+                int pch = ph - p->pad_t - p->pad_b;
+                if (pcw < 0) pcw = 0;
+                if (pch < 0) pch = 0;
+                px = p->x + p->pad_l;  py = p->y + p->pad_t;
+                pw = pcw;              ph = pch;
+            }
+            int qx1 = px + pw, qy1 = py + ph;
+            if (x0 < px) x0 = px;
+            if (y0 < py) y0 = py;
+            if (x1 > qx1) x1 = qx1;
+            if (y1 > qy1) y1 = qy1;
+        }
     } else {
         int cw = b->w - b->pad_l - b->pad_r;
         int ch = b->h - b->pad_t - b->pad_b;

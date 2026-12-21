@@ -486,14 +486,18 @@ void gui_images_open(const char *path) {
     /* 标题条：标签 + 关闭钮（与终端/记事本/设置/文件同一套语汇）。
      * 横向 STRETCH：窗口拉宽后标题条跟着铺满，右侧关闭钮仍贴右。 */
     blk_spec title = im_panel(LAYER_WORK, VP_W, 20, 0);
-    title.role_bg = ROLE_BAR; title.bg = INHERIT_COLOR;
+    title.role_bg = ROLE_TITLE; title.role_fg = ROLE_TITLE_FG; title.bg = INHERIT_COLOR;
     title.align_cross = XALN_STRETCH;
     title.align_main = ALN_SPACE_BETWEEN;
     title.pad_l = 4;
     /* 最右圆右缘恒距窗口右缘 8：标题条右缘已内缩根 pad_r(8)，差额在这里补。 */
     title.pad_r = 0;
     block_id ibar = b_row(im_root, &title);
-    b_text(ibar, 0, trs("Images", "图片"));
+    {
+        block_id itid = b_text(ibar, 0, trs("Images", "图片"));
+        block *itb = btable_get(itid);
+        if (itb && gui_active_style()->bold_title) itb->font_bold = 1;
+    }
     /* v2.83：右上三键统一三色圆点（红关/黄最小/绿全屏），与记事本同一套几何。 */
     gui_tbar_dots(ibar, &title, 20, im_close_click, 0, 1, 0);
 

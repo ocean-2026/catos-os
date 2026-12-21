@@ -55,4 +55,9 @@ int cdeconf_save_accent(const char *hex);
 /* v2.83 需求 8：圆角模式（0 直角 / 1 圆润 / 2 智能吸附）持久化到 /etc/desk.cfg。 */
 void cdeconf_save_shape(uint8_t mode);
 
+/* v2.92 个性化主题风格（enum gui_flavor：0 原本 / 1 小清新 / 2 上游），
+ * 读写 /etc/desk.cfg 的 skin= 键（与 shape/snap 同文件，宽松键集）。 */
+int cdeconf_skin(void);
+int cdeconf_save_skin(int skin);
+
 #endif /* CDECONF_H */

@@ -124,6 +124,12 @@ static blk_spec spec_panel(uint16_t layer, int32_t w, int32_t h, uint8_t border)
     return s;
 }
 
+/* v2.92 个性化主题：前置声明（实现见 gui_theme_sync_scheme 上方）。 */
+static void theme_apply_cfg_token(int skin);
+static int  theme_cfg_skin(void);
+static void desk_bg_render(block_id id);
+static void up_start_logo_render(block_id id);
+
 static block_id clock_row = 0;
 static block_id clock_text_blk = 0;
 static char clock_last[16] = "";
@@ -203,6 +209,10 @@ static uint32_t   tb_sig;
 #define ACT_TASKMGR     10
 #define ACT_INSTALLER   11
 #define ACT_REBOOT      12
+/* v2.92 上游经典开始菜单右栏入口（仅菜单动作码，不走应用表）。 */
+#define ACT_DOCUMENTS   90
+#define ACT_COMPUTER    91
+#define ACT_HELP        92
 
 /* 内置 GUI 应用注册表（开始菜单 / 任务栏 / 桌面快捷方式复用同一套图标与动作码）。 */
 typedef struct {
@@ -1161,10 +1171,17 @@ static void desk_item_render(block_id id) {
     block *hov = gui_hover_target();
     int hovered = hov && desk_in_subtree(hov, b);
     if (desk_sel == i) {
-        gui_fill_rect(b->x, b->y, b->w, b->h, tok->panel);
-        gui_draw_border(b->x, b->y, b->w, b->h, tok->accent, 2);
+        if (tok->flavor == FLAVOR_UPSTREAM) {
+            /* v2.92 上游：深蓝桌面上用亮蓝半透底 + 白框（panel 白底会刺眼） */
+            gui_fill_rect(b->x, b->y, b->w, b->h, tok->task_idle);
+            gui_draw_border(b->x, b->y, b->w, b->h, tok->desk_fg, 1);
+        } else {
+            gui_fill_rect(b->x, b->y, b->w, b->h, tok->panel);
+            gui_draw_border(b->x, b->y, b->w, b->h, tok->accent, 2);
+        }
     } else if (hovered) {
-        gui_draw_border(b->x, b->y, b->w, b->h, tok->border, 1);
+        gui_draw_border(b->x, b->y, b->w, b->h,
+                        tok->flavor == FLAVOR_UPSTREAM ? tok->bar_hi : tok->border, 1);
     }
 }
 
@@ -1356,7 +1373,7 @@ static void build_desktop_icons(block_id root_id) {
 
             blk_spec ic = spec_panel(LAYER_WORK, isz, isz, 0);
             ic.align_cross = XALN_CENTER;
-            ic.tint_role = 3;                  /* accent：跟主题令牌走 */
+            ic.tint_role = (gui_flavor() == FLAVOR_UPSTREAM) ? 5 : 3;  /* 上游：白图标；其余 accent */
             uint8_t icon_idx = desk_item_icon(shown, is_dir);
             block_id ic_id = b_icon(it, &ic, icon_idx);
             block *ic_b = btable_get(ic_id);
@@ -1368,6 +1385,7 @@ static void build_desktop_icons(block_id root_id) {
             desk_label(shown, desk_labels[i], sizeof(desk_labels[i]));
             blk_spec lb = spec_panel(LAYER_WORK, 0, 16, 0);   /* 自然宽 + 居中，文件名才像 Windows 图标下标签 */
             lb.role_bg = ROLE_NONE;            /* P0-1r：标签去面板底色条，继承桌面背景 */
+            lb.role_fg = ROLE_DESK_FG;         /* v2.92：标签随主题（原本=fg，上游白，小清新墨绿） */
             lb.bg = INHERIT_COLOR;
             lb.align_cross = XALN_CENTER;
             lb.wrap_lines = 1; lb.ellipsis = 1;
@@ -1474,6 +1492,17 @@ static void tb_btn_click(block_id id, int32_t lx, int32_t ly) {
     }
 }
 
+/* v2.92 上游主题：任务钮换装——活动亮蓝 / 空闲暗蓝 + 白字粗体 + 3D 凸起。 */
+static void tb_style_btn(block *bb, int active) {
+    const struct style *tok = gui_active_style();
+    if (!bb) return;
+    if (tok->flavor != FLAVOR_UPSTREAM) return;
+    bb->st.role_bg = ROLE_NONE;
+    bb->st.bg = active ? tok->task_active : tok->task_idle;
+    bb->st.role_fg = ROLE_DESK_FG;
+    if (tok->bold_title) bb->font_bold = 1;
+}
+
 static void tb_rebuild(void) {
     if (!taskbar_id || !tb_slot) return;
     block *slot = btable_get(tb_slot);
@@ -1499,10 +1528,11 @@ static void tb_rebuild(void) {
         block_id bid = b_row(tb_slot, &b);
         b.usr = e;
         blk_spec ic = spec_panel(LAYER_CHROME, 16, 16, 0);
-        ic.tint_role = 3;
+        ic.tint_role = (gui_flavor() == FLAVOR_UPSTREAM) ? 5 : 3;
         b_icon(bid, &ic, a->icon);
         b_text(bid, 0, e->label);
         e->btn = bid;
+        tb_style_btn(btable_get(bid), tb_is_active(e->inst_id));
         tb_n++;
     }
     int kind[TB_MAX];
@@ -1528,10 +1558,11 @@ static void tb_rebuild(void) {
         block_id bid = b_row(tb_slot, &b);
         b.usr = e;
         blk_spec ic = spec_panel(LAYER_CHROME, 16, 16, 0);
-        ic.tint_role = 3;
+        ic.tint_role = (gui_flavor() == FLAVOR_UPSTREAM) ? 5 : 3;
         b_icon(bid, &ic, tb_icon_for_act(act));
         b_text(bid, 0, e->label);
         e->btn = bid;
+        tb_style_btn(btable_get(bid), tb_is_active(e->inst_id));
         tb_n++;
     }
     layout_run();
@@ -1563,7 +1594,11 @@ static void tb_poll(void) {
         block *bb = btable_get(tb_ent[i].btn);
         if (!bb) continue;
         int act = tb_is_active(tb_ent[i].inst_id);
-        if (bb->focused != act) { bb->focused = act; gui_mark_dirty(bb->id); }
+        if (bb->focused != act) {
+            bb->focused = act;
+            tb_style_btn(bb, act);
+            gui_mark_dirty(bb->id);
+        }
     }
 }
 
@@ -1618,20 +1653,9 @@ static void clock_refresh(int force) {
 
 void gui_demo_build(void) {
     gui_style_load();   /* 开机 / 进桌面读取 /etc/style 档位，默认 app */
-    /* v2.82 A1.4: mirror the saved shell scheme onto the gui token palette.
-     * Only `light` has a matching TOK_LIGHT token; dark / solarized / mono
-     * fall back to TOK_DARK (no separate gui token exists for the latter). */
-    {
-        const char *sc = cdeconf_scheme();
-        if (sc && *sc && strcmp_probe(sc, "light") == 0)
-            gui_theme_set(TOK_LIGHT);
-        else
-            gui_theme_set(TOK_DARK);
-        /* I2: re-apply a persisted accent= on top of the scheme token. */
-        unsigned argb;
-        if (cdeconf_accent_rgb(&argb) == 0)
-            gui_token_set_accent((uint32_t)argb);
-    }
+    /* v2.92：先读个性化主题风格（/etc/desk.cfg skin=，探针可覆盖），
+     * 原本主题再回落 /etc/cde.conf 的 theme(light/dark) + accent。 */
+    theme_apply_cfg_token(theme_cfg_skin());
     block *root = gui_root_block();
     root->w = disp_w(); root->h = disp_h();
     root->pad_l = 64; root->pad_r = 64; root->pad_t = 64; root->pad_b = 64;
@@ -1640,6 +1664,7 @@ void gui_demo_build(void) {
     /* 桌面底色：全出血贴屏，忽略父级 padding。 */
     blk_spec bg = spec_panel(LAYER_BG, disp_w(), disp_h(), 0);
     bg.on_click = desk_blank_click;   /* P1-1：点桌面空白取消选中，不触发打开 */
+    bg.render = desk_bg_render;       /* v2.92：小清新壁纸图案（其余档 no-op） */
     block_id bg_id = b_rect(root_id, &bg);
     btable_get(bg_id)->bleed = 1;
 
@@ -1650,6 +1675,7 @@ void gui_demo_build(void) {
     /* 任务栏：全出血贴底，宽 = 屏宽，交叉轴 END 钉下边缘。高度两档：默认 32，高 48。 */
     taskbar_h = probe_tb_high ? DISP_TASKBAR + 16 : DISP_TASKBAR;
     blk_spec bar_tb = spec_panel(LAYER_CHROME, disp_w(), taskbar_h, 0);
+    bar_tb.role_bg = ROLE_TASKBAR;    /* v2.92：随主题渐变/配色（原本=原 bar 色） */
     bar_tb.align_cross = XALN_END;
     bar_tb.pad_l = 8; bar_tb.pad_r = 8;   /* v2.82 R1 P1-1: symmetric side padding */
     taskbar_id = b_row(root_id, &bar_tb);
@@ -1667,6 +1693,27 @@ void gui_demo_build(void) {
     start.role_bg = ROLE_PANEL;
     start.border_w = 1;
     start.on_click = gui_menu_toggle;
+    {
+        const struct style *tk = gui_active_style();
+        if (tk->flavor == FLAVOR_UPSTREAM) {
+            /* 上游：蓝色凸起 Start 钮 + 彩色四格窗徽 + 白色粗体 Start */
+            start.req_w = 84;
+            start.pad_l = 28; start.pad_r = 6;
+            start.icon = 0;
+            start.role_bg = ROLE_NONE;
+            start.bg = tk->task_active;
+            start.role_fg = ROLE_TITLE_FG;
+            start.border_w = 0;   /* v2.92：参考图 Start 为平蓝条，无粗黑外框 */
+            start.render = up_start_logo_render;
+        } else if (tk->flavor == FLAVOR_FRESH) {
+            /* 小清新：薄荷胶囊 Start 钮（圆角 + 无描边） */
+            start.role_bg = ROLE_NONE;
+            start.bg = tk->start_a;
+            start.role_fg = ROLE_TITLE_FG;
+            start.border_w = 0;
+            start.req_w = 76;
+        }
+    }
     start_id = b_button(taskbar_id, &start, trs("Start", "开始"));
     { block *sb0 = btable_get(start_id); if (sb0) sb0->click_on_up = 1; }
     /* 按钮自带文本（b_button 第三参），不要再挂第二个 text 叶子：
@@ -1674,18 +1721,26 @@ void gui_demo_build(void) {
 
     /* C1：运行实例按钮容器（Start 与时钟之间）；按钮由 tb_poll 按在跑实例填充。 */
     blk_spec tb_s = spec_panel(LAYER_CHROME, 0, 24, 0);
+    tb_s.role_bg = ROLE_NONE;   /* v2.92：透明槽，继承任务栏渐变（原先默认灰底） */
     tb_s.gap = 4;
     tb_s.align_cross = XALN_CENTER;
     tb_slot = b_row(taskbar_id, &tb_s);
 
     blk_spec clk_s = spec_panel(LAYER_CHROME, 180, 24, 0);
+    clk_s.role_bg = ROLE_NONE;  /* v2.92：透明，时钟叠在任务栏渐变上 */
     clk_s.align_main = ALN_END;
     clk_s.align_cross = XALN_CENTER;
     clk_s.pad_l = 4;
     clock_row = b_row(taskbar_id, &clk_s);
     blk_spec clk_txt = spec_panel(LAYER_CHROME, 64, 16, 0);
+    clk_txt.role_bg = ROLE_NONE;
     clk_txt.align_cross = XALN_CENTER;
+    clk_txt.role_fg = ROLE_DESK_FG;    /* v2.92：任务栏文字随主题（上游白/小清新墨绿） */
     clock_text_blk = b_text(clock_row, &clk_txt, "00:00:00");
+    if (gui_active_style()->bold_title) {
+        block *cb0 = btable_get(clock_text_blk);
+        if (cb0) cb0->font_bold = 1;
+    }
     clock_refresh(1);
 
     /* T-32：预览模式常驻角标（任务栏时钟左侧，不遮挡操作；跟令牌配色走）。 */
@@ -1747,12 +1802,104 @@ void gui_demo_build(void) {
     }
 }
 
+/* ================= v2.92 个性化主题风格（原本 / 小清新 / 上游） ============= */
+
+/* 依据持久层的主题风格 + 明暗档，把令牌推到活动样式。
+ * 小清新 / 上游 固定配色；原本主题沿用 /etc/cde.conf 的 theme + accent。 */
+static void theme_apply_cfg_token(int skin) {
+    const char *sc = cdeconf_scheme();
+    int light = sc && *sc && strcmp_probe(sc, "light") == 0;
+    gui_theme_set(gui_flavor_token(skin, light));
+    if (skin == FLAVOR_CLASSIC) {
+        unsigned argb;
+        if (cdeconf_accent_rgb(&argb) == 0)
+            gui_token_set_accent((uint32_t)argb);
+    }
+}
+
+/* 当前应生效的主题风格：探针覆盖优先，否则读 /etc/desk.cfg skin=。 */
+static int theme_cfg_skin(void) {
+    if (gui_probe_skin_override >= 0) return gui_probe_skin_override;
+    return cdeconf_skin();
+}
+
+/* 小清新壁纸图案：斜向波点 + 柔白云朵 + 薄荷小星点（底色渐变由 paint 按
+ * ROLE_BG + desk_grad 画；这里只叠图案，只在 fresh 档生效）。 */
+static void desk_bg_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b) return;
+    const struct style *tok = gui_active_style();
+    if (!tok->desk_pattern) return;
+    int W = b->w, H = b->h;
+    if (W <= 0 || H <= 0) return;
+    if (W > disp_w()) W = disp_w();
+    if (H > disp_h()) H = disp_h();
+    int bx = b->x, by = b->y;
+    /* 1) 柔白波点（48px 错行网格） */
+    for (int gy = 22; gy < H - 6; gy += 48) {
+        int off = ((gy / 48) & 1) ? 24 : 0;
+        for (int gx = 22 + off; gx < W - 6; gx += 48) {
+            gui_fill_round_rect(bx + gx, by + gy, 5, 5, 2, tok->desk_pat);
+        }
+    }
+    /* 2) 云朵：按位置预混的柔白圆角团（不透明，贴合渐变底色） */
+    {
+        static const int cl[4][3] = { { 7, 11, 132 }, { 57, 8, 156 }, { 72, 39, 118 }, { 10, 60, 124 } };
+        for (int i = 0; i < 4; i++) {
+            int cx = W * cl[i][0] / 100, cy = H * cl[i][1] / 100, cw = cl[i][2];
+            if (cw > W / 4) cw = W / 4;
+            uint32_t bgc = gui_mix_rgb(tok->desk_top, tok->desk_bot, cy * 256 / (H > 0 ? H : 1));
+            uint32_t cc = gui_mix_rgb(bgc, 0xFFFFFFu, 128);
+            gui_fill_round_rect(bx + cx, by + cy + 8, cw, 20, 10, cc);
+            gui_fill_round_rect(bx + cx + cw / 8, by + cy, cw * 5 / 10, 24, 12, cc);
+            gui_fill_round_rect(bx + cx + cw * 42 / 100, by + cy + 5, cw * 46 / 100, 18, 9, cc);
+        }
+    }
+    /* 3) 薄荷小星点（十字闪光）+ 点缀小圆 */
+    {
+        static const int sp[6][2] = { { 16, 30 }, { 44, 20 }, { 80, 24 }, { 26, 70 }, { 62, 62 }, { 88, 76 } };
+        for (int i = 0; i < 6; i++) {
+            int sx = W * sp[i][0] / 100, sy = H * sp[i][1] / 100;
+            gui_fill_rect(bx + sx - 5, by + sy, 11, 2, tok->desk_pat2);
+            gui_fill_rect(bx + sx, by + sy - 5, 2, 11, tok->desk_pat2);
+            gui_fill_rect(bx + sx - 1, by + sy - 1, 4, 4, tok->desk_pat2);
+            gui_fill_round_rect(bx + sx + 26, by + sy + 22, 6, 6, 3, tok->desk_pat2);
+        }
+    }
+}
+
+/* 上游 Start 按钮：彩色四格窗徽（红/绿/蓝/黄 2x2）叠在按钮左侧。 */
+static void up_start_logo_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b || b->w < 24 || b->h < 16) return;
+    int x = b->x + 7, y = b->y + (b->h - 17) / 2;
+    gui_fill_rect(x,      y,      8, 8, 0xE5484Du);
+    gui_fill_rect(x + 9,  y,      8, 8, 0x30B34Cu);
+    gui_fill_rect(x,      y + 9,  8, 8, 0x3B82F6u);
+    gui_fill_rect(x + 9,  y + 9,  8, 8, 0xF5B400u);
+}
+
+/* 切换个性化主题风格（设置页 / 终端 skin 命令共用）。
+ * persist=1 时落盘 /etc/desk.cfg skin=（探针覆盖态下不落盘）。 */
+void gui_skin_apply(int skin, int persist) {
+    if (skin < 0 || skin >= FLAVOR_N) return;
+    if (persist && gui_probe_skin_override < 0) cdeconf_save_skin(skin);
+    theme_apply_cfg_token(skin);
+    gui_settings_on_skin_change(skin);   /* 设置窗开着则延迟重建（窗控/圆角随档） */
+    gui_repaint_all();
+    gui_force_next_frame();
+}
+
 /* v2.82 R1 P0-1: live theme sync from the shell.  Maps the active scheme onto
  * the GUI token palette and forces the whole tree to repaint, so a desktop
  * that is already built follows `theme light|dark` immediately instead of
  * waiting for the next gui_demo_build().  If no tree exists yet this only
  * caches the token; gui_demo_build() re-derives it from cdeconf_scheme() too. */
 void gui_theme_sync_scheme(const char *scheme) {
+    /* v2.92：小清新 / 上游主题为固定配色，终端明暗切换不得覆盖风格档。 */
+    int flv = gui_flavor();
+    if (flv == FLAVOR_FRESH)    { gui_theme_set(TOK_FRESH);    gui_force_next_frame(); return; }
+    if (flv == FLAVOR_UPSTREAM) { gui_theme_set(TOK_UPSTREAM); gui_force_next_frame(); return; }
     if (scheme && *scheme && strcmp_probe(scheme, "light") == 0)
         gui_theme_set(TOK_LIGHT);
     else
@@ -2000,6 +2147,36 @@ static void shell_focus_or_launch(int act) {
     shell_app_launch(act);
 }
 
+/* 执行一个菜单动作码（v2.92：从 on_menu_row 抽出，供上游菜单的关机按钮等复用）。 */
+static void menu_run_action(int32_t arg) {
+    if (arg == ACT_SHUTDOWN || arg == ACT_REBOOT) {
+        /* R17: dirty-notepad guard, same rule as the terminal path.  Only
+         * a live notepad window can be dirty; a closed one must not block. */
+        int mode = (arg == ACT_REBOOT) ? 1 : 0;
+        if (gui_notepad_active() && gui_notepad_dirty()) {
+            const char *np = gui_notepad_path();
+            ser_write("SHUTDOWN: result=refused reason=notepad-dirty action=");
+            ser_write(mode ? "reboot" : "shutdown");
+            ser_write(" path="); ser_write(np ? np : "?");
+            ser_write("\n");
+            con_write("power: refused -- unsaved notepad (");
+            con_write(np ? np : "?");
+            con_write(")\n");
+            return;
+        }
+        sys_shutdown(mode);
+    } else if (arg == ACT_DOCUMENTS) {
+        fs_mkdir("/Documents");
+        gui_filemgr_open("/Documents");
+    } else if (arg == ACT_COMPUTER) {
+        gui_filemgr_open("/");
+    } else if (arg == ACT_HELP) {
+        gui_browser_open(0);
+    } else {
+        shell_app_launch((int)arg);
+    }
+}
+
 static void on_menu_row(block_id id, int32_t lx, int32_t ly) {
     block *row = btable_get(id);
     if (!row) return;
@@ -2019,25 +2196,7 @@ static void on_menu_row(block_id id, int32_t lx, int32_t ly) {
         break;
     case MENU_ROW_ACTION:
     case MENU_ROW_PIN:
-        if (arg == ACT_SHUTDOWN || arg == ACT_REBOOT) {
-            /* R17: dirty-notepad guard, same rule as the terminal path.  Only
-             * a live notepad window can be dirty; a closed one must not block. */
-            int mode = (arg == ACT_REBOOT) ? 1 : 0;
-            if (gui_notepad_active() && gui_notepad_dirty()) {
-                const char *np = gui_notepad_path();
-                ser_write("SHUTDOWN: result=refused reason=notepad-dirty action=");
-                ser_write(mode ? "reboot" : "shutdown");
-                ser_write(" path="); ser_write(np ? np : "?");
-                ser_write("\n");
-                con_write("power: refused -- unsaved notepad (");
-                con_write(np ? np : "?");
-                con_write(")\n");
-                break;
-            }
-            sys_shutdown(mode);
-        } else {
-            shell_app_launch((int)arg);
-        }
+        menu_run_action(arg);
         break;
     default:
         break;
@@ -2116,12 +2275,13 @@ static void menu_paint_sel(void) {
         int on = (i == menu_sel);
         r->focused = on;
         if (on) {
-            r->st.bg = tok->sel_bg;
-            r->st.fg = tok->sel_fg;
+            r->st.bg = tok->menu_sel_bg;
+            r->st.fg = tok->menu_sel_fg;
             r->st.role_bg = 0;
         } else {
             r->st.bg = 0; r->st.fg = 0;   /* 回落到角色色，不固化白色哨兵 */
-            r->st.role_bg = ROLE_BAR;
+            /* v2.92 上游：行底继承父栏（左白/右钢蓝），不再刷任务栏色 */
+            r->st.role_bg = (tok->flavor == FLAVOR_UPSTREAM) ? ROLE_NONE : ROLE_BAR;
         }
 #ifndef CATOS_PF_AB_DIRTY
         gui_mark_dirty(r->id);
@@ -2257,9 +2417,270 @@ static block_id menu_app_row(block_id parent, const shell_app_t *a, int pinned) 
     return rid;
 }
 
+
+/* ---- v2.92 上游主题：经典两栏开始菜单（白底左栏 + 钢蓝右栏） ------------ */
+static int menu_up_allprog = 0;
+
+static void menu_up_search_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b || b->w < 8 || b->h < 8) return;
+    int x = b->x, y = b->y, w = b->w, h = b->h;
+    gui_fill_rect(x, y, w, h, 0xFFFFFFu);
+    gui_draw_border(x, y, w, h, 0x000000u, 1);
+    gui_fill_rect(x + 1, y + 1, w - 2, 1, 0x6B7280u);
+    gui_fill_rect(x + 1, y + 1, 1, h - 2, 0x6B7280u);
+}
+
+static void menu_up_tri_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b) return;
+    for (int i = 0; i < 5; i++)
+        gui_fill_rect(b->x + 2 + i, b->y + 4 + i, 1, (5 - i) * 2, 0x000000u);
+}
+
+/* 右栏顶部向日葵头像（浅蓝底 + 黄瓣 + 棕盘 + 绿叶）。 */
+static void menu_up_avatar_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b || b->w < 16) return;
+    int x = b->x, y = b->y, w = b->w, h = b->h;
+    gui_fill_rect(x, y, w, h, 0xBFD9F2u);
+    gui_draw_border(x, y, w, h, 0x1E3A5Fu, 1);
+    int cx = x + w / 2, cy = y + h / 2 - h / 12;
+    int pr = w / 11; if (pr < 2) pr = 2;
+    int o  = w / 5;
+    static const int d8[8][2] = { {10,0},{0,10},{-10,0},{0,-10},{7,7},{-7,7},{7,-7},{-7,-7} };
+    for (int i = 0; i < 8; i++) {
+        int px = cx + d8[i][0] * o / 10, py = cy + d8[i][1] * o / 10;
+        gui_fill_round_rect(px - pr, py - pr, pr * 2, pr * 2, pr, 0xF7C948u);
+    }
+    gui_fill_round_rect(cx - o * 65 / 100, cy - o * 65 / 100, o * 130 / 100, o * 130 / 100, o * 65 / 100, 0x6B4226u);
+    gui_fill_rect(cx - 1, cy + o + pr, 2, h / 2 - o - pr, 0x3F7D3Au);
+    gui_fill_round_rect(cx + 1, cy + o + pr + 1, w / 5, h / 9, 2, 0x4CA64Cu);
+}
+
+static void menu_up_power_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b || b->w < 10) return;
+    int x = b->x, y = b->y, w = b->w, h = b->h;
+    uint32_t ink = 0xE5484Du;
+    int cx = x + w / 2;
+    gui_fill_rect(cx - 1, y + 1, 2, h / 2, ink);
+    gui_fill_rect(cx - w / 2 + 2, y + 4, 2, h - 6, ink);
+    gui_fill_rect(cx + w / 2 - 4, y + 4, 2, h - 6, ink);
+    gui_fill_rect(cx - w / 2 + 3, y + h - 4, w - 6, 2, ink);
+}
+
+static void menu_up_allprog_click(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    menu_up_allprog = !menu_up_allprog;
+    menu_refresh();
+}
+
+static void menu_up_shutdown_click(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    gui_menu_close();
+    menu_run_action(ACT_SHUTDOWN);
+}
+
+static block_id menu_up_app_row(block_id parent, const shell_app_t *a, int pinned) {
+    blk_spec row = spec_panel(LAYER_OVERLAY, 0, 30, 0);
+    row.role_bg = ROLE_NONE;
+    row.pad_l = 8; row.gap = 10; row.align_cross = XALN_STRETCH;
+    row.on_click = on_menu_row; row.on_rclick = on_menu_row_rclick;
+    block_id rid = b_row(parent, &row);
+    { block *r = btable_get(rid); if (r) r->click_on_up = 1; }
+    blk_spec ic = spec_panel(LAYER_OVERLAY, 18, 18, 0);
+    ic.role_bg = ROLE_NONE;
+    ic.tint_role = 3; ic.align_cross = XALN_CENTER;
+    b_icon(rid, &ic, a->icon);
+    block_id txid = b_text(rid, 0, app_label(a));
+    { block *tb = btable_get(txid); if (tb) tb->align_cross = XALN_CENTER; }
+    menu_register(pinned ? MENU_ROW_PIN : MENU_ROW_ACTION, a->act, rid);
+    return rid;
+}
+
+static void menu_up_feat_row(block_id parent, const shell_app_t *a, const char *nm) {
+    blk_spec row = spec_panel(LAYER_OVERLAY, 0, 42, 0);
+    row.role_bg = ROLE_NONE;
+    row.pad_l = 8; row.gap = 10; row.align_cross = XALN_STRETCH;
+    row.on_click = on_menu_row; row.on_rclick = on_menu_row_rclick;
+    block_id rid = b_row(parent, &row);
+    { block *r = btable_get(rid); if (r) r->click_on_up = 1; }
+    blk_spec ic = spec_panel(LAYER_OVERLAY, 24, 24, 0);
+    ic.role_bg = ROLE_NONE;
+    ic.tint_role = 3; ic.align_cross = XALN_CENTER;
+    b_icon(rid, &ic, a->icon);
+    block_id txid = b_text(rid, 0, nm);
+    { block *tb = btable_get(txid); if (tb) { tb->align_cross = XALN_CENTER; tb->font_bold = 1; } }
+    menu_register(MENU_ROW_ACTION, a->act, rid);
+}
+
+static void menu_up_build(block_id root_id) {
+    const struct style *tok = gui_active_style();
+    blk_spec menu = spec_panel(LAYER_OVERLAY, 0, 0, 1);
+    menu.role_bg = ROLE_NONE; menu.bg = 0xE8EDF4u; menu.role_fg = ROLE_FG;
+    menu.pad_l = menu.pad_r = menu.pad_t = menu.pad_b = 3;
+    menu.gap = 0;
+    menu_root = b_row(root_id, &menu);
+    block *mr = btable_get(menu_root);
+    mr->moved = 1;
+
+    /* 左栏：白底主列 */
+    blk_spec left = spec_panel(LAYER_OVERLAY, 238, 0, 0);
+    left.role_bg = ROLE_NONE; left.bg = 0xFFFFFFu; left.role_fg = ROLE_FG;
+    left.pad_l = 8; left.pad_r = 8; left.pad_t = 10; left.pad_b = 8;
+    left.gap = 2; left.align_cross = XALN_STRETCH;
+    block_id lid = b_column(menu_root, &left);
+
+    if (menu_search[0] || menu_up_allprog) {
+        blk_spec ac = spec_panel(LAYER_OVERLAY, 0, 0, 0);
+        ac.role_bg = ROLE_NONE;
+        ac.grow = 1; ac.align_cross = XALN_STRETCH;
+        ac.overflow = OVF_SCROLL;
+        block_id apps_col = b_column(lid, &ac);
+        const shell_app_t *sorted[SHELL_APP_N];
+        int sn = 0;
+        for (unsigned i = 0; i < SHELL_APP_N; i++) {
+            const shell_app_t *a = &shell_apps[i];
+            if (!a->visible) continue;
+            if (!menu_match(app_label(a), menu_search) &&
+                !menu_match(a->en, menu_search)) continue;
+            sorted[sn++] = a;
+        }
+        for (int i = 1; i < sn; i++) {
+            const shell_app_t *t = sorted[i]; int j = i - 1;
+            while (j >= 0 && app_ci_less(t->en, sorted[j]->en)) {
+                sorted[j + 1] = sorted[j]; j--;
+            }
+            sorted[j + 1] = t;
+        }
+        for (int i = 0; i < sn; i++) menu_up_app_row(apps_col, sorted[i], 0);
+    } else {
+        static const int feat[4] = { ACT_FILES, ACT_TERM, ACT_NOTEPAD, ACT_SETTINGS };
+        for (int i = 0; i < 4; i++) {
+            const shell_app_t *a = app_by_act(feat[i]);
+            if (!a) continue;
+            const char *nm = (i == 0) ? trs("My Computer", "我的电脑")
+                           : (i == 1) ? trs("Terminal", "终端")
+                           : (i == 2) ? trs("Editor", "记事本")
+                                      : trs("Settings", "设置");
+            menu_up_feat_row(lid, a, nm);
+        }
+        blk_spec sp = spec_panel(LAYER_OVERLAY, 0, 0, 0); sp.role_bg = ROLE_NONE; sp.grow = 1;
+        b_column(lid, &sp);
+        blk_spec sep = spec_panel(LAYER_OVERLAY, 0, 2, 0);
+        sep.role_bg = ROLE_NONE; sep.bg = 0x2F3D55u;
+        b_rect(lid, &sep);
+        blk_spec apr = spec_panel(LAYER_OVERLAY, 0, 28, 0);
+        apr.role_bg = ROLE_NONE;
+        apr.pad_l = 8; apr.gap = 6; apr.align_cross = XALN_STRETCH;
+        apr.on_click = menu_up_allprog_click;
+        block_id apid = b_row(lid, &apr);
+        blk_spec tri = spec_panel(LAYER_OVERLAY, 10, 12, 0);
+        tri.role_bg = ROLE_NONE;
+        tri.align_cross = XALN_CENTER; tri.render = menu_up_tri_render;
+        b_rect(apid, &tri);
+        block_id apt = b_text(apid, 0, trs("All programs", "所有程序"));
+        { block *tb = btable_get(apt); if (tb) { tb->align_cross = XALN_CENTER; tb->font_bold = 1; } }
+    }
+
+    /* 底部搜索框（内凹白框 + 放大镜 + 占位/已输入词） */
+    blk_spec sr = spec_panel(LAYER_OVERLAY, 0, 30, 0);
+    sr.role_bg = ROLE_NONE; sr.bg = 0xFFFFFFu; sr.role_fg = ROLE_FG;
+    sr.pad_l = 6; sr.pad_r = 6; sr.gap = 6; sr.align_cross = XALN_STRETCH;
+    sr.render = menu_up_search_render;
+    block_id srid = b_row(lid, &sr);
+    blk_spec mg = spec_panel(LAYER_OVERLAY, 14, 14, 0);
+    mg.role_bg = ROLE_NONE;
+    mg.tint_role = 3; mg.align_cross = XALN_CENTER;
+    b_icon(srid, &mg, 1);
+    blk_spec stx = spec_panel(LAYER_OVERLAY, 0, 16, 0);
+    stx.role_bg = ROLE_NONE;
+    stx.grow = 1; stx.align_cross = XALN_CENTER;
+    menu_search_text = b_text(srid, &stx,
+        menu_search[0] ? menu_search : trs(" Search programs and files", " 搜索程序和文件"));
+    { block *sb = btable_get(menu_search_text);
+      if (sb) { sb->render = menu_search_render; sb->st.fg = menu_search[0] ? 0x111827u : 0x6B7280u; } }
+
+    /* 右栏：钢蓝底 */
+    blk_spec rail = spec_panel(LAYER_OVERLAY, 172, 0, 0);
+    rail.role_bg = ROLE_NONE; rail.bg = tok->menu_rail_bg; rail.role_fg = ROLE_DESK_FG;
+    rail.pad_l = 10; rail.pad_r = 10; rail.pad_t = 12; rail.pad_b = 10;
+    rail.gap = 4; rail.align_cross = XALN_STRETCH;
+    block_id rid = b_column(menu_root, &rail);
+
+    blk_spec urow = spec_panel(LAYER_OVERLAY, 0, 46, 0);
+    urow.role_bg = ROLE_NONE;
+    urow.gap = 8; urow.align_cross = XALN_STRETCH;
+    block_id urid = b_row(rid, &urow);
+    blk_spec av = spec_panel(LAYER_OVERLAY, 40, 40, 0);
+    av.role_bg = ROLE_NONE;
+    av.align_cross = XALN_CENTER; av.render = menu_up_avatar_render;
+    b_rect(urid, &av);
+    {
+        blk_spec ut = spec_panel(LAYER_OVERLAY, 0, 16, 0);
+        ut.role_bg = ROLE_NONE;
+        ut.grow = 1; ut.align_cross = XALN_CENTER; ut.role_fg = ROLE_DESK_FG;
+        block_id utid = b_text(urid, &ut, "root");
+        block *utb = btable_get(utid); if (utb) utb->font_bold = 1;
+    }
+    blk_spec rsep = spec_panel(LAYER_OVERLAY, 0, 1, 0);
+    rsep.role_bg = ROLE_NONE; rsep.bg = 0x6C8FB5u;
+    b_rect(rid, &rsep);
+
+    {
+        static const int ract[4] = { ACT_DOCUMENTS, ACT_COMPUTER, ACT_SETTINGS, ACT_HELP };
+        static const uint8_t ricon[4] = { 3, ICON_APP_FILES, 2, 6 };
+        for (int i = 0; i < 4; i++) {
+            const char *nm = (i == 0) ? trs("Documents", "文档")
+                           : (i == 1) ? trs("Computer", "计算机")
+                           : (i == 2) ? trs("Control Panel", "控制面板")
+                                      : trs("Help and Support", "帮助和支持");
+            blk_spec rr = spec_panel(LAYER_OVERLAY, 0, 26, 0);
+            rr.role_bg = ROLE_NONE;
+            rr.pad_l = 6; rr.gap = 8; rr.align_cross = XALN_STRETCH;
+            rr.on_click = on_menu_row;
+            block_id rrid = b_row(rid, &rr);
+            { block *r = btable_get(rrid); if (r) r->click_on_up = 1; }
+            blk_spec ic = spec_panel(LAYER_OVERLAY, 16, 16, 0);
+            ic.role_bg = ROLE_NONE;
+            ic.tint_role = 5; ic.align_cross = XALN_CENTER;
+            b_icon(rrid, &ic, ricon[i]);
+            block_id txid = b_text(rrid, 0, nm);
+            { block *tb = btable_get(txid); if (tb) { tb->align_cross = XALN_CENTER; tb->st.role_fg = ROLE_DESK_FG; } }
+            menu_register(MENU_ROW_ACTION, ract[i], rrid);
+        }
+    }
+    blk_spec rsp = spec_panel(LAYER_OVERLAY, 0, 0, 0); rsp.role_bg = ROLE_NONE; rsp.grow = 1;
+    b_column(rid, &rsp);
+    {
+        blk_spec sdb = spec_panel(LAYER_OVERLAY, 0, 32, 1);
+        sdb.role_bg = ROLE_NONE; sdb.bg = 0x3F6CA3u; sdb.role_fg = ROLE_DESK_FG;
+        sdb.pad_l = 10; sdb.pad_r = 8; sdb.gap = 8; sdb.align_cross = XALN_STRETCH;
+        sdb.on_click = menu_up_shutdown_click;
+        block_id sdid = b_row(rid, &sdb);
+        { block *r = btable_get(sdid); if (r) r->click_on_up = 1; }
+        blk_spec pi = spec_panel(LAYER_OVERLAY, 12, 14, 0);
+        pi.role_bg = ROLE_NONE;
+        pi.align_cross = XALN_CENTER; pi.render = menu_up_power_render;
+        b_rect(sdid, &pi);
+        block_id sdt = b_text(sdid, 0, trs("Shut down", "关机"));
+        { block *tb = btable_get(sdt); if (tb) { tb->align_cross = XALN_CENTER; tb->font_bold = 1; tb->st.role_fg = ROLE_DESK_FG; } }
+    }
+}
+
 void gui_menu_open(void) {
     if (menu_open) return;
     block_id root_id = gui_root_block()->id;
+
+    menu_row_n = 0;
+    menu_grp_n = 0;
+    int up_menu = (gui_active_style()->flavor == FLAVOR_UPSTREAM);
+    block *mr = 0;
+    if (up_menu) {
+        /* v2.92 上游：经典两栏开始菜单 */
+        menu_up_build(root_id);
+    } else {
 
     blk_spec menu = spec_panel(LAYER_OVERLAY, 0, 0, 2);
     /* pad 6：圆角 r16 的弧内缩量 r*(1-cos45°)≈4.7px，内边距 ≥5 才能保证
@@ -2273,12 +2694,9 @@ void gui_menu_open(void) {
     /* Win10 骨架：根为左右两行栏——左窄栏（头像 + 弹簧 + 重启/关机），
      * 右主列（搜索 + 固定 + A–Z 全部应用）；宽 ≈1/3 屏，高按内容收敛贴任务栏上方。 */
     menu_root = b_row(root_id, &menu);
-    block *mr = btable_get(menu_root);
+    mr = btable_get(menu_root);
     mr->moved = 1;   /* 浮层固定锚点，根 STACK 布局不得改写其绝对位置 */
     mr->st.corner_radius = 16;   /* §16.1 菜单外框 r16 */
-
-    menu_row_n = 0;
-    menu_grp_n = 0;
 
     /* ---- 左窄栏 ---- */
     /* 76 宽 + 按钮 68：8px 字体下 "Shutdown"(8 字符=64px) 不再被裁尾。 */
@@ -2422,6 +2840,9 @@ void gui_menu_open(void) {
         }
     }
 
+    }   /* end !up_menu */
+    mr = btable_get(menu_root);
+
     layout_run();   /* ① shrink-to-content：按内容收敛自然宽高 */
     menu_natural_h = mr->h;
 
@@ -2438,7 +2859,7 @@ void gui_menu_open(void) {
     /* 宽 ≈1/3 屏；高按内容收敛（上限 = 可用区高），底边贴任务栏上方 MENU_GAP；
      * 列表超高（自然高 > max_h）时仍由内部 OVF_SCROLL 滚动。旧实现 mh=max_h
      * 把菜单强行撑满可用区，看起来上对齐贴顶。 */
-    int mw = max_w / 3;
+    int mw = up_menu ? 416 : max_w / 3;
     if (mw > max_w) mw = max_w;
     if (mw < 180) mw = 180;   /* 窄屏下限，保证两栏可读 */
     int mh = menu_natural_h;
@@ -2487,6 +2908,7 @@ void gui_menu_close(void) {
     gui_set_key_hook(0, 0);
     menu_row_n = 0; menu_sel = -1;
     menu_search[0] = 0; menu_search_text = 0;
+    menu_up_allprog = 0;
     menu_open = 0;
 }
 
@@ -7120,6 +7542,8 @@ static void gui_probe_app_icons(void) {
 }
 
 void gui_shell_cmd(const char *arg) {
+    /* v2.92：探针主题覆盖只在本条 gui 命令内有效，防跨命令串档。 */
+    gui_probe_skin_override = -1;
     if (arg && *arg) {
         if (!strcmp_probe(arg, "idem"))  { gui_probe_idempotent(); return; }
         if (!strcmp_probe(arg, "b12"))    { gui_probe_b12(); return; }
@@ -7402,6 +7826,7 @@ void gui_shell_cmd(const char *arg) {
     int probe_nav = 0;        /* 菜单键盘导航串口取证 */
     int shot_hov_gap = 0;              /* P1-1 小修：悬停条目留白（命中容器本身） */
     int shot_style = -1;   /* -1 保持档位；0 app；1 calm */
+    int shot_skin = -1;    /* v2.92 探针：0 原本 / 1 小清新 / 2 上游（不落盘） */
     /* 2026-12-09 UI-G2：资源管理器探针参数 */
     int fm_p_view = -1, fm_p_sort = -1, fm_p_asc = -1, fm_p_sidebar = -1;
     int fm_p_menu = 0, fm_p_info = 0, fm_p_tour = 0, fm_p_rects = 0;
@@ -7527,6 +7952,10 @@ void gui_shell_cmd(const char *arg) {
     if (rest) {
         if (style_contains(rest, "calm")) shot_style = 1;
         else if (style_contains(rest, "app")) shot_style = 0;
+        /* v2.92 主题风格探针：gui shot-xxx ... fresh|upstream|classic */
+        if (style_contains(rest, "fresh"))         { shot_skin = 1; gui_probe_skin_override = 1; }
+        else if (style_contains(rest, "upstream")) { shot_skin = 2; gui_probe_skin_override = 2; }
+        else if (style_contains(rest, "classic"))  { shot_skin = 0; gui_probe_skin_override = 0; }
         if (style_contains(rest, "light")) shot_tok = TOK_LIGHT;
         else if (style_contains(rest, "hc")) shot_tok = TOK_HIGH_CONTRAST;
         if (style_contains(rest, "high")) probe_tb_high = 1;
@@ -7612,6 +8041,7 @@ void gui_shell_cmd(const char *arg) {
     if (shot_appicons) gui_probe_app_icons();
     if (shot_reset) { gui_reset(); if (!free_sample && !flush_probe) gui_demo_build(); }
     if (shot_tok != TOK_DARK) gui_theme_set(shot_tok);
+    if (shot_skin >= 0) gui_theme_set(gui_flavor_token(shot_skin, 0));
     if (shot_style >= 0) gui_style_set(shot_style);
     if (shot_menu) {
         if (probe_search[0]) xcopy_local(menu_search, sizeof(menu_search), probe_search);

@@ -127,6 +127,7 @@ void icon_draw(block *b, uint32_t fg, uint32_t accent) {
     case 2:  color = tok->bg;     break;
     case 3:  color = tok->accent; break;
     case 4:  color = tok->border; break;
+    case 5:  color = tok->desk_fg; break;   /* v2.92 上游：桌面图标白色 */
     default: color = fg;          break;
     }
 

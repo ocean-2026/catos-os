@@ -811,11 +811,15 @@ void gui_canvas_demo(void) {
 
     /* 标题条：标签 + 关闭圆点。 */
     blk_spec title = cv_panel(LAYER_WORK, 704, 16, 0);
-    title.role_bg = ROLE_BAR; title.bg = INHERIT_COLOR;
+    title.role_bg = ROLE_TITLE; title.role_fg = ROLE_TITLE_FG; title.bg = INHERIT_COLOR;
     title.align_cross = XALN_STRETCH;
     title.align_main = ALN_SPACE_BETWEEN;
     block_id ibar = b_row(paint_root, &title);
-    b_text(ibar, 0, trs("Paint", "绘图"));
+    {
+        block_id ptid = b_text(ibar, 0, trs("Paint", "绘图"));
+        block *ptb = btable_get(ptid);
+        if (ptb && gui_active_style()->bold_title) ptb->font_bold = 1;
+    }
     gui_tbar_t tbar;
     gui_tbar_dots(ibar, &title, 16, paint_close_click, 0, 1, &tbar);
 

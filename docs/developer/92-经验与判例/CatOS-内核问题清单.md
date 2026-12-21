@@ -1597,3 +1597,16 @@ RESULT = GREEN
 **附加诊断（不改行为）**：`cpu_switch_to` 的 `ret` 前若读 `*(esp)` RA 越 .text 区间，ser_dump 该帧 5 个字 + prev->tid + ksp + 被踩槽偏移；或在 `paint()` / `cells[]` 迭代处加下标边界断言，排除 cells 越界写到主栈。
 
 **未决**：写踩主栈帧的具体代码路径尚未定位（候选：IRQ0 帧与任务上下文帧叠写、blit/字体栈缓冲溢出、GUI 块回调数组越界）；本轮静态分析未跑 QEMU、未改 kernel 源码。
+
+## v2.92 个性化主题（classic / fresh / upstream）绘制判例 2026-12-21
+
+本轮落地「设置 → 个性化」三套主题（原本主题 / 小清新 / 上游主题），踩到 5 个块化 GUI 绘制口径的坑，全部已修并实机复核，记此备查：
+
+1. **`paint_node_r` 用自身内容框裁自己的 body**：`g_clip = own`（`gui_eff_clip(b)` = 自身矩形扣 pad）后才 `paint_node_body(b)`，pad>0 的块自身外框 / 3D 边框 / render 回调全被裁掉。上游主题窗根 pad=2 → 外 1px 深蓝框(0x0A1736) + 内 1px 黑线整圈消失，只剩内容区；离屏 surface 清底是 `tok->panel` 白，所以肉眼看是"白边 2px + 无外框"。修法（`paint.c` `paint_node_r`）：body 用「整块矩形 ∩ parent」，子块帧口仍用 `own`。`paint_node_body_clipped` 本来就用 `clip_chain`（不含自身框）故只需改递归路径。
+2. **bleed 块自身 pad 泄漏成 gutter**：`gui_eff_clip` 对 `bleed=1` 块（任务栏 `pad_l=pad_r=8`）也按内容框当自身框 → 任务栏左右各 8px 不上色（classic 暗条、upstream 露亮灰条最显眼）。修法（`layout.c` `gui_eff_clip`）：`b->bleed` 分支自身框取整块矩形（其他 bleed 块 pad 均 0，无回归）。
+3. **`spec_panel()/st_panel()` 默认 `role_bg = ROLE_BAR`（CHROME/OVERLAY 层）**：透明行/槽/图标块若不清 `role_bg = ROLE_NONE`，会整块铺 `tok->bar`。classic（bar≈panel 系）不显眼，upstream `bar=0x9CA3AF` 灰 → 任务栏时钟槽灰块、开始菜单所有行灰底盖住左栏白底。修法：`tb_s/clk_s/clk_txt` 与 `menu_up_*` 的全部行/容器/图标块显式 `role_bg = ROLE_NONE`。
+4. **液态玻璃 `glass.c keep_collect()` 只认 `role_bg∈{PANEL,BG,BAR}`**：不在保留区的像素被 `glass_apply` 按 `blend(body, back, 8, 2)` 与模糊桌面 8:2 混合。上游开始菜单用显式 `st.bg`（白 #FFFFFF / 钢蓝 #265786 / 外框 #E8EDF4），会被压到 ~(205,208,214) 并串入桌面渐变，整张菜单发灰发蓝。修法：`keep_collect` 追加「显式不透明 bg（`st.bg && != NO_FILL_COLOR`）」也进保留区（菜单根宽 416×262 一条 keep 即罩住整张菜单）。
+5. **`gui_draw_border` 走 `gui_fill_rect` 受 `g_clip` 裁剪**：`bevel_window/bevel_panel/bevel_input` 的边框全靠第 1 条修复才真实落屏；未修前只看得见内缩 2px 的黑线（恰在内容框边界上）。
+6. **`struct style`（tokens.h）是双用途类型**：既是活动令牌调色板，又是 `block.st` 块级样式本体；新增令牌字段是 append-only 且会给每个 `block` 同步加体积，不可删改既有字段（本轮加 flavor/bevel/title_grad/... 共 29 个字段）。
+7. 探针观察（非内核 bug）：`tests/skin_292_probe.py` 13 场景一次 boot 一个 `gui shot-*`，整轮约 8 分钟；本轮有一轮后台探针在 fresh-settings-p 启动期静默消失（日志无 EXC/DONE，serial 停在启动期 SW:ARM-SW 刷屏），重跑即恢复，属环境抖动。
+

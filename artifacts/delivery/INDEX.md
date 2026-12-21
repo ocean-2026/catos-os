@@ -1,5 +1,11 @@
 # 交付索引
 
+## catos-v2.91.2.iso（v2.92 个性化主题：原本 / 小清新 / 上游，2026-12-21，HEAD a3ae1684 + 本轮改动）
+- 文件：`artifacts/delivery/catos-v2.91.2.iso`，12,847,104 B，sha256 `4f4e86b9c86b9d6801a348759e83a4765c4d2ee2d4573d152380979d501e5dc6`；内嵌载荷 `ISO_BLOB_SHA256=fc0ac3f5f4714fbaaf52a23e3f93133ae346bd1cb376e25be56b3bed90a1faa2`（offset 10,725,376 / size 2,080,584，`verify_iso_payload.py` = MATCH）
+- 变化：设置新增「个性化」页（导航第 2 项）：三张主题预览卡（原本的主题 / 小清新 / 上游主题）点击即时切换并落盘 `/etc/desk.cfg skin=`；下方明暗模式 / 强调色（仅原本主题生效）。三套主题引擎：原本主题保持原貌；小清新 = 薄荷奶油配色 + 圆角窗口/卡片 + 渐变标题条圆点 + 渐变壁纸（波点/云/星）+ 奶油纸面；上游主题 = 深蓝渐变桌面、蓝渐变标题条白粗字、经典 ▁□× 方块窗控、3D 凹凸边框、纯白纸面、蓝渐变任务栏 + 四色窗徽 Start 瓦片、两栏经典开始菜单（左白底 我的电脑/终端/记事本/设置+所有程序+搜索框；右钢蓝 root/文档/计算机/控制面板/帮助和支持/关机）。新增 `skin classic|fresh|upstream` 命令与 `gui shot-* classic|fresh|upstream` 探针。顺手修：任务栏左右 8px 未上色 gutter（gui_eff_clip bleed 整块框）、带 pad 顶层窗的外框/3D 边框被自身内容框裁掉（paint_node_r body 口径）、液态玻璃 keep 保留区追加显式 bg 面板（否则上游菜单被 8:2 压暗）。
+- 门禁/证据：`artifacts/skin-292-r2/`（13 场景 1280×1024：classic/fresh/upstream × desktop/menu/settings-p/notepad/files + upstream-term，串口全部 bad=- 无 PANIC/CRASH；`tests/skin_292_probe.py`）；`artifacts/skin-292-r3/`（终版复核 3 场景：upstream-menu / upstream-settings-p / classic-settings-p）。**未做项：全量 21 门 + install-boot 未跑**（本轮只跑主题探针）；`CATOS_VERSION` 仍 2.91.1（未获批准不改）。
+- 已知限制：上游 Start 瓦片保留 1px 黑描边（参考为柔和凸起）；fresh/upstream 下明暗模式/强调色不生效（副标题已注明）；#243 仍未根治（与主题线无关）。文档回填：`docs/developer/92-经验与判例/CatOS-内核问题清单.md` v2.92 节（5 条绘制判例）、`history.md` 3 条易错点、`全局待办总表.md` v2.92 快照、`artifacts/nightshift/回复要点/要点-2026-12-21.md`。
+
 ## catos-v2.91.iso（v2.91.1 构建 b39，2026-12-21，HEAD 70c5a8f8+；21 门 + install-boot GREEN）
 - 文件 `artifacts/delivery/catos-v2.91.iso`（= candidate-b39.iso），12,818,432 B，sha256 `027ba0d8f752f1074477366bd1a64133265e0621d9e5a73ae270a4968b81e30b`；payload kernel.bin sha256 `aea098c3450b264bb3c1c1a08e2e377ab80bf41c35161a30090f94a4500c757e`。重编复现 kernel.bin 哈希一致（确定性构建，build.log 在 `artifacts/gate/g16/`）。
 - 门禁证据：`artifacts/gate/g16/SUMMARY.txt` → `logs verified = 21/21`、`log content = OK`、`pixel groups = all groups PASS`、`RESULT = GREEN`；install-boot 分片 `EXIT rc=0`（11:21，SUMMARY 第15门仍记 NOT_RUN 因 finalize 无 install 记录口径）。g16 分片脚本 `tools/run_g16.sh`（每片 setsid 独立日志+断点续跑）。

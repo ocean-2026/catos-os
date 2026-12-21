@@ -215,7 +215,11 @@ static struct { int x, y, w, h; } keep[KEEP_MAX];
 
 static void keep_collect(block *b) {
     if (!b) return;
-    if ((b->st.role_bg == ROLE_PANEL || b->st.role_bg == ROLE_BG || b->st.role_bg == ROLE_BAR) && keep_n < KEEP_MAX) {
+    /* v2.92：显式不透明底的块（上游两栏开始菜单白底/钢蓝底等）也是内容面板，
+     * 必须保留不透明——否则液态玻璃按 8:2 混入模糊桌面，菜单整体发暗偏色。 */
+    if ((b->st.role_bg == ROLE_PANEL || b->st.role_bg == ROLE_BG ||
+         b->st.role_bg == ROLE_BAR ||
+         (b->st.bg && b->st.bg != NO_FILL_COLOR)) && keep_n < KEEP_MAX) {
         /* 外扩 1px：面板与父框之间的 1px 接缝由父底色构成，
          * 不扩会被玻璃吃掉——pixel corner 组左边/右边 46px 缺墨就是这个。 */
         keep[keep_n].x = b->x - 1; keep[keep_n].y = b->y - 1;
