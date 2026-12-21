@@ -318,8 +318,57 @@ static int  thread_detach(int tid);
  * returns when this task is rescheduled later, and GCC must keep the
  * callers' return paths alive (a noreturn here made the rescheduled
  * task return into optimized-away frames -> jump to garbage). */
+/* #243 b40 探针: 任务0被切走期间, 每个 IRQ0 阶段比对它保存帧前 5 个字是否被改写,
+ * 若变化则打印发现变化的阶段与当时 cur_task -> 定位写入者时间窗. 只读+极少量串口输出. */
+static uint32_t sw_ksp, sw_val[5]; static int sw_arm;
+void task_stack_watch(const char *where) {
+    if (!tasks[0].ksp) return;
+    if (cur_task == &tasks[0]) { sw_arm = 0; return; }
+    uint32_t ks = tasks[0].ksp;
+    uint32_t *p = (uint32_t *)ks;
+    if (!sw_arm || sw_ksp != ks) {
+        sw_ksp = ks; sw_arm = 1;
+        for (int i = 0; i < 5; i++) sw_val[i] = p[i];
+        ser_write("SW:ARM at="); ser_write(where); ser_hex(" ksp=", ks);
+        for (int i = 0; i < 5; i++) { ser_hex(" v=", p[i]); }
+        ser_write("\n");
+        return;
+    }
+    int ch = 0;
+    for (int i = 0; i < 5; i++) if (p[i] != sw_val[i]) ch = 1;
+    if (ch) {
+        ser_write("SW:CHG at="); ser_write(where);
+        ser_hex(" cur=", cur_task ? (uint32_t)cur_task->tid : 0xffffffffu);
+        ser_hex(" ks=", ks);
+        for (int i = 0; i < 5; i++) { ser_hex(" v=", p[i]); sw_val[i] = p[i]; }
+        ser_write("\n");
+    }
+}
 static void schedule_to(task_t *next) {
     task_t *prev = cur_task;
+    /* #243 b41: 在每次调度切换点检查任务0切走时保存的帧是否已被改写 */
+    if (prev == &tasks[0]) { sw_arm = 0; }
+    else if (tasks[0].ksp) {
+        uint32_t wks = tasks[0].ksp; uint32_t *wp = (uint32_t *)wks;
+        if (!sw_arm || sw_ksp != wks) {
+            sw_arm = 1; sw_ksp = wks;
+            for (int i = 0; i < 5; i++) sw_val[i] = wp[i];
+            ser_write("SW:ARM-SW cur="); ser_hex("", (uint32_t)prev->tid);
+            ser_hex(" next=", (uint32_t)next->tid); ser_hex(" ksp=", wks);
+            for (int i = 0; i < 5; i++) ser_hex(" v=", wp[i]);
+            ser_write("\n");
+        } else {
+            int ch = 0;
+            for (int i = 0; i < 5; i++) if (wp[i] != sw_val[i]) ch = 1;
+            if (ch) {
+                ser_write("SW:CHG-SW cur="); ser_hex("", (uint32_t)prev->tid);
+                ser_hex(" next=", (uint32_t)next->tid); ser_hex(" ksp=", wks);
+                ser_write(" old:"); for (int i = 0; i < 5; i++) ser_hex(" ", sw_val[i]);
+                ser_write(" new:"); for (int i = 0; i < 5; i++) { ser_hex(" ", wp[i]); sw_val[i] = wp[i]; }
+                ser_write("\n");
+            }
+        }
+    }
     /* #243 b39 方案①真正版: 任务0(shell/GUI 主循环)不再跑在 boot 主栈上,
      * 改为在 tasks_init() 分配的专属内核栈 task0_kstack 上运行(见 kernel.c),
      * 因此协作式 cpu_switch_to 的保存帧与任务内核栈不再交叉。原 b36/b37/b38

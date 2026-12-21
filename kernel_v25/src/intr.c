@@ -311,10 +311,14 @@ void isr_irq(int_frame_t *f) {
     case 0:
         timer_ticks++;
         { static int once0; if (!once0) { ser_dbg("[intr] irq0 fired\n"); once0 = 1; } }
+        { extern void task_stack_watch(const char *); task_stack_watch("irq0-a"); }
         usb_poll();                 /* v2.26 UHCI/HID keyboard polling */
+        { extern void task_stack_watch(const char *); task_stack_watch("irq0-after-usb"); }
         svga_tick();                         /* SVGA II FIFO UPDATE (25 Hz) */
         con_tick();                          /* BLINK phase + software cursor */
+        { extern void task_stack_watch(const char *); task_stack_watch("irq0-after-con"); }
         task_tick_wake();                    /* wake sleepers, set need_resched */
+        { extern void task_stack_watch(const char *); task_stack_watch("irq0-end"); }
         break;
     case 1:
         kb_irq();                            /* PS/2 scancodes -> ring buffer */

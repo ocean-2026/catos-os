@@ -8,3 +8,8 @@
 ## #243 b39 交付口径 2026-12-21 12:25
 - g16 在 b39（ISO 027ba0d8 / kernel aea098c3）上 21/21 GREEN + pixel 全 PASS + install-boot rc=0；delivery/catos-v2.91.iso 已刷新为 b39。
 - P0 仍开放：压测 5/6，第 6 轮 CRASH 0x2612010c（task0 专属栈保存帧被改写，写入者未定位）。结论：不得宣称 #243 已修复。
+
+## #243 b40/b41 探针（2026-12-21 13:43，未修复，仅取证）
+- b40：IRQ0 各阶段(task_stack_watch)比对任务0保存帧前5字——**0 次命中/从未 ARM**：IRQ0 触发时 cur_task 恒为 tasks[0]（GUI 休眠实际是切到 idle 任务 `cur=ffffffff next=tid0` 的极短往返，tick 未必落在窗口内）。
+- b41：改在 schedule_to 入口比对：ARM 打印 ksp 在 01286efc/01286f8c 交替、合法帧 `v=[01329340,0132936c,01328be0, ebp, 01003d64]`，round1 4861帧 no-crash；round2 2251帧 CRASH 但为 **#UD eip=000a0001（非 0x2612?0c 签名）**，CHG=0，疑似探针串口输出时序副作用或二次故障，需继续跑完 6 轮确认。
+- 意义：窗口锁定在 "任务0→idle 任务→任务0" 的 idle 运行段；若 CHG 命中，将同时给出 cur/next/新旧帧值。
