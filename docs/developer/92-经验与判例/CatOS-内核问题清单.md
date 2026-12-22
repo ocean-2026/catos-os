@@ -1633,3 +1633,18 @@ RESULT = GREEN
   - **已知误报**：b44 第 3 轮（`artifacts/pf-repro-20261221-225254/run-03/serial.log` 第 7738 行）出现 1 次 `VK:BAD next=00000000 prev=00000000 nk=0128cecc ra=00000001 st=00000002 cur=00000000`——是 `prev==next==tasks[0]` 自切换路径上 ksp 是 task0 运行时被自身栈改写的旧帧槽（帧内还见 `2612020c`）。守卫回滚后该轮继续正常跑完 5881 帧、无崩溃。修法（下轮）：`if (next == prev) 跳过 VK 校验直接 cpu_switch_to`。
 - **b42 WP 陷阱诊断归档**：`artifacts/review/v291/b42/{REPORT.txt,b42-diag.patch}`——CR0.WP 开（cpu.s 原只设 PG/PSE）后写保护陷阱可用（自测 `WP:TRAP n=00000001 eip=010046fd err=00000003 cr2=01290100`），但 idle 停靠窗口内对任务0停靠页的 CPU 写零命中；build5 崩 `#UD eip=000a0000` 疑探针副作用。附带经验：写回同值 CR3 不刷 TLB（要换不同 CR3 或 invlpg）。
 - **工具/环境教训**：后台压测（setsid nohup 起的 pf_repro）会被同会话里长 sleep 的 Bash 调用/Wait 连坐杀掉（exit 143，无 result.json、无 CRASH 标记）；被 SIGKILL 的重定向 python 日志因块缓冲丢尾 → 用 `python3 -u`；稳妥做法是租约空闲时前台 `timeout 285 python3 -u tests/pf_repro_mouse.py --runs 1 … --lease-minutes 6 --lease-wait 20`。
+
+### v2.92.2 收尾：开机自动进桌面 / pending 关机拦截 / sndtest frames=0（2026-12-22 傍晚，载荷 `072a9870…`）
+
+- **无盘 Live 不进桌面**：`shell.c boot_autostart()` 的 `#if GUI_AUTOSTART` 的 `#else` 分支只处理 preview / 已安装盘（desktop 或 diag-shell）/ 未安装挂盘（wizard-first）；
+  **无盘（`ata_drive_count()==0` 且未安装）掉进 else 什么都不做** → 停 `bare-shell` 文本 shell（v2.91.3 交付 ISO 用 README 的 `-cdrom` 直接复现）。
+  修：新增 else 分支 `BOOT:autostart desktop` + `cmd_gui(0)`。注意：门禁/探针驱动 `tests/qemu_driver.py force_text()` 原先盲打 `text`+`ret`+`y`+`ret` 会被桌面吞掉 → 已改为先查屏上提示符、没有则 `esc` 退出桌面回文本 shell 再回退原盲打；`_boot_branch()` 识别 `bare-shell`。
+- **`INIT: committed done` 后停登录卡片**：`gui/bootui.c gui_boot_login_flow()` 原先只在 `initstate_pending()` 时自动登录 system；done 态走 `bu_login_open()` 卡片（`GUI:login ready user=system users=2 pwset=0`）要人工输入。
+  修：done 态默认同样 `gui_session_login("system")`（`GUI:login auto system (autologin)`），仅 `/etc/cde.conf` 显式 `login=card` 才回卡片（opt-in）。
+- **纯盘启动跑的是盘上的 kernel**：`-boot order=c` 不带 ISO 时 `IB:boot=disk-stage1` → 盘内安装的 kernel（install-boot 写入）。所以「已装盘」实测必须用**当前 ISO 重新 install 装出的盘**；拿旧盘测出来的行为是旧内核的（本次第一轮 D1 就是旧内核 → 看到的是旧内核的登录卡片）。
+- **shutdown「无效果」根因**：`power.c sys_shutdown()` v2.91 加的首启闸门 `if (initstate_pending()) { sh_line("init",…,"refused"); ser_write("SHUTDOWN: result=refused reason=init-pending"); return -1; }` —— 只写串口、屏幕无提示、QEMU 不退出；无盘 Live（pending）的 shell `shutdown` / 开始菜单关机 / SAK 全部静默失败。v2.92.2 移除该拦截（事务化 initstate 本身允许 pending 中途断电；一次性 `shutdown_in_progress` 与 notepad-dirty 守卫保留）。Live 无盘 `SHUTDOWN: clean-mark=fail` 属预期（无 FAT 卷可标）。
+- **`sndtest` frames=0（真发声却报 FAIL）根因**：`snd.c snd_play_fmt()` 的 ES1371 / AC97 / CS4231A 三个分支直接 return 后端 play 函数，**从不写 static `snd_last_frames`**（只有 SB16/PCSPK/OPL2/HDA 写）→ `SND_INFO_LASTFRAMES` 恒 0 → v2.91 判据 `frames>0` 必 FAIL。修：`snd.h/snd.c` 新增 `snd_note_last_frames(n)`，三后端成功提交后记账（es1371 记转换后 n，ac97 记 n，cs4231a 记 n）。修后 ES1370 `frames=00004000`、AC97 `frames=00003c00`；宿主 `-audiodev wav` 抓到的 wav 有真实 440Hz 波形（peak 55%=amp70/127）。
+- **32MB 内存结论（实测）**：物理 32MB=8192 帧；内核 `.bss` 8.5MB（`_bss_end=0x01a82488`，最大 `fat_cache` 4MB）→ `frames_count=1405`（5.5MB）；
+  GUI shadow 3.75MB（`heap_after=3936256`）之后 surface 池只能拿 120KB（`SURF:stat alloc_fail` 514+，`deg=1`）→ 任务栏/开始菜单不渲染。
+  48MB 仍降级（alloc_fail 403）；**64MB 起 alloc_fail=0 / deg=0 / heap 20.4MB / pool 4.05MB 与 256MB 一致 = 最小可行**。
+  `SB:alloc fail 8000000 B scrollback disabled` 在 32MB 下自动降级不致命。空闲帧率 30fps、单帧 ~15–17ms（与内存无关，`gui_idle_loop` 每 3 tick 一帧 `gui_frame()`）。

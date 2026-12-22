@@ -258,16 +258,12 @@ int sys_shutdown(int mode) {
      * of draining the FS / marking volumes a second time. */
     if (shutdown_in_progress) return -1;
 
-    /* v2.91: first-time setup gate.  Until setup commits `done` (password set
-     * and at least one ordinary account created), every shutdown / reboot
-     * path is refused -- menu, SAK panel, shell and any syscall that routes
-     * here.  An interrupted setup is left pending so the next boot repeats
-     * the flow.  The refusal is recorded on the SHUTDOWN: line. */
-    if (initstate_pending()) {
-        sh_line("init", "none", "no", "none", "refused");
-        ser_write("SHUTDOWN: result=refused reason=init-pending\n");
-        return -1;
-    }
+    /* v2.92.2: 移除 v2.91 的首启 pending 关机拦截。
+     * 现场：无盘 Live / 首启 pending 态下 shutdown 只写一行串口
+     * `SHUTDOWN: result=refused reason=init-pending` 就返回，屏幕无任何
+     * 反馈、QEMU 也不退出 → 用户观感「shutdown 无效果」。
+     * 事务化设计本身保证 pending 中途断电安全（下次开机仍 pending 重演），
+     * 所以不再拦截：shutdown / reboot 任何 init 阶段都走完整落盘 + 断电路径。 */
 
     shutdown_in_progress = 1;
 

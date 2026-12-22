@@ -512,7 +512,9 @@ int es1371_play_ex(const void *pcm, uint32_t frames, uint32_t rate,
     uint32_t n = snd_convert(es_stage, sizeof(es_stage), 1 /*S16*/, 2,
                              actual, pcm, frames, fmt, ch, rate);
     if (!n) return -22;
-    return es1371_play_s16(es_stage, n, actual);
+    int rc = es1371_play_s16(es_stage, n, actual);
+    if (rc == 0) snd_note_last_frames(n);
+    return rc;
 }
 
 int es1371_playing(void) {

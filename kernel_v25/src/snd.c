@@ -682,6 +682,8 @@ static int hda_play_adapter(const void *pcm, uint32_t frames, uint32_t rate,
 }
 #endif
 
+void snd_note_last_frames(uint32_t n) { snd_last_frames = n; }
+
 int snd_play_fmt(const void *pcm, uint32_t frames, uint32_t rate,
                  int fmt, int ch) {
     if (!snd_up) return -8;

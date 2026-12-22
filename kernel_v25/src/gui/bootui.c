@@ -29,6 +29,7 @@
 #include "user.h"
 #include "initstate.h"
 #include "cdeconf.h"
+#include "cfg.h"
 #include "serial_log.h"
 #include "catos_version.h"
 #include "kstring.h"
@@ -1117,10 +1118,20 @@ int gui_boot_login_flow(void) {
     if (rc < 0 || gui_should_exit()) return 0;
     /* v2.91: first-time setup is still pending.  Skip the login card: the
      * session auto-logs in as the built-in system account (no password) and
-     * goes straight to the desktop.  Power / reboot are refused until setup
-     * commits `done` (sys_shutdown gate). */
-    if (initstate_pending()) {
-        ser_write("GUI:login auto system (init pending)\n");
+     * goes straight to the desktop.
+     * v2.92.2: 用户要求「开机自动进 desktop，无需人工输入」。完成态（init
+     * 已 commit）默认也自动登录 system 直入桌面；只有 /etc/cde.conf 显式写
+     * `login=card` 时才回到登录卡片（交互自检/多用户场景可 opt-in）。 */
+    int want_card = 0;
+    if (!initstate_pending()) {
+        char lv[16];
+        if (cfg_get("/etc/cde.conf", "login", lv, sizeof(lv)) == 1 &&
+            lv[0] == 'c' && lv[1] == 'a' && lv[2] == 'r' && lv[3] == 'd')
+            want_card = 1;
+    }
+    if (!want_card) {
+        ser_write(initstate_pending() ? "GUI:login auto system (init pending)\n"
+                                      : "GUI:login auto system (autologin)\n");
         if (gui_session_login("system") == 0) {
             gui_force_next_frame();
             return 1;

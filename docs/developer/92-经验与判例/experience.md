@@ -150,3 +150,8 @@ CatOS[v2.91.1] 启动期预初始化代码访问文件系统的判据：任何�
 CatOS[经验] #243 崩溃几何恒定：pre-fault esp = ksp − 0x7c（int_frame_t 布局：f = ksp−0x90，E = &f->esp = ksp−0x7c），0x2612??0c 是被踩帧里的野栈字（低字节恒 0x0c）。
 CatOS[经验] 归因用「对照实验」：同一源码只差一组探针（带探针 5/6 崩 vs 摘探针 10 轮连续 no-crash）比单看崩溃现场更能定因；诊断钩子写串口会改变时序/热路径，本身可能是故障源。
 CatOS[经验] 崩溃现场取符号/地址必须每次重建后现跑 `nm -n kernel_v25/build/kernel.pe`，旧地址作废。
+
+CatOS[经验] 用户说「shutdown 没效果」先分三问：串口有没有 `SHUTDOWN: result=refused reason=…`（被闸门静默拒绝，屏上无提示）→ 有没有 `stage=done … result=poweroff`（发出了但固件没断）→ 还是根本没到 `sys_shutdown`（入口没接）。本次是 v2.91 `initstate_pending()` 闸门静默拒绝；事务化 initstate 本来允许 pending 断电，闸门可删。
+CatOS[经验] 「开机自动进桌面」要按启动状态矩阵取证：无盘 Live / 已装盘 pending / 已装盘 done / 带 /etc/TEXTBOOT 或 /etc/autostart 的夹具盘 / wizard-first。用串口锚点 `BOOT:autostart …` `IB:desktop-up` `GUI:bootanim done` `GUI:login auto system (init pending|autologin)` / `GUI:login ready`（卡片）`GUI:desktop ready` 逐条对，截图只做旁证。
+CatOS[经验] 32MB 内存核算顺序：`nm -S kernel.pe` 看 `.bss` 与 `_bss_end` → `frames_count=(mem_top-_bss_end)/4096` → 扣 GUI shadow（串口 `GUI:shadow mode=1 … bytes= heap_after=`）→ 看 `SURF:stat alloc_fail/deg/pool_peak` 与 `SB:alloc fail` 降级行。判断「够不够」以 `deg=0 && alloc_fail=0 && pool_peak≈4MB` 为准，不看开机是否成功、帧率数字（降级直画时帧率反而更高）。
+CatOS[经验] 宿主侧音频验收最小集：`-audiodev wav,id=snd0,path=…` + `-device es1370,audiodev=snd0`（或 `AC97`），guest `sndtest 440 600 44100 1 2 70 0`；宿主 wav 读 RIFF 头（ch/sw/rate/nframes）、算 peak/RMS/非零占比/左声道向上过零主频，再和串口 `[sndtest] frames= native= back=` 交叉核对。

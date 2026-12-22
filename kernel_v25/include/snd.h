@@ -118,6 +118,10 @@ int      snd_play_fmt(const void *pcm, uint32_t frames, uint32_t rate,
                       int fmt, int ch);
 uint32_t snd_caps(void);
 int      snd_volume(int pct);       /* 0..100, applies software gain       */
+/* v2.92.2: backend adapters that bypass snd_play_fmt's own frame accounting
+ * (ES1371 / AC97 / CS4231A) report the frame count they actually queued so
+ * SND_INFO_LASTFRAMES / `sndtest` reflects real playback instead of 0. */
+void     snd_note_last_frames(uint32_t n);
 
 /* Shared integer-only converter used by every backend.  Volume gain is
  * applied here so PCM devices that lack a mixer still obey snd_volume(). */

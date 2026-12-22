@@ -304,3 +304,8 @@ CatOS[经验] “重启仍花屏/开始菜单左上角彩色噪声”类现象�
 - CatOS[易错点] **后台压测进程会被同会话的长 Bash 调用/Wait 连坐杀掉（exit 143）**：`setsid nohup python3 -u tests/pf_repro_mouse.py … &` 起的长任务可能在某次长 sleep/等待后静默消失（无 result.json、无 CRASH 标记）→ 改前台 `timeout 285 python3 -u … --runs 1`，或每轮单独起+只短命令轮询；重定向日志要 `python3 -u`（被 SIGKILL 时块缓冲会丢尾）。
 - CatOS[易错点] **serial 日志含 NUL 字节**：`grep`/`tail` 前先 `tr -d '\000'`。
 - CatOS[易错点] **写回同值 CR3 不刷 TLB**（要换不同 CR3 或 invlpg）；CatOS 原 cpu.s 只设 CR0.PG/PSE，未置 CR0.WP → ring0 写忽略 PTE.RW，想用写保护陷阱诊断必须先置 WP。
+- CatOS[易错点] **纯盘启动（`-boot order=c`，无 ISO）跑的是盘里 install 写入的 kernel**：`IB:boot=disk-stage1` 加载盘内 kernel.bin → 拿旧 install-boot 盘测「新源码行为」得到的是旧内核结论。要做「已装盘」实测必须用当前 ISO 重跑 install（`tools/gate_install_boot.sh --no-build --out <dir>`）拿它输出的 `disk.img`（含新 kernel）再测。
+- CatOS[易错点] **无盘 Live 改「自动进桌面」后，所有 `disk=None` 门禁的 `force_text()` 盲打 `text/y` 会被 GUI 吞键**：先查 0xB8000 有没有提示符；没有就发 `esc`（桌面/开机动画无浮层时 `esc → gui_request_exit → cmd_gui 返回 → 文本 shell`），再回退原 `text/ret/y/ret`。另外 `_boot_branch()` 要认 `IB:boot-branch=bare-shell`，否则 `wizard_wait` 空等 45 s。
+- CatOS[易错点] **QEMU HMP `mouse_move` 相对位移在本机 1280x1024 桌面约 0.962 缩放**：目标面板像素 (54,923) 要发 (56,960) 才落准（截图核对指针白块位置后再点）。上游开始菜单左栏底部依次「重启」(y≈888) /「关机」(y≈923)，点偏一行就是 reboot。
+- CatOS[易错点] **`sndtest` 报 `frames=0` 但宿主 wav 有声 ≠ 声卡坏**：ES1371/AC97/CS4231A 分支不写 `snd_last_frames`；宿主 wav 用 size/时长/peak/RMS/非零占比/过零主频交叉核对（QEMU wav 后端固定 44100/S16/2ch，48k 设备会被重采样，主频 440×44100/48000≈404Hz）。
+- CatOS[易错点] **32MB 实测：内核 `.bss` 8.5MB（`_bss_end 0x01a82488`，`fat_cache` 占 4MB）导致只剩 5.5MB 帧**；GUI shadow 3.75MB + surface 池 4.05MB 放不下 → `deg=1` 任务栏不画。最小可行 64MB（48MB 仍 alloc_fail 403）。空闲 30fps×15–17ms 与内存无关。

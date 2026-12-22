@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""v2.92.2 32MB 内存适配实测（最终交付 ISO，无盘 Live → 自动桌面）。
+
+对 QEMU_MEM=256 与 QEMU_MEM=32 各测一轮：
+  - 开机 → GUI:desktop ready 墙钟（从 Popen 起算）
+  - 桌面空闲 10s 窗口内的 GUI:frame 打点（帧耗时 us / 帧间隔）
+  - SURF:stat 末值（alloc_fail / surf / degraded / heap）
+  - Esc 回文本 shell 后 `mem` 的 VGA 文本（Total / PMM used / free frames）
+  - 截图 desktop 与 mem 文本屏
+结果写 artifacts/review/v2922/mem32.json + 控制台表格。
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+import qemu_driver as qd  # noqa: E402
+
+ART = os.path.join(REPO, "artifacts", "review", "v2922")
+ISO = os.environ.get("V2922_ISO", os.path.join(REPO, "artifacts", "delivery", "catos-v2.92.2.iso"))
+LEASE_SH = os.path.join(REPO, "tools", "qemu_lease.sh")
+OWNER = "v2922-mem32"
+PORT = int(os.environ.get("V2922_MEM_PORT", "4770"))
+
+
+def lease(action, minutes=10):
+    args = ["sh", LEASE_SH, action]
+    if action == "acquire":
+        args += [OWNER, str(minutes)]
+    elif action == "release":
+        args += [OWNER]
+    r = subprocess.run(args, capture_output=True, text=True, timeout=1800)
+    if action == "acquire" and r.returncode != 0:
+        raise RuntimeError("lease acquire denied: %s %s" % (r.stdout, r.stderr))
+    return r
+
+
+def rd(path):
+    try:
+        return open(path, "rb").read().decode("latin-1", "replace")
+    except OSError:
+        return ""
+
+
+def shot(sock, png):
+    ppm = png[:-4] + ".ppm"
+    for p in (ppm, png):
+        if os.path.exists(p):
+            os.remove(p)
+    for _ in range(12):
+        try:
+            qd.cmd(sock, "screendump %s" % ppm, 0.5)
+        except Exception:
+            pass
+        if os.path.exists(ppm) and os.path.getsize(ppm) > 0:
+            break
+        time.sleep(0.5)
+    try:
+        from PIL import Image
+        Image.open(ppm).save(png)
+        os.remove(ppm)
+    except Exception as e:  # noqa: BLE001
+        print("   shot failed:", e)
+
+
+def one(mem_mb, port):
+    tag = "m%d" % mem_mb
+    sp = os.path.join(ART, "mem32-%s.serial.log" % tag)
+    if os.path.exists(sp):
+        os.remove(sp)
+    os.environ["QEMU_MEM"] = str(mem_mb)
+    print("== QEMU_MEM=%d ==" % mem_mb)
+    t0 = time.time()
+    proc, sock = qd.boot(qd.find_qemu(), ISO, port, disk=None, serial=sp)
+    out = {"mem_mb": mem_mb}
+    try:
+        ok = False
+        while time.time() - t0 < 70:
+            if "GUI:desktop ready" in rd(sp):
+                ok = True
+                break
+            time.sleep(0.25)
+        out["desktop_ready"] = ok
+        out["t_desktop_s"] = round(time.time() - t0, 2)
+        print("   desktop_ready=%s in %.2fs" % (ok, out["t_desktop_s"]))
+        time.sleep(2.0)
+        shot(sock, os.path.join(ART, "mem32-%s-desktop.png" % tag))
+        # idle window: 10 s
+        a = len(rd(sp))
+        ta = time.time()
+        time.sleep(10.0)
+        seg = rd(sp)[a:]
+        tb = time.time()
+        fr = re.findall(r"GUI:frame n=(\d+) us=(\d+)", seg)
+        ns = [int(n) for n, _ in fr]
+        us = [int(u) for _, u in fr]
+        out["idle_frames_logged"] = len(fr)
+        if ns:
+            dfr = (ns[-1] - ns[0]) if len(ns) > 1 else (ns[0] - 0)
+            out["idle_fps"] = round(dfr / max(0.001, tb - ta), 2)
+        out["idle_us_avg"] = round(sum(us) / len(us), 1) if us else None
+        out["idle_us_max"] = max(us) if us else None
+        surf = re.findall(r"SURF:stat pool_used=(\d+) pool_peak=(\d+) alloc_fail=(\d+) surf=(\d+) deg=(\d+) heap=(\d+)", rd(sp))
+        if surf:
+            u, pk, af, sf, dg, hp = [int(v) for v in surf[-1]]
+            out.update(surf_alloc_fail=af, surf=sf, degraded=dg, heap=hp, pool_peak=pk)
+        # Esc → text shell → mem
+        qd.sendkey(sock, "esc", 1.0)
+        pr = qd.wait_for_prompt(sock, timeout=20.0, poll=0.4)
+        out["shell_prompt"] = pr
+        if pr:
+            qd.type_text(sock, "mem", 0.05)
+            qd.sendkey(sock, "ret", 1.2)
+            scr = qd.read_screen(sock)
+            out["mem_screen"] = scr
+            shot(sock, os.path.join(ART, "mem32-%s-mem.png" % tag))
+            for l in scr.splitlines():
+                if any(k in l for k in ("Total approx", "PMM allocator", "Upper memory", "Lower memory")):
+                    print("   mem| " + l.strip()[:120])
+        print("   idle: frames_logged=%s fps=%s us_avg=%s us_max=%s" % (
+            out.get("idle_frames_logged"), out.get("idle_fps"), out.get("idle_us_avg"), out.get("idle_us_max")))
+        print("   surf: alloc_fail=%s surf=%s deg=%s heap=%s pool_peak=%s" % (
+            out.get("surf_alloc_fail"), out.get("surf"), out.get("degraded"),
+            out.get("heap"), out.get("pool_peak")))
+    finally:
+        qd.kill_qemu(proc)
+    return out
+
+
+def main():
+    os.makedirs(ART, exist_ok=True)
+    which = sys.argv[1:] or ["256", "32"]
+    lease("acquire", 12)
+    res = []
+    try:
+        for i, m in enumerate(which):
+            res.append(one(int(m), PORT + i))
+    finally:
+        lease("release")
+    path = os.path.join(ART, "mem32.json")
+    old = []
+    if os.path.exists(path):
+        try:
+            old = json.load(open(path))
+        except Exception:
+            old = []
+    keep = [r for r in old if r.get("mem_mb") not in {x["mem_mb"] for x in res}]
+    json.dump(keep + res, open(path, "w"), indent=1)
+    for r in res:
+        print({k: v for k, v in r.items() if k != "mem_screen"})
+
+
+if __name__ == "__main__":
+    main()

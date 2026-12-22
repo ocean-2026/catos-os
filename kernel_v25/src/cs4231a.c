@@ -272,7 +272,9 @@ int cs4231a_play_ex(const void *pcm, uint32_t frames, uint32_t rate,
                              actual, pcm, frames, fmt, ch, rate);
     if (!n) return -22;
     if (n > CS4231A_MAX_FRAMES) n = CS4231A_MAX_FRAMES;
-    return cs_start(n * 4u, n, (int)(code | FMT_STEREO | FMT_S16));
+    int rc = cs_start(n * 4u, n, (int)(code | FMT_STEREO | FMT_S16));
+    if (rc == 0) snd_note_last_frames(n);
+    return rc;
 }
 
 /* Playback with an explicit format word (rate-code sweep for calibration).

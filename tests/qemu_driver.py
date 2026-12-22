@@ -343,18 +343,34 @@ def force_text(s, settle=16.0):
     """
     time.sleep(settle)
     pat = re.compile(r"catos:[^\n]*[\$#]")
+
+    def _up():
+        try:
+            return bool(pat.search(read_screen(s)))
+        except Exception:
+            return False
+
+    if _up():
+        return
+    # v2.92.2: 无盘 Live 也自动进桌面（bootanim → 自动登录 system → gfx24 桌面）。
+    # GUI 期间文本后端不拥有 0xB8000，盲打 `text` 会被 GUI 吞掉。桌面（或开机
+    # 动画）阶段没有浮层时 Esc → gui_request_exit → cmd_gui 返回 → 回文本 shell；
+    # 所以每一轮先 Esc 一枪并等提示符，再退回既有的 text/ret/y/ret 盲打。
     for attempt in range(3):
+        sendkey(s, "esc", 1.0)
+        dl = time.time() + 6.0
+        while time.time() < dl:
+            if _up():
+                return
+            time.sleep(0.5)
         type_text(s, "text")
         sendkey(s, "ret", 1.0)
         sendkey(s, "y", 0.5)
         sendkey(s, "ret", 1.5)
-        deadline = time.time() + 20.0
+        deadline = time.time() + 14.0
         while time.time() < deadline:
-            try:
-                if pat.search(read_screen(s)):
-                    return
-            except Exception:
-                pass
+            if _up():
+                return
             time.sleep(2.0)
 
 
@@ -375,6 +391,10 @@ def _boot_branch(serial_path):
         return "installed"
     if "IB:boot-branch=wizard-first" in t:
         return "wizard"
+    if "IB:boot-branch=bare-shell" in t:
+        # v2.92.2: 无盘 Live 也会在打出 bare-shell 后 BOOT:autostart desktop 进桌面；
+        # 回 "bare" 只为提前结束 wizard_wait 的 45s 空等（不触发任何取消键）。
+        return "bare"
     return None
 
 
@@ -429,11 +449,21 @@ def reach_text_shell(s, serial_path=None, timeout=120.0, wizard_wait=45.0):
             sendkey(s, "ret", 1.2)      # 确认取消 -> cancel to=shell
             sendkey(s, "ret", 1.0)      # 兜底：个别路径多一次
     dl = time.time() + timeout
+    # v2.92.2: 无盘 Live 与 done 态已装盘开机自动进桌面（不再停在文本 shell）。
+    # 0xB8000 提示符在 GUI 期间不可见，串口也没有 `shell prompt ready`；
+    # 桌面/开机动画无浮层时 Esc → gui_request_exit → cmd_gui 返回 → 文本 shell。
+    # 每隔 8 s 补一枪 Esc（最多 6 次），直到提示符/串口就绪。
+    next_esc = time.time() + (8.0 if branch in ("bare", "installed") else 4.0)
+    esc_left = 0 if branch == "wizard" else 6
     while time.time() < dl:
         if wait_for_prompt(s, timeout=1.0):
             return True
         if serial_path and _serial_has(serial_path, "shell prompt ready"):
             return True
+        if esc_left > 0 and time.time() >= next_esc:
+            sendkey(s, "esc", 0.6)
+            esc_left -= 1
+            next_esc = time.time() + 8.0
         time.sleep(1.0)
     return False
 

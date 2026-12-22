@@ -193,6 +193,7 @@ int ac97_play(const void *pcm, uint32_t frames, uint32_t rate,
     brw8(PO_CR, (uint8_t)(CR_RPBM | CR_IOCE | CR_LVBIE));
 
     ac_frames = n;
+    snd_note_last_frames(n);
     ac_start_tick = timer_ticks;
     ac_play_ticks = (n * 100u) / 48000u + 3u;   /* bounded fallback */
     ac_busy = 1;

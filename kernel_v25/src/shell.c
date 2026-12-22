@@ -9594,6 +9594,12 @@ static void boot_autostart(void) {
             } else if (ata_drive_count() > 0) {
                 ser_write("BOOT:autostart wizard-first\n");
                 cmd_gui((char *)0);
+            } else {
+                /* v2.92.2: 无盘 Live（ISO 直启，无 ATA 盘）也直入桌面。
+                 * 此前这里什么都不做 → 落到 bare-shell 文本 shell，
+                 * 用户按 README 的 `-cdrom catos.iso` 启动看不到桌面。 */
+                ser_write("BOOT:autostart desktop\n");
+                cmd_gui((char *)0);
             }
 #endif
         }
