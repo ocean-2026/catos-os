@@ -1360,51 +1360,73 @@ static void fm_status_render(block_id id) {
     gui_fill_rect(b->x, b->y, b->w, b->h, tok->status_bg);
     gui_fill_rect(b->x, b->y, b->w, 1, tok->line);
     int y = b->y + (FM_STATUS_H - 16) / 2;
-    char s[120];
+    char s[160];
 
-    /* 状态栏只输出 ASCII：非 ASCII 字节在 8px 档回落成缺字占位 '?'。
-     * 首段必须先清空 s：未初始化栈缓冲被 fm_dec_cat 的 xlen 读到垃圾字节，
-     * 解码成缺字 '?' 前缀（D4 残字根因，非格式串问题）。 */
+    /* v2.92.3 P2-4: 状态栏文案走 i18n（fm_draw 已是 UTF-8 路径）；各段按实测宽度
+     * 依次排布，超宽时省略排序段/提示段，避免右侧视图标签被挤出或中英混排截断。
+     * 首段必须先清空 s（历史 D4 残字根因）。 */
+    int x = b->x + 12;
+    int rightx = b->x + b->w - 12;
+
+    xcopy(s, sizeof(s), trs("Icon view", "图标视图"));
+    if (f->view != FM_VIEW_ICON) xcopy(s, sizeof(s), trs("List view", "列表视图"));
+    int vw = gui_text_width_utf8(s);
+    int vx = rightx - vw;
+    if (vx < x) vx = x;
+    fm_draw(s, vx, y, tok->muted);
+
     xcopy(s, sizeof(s), "");
     fm_dec_cat(s, sizeof(s), (uint32_t)f->dn);
-    xcat(s, sizeof(s), " items");
-    fm_draw(s, b->x + 12, y, tok->muted);
+    xcat(s, sizeof(s), trs(" items", " 项"));
+    fm_draw(s, x, y, tok->muted);
+    x += gui_text_width_utf8(s) + 8;
 
-    int sx = b->x + 120;
+    gui_fill_rect(x, y - 2, 1, 20, tok->line);
+    x += 8;
+
     int nsel = fm_sel_count(f);
     xcopy(s, sizeof(s), "");
     fm_dec_cat(s, sizeof(s), (uint32_t)nsel);
-    xcat(s, sizeof(s), " selected");
-    fm_draw(s, sx, y, nsel ? tok->fg : tok->muted);
-    gui_fill_rect(sx - 12, y - 2, 1, 20, tok->line);
+    xcat(s, sizeof(s), trs(" selected", " 已选"));
+    fm_draw(s, x, y, nsel ? tok->fg : tok->muted);
+    x += gui_text_width_utf8(s) + 8;
 
     if (f->notice[0]) {
-        /* 状态栏字体只支持 8px ASCII：中文会渲染成 '?'，所以提示串必须是
-         * ASCII。占中段位置，比在控制台打印更靠谱（GUI 下控制台不可见）。 */
-        fm_draw(f->notice, b->x + 240, y, tok->fg);
-        xcopy(s, sizeof(s), f->view == FM_VIEW_ICON ? "Icon view" : "List view");
-        int nw = gui_text_width_utf8(s);
-        fm_draw(s, b->x + b->w - 12 - nw, y, tok->muted);
+        if (x < vx - 12) {
+            gui_fill_rect(x, y - 2, 1, 20, tok->line);
+            int nw = gui_text_width_utf8(f->notice);
+            if (x + 8 + nw > vx - 12) nw = vx - 12 - (x + 8);
+            if (nw > 0) {
+                char cut[72];
+                int o = 0;
+                for (const char *p = f->notice; *p && o < (int)sizeof(cut) - 1; p++) {
+                    if (o + 1 > nw / 8) break;
+                    cut[o++] = *p;
+                }
+                cut[o] = 0;
+                fm_draw(cut, x + 8, y, tok->fg);
+            }
+        }
         return;
     }
 
-    uint32_t fb = fm_free_bytes();
-    int fx = b->x + 240;
-    xcopy(s, sizeof(s), "Free ");
-    if (fb) fm_fmt_size(fb, s + xlen(s), (int)sizeof(s) - xlen(s));
-    else xcat(s, sizeof(s), "-");
-    fm_draw(s, fx, y, tok->muted);
-    gui_fill_rect(fx - 12, y - 2, 1, 20, tok->line);
+    if (x < vx - 12) {
+        gui_fill_rect(x, y - 2, 1, 20, tok->line);
+        x += 8;
+        uint32_t fb = fm_free_bytes();
+        xcopy(s, sizeof(s), trs("Free ", "可用 "));
+        if (fb) fm_fmt_size(fb, s + xlen(s), (int)sizeof(s) - xlen(s));
+        else xcat(s, sizeof(s), "-");
+        fm_draw(s, x, y, tok->muted);
+        x += gui_text_width_utf8(s) + 12;
 
-    xcopy(s, sizeof(s), f->sort_key == FM_SORT_SIZE ? "Size"
-                         : f->sort_key == FM_SORT_TIME ? "Modified"
-                                                       : "Name");
-    xcat(s, sizeof(s), f->sort_asc ? "  ^" : "  v");
-    fm_draw(s, fx + 140, y, tok->muted);
-
-    xcopy(s, sizeof(s), f->view == FM_VIEW_ICON ? "Icon view" : "List view");
-    int w = gui_text_width_utf8(s);
-    fm_draw(s, b->x + b->w - 12 - w, y, tok->muted);
+        xcopy(s, sizeof(s), f->sort_key == FM_SORT_SIZE ? trs("Size", "大小")
+                             : f->sort_key == FM_SORT_TIME ? trs("Modified", "修改时间")
+                                                           : trs("Name", "名称"));
+        xcat(s, sizeof(s), f->sort_asc ? "  ^" : "  v");
+        if (x + gui_text_width_utf8(s) <= vx - 8)
+            fm_draw(s, x, y, tok->muted);
+    }
 }
 
 /* ---- 关闭 / 键盘 -------------------------------------------------------- */

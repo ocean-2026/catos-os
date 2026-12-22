@@ -1648,3 +1648,11 @@ RESULT = GREEN
   GUI shadow 3.75MB（`heap_after=3936256`）之后 surface 池只能拿 120KB（`SURF:stat alloc_fail` 514+，`deg=1`）→ 任务栏/开始菜单不渲染。
   48MB 仍降级（alloc_fail 403）；**64MB 起 alloc_fail=0 / deg=0 / heap 20.4MB / pool 4.05MB 与 256MB 一致 = 最小可行**。
   `SB:alloc fail 8000000 B scrollback disabled` 在 32MB 下自动降级不致命。空闲帧率 30fps、单帧 ~15–17ms（与内存无关，`gui_idle_loop` 每 3 tick 一帧 `gui_frame()`）。
+
+### v2.92.3 收尾：审美 P1 / b43 自调度根因 / E1·E10 像素证据 / P2 七项（2026-12-22 夜）
+
+- **审美 P1（chrome.c 硬编码 font_bold）**：上游两栏菜单 4 处 `font_bold=1`（root / 关机 / 功能行 / 所有程序）绕过 `bold_title` 令牌；v2.92.1 已把 `bold_title` 三主题归 0 以消除 8px 位图伪粗残缺，残留硬编码仍会伪粗。修：统一 `if (tok->bold_title) tb->font_bold = 1;`（`tok = gui_active_style()`），三主题实拍无伪粗。
+- **b43 VK 守卫 `prev==next` 误报根因**：`task_yield()` 在只有当前任务 ready 时 `pick_ready()` 回绕返回当前任务，`schedule_to(self)` 仍走 `cpu_switch_to(&prev->ksp, next->ksp)`；C 实参在调用前求值，`load_esp` 取到的是上次切出时旧 `ksp`（该帧槽已被后续正常调用复写，run-03 见 `nk=0128cecc ra=00000001`）。守卫把旧槽当"即将恢复的帧"校验 → `VK:BAD` 误报；即便跳过守卫，旧 `load_esp` 也会跳回被复写帧。修：`schedule_to()` 入口 `if (next == prev) { next->state = T_RUNNING; return; }`，自调度原地返回；b43 守卫原样保留，所有真正任务间切换继续校验。回归 `vkprobe`（`task_vk_selftest`）自调度 `ksp` 指向 `+0x10=1` 伪帧仍 `self-ok`，idle 伪帧真坏切换仍打印 `VK:BAD ... ra=00000001` 并拒绝 → PASS。
+- **E10 caret 帧缓冲不刷新根因**：`gui login hold` 驻留循环 `for (;;) task_sleep_ticks(6);` 不再调用 `gui_frame()`，全局 caret 相位（50 ticks 亮/灭）在走但帧缓冲停在首帧（上轮 6 帧全同、accent=0）。修：hold 循环每 5 ticks `gui_frame()`；新探针 14 帧检测 2×18 caret 竖条 ON=7/OFF=7、翻转 8 次。
+- **E1 运行时切档取证**：新增 `gui e1shot <font> <icon>` 探针（`gui_probe_pref_set` 与设置页 combo 同一状态+`gui_desktop_icons_rebuild()` 路径），before/after 两阶段串口锚点 + 宿主 screendump；种子盘 `/Desktop` 3 项重建，右侧图标列饱和像素 684→2088、帧差 4370。
+- **P2 七项**：修 P2-1/3（非 classic 下明暗/强调色整行 `inert` 灰化 + 点击拦截，色板半混置灰）、P2-2（image/calc/taskmgr 16×16 图标 2px 粗轮廓重画）、P2-4（filemgr 状态栏 `trs()`+动态宽度+超宽省略；terminal intro 缩短；notepad 状态行 `ALN_START+ellipsis`）、P2-5（upstream 向日葵改 16×16 位图掩码 2× 整数放大）；P2-6 字号层级、P2-7 桌面空态/壁纸样例明确不改（伪粗与像素基线约束 / v2.83 需求 7）。

@@ -1,0 +1,32 @@
+{
+  "crashed": false,
+  "valid": true,
+  "frames": 511,
+  "term_open": false,
+  "menu_open": false,
+  "eip": null,
+  "cr2": null,
+  "esp": null,
+  "cr3": null,
+  "cs": null,
+  "err": null,
+  "draw": null,
+  "kind": null,
+  "rnd": null,
+  "pfcr": null,
+  "stack": [],
+  "pfks": [],
+  "run": 1,
+  "reason": "done",
+  "serial_bytes": 823442,
+  "group": "terminal",
+  "params": {
+    "trajectory": "hscan",
+    "step": 24,
+    "interval": 0.25,
+    "cycles": 6,
+    "jitter": 0,
+    "clicks": 0,
+    "duration": 30.0
+  }
+}

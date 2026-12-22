@@ -1252,7 +1252,12 @@ void gui_probe_login(const char *mode) {
         ser_write(" shake="); bu_dec((uint32_t)s_login_shake_t);
         ser_write(" reduced="); bu_dec((uint32_t)reduced);
         ser_write("\n");
-        for (;;) task_sleep_ticks(6);
+        /* v2.92.3 E10: hold 驻留期必须继续驱动 gui_frame()，否则全局 caret 相位
+         * 永不翻转、帧缓冲停在首帧（上轮 screendump 6 帧全同的直接原因）。 */
+        for (;;) {
+            gui_frame();
+            task_sleep_ticks(5);
+        }
     }
 
     /* ---- run：登录交互自检 ---- */

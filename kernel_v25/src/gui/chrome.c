@@ -2438,24 +2438,39 @@ static void menu_up_tri_render(block_id id) {
         gui_fill_rect(b->x + 2 + i, b->y + 4 + i, 1, (5 - i) * 2, 0x000000u);
 }
 
-/* 右栏顶部向日葵头像（浅蓝底 + 黄瓣 + 棕盘 + 绿叶）。 */
+/* 右栏顶部向日葵头像（浅蓝底 + 16×16 像素花瓣/棕盘/茎叶，2× 整数放大）。
+ * v2.92.3 P2-5: 旧几何圆叠加在 40px 槽内锯齿明显；改为 16×16 位图掩码整数放大，
+ * 边缘齐整、与经典主题位图语汇一致。 */
+static const uint16_t up_avatar_petal[16] = {
+    0x0000,0x0E70,0x0E70,0x0E70,0x742E,0x781E,0x700E,0x0000,
+    0x700E,0x781E,0x742E,0x0E70,0x0E70,0x0E70,0x0000,0x0000 };
+static const uint16_t up_avatar_center[16] = {
+    0x0000,0x0000,0x0000,0x0000,0x03C0,0x07E0,0x0FF0,0x0FF0,
+    0x0FF0,0x07E0,0x03C0,0x0000,0x0000,0x0000,0x0000,0x0000 };
+static const uint16_t up_avatar_green[16] = {
+    0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,
+    0x0000,0x0000,0x0000,0x0180,0x1188,0x0180,0x0180,0x0180 };
+static void up_avatar_mask(int x0, int y0, const uint16_t *m, uint32_t rgb) {
+    for (int r = 0; r < 16; r++) {
+        uint16_t bits = m[r];
+        for (int c = 0; c < 16; c++) {
+            if (!(bits & (1u << (15 - c)))) continue;
+            gui_fill_rect(x0 + c * 2, y0 + r * 2, 2, 2, rgb);
+        }
+    }
+}
 static void menu_up_avatar_render(block_id id) {
     block *b = btable_get(id);
     if (!b || b->w < 16) return;
     int x = b->x, y = b->y, w = b->w, h = b->h;
     gui_fill_rect(x, y, w, h, 0xBFD9F2u);
     gui_draw_border(x, y, w, h, 0x1E3A5Fu, 1);
-    int cx = x + w / 2, cy = y + h / 2 - h / 12;
-    int pr = w / 11; if (pr < 2) pr = 2;
-    int o  = w / 5;
-    static const int d8[8][2] = { {10,0},{0,10},{-10,0},{0,-10},{7,7},{-7,7},{7,-7},{-7,-7} };
-    for (int i = 0; i < 8; i++) {
-        int px = cx + d8[i][0] * o / 10, py = cy + d8[i][1] * o / 10;
-        gui_fill_round_rect(px - pr, py - pr, pr * 2, pr * 2, pr, 0xF7C948u);
-    }
-    gui_fill_round_rect(cx - o * 65 / 100, cy - o * 65 / 100, o * 130 / 100, o * 130 / 100, o * 65 / 100, 0x6B4226u);
-    gui_fill_rect(cx - 1, cy + o + pr, 2, h / 2 - o - pr, 0x3F7D3Au);
-    gui_fill_round_rect(cx + 1, cy + o + pr + 1, w / 5, h / 9, 2, 0x4CA64Cu);
+    int sx = x + (w - 32) / 2, sy = y + (h - 32) / 2;
+    if (sx < x + 2) sx = x + 2;
+    if (sy < y + 2) sy = y + 2;
+    up_avatar_mask(sx, sy, up_avatar_green, 0x3F7D3Au);
+    up_avatar_mask(sx, sy, up_avatar_petal, 0xF7C948u);
+    up_avatar_mask(sx, sy, up_avatar_center, 0x6B4226u);
 }
 
 static void menu_up_power_render(block_id id) {
@@ -2500,6 +2515,7 @@ static block_id menu_up_app_row(block_id parent, const shell_app_t *a, int pinne
 }
 
 static void menu_up_feat_row(block_id parent, const shell_app_t *a, const char *nm) {
+    const struct style *tok = gui_active_style();
     blk_spec row = spec_panel(LAYER_OVERLAY, 0, 42, 0);
     row.role_bg = ROLE_NONE;
     row.pad_l = 8; row.gap = 10; row.align_cross = XALN_STRETCH;
@@ -2511,7 +2527,8 @@ static void menu_up_feat_row(block_id parent, const shell_app_t *a, const char *
     ic.tint_role = 3; ic.align_cross = XALN_CENTER;
     b_icon(rid, &ic, a->icon);
     block_id txid = b_text(rid, 0, nm);
-    { block *tb = btable_get(txid); if (tb) { tb->align_cross = XALN_CENTER; tb->font_bold = 1; } }
+    { block *tb = btable_get(txid); if (tb) { tb->align_cross = XALN_CENTER;
+        if (tok->bold_title) tb->font_bold = 1; } }   /* v2.92.3 审美 P1: 走令牌，不硬编码 */
     menu_register(MENU_ROW_ACTION, a->act, rid);
 }
 
@@ -2581,7 +2598,8 @@ static void menu_up_build(block_id root_id) {
         tri.align_cross = XALN_CENTER; tri.render = menu_up_tri_render;
         b_rect(apid, &tri);
         block_id apt = b_text(apid, 0, trs("All programs", "所有程序"));
-        { block *tb = btable_get(apt); if (tb) { tb->align_cross = XALN_CENTER; tb->font_bold = 1; } }
+        { block *tb = btable_get(apt); if (tb) { tb->align_cross = XALN_CENTER;
+            if (tok->bold_title) tb->font_bold = 1; } }   /* v2.92.3 审美 P1: 走令牌 */
     }
 
     /* 底部搜索框（内凹白框 + 放大镜 + 占位/已输入词） */
@@ -2622,7 +2640,8 @@ static void menu_up_build(block_id root_id) {
         ut.role_bg = ROLE_NONE;
         ut.grow = 1; ut.align_cross = XALN_CENTER; ut.role_fg = ROLE_DESK_FG;
         block_id utid = b_text(urid, &ut, "root");
-        block *utb = btable_get(utid); if (utb) utb->font_bold = 1;
+        block *utb = btable_get(utid);
+        if (utb && tok->bold_title) utb->font_bold = 1;   /* v2.92.3 审美 P1: 走 bold_title 令牌 */
     }
     blk_spec rsep = spec_panel(LAYER_OVERLAY, 0, 1, 0);
     rsep.role_bg = ROLE_NONE; rsep.bg = 0x6C8FB5u;
@@ -2665,7 +2684,8 @@ static void menu_up_build(block_id root_id) {
         pi.align_cross = XALN_CENTER; pi.render = menu_up_power_render;
         b_rect(sdid, &pi);
         block_id sdt = b_text(sdid, 0, trs("Shut down", "关机"));
-        { block *tb = btable_get(sdt); if (tb) { tb->align_cross = XALN_CENTER; tb->font_bold = 1; tb->st.role_fg = ROLE_DESK_FG; } }
+        { block *tb = btable_get(sdt); if (tb) { tb->align_cross = XALN_CENTER; tb->st.role_fg = ROLE_DESK_FG;
+            if (tok->bold_title) tb->font_bold = 1; } }   /* v2.92.3 审美 P1: 走 bold_title 令牌 */
     }
 }
 
@@ -7839,9 +7859,24 @@ void gui_shell_cmd(const char *arg) {
     int set_page = -1, set_expand = 0;   /* shot-settings <页> <展开>：持久桌面内切页 */
     const char *sr_mode = 0;   /* P3b 滚动残影探针：bottom|up，空=未启用 */
     int anim_mode = 0, anim_hold_f = 0;   /* v2.87：内容动画演示/取证（1=逐帧跑完，2=停帧供 screendump） */
+    int e1_probe = 0, e1_font = -1, e1_icon = -1;   /* v2.92.3 E1 运行期切档前后帧探针 */
     char word[24];
     split_word(arg, word, sizeof(word), &rest);
-    if (!strcmp_probe(word, "scroll-residue")) sr_mode = rest ? rest : "bottom";
+    if (!strcmp_probe(word, "e1shot")) {
+        /* `gui e1shot <font> <icon>`：先以当前档建桌面并打印 before，停 8s 供
+         * 宿主截屏后运行时切档重建，再打印 after 并进 idle 供第二张截屏。 */
+        e1_probe = 1; probe_no_sample = 1;
+        if (rest) {
+            const char *p = rest;
+            while (*p == ' ') p++;
+            if (*p >= '0' && *p <= '2') e1_font = *p++ - '0';
+            while (*p == ' ') p++;
+            if (*p >= '0' && *p <= '2') e1_icon = *p - '0';
+        }
+        if (e1_font < 0) e1_font = 2;
+        if (e1_icon < 0) e1_icon = 2;
+    }
+    else if (!strcmp_probe(word, "scroll-residue")) sr_mode = rest ? rest : "bottom";
     if (!strcmp_probe(word, "shot-menu"))  { shot_menu = 1; probe_menu_raise = 1; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-menu-geo")) { shot_menu = 1; probe_no_sample = 1; }
     else if (!strcmp_probe(word, "shot-controls")) { shot_controls = 1; probe_no_sample = 1; }
@@ -8229,6 +8264,20 @@ void gui_shell_cmd(const char *arg) {
             }
             ser_write("\n");
         }
+    }
+    if (e1_probe) {
+        extern void gui_probe_pref_set(int font, int icon);
+        gui_frame();
+        ser_write("E1:phase=before font="); ser_dec((uint32_t)gui_pref_fontsize());
+        ser_write(" icon="); ser_dec((uint32_t)gui_pref_iconsize());
+        ser_write(" items="); ser_dec((uint32_t)desk_n); ser_write("\n");
+        task_sleep_ticks(800);       /* 宿主按串口锚点截 before 帧（1280×1024） */
+        gui_probe_pref_set(e1_font, e1_icon);
+        layout_run();
+        gui_frame();
+        ser_write("E1:phase=after font="); ser_dec((uint32_t)gui_pref_fontsize());
+        ser_write(" icon="); ser_dec((uint32_t)gui_pref_iconsize());
+        ser_write(" items="); ser_dec((uint32_t)desk_n); ser_write("\n");
     }
     if (shot_icons)      shot_icons_build(0, 0);
     if (shot_icons_bad)  shot_icons_build(1, 0);

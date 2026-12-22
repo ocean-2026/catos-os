@@ -726,6 +726,9 @@ void gui_notepad_open(const char *path) {
     blk_spec st = np_panel(LAYER_WORK, NP_BODY_W, NP_STAT_H, 0);
     st.anchor = ANC_B;
     st.align_cross = XALN_STRETCH;
+    st.align_main = ALN_START;   /* v2.92.3 P2-4: 状态行左对齐 + 单行省略，长路径不再被左裁切 */
+    st.ellipsis = 1;
+    st.wrap_lines = 0;
     np_status_blk = b_text(np_root, &st, np_status);
     np_update_status();
     layout_run();

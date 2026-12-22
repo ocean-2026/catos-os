@@ -1,0 +1,14 @@
+serial: DESK:item readme.txt icon=3 dir=0
+serial: DESK:item notes.txt icon=3 dir=0
+serial: DESK:item todo.txt icon=3 dir=0
+serial: E1:phase=before font=0 icon=0 items=3
+serial: DESK:item readme.txt icon=3 dir=0
+serial: DESK:item notes.txt icon=3 dir=0
+serial: DESK:item todo.txt icon=3 dir=0
+serial: E1:set font=2 icon=2
+serial: E1:phase=after font=2 icon=2 items=3
+before: sat=684 bands=3 size=1280x1024
+after : sat=2088 bands=3 size=1280x1024
+diff sampled changed={'changed_sampled': 4370}
+BAD markers=-
+RESULT=PASS

@@ -245,6 +245,19 @@ void gui_style_load(void) {
 int gui_pref_iconsize(void) { return iconsize; }
 int gui_pref_fontsize(void) { return g_fontsize; }
 
+/* v2.92.3 E1 实测入口：运行时切换字号/图标档位（与设置页 combo 点击同一状态与重建路径，
+ * 不落盘，供 headless 探针前后对比像素）。font/icon 传 -1 表示不改。 */
+void gui_probe_pref_set(int font, int icon) {
+    if (font >= 0 && font <= 2) g_fontsize = font;
+    if (icon >= 0 && icon <= 2) iconsize = icon;
+    gui_desktop_icons_rebuild();
+    gui_repaint_all();
+    gui_force_next_frame();
+    ser_write("E1:set font="); st_dec((uint32_t)g_fontsize);
+    ser_write(" icon="); st_dec((uint32_t)iconsize);
+    ser_write("\n");
+}
+
 int gui_anim_pref_on(void) {
     char v[16];
     if (cfg_get(ST_CDE_PATH, "anim", v, sizeof(v)) == 1)
@@ -409,11 +422,14 @@ static void cb_render(block_id id) {
     block *b = btable_get(id);
     if (!b) return;
     const struct style *tok = gui_active_style();
-    gui_draw_border(b->x, b->y, b->w, b->h, tok->border, 1);
-    gui_draw_text_utf8(b->x + 8, b->y + (b->h - 16) / 2, b->text, tok->fg, 1);
+    /* v2.92.3 P2-1: inert 控件灰化（边框/文字/箭头均降为 line/muted）。 */
+    uint32_t bc = b->inert ? tok->line : tok->border;
+    uint32_t fc = b->inert ? tok->muted : tok->fg;
+    gui_draw_border(b->x, b->y, b->w, b->h, bc, 1);
+    gui_draw_text_utf8(b->x + 8, b->y + (b->h - 16) / 2, b->text, fc, 1);
     int vx = b->x + b->w - 12, vy = b->y + b->h / 2 - 2;
-    gui_fill_rect(vx, vy, 2, 2, tok->fg);
-    gui_fill_rect(vx + 3, vy + 2, 2, 2, tok->fg);
+    gui_fill_rect(vx, vy, 2, 2, fc);
+    gui_fill_rect(vx + 3, vy + 2, 2, 2, fc);
 }
 
 /* 强调色板块：选中态 fg 描边。 */
@@ -422,13 +438,16 @@ static void sw_render(block_id id) {
     if (!b) return;
     int idx = (int)(intptr_t)b->usr;
     if (idx < 0 || idx >= ST_ACCENT_N) return;
-    uint32_t rgb = st_accent_rgb[idx];
-    gui_fill_rect(b->x, b->y, b->w, b->h, rgb);
     const struct style *tok = gui_active_style();
+    uint32_t rgb = st_accent_rgb[idx];
+    /* v2.92.3 P2-3: 非 classic 主题下色板置灰（与面板做半混），不再以经典三蓝一红
+     * 的可操作态干扰当前主题；点击同时被 inert 拦截。 */
+    if (b->inert) rgb = ((rgb & 0xFEFEFEu) >> 1) + ((tok->panel & 0xFEFEFEu) >> 1);
+    gui_fill_rect(b->x, b->y, b->w, b->h, rgb);
     uint32_t cur = 0;
     gui_token_accent(&cur);
     gui_draw_border(b->x, b->y, b->w, b->h,
-                    cur == rgb ? tok->fg : tok->border, 1);
+                    b->inert ? tok->line : (cur == st_accent_rgb[idx] ? tok->fg : tok->border), 1);
 }
 
 static void st_dot_render(block_id id) {
@@ -569,7 +588,7 @@ static void st_combo_set(block_id id, struct combo_def *d) {
 static void st_combo_click(block_id id, int32_t lx, int32_t ly) {
     (void)lx; (void)ly;
     block *b = btable_get(id);
-    if (!b) return;
+    if (!b || b->inert) return;
     struct combo_def *d = (struct combo_def *)b->usr;
     if (!d) return;
     *d->ptr = (*d->ptr + 1) % d->n;
@@ -623,7 +642,7 @@ static void st_toggle_click(block_id id, int32_t lx, int32_t ly) {
 static void st_acc_click(block_id id, int32_t lx, int32_t ly) {
     (void)lx; (void)ly;
     block *b = btable_get(id);
-    if (!b) return;
+    if (!b || b->inert) return;
     st_apply_accent((int)(intptr_t)b->usr);
 }
 
@@ -885,6 +904,15 @@ void gui_settings_on_skin_change(int skin) {
     if (st_active) st_pending_skin = 1;
 }
 
+/* v2.92.3 P2-1: 递归置 inert（容器行 + 下拉/色板全部子块，命中与绘制同步灰化）。 */
+static void st_row_set_inert(block_id id, int inert) {
+    block *b = btable_get(id);
+    if (!b) return;
+    b->inert = inert ? 1 : 0;
+    for (block *c = b->first_child; c; c = c->next_sibling)
+        st_row_set_inert(c->id, inert);
+}
+
 static void st_build_personal(block_id vp) {
     int cw = ST_CONTENT_W - 48;
     block_id card = st_card(vp, cw);
@@ -933,6 +961,12 @@ static void st_build_personal(block_id vp) {
                          "预设色板（仅原本主题）");
     st_push(r2);
     st_accent_swatches(r2);
+    /* v2.92.3 P2-1/P2-3: 小清新/上游主题自带固定配色，明暗模式与强调色不生效：
+     * 两行整体置 inert（灰化 + 禁止点击），不再呈现可操作态。 */
+    if (skin_sel != FLAVOR_CLASSIC) {
+        st_row_set_inert(r1, 1);
+        st_row_set_inert(r2, 1);
+    }
 }
 
 static void st_build_privacy(block_id vp) {

@@ -1,0 +1,8 @@
+VKPROBE self-begin ksp=0128e44c 
+VKPROBE self-ok
+VKPROBE bad-begin
+VK:BAD next=ffffffff  prev=00000000  nk=0123e840  ra=00000001  st=00000002  rf=00000000  cur=ffffffff 
+VKPROBE bad-refused
+VKPROBE RESULT=PASS
+BAD markers=-
+RESULT=PASS

@@ -1,0 +1,17 @@
+frame 00 t=1797948774.05 caret_px=0 state=OFF
+frame 01 t=1797948775.36 caret_px=0 state=OFF
+frame 02 t=1797948776.67 caret_px=18 state=ON
+frame 03 t=1797948777.98 caret_px=18 state=ON
+frame 04 t=1797948779.30 caret_px=0 state=OFF
+frame 05 t=1797948780.61 caret_px=18 state=ON
+frame 06 t=1797948781.92 caret_px=18 state=ON
+frame 07 t=1797948783.25 caret_px=0 state=OFF
+frame 08 t=1797948784.56 caret_px=18 state=ON
+frame 09 t=1797948785.87 caret_px=18 state=ON
+frame 10 t=1797948787.18 caret_px=0 state=OFF
+frame 11 t=1797948788.50 caret_px=0 state=OFF
+frame 12 t=1797948789.81 caret_px=18 state=ON
+frame 13 t=1797948791.12 caret_px=0 state=OFF
+caret ON=7 OFF=7 transitions=8
+BAD markers=-
+RESULT=PASS

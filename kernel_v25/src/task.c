@@ -320,6 +320,15 @@ static int  thread_detach(int tid);
  * task return into optimized-away frames -> jump to garbage). */
 static void schedule_to(task_t *next) {
     task_t *prev = cur_task;
+    /* v2.92.3 b43 根因修复：next==prev 自调度（task_yield 在只有自己可运行时
+     * pick_ready 回绕返回自己）此前仍会走 cpu_switch_to(&prev->ksp, next->ksp)。
+     * C 实参在调用前求值：load_esp 取到的是上次被切出时的旧栈指针，而该帧槽
+     * 已被后续正常调用复写（run-03 VK:BAD ra=00000001）。这里直接原地返回，
+     * 不进入切换；真正的任务间切换仍完整执行下方 b43/PF 校验。 */
+    if (next == prev) {
+        next->state = T_RUNNING;
+        return;
+    }
     /* #243 b39 方案①真正版: 任务0(shell/GUI 主循环)不再跑在 boot 主栈上,
      * 改为在 tasks_init() 分配的专属内核栈 task0_kstack 上运行(见 kernel.c),
      * 因此协作式 cpu_switch_to 的保存帧与任务内核栈不再交叉。原 b36/b37/b38
@@ -524,6 +533,44 @@ int task_log_drain(task_t *t, char *out, int max, uint32_t *lost) {
     }
     if (lost) { *lost = t->log_lost; t->log_lost = 0; }
     return n;
+}
+
+/* v2.92.3 b43 回归自检（shell `vkprobe`）：
+ * A) 自调度：把当前任务 ksp 指向 +0x10=1 的伪帧，直接 schedule_to(cur)，
+ *    应原地返回且不改 ksp（旧实现会以旧 ksp 作 load_esp 跳进坏帧）。
+ * B) 真坏切换：临时把 idle 任务 ksp 指向同样伪帧并调度它，b43 守卫必须
+ *    打印 VK:BAD 并拒绝切换（cur 保持当前任务、目标回到 T_READY）。
+ * 返回 0=PASS，非 0=FAIL。 */
+int task_vk_selftest(void) {
+    static uint32_t badframe[8] __attribute__((aligned(16)));
+    for (int i = 0; i < 8; i++) badframe[i] = 0;
+    badframe[4] = 0x00000001u;       /* +0x10: 非法 RA（run-03 同款） */
+    task_t *me = cur_task;
+    if (!me || !tasks_on) { ser_write("VKPROBE FAIL no-cur\n"); return 1; }
+    int fail = 0;
+    uint32_t save_ksp = me->ksp, save_rf = me->resume_frame;
+    uint8_t save_st = me->state;
+
+    ser_write("VKPROBE self-begin ksp="); ser_hex("", save_ksp); ser_write("\n");
+    me->ksp = (uint32_t)&badframe[0];
+    me->resume_frame = 0;
+    schedule_to(me);                 /* 应直接返回 */
+    if (me->ksp != (uint32_t)&badframe[0]) { fail |= 1; ser_write("VKPROBE self-ksp-changed\n"); }
+    me->ksp = save_ksp; me->resume_frame = save_rf; me->state = save_st;
+    if (!fail) ser_write("VKPROBE self-ok\n");
+
+    uint32_t save_ik = idle_task_v.ksp;
+    uint8_t save_is = idle_task_v.state;
+    idle_task_v.ksp = (uint32_t)&badframe[0];
+    idle_task_v.state = T_READY;
+    ser_write("VKPROBE bad-begin\n");
+    schedule_to(&idle_task_v);       /* 守卫应打印 VK:BAD 并拒绝 */
+    int refused = (cur_task == me && idle_task_v.state == T_READY);
+    idle_task_v.ksp = save_ik; idle_task_v.state = save_is;
+    if (!refused) { fail |= 2; ser_write("VKPROBE bad-not-refused\n"); }
+    else ser_write("VKPROBE bad-refused\n");
+    ser_write(fail ? "VKPROBE RESULT=FAIL\n" : "VKPROBE RESULT=PASS\n");
+    return fail;
 }
 
 void task_yield(void) {

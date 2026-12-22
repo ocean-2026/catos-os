@@ -13,3 +13,11 @@
 - b40：IRQ0 各阶段(task_stack_watch)比对任务0保存帧前5字——**0 次命中/从未 ARM**：IRQ0 触发时 cur_task 恒为 tasks[0]（GUI 休眠实际是切到 idle 任务 `cur=ffffffff next=tid0` 的极短往返，tick 未必落在窗口内）。
 - b41：改在 schedule_to 入口比对：ARM 打印 ksp 在 01286efc/01286f8c 交替、合法帧 `v=[01329340,0132936c,01328be0, ebp, 01003d64]`，round1 4861帧 no-crash；round2 2251帧 CRASH 但为 **#UD eip=000a0001（非 0x2612?0c 签名）**，CHG=0，疑似探针串口输出时序副作用或二次故障，需继续跑完 6 轮确认。
 - 意义：窗口锁定在 "任务0→idle 任务→任务0" 的 idle 运行段；若 CHG 命中，将同时给出 cur/next/新旧帧值。
+
+### v2.92.3 收尾：审美 P1 / b43 自调度根因 / E1·E10 像素证据 / P2 七项（2026-12-22 夜）
+
+- **审美 P1（chrome.c 硬编码 font_bold）**：上游两栏菜单 4 处 `font_bold=1`（root / 关机 / 功能行 / 所有程序）绕过 `bold_title` 令牌；v2.92.1 已把 `bold_title` 三主题归 0 以消除 8px 位图伪粗残缺，残留硬编码仍会伪粗。修：统一 `if (tok->bold_title) tb->font_bold = 1;`（`tok = gui_active_style()`），三主题实拍无伪粗。
+- **b43 VK 守卫 `prev==next` 误报根因**：`task_yield()` 在只有当前任务 ready 时 `pick_ready()` 回绕返回当前任务，`schedule_to(self)` 仍走 `cpu_switch_to(&prev->ksp, next->ksp)`；C 实参在调用前求值，`load_esp` 取到的是上次切出时旧 `ksp`（该帧槽已被后续正常调用复写，run-03 见 `nk=0128cecc ra=00000001`）。守卫把旧槽当"即将恢复的帧"校验 → `VK:BAD` 误报；即便跳过守卫，旧 `load_esp` 也会跳回被复写帧。修：`schedule_to()` 入口 `if (next == prev) { next->state = T_RUNNING; return; }`，自调度原地返回；b43 守卫原样保留，所有真正任务间切换继续校验。回归 `vkprobe`（`task_vk_selftest`）自调度 `ksp` 指向 `+0x10=1` 伪帧仍 `self-ok`，idle 伪帧真坏切换仍打印 `VK:BAD ... ra=00000001` 并拒绝 → PASS。
+- **E10 caret 帧缓冲不刷新根因**：`gui login hold` 驻留循环 `for (;;) task_sleep_ticks(6);` 不再调用 `gui_frame()`，全局 caret 相位（50 ticks 亮/灭）在走但帧缓冲停在首帧（上轮 6 帧全同、accent=0）。修：hold 循环每 5 ticks `gui_frame()`；新探针 14 帧检测 2×18 caret 竖条 ON=7/OFF=7、翻转 8 次。
+- **E1 运行时切档取证**：新增 `gui e1shot <font> <icon>` 探针（`gui_probe_pref_set` 与设置页 combo 同一状态+`gui_desktop_icons_rebuild()` 路径），before/after 两阶段串口锚点 + 宿主 screendump；种子盘 `/Desktop` 3 项重建，右侧图标列饱和像素 684→2088、帧差 4370。
+- **P2 七项**：修 P2-1/3（非 classic 下明暗/强调色整行 `inert` 灰化 + 点击拦截，色板半混置灰）、P2-2（image/calc/taskmgr 16×16 图标 2px 粗轮廓重画）、P2-4（filemgr 状态栏 `trs()`+动态宽度+超宽省略；terminal intro 缩短；notepad 状态行 `ALN_START+ellipsis`）、P2-5（upstream 向日葵改 16×16 位图掩码 2× 整数放大）；P2-6 字号层级、P2-7 桌面空态/壁纸样例明确不改（伪粗与像素基线约束 / v2.83 需求 7）。

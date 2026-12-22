@@ -420,3 +420,10 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
 - #243 b33 6 轮 **6/6 CRASH**（`pf-repro-b33.log`，eip `0x2612??0c`，esp `011f8d94`）；校验未拦下，坏值不在 be 三函数指针。
 - 实测证据：E2 pending 禁关机拦截 PASS（`shots/e5-pending-shutdown.serial.log`）；Settings 通用/关于页 + 向导截图（`shots/settings-*-b33.png`、`shots/installwiz-b33.png`）；curl HTTP/HTTPS 200/577（`curl/{http,https}.serial.log`）；声卡 quick ES1370 5/8、AC97 5/8（`audio-v291/b33-{es1370,ac97}/matrix.json`）。
 - 待办：E6 双盘 `installs=0` 根因；E4 system 隐藏 / E3 断电重演 / E10 caret / E1 图标字号实拍；b33 复跑 21 门与全量音频矩阵；外层窗口圆角（#237）。探针 `tests/v291_acceptance_probe.py`、`tests/v291_bootscan_probe.py`。
+
+## v2.92.3 增量（2026-12-22 夜）
+- 文件：`artifacts/delivery/catos-v2.92.3.iso`，12,851,200 B，sha256 `e86ec6270141376304b0be215c69f483eb2b1c2a7a13f5767435b4173d641149`
+- 载荷：`kernel_v25/build/kernel.bin` sha256 `ee44b6e35cc0f2dbea053223ae1c656f1932b5216536d6ce61f5241229f89a67`（offset 10,725,376 / size 2,084,724 / `verify_iso_payload.py` = MATCH）；`CATOS_VERSION "2.92.3"`
+- 门禁：`artifacts/gate/g20/` → `RESULT = GREEN`、`logs 21/21`、`log content = OK`、`pixel groups = all groups PASS`；`install-boot` 额外 GREEN（该门单列）
+- 内容：① 审美 P1：`chrome.c` 上游菜单 4 处硬编码 `font_bold=1` 改走 `tok->bold_title` 令牌；② b43 VK 守卫误报：`schedule_to(self)` 入口原地返回（根因：`task_yield` 自回绕仍进 `cpu_switch_to` 取旧 ksp 作 load_esp），守卫原样保留，`vkprobe` 自检 PASS；③ E1/E10 像素证据：`tests/v2923_e1_prefs.py`（运行期切档重建 3 项桌面，饱和像素 684→2088）、`tests/v2923_e10_caret.py`（hold 循环补 `gui_frame()`，14 帧 ON=7/OFF=7 翻转 8 次）；④ P2 七项：P2-1/2/3/4/5 已修、P2-6/7 明确不改并回写待办（`artifacts/review/v2923/REPORT.md` §4）
+- 证据目录：`artifacts/review/v2923/{REPORT.md,ui/,evidence/e1/,evidence/e10/,evidence/vk/,pf/}`

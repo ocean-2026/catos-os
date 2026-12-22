@@ -2740,7 +2740,7 @@ static const char *BUILTIN_NAMES[] = {
     "rm", "cp", "mv", "format", "edit", "run", "sudo",
     "whoami", "id", "lsuser", "users", "caps", "login", "su", "useradd",
     "userdel", "passwd", "chcaps", "grants", "chmod", "chown", "history", "ps",
-    "locktest",
+    "locktest", "vkprobe",
     "top", "jobs", "log", "hwinfo", "acpi", "smp", "sndinfo", "sndtest", "snddiag", "sndcaps", "hdadbg", "pcspkchk", "es1370gr", "cs4231dbg", "cs4231code", "cs4231set", "opl2dbg", "opl2chk", "netcfg",
     "uptime", "kill", "curl", "ping", "dns", "udp", "netdiag", "sshd",
     "faultinfo", "crashlog", "fsck", "color",
@@ -8454,7 +8454,7 @@ static const char *sh_cmds[] = {
     "bsod","blue","panicmode",
     "groupadd","groups","daemon","history","id","jobs","kill","lang","log","login","ls","lsuser","mem","mkdir","mount","mv","umount",
     "netcfg","netdiag","pkg","passwd","ping","ps","reboot","rm","rmdir","run","sshd",
-    "locktest",
+    "locktest", "vkprobe",
     "fpu",
     "setenv","rain","sl","sndinfo","sndtest","play","snddiag","sndcaps","hdadbg","pcspkchk","es1370gr","cs4231dbg","cs4231code","cs4231set","opl2dbg","opl2chk","stop","style","su","sudo","text","top",
     "head","tail","wc","tree","touch","udp","uname","unalias","unset","uptime","usb","useradd","userdel","useredit",
@@ -9230,6 +9230,11 @@ static void shell_exec(char *cmd, char *arg) {
             }
         }
         else if (!strcmp_(cmd, "ps"))          task_ps_print();
+        else if (!strcmp_(cmd, "vkprobe")) {   /* v2.92.3 b43 自调度/坏帧守卫回归 */
+            extern int task_vk_selftest(void);
+            int vr = task_vk_selftest();
+            vga_write(vr ? "vkprobe: FAIL\n" : "vkprobe: PASS\n");
+        }
         else if (!strcmp_(cmd, "top"))         cmd_top();
         else if (!strcmp_(cmd, "jobs"))        cmd_jobs();
         else if (!strcmp_(cmd, "log"))         cmd_log(arg);

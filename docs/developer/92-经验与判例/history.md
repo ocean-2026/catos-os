@@ -309,3 +309,12 @@ CatOS[经验] “重启仍花屏/开始菜单左上角彩色噪声”类现象�
 - CatOS[易错点] **QEMU HMP `mouse_move` 相对位移在本机 1280x1024 桌面约 0.962 缩放**：目标面板像素 (54,923) 要发 (56,960) 才落准（截图核对指针白块位置后再点）。上游开始菜单左栏底部依次「重启」(y≈888) /「关机」(y≈923)，点偏一行就是 reboot。
 - CatOS[易错点] **`sndtest` 报 `frames=0` 但宿主 wav 有声 ≠ 声卡坏**：ES1371/AC97/CS4231A 分支不写 `snd_last_frames`；宿主 wav 用 size/时长/peak/RMS/非零占比/过零主频交叉核对（QEMU wav 后端固定 44100/S16/2ch，48k 设备会被重采样，主频 440×44100/48000≈404Hz）。
 - CatOS[易错点] **32MB 实测：内核 `.bss` 8.5MB（`_bss_end 0x01a82488`，`fat_cache` 占 4MB）导致只剩 5.5MB 帧**；GUI shadow 3.75MB + surface 池 4.05MB 放不下 → `deg=1` 任务栏不画。最小可行 64MB（48MB 仍 alloc_fail 403）。空闲 30fps×15–17ms 与内存无关。
+
+## v2.92.3 快照 2026-12-22 22:4x（审美 P1 + b43 自调度根因 + E1/E10 像素证据 + P2 七项）
+- 交付：`artifacts/delivery/catos-v2.92.3.iso` 12,851,200 B sha256 `e86ec6270141376304b0be215c69f483eb2b1c2a7a13f5767435b4173d641149`；载荷 `ee44b6e35cc0f2dbea053223ae1c656f1932b5216536d6ce61f5241229f89a67`（verify_iso_payload MATCH，offset 10,725,376 size 2,084,724）；`CATOS_VERSION "2.92.3"`；报告 `artifacts/review/v2923/REPORT.md`。
+- ✅ 审美 P1：chrome.c 上游菜单 4 处硬编码 `font_bold=1`（root/关机/功能行/所有程序）改走 `tok->bold_title` 令牌；三主题实拍 `artifacts/review/v2923/ui/`。
+- ✅ b43 VK 守卫误报：真根因是 `task_yield→pick_ready` 自回绕后 `schedule_to(self)` 仍 `cpu_switch_to(&prev->ksp,next->ksp)`，`load_esp` 取旧 ksp；修 `schedule_to` 入口 `next==prev` 原地返回，守卫保持原样。`tests/v2923_vk_selftest.py`（shell `vkprobe`）自调度不误报 + 真坏帧 VK:BAD 仍拒绝，PASS。
+- ✅ E1：`tests/v2923_e1_prefs.py`（`gui e1shot 2 2`，真实 `gui_probe_pref_set`+`gui_desktop_icons_rebuild`）3 项种子桌面重建，饱和像素 684→2088、帧差 4370，PASS。
+- ✅ E10：hold 循环补 `gui_frame()` 后 `tests/v2923_e10_caret.py` 14 帧 caret ON=7/OFF=7 翻转 8 次，PASS。
+- ✅ P2 七项：P2-1/3（非 classic 明暗/强调色整行 inert 灰化+点击拦截）、P2-2（image/calc/taskmgr 16×16 粗轮廓图标）、P2-4（filemgr 状态栏 trs 动态排布+省略；终端 intro 缩短；记事本状态行省略）、P2-5（16×16 向日葵位图头像）已修；P2-6（字号层级，避免回退伪粗 P1-1/像素基线）、P2-7（空桌面提示违反 v2.83 需求 7，三主题壁纸已具备）明确不改并回写 `final-acceptance-v2921.md` 与 `全局待办总表.md`。
+- 门禁 g20：`logs 21/21`、`pixel groups=all PASS`、`RESULT=GREEN`，install-boot 额外 GREEN（`artifacts/gate/g20/SUMMARY.txt`）；压测 `pf_repro_mouse --runs 2` 0/2 no-crash，无 VK:BAD/PANIC（`artifacts/review/v2923/pf/summary.md`）。

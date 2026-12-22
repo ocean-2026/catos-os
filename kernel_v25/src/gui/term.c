@@ -498,8 +498,8 @@ void gui_term_open(void) {
     t->len = 0; t->pos = 0; t->line[0] = 0;
     t->view_top = 0; t->follow = 1;
     if (t->cwd[0] == 0) t_copy(t->cwd, sizeof(t->cwd), "/");
-    t_ring_push(t, trs("CatOS block terminal (builtins: help pwd ls cd echo clear history)",
-                       "CatOS 块终端（内置：help pwd ls cd echo clear history）"));
+    t_ring_push(t, trs("CatOS terminal - type help",
+                       "CatOS 终端 - 输入 help 查看命令"));   /* v2.92.3 P2-4: 缩短至窗宽内 */
     t_build(idx);
     /* 登记 registry（04-C2）：root/title/focus_ud 落库，owner=0 内核实例。 */
     t->inst_id = inst_register(INST_KIND_TERM, t->root, t->title_buf, t, 0);
