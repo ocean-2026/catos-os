@@ -12,3 +12,5 @@ CatOS[v2.91.1][易错点] bootscan `installs=0` 真根因不是卷未就绪：di
 
 CatOS[v2.92.4][易错点] 内存识别口径：可用帧随 guest 内存线性增长（无 256MB 硬上限）；32 位 PSE 无 PAE，物理寻址上限 4GiB，未遍历 multiboot mmap 表（PCI hole 以上高区不枚举）。32/48MB 降级不可用，64MB 最小可行，推荐 128–256MB。
 CatOS[v2.92.4][易错点] 后台门禁 runner 被环境重置杀掉后，按 `run_g21.sh` 的 `.ok-*` 标记断点续跑；finalize 要求 `build.log` 存在且本轮确定性构建的 kernel.bin 哈希与 booted payload 对齐，否则报 `missing:build`。
+CatOS[v2.92.5][易错点] 设置页液态玻璃：半透明/模糊只能放容器层（窗口外壳/侧栏/分组卡片/控件轨道），8px 位图字所在正文、白纸面、输入框必须不透明高对比；低内存/关玻璃只留磨砂面+细边，不逐像素混合。持久化走 `/etc/style glass=on|off`（默认开），无盘 Live 只读 FS 写失败属既有现象。
+CatOS[v2.92.5][易错点] 探针 shell 下 HMP 相对鼠标落点会漂移（截图现 8×8 白方块）、开设置页后方向键钩子未挂焦点：真实点击/切页/拖拽不要靠 HP 鼠标硬凑，改用确定性种子盘（预置 `/etc/style glass=off`）出对照态，交互路径由门禁 pixel/drag 分片覆盖。

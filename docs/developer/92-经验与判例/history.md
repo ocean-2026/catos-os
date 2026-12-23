@@ -326,3 +326,6 @@ CatOS[经验] “重启仍花屏/开始菜单左上角彩色噪声”类现象�
 - 交互节拍：`mouse.c` 加 `mouse_queue_depth()`；`chrome.c gui_idle_step()` 键鼠排队时帧门控 3→1 tick，静止仍 3 tick。空闲吞吐不回归；合成空桌面短窗口活动帧率未见抬升（受 ~19ms/帧渲染吞吐限制），定位为输入门控延迟缩短。
 - 门禁 g21：`logs 21/21`、`pixel all PASS`、`RESULT=GREEN`，install-boot 额外 GREEN（`artifacts/gate/g21/SUMMARY.txt`）。#243 压测 3/3 no-crash（511 帧/轮，`artifacts/review/v2924/pf/`）。
 - 易错点：环境两次重置杀掉后台 runner，靠 `run_g21.sh` 的 `.ok-*` 标记断点续跑补齐；`build.log` 需为本轮确定性构建且 kernel.bin 哈希与门禁 booted payload 对齐，否则 finalize 报 `missing:build`。
+
+CatOS[v2.92.5][易错点] 设置页液态玻璃：半透明/模糊只能放容器层（窗口外壳/侧栏/分组卡片/控件轨道），8px 位图字所在正文、白纸面、输入框必须不透明高对比；低内存/关玻璃只留磨砂面+细边，不逐像素混合。持久化走 `/etc/style glass=on|off`（默认开），无盘 Live 只读 FS 写失败属既有现象。
+CatOS[v2.92.5][易错点] 探针 shell 下 HMP 相对鼠标落点会漂移（截图现 8×8 白方块）、开设置页后方向键钩子未挂焦点：真实点击/切页/拖拽不要靠 HMP 鼠标硬凑，改用确定性种子盘（预置 `/etc/style glass=off`）出对照态，交互路径由门禁 pixel/drag 分片覆盖。

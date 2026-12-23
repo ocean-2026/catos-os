@@ -434,3 +434,11 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
 - 优化：`mouse_queue_depth()` + `chrome.c gui_idle_step()` 键鼠排队时帧门控 3 tick→1 tick、静止仍 3 tick；交互探针 `tests/v2924_interact.py` 基线 vs 新版见 `artifacts/review/v2924/REPORT.md` §3。
 - 门禁：`artifacts/gate/g21/SUMMARY.txt` → `RESULT = GREEN`、logs 21/21、log content OK、pixel groups all PASS；#243 压测 0/3 no-crash（`artifacts/review/v2924/pf/`）。
 - 证据：`artifacts/review/v2924/{REPORT.md,mem_matrix.json,mem-m*.serial.log,ui/}`；探针 `tests/v2924_{mem_matrix,interact,shot}.py`。
+
+## v2.92.5 增量（2026-12-23 跨夜）—— 设置页液态玻璃 + 验证闭环
+- ISO：`artifacts/delivery/catos-v2.92.5.iso` 12,855,296 B sha256 `de26d6e0c88fea8e2118c65a78ee266518a7015d719feacfc31db5cd3005a752`；载荷 `kernel_v25/build/kernel.bin` sha256 `688633d9a3fea1e6a26a605c6b8af99f5f16b6e1bcfd05d69f73eae8aca6cea0`（verify MATCH）；`CATOS_VERSION "2.92.5"`。
+- 内容：`settings.c` 液态玻璃——卡片磨砂面/顶部镜面高光/底部内阴影/细描边、侧栏顶缘亮线（upstream 跳过）、个性化页「液态玻璃」开关（`/etc/style glass=on|off`，默认开，可切回普通）；复用既有 glass.c 窗口级模糊/折射/高光；正文/输入框保持不透明高对比；低内存/关玻璃退化为磨砂面+细边。
+- 评估：审美体系**有条件适合**透明——仅设置页容器层（外壳/侧栏/分组卡片/控件轨道），正文/纸面/输入框不透明（`artifacts/review/v2925/REPORT.md` §1）。
+- 验证：g22 `RESULT=GREEN`（logs 21/21、log content OK、pixel groups all PASS、install-boot GREEN）；#243 压测 0/3 no-crash；实拍 11 张（三主题 general/personal/about + glass on/off）`artifacts/review/v2925/ui/`；截图包 `artifacts/delivery/catos-v2.92.5-shots.zip`。
+- 性能：桌面 idle 18.74ms/active 18.28ms；设置页玻璃 on idle 22.20ms/active 19.89ms，无逐帧模糊/掉帧。
+- 证据提交：`8bc6340e`（实现 `19a37f8c`）。
