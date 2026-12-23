@@ -18,6 +18,7 @@
 #include "task.h"
 #include "kstring.h"
 #include "keyboard.h"
+#include "mouse.h"
 #include "fs.h"
 #include "ata.h"     /* install-firstboot-1211: 目标盘存在性判定 */
 #include "lang.h"       /* i18n 第一刀：菜单/标题/任务栏/状态 trs 内联对 */
@@ -6161,10 +6162,15 @@ void gui_caret_targets_mark(void) {
 static int gui_idle_step(void) {
     gui_sak_poll();
     cua_pump();                        /* CLI CUA：取走命令行注入的键鼠命令 */
+    /* v2.92.4 交互节拍：泵事件之前采样待处理队列。键鼠排队期间帧门控缩到
+     * 1 tick（指针/点击/拖拽更快上屏），静止时仍按 3 tick 节流，空闲 CPU
+     * 占用与旧版一致，不靠砍主题/功能提帧。 */
+    int input_pending = (mouse_queue_depth() > 0) || kb_key_pending();
     gui_pump_input();
     tb_poll();
     clock_refresh(0);
-    if (timer_ticks - s_idle_frame_tick < 3)
+    uint32_t frame_gate = input_pending ? 1u : 3u;
+    if (timer_ticks - s_idle_frame_tick < frame_gate)
         return 0;
     s_idle_frame_tick = timer_ticks;
     gui_frame();

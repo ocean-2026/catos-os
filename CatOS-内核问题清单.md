@@ -21,3 +21,10 @@
 - **E10 caret 帧缓冲不刷新根因**：`gui login hold` 驻留循环 `for (;;) task_sleep_ticks(6);` 不再调用 `gui_frame()`，全局 caret 相位（50 ticks 亮/灭）在走但帧缓冲停在首帧（上轮 6 帧全同、accent=0）。修：hold 循环每 5 ticks `gui_frame()`；新探针 14 帧检测 2×18 caret 竖条 ON=7/OFF=7、翻转 8 次。
 - **E1 运行时切档取证**：新增 `gui e1shot <font> <icon>` 探针（`gui_probe_pref_set` 与设置页 combo 同一状态+`gui_desktop_icons_rebuild()` 路径），before/after 两阶段串口锚点 + 宿主 screendump；种子盘 `/Desktop` 3 项重建，右侧图标列饱和像素 684→2088、帧差 4370。
 - **P2 七项**：修 P2-1/3（非 classic 下明暗/强调色整行 `inert` 灰化 + 点击拦截，色板半混置灰）、P2-2（image/calc/taskmgr 16×16 图标 2px 粗轮廓重画）、P2-4（filemgr 状态栏 `trs()`+动态宽度+超宽省略；terminal intro 缩短；notepad 状态行 `ALN_START+ellipsis`）、P2-5（upstream 向日葵改 16×16 位图掩码 2× 整数放大）；P2-6 字号层级、P2-7 桌面空态/壁纸样例明确不改（伪粗与像素基线约束 / v2.83 需求 7）。
+
+### v2.92.4 收尾：大内存实测与寻址上限 / 交互节拍（2026-12-23）
+
+- **内存识别无 256MB 硬上限**：`paging.c` 可用帧随 guest 内存线性增长（实测 64MB→5.5k 帧、256MB→54.7k、1GB→251.3k、2GB→513.5k），不存在"只认前 256MB"的固定数组。
+- **32 位 PSE、无 PAE，物理寻址上限 4 GiB**：`cpu_paging_enable()` 只开 PSE 4MB 大页；>4GiB 的 RAM 不可达。内存映射只取 multiboot `mem_lower/mem_upper`（flags bit1），**未遍历 mmap 表**（flags bit6），PCI hole（约 3.5–4GiB）以上高区内存不枚举（deferred，未改）。
+- **固定内存大头**：内核堆虚拟窗口 8192 页 ≈ 32MiB；滚动回滚 `SB` 固定 8MB（`render.c` 10000 行）；GUI shadow 1280×1024×3=3.75MB；surface 池预算 8MB。32/48MB 降级（surface 失败 `deg=1` 任务栏不画），**64MB 最小可行**，推荐 128–256MB。
+- **交互节拍**：`gui_idle_step()` 新增 `mouse_queue_depth()`/`kb_key_pending()` 待处理判定；键鼠排队时帧门控 3→1 tick，静止仍 3 tick。空闲吞吐不回归；合成空桌面短窗口未观测到活动帧率抬升（受 ~19ms/帧渲染吞吐限制），属输入延迟门控缩短，非渲染提速。

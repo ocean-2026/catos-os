@@ -427,3 +427,10 @@ R4 逐条：`browser.c:938-955` 标题条（`ROLE_BAR`、标签 `Browser`、`SPA
 - 门禁：`artifacts/gate/g20/` → `RESULT = GREEN`、`logs 21/21`、`log content = OK`、`pixel groups = all groups PASS`；`install-boot` 额外 GREEN（该门单列）
 - 内容：① 审美 P1：`chrome.c` 上游菜单 4 处硬编码 `font_bold=1` 改走 `tok->bold_title` 令牌；② b43 VK 守卫误报：`schedule_to(self)` 入口原地返回（根因：`task_yield` 自回绕仍进 `cpu_switch_to` 取旧 ksp 作 load_esp），守卫原样保留，`vkprobe` 自检 PASS；③ E1/E10 像素证据：`tests/v2923_e1_prefs.py`（运行期切档重建 3 项桌面，饱和像素 684→2088）、`tests/v2923_e10_caret.py`（hold 循环补 `gui_frame()`，14 帧 ON=7/OFF=7 翻转 8 次）；④ P2 七项：P2-1/2/3/4/5 已修、P2-6/7 明确不改并回写待办（`artifacts/review/v2923/REPORT.md` §4）
 - 证据目录：`artifacts/review/v2923/{REPORT.md,ui/,evidence/e1/,evidence/e10/,evidence/vk/,pf/}`
+
+## v2.92.4 增量（2026-12-23）—— 大内存实测 / 卡顿节拍 / 内存建议
+- ISO：`artifacts/delivery/catos-v2.92.4.iso` 12,851,200 B sha256 `e37ce2cd418f09872f6fe81e32b7d5d84b99a58ef68b82bd0a23da5620e91880`；载荷 `kernel_v25/build/kernel.bin` sha256 `ef10ca57666da4321e4008b74c722de1bab6283c183f8ff9115504a8d7079b52`（verify MATCH，offset 10,725,376 / size 2,084,716）；`CATOS_VERSION "2.92.4"`。
+- 实测：大内存 64MB～2048MB 均正常到桌面 `alloc_fail=0 deg=0`，可用帧随内存线性增长；32/48MB 降级不可用，**64MB 最小可行，推荐 128–256MB，舒适 256MB+**；32 位 PSE 无 PAE，物理寻址上限 4GiB（4GiB guest 因宿主 4GB 未测）。
+- 优化：`mouse_queue_depth()` + `chrome.c gui_idle_step()` 键鼠排队时帧门控 3 tick→1 tick、静止仍 3 tick；交互探针 `tests/v2924_interact.py` 基线 vs 新版见 `artifacts/review/v2924/REPORT.md` §3。
+- 门禁：`artifacts/gate/g21/SUMMARY.txt` → `RESULT = GREEN`、logs 21/21、log content OK、pixel groups all PASS；#243 压测 0/3 no-crash（`artifacts/review/v2924/pf/`）。
+- 证据：`artifacts/review/v2924/{REPORT.md,mem_matrix.json,mem-m*.serial.log,ui/}`；探针 `tests/v2924_{mem_matrix,interact,shot}.py`。

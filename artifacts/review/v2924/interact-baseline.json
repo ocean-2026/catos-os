@@ -1,0 +1,13 @@
+[
+ {
+  "tag": "baseline",
+  "iso": "artifacts/delivery/catos-v2.92.3.iso",
+  "desktop_ready": true,
+  "idle_frames": 5,
+  "idle_fps": 23.95,
+  "idle_us_avg": 21072.0,
+  "active_frames": 9,
+  "active_fps": 29.75,
+  "active_us_avg": 19285.0
+ }
+]

@@ -1,0 +1,13 @@
+[
+ {
+  "tag": "new",
+  "iso": "artifacts/delivery/catos-v2.92.4.iso",
+  "desktop_ready": true,
+  "idle_frames": 6,
+  "idle_fps": 29.95,
+  "idle_us_avg": 18291.7,
+  "active_frames": 9,
+  "active_fps": 29.74,
+  "active_us_avg": 18796.7
+ }
+]

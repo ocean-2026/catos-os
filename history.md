@@ -9,3 +9,6 @@ CatOS[v2.91.1][易错点] audio_matrix 出 44B 空 WAV / FFT `too few samples (0
 CatOS[v2.91.1][易错点] 双盘 bootscan `installs=0` 排查先 `ata_drive_count()` → `part_scan()` 分区枚举 → 再看 `bootscan_discovery` 是否早于 `fs_init/fat_probe` 卷初始化；seeder 盘 install.ok 在 discovery 阶段卷未就绪会读不到。
 CatOS[v2.91.1][易错点] 新写 QEMU 探针：`boot()` 后先 `force_text(sock)` 再 `wait_for_prompt`（gfx24 后端不镜像 0xB8000，提示符盲等读不到）；截图 `screendump <ppm>` 后用 PIL 转 PNG，PPM 体积大不入交付。
 CatOS[v2.91.1][易错点] bootscan `installs=0` 真根因不是卷未就绪：discovery 早于 `fs_init()`，`fs_ready=0` 时 `fs_read_text`/`fs_resolve_file` 早返回 -1，卷标记读取全失败；ata_scan/part_scan 枚举与挂载正常（日志两次 `probe_volume enter` 为证）。修法：discovery 路径绕开 fs_ready 闸门，经 `fat_lookup_name`/`fat_read_file` 直读活动槽位（bootscan.c `read_local_text()`）。
+
+CatOS[v2.92.4][易错点] 内存识别口径：可用帧随 guest 内存线性增长（无 256MB 硬上限）；32 位 PSE 无 PAE，物理寻址上限 4GiB，未遍历 multiboot mmap 表（PCI hole 以上高区不枚举）。32/48MB 降级不可用，64MB 最小可行，推荐 128–256MB。
+CatOS[v2.92.4][易错点] 后台门禁 runner 被环境重置杀掉后，按 `run_g21.sh` 的 `.ok-*` 标记断点续跑；finalize 要求 `build.log` 存在且本轮确定性构建的 kernel.bin 哈希与 booted payload 对齐，否则报 `missing:build`。

@@ -345,6 +345,16 @@ int mouse_poll_event(mouse_event_t *e) {
     return 1;
 }
 
+/* v2.92.4: depth of the pending event ring.  Used by the GUI idle loop to
+ * shorten the frame gate while input is queued (interactive pacing), without
+ * raising the steady-state idle frame rate.  Ring is single-producer IRQ12 /
+ * single-consumer task, so a head/tail read here races the IRQ only on the
+ * one slot being drained -- depth undercounts by at most 1, which is safe
+ * for pacing. */
+uint32_t mouse_queue_depth(void) {
+    return (evq_head + EVQ_SZ - evq_tail) % EVQ_SZ;
+}
+
 void mouse_get_state(int *x, int *y, uint8_t *buttons) {
     if (x) *x = abs_x;
     if (y) *y = abs_y;

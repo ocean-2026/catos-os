@@ -1,0 +1,26 @@
+{
+  "task": "T-2026-12-13-11",
+  "iso": "/home/user/Doubao/chats/38453665424926722/CatOs/kernel_v25/catos.iso",
+  "iso_sha256": "e37ce2cd418f0987",
+  "group": "terminal",
+  "runs": 3,
+  "valid": 3,
+  "crashes": 0,
+  "invalid": 0,
+  "rate_pct": 0.0,
+  "params": {
+    "trajectory": "hscan",
+    "step": 24,
+    "interval": 0.25,
+    "cycles": 6,
+    "jitter": 0,
+    "clicks": 0,
+    "duration": 30.0,
+    "min_frames": 120,
+    "require": "desktop",
+    "vga": "vmware",
+    "screen": "1024x768"
+  },
+  "crash_detail": [],
+  "invalid_detail": []
+}

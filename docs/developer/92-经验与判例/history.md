@@ -318,3 +318,11 @@ CatOS[经验] “重启仍花屏/开始菜单左上角彩色噪声”类现象�
 - ✅ E10：hold 循环补 `gui_frame()` 后 `tests/v2923_e10_caret.py` 14 帧 caret ON=7/OFF=7 翻转 8 次，PASS。
 - ✅ P2 七项：P2-1/3（非 classic 明暗/强调色整行 inert 灰化+点击拦截）、P2-2（image/calc/taskmgr 16×16 粗轮廓图标）、P2-4（filemgr 状态栏 trs 动态排布+省略；终端 intro 缩短；记事本状态行省略）、P2-5（16×16 向日葵位图头像）已修；P2-6（字号层级，避免回退伪粗 P1-1/像素基线）、P2-7（空桌面提示违反 v2.83 需求 7，三主题壁纸已具备）明确不改并回写 `final-acceptance-v2921.md` 与 `全局待办总表.md`。
 - 门禁 g20：`logs 21/21`、`pixel groups=all PASS`、`RESULT=GREEN`，install-boot 额外 GREEN（`artifacts/gate/g20/SUMMARY.txt`）；压测 `pf_repro_mouse --runs 2` 0/2 no-crash，无 VK:BAD/PANIC（`artifacts/review/v2923/pf/summary.md`）。
+
+## v2.92.4 快照 2026-12-23 15:1x（大内存实测 + 寻址上限核实 + 交互节拍 + 内存建议）
+- 交付：`artifacts/delivery/catos-v2.92.4.iso` 12,851,200 B sha256 `e37ce2cd418f09872f6fe81e32b7d5d84b99a58ef68b82bd0a23da5620e91880`；载荷 `ef10ca57666da4321e4008b74c722de1bab6283c183f8ff9115504a8d7079b52`（verify_iso_payload MATCH，offset 10,725,376 size 2,084,716）；`CATOS_VERSION "2.92.4"`；报告 `artifacts/review/v2924/REPORT.md`。
+- 内存矩阵实测（`tests/v2924_mem_matrix.py`，v2.92.3 基线 ISO，-net none）：32MB 降级（alloc_fail 374 deg=1）；64MB 起 alloc_fail=0/deg=0；256/512/1024/2048 均正常到桌面，可用帧随内存线性增长（2GB→513451 帧）；4GB guest 因宿主 4GB 无法分配（环境限制）。
+- 审查结论：无 256MB 硬上限；32 位 PSE 无 PAE，物理上限 4GiB；未遍历 multiboot mmap 表，PCI hole 以上高区不枚举（deferred）。固定大头：堆窗口 32MiB、SB 回滚 8MB、shadow 3.75MB、surface 池 8MB。建议：最低 64MB，推荐 128–256MB，舒适 256MB+。
+- 交互节拍：`mouse.c` 加 `mouse_queue_depth()`；`chrome.c gui_idle_step()` 键鼠排队时帧门控 3→1 tick，静止仍 3 tick。空闲吞吐不回归；合成空桌面短窗口活动帧率未见抬升（受 ~19ms/帧渲染吞吐限制），定位为输入门控延迟缩短。
+- 门禁 g21：`logs 21/21`、`pixel all PASS`、`RESULT=GREEN`，install-boot 额外 GREEN（`artifacts/gate/g21/SUMMARY.txt`）。#243 压测 3/3 no-crash（511 帧/轮，`artifacts/review/v2924/pf/`）。
+- 易错点：环境两次重置杀掉后台 runner，靠 `run_g21.sh` 的 `.ok-*` 标记断点续跑补齐；`build.log` 需为本轮确定性构建且 kernel.bin 哈希与门禁 booted payload 对齐，否则 finalize 报 `missing:build`。

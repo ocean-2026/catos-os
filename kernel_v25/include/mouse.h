@@ -62,6 +62,9 @@ void ps2_drain(void);
 /* Non-blocking event pull.  Returns 1 when `e` holds the next event. */
 int  mouse_poll_event(mouse_event_t *e);
 
+/* Pending mouse event ring depth (v2.92.4 interactive pacing). */
+uint32_t mouse_queue_depth(void);
+
 /* Snapshot the live absolute position / button mask. */
 void mouse_get_state(int *x, int *y, uint8_t *buttons);
 

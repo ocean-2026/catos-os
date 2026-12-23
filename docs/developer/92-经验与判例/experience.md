@@ -159,3 +159,6 @@ CatOS[经验] 宿主侧音频验收最小集：`-audiodev wav,id=snd0,path=…` 
 CatOS[易错点] **`task_yield()` 自调度也会走 `cpu_switch_to`**：`pick_ready()` 从 `(cur+1)%MAX` 扫到 `MAX` 会把当前任务自己作为兜底返回；`schedule_to(self)` 调用 `cpu_switch_to(&prev->ksp, next->ksp)` 时第二个实参先求值拿到旧 `ksp`，save 写入新值后仍跳到旧帧槽（已被后续栈使用复写）→ 要么被 b43 VK 守卫拦住误报、要么恢复出野 RA。做法：`schedule_to` 入口 `if (next == prev) { next->state = T_RUNNING; return; }`，不要靠"守卫跳过"掩盖。
 CatOS[易错点] **驻留型探针（hold）必须继续 `gui_frame()`**：`for(;;) task_sleep_ticks(n)` 不画帧时，全局 caret/动画相位虽在推进但帧缓冲静止，screendump 恒为同一帧；要采亮灭交替/动画帧，hold 循环里每 5 ticks 调一次 `gui_frame()`（或按相位显式 force 一帧）。
 CatOS[易错点] **运行时切档探针要分 before/after 两段串口锚点**：`gui e1shot` 先打印 `E1:phase=before` 停 8s 供宿主 screendump，再走真实 `gui_probe_pref_set()`+`gui_desktop_icons_rebuild()`，打印 `phase=after` 后进 idle；只写 `setpanel-b` 那种短探针会在 `gui_end()` 后回到文本 shell，截到的是文本屏而非桌面。
+
+CatOS[经验] 内存容量实测判据：不要只看"能否开机/帧率"，以串口 `SURF:stat alloc_fail=0 && deg=0` 为准；物理帧数量看 `GUI:shadow init free_frames=`，堆占用看 `SURF:stat heap=`。低内存降级会直画（帧率反而更高），所以高帧率不能当作内存充足的证据。
+CatOS[经验] 帧门控节流做交互优化时，区分"门控延迟"与"渲染吞吐"：缩短待处理输入时的门控 tick 数只降低响应延迟，帧率上限仍被单帧渲染耗时（本机 ~19ms）和既有节流卡住；短窗口合成空桌面移动很难测出帧率抬升，要量化得用真实拖拽/菜单场景并记录帧号时间戳。
