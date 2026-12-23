@@ -7,7 +7,7 @@
  * about screens.  Guarded so a -DCATOS_VERSION=... build flag still wins.
  */
 #ifndef CATOS_VERSION
-#define CATOS_VERSION "2.92.4"
+#define CATOS_VERSION "2.92.5"
 #endif
 
 #endif /* CATOS_VERSION_H */

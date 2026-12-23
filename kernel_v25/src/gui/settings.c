@@ -59,6 +59,8 @@ static void st_viewer_close(block_id id, int32_t lx, int32_t ly);
 static void st_acc_click(block_id id, int32_t lx, int32_t ly);
 static void st_close_click(block_id id, int32_t lx, int32_t ly);
 static void st_root_click(block_id id, int32_t lx, int32_t ly);
+static void st_glass_toggle_click(block_id id, int32_t lx, int32_t ly);
+static void st_rebuild_content(void);
 static int  st_key(int code, void *ud);
 static void st_search_change(block_id id, const char *text);
 static void st_dot_render(block_id id);
@@ -83,6 +85,7 @@ static block_id  st_nav[ST_NAV_N];
 
 static int       st_page;
 static int       skin_sel;         /* v2.92 个性化：当前主题包 0=classic 1=fresh 2=upstream */
+static int       st_glass_on;      /* v2.92.5 液态玻璃设置页（默认开；/etc/style glass=on/off） */
 static int       st_pending_skin;  /* 切主题后下一帧重开窗口（点击派发中不能直接 close） */
 static int       st_open_page;     /* 重开时恢复的页（用后清零） */
 static char      st_search[32];
@@ -286,6 +289,10 @@ static void st_load(void) {
         iconsize = st_key_eq(v, "small") ? 0 : st_key_eq(v, "large") ? 2 : 1;
     if (cfg_get(ST_PATH, "tint", v, sizeof(v)) == 1)
         tint_on = !st_key_eq(v, "off");
+    /* v2.92.5 液态玻璃设置页：默认开；/etc/style glass=off 切回普通面板样式。 */
+    st_glass_on = 1;
+    if (cfg_get(ST_PATH, "glass", v, sizeof(v)) == 1)
+        st_glass_on = !st_key_eq(v, "off");
 
     if (cfg_get(ST_CDE_PATH, "theme", v, sizeof(v)) == 1) {
         if (st_key_eq(v, "light")) theme_mode = 1;
@@ -467,6 +474,47 @@ static void st_user_icon_render(block_id id) {
     gui_fill_round_rect(b->x, b->y, b->w, b->h, b->w / 2, c);
 }
 
+/* v2.92.5 液态玻璃卡片：磨砂面色 + 顶部镜面高光条 + 底部内阴影 + 细描边。
+ * 窗口级背景模糊 / 折射 / 边缘高光由既有 glass.c 流水线负责；这里只在设置页
+ * 卡片上叠一层玻璃质感。8px 位图字直接画在磨砂面之上，不做逐像素半透明混合，
+ * 保证字形不糊、对比度不降级。低内存 / 全局玻璃关闭时只留磨砂面与细边。 */
+static void st_glass_card_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b) return;
+    const struct style *tok = gui_active_style();
+    int up = tok->flavor == FLAVOR_UPSTREAM;
+    uint32_t body = up ? gui_mix_rgb(tok->panel, tok->border, 24)
+                       : gui_mix_rgb(tok->panel, 0xFFFFFFu, 20);
+    int rad = b->st.corner_radius ? b->st.corner_radius : (up ? 0 : 8);
+    if (rad > b->w / 2) rad = b->w / 2;
+    if (rad > b->h / 2) rad = b->h / 2;
+    gui_fill_round_rect(b->x, b->y, b->w, b->h, rad, body);
+    if (glass_enabled() && !up) {
+        uint32_t hi = gui_mix_rgb(body, 0xFFFFFFu, 55);
+        uint32_t sh = gui_mix_rgb(body, 0x000000u, 26);
+        if (rad > 0) {
+            gui_fill_rect(b->x + rad, b->y + 1, b->w - 2 * rad, 1, hi);
+            gui_fill_rect(b->x + rad, b->y + b->h - 2, b->w - 2 * rad, 1, sh);
+        } else {
+            gui_fill_rect(b->x, b->y + 1, b->w, 1, hi);
+            gui_fill_rect(b->x, b->y + b->h - 2, b->w, 1, sh);
+        }
+    }
+    uint32_t brd = up ? tok->border : gui_mix_rgb(body, 0xFFFFFFu, 30);
+    gui_draw_border(b->x, b->y, b->w, b->h, brd, 1);
+}
+
+/* 侧栏玻璃高光：仅在 bar 顶缘压一条细亮线，保持上游主题 3D 钢蓝底不变。 */
+static void st_glass_side_render(block_id id) {
+    block *b = btable_get(id);
+    if (!b) return;
+    const struct style *tok = gui_active_style();
+    if (tok->flavor == FLAVOR_UPSTREAM) return;
+    if (!glass_enabled()) return;
+    uint32_t hi = gui_mix_rgb(tok->bar, 0xFFFFFFu, 30);
+    gui_fill_rect(b->x, b->y, b->w, 1, hi);
+}
+
 /* ---- 卡片 / 行构建 -------------------------------------------------------------- */
 
 static block_id st_card(block_id parent, int w) {
@@ -488,6 +536,7 @@ static block_id st_card(block_id parent, int w) {
         const struct style *tok = gui_active_style();
         b->st.corner_radius = tok->flavor == FLAVOR_FRESH ? 16 :
                               tok->flavor == FLAVOR_UPSTREAM ? 0 : 8;
+        if (st_glass_on) b->render = st_glass_card_render;
     }
     return id;
 }
@@ -637,6 +686,37 @@ static void st_toggle_click(block_id id, int32_t lx, int32_t ly) {
     gui_mark_dirty(id);
     gui_mark_dirty(gui_root_block()->id);
     gui_force_next_frame();
+}
+
+/* v2.92.5 液态玻璃开关：翻转 → 落盘 → 重建当前页（卡片/侧栏重新挂玻璃 render）。 */
+static void st_glass_toggle_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *b = btable_get(id);
+    if (!b || b->inert) return;
+    st_glass_on = st_glass_on ? 0 : 1;
+    st_save_kv(ST_PATH, "glass", st_glass_on ? "on" : "off");
+    st_rebuild_content();
+    gui_mark_dirty(gui_root_block()->id);
+    gui_force_next_frame();
+}
+
+static block_id st_glass_toggle(block_id row) {
+    blk_spec t = st_panel(LAYER_WORK, 38, 22, 0);
+    t.role_bg = ROLE_NONE; t.bg = INHERIT_COLOR;
+    t.render = tg_render;
+    t.on_click = st_glass_toggle_click;
+    block_id id = b_rect(row, &t);
+    block *b = btable_get(id);
+    if (b && tg_n < 24) {
+        tg_slots[tg_n].ptr = &st_glass_on;
+        tg_slots[tg_n].path = ST_PATH;
+        tg_slots[tg_n].key = "glass";
+        tg_slots[tg_n].onv = "on";
+        tg_slots[tg_n].offv = "off";
+        b->usr = (void *)&tg_slots[tg_n];
+        tg_n++;
+    }
+    return id;
 }
 
 static void st_acc_click(block_id id, int32_t lx, int32_t ly) {
@@ -961,6 +1041,12 @@ static void st_build_personal(block_id vp) {
                          "预设色板（仅原本主题）");
     st_push(r2);
     st_accent_swatches(r2);
+    /* v2.92.5 液态玻璃开关：设置页磨砂玻璃质感，可切回普通面板样式。 */
+    block_id rg = st_row(card2, "Liquid glass", "液态玻璃",
+                         "Frosted panels on this settings page",
+                         "本设置页磨砂玻璃质感");
+    st_push(rg);
+    st_glass_toggle(rg);
     /* v2.92.3 P2-1/P2-3: 小清新/上游主题自带固定配色，明暗模式与强调色不生效：
      * 两行整体置 inert（灰化 + 禁止点击），不再呈现可操作态。 */
     if (skin_sel != FLAVOR_CLASSIC) {
@@ -1124,6 +1210,10 @@ static void st_build_sidebar(void) {
     side.gap = 2;
     side.align_cross = XALN_STRETCH;
     st_side = b_column(st_body, &side);
+    if (st_glass_on) {
+        block *sb = btable_get(st_side);
+        if (sb) sb->render = st_glass_side_render;
+    }
 
     /* 搜索框 */
     blk_spec si = st_panel(LAYER_WORK, 0, 26, 1);
