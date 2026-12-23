@@ -1,0 +1,14 @@
+[
+ {
+  "tag": "settings",
+  "phase": "settings",
+  "iso": "/home/user/Doubao/chats/38453665424926722/CatOs/kernel_v25/catos.iso",
+  "settings_ready": true,
+  "idle_frames": 4,
+  "idle_fps": 17.92,
+  "idle_us_avg": 22202.5,
+  "active_frames": 7,
+  "active_fps": 22.26,
+  "active_us_avg": 19890.7
+ }
+]

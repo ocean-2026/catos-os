@@ -55,14 +55,75 @@
 - `glass_enabled()` 为假（低内存 / 用户关玻璃）时跳过高光 / 阴影增量线，只留磨砂面与细边。
 - 未在 settings.c 新增堆分配；沿用既有 tg 槽位（24 槽，当前 2 槽）。
 
-## 3. 实拍 / 性能 / 内存（待补）
-- 三主题设置主页 + ≥2 子页 PNG、交互截图（切页 / 拖滑块 / 开关）：待 QEMU 实拍。
-- 交互流畅度：复用 `tests/v2924_interact.py` 口径（idle / active 帧率与帧均 us）。
-- 内存建议：128–256MB 推荐；64MB 最小可行（玻璃装饰简化）；32/48MB 直画纯色面板。
+## 3. 门禁 / 压测 / 实拍 / 性能
+
+### 3.1 门禁 g22（`tools/run_g22.sh`，OUT `artifacts/gate/g22`，ISO v2.92.5 / 载荷 688633d9… 对齐）
+- `logs verified = 21/21`，`log content = OK`，`pixel groups = all groups PASS`，**RESULT = GREEN**，rc=0。
+- install-boot 额外 **GREEN**：stepA/B/C PASS，`IB:boot-branch=installed-shell`、`IB:desktop-up`，`install-boot = GREEN`。
+- 分片：ce / pixel-a / pixel-b / pixel-c / e3-vprobe / small1 / stack1 / stack2 / audio-net / anim-login / install-boot 全部 rc=0。
+- 明细：`artifacts/gate/g22/runner.log`、`sha.txt`、各分片 `.log`、`install-boot/install-boot.log`、`build.log`。
+- 过程：后台 runner 被环境重置杀掉后按 `.ok-*` 标记断点续跑补齐；`build.log` 为本轮确定性构建，
+  kernel.bin / ISO 哈希与门禁 boot 载荷一致；本轮未改产品源码，未重打 ISO。
+- HEAD `19a37f8cd64c952bd870ea8e21ead7`；booted payload sha256
+  `688633d9a3fea1e6a26a605c6b8af99f5f16b6e1bcfd05d69f73eae8aca6cea0`。
+
+### 3.2 #243 鼠标压测（`tests/pf_repro_mouse.py`，terminal hscan 30s，3 轮，`-net none`）
+- **触发率 0/3 = 0.0%**，3 轮均 `verdict=no-crash`（481 帧/轮），串口无 `VK:BAD` / `PANIC` / `TRIPLE` / `CRASH` / `PF:KS` / `PF:CR`。
+- 参数：trajectory=hscan step=24 interval=0.25s cycles=6 jitter=0 clicks=0 duration=30s vga=vmware，min_frames=120。
+- 明细：`artifacts/review/v2925/pf/summary.md`、`summary.json`、`run-01..03/`。
+- 口径注意：脚本退出码反直觉（0=无崩、1=有崩），判定以 `verdict` / `summary.json` 为准，不看 rc。
+
+### 3.3 QEMU 实拍（三主题设置页，1280×1024，PNG + 串口日志）
+探针 `gui shot-settings <页> <0> <主题>` 进页，HMP screendump PPM → PNG；页面枚举 0 通用 / 1 个性化 / 4 关于。
+
+| 主题 | 通用 | 个性化 | 关于 |
+| --- | --- | --- | --- |
+| classic（经典深灰） | `classic-settings-general.png` | `classic-settings-personal.png` | `classic-settings-about.png` |
+| fresh（薄荷奶油） | `fresh-settings-general.png` | `fresh-settings-personal.png` | `fresh-settings-about.png` |
+| upstream（钢蓝白纸面） | `upstream-settings-general.png` | `upstream-settings-personal.png` | `upstream-settings-about.png` |
+
+液态玻璃 on / off 对照（个性化页「液态玻璃」开关所在卡）：
+- on：`glass-on-personal.png`（classic 玻璃态；卡片磨砂底 `(58,58,67)`，开关蓝轨、白 knob 右置）。
+- off：`glass-off-personal.png`（种子盘 `/etc/style glass=off`；串口 `CFG:get key=glass val=off`，
+  卡片回到普通面板 `(42,42,52)`，开关灰轨、白 knob 左置）。
+- 三主题目视：classic 深色、fresh 薄荷奶油、upstream 钢蓝白纸面；upstream 侧栏跳过亮线，与 1.3 对策一致。
+- 串口 `SETTINGS:write-fail key=iconsize/theme/...` 为无盘 Live ISO 只读 FS 的既有现象，非 v2.92.5 回归。
+
+### 3.4 交互流畅度（`tests/v2925_interact.py`，idle 5s / active 8s 连续相对移动）
+口径复用 `tests/v2924_interact.py`，正则 `GUI:frame n=(\\d+) us=(\\d+)`。
+
+| 场景 | 空闲 fps | 空闲帧均 ms | 活动段 fps | 活动段帧均 ms |
+| --- | --- | --- | --- | --- |
+| 空桌面（v2.92.5） | 23.95 | 18.74 | 29.68 | 18.28 |
+| 设置页 · 液态玻璃 on（v2.92.5） | 17.92 | 22.20 | 22.26 | 19.89 |
+| 对照 v2.92.3 基线（桌面） | 23.95 | 21.07 | 29.75 | 19.29 |
+| 对照 v2.92.4（桌面） | 29.95 | 18.29 | 29.74 | 18.80 |
+
+说明：
+- 设置页主体静态，空闲段被帧门控节流，5s 窗口内仅 4 帧，空闲 fps 偏低属既有节流行为，不作为性能结论；
+  活动段帧均 ~19.9 ms，仍在 ~30fps 既有渲染吞吐与节流范围内，未见玻璃装饰引入额外逐帧模糊或掉帧。
+- 桌面 idle/active 与 v2.92.3 基线持平、无回归；本轮未改鼠标/帧门控路径。
+
+### 3.5 交互取证限制（如实记录）
+- 本轮在探针 shell 路径下，HMP 相对鼠标移动在 guest 内落点持续欠交付（截图光标为 8×8 白方块，落点不固定），
+  方向键钩子（`st_key` 仅响应 KB_DOWN/KB_UP）在探针打开设置页后未挂到焦点；故鼠标点击切换、方向键切页、
+  滑块拖拽未能由真实指针路径直接取证。
+- on/off 状态改用确定性种子盘（`/etc/style glass=off`）出 off 态；真实点击 / 切页 / 拖拽路径由门禁 pixel groups
+  与 drag 分片 PASS 覆盖（既有门禁同样绕过 QEMU screendump 时序与鼠标坐标漂移，见 `tests/gui_drag_probe.py` 注）。
+- 待办（下一轮）：在 guest 焦点已挂到设置窗后再注入方向键 / 相对指针，复现点击开关、切页、拖滑块的实拍序列。
+
+### 3.6 内存建议
+- **最低可行 64 MB**：`alloc_fail=0 / deg=0`，可进桌面、三主题可切；玻璃装饰在低预算 / 关玻璃时简化为磨砂面 + 细边。
+- **推荐 128–256 MB**：surface 池余量充足，帧率与帧耗时稳定。
+- **32 / 48 MB**：直画降级纯色面板，不逐像素混合 / 不额外模糊，不推荐承载玻璃质感。
+- 内核为 32 位 PSE、无 PAE，物理寻址上限 4 GiB；本轮未改写内存管理器（沿用既有 deferred）。
 
 ## 4. 交付物
 - ISO：`artifacts/delivery/catos-v2.92.5.iso`，sha256
   `de26d6e0c88fea8e2118c65a78ee266518a7015d719feacfc31db5cd3005a752`，12855296 字节。
 - 载荷校验：`verify_iso_payload.py` RESULT=MATCH，载荷 sha256
   `688633d9a3fea1e6a26a605c6b8af99f5f16b6e1bcfd05d69f73eae8aca6cea0`。
-- 门禁 / 压测 / 截图 / 文档回填：见 `artifacts/review/v291/handoff-v2925.md`。
+- 实拍打包：`artifacts/delivery/catos-v2.92.5-shots.zip`（三主题 9 张 + glass on/off 对照 PNG）。
+- 门禁 / 压测 / 探针脚本：`tools/run_g22.sh`、`tests/v2925_interact.py`、`tests/v2925_ui_shots.py`、`tests/v2925_ui_interact.py`；
+  本地明细见 `artifacts/gate/g22/`（gitignore，不入仓）、`artifacts/review/v2925/`。
+- 本轮**未修改产品源码、未重打 ISO**；ISO 与载荷 sha 与基线一致。
