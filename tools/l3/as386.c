@@ -36,6 +36,9 @@ typedef struct {
     char name[64];
     int32_t off;
     int defined;
+    int global;          /* 1: exported (visible to the linker) */
+    int ext;            /* 1: referenced but defined elsewhere (extern) */
+    int bss;            /* 1: lives in BSS (zeroed after the image) */
 } sym_t;
 
 typedef struct {
@@ -57,6 +60,15 @@ static uint8_t g_out[MAX_BUF];
 static uint32_t g_outlen = 0;
 
 static uint32_t g_base = 0x2000000u;
+
+/* M4-3 object-module mode: when set, undefined refs are recorded as extern
+ * relocations and an .o32 object (symbol table + fixup table + code blob)
+ * is written instead of a resolved flat image. */
+static int g_obj = 0;
+static const char *g_objout = 0;
+static uint32_t g_bss_len = 0;
+#define O32_MAGIC "O32"
+#define O32_VERSION 1
 
 /* ---- fixups ---------------------------------------------------------- */
 typedef struct {
@@ -278,13 +290,21 @@ static sym_t *sym_add(const char *name) {
     if (g_nsym >= MAX_SYMS) { fprintf(stderr, "as386: sym table full\n"); exit(1); }
     s = &g_sym[g_nsym++];
     strncpy(s->name, name, 63);
-    s->off = 0; s->defined = 0;
+    s->off = 0; s->defined = 0; s->global = 0; s->ext = 0;
     return s;
 }
 
 static int32_t sym_value(const char *name) {
     sym_t *s = sym_find(name);
-    if (!s || !s->defined) { fprintf(stderr, "as386: undefined symbol '%s'\n", name); exit(1); }
+    if (!s || !s->defined) {
+        if (g_obj) {
+            /* object mode: defer to the linker; mark the symbol extern. */
+            if (!s) s = sym_add(name);
+            s->ext = 1;
+            return 0;
+        }
+        fprintf(stderr, "as386: undefined symbol '%s'\n", name); exit(1);
+    }
     return g_base + s->off;
 }
 
@@ -482,6 +502,49 @@ static void emit_data(line_t *L) {
     }
 }
 
+/* ---- M4-3 object module writer ---------------------------------------- */
+static void w_u32(FILE *o, uint32_t v) {
+    fputc((int)(v & 0xff), o);
+    fputc((int)((v >> 8) & 0xff), o);
+    fputc((int)((v >> 16) & 0xff), o);
+    fputc((int)((v >> 24) & 0xff), o);
+}
+
+static void write_object(const char *path) {
+    FILE *o = fopen(path, "wb");
+    int i;
+    if (!o) { fprintf(stderr, "as386: cannot write '%s'\n", path); exit(1); }
+    fwrite(O32_MAGIC, 1, 3, o);
+    fputc(O32_VERSION, o);
+    fputc(0, o); fputc(0, o); fputc(0, o); fputc(0, o);
+    w_u32(o, g_outlen);
+    w_u32(o, g_bss_len);
+    w_u32(o, (uint32_t)g_nsym);
+    w_u32(o, (uint32_t)g_nfix);
+    for (i = 0; i < g_nsym; i++) {
+        sym_t *s = &g_sym[i];
+        uint32_t flags = (uint32_t)(s->defined ? 1 : 0) |
+                         (uint32_t)(s->global ? 2 : 0) |
+                         (uint32_t)(s->ext ? 4 : 0) |
+                         (uint32_t)(s->bss ? 8 : 0);
+        w_u32(o, flags);
+        w_u32(o, (uint32_t)s->off);
+        fputc((int)strlen(s->name), o);
+        fwrite(s->name, 1, strlen(s->name), o);
+    }
+    for (i = 0; i < g_nfix; i++) {
+        fix_t *fx = &g_fix[i];
+        w_u32(o, fx->off);
+        w_u32(o, fx->insn_off);
+        w_u32(o, (uint32_t)fx->kind);
+        w_u32(o, (uint32_t)fx->insn_len);
+        fputc((int)strlen(fx->sym), o);
+        fwrite(fx->sym, 1, strlen(fx->sym), o);
+    }
+    fwrite(g_out, 1, g_outlen, o);
+    fclose(o);
+}
+
 /* ---- main -------------------------------------------------------------- */
 int main(int argc, char **argv) {
     const char *in = 0, *out = 0, *symout = 0;
@@ -489,10 +552,15 @@ int main(int argc, char **argv) {
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--base")) g_base = (uint32_t)strtoul(argv[++i], 0, 0);
         else if (!strcmp(argv[i], "--sym")) symout = argv[++i];
+        else if (!strcmp(argv[i], "--obj")) { g_obj = 1; g_objout = argv[++i]; }
         else if (!in) in = argv[i];
         else out = argv[i];
     }
-    if (!in || !out) { fprintf(stderr, "usage: as386 in.s out.bin [--base VMA] [--sym f.sym]\n"); return 1; }
+    if (!in || (!g_obj && !out)) {
+        fprintf(stderr, "usage: as386 in.s out.bin [--base VMA] [--sym f.sym]\n");
+        fprintf(stderr, "       as386 in.s --obj mod.o32 [--base VMA]\n");
+        return 1;
+    }
 
     /* read source, parse each line into g_lines */
     FILE *f = fopen(in, "r");
@@ -537,8 +605,27 @@ int main(int argc, char **argv) {
 
     /* pass 1: symbol offsets */
     int32_t off = 0;
+    int32_t boff = 0;
     for (i = 0; i < g_nlines; i++) {
         line_t *L = &g_lines[i];
+        if (!strcmp(L->mnem, "global") || !strcmp(L->mnem, "extern")) {
+            int isglob = !strcmp(L->mnem, "global");
+            sym_t *s = sym_add(L->op[0]);
+            if (isglob) s->global = 1; else s->ext = 1;
+            L->len = 0;
+            continue;
+        }
+        if (!strcmp(L->mnem, "resb")) {
+            int n = parse_num(L->op[0]);
+            if (L->label[0]) {
+                sym_t *s = sym_add(L->label);
+                s->off = boff; s->defined = 1; s->ext = 0;
+                s->global = 0; s->bss = 1;
+            }
+            boff += n;
+            L->len = g_obj ? 0 : n;   /* flat mode: zero-pad the image */
+            continue;
+        }
         if (L->label[0]) {
             sym_t *s = sym_add(L->label);
             s->off = off; s->defined = 1;
@@ -547,12 +634,27 @@ int main(int argc, char **argv) {
         else if (L->mnem[0]) L->len = inst_len(L);
         off += L->len;
     }
+    g_bss_len = (uint32_t)boff;
 
     /* pass 2: emit */
     for (i = 0; i < g_nlines; i++) {
         line_t *L = &g_lines[i];
+        if (!strcmp(L->mnem, "global") || !strcmp(L->mnem, "extern")) continue;
+        if (!strcmp(L->mnem, "resb")) {
+            int n = parse_num(L->op[0]);
+            int k;
+            for (k = 0; k < n && !g_obj; k++) ob8(0);
+            continue;
+        }
         if (L->kind == 1) emit_data(L);
         else if (L->mnem[0]) emit_inst(L);
+    }
+
+    if (g_obj) {
+        write_object(g_objout);
+        printf("as386: object=%s code=%d bytes bss=%d syms=%d fixups=%d\n",
+               g_objout, g_outlen, g_bss_len, g_nsym, g_nfix);
+        return 0;
     }
 
     /* resolve fixups */
