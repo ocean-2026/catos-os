@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Boot CatOS, inject tests/gen_lxhello.py output as /bin/lxhello.elf, run it."""
+import argparse, hashlib, os, shutil, sys, tempfile, time
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(REPO, "kernel_v25", "build"))
+import qemu_driver, mkdisk
+from gen_lxhello import build
+
+def prep_disk(disk_path, elf_bytes):
+    g = mkdisk._load_gen_builtin()
+    img = mkdisk.FatImage(64)
+    img.write_metadata()
+    root = mkdisk.ROOT_CLUS
+    rbuf = bytearray(img.spc * 512)
+    rbuf[0:64] = mkdisk.dots_dents(root)
+    img.write_clus(root, bytes(rbuf))
+    dirs = {d: img.mkdir(root, d) for d in mkdisk.STD_DIRS}
+    selected = list(g.FILES)
+    for path, src in g.OPTIONAL:
+        if os.path.exists(src):
+            selected.append((path, src))
+    for path, src in getattr(g, "PKG_FILES", []):
+        selected.append((path, src))
+    for path, src in selected:
+        if not os.path.exists(src):
+            continue
+        data = open(src, "rb").read()
+        top = path.strip("/").split("/")[0]
+        if top not in dirs:
+            dirs[top] = img.mkdir(root, top)
+        first = img.write_file(data)
+        img.dir_add(dirs[top], os.path.basename(path), 0x20, first, len(data))
+    bdir = dirs["bin"]
+    first = img.write_file(elf_bytes)
+    img.dir_add(bdir, "lxhello.elf", 0x20, first, len(elf_bytes))
+    img.finalize_fsinfo()
+    with open(disk_path, "wb") as fh:
+        fh.write(img.img)
+    return img.verify()
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--iso", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--port", type=int, default=4721)
+    args = ap.parse_args()
+    os.makedirs(args.out, exist_ok=True)
+    stage = tempfile.mkdtemp(prefix="catos_lx_stage_")
+    disk = os.path.join(stage, "disk.img")
+    elf = build()
+    errs = prep_disk(disk, elf)
+    print("staged /bin/lxhello.elf (%d B), fs errs=%d" % (len(elf), len(errs or [])))
+    qemu = qemu_driver.find_qemu()
+    proc = sock = None
+    try:
+        serial_path = os.path.join(args.out, "serial.txt")
+        proc, sock = qemu_driver.boot(qemu, args.iso, args.port, disk=disk, serial=serial_path)
+        if not qemu_driver.reach_text_shell(sock, serial_path=serial_path, timeout=120.0):
+            raise RuntimeError("guest shell prompt never appeared")
+        qemu_driver.force_text(sock)
+        if not qemu_driver.wait_for_prompt(sock, 90):
+            raise RuntimeError("prompt unavailable")
+        qemu_driver.clear_screen(sock)
+        qemu_driver.type_text(sock, "/bin/lxhello.elf", 0.02)
+        qemu_driver.sendkey(sock, "ret", 1.0)
+        time.sleep(5.0)
+        txt = qemu_driver.screen_text(sock)
+        open(os.path.join(args.out, "screen.txt"), "w").write(txt)
+        print("--- screen ---")
+        print(txt[-800:])
+        ok = "HELLO_LINUX_ABI_ELF" in txt
+        print("RESULT:", "PASS" if ok else "FAIL")
+        qemu_driver.type_text(sock, "shutdown"); qemu_driver.sendkey(sock, "ret", 1.0)
+        try: proc.wait(timeout=15)
+        except Exception: qemu_driver.kill_qemu(proc)
+        return 0 if ok else 1
+    finally:
+        if proc is not None: qemu_driver.kill_qemu(proc)
+        shutil.rmtree(stage, ignore_errors=True)
+
+if __name__ == "__main__":
+    sys.exit(main())

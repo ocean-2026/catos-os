@@ -1801,10 +1801,79 @@ static void preempt_at_syscall_exit(int_frame_t *f) {
     cpu_frame_resume(pick->ksp, pick->space.dir, pick->kstack_top);
 }
 
+/* ---- L1: Linux i386 int 0x80 ABI for ET_EXEC ELF binaries -------------
+ * Our int 0x80 normally carries CatOS syscall numbers in eax.  A Linux
+ * ELF task is tagged abi_linux and its numbers/register convention follow
+ * the classic i386 Linux table: eax=nr, ebx/ecx/edx/esi/edi/ebp args,
+ * return in eax (-errno on failure).  This first slice covers the calls a
+ * freestanding "hello" needs (write, exit, brk, identity) and fails unknown
+ * numbers with -ENOSYS instead of touching CatOS slots. */
+static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
+    uint32_t nr = f->eax;
+    uint32_t a0 = f->ebx, a1 = f->ecx, a2 = f->edx;
+    switch (nr) {
+    case 1:    /* exit */
+    case 252:  /* exit_group */
+        task_exit_current((int)a0);
+        return 0;
+    case 3:    /* read: stdin is EOF, no file fd table yet */
+        if ((int)a0 == 0) return 0;
+        return -9;                             /* EBADF */
+    case 4: {  /* write(fd, buf, len) */
+        int fd = (int)a0;
+        uint32_t ubuf = a1;
+        int len = (int)a2;
+        if (fd != 1 && fd != 2) return (fd == 0) ? -9 : -9;
+        if (!ubuf || len < 0) return -14;      /* EFAULT */
+        if (len > 65536) len = 65536;
+        char b[256];
+        int total = 0;
+        while (total < len) {
+            int n = len - total;
+            if (n > (int)sizeof(b)) n = (int)sizeof(b);
+            if (copy_from_user(t, b, (const void *)(ubuf + (uint32_t)total),
+                               (uint32_t)n) != 0) {
+                return total ? total : -14;
+            }
+            vga_write_n(b, n, 1);
+            total += n;
+        }
+        return total;
+    }
+    case 13:   /* time(NULL) */
+        return 0;
+    case 20:   /* getpid */
+        return t->tid;
+    case 24: case 47: case 49: case 50:        /* getuid/gid/euid/egid */
+        return t->uid;
+    case 45: { /* brk(addr): simple bump inside the per-task heap VMA */
+        uint32_t want = a0;
+        if (want == 0) return (int)t->heap_end;
+        if (want < USER_HEAP_BASE ||
+            want > USER_HEAP_BASE + USER_HEAP_MAX) return (int)t->heap_end;
+        if (heap_vma_init(t) != 0) return (int)t->heap_end;
+        if (want > t->heap_end) {
+            if (heap_ensure_range(t, t->heap_end, want - t->heap_end) != 0)
+                return (int)t->heap_end;
+        }
+        t->heap_end = want;
+        return (int)want;
+    }
+    case 64:   /* getppid */
+        return 0;
+    default:
+        return -38;                            /* ENOSYS */
+    }
+}
+
 void isr_syscall(int_frame_t *f) {
     uint32_t nr = f->eax;
     uint32_t a1 = f->ebx, a2 = f->ecx, a3 = f->edx, a4 = f->esi, a5 = f->edi;
     task_t *t = cur_task;
+    if (t->abi_linux) {
+        f->eax = (uint32_t)linux_syscall_dispatch(t, f);
+        return;
+    }
     /* v2.12: a syscall runs on the caller's CR3.  Mirror the VBE LFB's
      * supervisor-only PDEs into it so con_write()/gfx_* drawing from a
      * ring3 context does not #PF (see paging.c).  Cheap no-op otherwise. */
@@ -3143,11 +3212,23 @@ static int spawn_load_elf(task_t *t, uint32_t clus0, uint32_t fsize,
                   (uint32_t)eh.e_phnum * sizeof(elf32_phdr_t), (uint8_t *)ph) != 0)
         return -4;
 
-    /* ASLR slide: 0..15 pages above the extension arena.  Cheap, but the
-     * page boundary is what matters -- it moves every symbol by 4..64 KiB. */
+    /* ASLR slide for ET_DYN: 0..15 pages above the extension arena.
+     * ET_EXEC (Linux i386 static ELF, e.g. gcc -static) carries absolute
+     * vaddrs such as 0x08048000; rebase its lowest page to USER_EXT_BASE so
+     * every PT_LOAD lands inside PDE 9.  Unsigned wrap is intentional: it
+     * implements delta = USER_EXT_BASE - min_vaddr. */
     uint32_t base = USER_EXT_BASE;
-    if (eh.e_type == ELF_ET_DYN)
+    if (eh.e_type == ELF_ET_DYN) {
         base += ((timer_ticks * 2654435761u) >> 24) % 16u * 4096u;
+    } else {
+        uint32_t min_va = 0xFFFFFFFFu;
+        for (int i = 0; i < eh.e_phnum; i++) {
+            if (ph[i].p_type != ELF_PT_LOAD) continue;
+            if (ph[i].p_vaddr < min_va) min_va = ph[i].p_vaddr;
+        }
+        if (min_va == 0xFFFFFFFFu) return -5;
+        base = USER_EXT_BASE - (min_va & ~0xFFFu);
+    }
 
     /* collect + merge page ranges of all PT_LOAD segments (segments may
      * share a page), then map each merged range once */
@@ -3214,6 +3295,7 @@ static int spawn_load_elf(task_t *t, uint32_t clus0, uint32_t fsize,
         if (entry >= rg[i].start && entry < rg[i].end) ok = 1;
     if (!ok) return -5;
     *entry_out = entry;
+    t->abi_linux = (eh.e_type == ELF_ET_EXEC) ? 1 : 0;
     return 0;
 }
 
@@ -4255,9 +4337,9 @@ static int ce_load_into(task_t *t, int slot, const char *path, int argc,
         t->vm = vma_insert(t->vm, st);
     }
 
-    /* argv strings + array near the stack top; entry frame below a dummy
-     * return address pointing at the exit trampoline, so a plain
-     * `return 0;` from ce_main exits the task cleanly */
+    /* argv strings + initial stack near the stack top.  CE programs get the
+     * CatOS frame [ret=VS_EXIT_STUB, argc, argv]; Linux ELF programs get the
+     * i386 SysV frame [argc, argv..., NULL, envp=NULL, auxv AT_NULL,0]. */
     static uint32_t argv_ptr[CE_ARGC_MAX];
     int an = argc > CE_ARGC_MAX - 1 ? CE_ARGC_MAX - 1 : argc;
     uint32_t sp = USER_STACK_TOP - 0x10;
@@ -4268,11 +4350,25 @@ static int ce_load_into(task_t *t, int slot, const char *path, int argc,
         k2u_copy(&t->space, sp, s, l + 1);
         argv_ptr[i] = sp;
     }
-    uint32_t argv_arr = (sp - CE_ARGC_MAX * 4) & ~3u;
-    for (int i = 0; i < an; i++) k2u_copy(&t->space, argv_arr + i * 4, &argv_ptr[i], 4);
-    uint32_t usp = argv_arr - 12;
-    uint32_t three[3] = { VS_EXIT_STUB, (uint32_t)an, argv_arr };
-    k2u_copy(&t->space, usp, three, 12);
+    uint32_t usp;
+    if (t->abi_linux) {
+        usp = (sp - (uint32_t)(an + 5) * 4u) & ~15u;
+        uint32_t ac = (uint32_t)an;
+        k2u_copy(&t->space, usp, &ac, 4);
+        for (int i = 0; i < an; i++)
+            k2u_copy(&t->space, usp + 4 + (uint32_t)i * 4u, &argv_ptr[i], 4);
+        uint32_t zero = 0;
+        for (int i = 0; i < 4; i++)
+            k2u_copy(&t->space, usp + 4 + (uint32_t)an * 4u + (uint32_t)i * 4u,
+                     &zero, 4);
+    } else {
+        uint32_t argv_arr = (sp - CE_ARGC_MAX * 4) & ~3u;
+        for (int i = 0; i < an; i++)
+            k2u_copy(&t->space, argv_arr + i * 4, &argv_ptr[i], 4);
+        usp = argv_arr - 12;
+        uint32_t three[3] = { VS_EXIT_STUB, (uint32_t)an, argv_arr };
+        k2u_copy(&t->space, usp, three, 12);
+    }
 #ifdef SPAWN_DEBUG
     {
         uint32_t chk[3];

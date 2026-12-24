@@ -68,6 +68,8 @@ typedef struct task {
     int         gid;            /* group of the spawning user (/etc/passwd) */
     uint32_t    caps;           /* capability bitmask of the spawning user  */
     int         ring0;          /* shell / idle run in ring0           */
+    int         abi_linux;      /* 1 = ET_EXEC Linux i386 ELF: int 0x80
+                                   uses Linux syscall numbers + SysV stack */
     char        name[16];
     uint32_t    kstack_top;     /* kernel stack (ring0: boot stack)    */
     uint32_t    ksp;            /* saved kernel esp when not running   */
