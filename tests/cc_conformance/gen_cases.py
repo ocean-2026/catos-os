@@ -729,10 +729,9 @@ CASES_DEF = [
      "struct inner { int a; }; struct outer { struct inner i; int b; };\n"
      "int ce_main(int argc, char **argv) { struct outer o; o.i.a = 3; o.b = 4; return o.i.a + o.b; }\n"
 ),
-    ("146-fn-macro.c", "preprocessor", "FAIL", "函数式宏 #define ADD(a,b)（缺口：function-like 宏未支持）",
+    ("146-fn-macro.c", "preprocessor", "PASS", "函数式宏 #define ADD(a,b) 替换求值",
      "#define ADD(a, b) ((a) + (b))\n"
-     "int ce_main(int argc, char **argv) { return ADD(1, 2); }\n"
-),
+     "int ce_main(int argc, char **argv) { return ADD(1, 2); }\n", "3"),
     ("147-const-ptr.c", "const-semantics", "FAIL", "指向 const 的指针赋值（缺口：const 指针限定未区分）",
      "int ce_main(int argc, char **argv) { const int *p; int v = 3; p = &v; return *p; }\n"
 ),
@@ -1291,6 +1290,20 @@ CASES_DEF = [
      '    int and = 1;\n'
      '    return and;\n'
      '}\n', 'reject'),
+    ('353-pp-paste-fn-ident.c', 'preprocessor', 'PASS', '函数式宏 ## 拼接两个形参为标识符',
+     '#define CAT2(a, b) a##b\n'
+     'int foobar = 42;\n'
+     'int ce_main(int argc, char **argv) { return CAT2(foo, bar); }\n', '42'),
+    ('354-pp-paste-suffix.c', 'preprocessor', 'PASS', '函数式宏 ## 形参拼接数字后缀',
+     '#define SUF(x) x##1\n'
+     'int x1 = 7;\n'
+     'int ce_main(int argc, char **argv) { return SUF(x); }\n', '7'),
+    ('355-pp-paste-number.c', 'preprocessor', 'PASS', '函数式宏 ## 拼接数字字面量',
+     '#define CAT2(a, b) a##b\n'
+     'int ce_main(int argc, char **argv) { int v = CAT2(12, 34); return v; }\n', '1234'),
+    ('356-pp-paste-object.c', 'preprocessor', 'PASS', '对象式宏 ## 拼接字面量',
+     '#define FOUR 1##2\n'
+     'int ce_main(int argc, char **argv) { int v = FOUR; return v; }\n', '12'),
 ]
 
 

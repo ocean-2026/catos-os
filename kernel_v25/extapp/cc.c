@@ -1085,8 +1085,13 @@ static void pp_expand_body(pp_macro_t *m, const char *a, int an,
 
     blen = slen(b);
     i = 0;
+    int paste = 0;                          /* 1 = next token pasted via `##` */
     while (i < blen) {
         char c = b[i];
+        if (paste) {                         /* drop blanks around the paste */
+            while (i < blen && (b[i] == ' ' || b[i] == '\t')) i++;
+            if (i < blen) c = b[i];
+        }
         if (c == '"' || c == '\'') {
             char q = c;
             pp_putc(b[i++], tmp, &to, PP_EXP);
@@ -1095,12 +1100,12 @@ static void pp_expand_body(pp_macro_t *m, const char *a, int an,
                 pp_putc(b[i++], tmp, &to, PP_EXP);
             }
             if (i < blen) pp_putc(b[i++], tmp, &to, PP_EXP);
+            paste = 0;
             continue;
         }
         if (c == '#' && i + 1 < blen && b[i+1] == '#') {
-            g_err = 1;
-            sncpy(g_msg, "token pasting (##) not supported", sizeof(g_msg) - 1);
-            return;
+            i += 2; paste = 1;               /* token pasting: join neighbors */
+            continue;
         }
         if (c == '#') {
             int s2 = i + 1, e2 = s2;
@@ -1117,7 +1122,7 @@ static void pp_expand_body(pp_macro_t *m, const char *a, int an,
                     pp_putc(ac, tmp, &to, PP_EXP);
                 }
                 pp_putc('"', tmp, &to, PP_EXP);
-                i = e2;
+                i = e2; paste = 0;
                 continue;
             }
         }
@@ -1127,11 +1132,11 @@ static void pp_expand_body(pp_macro_t *m, const char *a, int an,
             k = pp_parm_idx(m, b + s2, e2 - s2);
             if (k >= 0) pp_copy_range(a, tmp, &to, PP_EXP, as[k], ae[k]);
             else        pp_copy_range(b, tmp, &to, PP_EXP, s2, e2);
-            i = e2;
+            i = e2; paste = 0;
             continue;
         }
         pp_putc(c, tmp, &to, PP_EXP);
-        i++;
+        i++; paste = 0;
     }
     tmp[to] = 0;
     if (pp_depth < 8) {                         /* rescan nested macros  */
@@ -1180,7 +1185,9 @@ static void pp_expand_line(const char *line, int len, char *out, uint32_t *o, ui
                     }
                     { int k2; for(k2=0;k2<nl;k2++) pp_putc(line[s+k2],out,o,cap); }
                 } else {
-                    if (pp_depth<8) { pp_depth++; pp_expand_line(m->repl, slen(m->repl), out, o, cap); pp_depth--; }
+                    /* object-like: route through the same body pass so `##`
+                     * pasting and `#` stringizing in the repl are honoured. */
+                    pp_expand_body(m, "", 0, out, o, cap);
                 }
             } else {
                 int k; for(k=0;k<nl;k++) pp_putc(line[s+k],out,o,cap);

@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-24 19:32:21
+- 运行时间: 2026-12-24 19:35:58
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **352**
-- 实际 PASS: **352**；实际 FAIL: **0**
+- 用例总数: **356**
+- 实际 PASS: **356**；实际 FAIL: **0**
 
 > 判定口径：编译级 + M1b 起带 `* exit: N` 的用例经 `tests/ce_sim.py`（宿主 CE/x87 模拟器）运行并校验 ce_main 返回值。PASS = 编译成功且（有 exit 时）运行返回期望值；reject 用例要求编译拒绝。基线 FAIL 数保留为历史对照，不美化。
 
@@ -155,7 +155,7 @@
 | 143 | `143-nested-call.c` | func-pointer | PASS | **PASS** | 159 | - | - |
 | 144 | `144-enum-basic.c` | type-decl | FAIL | **PASS** | 74 | - | - |
 | 145 | `145-nested-struct.c` | struct-member | FAIL | **PASS** | 113 | - | - |
-| 146 | `146-fn-macro.c` | preprocessor | FAIL | **PASS** | 65 | - | - |
+| 146 | `146-fn-macro.c` | preprocessor | PASS | **PASS** | 65 | rc=3 expect=3 | - |
 | 147 | `147-const-ptr.c` | const-semantics | FAIL | **PASS** | 92 | - | - |
 | 148 | `148-anon-enum.c` | type-decl | FAIL | **PASS** | 74 | - | - |
 | 149 | `149-typedef-array.c` | type-decl | FAIL | **PASS** | 121 | - | - |
@@ -362,3 +362,7 @@
 | 350 | `350-iso646-no-include.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: line 9: expected ; [token: id 'and'] |
 | 351 | `351-stdalign-no-include.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: line 8: undeclared name [token: id 'alignas'] |
 | 352 | `352-iso646-alias-not-id.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: line 26: name expected [token: punct &&] |
+| 353 | `353-pp-paste-fn-ident.c` | preprocessor | PASS | **PASS** | 62 | rc=42 expect=42 | - |
+| 354 | `354-pp-paste-suffix.c` | preprocessor | PASS | **PASS** | 62 | rc=7 expect=7 | - |
+| 355 | `355-pp-paste-number.c` | preprocessor | PASS | **PASS** | 74 | rc=1234 expect=1234 | - |
+| 356 | `356-pp-paste-object.c` | preprocessor | PASS | **PASS** | 74 | rc=12 expect=12 | - |
