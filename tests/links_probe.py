@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "kernel_v25", "build"))
 import qemu_driver, mkdisk
 
-LINKS_ELF = os.path.join(REPO, "kernel_v25", "extapp", "bin", "links.elf")
+DEFAULT_ELF = os.path.join(REPO, "kernel_v25", "extapp", "bin", "links.elf")
 TEST_HTML = b"""<html><head><title>Links Probe Page</title></head>
 <body>
 <h1>Links Probe Heading</h1>
@@ -33,7 +33,7 @@ TEST_HTML = b"""<html><head><title>Links Probe Page</title></head>
 """
 
 
-def prep_disk(disk_path, elf_bytes, html_name, html_bytes):
+def prep_disk(disk_path, elf_bytes, disk_name, html_name, html_bytes):
     g = mkdisk._load_gen_builtin()
     img = mkdisk.FatImage(64)
     img.write_metadata()
@@ -59,7 +59,7 @@ def prep_disk(disk_path, elf_bytes, html_name, html_bytes):
         img.dir_add(dirs[top], os.path.basename(path), 0x20, first, len(data))
     bdir = dirs["bin"]
     first = img.write_file(elf_bytes)
-    img.dir_add(bdir, "links.elf", 0x20, first, len(elf_bytes))
+    img.dir_add(bdir, disk_name, 0x20, first, len(elf_bytes))
     first = img.write_file(html_bytes)
     img.dir_add(root, html_name, 0x20, first, len(html_bytes))
     img.finalize_fsinfo()
@@ -73,23 +73,26 @@ def main():
     ap.add_argument("--iso", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--port", type=int, default=4811)
+    ap.add_argument("--elf", default=DEFAULT_ELF)
+    ap.add_argument("--disk-name", default="links.elf")
     ap.add_argument("--target", default="/TEST.HTML")
     ap.add_argument("--timeout", type=float, default=90.0)
     args = ap.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
-    if not os.path.exists(LINKS_ELF):
-        print("ERROR: %s missing; run tools/links/build_links.sh" % LINKS_ELF)
+    if not os.path.exists(args.elf):
+        print("ERROR: %s missing; run tools/links/build_links.sh" % args.elf)
         return 2
-    elf_bytes = open(LINKS_ELF, "rb").read()
+    elf_bytes = open(args.elf, "rb").read()
     sha = hashlib.sha256(elf_bytes).hexdigest()
-    with open(os.path.join(args.out, "links.elf.sha256"), "w") as fh:
-        fh.write("%s  links.elf (%d bytes)\n" % (sha, len(elf_bytes)))
-    print("staged /bin/links.elf: %d B sha256=%s" % (len(elf_bytes), sha))
+    sha_name = os.path.splitext(args.disk_name)[0] + ".sha256"
+    with open(os.path.join(args.out, sha_name), "w") as fh:
+        fh.write("%s  %s (%d bytes)\n" % (sha, args.disk_name, len(elf_bytes)))
+    print("staged /bin/%s: %d B sha256=%s" % (args.disk_name, len(elf_bytes), sha))
 
     stage = tempfile.mkdtemp(prefix="catos_links_stage_")
     disk = os.path.join(stage, "disk.img")
-    errs = prep_disk(disk, elf_bytes, "TEST.HTML", TEST_HTML)
+    errs = prep_disk(disk, elf_bytes, args.disk_name, "TEST.HTML", TEST_HTML)
     print("fs verify errs=%s" % (errs or []))
 
     qemu = qemu_driver.find_qemu()
@@ -105,7 +108,7 @@ def main():
         if not qemu_driver.wait_for_prompt(sock, 90):
             raise RuntimeError("prompt unavailable")
         qemu_driver.clear_screen(sock)
-        cmd = "/bin/links.elf -dump %s" % args.target
+        cmd = "/bin/%s -dump %s" % (args.disk_name, args.target)
         print("guest command: %s" % cmd)
         qemu_driver.type_text(sock, cmd, 0.02)
         qemu_driver.sendkey(sock, "ret", 1.0)

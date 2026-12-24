@@ -1,0 +1,33 @@
+
+Elf file type is DYN (Position-Independent Executable file)
+Entry point 0x20139
+There are 11 program headers, starting at offset 52
+
+Program Headers:
+  Type           Offset   VirtAddr   PhysAddr   FileSiz MemSiz  Flg Align
+  PHDR           0x000034 0x00000034 0x00000034 0x00160 0x00160 R   0x4
+  INTERP         0x000194 0x00000194 0x00000194 0x00013 0x00013 R   0x1
+      [Requesting program interpreter: /lib/ld-linux.so.2]
+  LOAD           0x000000 0x00000000 0x00000000 0x1f648 0x1f648 R   0x1000
+  LOAD           0x020000 0x00020000 0x00020000 0x679ce 0x679ce R E 0x1000
+  LOAD           0x088000 0x00088000 0x00088000 0x47df0 0x47df0 R   0x1000
+  LOAD           0x0d0320 0x000d1320 0x000d1320 0x16e8c 0x3965c RW  0x1000
+  DYNAMIC        0x0e2ebc 0x000e3ebc 0x000e3ebc 0x00098 0x00098 RW  0x4
+  NOTE           0x0001a8 0x000001a8 0x000001a8 0x00024 0x00024 R   0x4
+  GNU_EH_FRAME   0x0c030c 0x000c030c 0x000c030c 0x027bc 0x027bc R   0x4
+  GNU_STACK      0x000000 0x00000000 0x00000000 0x00000 0x00000 RW  0x10
+  GNU_RELRO      0x0d0320 0x000d1320 0x000d1320 0x12ce0 0x12ce0 R   0x1
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     
+   01     .interp 
+   02     .interp .note.gnu.build-id .gnu.hash .dynsym .dynstr .rel.dyn 
+   03     .init .text .fini 
+   04     .rodata .eh_frame_hdr .eh_frame 
+   05     .data.rel.ro .dynamic .got .data .bss 
+   06     .dynamic 
+   07     .note.gnu.build-id 
+   08     .eh_frame_hdr 
+   09     
+   10     .data.rel.ro .dynamic .got 

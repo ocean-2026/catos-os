@@ -3,10 +3,17 @@
 - 线：`feat/links-port-1224`（基线 `297d8e1c`）
 - 目标：把 Links 2.30 静态 i386 二进制打进 CatOS，用 `links -dump` 做探针，产出
   内核 syscall / 加载器缺口清单。本线**不改内核**；下列缺口转交 linux-elf-l3 线。
-- 结论先行：**二进制已构建并成功注入种子盘，但被 ELF 加载器在进入用户态之前拒绝
-  （`spawn fail=-8`）**。阻塞点是加载器不支持 `R_386_IRELATIVE` 重定位，尚未到达任何
-  Linux syscall。运行期 syscall 缺口清单据静态符号表 + glibc 启动需求整理，待 P0 加载器
-  缺口打通后由客态探针复核。
+- 结论先行：
+  - **第一轮（glibc 静态）**：二进制已构建并注入种子盘，但被 ELF 加载器在进入
+    用户态之前拒绝（`spawn fail=-8`）。阻塞点是加载器不支持
+    `R_386_IRELATIVE` 重定位，尚未到达任何 Linux syscall。
+  - **第二轮（musl 路径，见 §7）**：自构建 i386 musl 工具链，出了两个二进制——
+    非 PIE 静态 `links-musl.elf`（无任何重定位、无 PT_TLS、812 KiB）和 PIE
+    `links-musl-pie.elf`（ET_DYN、16010 条 `R_386_RELATIVE`、0 IRELATIVE、
+    947 KiB）。两者都**仍未进入 main、未触达任何 syscall**，但卡在两个新的
+    加载器缺口上（见 §7.4 / §7.5）：非 PIE ET_EXEC 的绝对地址重基问题，以及
+    PIE 重定位表 128 条上限。l3 线已落地 IRELATIVE resolver / PT_TLS / syscall
+    扩面（`d88a0d2d`、`b45b4b28`），本线已用其补丁做过测试合并（未提交跨线改动）。
 
 ## 1. 复现与产物
 
@@ -161,21 +168,135 @@
 `time(13)`、`getpid(20)`、`getuid(24)`、`getgid(47)`、`geteuid(49)`、`getegid(50)`、
 `brk(45)`、`getppid(64)`。未知号当前返回 `-38 ENOSYS`。
 
+## 7. 第二轮：musl 工具链与两个 musl 二进制（2026-12-24 晚）
+
+### 7.1 musl 工具链（自构建，i386 静态）
+- 上游 musl release tarball 当日不可达（musl.libc.org 404/503），改用 GitHub 镜像
+  `https://github.com/esmil/musl`，钉住 commit `194f9cf93da8ae62491b7386edf481ea8565ae4e`
+  （`tools/links/build_musl.sh` 记录）。**非 release 1.2.x tarball，无官方 sha256**，
+  复现以 commit 为准。
+- 配置：`./configure --target=i386-linux-musl --prefix=third_party/musl-i386
+  --disable-shared CC="gcc -m32"`；`make -j1`（`-j2` 在本机 OOM 被 SIGKILL 137），
+  `make install` 产出 `lib/libc.a`（1,749,366 B）+ `crt1.o/crti.o/crtn.o/Scrt1.o` +
+  全套头文件。
+- 驱动包装：`tools/links/musl-i386-gcc`（非 PIE，crt1.o）、
+  `tools/links/musl-i386-pie-gcc`（PIE，Scrt1.o + `-pie -fPIE`）。
+- 宿主前置：`sudo apt-get install -y gcc-multilib libc6-dev-i386`（会话间会被环境重置，
+  重跑前需重装；缺时报 `bits/libc-header-start.h` 缺失 / `cannot find crt1.o`）。
+
+### 7.2 产物 A：`links-musl.elf`（musl 非 PIE 静态）
+路径 `kernel_v25/extapp/bin/links-musl.elf`，证据
+`artifacts/links/20261224/links-musl.elf.*`。
+
+| 项 | 值 |
+|---|---|
+| 格式 | ELF32 **ET_EXEC**, EM_386, statically linked, stripped |
+| 入口 | `0x08049139` |
+| 程序头 / 节头 | 7（≤16）/ 14（≤32） |
+| 大小 | 812,188 B（< 1 MiB，远低于 2 MiB 文件上限） |
+| sha256 | `491d7b5b32845ceccfac944ee5a6aa7363ea98394f5fe533ce1fc3f802ff1da8` |
+| INTERP / PT_TLS | 无 / 无 |
+| 重定位 | **`readelf -r`：There are no relocations in this file**（0 条，无 IRELATIVE） |
+
+### 7.3 产物 B：`links-musl-pie.elf`（musl PIE / ET_DYN）
+路径 `kernel_v25/extapp/bin/links-musl-pie.elf`，证据
+`artifacts/links/20261224/links-musl-pie.elf.*`。
+
+| 项 | 值 |
+|---|---|
+| 格式 | ELF32 **ET_DYN**（PIE）, EM_386, stripped |
+| 入口 | `0x00020139` |
+| 程序头 / 节头 | 11（≤16）/ 20（≤32） |
+| 大小 | 947,620 B（< 1 MiB） |
+| sha256 | `8fe902058402d48843626bd2f7845ca9bebb76b60ecaa6d075db1c02c62f074e` |
+| 重定位 | `.rel.dyn` **16010 条 `R_386_RELATIVE(8)`**，0 IRELATIVE |
+| PT_TLS | 无 |
+| PT_INTERP | 有（`/lib/ld-linux.so.2`，gcc `-pie` 默认带出；内核加载器只处理 PT_LOAD，忽略 INTERP） |
+
+### 7.4 客态结果：非 PIE musl 卡在 **ET_EXEC 重基绝对地址缺口**（新 P0）
+分别在**基线内核**与**合入 l3 补丁的内核**上跑 `tests/links_probe.py`（种子盘
+`/bin/links-musl.elf -dump /TEST.HTML`），两次故障现场完全一致：
+
+```
+[CE] spawn pid=1 //bin/links-musl.elf
+[intr] exc page fault
+int=0e err=7 eip=02457851 cr2=0813178c cr3=036a2000 cs=1b efl=246
+eax=0813178c ecx=0 edx=023fffdc ebx=024c3000 ebp=0 esi=023fffb4 edi=023fff60 esp=01328b74
+```
+
+- 证据目录：`artifacts/links/20261224/baseline-musl/`、`.../l3-musl/`（screen/serial）。
+- 反汇编故障指令（链接态 vaddr `0x0809f851`）：
+  ```
+  809f84b: mov $0x813178c,%eax
+  809f851: mov %esi,(%eax)      # 写 baked 绝对地址 0x0813178c
+  ```
+- 根因：加载器 `spawn_load_elf()`（`task.c` ELF 路径）把 ET_EXEC 的最低页重基到
+  `USER_EXT_BASE 0x2400000`（`base = USER_EXT_BASE - (min_va & ~0xFFF)`，
+  task.c:3654-3664），段映射到扩展 arena；但**静态 ET_EXEC 代码里的全局变量引用是
+  链接态绝对地址（0x0804xxxx）**，镜像内没有可重定位项，加载器也没有按 delta 修正这些
+  绝对指针。`0x0813178c` 落在链接态 RW/bss 段内、未被映射到 arena → 用户态写只读/未映射
+  页，`err=7`（P=1 写 U=1）#PF。
+- 关键点：这与 IRELATIVE 无关（musl 二进制已无重定位）；即使 l3 补完 IRELATIVE/TLS/syscall，
+  **只要加载器把静态 ET_EXEC 重基到 arena 而不改绝对地址，任何静态 C 编译的 ELF 都会在
+  启动早期同样 #PF**。现有能跑的探针（`hello.elf` 等）都是手工汇编、ET_DYN 或地址已按
+  目标排布。
+- 期望行为（供加载器线参考，二选一）：
+  1. **ET_EXEC 按链接态 vaddr 加载**：把 ring3 页表窗口扩到覆盖 `0x08048000` 一带，
+     PT_LOAD 直接映射到 `p_vaddr`，不做重基（标准 Linux 对 ET_EXEC 的做法）；或
+  2. 仅当镜像为 ET_DYN/PIE 时才重基到 arena；ET_EXEC 保持链接态地址。
+  - 注意方案 1 需要确认 `0x08048000` 区间在 ring3 可达页表内，当前用户窗口只有
+    `USER_IMAGE_BASE 0x2000000 .. USER_EXT_END 0x2800000`（PDE 9）。
+
+### 7.5 客态结果：PIE musl 卡在 **重定位表 128 条上限**（新 P0）
+在合入 l3 补丁的内核上跑 `/bin/links-pie.elf -dump /TEST.HTML`：
+
+```
+[CE] spawn fail=-5 //bin/links-pie.elf
+```
+
+- 证据目录：`artifacts/links/20261224/l3-pie/`（serial）。
+- 根因：`elf_apply_relocs()`（`task.c:3603`）对每个 `SHT_REL` 段硬编码
+  `if (n == 0 || n > 128) return -5;`，`relbuf[256]`（128 条 REL）、
+  `dynsym_buf[128]`。PIE 的 `.rel.dyn` 有 **16010 条 `R_386_RELATIVE`**，远超 128 →
+  直接 `-5`。段范围本身在 arena 内（RW 段末 `0x10a97c`，重基后 `0x250a97c < 0x2800000`），
+  不是越界拒绝。
+- 期望行为：把 REL 条数 / 缓冲改为按镜像大小动态分配（或提到数千~数万条量级），并核对
+  `R_386_RELATIVE(8)` 的批量重定位在大表下正确（`dl_reloc_apply` 按 `base + addend` 写槽）。
+  另需确认 `R_386_RELATIVE` 无符号索引、addend 取自槽内现状（PIE 惯例）。
+
+### 7.6 l3 线落地复核（只读观察，未改其代码）
+- l3 worktree 基线之上两个提交：`d88a0d2d`（L3 syscall 扩面 + PDE10 匿名 mmap + lxsys
+  探针）、`b45b4b28`（探针重定位/opcode/可写段修正，全量退出 0 零缺页）。
+- `task.c` 已见：IRELATIVE resolver 收集与跨度检查（3619/3648/3678）、`tls_apply()`
+  （PT_TLS / GS_BASE）、`set_thread_area(243)`、`recvfrom(371)`、socket 选项
+  365/366/361/363/373、`mmap2/mmap(192/90)`、`mprotect(125)`、`poll(168)`、`futex(240)` 等。
+- 本线按授权把 `297d8e1c..HEAD` 的 `kernel_v25 tests` 导成补丁，在本 worktree `git apply`
+  做测试合并、重编 iso 跑探针；**验证后已反向回退，未把跨线改动提交到本分支**。
+- 即便合入 l3 补丁，§7.4 / §7.5 两个加载器缺口仍在（本次故障现场与基线一致）；l3 的
+  syscall 扩面本轮**未被触达**（两个 musl 二进制都在进 main 前被加载器拦下）。
+
 ## 5. 未完成 / 阻塞项
 
-1. **客态运行未达 main**：被 P0 IRELATIVE 阻塞，未采集到真实 syscall 返回值、`#PF`、挂死点
-   或 `-ENOSYS/-EFAULT` 现场；S 表为静态符号 + glibc 启动需求推断，编号已对照 unistd_32.h，
-   触发顺序需在加载器打通后由 `tests/links_probe.py` 复核（探针已留好屏幕/串口落盘路径）。
+1. **客态运行仍未达 main**：第一轮 glibc 卡在 IRELATIVE(-8)；第二轮两个 musl 二进制分别
+   卡在 §7.4 ET_EXEC 重基绝对地址 #PF 与 §7.5 重定位表 128 条上限(-5)。均未采集到真实
+   syscall 返回值 / 挂死点；S 表（§4）为静态符号 + libc 启动需求推断，编号已对照
+   unistd_32.h，触发顺序需在加载器打通后由 `tests/links_probe.py` 复核。
 2. **网络探针未跑**：`qemu_driver.boot` 默认 `-net none`；待 socketcall 可用后再加 e1000/slirp
    参数与宿主 HTTP 服务（参考 `tests/net_dhcp_probe.py`）。
 3. **未改任何内核文件**：`task.c`/`task.h`/`posix*` 均保持基线；本线只动了 `tools/links/`、
-   `tests/links_probe.py`、`kernel_v25/extapp/bin/links.elf`（构建产物）、`artifacts/links/`。
-4. **工具链限制**：宿主无 i386 musl，静态链接走 glibc；若后续要 musl 静态更小二进制，需
-   预装 i386 musl 工具链（`i686-linux-musl-gcc`），当前不可得。
+   `tests/links_probe.py`、`kernel_v25/extapp/bin/`（构建产物）、`artifacts/links/`。
+   l3 补丁仅在测试合并期间临时 apply，验证后已反向回退。
+4. **工具链现状**：i386 musl 已在本线自构建（`build_musl.sh`，钉 commit `194f9cf`），
+   产出非 PIE 与 PIE 两个二进制；瓶颈不在工具链体积/重定位类型，而在 §7.4/§7.5 两个加载器缺口。
+   后续可选：待加载器放开 128 条上限并支持 PIE 重基后，优先用 `links-musl-pie.elf` 探针
+   （ET_DYN 是加载器现有重基模型支持的形态）。
 
 ## 6. 附：关键路径
-- 构建脚本：`tools/links/fetch.sh`、`tools/links/build_links.sh`、`tools/links/trim_intl.py`
-- 探针：`tests/links_probe.py`
-- 证据目录：`artifacts/links/20261224/`（screen.txt、serial.txt、readelf 转储、符号表、sha256）
-- 内核加载/重定位（只读对照，未改）：`kernel_v25/src/task.c:3199/3264/3358`、
-  `kernel_v25/src/dl.c:92`
+- 构建脚本：`tools/links/fetch.sh`、`tools/links/build_links.sh`（`LINKS_MODE=glibc|musl|musl-pie`）、
+  `tools/links/build_musl.sh`、`tools/links/trim_intl.py`
+- musl 驱动：`tools/links/musl-i386-gcc`、`tools/links/musl-i386-pie-gcc`
+- 探针：`tests/links_probe.py`（`--elf/--disk-name` 可选 ELF 与盘内名）
+- 证据目录：`artifacts/links/20261224/`（glibc 首轮 readelf/serial；musl 两轮
+  `baseline-musl/`、`l3-musl/`、`l3-pie/` 子目录，及两个 musl ELF 的 readelf/sha256）
+- 内核加载/重定位（只读对照，未改）：`kernel_v25/src/task.c` ELF 装载路径、
+  `kernel_v25/src/dl.c:92`（REL 类型分派）

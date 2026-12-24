@@ -170,5 +170,8 @@ artifacts/**/*-fp*/
 # ---- links-port: upstream Links source/tarball (reproducible via tools/links/fetch.sh) ----
 third_party/links/links-2.30.tar.bz2
 third_party/links/links-2.30/
+# ---- links-port: self-built i386 musl toolchain (reproducible via tools/links/build_musl.sh) ----
+third_party/musl-src/
+third_party/musl-i386/
 # bulky regenerable readelf symbol dump (wrapper list transcribed into GAP.md)
 artifacts/links/**/links.unstripped.symtab.txt
