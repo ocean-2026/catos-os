@@ -1,0 +1,100 @@
+# Linux ELF L3 — i386 用户态加载器与系统调用层（2026-12-24）
+
+线：`feat/linux-elf-l3-1224`，基线 `297d8e1c`。本文件记录本线内核侧（`task.c`/`dl.c`/`vma.c`/`paging.c`）
+为跑静态 i386 musl/glibc 二进制所做的加载器与 ABI 扩面、语义、已知限制与遗留阻塞。
+
+## 1. 地址空间与加载模型
+
+- 用户地址空间（`paging.h`）：
+  - PDE8 `0x2000000–0x2400000`：CE 堆/栈；
+  - PDE9 `0x2400000–0x2800000`：ELF 镜像 / 匿名 mmap / CSO1；
+  - PDE10 `0x2800000–0x2C00000`：Linux 任务匿名 mmap 溢出区（懒分配第三私有页表）。
+- ELF 加载路径：`spawn_load_elf()` → `elf_apply_relocs()` → 逐条 REL 调 `dl_reloc_apply()`。
+- 重定位基准：ET_DYN 加 0..15 页 ASLR；ET_EXEC 按 `base = USER_EXT_BASE - (min_va & ~0xFFF)`
+  滑动（`base` 在 32 位下回绕，运行时 VA 用 `base + 绝对链接 VA` 计算，越界校验必须按链接偏移项做，
+  不能拿回绕后的 `base` 做原始 VA 区间比较）。
+
+## 2. 本轮 P0 加载器改动（commit `d199f8d1`）
+
+### 2.1 R_386_IRELATIVE(42) — IFUNC 解析
+- 类型号：x86-32 为 **42**（`0x2a`）；报告中“37”是 x86-64 的 IRELATIVE 号，勿混用。
+- 语义：符号索引 0，GOT 槽内预置解析器的绝对链接 VA；普通重定位完成后，在当前任务地址空间
+  调用 `void *resolver(void)`，把选中实现按 load bias 回写 GOT 槽。
+- 实现：`elf_apply_relocs()` 先收集 `(slot, resolver 链接 VA)` 对，普通 REL 处理完后逐条调用；
+  解析器偏移越出镜像跨度直接拒绝（绝不跳转到越界指针）。
+- 调用方式：当前复用内核既有的 in-image 函数调用惯例（同 `dl_call_array` init_array 路径），ring0 调用。
+
+### 2.2 PT_TLS(7) 静态 TLS
+- `spawn_load_elf()` 识别 PT_TLS：匿名页拷 tdata、零填 tbss，块 VA 记到 `task_t::tls_va`，
+  由调度切换路径 `tls_apply()` 经 GDT 索引 6 的 TLS 描述符挂到 GS。
+- `set_thread_area(243)`：读 `struct user_desc { entry_number, base_addr, limit, flags }`，
+  记录 `base_addr` 到 `tls_va` 并立即重写 TLS 描述符；`entry_number==-1` 由内核分配索引并写回。
+- 限制：只建模程序的静态 TLS 区，未建模 glibc `struct pthread` 控制块叠加层。
+
+### 2.3 初始栈 auxv（i386 SysV）
+- 帧布局：`argc | argv... | NULL | envp=NULL | auxv 对 | AT_NULL(0,0)`。
+- 已补：`AT_PHDR(3)/AT_PHENT(4)/AT_PHNUM(5)/AT_ENTRY(9)/AT_PAGESZ(7,4096)/AT_CLKTCK(17,100)/AT_HWCAP(25,0)/AT_NULL(0)`。
+- `AT_PHDR` = `base + eh.e_phoff`；`AT_PHNUM/PHENT/ENTRY` 由加载器回填。envp 留空。
+
+## 3. 已派发的 Linux 系统调用（`linux_syscall_dispatch`，int 0x80）
+
+| nr | 名称 | 语义 / 限制 |
+|---|---|---|
+| 1 | exit | 退出任务 |
+| 252 | exit_group | 同 exit |
+| 3/4 | read/write | 经 fd 表 / 控制台 |
+| 5/6 | open/close | open 忽略 O_CREAT 等；fd 槽位固定 |
+| 19/140 | lseek/_llseek | 偏移读写 |
+| 13/78/403 | time/gettimeofday/clock_gettime64 | 时间戳；无 RTC 时回落固定值 |
+| 265 | clock_gettime | 单调/实时 |
+| 122 | uname | 填 utsname 桩 |
+| 355 | getrandom | RNG |
+| 20/64/49/50 | getpid/getppid/geteuid/getegid | 标识桩 |
+| 33/183 | access/getcwd | 权限/工作目录 |
+| 106/107/108 | stat/lstat/fstat | FAT 结构桩 |
+| 195/196/197 | stat64/lstat64/fstat64 | 结构布局待按 `asm/stat.h` 校正 |
+| 295 | openat | 忽略 dirfd |
+| 145/146 | readv/writev | iov 上限 16 |
+| 192/90/91/125 | mmap2/mmap/munmap/mprotect | 匿名映射 PDE10；mprotect 不强制权限 |
+| 180 | pread64 | 读 |
+| 243/258/311 | set_thread_area/set_tid_address/set_robust_list | 见 §2.2 |
+| 174/175 | rt_sigaction/rt_sigprocmask | 仅返回 0，未做信号投递 |
+| 54/55/221 | ioctl/fcntl/fcntl64 | 桩：ENOTTY / 0 |
+| 168/82 | poll/newselect | 最小桩 |
+| 359/362/369/371/373 | socket/connect/sendto/recvfrom/sendmsg | 全局单例 tcp |
+| 102 | socketcall | 子功能分派：socket/connect/sendto/recvfrom/… |
+| 45 | brk | bump 堆 |
+
+### 3.1 未实现 / 已知限制（P1，见 Links GAP.md §4）
+- fd 表固定 8 槽（fd 3..10）；待扩 ≥16/32 或动态。
+- 缺：dup(41)/dup2(63)/pipe(42)/mremap(163)/nanosleep(162)/sched_yield(158)/sysinfo(116)/
+  unlink(10)/mkdir(39)/rmdir(40)/rename(38)/readlink(85)。
+- 文件型 mmap 忽略（只匿名）；stat64 结构偏移待校正；openat 相对路径未处理；
+  ioctl 固定 ENOTTY；fcntl 返回 0；未实现真信号投递。
+
+## 4. 实测证据（2026-12-24）
+
+- 基线手汇夹具（位置无关，无绝对地址引用）：
+  - `--fixture hello`：`HELLO_LINUX_ABI_ELF` PASS，`exit(0)`。
+  - `--fixture file`：`LINUX_FD_READ_OK` PASS。
+  - `--fixture sys`：串口 `[lx] nr=` 共 43 条，覆盖 brk/mmap2/munmap/open/fstat/stat/access/
+    getcwd/clock_gettime/gettimeofday/uname/getrandom/set_thread_area/set_tid_address/
+    rt_sigaction/rt_sigprocmask/ioctl/fcntl/poll/socket/writev；早期标记因 80x25 滚动未留存屏幕，
+    以串口 breadcrumb 为准。
+- 宿主静态 glibc i386 夹具（`tests/host_fixtures/ig.elf`，14 条 IRELATIVE）：
+  串口 `[ELF] IREL count=0000000e`，第一条解析器 `res=02418910` 被进入；随后内核 #GP。
+
+## 5. 遗留阻塞（打通 main 之前必须先解决）
+
+**静态非 PIE 镜像的绝对地址未被重定位。** 当前加载器把 ET_EXEC 段滑动到 PDE9，但
+ig.elf / links.elf 这类静态 glibc 非 PIE 二进制内保存的是链接期绝对 VA（如解析器内
+`mov $0x80f0be0,%ecx`），二进制自身不含 R_386_RELATIVE 重定位项（`readelf -r` 仅 IRELATIVE），
+滑动后这些立即数指向未映射地址。解析器进入后即 #GP/缺页，main 尚未到达。
+
+可选方向（需父线/架构决策，本线不擅自动）：
+1. 把静态非 PIE 段映射到链接基址 `0x08048000`（需把用户页表覆盖扩到该区间）；
+2. 改用静态 PIE 构建（relocatable base 0，绝对引用经 GOT/RELATIVE 修复）；
+3. 若保留滑动加载，需对镜像内绝对地址做 load-bias 修复（缺 RELATIVE 项时无法静态识别哪些字是地址）。
+
+次要待解：ring0 调 in-image IFUNC 解析器是否缺少用户栈/段上下文（`dl_call_array` 既有惯例
+是否等价）；可按父线建议改为用户态 trampoline 逐条调用 resolver。
