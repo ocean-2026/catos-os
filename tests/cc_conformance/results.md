@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-24 18:40:08
+- 运行时间: 2026-12-24 19:12:53
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **342**
-- 实际 PASS: **342**；实际 FAIL: **0**
+- 用例总数: **348**
+- 实际 PASS: **348**；实际 FAIL: **0**
 
 > 判定口径：编译级 + M1b 起带 `* exit: N` 的用例经 `tests/ce_sim.py`（宿主 CE/x87 模拟器）运行并校验 ce_main 返回值。PASS = 编译成功且（有 exit 时）运行返回期望值；reject 用例要求编译拒绝。基线 FAIL 数保留为历史对照，不美化。
 
@@ -316,8 +316,8 @@
 | 304 | `304-double-div.c` | double | PASS | **PASS** | 267 | rc=25 expect=25 | - |
 | 305 | `305-unary-neg-fp.c` | float | PASS | **PASS** | 324 | rc=5 expect=5 | - |
 | 306 | `306-mixed-promotion.c` | float | PASS | **PASS** | 423 | rc=110 expect=110 | - |
-| 307 | `307-double-cmp-all.c` | double | PASS | **PASS** | 915 | rc=127 expect=127 | - |
-| 308 | `308-float-cmp-mixed.c` | float | PASS | **PASS** | 392 | rc=7 expect=7 | - |
+| 307 | `307-double-cmp-all.c` | double | PASS | **PASS** | 935 | rc=127 expect=127 | - |
+| 308 | `308-float-cmp-mixed.c` | float | PASS | **PASS** | 402 | rc=7 expect=7 | - |
 | 309 | `309-int-double-conv.c` | double | PASS | **PASS** | 357 | rc=207 expect=207 | - |
 | 310 | `310-int-float-conv.c` | float | PASS | **PASS** | 185 | rc=4 expect=4 | - |
 | 311 | `311-double-fn-args.c` | float | PASS | **PASS** | 422 | rc=27 expect=27 | - |
@@ -334,7 +334,7 @@
 | 322 | `322-casts-fp.c` | float | PASS | **PASS** | 409 | rc=67 expect=67 | - |
 | 323 | `323-sizeof-fp.c` | float | PASS | **PASS** | 94 | rc=484 expect=484 | - |
 | 324 | `324-double-scientific.c` | double | PASS | **PASS** | 378 | rc=13 expect=13 | - |
-| 325 | `325-float-h-consts.c` | headers | PASS | **PASS** | 431 | rc=7 expect=7 | - |
+| 325 | `325-float-h-consts.c` | headers | PASS | **PASS** | 436 | rc=7 expect=7 | - |
 | 326 | `326-double-mixed-args.c` | float | PASS | **PASS** | 594 | rc=13 expect=13 | - |
 | 327 | `327-recursion-fp.c` | double | PASS | **PASS** | 296 | rc=15 expect=15 | - |
 | 328 | `328-double-precision.c` | double | PASS | **PASS** | 267 | rc=1000 expect=1000 | - |
@@ -352,3 +352,9 @@
 | 340 | `340-global-double-array-int.c` | double | PASS | **PASS** | 294 | rc=30 expect=30 | - |
 | 341 | `341-global-float-array-int.c` | float | PASS | **PASS** | 233 | rc=12 expect=12 | - |
 | 342 | `342-global-float-int-init.c` | float | PASS | **PASS** | 151 | rc=9 expect=9 | - |
+| 343 | `343-unsigned-cmp.c` | unsigned | PASS | **PASS** | 111 | rc=42 expect=42 | - |
+| 344 | `344-unsigned-div.c` | unsigned | PASS | **PASS** | 142 | rc=42 expect=42 | - |
+| 345 | `345-unsigned-shr.c` | unsigned | PASS | **PASS** | 122 | rc=42 expect=42 | - |
+| 346 | `346-unsigned-promotion.c` | unsigned | PASS | **PASS** | 131 | rc=42 expect=42 | - |
+| 347 | `347-ternary-int-double.c` | double | PASS | **PASS** | 260 | rc=5 expect=5 | - |
+| 348 | `348-double-nan-cmp.c` | double | PASS | **PASS** | 774 | rc=42 expect=42 | - |

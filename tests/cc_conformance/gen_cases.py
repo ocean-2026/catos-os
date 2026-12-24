@@ -1251,6 +1251,12 @@ CASES_DEF = [
     ('340-global-double-array-int.c', 'double', 'PASS', '全局 double 数组整型常量初始化', 'double a[2] = { 1, 2 };\nint ce_main(int argc, char **argv) { return (int)((a[0] + a[1]) * 10.0); }\n', '30'),
     ('341-global-float-array-int.c', 'float', 'PASS', '全局 float 数组整型常量初始化', 'float a[3] = { 0, 1, 2 };\nint ce_main(int argc, char **argv) { return (int)((a[1] + a[2]) * 4.0f); }\n', '12'),
     ('342-global-float-int-init.c', 'float', 'PASS', '全局 float 标量整型常量初始化', 'float g = 3;\nint ce_main(int argc, char **argv) { return (int)(g * 3.0f); }\n', '9'),
+    ('343-unsigned-cmp.c', 'unsigned', 'PASS', 'unsigned 大于 0u 走无符号比较', 'int ce_main(int argc, char **argv) { unsigned int u = 0xffffffffu; if (u > 0u) return 42; return 1; }\n', '42'),
+    ('344-unsigned-div.c', 'unsigned', 'PASS', 'unsigned 除法走 div 而非 idiv', 'int ce_main(int argc, char **argv) { unsigned int u = 0x80000000u; u = u / 2u; if (u == 0x40000000u) return 42; return 1; }\n', '42'),
+    ('345-unsigned-shr.c', 'unsigned', 'PASS', 'unsigned 右移逻辑移位', 'int ce_main(int argc, char **argv) { unsigned int u = 0x80000000u; if ((u >> 1) == 0x40000000u) return 42; return 1; }\n', '42'),
+    ('346-unsigned-promotion.c', 'unsigned', 'PASS', '有符号/无符号混合提升为无符号', 'int ce_main(int argc, char **argv) { int s = -1; unsigned int u = 0x80000000u; if (s < u) return 1; return 42; }\n', '42'),
+    ('347-ternary-int-double.c', 'double', 'PASS', '三元表达式 int/double 混合提升', 'int ce_main(int argc, char **argv) { int a = 1; double d = (argc > 1) ? a : 2.5; return (int)(d * 2.0); }\n', '5'),
+    ('348-double-nan-cmp.c', 'double', 'PASS', 'NaN 无序比较：== 假、!= 真、四序假', 'int ce_main(int argc, char **argv) { double z = 0.0; double n = z / z; if (n == n) return 1; if (!(n != n)) return 2; if (n < 1.0) return 3; if (n <= 1.0) return 4; if (n > 1.0) return 5; if (n >= 1.0) return 6; return 42; }\n', '42'),
 ]
 
 

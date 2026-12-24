@@ -102,6 +102,7 @@ class Machine:
         self.regs = dict.fromkeys(REG32, 0)
         self.last_cmp = (0, 0)
         self.cf = 0
+        self.pf = 0
         self.of = 0
         self.last_test = (0, 0)
         self.steps = 0
@@ -508,6 +509,14 @@ class Machine:
             self.zf = 1 if res == 0 else 0
             self.sf = 1 if res & 0x80 else 0
             return pc + 2
+        if op in (0x08, 0x20) and self.rb(pc + 1) == 0xD0:  # or/and al, dl
+            al = self.regs["eax"] & 0xFF
+            dl = self.regs["edx"] & 0xFF
+            al = (al | dl) if op == 0x08 else (al & dl)
+            self.regs["eax"] = (self.regs["eax"] & ~0xFF) | al
+            self.zf = 1 if al == 0 else 0
+            self.sf = 1 if al & 0x80 else 0
+            return pc + 2
         if op in (0x0C, 0x24, 0x2C, 0x34):               # al, imm8 ops
             al = self.regs["eax"] & 0xFF
             imm = self.rb(pc + 1)
@@ -642,8 +651,15 @@ class Machine:
                 elif reg == 1: res = a * b0
                 elif reg == 4: res = b0 - a
                 elif reg == 5: res = a - b0
-                elif reg == 6: res = b0 / a
-                elif reg == 7: res = a / b0
+                elif reg in (6, 7):
+                    num, den = (b0, a) if reg == 6 else (a, b0)
+                    try:
+                        res = num / den
+                    except ZeroDivisionError:
+                        if num == 0:
+                            res = float("nan")
+                        else:
+                            res = float("inf") if (num > 0) == (den > 0) else float("-inf")
                 else: raise CeError("x87 DE /%d unsupported" % reg)
                 self.st[1] = res
                 self.st.pop(0)
@@ -651,13 +667,13 @@ class Machine:
             if op == 0xDF:                                    # FUCOMIP/FCOMIP st0, st1
                 a, b0 = self.st[0], self.st[1]
                 if a != a or b0 != b0:
-                    self.zf = 1; self.cf = 1
+                    self.zf = 1; self.cf = 1; self.pf = 1
                 elif a > b0:
-                    self.zf = 0; self.cf = 0
+                    self.zf = 0; self.cf = 0; self.pf = 0
                 elif a < b0:
-                    self.zf = 0; self.cf = 1
+                    self.zf = 0; self.cf = 1; self.pf = 0
                 else:
-                    self.zf = 1; self.cf = 0
+                    self.zf = 1; self.cf = 0; self.pf = 0
                 self.st.pop(0)
                 return npc
             raise CeError("x87 mod=3 opcode 0x%02x cb=0x%02x" % (op, b))
@@ -1184,8 +1200,10 @@ class Machine:
         # same conditions in different encodings; normalise both.
         zf = getattr(self, "zf", 0)
         sf = getattr(self, "sf", 0)
+        pf = getattr(self, "pf", 0)
         cond = {
             0x4: zf, 0x5: not zf,                       # set e/ne
+            0xA: pf, 0xB: not pf,                       # set p/np (x87 NaN)
             0xC: sa < sb, 0xE: sa <= sb,                # set l/le
             0xD: sa >= sb, 0xF: sa > sb,                # set ge/g
             0x84: zf, 0x85: not zf,                     # jz/jnz (ZF latch)

@@ -59,9 +59,9 @@ enum {
      *   SYM_MAX * sizeof(sym_t)       158,400  (1,800 * 88; was 1,400)
      *   STRUCT_MAX * sizeof(stdef_t)   31,296  (16 * 1,956)
      *   2 * REL_MAX * sizeof(int)      16,384  (2,048 * 2 * 4)
-     *   2 * CALLMAX * sizeof(int)      16,384  (2,048 * 2 * 4)
+     *   2 * CALLMAX * sizeof(int)      24,576  (3,072 * 2 * 4; cc.c now >2K calls)
      *                                  ---------
-     *                                 2,653,696  <= 2,878,400 (slack ~224 KiB)
+     *                                 2,661,888  <= 2,878,400 (slack ~216 KiB)
      *
      * TOK_HEAP equals the TOK_MAX compile-time ceiling; the token set has
      * ~17K slots of head-room instead of the old 1.4K.
@@ -70,7 +70,7 @@ enum {
     /* SYM_MAX: globals + every block-scoped local count; 1,800 leaves
      * several cuts of new locals legal (158,400 B from the heap slack). */
     SYM_MAX = 1800, LOC_MAX = 128, REL_MAX = 2048,
-    CALLMAX = 2048, APIREF_MAX = 256, DREL_MAX = 64, STRUCT_MAX = 16,
+    CALLMAX = 3072, APIREF_MAX = 256, DREL_MAX = 64, STRUCT_MAX = 16,
     SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 24, CONST_MAX = 96,
     MAXDIM = 3,               /* array dimensions carried per symbol */
     MAXSTRIDE = 4,            /* MAXDIM+1: decayed-parameter stride chain */
@@ -237,6 +237,7 @@ static void ob_patch(uint32_t at, uint32_t v) {
 #define SRC_MAX (256 * 1024)
 static char   g_src_static[8192];
 static char  *g_src;              /* set to the fallback in ce_main */
+static char   g_src_dir[64];      /* directory of argv[1] for "local" includes */
 static uint32_t g_src_cap = 8192;
 static uint32_t g_slen;
 /* expanded-source buffer written by the preprocessor before tokenize() */
@@ -635,7 +636,7 @@ static int tokenize(void) {
              * carries the kind (1=float, 2=double), `sp/len` keep the raw
              * text so fp_parse_lit() can fold it to IEEE-754 bits. */
             uint32_t s0 = i;
-            int v = 0, isfp = 0, isf = 0;
+            int v = 0, isfp = 0, isf = 0, isuns = 0;
             if (c == '0' && i + 1 < g_slen && (g_src[i+1] == 'x' || g_src[i+1] == 'X')) {
                 i += 2;
                 for (;;) {
@@ -669,11 +670,13 @@ static int tokenize(void) {
                                   g_src[i] == 'l' || g_src[i] == 'L' ||
                                   g_src[i] == 'f' || g_src[i] == 'F')) {
                 if (g_src[i] == 'f' || g_src[i] == 'F') { isfp = 1; isf = 1; }
+                if (g_src[i] == 'u' || g_src[i] == 'U') isuns = 1;
                 i++;
             }
             t->kind = TK_NUM; t->num = v;
             t->sp = &g_src[s0]; t->len = (int)(i - s0);
-            t->op = isfp ? (isf ? 1 : 2) : -1;
+            /* integer token op: -1 signed, -2 unsigned suffix (U/u) */
+            t->op = isfp ? (isf ? 1 : 2) : (isuns ? -2 : -1);
             g_ntok++; continue;
         }
         if (c == '\'') {
@@ -974,8 +977,21 @@ static int pp_load_file(catos_api_t *api, const char *path, char *buf, int cap) 
 
 static int pp_resolve(catos_api_t *api, const char *h, char *out, int cap) {
     char cand[160];
-    static const char *dirs[] = { "include/cc_std/", "", "/SRC/", 0 };
     int d;
+    if (g_src_dir[0]) {
+        int dl=slen(g_src_dir), hl=slen(h), k;
+        if (dl+hl < (int)sizeof(cand)-1) {
+            for (k=0;k<dl;k++) cand[k]=g_src_dir[k];
+            for (k=0;k<hl;k++) cand[dl+k]=h[k];
+            cand[dl+hl]=0;
+            char probe[4];
+            if (api->file_read(cand, probe, sizeof(probe), 0) >= 0) {
+                sncpy(out, cand, cap-1); return 1;
+            }
+        }
+    }
+    {
+    static const char *dirs[] = { "include/cc_std/", "", "/SRC/", 0 };
     for (d=0; dirs[d]; d++) {
         int dl=slen(dirs[d]), hl=slen(h);
         if (dl+hl >= (int)sizeof(cand)-1) continue;
@@ -987,6 +1003,7 @@ static int pp_resolve(catos_api_t *api, const char *h, char *out, int cap) {
         if (api->file_read(cand, probe, sizeof(probe), 0) >= 0) {
             sncpy(out, cand, cap-1); return 1;
         }
+    }
     }
     return 0;
 }
@@ -1383,7 +1400,7 @@ static uint32_t g_rel_cap = 32;
 static int g_nrel;
 
 /* call sites: absolute address of the callee resolved at the end */
-#define CALLMAX 2048
+#define CALLMAX 3072
 static int  g_call_static[64];   /* 32 at + 32 sym */
 static int *g_call_at;
 static int *g_call_sym;
@@ -1788,12 +1805,31 @@ static void e_fp_cmp(int op, int lfp, int rfp) {
     ob8(0xD9); ob8(0xC9);                       /* fxch st1 (st0=left, st1=right) */
     ob8(0xDF); ob8(0xE9);                       /* fcomip st0,st1 */
     ob8(0xDD); ob8(0xD8);                       /* fstp st0 (drop right) */
-    if (op == OP_EQ) e_setcc(0x4);
-    else if (op == OP_NE) e_setcc(0x5);
-    else if (op == OP_LT) e_setcc(0x2);         /* setb */
-    else if (op == OP_GT) e_setcc(0x7);         /* seta */
-    else if (op == OP_LE) e_setcc(0x6);         /* setbe */
-    else if (op == OP_GE) e_setcc(0x3);         /* setae */
+    /* i386 fcomip flags on NaN/unordered: ZF=PF=CF=1.  EQ/LT/LE must
+     * also require PF=0; NE must also accept PF=1 (nan != nan is true).
+     * GT/GE use seta/setae whose CF=0 requirement already excludes NaN. */
+    if (op == OP_EQ) {                       /* sete al; setnp dl; and al,dl */
+        ob8(0x0F); ob8(0x94); ob8(0xC0);
+        ob8(0x0F); ob8(0x9B); ob8(0xC2);
+        ob8(0x20); ob8(0xD0);
+        ob8(0x0F); ob8(0xB6); ob8(0xC0);
+    } else if (op == OP_NE) {                /* setne al; setp dl; or al,dl */
+        ob8(0x0F); ob8(0x95); ob8(0xC0);
+        ob8(0x0F); ob8(0x9A); ob8(0xC2);
+        ob8(0x08); ob8(0xD0);
+        ob8(0x0F); ob8(0xB6); ob8(0xC0);
+    } else if (op == OP_LT) {                /* setb al; setnp dl; and */
+        ob8(0x0F); ob8(0x92); ob8(0xC0);
+        ob8(0x0F); ob8(0x9B); ob8(0xC2);
+        ob8(0x20); ob8(0xD0);
+        ob8(0x0F); ob8(0xB6); ob8(0xC0);
+    } else if (op == OP_GT) e_setcc(0x7);    /* seta (false on unordered) */
+    else if (op == OP_LE) {                  /* setbe al; setnp dl; and */
+        ob8(0x0F); ob8(0x96); ob8(0xC0);
+        ob8(0x0F); ob8(0x9B); ob8(0xC2);
+        ob8(0x20); ob8(0xD0);
+        ob8(0x0F); ob8(0xB6); ob8(0xC0);
+    } else if (op == OP_GE) e_setcc(0x3);    /* setae (false on unordered) */
     else err_set("bad fp compare");
 }
 
@@ -2068,7 +2104,7 @@ static void gen_lvalue(sym_t *s, int do_load) {
     else                          { g_ex_psz = 0; g_ex_pfp = 0; }
     g_ex_pdepth = pdepth;
     g_ex_bsz = base_sz;
-    g_ex_uns = (pdepth > 0) ? obj_uns : 0;
+    g_ex_uns = obj_uns;   /* scalar unsigned drives unsigned ops/promotions */
     g_lv_step = 1;
     if (!indexed && s->is_ptr && !s->is_arr) {
         g_lv_step = (s->is_ptr >= 2) ? 4
@@ -2114,6 +2150,7 @@ static void gen_postfix(void) {
     }
     if (t->kind == TK_NUM || t->kind == TK_CHR) {
         e_mov_eax(t->num);
+        if (t->kind == TK_NUM && t->op == -2) g_ex_uns = 1;
         g_ti++;
         return;
     }
@@ -2135,7 +2172,7 @@ static void gen_postfix(void) {
          * the token after '(' must start a type and be followed by stars
          * and ')' -- a variable name never matches. */
         {
-            int j = 0, istype = 0, star = 0, ischar = 0, castfp = 0, castptr = 0;
+            int j = 0, istype = 0, star = 0, ischar = 0, castfp = 0, castptr = 0, castuns = 0;
             token_t *x = peek(0);
             /* optional const qualifier inside a cast: (const char *) */
             if (t_eq(x, "const")) j = 1;
@@ -2147,6 +2184,7 @@ static void gen_postfix(void) {
                 else if (t_eq(x, "double"))     { istype = 1; castfp = 2; j++; }
                 else if (t_eq(x, "int") || t_eq(x, "void") || t_eq(x, "unsigned")) {
                     istype = 1; j++;
+                    if (t_eq(x, "unsigned")) castuns = 1;
                     /* unsigned [int|char]: two-word type */
                     token_t *w = peek(j);
                     if (w->kind == TK_ID && (t_eq(w, "int") || t_eq(w, "char"))) j++;
@@ -2170,12 +2208,13 @@ static void gen_postfix(void) {
             if (istype) {
                 g_ti += j + 1;                  /* type tokens + ')' */
                 gen_unary();
-                if (star) { castfp = 0; castptr = 1; ischar = 0; }
+                if (star) { castfp = 0; castptr = 1; ischar = 0; castuns = 0; }
                 if (!castptr) {
                     if (g_ex_fp != castfp) e_fp_conv(g_ex_fp, castfp);
                     if (ischar) { ob8(0x0F); ob8(0xB6); ob8(0xC0); }  /* movzx eax,al */
                     g_ex_fp = castfp;
-                } else g_ex_fp = 0;
+                    g_ex_uns = castuns;
+                } else { g_ex_fp = 0; g_ex_uns = 0; }
                 g_ex_psz = 0;             /* #58: cast target is a scalar here */
                 g_ex_pfp = 0; g_ex_pdepth = 0; g_ex_bsz = 0;
                 return;
@@ -2661,6 +2700,7 @@ static int binop_prec(void) {
 
 static void gen_binary(int minprec) {
     int lpsz, luns, lfp, lpfp, lpdepth, lbsz;
+    int runs = 0;
     gen_unary();
     lpsz = g_ex_psz;                      /* #58: left operand pointee size */
     luns = g_ex_uns;
@@ -2704,6 +2744,7 @@ static void gen_binary(int minprec) {
         gen_binary(prec + 1);
         {
             int rfp = g_ex_fp;
+            runs = g_ex_uns;
             int is_cmp = (op == OP_EQ || op == OP_NE || op == OP_LT ||
                           op == OP_GT || op == OP_LE || op == OP_GE);
             int is_arith = (op == OP_PLUS || op == OP_MINUS ||
@@ -2753,20 +2794,29 @@ static void gen_binary(int minprec) {
             break;
         case OP_STAR:    e_imul_ecx(); g_ex_psz = 0; g_ex_uns = 0; break;  /* imul eax,ecx */
         /* left is in ecx, right in eax: xchg puts the right side in ecx */
-        case OP_SLASH:   ob8(0x87); ob8(0xC8); ob8(0x99); ob8(0xF7); ob8(0xF9); g_ex_psz = 0; g_ex_uns = 0; break;
-        case OP_PERCENT: ob8(0x87); ob8(0xC8); ob8(0x99); ob8(0xF7); ob8(0xF9);
+        case OP_SLASH:   ob8(0x87); ob8(0xC8);
+                         if (luns || runs) { ob8(0x31); ob8(0xD2); } /* xor edx,edx */
+                         else ob8(0x99);                              /* cdq */
+                         ob8(0xF7); ob8(0xF9); g_ex_psz = 0; g_ex_uns = 0; break;
+        case OP_PERCENT: ob8(0x87); ob8(0xC8);
+                         if (luns || runs) { ob8(0x31); ob8(0xD2); }
+                         else ob8(0x99);
+                         ob8(0xF7); ob8(0xF9);
                          ob8(0x89); ob8(0xD0); g_ex_psz = 0; g_ex_uns = 0; break; /* mov eax,edx */
         case OP_AMP:     e_bin_eax_ecx(0x21); g_ex_psz = 0; g_ex_uns = 0; break;
         case OP_PIPE:    e_bin_eax_ecx(0x09); g_ex_psz = 0; g_ex_uns = 0; break;
         case OP_CARET:   e_bin_eax_ecx(0x31); g_ex_psz = 0; g_ex_uns = 0; break;
         case OP_SHL:     ob8(0x87); ob8(0xC8); ob8(0xD3); ob8(0xE0); g_ex_psz = 0; g_ex_uns = 0; break; /* xchg eax,ecx; shl eax,cl */
-        case OP_SHR:     ob8(0x87); ob8(0xC8); ob8(0xD3); ob8(0xF8); g_ex_psz = 0; g_ex_uns = 0; break; /* xchg eax,ecx; sar eax,cl */
+        case OP_SHR:     ob8(0x87); ob8(0xC8); ob8(0xD3);
+                         if (luns || runs) ob8(0xE8);              /* shr eax,cl */
+                         else ob8(0xF8);                           /* sar eax,cl */
+                         g_ex_psz = 0; g_ex_uns = 0; break;
         case OP_EQ: e_cmp_eax_ecx(); e_setcc(0x4); g_ex_psz = 0; g_ex_uns = 0; break;
         case OP_NE: e_cmp_eax_ecx(); e_setcc(0x5); g_ex_psz = 0; g_ex_uns = 0; break;
-        case OP_LT: e_cmp_eax_ecx(); e_setcc(0xC); g_ex_psz = 0; g_ex_uns = 0; break;
-        case OP_GT: e_cmp_eax_ecx(); e_setcc(0xF); g_ex_psz = 0; g_ex_uns = 0; break;
-        case OP_LE: e_cmp_eax_ecx(); e_setcc(0xE); g_ex_psz = 0; g_ex_uns = 0; break;
-        case OP_GE: e_cmp_eax_ecx(); e_setcc(0xD); g_ex_psz = 0; g_ex_uns = 0; break;
+        case OP_LT: e_cmp_eax_ecx(); e_setcc((luns || runs) ? 0x2 : 0xC); g_ex_psz = 0; g_ex_uns = 0; break;
+        case OP_GT: e_cmp_eax_ecx(); e_setcc((luns || runs) ? 0x7 : 0xF); g_ex_psz = 0; g_ex_uns = 0; break;
+        case OP_LE: e_cmp_eax_ecx(); e_setcc((luns || runs) ? 0x6 : 0xE); g_ex_psz = 0; g_ex_uns = 0; break;
+        case OP_GE: e_cmp_eax_ecx(); e_setcc((luns || runs) ? 0x3 : 0xD); g_ex_psz = 0; g_ex_uns = 0; break;
         default: err_set("bad operator"); return;
         }
         lfp = 0; lpfp = 0; lpdepth = 0; lbsz = 0;
@@ -4668,6 +4718,15 @@ int ce_main(int argc, char **argv) {
     api->write(" sym "); api->print_int((int)g_sym_cap);
     api->write(" st "); api->print_int((int)g_st_cap); api->write("\n");
     api->write("source: "); api->write(argv[1]); api->write("\n");
+    {   /* remember the source directory for #include "local.h" */
+        int q=0, last=-1;
+        while (argv[1] && argv[1][q]) { if (argv[1][q]=='/') last=q; q++; }
+        if (last > 0) {
+            int dl=last+1; if (dl>63) dl=63;
+            for (q=0;q<dl;q++) g_src_dir[q]=argv[1][q];
+            g_src_dir[dl]=0;
+        }
+    }
     /* api->file_read caps one call at 16 KiB, so read the source in
      * chunks until the buffer is full or the file ends. */
     int n = 0;
