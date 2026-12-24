@@ -166,3 +166,9 @@ artifacts/cc-bootstrap/**/host/
 artifacts/**/*-fp*/
 # R30: 根级 scratch 固定点中间目录（.CE/host 副本可重生；文本证据已归档 scratch-archive）
 .fp-*m/
+
+# L3 自宿主证据二进制：.ce/.bin 可由 tests/l3_selfhost_test.py 重生，ppm 帧不入库；
+# 文本证据（README/sha256/guest_serial.txt/guest_screen.txt）保留入库。
+artifacts/l3/20261224-selfhost/**/*.ce
+artifacts/l3/20261224-selfhost/**/*.bin
+artifacts/l3/20261224-selfhost/**/*.ppm

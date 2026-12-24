@@ -59,4 +59,25 @@ MBSS=$(cat "$TMP/linked.bss")
 
 echo "== L3: pack CE01 image (l3multi.ce) =="
 "$TMP/packce" "$TMP/linked.bin" "$BIN/l3multi.ce" "$MBSS" "$MAPI"
+
+# ---- M4-4 cc self-host tool images (host cc compiles the subset sources) --
+# cc_host is the bootstrap compiler built from cc.c against the host shim; it
+# emits the i386 CE01 .ce images that later run inside CatOS.  If the host cc
+# build fails, skip the self-host images (host gcc chain above still works).
+echo "== L3: host cc compile subset as/packce -> l3as.ce/l3packce.ce =="
+SHIM="$ROOT/tests/host_shim.c"
+CCSRC="$ROOT/kernel_v25/extapp/cc.c"
+if [ -f "$SHIM" ] && [ -f "$CCSRC" ]; then
+    if gcc -DCC_HOST -I "$ROOT/kernel_v25/extapp" -I "$ROOT/kernel_v25/include" \
+        "$SHIM" "$CCSRC" -Wl,--allow-multiple-definition -o "$TMP/cc_host"; then
+        "$TMP/cc_host" "$HERE/cc/as.c"     "$BIN/l3as.ce"
+        "$TMP/cc_host" "$HERE/cc/packce.c" "$BIN/l3packce.ce"
+        echo "OK -> l3as.ce, l3packce.ce"
+    else
+        echo "WARNING: host cc_host build failed; l3as.ce/l3packce.ce skipped" >&2
+    fi
+else
+    echo "WARNING: cc.c/host_shim.c missing; self-host images skipped" >&2
+fi
+
 echo "OK -> kernel_v25/extapp/bin/l3hello.ce, l3multi.ce (api=$MAPI bss=$MBSS)"
