@@ -1816,29 +1816,98 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     case 252:  /* exit_group */
         task_exit_current((int)a0);
         return 0;
-    case 3:    /* read: stdin is EOF, no file fd table yet */
-        if ((int)a0 == 0) return 0;
-        return -9;                             /* EBADF */
+    case 3: {  /* read(fd, buf, len) */
+        int fd = (int)a0;
+        uint32_t ubuf = a1;
+        int len = (int)a2;
+        if (fd == 0) return 0;
+        if (fd < 3 || fd >= 7 || !t->lx_used[fd - 3]) return -9;
+        if (!ubuf || len < 0) return -14;
+        if (len > 16384) len = 16384;
+        char *fbuf = e3_fr_buf[t->tid];
+        int n = fs_read_at(t->lx_path[fd - 3], fbuf, (int)t->lx_off[fd - 3], len);
+        if (n < 0) return -5;
+        if (n > 0 && copy_to_user(t, (void *)ubuf, fbuf, (uint32_t)n) != 0)
+            return -14;
+        t->lx_off[fd - 3] += (uint32_t)n;
+        return n;
+    }
     case 4: {  /* write(fd, buf, len) */
         int fd = (int)a0;
         uint32_t ubuf = a1;
         int len = (int)a2;
-        if (fd != 1 && fd != 2) return (fd == 0) ? -9 : -9;
-        if (!ubuf || len < 0) return -14;      /* EFAULT */
+        if (!ubuf || len < 0) return -14;
         if (len > 65536) len = 65536;
-        char b[256];
-        int total = 0;
-        while (total < len) {
-            int n = len - total;
-            if (n > (int)sizeof(b)) n = (int)sizeof(b);
-            if (copy_from_user(t, b, (const void *)(ubuf + (uint32_t)total),
-                               (uint32_t)n) != 0) {
-                return total ? total : -14;
+        if (fd == 1 || fd == 2) {
+            char b[256];
+            int total = 0;
+            while (total < len) {
+                int n = len - total;
+                if (n > (int)sizeof(b)) n = (int)sizeof(b);
+                if (copy_from_user(t, b, (const void *)(ubuf + (uint32_t)total),
+                                   (uint32_t)n) != 0)
+                    return total ? total : -14;
+                vga_write_n(b, n, 1);
+                total += n;
             }
-            vga_write_n(b, n, 1);
-            total += n;
+            return total;
         }
-        return total;
+        if (fd < 3 || fd >= 7 || !t->lx_used[fd - 3]) return -9;
+        if (!t->lx_wr[fd - 3]) return -9;
+        {
+            char *wbuf = e3_fw_buf[t->tid];
+            int total = 0;
+            while (total < len) {
+                int n = len - total;
+                if (n > 16384) n = 16384;
+                if (copy_from_user(t, wbuf,
+                        (const void *)(ubuf + (uint32_t)total), (uint32_t)n) != 0)
+                    return total ? total : -14;
+                int mode = t->lx_off[fd - 3] ? 1 : 0;
+                int r = fs_write_raw_mode(t->lx_path[fd - 3], wbuf, n, mode);
+                if (r != 0) return -5;
+                total += n;
+                t->lx_off[fd - 3] += (uint32_t)n;
+            }
+            return total;
+        }
+    }
+    case 5: {  /* open(path, flags, mode) - fixed 4-slot table, fd 3..6 */
+        int flags = (int)a1;
+        char p[FS_PATH_MAX];
+        if (u2k_str(p, (const char *)a0, sizeof(p)) != 0) return -14;
+        int acc = flags & 3;                    /* 0=rd, 1=wr, 2=rw */
+        int need = (acc == 0) ? PERM_READ : PERM_WRITE;
+        if (fs_perm_check(p, t->uid, t->gid, need) != 0) return -13;
+        for (int i = 0; i < 4; i++) {
+            if (t->lx_used[i]) continue;
+            int q = 0; while (p[q] && q < 158) { t->lx_path[i][q] = p[q]; q++; }
+            t->lx_path[i][q] = 0;
+            t->lx_off[i] = 0; t->lx_wr[i] = (acc != 0) ? 1 : 0;
+            t->lx_used[i] = 1;
+            if (t->lx_wr[i] && (flags & 512))      /* O_TRUNC */
+                fs_write_raw_mode(t->lx_path[i], "", 0, 0);
+            return i + 3;
+        }
+        return -24;                             /* EMFILE */
+    }
+    case 6: {  /* close(fd) */
+        int fd = (int)a0;
+        if (fd < 3 || fd >= 7 || !t->lx_used[fd - 3]) return -9;
+        t->lx_used[fd - 3] = 0; t->lx_off[fd - 3] = 0; t->lx_wr[fd - 3] = 0;
+        return 0;
+    }
+    case 19: { /* lseek(fd, off, whence) */
+        int fd = (int)a0;
+        int off = (int)a1, wh = (int)a2;
+        if (fd < 3 || fd >= 7 || !t->lx_used[fd - 3]) return -9;
+        int nob;
+        if (wh == 0) nob = off;
+        else if (wh == 1) nob = (int)t->lx_off[fd - 3] + off;
+        else return -22;
+        if (nob < 0) return -22;
+        t->lx_off[fd - 3] = (uint32_t)nob;
+        return nob;
     }
     case 13:   /* time(NULL) */
         return 0;
@@ -3296,6 +3365,10 @@ static int spawn_load_elf(task_t *t, uint32_t clus0, uint32_t fsize,
     if (!ok) return -5;
     *entry_out = entry;
     t->abi_linux = (eh.e_type == ELF_ET_EXEC) ? 1 : 0;
+    for (int i = 0; i < 4; i++) {
+        t->lx_used[i] = 0; t->lx_off[i] = 0; t->lx_wr[i] = 0;
+        t->lx_path[i][0] = 0;
+    }
     return 0;
 }
 

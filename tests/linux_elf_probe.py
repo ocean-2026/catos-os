@@ -6,9 +6,9 @@ REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(REPO, "kernel_v25", "build"))
 import qemu_driver, mkdisk
-from gen_lxhello import build
+from gen_lxhello import build as build_hello
 
-def prep_disk(disk_path, elf_bytes):
+def prep_disk(disk_path, elf_bytes, extra_file=None, elfname="lxhello.elf"):
     g = mkdisk._load_gen_builtin()
     img = mkdisk.FatImage(64)
     img.write_metadata()
@@ -34,7 +34,11 @@ def prep_disk(disk_path, elf_bytes):
         img.dir_add(dirs[top], os.path.basename(path), 0x20, first, len(data))
     bdir = dirs["bin"]
     first = img.write_file(elf_bytes)
-    img.dir_add(bdir, "lxhello.elf", 0x20, first, len(elf_bytes))
+    img.dir_add(bdir, elfname, 0x20, first, len(elf_bytes))
+    if extra_file:
+        nm, payload = extra_file
+        first = img.write_file(payload)
+        img.dir_add(root, nm, 0x20, first, len(payload))
     img.finalize_fsinfo()
     with open(disk_path, "wb") as fh:
         fh.write(img.img)
@@ -45,13 +49,24 @@ def main():
     ap.add_argument("--iso", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--port", type=int, default=4721)
+    ap.add_argument("--fixture", choices=["hello", "file"], default="hello")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     stage = tempfile.mkdtemp(prefix="catos_lx_stage_")
     disk = os.path.join(stage, "disk.img")
-    elf = build()
-    errs = prep_disk(disk, elf)
-    print("staged /bin/lxhello.elf (%d B), fs errs=%d" % (len(elf), len(errs or [])))
+    if args.fixture == "file":
+        from gen_lxfile import build as build_file
+        elf = build_file()
+        extra = ("TEST.TXT", b"LINUX_FD_READ_OK\n")
+        elfname = "lxfile.elf"
+        expect = "LINUX_FD_READ_OK"
+    else:
+        elf = build_hello()
+        extra = None
+        elfname = "lxhello.elf"
+        expect = "HELLO_LINUX_ABI_ELF"
+    errs = prep_disk(disk, elf, extra, elfname)
+    print("staged /bin/%s (%d B), fs errs=%d" % (elfname, len(elf), len(errs or [])))
     qemu = qemu_driver.find_qemu()
     proc = sock = None
     try:
@@ -63,14 +78,14 @@ def main():
         if not qemu_driver.wait_for_prompt(sock, 90):
             raise RuntimeError("prompt unavailable")
         qemu_driver.clear_screen(sock)
-        qemu_driver.type_text(sock, "/bin/lxhello.elf", 0.02)
+        qemu_driver.type_text(sock, "/bin/" + elfname, 0.02)
         qemu_driver.sendkey(sock, "ret", 1.0)
         time.sleep(5.0)
         txt = qemu_driver.screen_text(sock)
         open(os.path.join(args.out, "screen.txt"), "w").write(txt)
         print("--- screen ---")
         print(txt[-800:])
-        ok = "HELLO_LINUX_ABI_ELF" in txt
+        ok = expect in txt
         print("RESULT:", "PASS" if ok else "FAIL")
         qemu_driver.type_text(sock, "shutdown"); qemu_driver.sendkey(sock, "ret", 1.0)
         try: proc.wait(timeout=15)

@@ -28,3 +28,12 @@
 2. 浏览器目标：在 B5 语言面（剩余 include 守卫/指针/结构体对齐等）完成后，用自举
    cc 编译自研 HTML/CSS 子集浏览器（不含完整 JS 引擎），先打通 HTTP GET + HTML
    解析 + 块布局 + 滚动 + 链接；TLS/HTTPS 复用内核 curl 能力。
+
+## L3 第一刀（2026-12-24 追加）
+- `task_t` 增加 4 槽 Linux fd 表（`lx_path[4][160]`, `lx_off`, `lx_used`, `lx_wr`）；
+  fd 3..6 映射 CatOS 的 `fs_read_at` / `fs_write_raw_mode`。
+- 新增 `open(5)`、`close(6)`、`lseek(19, SEEK_SET/CUR)`，`read(3)`/`write(4)`
+  支持 fd 表；`open` 支持只读/写、O_TRUNC，写模式首次截断后续追加。
+- `tests/gen_lxfile.py`（176 B 静态 ELF32）客态执行
+  `open("/TEST.TXT") → read → write(1) → close → exit(0)`，屏幕输出
+  `LINUX_FD_READ_OK`；证据 `artifacts/linux-elf/20261224-l3-fd/`。

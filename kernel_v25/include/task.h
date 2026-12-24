@@ -70,6 +70,12 @@ typedef struct task {
     int         ring0;          /* shell / idle run in ring0           */
     int         abi_linux;      /* 1 = ET_EXEC Linux i386 ELF: int 0x80
                                    uses Linux syscall numbers + SysV stack */
+    /* L3 Linux ABI fd table: small fixed set of open paths (fd 0/1/2 are
+     * stdin/stdout/stderr; user fds start at 3). */
+    char        lx_path[4][160];
+    uint32_t    lx_off[4];
+    uint8_t     lx_used[4];
+    uint8_t     lx_wr[4];
     char        name[16];
     uint32_t    kstack_top;     /* kernel stack (ring0: boot stack)    */
     uint32_t    ksp;            /* saved kernel esp when not running   */
