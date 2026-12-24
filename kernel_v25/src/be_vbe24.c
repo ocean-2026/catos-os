@@ -103,6 +103,20 @@ static uint32_t lfb_bar_bytes = 16u * 1024u * 1024u;
 static int      active;
 static int      svga_backend;
 
+/* v2.92.7: last graphics-mode failure diagnosis.  Before this the desktop
+ * entry returned a generic "gui: 进入图形块桌面失败" with no per-backend
+ * reason, so a real VMware guest that rejected the mode could not tell
+ * "PCI device missing" apart from "VRAM/FIFO too small" or "LFB map failed". */
+static char     s_diag[96];
+static char     s_bochs_fail[40];
+static int      s_dispi_seen;
+
+static void diag_copy(char *dst, int sz, const char *src) {
+    int n = 0;
+    while (*src && n < sz - 1) dst[n++] = *src++;
+    dst[n] = 0;
+}
+
 /* Runtime pixel layout.  Bochs dispi: pitch 2400, 3-byte BGR.
  * VMware SVGA II: pitch from the device (3200 on QEMU), 4-byte BGRX. */
 static uint32_t g_pitch  = DISP_W * 3u;
@@ -811,6 +825,7 @@ static int v24_enter_bochs(int w, int h, int bpp) {
     uint16_t id = dispi_read(DISPI_ID);
 
     if (id >= 0xB0C0u && id <= 0xB0C5u) {
+        s_dispi_seen = 1;
         /* QEMU -vga std / Bochs: native 24bpp BGR LFB. */
         bochs_layout();
         lfb_phys = find_lfb();
@@ -820,8 +835,14 @@ static int v24_enter_bochs(int w, int h, int bpp) {
         g_pitch  = (uint32_t)w * g_stride;
         {
             uint32_t need = g_pitch * (uint32_t)h;
-            if (lfb_bar_bytes < need) return -2;    /* 长度按 pitch*h，不写死 3 MiB */
-            if (!vbe_lfb_map(lfb_phys, need)) return -2;
+            if (lfb_bar_bytes < need) {
+                diag_copy(s_bochs_fail, sizeof s_bochs_fail, "dispi VRAM bar too small");
+                return -2;    /* 长度按 pitch*h，不写死 3 MiB */
+            }
+            if (!vbe_lfb_map(lfb_phys, need)) {
+                diag_copy(s_bochs_fail, sizeof s_bochs_fail, "dispi LFB map failed");
+                return -2;
+            }
         }
         lfb = (volatile uint8_t *)lfb_phys;
 
@@ -840,11 +861,13 @@ static int v24_enter_bochs(int w, int h, int bpp) {
             dispi_read(DISPI_YRES) != (uint16_t)h ||
             dispi_read(DISPI_BPP) != (uint16_t)bpp) {
             dispi_write(DISPI_ENABLE, 0);
+            diag_copy(s_bochs_fail, sizeof s_bochs_fail, "dispi readback mismatch");
             return -3;
         }
         active = 1;
         return 0;
     }
+    diag_copy(s_bochs_fail, sizeof s_bochs_fail, "dispi ID port absent");
     return -1;
 }
 
@@ -899,14 +922,15 @@ static int v24_enter(void) {
     v24_mode_t cand[8] = {
         {1280, 1024, 32}, {1280, 1024, 24},
         {1024,  768, 32}, {1024,  768, 24},
-        { 800,  600, 24}, { 640,  480, 24},
-        {0, 0, 0}, {0, 0, 0}
+        { 800,  600, 32}, { 800,  600, 24},
+        { 640,  480, 32}, { 640,  480, 24}
     };
-    int nc = 6;
+    int nc = 8;
+    s_diag[0] = 0; s_bochs_fail[0] = 0; s_dispi_seen = 0;
+    int svga_seen = svga_probe();
     if (g_force_w && g_force_h) {
         cand[6].w = g_force_w; cand[6].h = g_force_h; cand[6].bpp = 32;
         cand[7].w = g_force_w; cand[7].h = g_force_h; cand[7].bpp = 24;
-        nc = 8;
         /* 强制级排最前：把 [6],[7] 与 [0],[1] 交换 */
         for (int k = 0; k < 2; k++) {
             v24_mode_t t = cand[k];
@@ -918,7 +942,10 @@ static int v24_enter(void) {
         v24_wv = cand[i].w;
         v24_hv = cand[i].h;
         const char *src = (i < 2) ? "bochs" : "fallback-bochs";
-        if (svga_probe() && cand[i].bpp == 32) {
+        ser_write("GFX:try "); v24_dec((uint32_t)cand[i].w);
+        ser_write("x"); v24_dec((uint32_t)cand[i].h);
+        ser_write("x"); v24_dec((uint32_t)cand[i].bpp); ser_write("\n");
+        if (svga_seen && cand[i].bpp == 32) {
             if (v24_enter_svga(cand[i].w, cand[i].h) == 0) {
                 v24_apply_geom(cand[i].w, cand[i].h, 32, "svga");
                 return 0;
@@ -932,7 +959,28 @@ static int v24_enter(void) {
         }
     }
     v24_wv = DISP_W; v24_hv = DISP_H;
+    /* 汇总失败原因供桌面入口打印 / 串口取证（v2.92.7）。 */
+    if (svga_seen) {
+        diag_copy(s_diag, sizeof s_diag, "SVGA II: ");
+        int n = 0;
+        while (s_diag[n]) n++;
+        const char *why = svga_last_fail();
+        int m = 0;
+        while (why[m] && n < (int)sizeof(s_diag) - 1) s_diag[n++] = why[m++];
+        s_diag[n] = 0;
+    } else if (!s_dispi_seen) {
+        diag_copy(s_diag, sizeof s_diag,
+                  "no SVGA II PCI device and no Bochs dispi ID port");
+    } else {
+        diag_copy(s_diag, sizeof s_diag,
+                  s_bochs_fail[0] ? s_bochs_fail : "dispi mode failed");
+    }
     return -1;
+}
+
+/* v2.92.7: human-readable last mode-set failure for the desktop entry. */
+const char *vbe24_last_diag(void) {
+    return s_diag[0] ? s_diag : "vbe24 backend not probed yet";
 }
 
 static void v24_leave(void) {

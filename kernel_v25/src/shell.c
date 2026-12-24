@@ -5143,11 +5143,34 @@ static void session_apply(void) {
 int gui_session_uid(void) { return g_uid; }
 uint32_t gui_session_caps(void) { return g_caps; }
 int gui_session_login(const char *name) {
-    user_rec_t *u = user_by_name(name);
-    if (!u) return -1;
-    if (user_db_dirty()) user_save();
-    g_uid = u->uid;
+    /* v2.92.7: 自动登录兜底链。先按请求名（登录卡片路径传入的是已校验口令的
+     * 记录，必存在），再依次 system → root → guest；用户库缺失/未初始化时
+     * 落到内置兜底会话（UID_ROOT / CAP_ALL，即会话默认值）。保证 bootanim →
+     * desktop 一定成立，不再因缺用户静默回文本 shell。正常成功仍返回 0；
+     * 兜底也返回 0（调用方不再区分），原因由串口 `GUI:login fallback` 留痕。 */
+    const char *try[4];
+    int n = 0;
+    if (name && name[0]) try[n++] = name;
+    try[n++] = "system";
+    try[n++] = "root";
+    try[n++] = "guest";
+    for (int i = 0; i < n; i++) {
+        user_rec_t *u = user_by_name(try[i]);
+        if (u) {
+            if (user_db_dirty()) user_save();
+            g_uid  = u->uid;
+            g_gid  = u->gid;
+            g_caps = u->caps;
+            session_apply();
+            return 0;
+        }
+    }
+    /* 内置兜底：复位到会话默认身份（root / 全权限），并 apply 一次。 */
+    g_uid  = UID_ROOT;
+    g_gid  = 0;
+    g_caps = CAP_ALL;
     session_apply();
+    ser_write("GUI:login fallback session (uid=root caps=all)\n");
     return 0;
 }
 

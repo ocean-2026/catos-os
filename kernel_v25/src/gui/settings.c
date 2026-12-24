@@ -407,7 +407,32 @@ typedef struct {
 static tg_slot_t tg_slots[24];
 static int       tg_n;
 
-/* 胶囊开关：38×22，开=accent 轨道 + 白点靠右；禁用=整体灰化。 */
+/* 胶囊/圆头填充：独立于主题 flat_geom 直角降级，保证三主题开关形态一致。
+ * freestanding 无 libm：短边 ≤ 22，半径 ≤ 11，行半宽用圆弧小表查（无 sqrt）。 */
+static void st_pill(int x, int y, int w, int h, uint32_t color) {
+    if (w <= 0 || h <= 0) return;
+    int r = h < w ? h : w;
+    r /= 2;
+    static const uint8_t cap[12] = { 11, 11, 10, 10, 9, 8, 8, 7, 6, 5, 4, 3 };
+    for (int row = 0; row < h; row++) {
+        int dy = row - (h - 1) / 2;
+        int idx = dy < 0 ? -dy : dy;
+        int c = 0;
+        if (r > 0 && idx < 12) c = cap[idx] > (uint8_t)r ? r : cap[idx];
+        int l = c, rr = w - c;
+        if (rr <= l) {
+            gui_fill_rect(x, y + row, w, 1, color);
+        } else {
+            gui_fill_rect(x, y + row, l, 1, color);
+            gui_fill_rect(x + l, y + row, rr - l, 1, color);
+            gui_fill_rect(x + rr, y + row, w - rr, 1, color);
+        }
+    }
+}
+
+/* 胶囊开关：38×22，开=accent 轨道 + 白点靠右；禁用=整体灰化。
+ * v2.92.6 P1-2：上游 flat_geom 会把 round-rect 压成直角（方块复选式），这里对
+ * 上游改走 st_pill 自绘胶囊，与 classic/fresh 的胶囊滑块为同一控件形态。 */
 static void tg_render(block_id id) {
     block *b = btable_get(id);
     if (!b) return;
@@ -417,11 +442,19 @@ static void tg_render(block_id id) {
     int disabled = b->inert;
     uint32_t track = on ? tok->accent : tok->line;
     if (disabled) track = tok->line;
-    gui_fill_round_rect(b->x, b->y, b->w, b->h, b->h / 2, track);
+    if (tok->flat_geom) {
+        st_pill(b->x, b->y, b->w, b->h, track);
+    } else {
+        gui_fill_round_rect(b->x, b->y, b->w, b->h, b->h / 2, track);
+    }
     int knob = b->h - 4;
     int kx = on ? b->x + b->w - knob - 2 : b->x + 2;
     uint32_t kc = disabled ? tok->border : 0xFFFFFFu;
-    gui_fill_round_rect(kx, b->y + 2, knob, knob, knob / 2, kc);
+    if (tok->flat_geom) {
+        st_pill(kx, b->y + 2, knob, knob, kc);
+    } else {
+        gui_fill_round_rect(kx, b->y + 2, knob, knob, knob / 2, kc);
+    }
 }
 
 /* 下拉：边框 + 文字 + 右缘小三角。 */
@@ -474,33 +507,46 @@ static void st_user_icon_render(block_id id) {
     gui_fill_round_rect(b->x, b->y, b->w, b->h, b->w / 2, c);
 }
 
-/* v2.92.5 液态玻璃卡片：磨砂面色 + 顶部镜面高光条 + 底部内阴影 + 细描边。
- * 窗口级背景模糊 / 折射 / 边缘高光由既有 glass.c 流水线负责；这里只在设置页
- * 卡片上叠一层玻璃质感。8px 位图字直接画在磨砂面之上，不做逐像素半透明混合，
- * 保证字形不糊、对比度不降级。低内存 / 全局玻璃关闭时只留磨砂面与细边。 */
+/* v2.92.6 液态玻璃卡片：磨砂面色 + 顶部 2–3px 渐变高光窄带 + 底部加深内阴影 +
+ * 主题感知描边。窗口级背景模糊 / 折射 / 边缘高光由既有 glass.c 流水线负责；这里只
+ * 在设置页卡片上叠一层玻璃质感。8px 位图字直接画在磨砂面之上，不做逐像素半透明混合，
+ * 保证字形不糊、对比度不降级。低内存 / 全局玻璃关闭时只留磨砂面与细边。
+ * v2.92.6 整改：classic/fresh 卡面与窗口底(panel)明度差拉开；fresh 描边加深一档
+ * teal；upstream 保直角黑边白纸面。 */
 static void st_glass_card_render(block_id id) {
     block *b = btable_get(id);
     if (!b) return;
     const struct style *tok = gui_active_style();
     int up = tok->flavor == FLAVOR_UPSTREAM;
-    uint32_t body = up ? gui_mix_rgb(tok->panel, tok->border, 24)
-                       : gui_mix_rgb(tok->panel, 0xFFFFFFu, 20);
+    int fresh = tok->flavor == FLAVOR_FRESH;
+    /* 卡面：classic 向白提亮一档与深底拉开；fresh 略提亮到纸面之上；upstream 白纸面。 */
+    uint32_t body;
+    if (up)        body = gui_mix_rgb(tok->panel, tok->border, 24);
+    else if (fresh) body = gui_mix_rgb(tok->panel, 0xFFFFFFu, 12);
+    else           body = gui_mix_rgb(tok->panel, 0xFFFFFFu, 28);
     int rad = b->st.corner_radius ? b->st.corner_radius : (up ? 0 : 8);
     if (rad > b->w / 2) rad = b->w / 2;
     if (rad > b->h / 2) rad = b->h / 2;
     gui_fill_round_rect(b->x, b->y, b->w, b->h, rad, body);
     if (glass_enabled() && !up) {
-        uint32_t hi = gui_mix_rgb(body, 0xFFFFFFu, 55);
-        uint32_t sh = gui_mix_rgb(body, 0x000000u, 26);
-        if (rad > 0) {
-            gui_fill_rect(b->x + rad, b->y + 1, b->w - 2 * rad, 1, hi);
-            gui_fill_rect(b->x + rad, b->y + b->h - 2, b->w - 2 * rad, 1, sh);
-        } else {
-            gui_fill_rect(b->x, b->y + 1, b->w, 1, hi);
-            gui_fill_rect(b->x, b->y + b->h - 2, b->w, 1, sh);
-        }
+        int hl = rad > 0 ? rad : 0;
+        int x0 = b->x + hl, ww = b->w - 2 * hl;
+        /* 顶缘 2px 由亮到暗的镜面高光窄带。 */
+        uint32_t hi0 = gui_mix_rgb(body, 0xFFFFFFu, 62);
+        uint32_t hi1 = gui_mix_rgb(body, 0xFFFFFFu, 28);
+        gui_fill_rect(x0, b->y + 1, ww, 1, hi0);
+        gui_fill_rect(x0, b->y + 2, ww, 1, hi1);
+        /* 底缘 2px 内阴影加深一档（贴底最深、上一行回落到卡面）。 */
+        uint32_t sh0 = gui_mix_rgb(body, 0x000000u, 34);
+        uint32_t sh1 = gui_mix_rgb(body, 0x000000u, 16);
+        gui_fill_rect(x0, b->y + b->h - 2, ww, 1, sh0);
+        gui_fill_rect(x0, b->y + b->h - 3, ww, 1, sh1);
     }
-    uint32_t brd = up ? tok->border : gui_mix_rgb(body, 0xFFFFFFu, 30);
+    /* 描边：fresh 加深一档 teal 解决白底边界消失；classic 向 border 靠拢；upstream 黑边。 */
+    uint32_t brd;
+    if (up) brd = tok->border;
+    else if (fresh) brd = 0x63A99Bu;
+    else brd = gui_mix_rgb(body, tok->border, 70);
     gui_draw_border(b->x, b->y, b->w, b->h, brd, 1);
 }
 
@@ -554,6 +600,10 @@ static block_id st_row(block_id card, const char *title_en, const char *title_zh
     /* 行在卡片列内水平拉伸满宽（交叉轴=水平）；行内子块的纵向居中由子块自身对齐控制。 */
     r.align_cross = XALN_STRETCH;
     r.gap = 12;
+    /* v2.92.6 P1-1：行条不再铺 panel 底色——经典深灰下行条 (42,42,52) 比卡面
+     * (65,65,74) 还深，层级倒置（托板比托板上的卡片还深）。行条透明，透出卡面。 */
+    r.role_bg = ROLE_NONE;
+    r.bg = 0;
     block_id row = b_row(card, &r);
 
     blk_spec lcol = st_panel(LAYER_WORK, 0, 0, 0);
@@ -566,7 +616,15 @@ static block_id st_row(block_id card, const char *title_en, const char *title_zh
     if (sub_en || sub_zh) {
         blk_spec s = st_panel(LAYER_WORK, 0, 8, 0);
         s.font_size = 1;
-        s.role_fg = ROLE_LINE;
+        /* v2.92.6 P1-3：classic 说明行原 line/muted 在卡面对比 ~4.0 未达 AA 4.5，
+         * 显式提亮一档到 0xADAFBC（实测 4.63）；fresh/upstream 沿用 line 角色。 */
+        const struct style *tok = gui_active_style();
+        if (tok->flavor == FLAVOR_CLASSIC) {
+            s.role_fg = ROLE_NONE;
+            s.fg = 0xADAFBCu;
+        } else {
+            s.role_fg = ROLE_LINE;
+        }
         st_txt(lc, &s, trs(sub_en, sub_zh));
     }
     return row;
@@ -1085,6 +1143,9 @@ static void st_build_about(block_id vp) {
 
 /* 内容视口重建（切页）。 */
 static void st_rebuild_content(void) {
+    /* v2.92.6 R3：重建内容前复位开关槽位计数。此前 tg_n 只在 gui_settings_open 清零，
+     * 会话内反复重建（玻璃开关翻转 / 切页）会累积占用 24 槽，超出后新开关不再绑定 usr。 */
+    tg_n = 0;
     if (st_view) {
         block *v = btable_get(st_view);
         if (v) {

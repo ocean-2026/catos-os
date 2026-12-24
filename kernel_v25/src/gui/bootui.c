@@ -83,6 +83,18 @@ static void bu_dec(uint32_t v) {
     while (o > 0) ser_putc(b[--o]);
 }
 
+/* v2.92.7: 登录流程退出原因（串口 + 桌面入口屏幕提示）。 */
+static char s_flow_reason[40];
+static void flow_reason_set(const char *why) {
+    int n = 0;
+    if (!why) return;
+    while (*why && n < (int)sizeof(s_flow_reason) - 1) s_flow_reason[n++] = *why++;
+    s_flow_reason[n] = 0;
+}
+const char *gui_boot_flow_reason(void) {
+    return s_flow_reason[0] ? s_flow_reason : "login flow exit";
+}
+
 static int bu_append_int(char *d, int o, int v, int pad) {
     char t[12]; int n = 0;
     if (v < 0) { d[o++] = '-'; v = -v; }
@@ -1115,7 +1127,18 @@ int gui_boot_login_flow(void) {
     int rc = bu_boot_play(0, -1, reduced);
     bu_boot_free();
     gfx24_pointer_suppress(0);
-    if (rc < 0 || gui_should_exit()) return 0;
+    /* v2.92.7: 开机动画阶段的退出请求（Esc 键 / 上一轮残留 exit_requested）
+     * 只跳过动画、不打断进桌面：记录原因后 gui_input_reset() 清退出标志，继续
+     * 走登录 → 桌面。桌面阶段 Esc 回文本 shell 的逻辑保持不变。 */
+    if (rc < 0) {
+        ser_write("GUI:login bootanim-skip rc=");
+        bu_dec((uint32_t)(rc < 0 ? -rc : 0));
+        ser_write("\n");
+        gui_input_reset();
+    } else if (gui_should_exit()) {
+        ser_write("GUI:login bootanim-skip exit-flag\n");
+        gui_input_reset();
+    }
     /* v2.91: first-time setup is still pending.  Skip the login card: the
      * session auto-logs in as the built-in system account (no password) and
      * goes straight to the desktop.
@@ -1136,15 +1159,23 @@ int gui_boot_login_flow(void) {
             gui_force_next_frame();
             return 1;
         }
+        /* v2.92.7: gui_session_login 内置兜底后此分支不可达；保留防御性留痕。 */
         ser_write("GUI:login auto system failed\n");
+        flow_reason_set("autologin session failed");
         return 0;
     }
     if (!bu_login_open(1, reduced)) {
         ser_write("GUI:login no-account\n");
+        flow_reason_set("login card unavailable");
         return 0;
     }
     while (!s_login_status) {
-        if (gui_should_exit()) { bu_login_close(); return 0; }
+        if (gui_should_exit()) {
+            bu_login_close();
+            ser_write("GUI:login cancelled (esc)\n");
+            flow_reason_set("login cancelled by esc");
+            return 0;
+        }
         bu_login_step();
         task_sleep_ticks(1);
     }

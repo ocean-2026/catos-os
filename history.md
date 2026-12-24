@@ -14,3 +14,5 @@ CatOS[v2.92.4][易错点] 内存识别口径：可用帧随 guest 内存线性�
 CatOS[v2.92.4][易错点] 后台门禁 runner 被环境重置杀掉后，按 `run_g21.sh` 的 `.ok-*` 标记断点续跑；finalize 要求 `build.log` 存在且本轮确定性构建的 kernel.bin 哈希与 booted payload 对齐，否则报 `missing:build`。
 CatOS[v2.92.5][易错点] 设置页液态玻璃：半透明/模糊只能放容器层（窗口外壳/侧栏/分组卡片/控件轨道），8px 位图字所在正文、白纸面、输入框必须不透明高对比；低内存/关玻璃只留磨砂面+细边，不逐像素混合。持久化走 `/etc/style glass=on|off`（默认开），无盘 Live 只读 FS 写失败属既有现象。
 CatOS[v2.92.5][易错点] 探针 shell 下 HMP 相对鼠标落点会漂移（截图现 8×8 白方块）、开设置页后方向键钩子未挂焦点：真实点击/切页/拖拽不要靠 HP 鼠标硬凑，改用确定性种子盘（预置 `/etc/style glass=off`）出对照态，交互路径由门禁 pixel/drag 分片覆盖。
+CatOS[v2.92.7][易错点] 显卡/图形入口：真实 VMware 只有 SVGA II（15AD:0405/0710）、没有 Bochs dispi ID 端口（0x1CE/0x1CF）；QEMU `-vga vmware` 复用公共 VGA 核仍应答 dispi，所以 QEMU 上 24bpp dispi 兜底能成、真机不行——真机兜底只能靠 32bpp SVGA 低档（1024×768/800×600/640×480）。desktop 入口模式失败必须打 `why=` 原因标签（无设备/VRAM/FIFO/LFB map/回读不符），否则只回通用行无法定位。`-vga cirrus` 既无 SVGA 也无 dispi，内核当前无可用后端，失败属预期。
+CatOS[v2.92.7][易错点] 桌面回落分支：能播开机动画说明 VBE 模式已成功，回命令行多半在登录流程内部，不在显卡模式层。bootanim 阶段的 Esc/残留 exit_requested 只应跳过动画、清标志后继续进桌面（gui_input_reset），不能直接 return 0；自动登录缺用户时走 请求名→system→root→guest 兜底，全缺落内置 root/CAP_ALL 会话，不能因 user_by_name 为空就静默回 shell。每个退出分支要在串口+屏幕留 why（IB:boot-flow-fail why=）。

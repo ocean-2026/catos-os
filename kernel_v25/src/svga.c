@@ -57,7 +57,21 @@ static uint32_t fifo_phys, fifo_bytes;
 static uint32_t fifo_min, fifo_max, fifo_next;
 static uint32_t fb_phys, fb_bytes, fb_pitch;
 static uint32_t id_val, caps_val, width_val, height_val, bpp_val, io_val;
+static uint32_t max_w, max_h;         /* advertised device limits          */
 static uint32_t tick_div, flush_count;
+
+/* v2.92.7: last mode-set failure reason.  The desktop entry printed only a
+ * generic "gui: 进入图形块桌面失败" before, so a real VMware guest that
+ * rejected the requested mode gave no clue whether the PCI device was
+ * missing, VRAM/FIFO was too small, or an LFB mapping failed. */
+static char s_fail[64];
+static void svga_fail_set(const char *why) {
+    if (!why || s_fail[0]) return;
+    int n = 0;
+    while (*why && n < (int)sizeof(s_fail) - 1) s_fail[n++] = *why++;
+    s_fail[n] = 0;
+}
+const char *svga_last_fail(void) { return s_fail[0] ? s_fail : "unknown"; }
 
 /* ---- minimal PCI config access ---------------------------------------- */
 static uint32_t pci_rd(uint8_t bus, uint8_t dev, uint8_t fn, uint8_t off) {
@@ -108,6 +122,7 @@ static uint8_t channel_off(uint32_t mask) {
 int svga_probe(void) {
     if (probe_done) return probe_result;
     probe_done = 1;
+    s_fail[0] = 0;
     for (uint8_t b = 0; b < 4; b++) {
         for (uint8_t d = 0; d < 32; d++) {
             uint32_t v = pci_rd(b, d, 0, 0);
@@ -131,6 +146,7 @@ int svga_probe(void) {
         }
     }
     probe_result = 0;
+    svga_fail_set("no VMware SVGA II PCI device (15AD:0405/0710)");
     return 0;
 }
 
@@ -193,7 +209,9 @@ void svga_tick(void) {
 
 /* ---- mode set ----------------------------------------------------------- */
 int svga_mode_set(int w, int h, svga_surface_t *out) {
-    if (!out || w <= 0 || h <= 0 || !svga_probe()) return -1;
+    if (!out || w <= 0 || h <= 0) return -1;
+    if (!svga_probe()) return -1;
+    s_fail[0] = 0;
 
     uint32_t bar1 = pci_rd(pci_bus, pci_dev, 0, 0x14) & 0xFFFFFFF0u;
     uint32_t bar2 = pci_rd(pci_bus, pci_dev, 0, 0x18) & 0xFFFFFFF0u;
@@ -212,6 +230,8 @@ int svga_mode_set(int w, int h, svga_surface_t *out) {
     bpp_val    = reg_rd(R_BPP);
     caps_val   = reg_rd(R_CAPS);
     id_val     = reg_rd(R_ID);
+    max_w      = reg_rd(R_MAX_WIDTH);
+    max_h      = reg_rd(R_MAX_HEIGHT);
     fb_phys    = reg_rd(R_FB_START) & 0xFFFFFFF0u;
     fb_bytes   = reg_rd(R_FB_SIZE);
     fifo_phys  = reg_rd(R_MEM_START) & 0xFFFFFFF0u;
@@ -225,22 +245,39 @@ int svga_mode_set(int w, int h, svga_surface_t *out) {
     if (!fifo_bytes || fifo_bytes > sz2) fifo_bytes = sz2;
     if (!fb_pitch) fb_pitch = (uint32_t)w * 4u;
 
+    /* Advertised device resolution ceiling (0 = device reports no limit).
+     * Real VMware caps the guest surface to maxWidth/maxHeight; requesting
+     * more makes the host keep the old mode and the read-back check below
+     * fails, which previously surfaced as a generic "no graphics device". */
+    if ((max_w && (uint32_t)w > max_w) || (max_h && (uint32_t)h > max_h)) {
+        svga_fail_set("mode exceeds SVGA max w/h");
+        goto fail;
+    }
+
     uint8_t stride = (bpp_val == 24u) ? 3u : 4u;
     uint32_t need  = fb_pitch * (uint32_t)h;
-    if (!fb_phys || !fifo_phys || !fb_bytes || !fifo_bytes ||
-        width_val != (uint32_t)w || height_val != (uint32_t)h ||
-        fb_pitch < (uint32_t)w * stride ||
-        fb_bytes < need || fifo_bytes < FIFO_MIN_BYTES + 10u * 1024u)
-        goto fail;
+    if (!fb_phys)        { svga_fail_set("no FB_START / BAR1 address"); goto fail; }
+    if (!fifo_phys)      { svga_fail_set("no FIFO / BAR2 address");      goto fail; }
+    if (!fb_bytes)        { svga_fail_set("framebuffer size reported 0"); goto fail; }
+    if (!fifo_bytes)      { svga_fail_set("FIFO size reported 0");        goto fail; }
+    if (width_val != (uint32_t)w)  { svga_fail_set("width readback mismatch");  goto fail; }
+    if (height_val != (uint32_t)h) { svga_fail_set("height readback mismatch"); goto fail; }
+    if (fb_pitch < (uint32_t)w * stride) { svga_fail_set("pitch too small"); goto fail; }
+    if (fb_bytes < need) { svga_fail_set("VRAM too small for mode");     goto fail; }
+    if (fifo_bytes < FIFO_MIN_BYTES + 10u * 1024u) {
+        svga_fail_set("FIFO window too small"); goto fail;
+    }
 
     /* Both BARs must be reachable from whatever CR3 is active: a mode
      * switch may be a ring3 syscall.  vbe_lfb_map() mirrors the high PDEs
      * into every task directory (supervisor-only PTEs). */
-    if (!vbe_lfb_map(fb_phys, need)) goto fail;
-    if (!vbe_lfb_map(fifo_phys, fifo_bytes)) goto fail;
+    if (!vbe_lfb_map(fb_phys, need)) { svga_fail_set("FB LFB map failed"); goto fail; }
+    if (!vbe_lfb_map(fifo_phys, fifo_bytes)) {
+        svga_fail_set("FIFO LFB map failed"); goto fail;
+    }
     fifo = (volatile uint32_t *)fifo_phys;
     fifo_init();
-    if (fifo_max < fifo_min + 10u * 1024u) goto fail;
+    if (fifo_max < fifo_min + 10u * 1024u) { svga_fail_set("FIFO ring too small"); goto fail; }
 
     /* Enable the FIFO first, then the SVGA mode.  QEMU stops VGA dirty
      * tracking here, so svga_tick() must keep issuing UPDATE commands. */
@@ -249,7 +286,7 @@ int svga_mode_set(int w, int h, svga_surface_t *out) {
     reg_wr(R_ENABLE, 1u);
 
     if (reg_rd(R_ENABLE) != 1u || reg_rd(R_WIDTH) != (uint32_t)w ||
-        reg_rd(R_HEIGHT) != (uint32_t)h) goto fail;
+        reg_rd(R_HEIGHT) != (uint32_t)h) { svga_fail_set("enable readback failed"); goto fail; }
 
     uint8_t ro = channel_off(reg_rd(R_RED_MASK));
     uint8_t go = channel_off(reg_rd(R_GREEN_MASK));
@@ -308,6 +345,8 @@ uint32_t svga_info(int what) {
     case SVGA_INFO_FIFO_BYTES:  return fifo_bytes;
     case SVGA_INFO_IO_BASE:     return io_val;
     case SVGA_INFO_FLUSHES:     return flush_count;
+    case SVGA_INFO_MAX_WIDTH:   return max_w;
+    case SVGA_INFO_MAX_HEIGHT:  return max_h;
     default:                    return 0u;
     }
 }

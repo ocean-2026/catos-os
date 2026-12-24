@@ -28,3 +28,15 @@
 - **32 位 PSE、无 PAE，物理寻址上限 4 GiB**：`cpu_paging_enable()` 只开 PSE 4MB 大页；>4GiB 的 RAM 不可达。内存映射只取 multiboot `mem_lower/mem_upper`（flags bit1），**未遍历 mmap 表**（flags bit6），PCI hole（约 3.5–4GiB）以上高区内存不枚举（deferred，未改）。
 - **固定内存大头**：内核堆虚拟窗口 8192 页 ≈ 32MiB；滚动回滚 `SB` 固定 8MB（`render.c` 10000 行）；GUI shadow 1280×1024×3=3.75MB；surface 池预算 8MB。32/48MB 降级（surface 失败 `deg=1` 任务栏不画），**64MB 最小可行**，推荐 128–256MB。
 - **交互节拍**：`gui_idle_step()` 新增 `mouse_queue_depth()`/`kb_key_pending()` 待处理判定；键鼠排队时帧门控 3→1 tick，静止仍 3 tick。空闲吞吐不回归；合成空桌面短窗口未观测到活动帧率抬升（受 ~19ms/帧渲染吞吐限制），属输入延迟门控缩短，非渲染提速。
+
+### v2.92.7 显卡后端限制 / VMware 适配（2026-12-24，已取证+部分修复）
+
+- **后端只有两类：SVGA II（PCI 15AD:0405/0710）与 Bochs dispi（0x1CE/0x1CF）**。Cirrus / 纯 8bpp 索引显卡 / 无 dispi 的通用 VGA 当前无可用后端，`desktop` 会回文本 shell 并打印 `why=no SVGA II PCI device and no Bochs dispi ID port`（预期失败，不是新回归）。
+- **真实 VMware 无 dispi 端口**：QEMU `-vga vmware` 复用公共 VGA 核仍应答 dispi，故 QEMU 上 24bpp dispi 兜底能成；真机上 dispi 档一律落空，32bpp SVGA 低档（1024×768/800×600/640×480）是真机唯一兜底链。
+- 已修：svga 模式失败打原因标签（FB/FIFO 地址/大小、pitch、VRAM、FIFO 窗口、LFB 映射、回读、enable 回读、超 max W/H）；`vbe24_last_diag()` 汇总后由 desktop 入口打印 `gui: 进入图形块桌面失败: <why>`，串口 `IB:desktop-fail mode=vbe24 why=<why>`。
+- 未修/待真机复核：真机 SVGA FIFO/MMIO 与 QEMU 仍可能有差异；真机若回 shell，串口 `why=` 值是第一定位线索。
+
+### v2.92.7 二轮：登录/动画静默回落（2026-12-24，已修+正常路径回归，兜底未触发验证）
+- 症状：动画播完回命令行、输入 desktop 同样播完动画回 shell。动画能播 = VBE 模式成功，根因在 `gui_boot_login_flow()` 内部：①bootanim 阶段退出标志直接打断流程；②自动登录 `system` 缺失即 return -1 → 落 shell，屏幕无提示。
+- 已修：bootanim 退出/rc<0 记 `bootanim-skip` 并 `gui_input_reset()` 后续进桌面；`gui_session_login()` 兜底链 system/root/guest，全缺落 UID_ROOT/CAP_ALL 内置会话（`GUI:login fallback session`）；流程退出分支 `IB:boot-flow-fail why=<why>` 上屏幕。
+- 未验证：QEMU 正常启动未触发兜底（种子用户存在）；缺用户/Esc 动画窗口分支仅代码走查，下一阶段可 `userdel system`（盘上持久化）重启复核。

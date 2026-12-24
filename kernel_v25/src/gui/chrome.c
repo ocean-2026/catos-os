@@ -8026,8 +8026,17 @@ void gui_shell_cmd(const char *arg) {
     int r = con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE);
     if (r != 0) {
         con_set_gui_mode(0);
-        con_write("gui: 进入图形块桌面失败\n");
-        ser_write("IB:desktop-fail mode=vbe24\n");
+        /* v2.92.7: surface the concrete backend/Mode failure reason instead
+         * of a generic line.  On real VMware this distinguishes "PCI device
+         * missing" from "VRAM/FIFO too small" / "LFB map failed". */
+        const char *why = vbe24_last_diag();
+        if (!why) why = "unknown";
+        con_write("gui: 进入图形块桌面失败: ");
+        con_write(why);
+        con_write("\n");
+        ser_write("IB:desktop-fail mode=vbe24 why=");
+        ser_write(why);
+        ser_write("\n");
         return;
     }
     /* T-33: desktop reachable on this boot medium. */
@@ -8047,10 +8056,18 @@ void gui_shell_cmd(const char *arg) {
     if (!arg || !*arg) {
         boot_login_flow = 1;
         if (!gui_boot_login_flow()) {
+            const char *why = gui_boot_flow_reason();
             gui_end();
             con_set_gui_mode(0);
             con_force_text();
             con_clear();
+            /* v2.92.7: 登录流程退出的具体原因上屏幕 + 串口，不再静默回 shell。 */
+            con_write("gui: 登录流程退出: ");
+            con_write(why ? why : "unknown");
+            con_write("\n");
+            ser_write("IB:boot-flow-fail why=");
+            ser_write(why ? why : "unknown");
+            ser_write("\n");
             return;
         }
     }

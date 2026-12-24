@@ -233,6 +233,7 @@ int       gui_anim_pref_on(void);
 int       gui_session_uid(void);
 uint32_t  gui_session_caps(void);
 int       gui_session_login(const char *name);
+const char *gui_boot_flow_reason(void);
 void      gui_inject_wheel(int x, int y, int dz);
 block_id  gui_hit_test(int x, int y);
 int       gui_interaction_at(int x, int y, block_id *out, uint8_t *rdir);

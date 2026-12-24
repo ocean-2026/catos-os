@@ -61,8 +61,14 @@ enum {
     SVGA_INFO_FIFO_PHYS,
     SVGA_INFO_FIFO_BYTES,
     SVGA_INFO_IO_BASE,
-    SVGA_INFO_FLUSHES
+    SVGA_INFO_FLUSHES,
+    SVGA_INFO_MAX_WIDTH,
+    SVGA_INFO_MAX_HEIGHT
 };
 uint32_t svga_info(int what);
+
+/* v2.92.7: last mode-set failure reason (human readable, serial-safe ASCII).
+ * Valid right after svga_probe()/svga_mode_set() returns a failure. */
+const char *svga_last_fail(void);
 
 #endif /* CATOS_SVGA_H */

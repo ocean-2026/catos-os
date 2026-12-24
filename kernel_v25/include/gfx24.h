@@ -82,4 +82,9 @@ void     gfx24_pointer_suppress(int on);
  * all three 8-bit channels really reach VRAM at 24bpp. */
 void     gfx24_demo(void);
 
+/* v2.92.7: last graphics-mode failure reason (human readable, ASCII).
+ * Valid after a vbe24 enter() failure; used by the desktop entry to print a
+ * concrete reason instead of a generic "gui: 进入图形块桌面失败". */
+const char *vbe24_last_diag(void);
+
 #endif /* CATOS_GFX24_H */
