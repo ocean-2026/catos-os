@@ -1,6 +1,6 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-24 20:12:29
+- 运行时间: 2026-12-24 20:33:59
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
 - 用例总数: **360**
@@ -38,14 +38,14 @@
 | 26 | `026-bitfield-assign.c` | bitfield | FAIL | **PASS** | 74 | - | - |
 | 27 | `027-bitfield-mixed.c` | bitfield | FAIL | **PASS** | 56 | - | - |
 | 28 | `028-fptr-decl.c` | func-pointer | PASS | **PASS** | 98 | - | - |
-| 29 | `029-fptr-call.c` | func-pointer | FAIL | **PASS** | 137 | - | - |
+| 29 | `029-fptr-call.c` | func-pointer | FAIL | **PASS** | 121 | - | - |
 | 30 | `030-fptr-assign.c` | func-pointer | PASS | **PASS** | 113 | - | - |
 | 31 | `031-fptr-typedef.c` | func-pointer | FAIL | **PASS** | 56 | - | - |
 | 32 | `032-fptr-array.c` | func-pointer | FAIL | **PASS** | 56 | - | - |
 | 33 | `033-va-list.c` | variadic | PASS | **PASS** | 112 | - | - |
 | 34 | `034-ellipsis-param.c` | variadic | FAIL | **PASS** | 98 | - | - |
 | 35 | `035-va-start.c` | variadic | FAIL | **PASS** | 118 | - | - |
-| 36 | `036-va-arg.c` | variadic | FAIL | **PASS** | 173 | - | - |
+| 36 | `036-va-arg.c` | variadic | FAIL | **PASS** | 157 | - | - |
 | 37 | `037-brace-global-array.c` | init-list | PASS | **PASS** | 91 | - | - |
 | 38 | `038-brace-local-array.c` | init-list | PASS | **PASS** | 121 | - | - |
 | 39 | `039-brace-array-four.c` | init-list | PASS | **PASS** | 91 | - | - |
@@ -79,7 +79,7 @@
 | 67 | `067-signed-char-load.c` | char-signedness | PASS | **PASS** | 95 | - | - |
 | 68 | `068-int-widths.c` | int-width | PASS | **PASS** | 157 | - | - |
 | 69 | `069-array-2d-write.c` | multi-array | PASS | **PASS** | 160 | - | - |
-| 70 | `070-fptr-indirect-call.c` | func-pointer | PASS | **PASS** | 152 | - | - |
+| 70 | `070-fptr-indirect-call.c` | func-pointer | PASS | **PASS** | 136 | - | - |
 | 71 | `071-unsigned-char-const.c` | char-signedness | PASS | **PASS** | 103 | - | - |
 | 72 | `072-ptr-array-strinit.c` | init-list | PASS | **PASS** | 209 | - | - |
 | 73 | `073-string-array-index.c` | init-list | PASS | **PASS** | 147 | - | - |
@@ -105,7 +105,7 @@
 | 93 | `093-paren-deref-minus.c` | paren-deref-lvalue | PASS | **PASS** | 125 | - | - |
 | 94 | `094-struct-member.c` | struct-member | PASS | **PASS** | 74 | - | - |
 | 95 | `095-struct-member-two.c` | struct-member | PASS | **PASS** | 113 | - | - |
-| 96 | `096-fptr-call-mul.c` | func-pointer | PASS | **PASS** | 153 | - | - |
+| 96 | `096-fptr-call-mul.c` | func-pointer | PASS | **PASS** | 137 | - | - |
 | 97 | `097-fptr-arg-array.c` | array-decay | PASS | **PASS** | 150 | - | - |
 | 98 | `098-global-scalar-mut.c` | init-list | PASS | **PASS** | 76 | - | - |
 | 99 | `099-local-multi-decl.c` | arith-promotion | PASS | **PASS** | 128 | - | - |
@@ -114,7 +114,7 @@
 | 102 | `102-char-array-index.c` | char-signedness | PASS | **PASS** | 97 | - | - |
 | 103 | `103-unsigned-int-arith.c` | arith-promotion | PASS | **PASS** | 85 | - | - |
 | 104 | `104-nested-call.c` | func-pointer | PASS | **PASS** | 149 | - | - |
-| 105 | `105-pointer-array-param.c` | array-decay | PASS | **PASS** | 172 | - | - |
+| 105 | `105-pointer-array-param.c` | array-decay | PASS | **PASS** | 156 | - | - |
 | 106 | `106-typedef-basic.c` | type-decl | PASS | **PASS** | 74 | - | - |
 | 107 | `107-static-local.c` | type-decl | PASS | **PASS** | 74 | - | - |
 | 108 | `108-static-global.c` | type-decl | PASS | **PASS** | 62 | - | - |
@@ -187,7 +187,7 @@
 | 175 | `175-short.c` | arith-promotion | PASS | **PASS** | 76 | - | - |
 | 176 | `176-uchar.c` | char-signedness | PASS | **PASS** | 75 | - | - |
 | 177 | `177-schar.c` | char-signedness | PASS | **PASS** | 77 | - | - |
-| 178 | `178-array-param-1d.c` | array-decay | PASS | **PASS** | 172 | - | - |
+| 178 | `178-array-param-1d.c` | array-decay | PASS | **PASS** | 156 | - | - |
 | 179 | `179-double-ptr.c` | pointer | PASS | **PASS** | 110 | - | - |
 | 180 | `180-neg-const.c` | arith-promotion | PASS | **PASS** | 76 | - | - |
 | 181 | `181-nested-ternary.c` | arith-promotion | PASS | **PASS** | 153 | - | - |
@@ -237,7 +237,7 @@
 | 225 | `225-ptr-deref-chain.c` | pointer | PASS | **PASS** | 137 | - | - |
 | 226 | `226-array-index-expr.c` | array-decay | PASS | **PASS** | 163 | - | - |
 | 227 | `227-two-dim-wr.c` | multi-array | PASS | **PASS** | 237 | - | - |
-| 228 | `228-func-two-ptr.c` | func-pointer | PASS | **PASS** | 168 | - | - |
+| 228 | `228-func-two-ptr.c` | func-pointer | PASS | **PASS** | 152 | - | - |
 | 229 | `229-static-local-var.c` | type-decl | PASS | **PASS** | 71 | - | - |
 | 230 | `230-global-array-mul.c` | init-list | PASS | **PASS** | 112 | - | - |
 | 231 | `231-char-array-initlist.c` | char-signedness | PASS | **PASS** | 74 | - | - |
@@ -320,7 +320,7 @@
 | 308 | `308-float-cmp-mixed.c` | float | PASS | **PASS** | 402 | rc=7 expect=7 | - |
 | 309 | `309-int-double-conv.c` | double | PASS | **PASS** | 357 | rc=207 expect=207 | - |
 | 310 | `310-int-float-conv.c` | float | PASS | **PASS** | 185 | rc=4 expect=4 | - |
-| 311 | `311-double-fn-args.c` | float | PASS | **PASS** | 422 | rc=27 expect=27 | - |
+| 311 | `311-double-fn-args.c` | float | PASS | **PASS** | 390 | rc=27 expect=27 | - |
 | 312 | `312-float-fn-args.c` | float | PASS | **PASS** | 225 | rc=25 expect=25 | - |
 | 313 | `313-global-double.c` | double | PASS | **PASS** | 274 | rc=23 expect=23 | - |
 | 314 | `314-double-array-ptr.c` | double | PASS | **PASS** | 453 | rc=12 expect=12 | - |
@@ -335,7 +335,7 @@
 | 323 | `323-sizeof-fp.c` | float | PASS | **PASS** | 94 | rc=484 expect=484 | - |
 | 324 | `324-double-scientific.c` | double | PASS | **PASS** | 378 | rc=13 expect=13 | - |
 | 325 | `325-float-h-consts.c` | headers | PASS | **PASS** | 436 | rc=7 expect=7 | - |
-| 326 | `326-double-mixed-args.c` | float | PASS | **PASS** | 594 | rc=13 expect=13 | - |
+| 326 | `326-double-mixed-args.c` | float | PASS | **PASS** | 546 | rc=13 expect=13 | - |
 | 327 | `327-recursion-fp.c` | double | PASS | **PASS** | 296 | rc=15 expect=15 | - |
 | 328 | `328-double-precision.c` | double | PASS | **PASS** | 267 | rc=1000 expect=1000 | - |
 | 329 | `329-stdnoreturn-include.c` | headers | PASS | **PASS** | 115 | rc=5 expect=5 | - |
@@ -344,7 +344,7 @@
 | 332 | `332-neg-fp-modulo.c` | float | PASS | **PASS** | 0 | compile-reject | cc: line 7: bad operator on floating operand [token: punct )] |
 | 333 | `333-neg-fp-bitwise.c` | float | PASS | **PASS** | 0 | compile-reject | cc: line 7: bad operator on floating operand [token: punct )] |
 | 334 | `334-float-rounding.c` | float | PASS | **PASS** | 197 | rc=100 expect=100 | - |
-| 335 | `335-double-5args.c` | float | PASS | **PASS** | 534 | rc=16 expect=16 | - |
+| 335 | `335-double-5args.c` | float | PASS | **PASS** | 486 | rc=16 expect=16 | - |
 | 336 | `336-float-array-init.c` | float | PASS | **PASS** | 314 | rc=12 expect=12 | - |
 | 337 | `337-double-array-init.c` | double | PASS | **PASS** | 347 | rc=16 expect=16 | - |
 | 338 | `338-global-double-int-init.c` | double | PASS | **PASS** | 186 | rc=10 expect=10 | - |
@@ -366,7 +366,7 @@
 | 354 | `354-pp-paste-suffix.c` | preprocessor | PASS | **PASS** | 62 | rc=7 expect=7 | - |
 | 355 | `355-pp-paste-number.c` | preprocessor | PASS | **PASS** | 74 | rc=1234 expect=1234 | - |
 | 356 | `356-pp-paste-object.c` | preprocessor | PASS | **PASS** | 74 | rc=12 expect=12 | - |
-| 357 | `357-rt-str-mem-atoi.c` | runtime | PASS | **PASS** | 7868 | rc=42 expect=42 | - |
-| 358 | `358-rt-search.c` | runtime | PASS | **PASS** | 7692 | rc=42 expect=42 | - |
-| 359 | `359-rt-snprintf.c` | runtime | PASS | **PASS** | 7792 | rc=42 expect=42 | - |
-| 360 | `360-rt-memmove-atoi.c` | runtime | PASS | **PASS** | 7610 | rc=42 expect=42 | - |
+| 357 | `357-rt-str-mem-atoi.c` | runtime | PASS | **PASS** | 7404 | rc=42 expect=42 | - |
+| 358 | `358-rt-search.c` | runtime | PASS | **PASS** | 7260 | rc=42 expect=42 | - |
+| 359 | `359-rt-snprintf.c` | runtime | PASS | **PASS** | 7376 | rc=42 expect=42 | - |
+| 360 | `360-rt-memmove-atoi.c` | runtime | PASS | **PASS** | 7210 | rc=42 expect=42 | - |

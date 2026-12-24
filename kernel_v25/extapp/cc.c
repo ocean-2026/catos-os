@@ -1658,10 +1658,10 @@ static void e_restore_val(int fp) {
     if (fp == 2) { ob8(0x58); ob8(0x5A); }      /* pop eax; pop edx */
     else e_pop_eax();
 }
-/* push a function argument dword sequence (reversal in push_args expects
- * low dword first, high dword second) */
+/* push a function argument dword sequence (RTL push: high dword first so the
+ * low dword lands at the block's lowest slot, matching the gcc -m32 layout) */
 static void e_push_arg_val(int fp) {
-    if (fp == 2) { ob8(0x50); ob8(0x52); }      /* push eax; push edx */
+    if (fp == 2) { ob8(0x52); ob8(0x50); }      /* push edx; push eax */
     else e_push_eax();
 }
 
@@ -1949,24 +1949,41 @@ static void gen_load(sym_t *s, int want_addr) {
 /* push args right-to-left: we evaluate left-to-right and reverse.
  * A double argument occupies two dwords (little-endian low word pushed
  * first, high word second); n counts total dwords. */
+/* cdecl arguments are pushed right-to-left.  The token stream is scanned once
+ * (depth-aware) to split top-level comma-separated argument ranges, then each
+ * range is evaluated and pushed from rightmost to leftmost, so no post-hoc
+ * dword/block reversal is needed.  (Struct-by-value block push and sret are a
+ * follow-up: see cc-结构体值传递-缺口诊断-2026-12-24.md.) */
 static int push_args(void) {
-    int n = 0;
+    int starts[32], ends[32], k = 0;
     if (!at_op(OP_RP)) {
+        int start = g_ti, depth = 0;
         for (;;) {
-            gen_assign_expr();
-            if (g_ex_fp == 2) { e_push_arg_val(2); n += 2; }
-            else { e_push_eax(); n++; }
-            if (!accept_op(OP_COMMA)) break;
+            token_t *x = cur();
+            if (x->kind == TK_EOF) break;
+            if (x->op == OP_LP || x->op == OP_LSB) depth++;
+            else if (x->op == OP_RP || x->op == OP_RSB) {
+                if (depth == 0) break;
+                depth--;
+            } else if (x->op == OP_COMMA && depth == 0) {
+                ends[k] = g_ti; starts[k] = start; k++;
+                start = g_ti + 1;
+            }
+            g_ti++;
+            if (at_op(OP_RP) && depth == 0) break;
         }
+        starts[k] = start; ends[k] = g_ti; k++;
     }
+    int rp_idx = g_ti;
+    int n = 0;
+    for (int a = k - 1; a >= 0; --a) {
+        g_ti = starts[a];
+        gen_assign_expr();
+        if (g_ex_fp == 2) { e_push_arg_val(2); n += 2; }
+        else { e_push_eax(); n++; }
+    }
+    g_ti = rp_idx;
     if (!accept_op(OP_RP)) err_set("expected )");
-    for (int i = 0; i < n / 2; i++) {
-        int o1 = i * 4, o2 = (n - 1 - i) * 4;
-        ob8(0x8B); ob8(0x44); ob8(0x24); ob8((uint32_t)o1);
-        ob8(0x8B); ob8(0x4C); ob8(0x24); ob8((uint32_t)o2);
-        ob8(0x89); ob8(0x4C); ob8(0x24); ob8((uint32_t)o1);
-        ob8(0x89); ob8(0x44); ob8(0x24); ob8((uint32_t)o2);
-    }
     return n;
 }
 
@@ -3912,7 +3929,14 @@ static void parse_func(int rsz, int rptr, int rst, int rfp) {
                                   puns, pfp, pconst);
             if (ps) {
                 ps->off = poff;
-                poff += (pp ? 4 : (pfp == 2 ? 8 : 4));
+                if (pp) poff += 4;
+                else if (pst >= 0) {
+                    int psz = g_st[pst].size;
+                    psz = (psz + 3) & ~3;          /* struct block rounded to dword */
+                    poff += psz;
+                }
+                else if (pfp == 2) poff += 8;
+                else poff += 4;
             }
             np++;
             if (accept_op(OP_COMMA)) continue;
