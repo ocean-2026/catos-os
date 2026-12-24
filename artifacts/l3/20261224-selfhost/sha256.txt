@@ -1,0 +1,6 @@
+9f9d91afbbdaaee88d95606b39534230e42ccf46f65f191a8b228e59c53ef068  artifacts/l3/20261224-selfhost/image.gcc.bin
+9f9d91afbbdaaee88d95606b39534230e42ccf46f65f191a8b228e59c53ef068  artifacts/l3/20261224-selfhost/image.cc-built.bin
+00372603cd007c887b95d620bba8e491ce15a4e72c473e33d6c657acd96dd37a  artifacts/l3/20261224-selfhost/final.gcc-chain.ce
+00372603cd007c887b95d620bba8e491ce15a4e72c473e33d6c657acd96dd37a  artifacts/l3/20261224-selfhost/final.cc-chain.ce
+bb4ee9b56e84f70391fe8884d6cdb2dbe2fc60526465bd70ea92b49d7a425acf  artifacts/l3/20261224-selfhost/as.cc-built.ce
+195e108b4391fbc3d6039473c74c7563cf26375a4df4a6056d4197e62d0c46ed  artifacts/l3/20261224-selfhost/packce.cc-built.ce

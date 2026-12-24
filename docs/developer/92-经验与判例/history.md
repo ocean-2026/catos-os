@@ -329,3 +329,6 @@ CatOS[经验] “重启仍花屏/开始菜单左上角彩色噪声”类现象�
 
 CatOS[v2.92.5][易错点] 设置页液态玻璃：半透明/模糊只能放容器层（窗口外壳/侧栏/分组卡片/控件轨道），8px 位图字所在正文、白纸面、输入框必须不透明高对比；低内存/关玻璃只留磨砂面+细边，不逐像素混合。持久化走 `/etc/style glass=on|off`（默认开），无盘 Live 只读 FS 写失败属既有现象。
 CatOS[v2.92.5][易错点] 探针 shell 下 HMP 相对鼠标落点会漂移（截图现 8×8 白方块）、开设置页后方向键钩子未挂焦点：真实点击/切页/拖拽不要靠 HMP 鼠标硬凑，改用确定性种子盘（预置 `/etc/style glass=off`）出对照态，交互路径由门禁 pixel/drag 分片覆盖。
+CatOS[L3-20261224][易错点] cc 子集编译工具链程序时，以下写法会被拒：①二维数组（结构体成员 `char op[8][64]`）报 `expected ]`；②数组尺寸用表达式（`OPN_MAX*NAME`）报 `expected ]`，必须写字面常量；③一条声明并列多个指针（`char *a,*b;`）报 `name expected [punct *]`，要拆两行；④`const` 局部指针做 `s+=2` 被判 `assignment to const object`，局部指针形参去掉 const；⑤函数形参写裸 `struct tag *p` 报 `name expected`，必须先 `typedef struct {...} name;` 再用 `name *p`。
+CatOS[L3-20261224][易错点] cc 无 stdio/stdlib/string/ctype：文件读写走 `api->file_read/file_write/fsize`，堆走 `api->alloc`，退出走 `api->exit`；字符串/数字/字符分类（strlen/strcmp/strncpy/strchr/memcpy/isdigit/isalpha/strtoul）必须在工具内自实现，不能 include 系统头。
+CatOS[L3-20261224][易错点] 多模块 flat 镜像链接时，模块间 4 字节对齐的填充字节必须保留在输出 blob 里（文件偏移==VMA 偏移）；若把模块紧凑拼接、只在符号表用 rounded 偏移，abs32/rel32 回填与 api_slot 落点都会错位。rel32 回填基准是「指令起始 + insn_len」，不是「补丁字段偏移 + insn_len」。
