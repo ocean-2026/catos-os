@@ -33,16 +33,17 @@
 
 #define CE_LOAD_BASE 0x2000000u    /* 32 MiB: above the kernel image
                                       (kernel: 0x1000000 .. ~0x1480000) */
-#define CE_MAX_IMAGE 0x40000u      /* 256 KiB maximum image size
-                                      (raised 2026-10-28 from 64 KiB so a
-                                      real cross-compiled GCC cc1/ld fits) */
+#define CE_MAX_IMAGE 0x50000u      /* 320 KiB maximum image size (v2.92.9:
+                                      self-hosted cc.ce reached 253.5 KiB of
+                                      the old 256 KiB cap; image+bss must
+                                      still fit the 512 KiB window below) */
 #define CE_MAX_BSS   0x40000u      /* 256 KiB maximum bss.  v2.5 fix (F6.4-c):
-                                      image(256K)+bss must stay below
-                                      USER_VSYSCALL at 0x2080000, i.e. bss
-                                      <= 512K-image, or a large .ce's bss
-                                      would be clobbered by the vsyscall
-                                      page mapping (bounded, too: a corrupt
-                                      .ce can never zero huge areas) */
+                                      image+bss must stay below USER_VSYSCALL
+                                      at 0x2080000 (CE_LOAD_BASE + 512 KiB),
+                                      or a large .ce's bss would be clobbered
+                                      by the vsyscall page mapping.  The
+                                      loader enforces both the per-field caps
+                                      and the combined 512 KiB window. */
 
 #define CE_ARGC_MAX   16           /* argv slots passed to ce_main() */
 

@@ -21,8 +21,8 @@ import sys
 
 LOAD_BASE = 0x02000000
 MEM_SIZE = 0x1000000           # 16 MiB user memory (image+bss+heap+mmap arena)
-STACK_TOP = LOAD_BASE + 0x280000
-ARGV_AREA = LOAD_BASE + 0x240000
+STACK_TOP = LOAD_BASE + 0xF00000
+ARGV_AREA = LOAD_BASE + 0xE00000
 MMAP_ARENA = 0x2400000 - LOAD_BASE   # host-side stand-in for the kernel's PDE 9 arena
 THUNK_BASE = 0x7F000000      # api thunk markers: never a real code address
 

@@ -3632,6 +3632,9 @@ int pe_to_ce_file(const char *pe_path, const char *ce_path,
     if (bss > CE_MAX_BSS) {
         pe_ce_err(err, errsz, "bss too large for CE"); return -5;
     }
+    if (image_size + 4 + bss > USER_VSYSCALL - USER_IMAGE_BASE) {
+        pe_ce_err(err, errsz, "image+bss too large for CE"); return -5;
+    }
     uint32_t api_off = image_size;
     *(uint32_t *)(img + api_off) = 0;
     image_size += 4;
@@ -4076,6 +4079,7 @@ static int ce_load_into(task_t *t, int slot, const char *path, int argc,
             return -5;
         img = h->image_size; bss = h->bss_size; api = h->api_offset;
         if (h->entry != 0 || img > CE_MAX_IMAGE || bss > CE_MAX_BSS) return -5;
+        if (img + bss > USER_VSYSCALL - USER_IMAGE_BASE) return -5;
         if (img + sizeof(ce_header_t) > size) return -5;
         /* The API slot is a 4-byte pointer stored at `api` inside the
          * image.  The old check `api + 4 > img` wrapped around in

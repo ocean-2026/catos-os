@@ -1,0 +1,13 @@
+timestamp: 2026-12-24T18:36:50+08:00
+mode: host shim chain (no QEMU, no ISO); judge-only recheck
+host gcc: gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0
+python: Python 3.12.11
+source: /home/user/wt/cc-budget/kernel_v25/extapp/cc.c
+stage1 log: artifacts/cc-bootstrap/20261224-budget-host/host-stage1.log
+stage2 log: artifacts/cc-bootstrap/20261224-budget-host/host-stage2.log
+code/data: 178944/74529 (stage2 178944/74529)
+CC2: artifacts/cc-bootstrap/20261224-budget-host/CC2.CE
+  size=253497 md5=fa3adc64626d61adecc5986e50c588bc sha256=bc8360b6d1688381a6ecbe655f845f3e75834a3e2f480d0f5897abb8de127d3d
+CC3: artifacts/cc-bootstrap/20261224-budget-host/CC3.CE
+  size=253497 md5=fa3adc64626d61adecc5986e50c588bc sha256=bc8360b6d1688381a6ecbe655f845f3e75834a3e2f480d0f5897abb8de127d3d
+verdict: PASS

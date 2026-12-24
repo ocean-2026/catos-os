@@ -32,8 +32,8 @@ typedef int           int32_t;
 /* ---- guest address layout (mirror ce_sim.py) ---- */
 #define LOAD_BASE       0x02000000u
 #define MEM_SIZE        0x01000000u
-#define STACK_TOP       (LOAD_BASE + 0x280000u)
-#define ARGV_AREA       (LOAD_BASE + 0x240000u)
+#define STACK_TOP       (LOAD_BASE + 0xF00000u)
+#define ARGV_AREA       (LOAD_BASE + 0xE00000u)
 #define API_TABLE       (ARGV_AREA - 0x1000u)
 #define STUB_AREA       (API_TABLE - 0x1000u)
 #define MMAP_ARENA_OFF  (0x2400000u - LOAD_BASE)

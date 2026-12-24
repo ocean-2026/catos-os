@@ -144,10 +144,12 @@ def ce_header_ok(path):
         return False, "bad magic"
     import struct
     entry, bss, api, img = struct.unpack_from("<IIII", d, 4)
-    if img > 0x40000:
+    if img > 0x50000:
         return False, "image %d > CE_MAX_IMAGE" % img
     if bss > 0x40000:
         return False, "bss %d > CE_MAX_BSS" % bss
+    if img + bss > 0x80000:
+        return False, "image+bss %d > 512 KiB CE window" % (img + bss)
     return True, "entry=0x%x bss=%d api=0x%x image=%d" % (entry, bss, api, img)
 
 

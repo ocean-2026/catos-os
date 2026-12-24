@@ -31,8 +31,8 @@
 #define CE_HEADER_SIZE 20
 
 /* mirrors kernel_v25/include/ce.h (single source of truth there) */
-#define CE_MAX_IMAGE 0x40000u   /* 256 KiB */
-#define CE_MAX_BSS   0x40000u   /* 256 KiB */
+#define CE_MAX_IMAGE 0x50000u   /* 320 KiB (mirror include/ce.h) */
+#define CE_MAX_BSS   0x40000u   /* 256 KiB (combined image+bss <= 512 KiB) */
 
 static uint32_t parse_u(const char *s) {
     if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) return (uint32_t)strtoul(s + 2, 0, 16);
@@ -62,6 +62,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     if (bss > CE_MAX_BSS) die("bss too big");
+    if ((uint32_t)img + bss > 0x80000u) die("image+bss too big");
     if (api > (uint32_t)img - 4) die("api_offset + 4 > image size");
 
     uint8_t *data = (uint8_t *)malloc((size_t)img);

@@ -26,7 +26,7 @@ import os
 import struct
 import sys
 
-CE_MAX_IMAGE = 0x40000
+CE_MAX_IMAGE = 0x50000
 CE_MAX_BSS = 0x40000
 
 
