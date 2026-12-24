@@ -118,6 +118,7 @@ class Probe:
 
         # scratch buffers
         p.buf("statbuf", 64)
+        p.buf("cwdbuf", 128)
         p.buf("tsbuf", 8)
         p.buf("tvbuf", 8)
         p.buf("utsbuf", 390)
@@ -126,6 +127,10 @@ class Probe:
         p.buf("tidbuf", 4)
         p.buf("iov", 16)
         p.buf("mmapaddr", 4)
+        # sockaddr_in: AF_INET(2), port htons(80)=0x5000, 127.0.0.1
+        p.data += bytes([0x02, 0x00, 0x50, 0x00, 0x7F, 0x00, 0x00, 0x01]) + \
+                   bytes(8)
+        p.off["sa"] = p.off["mmapaddr"] + 4
         p.str("iov_a", b"IO")
         p.str("iov_b", b"V")
 
@@ -161,8 +166,8 @@ class Probe:
         p.sys(33, "ttxt", 0)
         p.write_msg("access")
 
-        # getcwd(statbuf, 128)
-        p.sys(183, "statbuf", 128)
+        # getcwd(cwdbuf, 128)
+        p.sys(183, "cwdbuf", 128)
         p.write_msg("getcwd")
 
         # clock_gettime(CLOCK_REALTIME=0, tsbuf)
@@ -209,8 +214,9 @@ class Probe:
         p.sys(168, 0, 0, 0)
         p.write_msg("poll")
 
-        # socket(AF_INET=2, SOCK_STREAM=1, 0)
+        # socket(AF_INET=2, SOCK_STREAM=1, 0) -> fd 3; connect(3, sa, 16)
         p.sys(359, 2, 1, 0)
+        p.sys(362, 3, "sa", 16)
         p.write_msg("sock")
 
         # writev(1, iov, 2): iov[0]={iov_a,2}, iov[1]={iov_b,1}

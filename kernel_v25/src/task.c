@@ -2207,11 +2207,15 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         return 0;
     case 85:   /* readlink: no symlinks on FAT */
         return -LX_EINVAL;
-    case 243: { /* set_thread_area(desc) */
+    case 243: { /* set_thread_area(struct user_desc *): entry_number/base/limit/flags.
+                  * Register the TLS block; the GS descriptor base is rewritten
+                  * now (runtime call) and again on the next context switch. */
         if (!a0) return -LX_EFAULT;
         uint32_t d[4];
         if (copy_from_user(t, d, (const void *)a0, 16) != 0) return -LX_EFAULT;
-        d[0] = 3;                       /* entry_number written back */
+        if (d[0] == 0xFFFFFFFFu) d[0] = 3;   /* kernel picks a TLS slot index */
+        t->tls_va = d[1];
+        gdt_tls_set_base(d[1]);
         if (copy_to_user(t, (void *)a0, d, 16) != 0) return -LX_EFAULT;
         return 0;
     }
@@ -2305,7 +2309,12 @@ void isr_syscall(int_frame_t *f) {
     uint32_t a1 = f->ebx, a2 = f->ecx, a3 = f->edx, a4 = f->esi, a5 = f->edi;
     task_t *t = cur_task;
     if (t->abi_linux) {
-        f->eax = (uint32_t)linux_syscall_dispatch(t, f);
+        int lret = linux_syscall_dispatch(t, f);
+        /* L3 breadcrumb: persistent serial record of every Linux ABI syscall
+         * and its return (replaces the 80x25 vga capture for per-call evidence). */
+        ser_write("[lx] nr="); ser_hex("", nr);
+        ser_write(" ret="); ser_hex("", (uint32_t)lret); ser_write("\n");
+        f->eax = (uint32_t)lret;
         return;
     }
     /* v2.12: a syscall runs on the caller's CR3.  Mirror the VBE LFB's
@@ -3594,7 +3603,25 @@ static int elf_apply_relocs(task_t *t, uint32_t clus0, uint32_t fsize,
         syms = dynsym_buf;
     }
 
+    /* Link-time image base: ET_EXEC carries absolute vaddrs (min page),
+     * ET_DYN is position-independent (base 0).  Used to slide IFUNC resolver
+     * addresses exactly the same way RELATIVE fixups slide symbol values. */
+    uint32_t link_base = 0;
+    if (eh->e_type == ELF_ET_EXEC) {
+        uint32_t min_va = 0xFFFFFFFFu;
+        for (int i = 0; i < nph; i++)
+            if (ph[i].p_type == ELF_PT_LOAD && ph[i].p_vaddr < min_va)
+                min_va = ph[i].p_vaddr;
+        if (min_va != 0xFFFFFFFFu) link_base = min_va & ~0xFFFu;
+    }
+
     static uint32_t relbuf[256];                 /* up to 128 REL entries */
+    /* R_386_IRELATIVE(42): collect (slot, resolver link VA) pairs first; the
+     * resolver callbacks run after every ordinary fixup is in place. */
+    #define IREL_MAX 64
+    uint32_t irel_slot[IREL_MAX], irel_res[IREL_MAX];
+    int irel_n = 0;
+
     for (int i = 0; i < eh->e_shnum; i++) {
         if (sh[i].sh_type != ELF_SHT_REL) continue;
         uint32_t entsz = sh[i].sh_entsize ? sh[i].sh_entsize : 8;
@@ -3618,10 +3645,49 @@ static int elf_apply_relocs(task_t *t, uint32_t clus0, uint32_t fsize,
                 if (!pa) return -5;
                 addend = (int32_t) * (uint32_t *)pa;
             }
+            if (type == R_386_IRELATIVE) {
+                uint32_t pa = task_virt_to_phys(&t->space, base + r_off);
+                if (!pa) return -5;
+                if (irel_n >= IREL_MAX) return -5;
+                irel_slot[irel_n]  = base + r_off;
+                irel_res[irel_n++] = * (uint32_t *)pa;   /* resolver link VA */
+                continue;
+            }
             if (dl_reloc_apply(&t->space, base, bound, r_off, type,
                                symval, addend) != DL_OK)
                 return -8;
         }
+    }
+
+    /* IFUNC resolution: call each resolver `void *resolver(void)` in the task
+     * address space and store the selected implementation back in the GOT slot.
+     * The kernel already invokes in-image init_array functions this way
+     * (dl_call_array); resolvers read CPU feature bits and return a default
+     * implementation.  Out-of-span resolvers are rejected, never branched to. */
+    typedef void *(*ifunc_res_t)(void);
+    ser_write("[ELF] IREL count="); ser_hex("", (uint32_t)irel_n);
+    ser_write(" base="); ser_hex("", base);
+    ser_write(" link_base="); ser_hex("", link_base); ser_write("\n");
+    for (int i = 0; i < irel_n; i++) {
+        /* The slot holds the resolver's absolute link-time VA.  Validate in
+         * link-vaddr offset terms (base wraps for ET_EXEC, so a raw VA range
+         * compare against `base` would reject every resolver); the runtime VA
+         * uses the same base+absolute conversion the PT_LOAD mapping applies. */
+        uint32_t off = irel_res[i] - link_base;
+        if (off >= bound) {
+            ser_write("[ELF] IRELATIVE resolver out of span\n");
+            return -8;
+        }
+        uint32_t res_va = base + irel_res[i];
+        uint32_t pa = task_virt_to_phys(&t->space, irel_slot[i]);
+        if (!pa) return -5;
+        ser_write("[ELF] irel "); ser_hex("", (uint32_t)i);
+        ser_write(" res="); ser_hex("", res_va); ser_write("\n");
+        void *sel = ((ifunc_res_t)res_va)();
+        ser_write("[ELF]   sel="); ser_hex("", (uint32_t)sel); ser_write("\n");
+        /* The resolver returns the chosen implementation's link-time VA;
+         * relocate it by the same load bias before storing into the GOT. */
+        * (uint32_t *)pa = (uint32_t)sel + base;
     }
     return 0;
 }
@@ -3663,6 +3729,12 @@ static int spawn_load_elf(task_t *t, uint32_t clus0, uint32_t fsize,
         if (min_va == 0xFFFFFFFFu) return -5;
         base = USER_EXT_BASE - (min_va & ~0xFFFu);
     }
+
+    /* Record SysV auxv values for the initial stack (AT_PHDR/PHENT/PHNUM/ENTRY). */
+    t->lx_phdr_va = base + eh.e_phoff;
+    t->lx_entry   = base + eh.e_entry;
+    t->lx_phnum   = eh.e_phnum;
+    t->lx_phent   = eh.e_phentsize;
 
     /* collect + merge page ranges of all PT_LOAD segments (segments may
      * share a page), then map each merged range once */
@@ -3719,6 +3791,35 @@ static int spawn_load_elf(task_t *t, uint32_t clus0, uint32_t fsize,
         }
     }
 
+    /* PT_TLS (type 7): private static TLS block, tdata copied from the mapped
+     * image, tbss zeroed.  Exposed to ring3 via the GS TLS descriptor; the
+     * base is applied on the next context switch (tls_apply).  Only the
+     * program's static TLS area is modeled, not glibc's control-block overlay. */
+    for (int i = 0; i < eh.e_phnum; i++) {
+        if (ph[i].p_type != 7) continue;
+        uint32_t tsz = (ph[i].p_memsz + 0xFFFu) & ~0xFFFu;
+        uint32_t tls = vma_mmap_anon(t, tsz, 1);
+        if (!tls) return -12;
+        uint32_t tpl = base + ph[i].p_vaddr;
+        if (ph[i].p_filesz) {
+            uint32_t pa = task_virt_to_phys(&t->space, tpl);
+            if (!pa) return -5;
+            k2u_copy(&t->space, tls, (const uint8_t *)pa, ph[i].p_filesz);
+        }
+        if (ph[i].p_memsz > ph[i].p_filesz) {
+            static uint8_t zb[4096];
+            uint32_t zoff = ph[i].p_filesz;
+            while (zoff < ph[i].p_memsz) {
+                uint32_t n = ph[i].p_memsz - zoff;
+                if (n > sizeof(zb)) n = sizeof(zb);
+                k2u_copy(&t->space, tls + zoff, zb, n);
+                zoff += n;
+            }
+        }
+        t->tls_va = tls;
+        break;
+    }
+
     /* Apply any dynamic relocations through the shared engine (block ①). */
     int rel = elf_apply_relocs(t, clus0, fsize, base, &eh, ph, eh.e_phnum);
     if (rel != 0) return rel;
@@ -3735,6 +3836,8 @@ static int spawn_load_elf(task_t *t, uint32_t clus0, uint32_t fsize,
         t->lx_sock[i] = 0; t->lx_path[i][0] = 0;
     }
     t->lx_tid_clear = 0;
+    t->lx_phdr_va = 0; t->lx_entry = 0;
+    t->lx_phnum = 0;    t->lx_phent = 0;
     return 0;
 }
 
@@ -4791,15 +4894,44 @@ static int ce_load_into(task_t *t, int slot, const char *path, int argc,
     }
     uint32_t usp;
     if (t->abi_linux) {
-        usp = (sp - (uint32_t)(an + 5) * 4u) & ~15u;
+        /* i386 SysV frame: argc, argv..., NULL, envp=NULL, auxv pairs, AT_NULL.
+         * auxv entries (kernel numbers): AT_PHDR 3, AT_PHENT 4, AT_PHNUM 5,
+         * AT_PAGESZ 7, AT_ENTRY 9, AT_CLKTCK 17, AT_HWCAP 25, AT_NULL 0. */
+        enum { AT_NULL=0, AT_PHDR=3, AT_PHENT=4, AT_PHNUM=5,
+               AT_PAGESZ=7, AT_ENTRY=9, AT_CLKTCK=17, AT_HWCAP=25 };
+        static const uint32_t auxv[][2] = {
+            { AT_PHDR,   0 },  /* filled from task fields below */
+            { AT_PHENT,  0 },
+            { AT_PHNUM,  0 },
+            { AT_ENTRY,  0 },
+            { AT_PAGESZ, 4096 },
+            { AT_CLKTCK, 100 },
+            { AT_HWCAP,  0 },
+            { AT_NULL,   0 },
+        };
+        uint32_t naux = sizeof(auxv) / sizeof(auxv[0]);
+        usp = (sp - (uint32_t)(an + 2u + naux * 2u) * 4u) & ~15u;
         uint32_t ac = (uint32_t)an;
         k2u_copy(&t->space, usp, &ac, 4);
         for (int i = 0; i < an; i++)
             k2u_copy(&t->space, usp + 4 + (uint32_t)i * 4u, &argv_ptr[i], 4);
         uint32_t zero = 0;
-        for (int i = 0; i < 4; i++)
-            k2u_copy(&t->space, usp + 4 + (uint32_t)an * 4u + (uint32_t)i * 4u,
-                     &zero, 4);
+        k2u_copy(&t->space, usp + 4 + (uint32_t)an * 4u, &zero, 4);   /* argv NULL */
+        k2u_copy(&t->space, usp + 8 + (uint32_t)an * 4u, &zero, 4);   /* envp NULL */
+        uint32_t aoff = usp + 12 + (uint32_t)an * 4u;
+        for (uint32_t i = 0; i < naux; i++) {
+            uint32_t atype = auxv[i][0];
+            uint32_t aval  = auxv[i][1];
+            switch (atype) {
+            case AT_PHDR: aval = t->lx_phdr_va; break;
+            case AT_PHENT: aval = t->lx_phent; break;
+            case AT_PHNUM: aval = t->lx_phnum; break;
+            case AT_ENTRY: aval = t->lx_entry; break;
+            }
+            k2u_copy(&t->space, aoff,     &atype, 4);
+            k2u_copy(&t->space, aoff + 4, &aval,  4);
+            aoff += 8;
+        }
     } else {
         uint32_t argv_arr = (sp - CE_ARGC_MAX * 4) & ~3u;
         for (int i = 0; i < an; i++)

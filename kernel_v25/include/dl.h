@@ -53,6 +53,7 @@
 #define R_386_GLOB_DAT  6u
 #define R_386_JMP_SLOT  7u
 #define R_386_RELATIVE  8u
+#define R_386_IRELATIVE 42u  /* x86-32 IFUNC: resolver VA in slot; call, store result */
 
 #define CSO_NO_API   0xFFFFFFFFu
 
