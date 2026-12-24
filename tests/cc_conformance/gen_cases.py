@@ -319,24 +319,28 @@ CASES_DEF = [
      "    float f = 1.0f;\n"
      "    return (int)f;\n"
      "}\n"),
-    ("058-include-iso646.c", "headers", "FAIL", "#include <iso646.h> + alternative token",
+    ("058-include-iso646.c", "headers", "PASS", "<iso646.h> and/not/or 别名运行值",
      "#include <iso646.h>\n"
      "int ce_main(int argc, char **argv) {\n"
      "    int a = 1; int b = 0;\n"
-     "    return a and b;\n"
-     "}\n"),
+     "    if (a and not b) return 42;\n"
+     "    if (a or b) return 1;\n"
+     "    return 0;\n"
+     "}\n", "42"),
     ("059-include-limits.c", "headers", "FAIL", "#include <limits.h> + 极限宏常量",
      "#include <limits.h>\n"
      "int ce_main(int argc, char **argv) {\n"
      "    int v = INT_MAX;\n"
      "    return v;\n"
      "}\n"),
-    ("060-include-stdalign.c", "headers", "FAIL", "#include <stdalign.h> + alignas",
+    ("060-include-stdalign.c", "headers", "PASS", "<stdalign.h> alignas/alignof 运行值",
      "#include <stdalign.h>\n"
      "int ce_main(int argc, char **argv) {\n"
      "    alignas(8) int x = 1;\n"
+     "    if (alignof(int) != 4) return 2;\n"
+     "    if (alignof(char) != 1) return 3;\n"
      "    return x;\n"
-     "}\n"),
+     "}\n", "1"),
     ("061-include-stdarg.c", "headers", "FAIL", "#include <stdarg.h> + va_list",
      "#include <stdarg.h>\n"
      "int ce_main(int argc, char **argv) {\n"
@@ -1257,6 +1261,36 @@ CASES_DEF = [
     ('346-unsigned-promotion.c', 'unsigned', 'PASS', '有符号/无符号混合提升为无符号', 'int ce_main(int argc, char **argv) { int s = -1; unsigned int u = 0x80000000u; if (s < u) return 1; return 42; }\n', '42'),
     ('347-ternary-int-double.c', 'double', 'PASS', '三元表达式 int/double 混合提升', 'int ce_main(int argc, char **argv) { int a = 1; double d = (argc > 1) ? a : 2.5; return (int)(d * 2.0); }\n', '5'),
     ('348-double-nan-cmp.c', 'double', 'PASS', 'NaN 无序比较：== 假、!= 真、四序假', 'int ce_main(int argc, char **argv) { double z = 0.0; double n = z / z; if (n == n) return 1; if (!(n != n)) return 2; if (n < 1.0) return 3; if (n <= 1.0) return 4; if (n > 1.0) return 5; if (n >= 1.0) return 6; return 42; }\n', '42'),
+    ('349-iso646-all-aliases.c', 'headers', 'PASS', '<iso646.h> 全 11 个别名（位/比较/复合赋值）',
+     '#include <iso646.h>\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    int x = 0xF; int y = 0x3;\n'
+     '    if ((x bitand y) != 0x3) return 1;\n'
+     '    if ((x bitor y) != 0xF) return 2;\n'
+     '    if ((x xor y) != 0xC) return 3;\n'
+     '    if (compl 0 != -1) return 4;\n'
+     '    if (x not_eq y == 0) return 5;\n'
+     '    x and_eq y; if (x != 0x3) return 6;\n'
+     '    x or_eq 0xC; if (x != 0xF) return 7;\n'
+     '    x xor_eq 0xF; if (x != 0) return 8;\n'
+     '    return 42;\n'
+     '}\n', '42'),
+    ('350-iso646-no-include.c', 'headers', 'PASS', '负向：未包含 iso646.h 的别名 `and`',
+     'int ce_main(int argc, char **argv) {\n'
+     '    int a = 1; int b = 0;\n'
+     '    return a and b;\n'
+     '}\n', 'reject'),
+    ('351-stdalign-no-include.c', 'headers', 'PASS', '负向：未包含 stdalign.h 的裸 `alignas`',
+     'int ce_main(int argc, char **argv) {\n'
+     '    alignas(8) int x = 1;\n'
+     '    return x;\n'
+     '}\n', 'reject'),
+    ('352-iso646-alias-not-id.c', 'headers', 'PASS', '负向：含头后别名拼写不能再作标识符',
+     '#include <iso646.h>\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    int and = 1;\n'
+     '    return and;\n'
+     '}\n', 'reject'),
 ]
 
 

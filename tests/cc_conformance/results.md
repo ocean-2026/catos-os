@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-24 19:12:53
+- 运行时间: 2026-12-24 19:32:21
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **348**
-- 实际 PASS: **348**；实际 FAIL: **0**
+- 用例总数: **352**
+- 实际 PASS: **352**；实际 FAIL: **0**
 
 > 判定口径：编译级 + M1b 起带 `* exit: N` 的用例经 `tests/ce_sim.py`（宿主 CE/x87 模拟器）运行并校验 ce_main 返回值。PASS = 编译成功且（有 exit 时）运行返回期望值；reject 用例要求编译拒绝。基线 FAIL 数保留为历史对照，不美化。
 
@@ -67,9 +67,9 @@
 | 55 | `055-const-pointer.c` | const-semantics | PASS | **PASS** | 56 | - | - |
 | 56 | `056-const-mutation.c` | const-semantics | PASS | **PASS** | 0 | compile-reject | cc: line 9: assignment to const object [token: id 'z'] |
 | 57 | `057-include-float.c` | headers | FAIL | **PASS** | 209 | - | - |
-| 58 | `058-include-iso646.c` | headers | FAIL | **PASS** | 123 | - | - |
+| 58 | `058-include-iso646.c` | headers | PASS | **PASS** | 212 | rc=42 expect=42 | - |
 | 59 | `059-include-limits.c` | headers | FAIL | **PASS** | 100 | - | - |
-| 60 | `060-include-stdalign.c` | headers | FAIL | **PASS** | 74 | - | - |
+| 60 | `060-include-stdalign.c` | headers | PASS | **PASS** | 148 | rc=1 expect=1 | - |
 | 61 | `061-include-stdarg.c` | headers | FAIL | **PASS** | 56 | - | - |
 | 62 | `062-include-stdbool.c` | headers | FAIL | **PASS** | 75 | - | - |
 | 63 | `063-include-stddef.c` | headers | FAIL | **PASS** | 78 | - | - |
@@ -358,3 +358,7 @@
 | 346 | `346-unsigned-promotion.c` | unsigned | PASS | **PASS** | 131 | rc=42 expect=42 | - |
 | 347 | `347-ternary-int-double.c` | double | PASS | **PASS** | 260 | rc=5 expect=5 | - |
 | 348 | `348-double-nan-cmp.c` | double | PASS | **PASS** | 774 | rc=42 expect=42 | - |
+| 349 | `349-iso646-all-aliases.c` | headers | PASS | **PASS** | 569 | rc=42 expect=42 | - |
+| 350 | `350-iso646-no-include.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: line 9: expected ; [token: id 'and'] |
+| 351 | `351-stdalign-no-include.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: line 8: undeclared name [token: id 'alignas'] |
+| 352 | `352-iso646-alias-not-id.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: line 26: name expected [token: punct &&] |

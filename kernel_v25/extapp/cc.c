@@ -2577,6 +2577,25 @@ static void gen_unary(void) {
         g_ex_fp = 0; g_ex_pfp = 0; g_ex_pdepth = 0; g_ex_bsz = 0;
         return;
     }
+    /* _Alignof / alignof(类型): i386 默认对齐要求（char 1，short 2，
+     * 其余标量/指针/结构体 4；double 按 i386 默认 4）。 */
+    if (at_kw("_Alignof")) {
+        g_ti++;
+        if (!accept_op(OP_LP)) { err_set("alignof expects ("); return; }
+        int asz = 4, apt = 0, ast = -1, auns = 0, ac = 0;
+        if (!parse_type(&asz, &apt, &ast, &auns, &ac)) {
+            err_set("alignof expects type"); return;
+        }
+        if (!accept_op(OP_RP)) { err_set("expected )"); return; }
+        int align = 4;
+        if (apt) align = 4;
+        else if (ast >= 0) align = 4;
+        else if (asz == 1) align = 1;
+        else if (asz == 2) align = 2;
+        e_mov_eax(align);
+        g_ex_psz = 0; g_ex_fp = 0; g_ex_pfp = 0; g_ex_pdepth = 0; g_ex_bsz = 0;
+        return;
+    }
     int o = tok_op();
     if (g_tok[g_ti].kind == TK_PUNCT) {
         if (o == OP_NOT)   {
@@ -3101,7 +3120,7 @@ static int is_type_kw(void) {
     if (is_va_list_tok(cur())) return 1;
     if (at_kw("static") || at_kw("const") || at_kw("signed") || at_kw("unsigned")) return 1;
     if (at_kw("_Noreturn")) return 1;
-    if (at_kw("alignas") || at_kw("_Alignas")) return 1;
+    if (at_kw("_Alignas")) return 1;
     if (at_kw("int") || at_kw("char") || at_kw("void") || at_kw("short") ||
         at_kw("long") || at_kw("struct") || at_kw("union") ||
         at_kw("enum") ||
@@ -3450,7 +3469,9 @@ static int init_elem(sym_t *s, int off, uint32_t unit, int ptr, int fp) {
  * skipped; nested parens are not expected in this placeholder cut. */
 static void parse_alignas(void) {
     g_align = 0;
-    if (!(at_kw("alignas") || at_kw("_Alignas"))) return;
+    /* 仅保留 C11 关键字 `_Alignas`；`alignas` 拼写由 <stdalign.h> 宏引入，
+     * 未含头时是普通标识符，不得在此吞掉（负向对照）。 */
+    if (!at_kw("_Alignas")) return;
     g_ti++;
     accept_op(OP_LP);
     if (cur()->kind == TK_NUM) {
