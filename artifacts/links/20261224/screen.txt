@@ -1,0 +1,1 @@
+system@catos:/$ /bin/links.elf -dump /TEST.HTML run: cannot load '//bin/links.elf' (-8) system@catos:/$ 

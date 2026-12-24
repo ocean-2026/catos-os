@@ -166,3 +166,9 @@ artifacts/cc-bootstrap/**/host/
 artifacts/**/*-fp*/
 # R30: 根级 scratch 固定点中间目录（.CE/host 副本可重生；文本证据已归档 scratch-archive）
 .fp-*m/
+
+# ---- links-port: upstream Links source/tarball (reproducible via tools/links/fetch.sh) ----
+third_party/links/links-2.30.tar.bz2
+third_party/links/links-2.30/
+# bulky regenerable readelf symbol dump (wrapper list transcribed into GAP.md)
+artifacts/links/**/links.unstripped.symtab.txt

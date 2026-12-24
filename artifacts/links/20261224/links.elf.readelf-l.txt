@@ -1,0 +1,26 @@
+
+Elf file type is EXEC (Executable file)
+Entry point 0x8049a90
+There are 8 program headers, starting at offset 52
+
+Program Headers:
+  Type           Offset   VirtAddr   PhysAddr   FileSiz MemSiz  Flg Align
+  LOAD           0x000000 0x08048000 0x08048000 0x00230 0x00230 R   0x1000
+  LOAD           0x001000 0x08049000 0x08049000 0x117b5c 0x117b5c R E 0x1000
+  LOAD           0x119000 0x08161000 0x08161000 0x879e2 0x879e2 R   0x1000
+  LOAD           0x1a10a4 0x081ea0a4 0x081ea0a4 0x1a374 0x3f7e0 RW  0x1000
+  NOTE           0x000134 0x08048134 0x08048134 0x00044 0x00044 R   0x4
+  TLS            0x1a10a4 0x081ea0a4 0x081ea0a4 0x00014 0x00040 R   0x4
+  GNU_STACK      0x000000 0x00000000 0x00000000 0x00000 0x00000 RW  0x10
+  GNU_RELRO      0x1a10a4 0x081ea0a4 0x081ea0a4 0x14f5c 0x14f5c R   0x1
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .note.gnu.build-id .note.ABI-tag .rel.plt 
+   01     .init .plt .text __libc_freeres_fn .fini 
+   02     .rodata .eh_frame .gcc_except_table 
+   03     .tdata .init_array .fini_array .data.rel.ro .got .got.plt .data __libc_subfreeres __libc_IO_vtables __libc_atexit .bss __libc_freeres_ptrs 
+   04     .note.gnu.build-id .note.ABI-tag 
+   05     .tdata .tbss 
+   06     
+   07     .tdata .init_array .fini_array .data.rel.ro .got 

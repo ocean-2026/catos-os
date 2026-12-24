@@ -329,3 +329,6 @@ CatOS[经验] “重启仍花屏/开始菜单左上角彩色噪声”类现象�
 
 CatOS[v2.92.5][易错点] 设置页液态玻璃：半透明/模糊只能放容器层（窗口外壳/侧栏/分组卡片/控件轨道），8px 位图字所在正文、白纸面、输入框必须不透明高对比；低内存/关玻璃只留磨砂面+细边，不逐像素混合。持久化走 `/etc/style glass=on|off`（默认开），无盘 Live 只读 FS 写失败属既有现象。
 CatOS[v2.92.5][易错点] 探针 shell 下 HMP 相对鼠标落点会漂移（截图现 8×8 白方块）、开设置页后方向键钩子未挂焦点：真实点击/切页/拖拽不要靠 HMP 鼠标硬凑，改用确定性种子盘（预置 `/etc/style glass=off`）出对照态，交互路径由门禁 pixel/drag 分片覆盖。
+CatOS[links-port][易错点] 云主机 Ubuntu 环境会在会话之间重置 apt 安装的 32 位工具链：gcc-multilib / libc6-dev-i386 装过后隔一段时间头文件与 crt 消失，configure/make 报 `bits/libc-header-start.h: No such file` 或 `cannot find crt1.o`。重跑前先 `sudo apt-get update && sudo apt-get install -y gcc-multilib libc6-dev-i386`，且 configure→make→strip 要在同一连续窗口完成；musl-tools 只带 x86_64 crt，`musl-gcc -m32` 出不了 32 位静态二进制。
+CatOS[links-port][易错点] 静态 glibc x86-32 二进制必带 `R_386_IRELATIVE`(37) IFUNC 重定位（GOT 槽指向 glibc memcpy/memset 等运行时解析器）。CatOS ELF 加载器 `dl_reloc_apply`（dl.c）只认 R_386_32(1)/GLOB_DAT(6)/JMP_SLOT(7)/PC32(2)/RELATIVE(8)，遇 37 返回 DL_ERR_RELOC → `elf_apply_relocs` 返回 -8 → 客态 `[CE] spawn fail=-8`，在进入用户态、任何 syscall 之前被拒。最小 glibc static hello 也有 14 条 IRELATIVE，非 Links 专属。
+CatOS[links-port][易错点] 评估第三方 Linux ELF 能否落地，先 `readelf -r` 看重定位类型、`readelf -l` 看 PT_INTERP/PT_LOAD、`readelf -h` 数 phnum/shnum（内核上限 16/32）、量文件大小（ELF_MAX_FILE=2MiB）与虚拟跨度（扩展 arena 4MiB）。静态 glibc 链接前别假设能直接跑，IFUNC 解析器需要加载器在重定位阶段调用 resolver 回填 GOT。
