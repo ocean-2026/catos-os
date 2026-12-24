@@ -1304,6 +1304,53 @@ CASES_DEF = [
     ('356-pp-paste-object.c', 'preprocessor', 'PASS', '对象式宏 ## 拼接字面量',
      '#define FOUR 1##2\n'
      'int ce_main(int argc, char **argv) { int v = FOUR; return v; }\n', '12'),
+    ('357-rt-str-mem-atoi.c', 'runtime', 'PASS', 'freestanding 运行时：strcpy/strcmp/strlen/memcpy/memcmp/memset/atoi',
+     '#include "cc_rt.h"\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    char a[16]; char b[16]; char m[16];\n'
+     '    rt_strcpy(a, "hello");\n'
+     '    rt_strcpy(b, "hello");\n'
+     '    if (rt_strcmp(a, b) != 0) return 1;\n'
+     '    if (rt_strlen(a) != 5) return 2;\n'
+     '    rt_memcpy(m, a, 6);\n'
+     '    if (rt_memcmp(m, a, 6) != 0) return 3;\n'
+     '    rt_memset(m, 0, 16);\n'
+     '    if (m[0] != 0) return 9;\n'
+     '    if (rt_atoi("  -42") != -42) return 5;\n'
+     '    return 42;\n'
+     '}\n', '42'),
+    ('358-rt-search.c', 'runtime', 'PASS', 'freestanding 运行时：strstr/strchr/strrchr/strncmp',
+     '#include "cc_rt.h"\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    if (rt_strstr("abcdef", "def") == 0) return 4;\n'
+     '    if (rt_strchr("abc", \'b\') == 0) return 6;\n'
+     '    if (rt_strrchr("abcb", \'b\') == 0) return 7;\n'
+     '    if (rt_strncmp("abcd", "abce", 4) >= 0) return 8;\n'
+     '    return 42;\n'
+     '}\n', '42'),
+    ('359-rt-snprintf.c', 'runtime', 'PASS', 'freestanding 运行时：snprintf 多格式 %d %s %x 位置断言',
+     '#include "cc_rt.h"\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    char out[24];\n'
+     '    rt_snprintf(out, 24, "%d %s %x", 42, "ok", 255);\n'
+     '    if (out[0] != \'4\') return 11;\n'
+     '    if (out[1] != \'2\') return 12;\n'
+     '    if (out[3] != \'o\') return 13;\n'
+     '    if (out[4] != \'k\') return 14;\n'
+     '    if (out[6] != \'f\') return 15;\n'
+     '    if (out[7] != \'f\') return 16;\n'
+     '    return 42;\n'
+     '}\n', '42'),
+    ('360-rt-memmove-atoi.c', 'runtime', 'PASS', 'freestanding 运行时：memmove/atoi 正负号',
+     '#include "cc_rt.h"\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    char y[16];\n'
+     '    rt_memmove(y, "hello", 6);\n'
+     '    if (rt_strcmp(y, "hello") != 0) return 1;\n'
+     '    if (rt_atoi("+123") != 123) return 2;\n'
+     '    if (rt_atoi("-7") != -7) return 3;\n'
+     '    return 42;\n'
+     '}\n', '42'),
 ]
 
 

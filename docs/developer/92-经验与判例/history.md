@@ -329,3 +329,5 @@ CatOS[经验] “重启仍花屏/开始菜单左上角彩色噪声”类现象�
 
 CatOS[v2.92.5][易错点] 设置页液态玻璃：半透明/模糊只能放容器层（窗口外壳/侧栏/分组卡片/控件轨道），8px 位图字所在正文、白纸面、输入框必须不透明高对比；低内存/关玻璃只留磨砂面+细边，不逐像素混合。持久化走 `/etc/style glass=on|off`（默认开），无盘 Live 只读 FS 写失败属既有现象。
 CatOS[v2.92.5][易错点] 探针 shell 下 HMP 相对鼠标落点会漂移（截图现 8×8 白方块）、开设置页后方向键钩子未挂焦点：真实点击/切页/拖拽不要靠 HMP 鼠标硬凑，改用确定性种子盘（预置 `/etc/style glass=off`）出对照态，交互路径由门禁 pixel/drag 分片覆盖。
+CatOS[B5自举cc][易错点] 结构体按值传参/拷贝/返回的 codegen 不能只在宿主 gcc + ce_sim 下验证通过就落地：本轮 e_copy_struct 内联 dword 拷贝、push_args 按值推块、整结构体赋值/本地拷贝分支在宿主链路 8B/16B 均正确，但接入后自举固定点立刻退化 CC2!=CC3（259974 vs 263160，指令流结构相同、重定位立即数逐位放大）。回退全部结构体 codegen 后才精确回到基线 257173B/13133893…。结论：改 cc.c 代码生成路径前先守宿主固定点，宿主单过不代表自举成立；结构体 ABI 待专门子代理按 SysV i386 cdecl（≤8B eax:edx、>8B hidden sret、嵌套/union/数组成员）重写并逐次守固定点。
+CatOS[B5自举cc][易错点] cc 不接受「函数调用结果再下标」（如 `memset(m,0,16)[0]` 报 `expected ) [token: []`）：运行时/探针里先把返回值存进局部变量再取下标。数组尺寸必须字面常量，不能写 `OPN_MAX*NAME`；一条声明不能并列多个指针 `char *a,*b;`，须拆两行；可变指针去掉 const（const 局部指针做 `s+=2` 误报 assignment to const object）；形参不接受裸 `struct tag *p`，须先 `typedef struct {...} name;` 再用 `name *p`。

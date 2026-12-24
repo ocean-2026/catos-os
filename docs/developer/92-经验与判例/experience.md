@@ -163,3 +163,5 @@ CatOS[易错点] **运行时切档探针要分 before/after 两段串口锚点**
 CatOS[经验] 内存容量实测判据：不要只看"能否开机/帧率"，以串口 `SURF:stat alloc_fail=0 && deg=0` 为准；物理帧数量看 `GUI:shadow init free_frames=`，堆占用看 `SURF:stat heap=`。低内存降级会直画（帧率反而更高），所以高帧率不能当作内存充足的证据。
 CatOS[经验] 帧门控节流做交互优化时，区分"门控延迟"与"渲染吞吐"：缩短待处理输入时的门控 tick 数只降低响应延迟，帧率上限仍被单帧渲染耗时（本机 ~19ms）和既有节流卡住；短窗口合成空桌面移动很难测出帧率抬升，要量化得用真实拖拽/菜单场景并记录帧号时间戳。
 CatOS[v2.92.5][经验] 液态玻璃落地范式：不推倒全局玻璃算法，只在设置页容器层加「磨砂面色（向白/边框轻调）+ 顶部 1px 镜面高光 + 底部 1px 内阴影 + 细描边」三条固定直线装饰，随卡片脏位增量重绘、不随鼠标重算模糊；主题色由 tokens 派生，低内存/关闭时降级为纯色+细边。
+CatOS[B5自举cc][经验] 给自举 cc 写 freestanding 运行时：头放 `include/cc_std/` 才能被 cc 的 include 搜索目录（`include/cc_std/`、源码目录、`/SRC/`）解析，源码目录相对路径 `../runtime/xxx.h` 在宿主 shim 下 file_read 找不到；运行时函数全部 `static` 随单翻译单元摄入，避免 cc 单模块链接模型重复定义。可变参层 `va_list` 在 cc 侧是编译器内建（va_start/va_arg/va_end 由词法层直接识别），头里只给 typedef；宿主 gcc 要复用同一头时用 `#ifdef __GNUC__` 包 `#include_next <stdarg.h>` 取平台真实 va_list 与宏，cc 不预定义 __GNUC__ 会整段跳过，两套链路互不污染。
+CatOS[B5自举cc][经验] 运行时纯函数（memcpy/memset/memmove/memcmp/strlen/strcmp/strncmp/strcpy/strncpy/strchr/strrchr/strstr/atoi）用字节级循环即可被 cc 子集编译并在 ce_sim 跑出确定返回值；格式化层 rt_vsnprintf 写调用方缓冲、rt_snprintf 做可变参转发，先按位置断言 out[i] 字符，最后再整串 strcmp（cc 下对格式化缓冲的整串 strcmp 偶发误判，位置断言更稳）。
