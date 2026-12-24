@@ -8,15 +8,15 @@ set_tid_address, rt_sigaction/rt_sigprocmask, ioctl, fcntl, poll, socket,
 writev.  Each step writes a marker string to stdout; the harness asserts all
 markers are present.
 
-Runtime address convention: the loader rebases ET_EXEC min_vaddr 0x08048000
-to USER_EXT_BASE (0x2400000), so a segment offset O lives at
-REBASE + O.  The segment layout is code | data, hence a data symbol at
-data-offset `off` lives at REBASE + code_len + off.
+Runtime address convention: ET_EXEC is mapped at its link base 0x08048000
+(no slide); a segment offset O lives at REBASE + O.  The segment layout is
+code | data, hence a data symbol at data-offset `off` lives at
+REBASE + code_len + off.
 """
 import struct, sys
 
-# Code byte 0 lives at base + p_vaddr = USER_EXT_BASE + data_start (84 = 0x54).
-REBASE = 0x2400000 + 0x54
+# Code byte 0 lives at base + p_vaddr = 0x08048000 + data_start (84 = 0x54).
+REBASE = 0x08048000 + 0x54
 
 # mov reg, imm32 opcode prefixes
 EAX, EBX, ECX, EDX, ESI, EDI, EBP = 0xB8, 0xBB, 0xB9, 0xBA, 0xBE, 0xBF, 0xBD

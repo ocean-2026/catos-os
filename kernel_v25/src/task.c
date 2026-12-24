@@ -2213,6 +2213,9 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         if (!a0) return -LX_EFAULT;
         uint32_t d[4];
         if (copy_from_user(t, d, (const void *)a0, 16) != 0) return -LX_EFAULT;
+        ser_write("[lx] set_thread_area ptr="); ser_hex("", a0);
+        ser_hex(" ent=", d[0]); ser_hex(" base=", d[1]);
+        ser_hex(" lim=", d[2]); ser_hex(" flg=", d[3]); ser_write("\n");
         if (d[0] == 0xFFFFFFFFu) d[0] = 3;   /* kernel picks a TLS slot index */
         t->tls_va = d[1];
         gdt_tls_set_base(d[1]);
@@ -3615,10 +3618,16 @@ static int elf_apply_relocs(task_t *t, uint32_t clus0, uint32_t fsize,
         if (min_va != 0xFFFFFFFFu) link_base = min_va & ~0xFFFu;
     }
 
-    static uint32_t relbuf[256];                 /* up to 128 REL entries */
     /* R_386_IRELATIVE(42): collect (slot, resolver link VA) pairs first; the
-     * resolver callbacks run after every ordinary fixup is in place. */
+     * resolver callbacks run after every ordinary fixup is in place.
+     * Relocations are streamed in REL_CHUNK batches: a static i386 static-PIE
+     * (e.g. musl Links) carries ~16k R_386_RELATIVE slots, far past the old
+     * 128-entry fixed buffer, so we read and apply one batch at a time instead
+     * of holding the whole table.  The 65536-entry cap is a sanity guard backed
+     * by the ELF file-size range check above, not a workload limit. */
     #define IREL_MAX 64
+    #define REL_CHUNK 128
+    static uint32_t relbuf[2 * REL_CHUNK];
     uint32_t irel_slot[IREL_MAX], irel_res[IREL_MAX];
     int irel_n = 0;
 
@@ -3627,35 +3636,43 @@ static int elf_apply_relocs(task_t *t, uint32_t clus0, uint32_t fsize,
         uint32_t entsz = sh[i].sh_entsize ? sh[i].sh_entsize : 8;
         if (entsz != 8) continue;
         uint32_t n = sh[i].sh_size / 8;
-        if (n == 0 || n > 128) return -5;
-        if (sh[i].sh_offset + n * 8 > fsize) return -5;
-        if (fat_pread(clus0, fsize, sh[i].sh_offset, n * 8,
-                      (uint8_t *)relbuf) != 0) return -4;
-        for (uint32_t k = 0; k < n; k++) {
-            uint32_t r_off  = relbuf[2 * k];
-            uint32_t r_info = relbuf[2 * k + 1];
-            uint32_t type = r_info & 0xFFu;
-            uint32_t sym  = r_info >> 8;
-            uint32_t symval = 0;
-            if (sym && syms && sym < sym_cnt)
-                symval = base + syms[sym].st_value;
-            int32_t addend = 0;
-            if (type == 1 /* R_386_32: REL addend lives in the slot */) {
-                uint32_t pa = task_virt_to_phys(&t->space, base + r_off);
-                if (!pa) return -5;
-                addend = (int32_t) * (uint32_t *)pa;
+        if (n == 0 || n > 65536u) return -5;
+        if ((uint64_t)sh[i].sh_offset + (uint64_t)n * 8u > fsize) return -5;
+        uint32_t consumed = 0;
+        while (consumed < n) {
+            uint32_t m = n - consumed;
+            if (m > REL_CHUNK) m = REL_CHUNK;
+            if (fat_pread(clus0, fsize, sh[i].sh_offset + consumed * 8u,
+                          m * 8u, (uint8_t *)relbuf) != 0) return -4;
+            for (uint32_t k = 0; k < m; k++) {
+                uint32_t r_off  = relbuf[2 * k];
+                uint32_t r_info = relbuf[2 * k + 1];
+                uint32_t type = r_info & 0xFFu;
+                uint32_t sym  = r_info >> 8;
+                uint32_t symval = 0;
+                if (sym && syms && sym < sym_cnt)
+                    symval = base + syms[sym].st_value;
+                int32_t addend = 0;
+                /* REL (not RELA): R_386_32 and R_386_RELATIVE carry their
+                 * addend in the pre-relocation slot, read before patching. */
+                if (type == 1 || type == R_386_RELATIVE) {
+                    uint32_t pa = task_virt_to_phys(&t->space, base + r_off);
+                    if (!pa) return -5;
+                    addend = (int32_t) * (uint32_t *)pa;
+                }
+                if (type == R_386_IRELATIVE) {
+                    uint32_t pa = task_virt_to_phys(&t->space, base + r_off);
+                    if (!pa) return -5;
+                    if (irel_n >= IREL_MAX) return -5;
+                    irel_slot[irel_n]  = base + r_off;
+                    irel_res[irel_n++] = * (uint32_t *)pa;   /* resolver link VA */
+                    continue;
+                }
+                if (dl_reloc_apply(&t->space, base, bound, r_off, type,
+                                   symval, addend) != DL_OK)
+                    return -8;
             }
-            if (type == R_386_IRELATIVE) {
-                uint32_t pa = task_virt_to_phys(&t->space, base + r_off);
-                if (!pa) return -5;
-                if (irel_n >= IREL_MAX) return -5;
-                irel_slot[irel_n]  = base + r_off;
-                irel_res[irel_n++] = * (uint32_t *)pa;   /* resolver link VA */
-                continue;
-            }
-            if (dl_reloc_apply(&t->space, base, bound, r_off, type,
-                               symval, addend) != DL_OK)
-                return -8;
+            consumed += m;
         }
     }
 
@@ -3712,26 +3729,42 @@ static int spawn_load_elf(task_t *t, uint32_t clus0, uint32_t fsize,
                   (uint32_t)eh.e_phnum * sizeof(elf32_phdr_t), (uint8_t *)ph) != 0)
         return -4;
 
-    /* ASLR slide for ET_DYN: 0..15 pages above the extension arena.
-     * ET_EXEC (Linux i386 static ELF, e.g. gcc -static) carries absolute
-     * vaddrs such as 0x08048000; rebase its lowest page to USER_EXT_BASE so
-     * every PT_LOAD lands inside PDE 9.  Unsigned wrap is intentional: it
-     * implements delta = USER_EXT_BASE - min_vaddr. */
-    uint32_t base = USER_EXT_BASE;
-    if (eh.e_type == ELF_ET_DYN) {
-        base += ((timer_ticks * 2654435761u) >> 24) % 16u * 4096u;
-    } else {
-        uint32_t min_va = 0xFFFFFFFFu;
-        for (int i = 0; i < eh.e_phnum; i++) {
-            if (ph[i].p_type != ELF_PT_LOAD) continue;
-            if (ph[i].p_vaddr < min_va) min_va = ph[i].p_vaddr;
+    /* Loading model:
+     *   ET_DYN (PIE): rebase into the extension arena (PDE 9) with a small
+     *     ASLR slide of 0..15 pages above USER_EXT_BASE.
+     *   ET_EXEC (static non-PIE): the image carries absolute link-time
+     *     vaddrs (typical i386 at 0x08048000) baked into immediates and GOT
+     *     slots; sliding it would leave those absolute references dangling.
+     *     Map every PT_LOAD directly at its p_vaddr inside the dedicated
+     *     link-base zone (PDE 512/513, 0x08000000..0x08800000).  The PT for
+     *     this zone is installed lazily here; the rest of the model (ET_DYN
+     *     rebase) is untouched. */
+    int is_exec = (eh.e_type == ELF_ET_EXEC);
+    uint32_t base, zone_lo, zone_hi;
+    if (is_exec) {
+        base    = 0;
+        zone_lo = USER_EXEC_BASE;
+        zone_hi = USER_EXEC_END;
+        if (task_space_ensure_pt4(&t->space) != 0) {
+            ser_write("[ELF] ensure_pt4 OOM\n"); return -12;
         }
-        if (min_va == 0xFFFFFFFFu) return -5;
-        base = USER_EXT_BASE - (min_va & ~0xFFFu);
+        ser_write("[ELF] exec link-base zone ok\n");
+    } else {
+        base    = USER_EXT_BASE +
+                  ((timer_ticks * 2654435761u) >> 24) % 16u * 4096u;
+        zone_lo = USER_EXT_BASE;
+        zone_hi = USER_EXT_END;
     }
 
-    /* Record SysV auxv values for the initial stack (AT_PHDR/PHENT/PHNUM/ENTRY). */
+    /* Record SysV auxv values for the initial stack (AT_PHDR/PHENT/PHNUM/ENTRY).
+     * AT_PHDR resolves through the first PT_LOAD: its file offset maps to
+     * p_vaddr + (e_phoff - p_offset). */
     t->lx_phdr_va = base + eh.e_phoff;
+    for (int i = 0; i < eh.e_phnum; i++) {
+        if (ph[i].p_type != ELF_PT_LOAD) continue;
+        t->lx_phdr_va = base + ph[i].p_vaddr + (eh.e_phoff - ph[i].p_offset);
+        break;
+    }
     t->lx_entry   = base + eh.e_entry;
     t->lx_phnum   = eh.e_phnum;
     t->lx_phent   = eh.e_phentsize;
@@ -3746,7 +3779,7 @@ static int spawn_load_elf(task_t *t, uint32_t clus0, uint32_t fsize,
         if (ph[i].p_offset + ph[i].p_filesz > fsize) return -5;
         uint32_t s = (base + ph[i].p_vaddr) & ~0xFFFu;
         uint32_t e = (base + ph[i].p_vaddr + ph[i].p_memsz + 0xFFFu) & ~0xFFFu;
-        if (s < USER_EXT_BASE || e > USER_EXT_END) return -5;   /* must stay in PDE 9 */
+        if (s < zone_lo || e > zone_hi) return -5;   /* stay inside the chosen zone */
         int w = (ph[i].p_flags & 2) ? 1 : 0;                    /* PF_W */
         int merged = 0;
         for (int j = 0; j < nrg; j++) {
@@ -3766,14 +3799,15 @@ static int spawn_load_elf(task_t *t, uint32_t clus0, uint32_t fsize,
     for (int i = 0; i < nrg; i++) {
         for (uint32_t p = rg[i].start; p < rg[i].end; p += 4096) {
             uint32_t f = (uint32_t)kzalloc_frame();
-            if (!f) return -12;
+            if (!f) { ser_write("[ELF] frame OOM\n"); return -12; }
             if (task_map_page(&t->space, p, f, rg[i].w) != 0) {
+                ser_write("[ELF] map fail va="); ser_hex("", p); ser_write("\n");
                 frame_free(f);
                 return -12;
             }
         }
         vma_t *v = vma_new(rg[i].start, rg[i].end, VMA_IMAGE, rg[i].w);
-        if (!v) return -12;
+        if (!v) { ser_write("[ELF] vma OOM\n"); return -12; }
         t->vm = vma_insert(t->vm, v);
     }
 
@@ -3830,14 +3864,16 @@ static int spawn_load_elf(task_t *t, uint32_t clus0, uint32_t fsize,
         if (entry >= rg[i].start && entry < rg[i].end) ok = 1;
     if (!ok) return -5;
     *entry_out = entry;
-    t->abi_linux = (eh.e_type == ELF_ET_EXEC) ? 1 : 0;
+    /* Both ET_EXEC and ET_DYN Linux ELF images run the i386 SysV Linux ABI
+     * (int 0x80 dispatch); abi_linux gates the auxv stack frame below. */
+    t->abi_linux = 1;
     for (int i = 0; i < LX_FD_SLOTS; i++) {
         t->lx_used[i] = 0; t->lx_off[i] = 0; t->lx_wr[i] = 0;
         t->lx_sock[i] = 0; t->lx_path[i][0] = 0;
     }
     t->lx_tid_clear = 0;
-    t->lx_phdr_va = 0; t->lx_entry = 0;
-    t->lx_phnum = 0;    t->lx_phent = 0;
+    /* Keep lx_phdr_va/lx_entry/lx_phnum/lx_phent: the Linux auxv frame is
+     * assembled after this loader returns and reads them. */
     return 0;
 }
 
@@ -4973,7 +5009,14 @@ static int ce_load_into(task_t *t, int slot, const char *path, int argc,
     fr->eflags = 0x202;                    /* IF set */
     fr->esp = usp;
     fr->ss = SEL_UDATA;
-    fr->ds = fr->es = fr->fs = fr->gs = SEL_UDATA;
+    fr->ds = fr->es = fr->fs = SEL_UDATA;
+    /* Linux ELF TLS: point GS at the per-thread TLS descriptor (GDT index 6,
+     * SEL_TLS) so %gs:[off] resolves through the base set by set_thread_area
+     * (243).  CE tasks keep GS=SEL_UDATA.  The descriptor base starts at 0
+     * and is rewritten lazily by the runtime set_thread_area handler. */
+    fr->gs = t->abi_linux ? SEL_TLS : SEL_UDATA;
+    ser_write("[SPAWN] abi_linux="); ser_hex("", t->abi_linux);
+    ser_hex(" gs=", fr->gs); ser_hex(" SEL_TLS=", SEL_TLS); ser_write("\n");
 
     t->tid = slot;
     t->uid = uid;
