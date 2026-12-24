@@ -12,9 +12,11 @@ Closes the self-host loop on the host (no QEMU):
   6. that CE is run under ce_sim.py and the three banner lines + rc=0 are
      asserted.
 
-The .o32 multi-module linker (tools/l3/ldce.c) is a host-only tool this round;
-its self-host port is deferred (see docs/developer/93-设计规格/kernel/
-L3自宿主-cc缺口清单-2026-12-24.md).
+The .o32 multi-module linker (tools/l3/ldce.c) is ported to the cc subset
+(tools/l3/cc/ldce.c) and verified here end-to-end under ce_sim.py: host
+assembler emits the two-module .o32 objects, the cc-built ldce.ce links them
+to a flat image byte-identical to the gcc-chain linker, cc packce wraps it,
+and the resulting CE runs and prints the multi-module banner.
 
 Usage: python3 tests/l3_selfhost_test.py
 Exit 0 = all assertions PASS; non-zero = first failure.
@@ -86,20 +88,26 @@ def main():
     # 2. cc compiles the subset as.ce / packce.ce --------------------------
     cc_as = os.path.join(build, "as.ce")
     cc_pack = os.path.join(build, "packce.ce")
+    cc_ldce = os.path.join(build, "ldce.ce")
     r = run([cc_host, os.path.join(L3, "cc", "as.c"), cc_as])
     check("cc compile as.c", r.returncode == 0, r.stderr + r.stdout)
     r = run([cc_host, os.path.join(L3, "cc", "packce.c"), cc_pack])
     check("cc compile packce.c", r.returncode == 0, r.stderr + r.stdout)
+    r = run([cc_host, os.path.join(L3, "cc", "ldce.c"), cc_ldce])
+    check("cc compile ldce.c", r.returncode == 0, r.stderr + r.stdout)
     if FAIL:
         return 1
     check("as.ce produced", os.path.exists(cc_as))
     check("packce.ce produced", os.path.exists(cc_pack))
+    check("ldce.ce produced", os.path.exists(cc_ldce))
 
     # 3. gcc reference chain ------------------------------------------------
     as_gcc = os.path.join(build, "as386_gcc")
     pack_gcc = os.path.join(build, "packce_gcc")
+    ldce_gcc = os.path.join(build, "ldce_gcc")
     run(["gcc", "-O2", "-std=c99", "-o", as_gcc, os.path.join(L3, "as386.c")])
     run(["gcc", "-O2", "-std=c99", "-o", pack_gcc, os.path.join(L3, "packce.c")])
+    run(["gcc", "-O2", "-std=c99", "-o", ldce_gcc, os.path.join(L3, "ldce.c")])
 
     gcc_bin = os.path.join(build, "hello_gcc.bin")
     gcc_sym = os.path.join(build, "hello.sym")
@@ -157,6 +165,63 @@ def main():
         check("banner line 1", "L3 bootstrap prototype OK" in out, out)
         check("banner line 2", "as386 + packce produced this CE01" in out, out)
         check("banner line 3", "loaded by CatOS task_spawn_ce" in out, out)
+
+    # 7. multi-module link: cc-built ldce.ce links two .o32 objects ----------
+    main_obj = os.path.join(build, "main.o32")
+    lib_obj = os.path.join(build, "lib.o32")
+    r = run([as_gcc, os.path.join(L3, "samples", "hello_main.s"),
+             "--obj", main_obj])
+    check("gcc assemble main.o32", r.returncode == 0, r.stderr)
+    r = run([as_gcc, os.path.join(L3, "samples", "hello_lib.s"),
+             "--obj", lib_obj])
+    check("gcc assemble lib.o32", r.returncode == 0, r.stderr)
+
+    ref_link = os.path.join(build, "ref_link.bin")
+    ref_map = os.path.join(build, "ref_link.map")
+    ref_bss = os.path.join(build, "ref_link.bss")
+    r = run([ldce_gcc, ref_link, "--base", "0x2000000", "--map", ref_map,
+             "--bss", ref_bss, main_obj, lib_obj])
+    check("gcc link two modules", r.returncode == 0, r.stderr + r.stdout)
+
+    link_api = None
+    link_bss = 0
+    if os.path.exists(ref_map):
+        for line in open(ref_map):
+            parts = line.split()
+            if parts and parts[0] == "api_slot":
+                link_api = parts[1]
+    if os.path.exists(ref_bss):
+        link_bss = int(open(ref_bss).read().strip())
+    check("link api_slot resolved", link_api is not None)
+
+    gcc_link_img = open(ref_link, "rb").read() if os.path.exists(ref_link) else None
+
+    d4 = os.path.join(tmp, "dump4")
+    os.makedirs(d4)
+    rc, out, dumped = ce_sim(
+        cc_ldce, ["LINK.BIN", "main.o32", "lib.o32"],
+        [(main_obj, "main.o32"), (lib_obj, "lib.o32")], d4)
+    check("cc ldce.ce runs under sim", rc == 0, out)
+    cc_link = dumped.get("LINK.BIN")
+    check("cc linked image dumped", cc_link is not None)
+    if cc_link is not None and gcc_link_img is not None:
+        check("cc link byte-identical to gcc", cc_link == gcc_link_img,
+              "sha %s vs %s" % (sha(cc_link), sha(gcc_link_img)))
+
+    if cc_link is not None and link_api is not None:
+        d5 = os.path.join(tmp, "dump5")
+        os.makedirs(d5)
+        rc, out, dumped2 = ce_sim(
+            cc_pack, ["LINK.BIN", "MULTI.CE", str(link_bss), link_api],
+            [(os.path.join(d4, "LINK.BIN"), "LINK.BIN")], d5)
+        check("cc pack multi-module CE", rc == 0, out)
+        multi_ce = dumped2.get("MULTI.CE")
+        if multi_ce is not None:
+            d6 = os.path.join(tmp, "dump6")
+            os.makedirs(d6)
+            rc, out, _ = ce_sim(os.path.join(d5, "MULTI.CE"), [], [], d6)
+            check("multi-module CE rc=0", rc == 0, out)
+            check("multi-module banner", "multi-module link OK" in out, out)
 
     print("\n== L3 self-host test: %d PASS, %d FAIL ==" % (PASS, FAIL))
     return 1 if FAIL else 0
