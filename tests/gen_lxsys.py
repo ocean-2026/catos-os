@@ -15,7 +15,8 @@ data-offset `off` lives at REBASE + code_len + off.
 """
 import struct, sys
 
-REBASE = 0x2400000   # USER_EXT_BASE; code start (file off 84) lands here
+# Code byte 0 lives at base + p_vaddr = USER_EXT_BASE + data_start (84 = 0x54).
+REBASE = 0x2400000 + 0x54
 
 # mov reg, imm32 opcode prefixes
 EAX, EBX, ECX, EDX, ESI, EDI, EBP = 0xB8, 0xBB, 0xB9, 0xBA, 0xBE, 0xBF, 0xBD
@@ -58,7 +59,7 @@ class Probe:
             if isinstance(v, str):
                 pos = len(self.code)
                 self.mov(reg, 0)
-                self.patch.append((pos, v))
+                self.patch.append((pos + 1, v))   # patch the imm32 after opcode
             else:
                 self.mov(reg, v)
 
@@ -82,10 +83,10 @@ class Probe:
         self.patch.append((pos + 1, name))
 
     def load_ebx_mem(self, name):
-        # mov ebx, [mem]  (8B 1D imm32)
+        # mov ebx, [mem]  (8B 1D imm32) — imm32 at offset 2
         pos = len(self.code)
         self.code += b"\x8B\x1D" + struct.pack("<I", 0)
-        self.patch.append((pos + 3, name))
+        self.patch.append((pos + 2, name))
 
     def write_msg(self, name):
         self.sys(4, 1, name, len(self.bytes[name]))
@@ -245,7 +246,7 @@ def pack_elf(seg):
                      base + data_start, phoff, 0, 0,
                      ehsize, phentsize, phnum, 0, 0, 0)
     ph = struct.pack("<IIIIIIII", 1, data_start, base + data_start,
-                     base + data_start, len(seg), len(seg), 5, 0x1000)
+                     base + data_start, len(seg), len(seg), 7, 0x1000)
     return eh + ph + seg
 
 
