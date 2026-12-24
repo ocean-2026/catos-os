@@ -98,3 +98,20 @@ ig.elf / links.elf 这类静态 glibc 非 PIE 二进制内保存的是链接期�
 
 次要待解：ring0 调 in-image IFUNC 解析器是否缺少用户栈/段上下文（`dl_call_array` 既有惯例
 是否等价）；可按父线建议改为用户态 trampoline 逐条调用 resolver。
+
+## 6. 2026-12-24 晚追加：Links 2.30 静态 musl i386 端到端 `links -dump /TEST.HTML` PASS
+
+探针：`tests/links_probe.py --iso kernel_v25/catos.iso --elf links-musl.elf --disk-name links-musl.elf`
+（links-port 线提供 812,188 B ET_EXEC、0 重定位的 musl 构建），屏幕输出标题/段落/实体/链接/表格，`exit(0)`。
+本轮为打通 main 追加的修复（均在 task.c / task.h）：
+
+- **ET_EXEC 不再滑动**：PT_LOAD 按链接基址（0x08048000 起，PDE 32/33）映射；ET_DYN 仍重基到 USER_EXT_BASE。
+- **set_thread_area(243) 返回 entry_number=6**（原返回 3 → musl 自算 selector `(3<<3)|3 = 0x1b` =
+  CatOS ring3 代码段，base=0 → `mov %gs:0,%eax` 缺页 cr2=0）。Linux i386 约定 GDT 6..8 为 TLS，
+  6 即我们的 SEL_TLS(0x33)；非 6 返回 -EINVAL。
+- **prlimit64(340) / getrlimit(75)(191)**：返回固定合理 rlimit（STACK 8 MiB、NOFILE 1024/4096、其余无限）。
+- **pipe(42) / pipe2(331)**：每任务 4 个 256 B 环形小缓冲 + 双 fd；read 空返回 -EAGAIN。
+- **mkdir(39)/mkdirat(296)/chmod(15)/fchmodat(306)**：返回 0（Links 配置目录 `/bin/.links` 假成功）。
+- **stat64 结构布局修正**：改为 i386 Linux `struct stat64` 120 B 布局（st_mode@16、st_size@44、st_ino@112…），
+  原 64 B 布局把 st_mode 写在偏移 8，Links 判定既非 S_IFDIR 也非 S_IFREG → "Unknown file type" exit 1。
+- 未验证：`links-musl-pie.elf`（ET_DYN，16010 条 RELATIVE）尚未跑；`-dump http://` 网络路径未测。

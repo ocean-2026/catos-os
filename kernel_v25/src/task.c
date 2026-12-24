@@ -1831,18 +1831,26 @@ static int lx_fd_slot(int fd) {
     return fd - LX_FD_BASE;
 }
 
-/* Fill the classic i386 `struct stat` (64 B) for a resolved file/dir. */
+/* Fill the i386 Linux `struct stat64` layout consumed by musl/glibc i386
+ * (120 B): st_dev@0(8), __st_ino_truncated@12, st_mode@16, st_nlink@20,
+ * st_uid@24, st_gid@28, st_rdev@32(8), st_size@44(8), st_blksize@52,
+ * st_blocks@56(8), st_atim@64(16), st_mtim@80(16), st_ctim@96(16),
+ * st_ino@112(8).  (The old 64 B layout put st_mode at offset 8, so Links
+ * saw neither S_IFDIR nor S_IFREG -> "Unknown file type", exit 1.) */
 static int lx_stat_fill(task_t *t, uint32_t size, int is_dir, uint32_t ubuf) {
     if (!ubuf) return -LX_EFAULT;
-    uint32_t st[16];
+    uint32_t st[30];
     memset(st, 0, sizeof(st));
-    uint32_t mode = is_dir ? 0x41EDu : 0x81A4u;  /* S_IFDIR|0755 / S_IFREG|0640 */
-    st[1] = size & 0xFFFFu;                       /* st_ino */
-    st[2] = (mode & 0xFFFFu) | (1u << 16);        /* st_mode | st_nlink */
-    st[3] = ((uint32_t)t->uid & 0xFFFFu) | (((uint32_t)t->gid & 0xFFFFu) << 16);
-    st[5] = size;                                 /* st_size */
-    st[9] = 4096u;                                /* st_blksize */
-    st[10] = (size + 511u) / 512u;                /* st_blocks */
+    uint32_t mode = is_dir ? 0x41EDu : 0x81A4u;  /* S_IFDIR|0755 / S_IFREG|0644 */
+    st[3] = 1u;                                   /* __st_ino_truncated (off 12) */
+    st[4] = mode;                                 /* st_mode (off 16) */
+    st[5] = 1u;                                   /* st_nlink (off 20) */
+    st[6] = (uint32_t)t->uid;                     /* st_uid (24) */
+    st[7] = (uint32_t)t->gid;                     /* st_gid (28) */
+    st[11] = size;                                /* st_size lo (off 44) */
+    st[13] = 4096u;                               /* st_blksize (52) */
+    st[14] = (size + 511u) / 512u;                /* st_blocks lo (56) */
+    st[28] = 1u;                                  /* st_ino lo (112) */
     return copy_to_user(t, (void *)ubuf, st, sizeof(st));
 }
 
@@ -1856,6 +1864,7 @@ static int lx_socket(task_t *t) {
     for (int i = 0; i < LX_FD_SLOTS; i++) {
         if (t->lx_used[i]) continue;
         t->lx_used[i] = 1; t->lx_wr[i] = 1; t->lx_sock[i] = 1;
+        t->lx_pipe[i] = 0; t->lx_pidx[i] = 0;
         t->lx_off[i] = 0; t->lx_path[i][0] = 0;
         return LX_FD_BASE + i;
     }
@@ -1937,6 +1946,44 @@ static int lx_vga_write(task_t *t, uint32_t ubuf, int len) {
     return total;
 }
 
+/* i386 rlimit resources (asm-generic/resource.h).  The kernel has no real
+ * accounting; report benign fixed limits so libc startup (prlimit64/getrlimit)
+ * does not bail out with ENOSYS. */
+#define LX_RLIM_INFINITY 0xFFFFFFFFu
+static void lx_rlimit_pair(int res, uint64_t *cur, uint64_t *max) {
+    uint64_t c = 0xFFFFFFFFFFFFFFFFULL, m = 0xFFFFFFFFFFFFFFFFULL;
+    if (res == 3) { c = 8u * 1024u * 1024u; m = 0xFFFFFFFFFFFFFFFFULL; }  /* RLIMIT_STACK */
+    else if (res == 7) { c = 1024u; m = 4096u; }                         /* RLIMIT_NOFILE */
+    else if (res == 5) { c = 256u; m = 4096u; }                          /* RLIMIT_CORE? no: RLIMIT_NPROC=6 */
+    else if (res == 6) { c = 1024u; m = 4096u; }                         /* RLIMIT_NPROC */
+    else if (res == 4) { c = 0xFFFFFFFFFFFFFFFFULL; m = 0xFFFFFFFFFFFFFFFFULL; }
+    else if (res == 12 || res == 13) { c = 8192u; m = 8192u; }           /* RLIMIT_NICE/RTPRIO-ish */
+    *cur = c; *max = m;
+}
+
+/* Minimal pipe(2): two fds sharing one tiny in-kernel buffer.  Enough for
+ * libc/Links self-pipe signal handling; read on empty returns -EAGAIN. */
+static int lx_pipe_new(task_t *t, uint32_t ufds) {
+    int ia = -1, ib = -1, pi = -1;
+    for (int i = 0; i < LX_FD_SLOTS; i++) {
+        if (t->lx_used[i]) continue;
+        if (ia < 0) ia = i;
+        else { ib = i; break; }
+    }
+    if (ib < 0) return -LX_EMFILE;
+    for (int k = 0; k < LX_PIPES; k++) if (!t->lx_pused[k]) { pi = k; break; }
+    if (pi < 0) return -LX_EMFILE;
+    t->lx_pused[pi] = 1; t->lx_plen[pi] = 0; t->lx_poff[pi] = 0;
+    t->lx_used[ia] = 1; t->lx_wr[ia] = 0; t->lx_sock[ia] = 0;
+    t->lx_pipe[ia] = 1; t->lx_pidx[ia] = (uint8_t)pi; t->lx_off[ia] = 0; t->lx_path[ia][0] = 0;
+    t->lx_used[ib] = 1; t->lx_wr[ib] = 1; t->lx_sock[ib] = 0;
+    t->lx_pipe[ib] = 2; t->lx_pidx[ib] = (uint8_t)pi; t->lx_off[ib] = 0; t->lx_path[ib][0] = 0;
+    int fds[2];
+    fds[0] = LX_FD_BASE + ia; fds[1] = LX_FD_BASE + ib;
+    if (copy_to_user(t, (void *)ufds, fds, 8) != 0) return -LX_EFAULT;
+    return 0;
+}
+
 static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     uint32_t nr = f->eax;
     uint32_t a0 = f->ebx, a1 = f->ecx, a2 = f->edx;
@@ -1952,6 +1999,21 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         if (fd == 0) return 0;
         int s = lx_fd_slot(fd);
         if (s < 0 || !t->lx_used[s] || t->lx_sock[s]) return -LX_EBADF;
+        if (t->lx_pipe[s] == 1) {
+            int idx = t->lx_pidx[s];
+            int avail = (int)t->lx_plen[idx] - (int)t->lx_poff[idx];
+            if (avail <= 0) return -11;            /* -EAGAIN (self-pipe) */
+            int n = (int)a2;
+            if (n < 0) return -LX_EINVAL;
+            if (n > avail) n = avail;
+            if (n > 0 && copy_to_user(t, (void *)a1,
+                    &t->lx_pbuf[idx][t->lx_poff[idx]], (uint32_t)n) != 0)
+                return -LX_EFAULT;
+            t->lx_poff[idx] = (uint16_t)(t->lx_poff[idx] + n);
+            if (t->lx_poff[idx] >= t->lx_plen[idx]) { t->lx_plen[idx] = 0; t->lx_poff[idx] = 0; }
+            return n;
+        }
+        if (t->lx_pipe[s] != 0) return -LX_EBADF;
         return lx_file_read(t, s, a1, (int)a2);
     }
     case 4: {  /* write(fd, buf, len) */
@@ -1959,6 +2021,28 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         if (fd == 1 || fd == 2) return lx_vga_write(t, a1, (int)a2);
         int s = lx_fd_slot(fd);
         if (s < 0 || !t->lx_used[s] || t->lx_sock[s]) return -LX_EBADF;
+        if (t->lx_pipe[s] == 2) {
+            int idx = t->lx_pidx[s];
+            int len = (int)a2;
+            if (len < 0) return -LX_EINVAL;
+            uint8_t tmp[64];
+            int done = 0;
+            while (done < len) {
+                int room = LX_PIPE_CAP - (int)t->lx_plen[idx];
+                if (room <= 0) break;
+                int chunk = len - done;
+                if (chunk > room) chunk = room;
+                if (chunk > (int)sizeof(tmp)) chunk = (int)sizeof(tmp);
+                if (copy_from_user(t, tmp, (const void *)(a1 + (uint32_t)done), (uint32_t)chunk) != 0)
+                    return done ? done : -LX_EFAULT;
+                for (int k = 0; k < chunk; k++)
+                    t->lx_pbuf[idx][t->lx_plen[idx] + k] = tmp[k];
+                t->lx_plen[idx] = (uint16_t)(t->lx_plen[idx] + (uint16_t)chunk);
+                done += chunk;
+            }
+            return done;
+        }
+        if (t->lx_pipe[s] != 0) return -LX_EBADF;
         if (!t->lx_wr[s]) return -LX_EBADF;
         return lx_file_write(t, s, a1, (int)a2);
     }
@@ -1974,7 +2058,7 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
             int q = 0; while (p[q] && q < 158) { t->lx_path[i][q] = p[q]; q++; }
             t->lx_path[i][q] = 0;
             t->lx_off[i] = 0; t->lx_wr[i] = (acc != 0) ? 1 : 0;
-            t->lx_sock[i] = 0; t->lx_used[i] = 1;
+            t->lx_sock[i] = 0; t->lx_pipe[i] = 0; t->lx_pidx[i] = 0; t->lx_used[i] = 1;
             if (t->lx_wr[i] && (flags & 512))      /* O_TRUNC */
                 fs_write_raw_mode(t->lx_path[i], "", 0, 0);
             return LX_FD_BASE + i;
@@ -1984,9 +2068,20 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     case 6: {  /* close(fd) */
         int s = lx_fd_slot((int)a0);
         if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
+        if (t->lx_pipe[s]) {
+            int pi = t->lx_pidx[s];
+            t->lx_pipe[s] = 0; t->lx_pidx[s] = 0;
+            int still = 0;
+            for (int j = 0; j < LX_FD_SLOTS; j++)
+                if (t->lx_used[j] && j != s && t->lx_pipe[j] && t->lx_pidx[j] == pi) still = 1;
+            if (!still) { t->lx_pused[pi] = 0; t->lx_plen[pi] = 0; t->lx_poff[pi] = 0; }
+        }
         t->lx_used[s] = 0; t->lx_off[s] = 0;
         t->lx_wr[s] = 0; t->lx_sock[s] = 0;
         return 0;
+    }
+    case 42: case 331: { /* pipe / pipe2(int fds[2]) */
+        return lx_pipe_new(t, a0);
     }
     case 19: { /* lseek(fd, off, whence) */
         int s = lx_fd_slot((int)a0);
@@ -2207,6 +2302,10 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         return 0;
     case 85:   /* readlink: no symlinks on FAT */
         return -LX_EINVAL;
+    case 39: case 296: /* mkdir / mkdirat: config dir ("/bin/.links") — report OK */
+        return 0;
+    case 15: case 306: /* chmod / fchmodat: no-op */
+        return 0;
     case 243: { /* set_thread_area(struct user_desc *): entry_number/base/limit/flags.
                   * Register the TLS block; the GS descriptor base is rewritten
                   * now (runtime call) and again on the next context switch. */
@@ -2216,7 +2315,13 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         ser_write("[lx] set_thread_area ptr="); ser_hex("", a0);
         ser_hex(" ent=", d[0]); ser_hex(" base=", d[1]);
         ser_hex(" lim=", d[2]); ser_hex(" flg=", d[3]); ser_write("\n");
-        if (d[0] == 0xFFFFFFFFu) d[0] = 3;   /* kernel picks a TLS slot index */
+        /* Linux i386 reserves GDT entries 6..8 for TLS (GDT_ENTRY_TLS_MIN=6);
+         * musl/glibc build the selector as (entry_number<<3)|3 and load it
+         * into %gs themselves.  CatOS puts SEL_TLS (0x33 == entry 6) at
+         * GDT[6], so report entry 6.  (Returning 3 made musl load 0x1b =
+         * CatOS ring3 code segment, base 0 -> %gs:0 fault cr2=0.) */
+        if (d[0] == 0xFFFFFFFFu) d[0] = 6;
+        if (d[0] != 6) return -LX_EINVAL;
         t->tls_va = d[1];
         gdt_tls_set_base(d[1]);
         if (copy_to_user(t, (void *)a0, d, 16) != 0) return -LX_EFAULT;
@@ -2233,6 +2338,24 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     }
     case 175:  /* rt_sigprocmask(how, set, oldset, setsize): no-op */
         return 0;
+    case 75: case 191: { /* getrlimit / ugetrlimit(resource, struct rlimit*) */
+        uint64_t c, m;
+        lx_rlimit_pair((int)a0, &c, &m);
+        uint32_t rl[2];
+        rl[0] = (c > LX_RLIM_INFINITY) ? LX_RLIM_INFINITY : (uint32_t)c;
+        rl[1] = (m > LX_RLIM_INFINITY) ? LX_RLIM_INFINITY : (uint32_t)m;
+        if (copy_to_user(t, (void *)a1, rl, 8) != 0) return -LX_EFAULT;
+        return 0;
+    }
+    case 340: { /* prlimit64(pid, resource, new_rlim, old_rlim) */
+        if (a3) {
+            uint64_t c, m, rl[2];
+            lx_rlimit_pair((int)a1, &c, &m);
+            rl[0] = c; rl[1] = m;
+            if (copy_to_user(t, (void *)a3, rl, 16) != 0) return -LX_EFAULT;
+        }
+        return 0;
+    }
     case 54:   /* ioctl(fd, cmd, arg) */
         return -LX_ENOTTY;
     case 55: case 221:  /* fcntl / fcntl64: minimal no-op */

@@ -80,12 +80,21 @@ typedef struct task {
     uint8_t     lx_used[LX_FD_SLOTS];
     uint8_t     lx_wr[LX_FD_SLOTS];
     uint8_t     lx_sock[LX_FD_SLOTS];  /* 1 = socket fd, not a path */
+    uint8_t     lx_pipe[LX_FD_SLOTS];  /* 1 = pipe read end, 2 = pipe write end */
+    uint8_t     lx_pidx[LX_FD_SLOTS];  /* which tiny pipe buffer (0..3) */
     uint32_t    lx_tid_clear;          /* set_tid_address clear-on-exit addr */
     /* L3 ELF auxv values filled by the loader for the i386 SysV initial stack. */
     uint32_t    lx_phdr_va;            /* AT_PHDR: mapped program-header VA  */
     uint32_t    lx_entry;              /* AT_ENTRY: entry VA                 */
     uint16_t    lx_phnum;              /* AT_PHNUM                           */
     uint16_t    lx_phent;              /* AT_PHENT                           */
+    /* Minimal pipe(2) support (Links uses a self-pipe for SIGCHLD). */
+#define LX_PIPES     4
+#define LX_PIPE_CAP  256
+    uint8_t     lx_pused[LX_PIPES];
+    uint8_t     lx_pbuf[LX_PIPES][LX_PIPE_CAP];
+    uint16_t    lx_plen[LX_PIPES];
+    uint16_t    lx_poff[LX_PIPES];
     char        name[16];
     uint32_t    kstack_top;     /* kernel stack (ring0: boot stack)    */
     uint32_t    ksp;            /* saved kernel esp when not running   */
