@@ -17,6 +17,14 @@ uint32_t vma_mmap_anon(task_t *t, uint32_t len, int writable);
  * Returns 0, or a negative errno (-22 EINVAL). */
 int      vma_munmap(task_t *t, uint32_t addr, uint32_t len);
 
+/* Linux ELF anonymous mmap in the PDE 10 spillover zone (0x2800000..0x2C00000).
+ * Lazily backed by the page-fault path; returns the user address (guard
+ * past the VMA start) or 0 on OOM. */
+uint32_t vma_lx_mmap_anon(task_t *t, uint32_t len, int writable);
+
+/* undo a Linux mmap in the PDE 10 zone.  Returns 0, or -22 EINVAL. */
+int      vma_lx_munmap(task_t *t, uint32_t addr, uint32_t len);
+
 /* list ops (posix-1206 fork clones the parent's VMA list through these). */
 vma_t    *vma_new(uint32_t start, uint32_t end, uint8_t kind, uint8_t writable);
 void      vma_free(vma_t *v);

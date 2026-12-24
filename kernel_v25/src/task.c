@@ -13,6 +13,8 @@
 
 #include "task.h"
 #include "locale.h"
+#include "kstring.h"
+#include "intr.h"
 #include <stddef.h>
 #include "lock.h"
 #include "fpu.h"
@@ -64,6 +66,9 @@ extern int  net_udp_send(const char *ipstr, uint16_t port, const uint8_t *data, 
 extern int  net_udp_recv(char *ipstr, int *port, uint8_t *buf, int max);
 extern int  net_ping(const char *ipstr);
 extern int  net_init(void);
+extern int  net_tcp_connect(const uint8_t *peer, uint16_t port);
+extern int  net_tcp_send(const uint8_t *data, int len);
+extern int  net_tcp_recv(uint8_t *buf, int max, long ticks);
 /* SAK 安全模式：活动期间 CE 事件轮询过滤按键（src/gui/sak.c）。 */
 extern int  gui_sak_active(void);
 extern int  net_up(void);
@@ -1801,16 +1806,142 @@ static void preempt_at_syscall_exit(int_frame_t *f) {
     cpu_frame_resume(pick->ksp, pick->space.dir, pick->kstack_top);
 }
 
-/* ---- L1: Linux i386 int 0x80 ABI for ET_EXEC ELF binaries -------------
- * Our int 0x80 normally carries CatOS syscall numbers in eax.  A Linux
- * ELF task is tagged abi_linux and its numbers/register convention follow
- * the classic i386 Linux table: eax=nr, ebx/ecx/edx/esi/edi/ebp args,
- * return in eax (-errno on failure).  This first slice covers the calls a
- * freestanding "hello" needs (write, exit, brk, identity) and fails unknown
- * numbers with -ENOSYS instead of touching CatOS slots. */
+/* ---- L3: Linux i386 int 0x80 ABI syscall dispatch ----------------------
+ * Classic i386 Linux numbers: eax=nr, ebx/ecx/edx/esi/edi/ebp args,
+ * return in eax (-errno on failure).  Unknown numbers stay -ENOSYS and
+ * never touch the CatOS syscall slot table.  The full implemented table,
+ * layouts and limits live in
+ * docs/developer/93-设计规格/kernel/linux-elf-l3-syscalls-2026-12-24.md. */
+
+/* errno (classic i386) */
+#define LX_EPERM    1
+#define LX_ENOENT   2
+#define LX_EIO      5
+#define LX_EBADF    9
+#define LX_ENOMEM   12
+#define LX_EACCES   13
+#define LX_EFAULT   14
+#define LX_EMFILE   24
+#define LX_EINVAL   22
+#define LX_ENOTTY   25
+#define LX_ENOSYS   38
+
+static int lx_fd_slot(int fd) {
+    if (fd < LX_FD_BASE || fd >= LX_FD_MAX) return -1;
+    return fd - LX_FD_BASE;
+}
+
+/* Fill the classic i386 `struct stat` (64 B) for a resolved file/dir. */
+static int lx_stat_fill(task_t *t, uint32_t size, int is_dir, uint32_t ubuf) {
+    if (!ubuf) return -LX_EFAULT;
+    uint32_t st[16];
+    memset(st, 0, sizeof(st));
+    uint32_t mode = is_dir ? 0x41EDu : 0x81A4u;  /* S_IFDIR|0755 / S_IFREG|0640 */
+    st[1] = size & 0xFFFFu;                       /* st_ino */
+    st[2] = (mode & 0xFFFFu) | (1u << 16);        /* st_mode | st_nlink */
+    st[3] = ((uint32_t)t->uid & 0xFFFFu) | (((uint32_t)t->gid & 0xFFFFu) << 16);
+    st[5] = size;                                 /* st_size */
+    st[9] = 4096u;                                /* st_blksize */
+    st[10] = (size + 511u) / 512u;                /* st_blocks */
+    return copy_to_user(t, (void *)ubuf, st, sizeof(st));
+}
+
+static int lx_stat_path(task_t *t, const char *path, uint32_t ubuf) {
+    uint32_t clus = 0, size = 0;
+    if (fs_resolve_file(path, &clus, &size) != 0) return -LX_ENOENT;
+    return lx_stat_fill(t, size, fs_is_dir(path), ubuf);
+}
+
+static int lx_socket(task_t *t) {
+    for (int i = 0; i < LX_FD_SLOTS; i++) {
+        if (t->lx_used[i]) continue;
+        t->lx_used[i] = 1; t->lx_wr[i] = 1; t->lx_sock[i] = 1;
+        t->lx_off[i] = 0; t->lx_path[i][0] = 0;
+        return LX_FD_BASE + i;
+    }
+    return -LX_EMFILE;
+}
+
+static int lx_connect(task_t *t, int fd, uint32_t uaddr) {
+    int s = lx_fd_slot(fd);
+    if (s < 0 || !t->lx_sock[s]) return -LX_EBADF;
+    if (!uaddr) return -LX_EFAULT;
+    uint8_t sa[16];
+    if (copy_from_user(t, sa, (const void *)uaddr, 16) != 0) return -LX_EFAULT;
+    uint16_t port = (uint16_t)((sa[2] << 8) | sa[3]);
+    uint8_t ip[4] = { sa[4], sa[5], sa[6], sa[7] };
+    return net_tcp_connect(ip, port) == 0 ? 0 : -LX_ENOSYS;
+}
+
+static int lx_sendto(task_t *t, int fd, uint32_t ubuf, int len) {
+    int s = lx_fd_slot(fd);
+    if (s < 0 || !t->lx_sock[s]) return -LX_EBADF;
+    if (!ubuf || len < 0) return -LX_EFAULT;
+    char buf[1024];
+    if (len > (int)sizeof(buf)) len = (int)sizeof(buf);
+    if (copy_from_user(t, buf, (const void *)ubuf, (uint32_t)len) != 0) return -LX_EFAULT;
+    net_tcp_send((uint8_t *)buf, len);
+    return len;
+}
+
+static int lx_recvfrom(task_t *t, int fd, uint32_t ubuf, int len) {
+    int s = lx_fd_slot(fd);
+    if (s < 0 || !t->lx_sock[s]) return -LX_EBADF;
+    if (!ubuf || len < 0) return -LX_EFAULT;
+    char buf[1024];
+    if (len > (int)sizeof(buf)) len = (int)sizeof(buf);
+    int n = net_tcp_recv((uint8_t *)buf, len, 50);
+    if (n > 0 && copy_to_user(t, (void *)ubuf, buf, (uint32_t)n) != 0) return -LX_EFAULT;
+    return n;
+}
+
+static int lx_file_read(task_t *t, int s, uint32_t ubuf, int len) {
+    if (!ubuf || len < 0) return -LX_EFAULT;
+    if (len > 16384) len = 16384;
+    char *fbuf = e3_fr_buf[t->tid];
+    int n = fs_read_at(t->lx_path[s], fbuf, (int)t->lx_off[s], len);
+    if (n < 0) return -LX_EIO;
+    if (n > 0 && copy_to_user(t, (void *)ubuf, fbuf, (uint32_t)n) != 0)
+        return -LX_EFAULT;
+    t->lx_off[s] += (uint32_t)n;
+    return n;
+}
+
+static int lx_file_write(task_t *t, int s, uint32_t ubuf, int len) {
+    if (!ubuf || len < 0) return -LX_EFAULT;
+    if (len > 16384) len = 16384;
+    char *wbuf = e3_fw_buf[t->tid];
+    if (copy_from_user(t, wbuf, (const void *)ubuf, (uint32_t)len) != 0)
+        return -LX_EFAULT;
+    int mode = t->lx_off[s] ? 1 : 0;
+    if (fs_write_raw_mode(t->lx_path[s], wbuf, (uint32_t)len, mode) != 0)
+        return -LX_EIO;
+    t->lx_off[s] += (uint32_t)len;
+    return len;
+}
+
+static int lx_vga_write(task_t *t, uint32_t ubuf, int len) {
+    if (!ubuf || len < 0) return -LX_EFAULT;
+    if (len > 65536) len = 65536;
+    char b[256];
+    int total = 0;
+    while (total < len) {
+        int n = len - total;
+        if (n > (int)sizeof(b)) n = (int)sizeof(b);
+        if (copy_from_user(t, b, (const void *)(ubuf + (uint32_t)total),
+                           (uint32_t)n) != 0)
+            return total ? total : -LX_EFAULT;
+        vga_write_n(b, n, 1);
+        total += n;
+    }
+    return total;
+}
+
 static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     uint32_t nr = f->eax;
     uint32_t a0 = f->ebx, a1 = f->ecx, a2 = f->edx;
+    uint32_t a3 = f->esi, a4 = f->edi, a5 = f->ebp;
+    (void)a4; (void)a5;
     switch (nr) {
     case 1:    /* exit */
     case 252:  /* exit_group */
@@ -1818,103 +1949,339 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         return 0;
     case 3: {  /* read(fd, buf, len) */
         int fd = (int)a0;
-        uint32_t ubuf = a1;
-        int len = (int)a2;
         if (fd == 0) return 0;
-        if (fd < 3 || fd >= 7 || !t->lx_used[fd - 3]) return -9;
-        if (!ubuf || len < 0) return -14;
-        if (len > 16384) len = 16384;
-        char *fbuf = e3_fr_buf[t->tid];
-        int n = fs_read_at(t->lx_path[fd - 3], fbuf, (int)t->lx_off[fd - 3], len);
-        if (n < 0) return -5;
-        if (n > 0 && copy_to_user(t, (void *)ubuf, fbuf, (uint32_t)n) != 0)
-            return -14;
-        t->lx_off[fd - 3] += (uint32_t)n;
-        return n;
+        int s = lx_fd_slot(fd);
+        if (s < 0 || !t->lx_used[s] || t->lx_sock[s]) return -LX_EBADF;
+        return lx_file_read(t, s, a1, (int)a2);
     }
     case 4: {  /* write(fd, buf, len) */
         int fd = (int)a0;
-        uint32_t ubuf = a1;
-        int len = (int)a2;
-        if (!ubuf || len < 0) return -14;
-        if (len > 65536) len = 65536;
-        if (fd == 1 || fd == 2) {
-            char b[256];
-            int total = 0;
-            while (total < len) {
-                int n = len - total;
-                if (n > (int)sizeof(b)) n = (int)sizeof(b);
-                if (copy_from_user(t, b, (const void *)(ubuf + (uint32_t)total),
-                                   (uint32_t)n) != 0)
-                    return total ? total : -14;
-                vga_write_n(b, n, 1);
-                total += n;
-            }
-            return total;
-        }
-        if (fd < 3 || fd >= 7 || !t->lx_used[fd - 3]) return -9;
-        if (!t->lx_wr[fd - 3]) return -9;
-        {
-            char *wbuf = e3_fw_buf[t->tid];
-            int total = 0;
-            while (total < len) {
-                int n = len - total;
-                if (n > 16384) n = 16384;
-                if (copy_from_user(t, wbuf,
-                        (const void *)(ubuf + (uint32_t)total), (uint32_t)n) != 0)
-                    return total ? total : -14;
-                int mode = t->lx_off[fd - 3] ? 1 : 0;
-                int r = fs_write_raw_mode(t->lx_path[fd - 3], wbuf, n, mode);
-                if (r != 0) return -5;
-                total += n;
-                t->lx_off[fd - 3] += (uint32_t)n;
-            }
-            return total;
-        }
+        if (fd == 1 || fd == 2) return lx_vga_write(t, a1, (int)a2);
+        int s = lx_fd_slot(fd);
+        if (s < 0 || !t->lx_used[s] || t->lx_sock[s]) return -LX_EBADF;
+        if (!t->lx_wr[s]) return -LX_EBADF;
+        return lx_file_write(t, s, a1, (int)a2);
     }
-    case 5: {  /* open(path, flags, mode) - fixed 4-slot table, fd 3..6 */
+    case 5: {  /* open(path, flags, mode) */
         int flags = (int)a1;
         char p[FS_PATH_MAX];
-        if (u2k_str(p, (const char *)a0, sizeof(p)) != 0) return -14;
+        if (u2k_str(p, (const char *)a0, sizeof(p)) != 0) return -LX_EFAULT;
         int acc = flags & 3;                    /* 0=rd, 1=wr, 2=rw */
         int need = (acc == 0) ? PERM_READ : PERM_WRITE;
-        if (fs_perm_check(p, t->uid, t->gid, need) != 0) return -13;
-        for (int i = 0; i < 4; i++) {
+        if (fs_perm_check(p, t->uid, t->gid, need) != 0) return -LX_EACCES;
+        for (int i = 0; i < LX_FD_SLOTS; i++) {
             if (t->lx_used[i]) continue;
             int q = 0; while (p[q] && q < 158) { t->lx_path[i][q] = p[q]; q++; }
             t->lx_path[i][q] = 0;
             t->lx_off[i] = 0; t->lx_wr[i] = (acc != 0) ? 1 : 0;
-            t->lx_used[i] = 1;
+            t->lx_sock[i] = 0; t->lx_used[i] = 1;
             if (t->lx_wr[i] && (flags & 512))      /* O_TRUNC */
                 fs_write_raw_mode(t->lx_path[i], "", 0, 0);
-            return i + 3;
+            return LX_FD_BASE + i;
         }
-        return -24;                             /* EMFILE */
+        return -LX_EMFILE;
     }
     case 6: {  /* close(fd) */
-        int fd = (int)a0;
-        if (fd < 3 || fd >= 7 || !t->lx_used[fd - 3]) return -9;
-        t->lx_used[fd - 3] = 0; t->lx_off[fd - 3] = 0; t->lx_wr[fd - 3] = 0;
+        int s = lx_fd_slot((int)a0);
+        if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
+        t->lx_used[s] = 0; t->lx_off[s] = 0;
+        t->lx_wr[s] = 0; t->lx_sock[s] = 0;
         return 0;
     }
     case 19: { /* lseek(fd, off, whence) */
-        int fd = (int)a0;
+        int s = lx_fd_slot((int)a0);
         int off = (int)a1, wh = (int)a2;
-        if (fd < 3 || fd >= 7 || !t->lx_used[fd - 3]) return -9;
+        if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
         int nob;
         if (wh == 0) nob = off;
-        else if (wh == 1) nob = (int)t->lx_off[fd - 3] + off;
-        else return -22;
-        if (nob < 0) return -22;
-        t->lx_off[fd - 3] = (uint32_t)nob;
+        else if (wh == 1) nob = (int)t->lx_off[s] + off;
+        else return -LX_EINVAL;
+        if (nob < 0) return -LX_EINVAL;
+        t->lx_off[s] = (uint32_t)nob;
         return nob;
     }
-    case 13:   /* time(NULL) */
+    case 140: { /* _llseek(fd, off_hi, off_lo, result, whence) */
+        int s = lx_fd_slot((int)a0);
+        if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
+        uint32_t res = t->lx_off[s];
+        if (a3 && copy_to_user(t, (void *)a3, &res, 4) != 0) return -LX_EFAULT;
         return 0;
+    }
+    case 13: {  /* time(NULL) */
+        return (int)(uptime_ms() / 1000u);
+    }
+    case 78: {  /* gettimeofday(tv, tz) */
+        if (!a0) return 0;
+        uint32_t ms = uptime_ms();
+        uint32_t tv[2] = { ms / 1000u, (ms % 1000u) * 1000u };
+        if (copy_to_user(t, (void *)a0, tv, 8) != 0) return -LX_EFAULT;
+        return 0;
+    }
+    case 265: case 403: {  /* clock_gettime / clock_gettime64(clk, ts) */
+        if (!a1) return -LX_EFAULT;
+        uint32_t ms = uptime_ms();
+        uint32_t ts[2] = { ms / 1000u, (ms % 1000u) * 1000000u };
+        if (copy_to_user(t, (void *)a1, ts, 8) != 0) return -LX_EFAULT;
+        return 0;
+    }
+    case 122: { /* uname(buf) */
+        if (!a0) return -LX_EFAULT;
+        char blk[390];
+        memset(blk, 0, sizeof(blk));
+        /* each field 65 B: sysname/nodename/release/version/machine/domain */
+        const char *fields[5] = { "Linux", "CatOS", "2.92", "CatOS L3", "i386" };
+        for (int k = 0; k < 5; k++) {
+            const char *s = fields[k]; int q = 0;
+            while (s[q] && q < 64) { blk[k * 65 + q] = s[q]; q++; }
+        }
+        if (copy_to_user(t, (void *)a0, blk, sizeof(blk)) != 0) return -LX_EFAULT;
+        return 0;
+    }
+    case 355: { /* getrandom(buf, len, flags) */
+        if (!a0 || (int)a1 < 0) return -LX_EFAULT;
+        int len = (int)a1; if (len > 64) len = 64;
+        uint8_t b[64];
+        uint32_t x = timer_ticks ^ 0x9E3779B9u;
+        for (int i = 0; i < len; i++) {
+            x = x * 1664525u + 1013904223u;
+            b[i] = (uint8_t)(x >> 16);
+        }
+        if (copy_to_user(t, (void *)a0, b, (uint32_t)len) != 0) return -LX_EFAULT;
+        return len;
+    }
     case 20:   /* getpid */
         return t->tid;
-    case 24: case 47: case 49: case 50:        /* getuid/gid/euid/egid */
+    case 64:   /* getppid */
+        return 0;
+    case 24: case 49:   /* getuid / geteuid */
         return t->uid;
+    case 47: case 50:   /* getgid / getegid */
+        return t->gid;
+    case 33: {  /* access(path, mode) */
+        char p[FS_PATH_MAX];
+        if (u2k_str(p, (const char *)a0, sizeof(p)) != 0) return -LX_EFAULT;
+        if (fs_perm_check(p, t->uid, t->gid, PERM_READ) != 0) return -LX_EACCES;
+        return 0;
+    }
+    case 183: { /* getcwd(buf, size) */
+        if (!a0 || (int)a1 <= 0) return -LX_EFAULT;
+        char p[FS_PATH_MAX];
+        fs_pwd(p, sizeof(p));
+        uint32_t L = 0; while (p[L] && L < FS_PATH_MAX - 1) L++;
+        if (L >= a1) return -LX_EINVAL;
+        if (copy_to_user(t, (void *)a0, p, L + 1) != 0) return -LX_EFAULT;
+        return (int)L;
+    }
+    case 106: case 107: { /* stat / lstat(path, buf) */
+        char p[FS_PATH_MAX];
+        if (u2k_str(p, (const char *)a0, sizeof(p)) != 0) return -LX_EFAULT;
+        return lx_stat_path(t, p, a1);
+    }
+    case 108: { /* fstat(fd, buf) */
+        int s = lx_fd_slot((int)a0);
+        if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
+        if (t->lx_sock[s]) return lx_stat_fill(t, 0, 0, a1);
+        uint32_t clus = 0, size = 0;
+        if (fs_resolve_file(t->lx_path[s], &clus, &size) != 0) return -LX_ENOENT;
+        return lx_stat_fill(t, size, 0, a1);
+    }
+    case 195: case 196: case 197: { /* stat64/lstat64/fstat64: minimal size fill */
+        char p[FS_PATH_MAX];
+        int fd = (int)a0;
+        uint32_t ubuf = a1;
+        if (nr == 197) {
+            int s = lx_fd_slot(fd);
+            if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
+            if (t->lx_sock[s]) return lx_stat_fill(t, 0, 0, ubuf);
+            uint32_t clus = 0, size = 0;
+            if (fs_resolve_file(t->lx_path[s], &clus, &size) != 0) return -LX_ENOENT;
+            return lx_stat_fill(t, size, 0, ubuf);
+        }
+        if (u2k_str(p, (const char *)a0, sizeof(p)) != 0) return -LX_EFAULT;
+        return lx_stat_path(t, p, ubuf);
+    }
+    case 295: { /* openat(dirfd, path, flags, mode): ignore dirfd */
+        char p[FS_PATH_MAX];
+        if (u2k_str(p, (const char *)a1, sizeof(p)) != 0) return -LX_EFAULT;
+        int flags = (int)a2;
+        int acc = flags & 3;
+        int need = (acc == 0) ? PERM_READ : PERM_WRITE;
+        if (fs_perm_check(p, t->uid, t->gid, need) != 0) return -LX_EACCES;
+        for (int i = 0; i < LX_FD_SLOTS; i++) {
+            if (t->lx_used[i]) continue;
+            int q = 0; while (p[q] && q < 158) { t->lx_path[i][q] = p[q]; q++; }
+            t->lx_path[i][q] = 0;
+            t->lx_off[i] = 0; t->lx_wr[i] = (acc != 0) ? 1 : 0;
+            t->lx_sock[i] = 0; t->lx_used[i] = 1;
+            return LX_FD_BASE + i;
+        }
+        return -LX_EMFILE;
+    }
+    case 145: { /* readv(fd, iov, iovcnt) */
+        int s = lx_fd_slot((int)a0);
+        int iovcnt = (int)a2;
+        if (s < 0 || !t->lx_used[s] || t->lx_sock[s]) return -LX_EBADF;
+        if (iovcnt < 0 || iovcnt > 16) return -LX_EINVAL;
+        int total = 0;
+        for (int i = 0; i < iovcnt; i++) {
+            uint32_t e = a1 + (uint32_t)i * 8u;
+            uint32_t base, len;
+            if (copy_from_user(t, &base, (const void *)e, 4) != 0) return -LX_EFAULT;
+            if (copy_from_user(t, &len, (const void *)(e + 4u), 4) != 0) return -LX_EFAULT;
+            if (len == 0) continue;
+            int n = lx_file_read(t, s, base, (int)len);
+            if (n < 0) return n;
+            total += n;
+            if (n < (int)len) break;
+        }
+        return total;
+    }
+    case 146: { /* writev(fd, iov, iovcnt) */
+        int fd = (int)a0;
+        int iovcnt = (int)a2;
+        if (iovcnt < 0 || iovcnt > 16) return -LX_EINVAL;
+        if (fd == 1 || fd == 2) {
+            int total = 0;
+            for (int i = 0; i < iovcnt; i++) {
+                uint32_t e = a1 + (uint32_t)i * 8u;
+                uint32_t base, len;
+                if (copy_from_user(t, &base, (const void *)e, 4) != 0) return -LX_EFAULT;
+                if (copy_from_user(t, &len, (const void *)(e + 4u), 4) != 0) return -LX_EFAULT;
+                if (len == 0) continue;
+                int n = lx_vga_write(t, base, (int)len);
+                if (n < 0) return n;
+                total += n;
+            }
+            return total;
+        }
+        int s = lx_fd_slot(fd);
+        if (s < 0 || !t->lx_used[s] || t->lx_sock[s] || !t->lx_wr[s]) return -LX_EBADF;
+        int total = 0;
+        for (int i = 0; i < iovcnt; i++) {
+            uint32_t e = a1 + (uint32_t)i * 8u;
+            uint32_t base, len;
+            if (copy_from_user(t, &base, (const void *)e, 4) != 0) return -LX_EFAULT;
+            if (copy_from_user(t, &len, (const void *)(e + 4u), 4) != 0) return -LX_EFAULT;
+            if (len == 0) continue;
+            int n = lx_file_write(t, s, base, (int)len);
+            if (n < 0) return n;
+            total += n;
+        }
+        return total;
+    }
+    case 192: case 90: {  /* mmap2 / mmap(addr, len, prot, flags, fd, off) */
+        uint32_t len = a1;
+        int writable = ((int)a2 & 2) ? 1 : 0;
+        if (len == 0) return -LX_EINVAL;
+        uint32_t base = vma_lx_mmap_anon(t, len, writable);
+        if (!base) return -LX_ENOMEM;
+        if (((int)a3 & 0x10) &&
+            (a0 < USER_MMAP_BASE ||
+             a0 + ((len + 0xFFFu) & ~0xFFFu) > USER_MMAP_END)) {
+            vma_lx_munmap(t, base, len);
+            return -LX_EINVAL;
+        }
+        return (int)base;
+    }
+    case 91: {  /* munmap(addr, len) */
+        int r = vma_lx_munmap(t, a0, a1);
+        return r;
+    }
+    case 125: { /* mprotect(addr, len, prot): no enforcement, validate zone */
+        if (a0 < USER_MMAP_BASE || a0 + ((a1 + 0xFFFu) & ~0xFFFu) > USER_MMAP_END)
+            return -LX_EINVAL;
+        return 0;
+    }
+    case 180: { /* pread64(fd, buf, count, offset) */
+        int s = lx_fd_slot((int)a0);
+        if (s < 0 || !t->lx_used[s] || t->lx_sock[s]) return -LX_EBADF;
+        if (!a1 || (int)a2 < 0) return -LX_EFAULT;
+        char *fbuf = e3_fr_buf[t->tid];
+        int n = fs_read_at(t->lx_path[s], fbuf, (int)a3, (int)a2);
+        if (n < 0) return -LX_EIO;
+        if (n > 0 && copy_to_user(t, (void *)a1, fbuf, (uint32_t)n) != 0)
+            return -LX_EFAULT;
+        return n;
+    }
+    case 118: case 119: case 267:  /* fsync / fdatasync: no-op */
+        return 0;
+    case 85:   /* readlink: no symlinks on FAT */
+        return -LX_EINVAL;
+    case 243: { /* set_thread_area(desc) */
+        if (!a0) return -LX_EFAULT;
+        uint32_t d[4];
+        if (copy_from_user(t, d, (const void *)a0, 16) != 0) return -LX_EFAULT;
+        d[0] = 3;                       /* entry_number written back */
+        if (copy_to_user(t, (void *)a0, d, 16) != 0) return -LX_EFAULT;
+        return 0;
+    }
+    case 258: { /* set_tid_address(addr) */
+        t->lx_tid_clear = a0;
+        return t->tid;
+    }
+    case 311:  /* set_robust_list: no-op */
+        return 0;
+    case 174: { /* rt_sigaction(sig, act, oldact, setsize): no-op */
+        return 0;
+    }
+    case 175:  /* rt_sigprocmask(how, set, oldset, setsize): no-op */
+        return 0;
+    case 54:   /* ioctl(fd, cmd, arg) */
+        return -LX_ENOTTY;
+    case 55: case 221:  /* fcntl / fcntl64: minimal no-op */
+        return 0;
+    case 168: { /* poll(fds, nfds, timeout) */
+        int nfds = (int)a1;
+        if (nfds < 0 || nfds > 16) return -LX_EINVAL;
+        for (int i = 0; i < nfds; i++) {
+            uint32_t e = a0 + (uint32_t)i * 8u;
+            uint32_t rev = 0;
+            if (copy_to_user(t, (void *)(e + 4u), &rev, 2) != 0) return -LX_EFAULT;
+        }
+        return 0;
+    }
+    case 142: case 82:  /* _newselect / select: no fds ready */
+        return 0;
+    case 240: { /* futex(addr, op, val, ...): single-threaded no-op */
+        return 0;
+    }
+    case 359: { /* socket(domain, type, prot) */
+        return lx_socket(t);
+    }
+    case 362: { /* connect(fd, sockaddr, addrlen) */
+        return lx_connect(t, (int)a0, a1);
+    }
+    case 369: { /* sendto(fd, buf, len, flags, dest, addrlen) */
+        return lx_sendto(t, (int)a0, a1, (int)a2);
+    }
+    case 371: { /* recvfrom(fd, buf, len, flags, src, addrlen) */
+        return lx_recvfrom(t, (int)a0, a1, (int)a2);
+    }
+    case 365: case 366: case 361: case 363: case 373:
+        return 0;                       /* getsockopt/setsockopt/bind/listen/shutdown */
+    case 102: { /* socketcall(call, args_ptr) */
+        uint32_t call = a0;
+        if (!a1) return -LX_EFAULT;
+        uint32_t av[4];
+        if (copy_from_user(t, av, (const void *)a1, 16) != 0) return -LX_EFAULT;
+        switch (call) {
+        case 1:  /* socket(domain, type, prot) */
+            return lx_socket(t);
+        case 3:  /* connect(fd, addr, len) */
+            return lx_connect(t, (int)av[0], av[1]);
+        case 9:  /* send(fd, buf, len, flags) */
+        case 11: /* sendto(fd, buf, len, flags, dest, len) */
+            return lx_sendto(t, (int)av[0], av[1], (int)av[2]);
+        case 10: /* recv(fd, buf, len, flags) */
+        case 12: /* recvfrom(fd, buf, len, flags, src, len) */
+            return lx_recvfrom(t, (int)av[0], av[1], (int)av[2]);
+        case 14: /* getsockopt */
+        case 15: /* setsockopt */
+            return 0;
+        default:
+            return -LX_ENOSYS;
+        }
+    }
     case 45: { /* brk(addr): simple bump inside the per-task heap VMA */
         uint32_t want = a0;
         if (want == 0) return (int)t->heap_end;
@@ -1928,10 +2295,8 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         t->heap_end = want;
         return (int)want;
     }
-    case 64:   /* getppid */
-        return 0;
     default:
-        return -38;                            /* ENOSYS */
+        return -LX_ENOSYS;
     }
 }
 
@@ -3365,10 +3730,11 @@ static int spawn_load_elf(task_t *t, uint32_t clus0, uint32_t fsize,
     if (!ok) return -5;
     *entry_out = entry;
     t->abi_linux = (eh.e_type == ELF_ET_EXEC) ? 1 : 0;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < LX_FD_SLOTS; i++) {
         t->lx_used[i] = 0; t->lx_off[i] = 0; t->lx_wr[i] = 0;
-        t->lx_path[i][0] = 0;
+        t->lx_sock[i] = 0; t->lx_path[i][0] = 0;
     }
+    t->lx_tid_clear = 0;
     return 0;
 }
 
