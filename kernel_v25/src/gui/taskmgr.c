@@ -36,7 +36,19 @@ typedef struct {
     int      tid, uid, state, ring;
     uint32_t ticks, pages;
     char     name[16];
+    int      src;          /* 0 = 内核 PCB 任务；1 = GUI 注册表窗口会话（同进程内） */
+    uint32_t inst_id;       /* src=1 时的 registry 句柄；src=0 为 0 */
 } tm_row_t;
+
+/* 数据源口径：本列表合并两类在跑实体——
+ *   - 内核 PCB 任务（task_stat 遍历 tasks[]）：shell、ring0 守护线程、spawn 出来的
+ *     ring3 CE/Linux 进程（links/curl/hello 等）；
+ *   - GUI 注册表窗口会话（inst_iterate）：终端/文件/浏览器/记事本/图片/设置等，
+ *     它们在本内核模型里与 shell 同处一个协作进程内，没有独立 PCB，单看 PCB 只会
+ *     剩下 shell（这正是「任务管理器始终只有 shell」的根因）。
+ * src=1 的行不是可被 task_kill 杀掉的进程，结束任务等价于关闭对应窗口。 */
+#define TM_SRC_PCB 0
+#define TM_SRC_GUI 1
 
 static int        tm_active;
 static block_id   tm_root, tm_strip, tm_body, tm_status;
@@ -93,6 +105,8 @@ static void tm_refresh(void) {
     /* 保存上一帧快照用于 CPU 差分。 */
     for (int i = 0; i < nr; i++) prev[i] = rows[i];
     nr = 0;
+
+    /* 第一类：内核 PCB 任务（shell / ring0 守护线程 / ring3 CE-Linux 进程）。 */
     for (int slot = 0; slot < MAX_TASKS && nr < TM_MAX_ROWS; slot++) {
         int tid, uid, state, ring;
         uint32_t ticks, pages;
@@ -102,7 +116,24 @@ static void tm_refresh(void) {
         tm_row_t *r = &rows[nr++];
         r->tid = tid; r->uid = uid; r->state = state; r->ring = ring;
         r->ticks = ticks; r->pages = pages;
+        r->src = TM_SRC_PCB; r->inst_id = 0;
         xcopy(r->name, sizeof(r->name), name);
+    }
+
+    /* 第二类：GUI 注册表窗口会话（同进程内的在跑窗口）。 */
+    inst_rec_t irec[GUI_REG_CAP];
+    int nreg = inst_iterate(irec, GUI_REG_CAP);
+    for (int i = 0; i < nreg && nr < TM_MAX_ROWS; i++) {
+        const inst_rec_t *g = &irec[i];
+        if (!g->inst_id) continue;
+        tm_row_t *r = &rows[nr++];
+        r->tid = (int)g->inst_id;   /* 合成 PID：与 PCB tid 用 src 位区分 */
+        r->uid = 0; r->state = T_READY; r->ring = 3;
+        r->ticks = 0; r->pages = 0;
+        r->src = TM_SRC_GUI; r->inst_id = g->inst_id;
+        const char *nm = (g->title && *g->title) ? g->title :
+            (g->kind > 0 && g->kind < INST_KIND_MAX ? k_inst_kinds[g->kind].name : 0);
+        xcopy(r->name, sizeof(r->name), nm && *nm ? nm : "gui");
     }
     if (sel >= nr) sel = nr > 0 ? nr - 1 : 0;
 }
@@ -175,6 +206,7 @@ static void tm_body_render(block_id id) {
 
     int x = b->x + TM_PAD, y = b->y + TM_PAD;
     gui_draw_text_utf8(x, y, "PID", tok->fg, 1);
+    gui_draw_text_utf8(x + 34, y, "T", tok->fg, 1);
     gui_draw_text_utf8(x + 48, y, trs("NAME", "名称"), tok->fg, 1);
     gui_draw_text_utf8(x + 150, y, trs("STATE", "状态"), tok->fg, 1);
     gui_draw_text_utf8(x + 210, y, "CPU%", tok->fg, 1);
@@ -190,9 +222,16 @@ static void tm_body_render(block_id id) {
         xnum(col, sizeof(col), (uint32_t)r->tid);
         gui_draw_text(x, ry, col, tok->fg, 1);
 
+        /* 类型标记：K=内核(ring0)  U=用户(ring3)  G=GUI 窗口会话 */
+        const char *tag = (r->src == TM_SRC_GUI) ? "G" :
+                          (r->ring == 0) ? "K" : "U";
+        gui_draw_text(x + 34, ry, tag, tok->fg, 1);
+
         gui_draw_text(x + 48, ry, r->name, tok->fg, 1);
 
-        char st[16]; tm_state_name(r->state, st, sizeof(st));
+        char st[16];
+        if (r->src == TM_SRC_GUI) xcopy(st, sizeof(st), "GUI");
+        else tm_state_name(r->state, st, sizeof(st));
         gui_draw_text(x + 150, ry, st, tok->fg, 1);
 
         col[0] = 0; xnum(col, sizeof(col), (uint32_t)tm_row_cpu(i));
@@ -233,14 +272,33 @@ static void tm_body_click(block_id id, int32_t lx, int32_t ly) {
 
 static void tm_end_task(void) {
     if (!tm_active || sel < 0 || sel >= nr) return;
-    int tid = rows[sel].tid;
+    tm_row_t *r = &rows[sel];
+    char nb[12]; nb[0] = 0; xnum(nb, sizeof(nb), (uint32_t)r->tid);
+
+    /* GUI 注册表会话：同进程内的窗口，没有独立 PCB 进程可杀，结束任务等价于
+     * 关闭窗口；本 v1 只做保护拦截，不替用户关窗。 */
+    if (r->src == TM_SRC_GUI) {
+        tm_set_status(trs("GUI window: close it from its own title bar",
+                          "GUI 窗口：请从其标题栏关闭"));
+        ser_write("TM:kill refuse gui inst="); ser_write(nb); ser_write("\n");
+        return;
+    }
+
+    int tid = r->tid;
     task_t *cur = task_current();
     int cur_uid = cur ? cur->uid : UID_ROOT;
-    char nb[12]; nb[0] = 0; xnum(nb, sizeof(nb), (uint32_t)tid);
+    task_t *t = task_by_tid(tid);
 
+    /* 自身保护（既有逻辑保留）：不能结束当前任务。 */
     if (cur && cur->tid == tid) {
         tm_set_status(trs("cannot kill self", "不能结束自身进程"));
         ser_write("TM:kill self tid="); ser_write(nb); ser_write("\n");
+        return;
+    }
+    /* 内核关键线程保护：ring0 守护线程/shell 不可从 GUI 结束，避免拆调度崩溃。 */
+    if (t && t->ring0) {
+        tm_set_status(trs("cannot end kernel task", "不能结束内核任务"));
+        ser_write("TM:kill refuse ring0 tid="); ser_write(nb); ser_write("\n");
         return;
     }
     int rc = task_kill(tid, cur_uid);
@@ -370,12 +428,24 @@ void gui_taskmgr_open(const char *path) {
         xnum(ibuf, sizeof(ibuf), tm_inst_id);
         ser_write("TM:inst="); ser_write(ibuf); ser_write("\n");
     }
+    /* 注册自身之后再刷一次快照：本窗口自己的 registry 会话也要进表。 */
+    tm_refresh();
     {
         char nbuf[12], sbuf[12]; nbuf[0] = sbuf[0] = 0;
         xnum(nbuf, sizeof(nbuf), (uint32_t)nr);
         xnum(sbuf, sizeof(sbuf), (uint32_t)sel);
         ser_write("TM:open nr="); ser_write(nbuf);
         ser_write(" sel="); ser_write(sbuf); ser_write("\n");
+    }
+    /* 逐行串口打点供回归探针回验（pid/src/ring/name）。 */
+    for (int i = 0; i < nr; i++) {
+        const tm_row_t *r = &rows[i];
+        char b[12]; b[0] = 0; xnum(b, sizeof(b), (uint32_t)r->tid);
+        ser_write("TM:row pid="); ser_write(b);
+        ser_write(" src="); ser_putc(r->src ? '1' : '0');
+        ser_write(" ring="); ser_putc(r->ring ? '3' : '0');
+        ser_write(" name="); ser_write(r->name);
+        ser_write("\n");
     }
     gui_mark_dirty_union(pr, pr->x, pr->y, pr->w, pr->h);
 }
