@@ -461,6 +461,10 @@ int dfl_inflate(const dfl_src *src, dfl_sink sink, void *sink_ctx, uint32_t out_
     rc = flush_chunk(s);
 
 out:
+    /* v2.94: flush any partially held output chunk before returning, so a
+     * tolerable trailer error (gzip CRC/ISIZE instead of adler32, truncated
+     * stream) still reaches the caller's sink instead of being dropped. */
+    if (s->chunk_len) flush_chunk(s);
     if (s->buf)   PZ_FREE(s->buf);
     if (s->slide) PZ_FREE(s->slide);
     if (s->chunk) PZ_FREE(s->chunk);

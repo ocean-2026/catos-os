@@ -87,7 +87,7 @@ static const spec_t SPECS[] = {
  {"fsck",    "fsck",                                   "",             "",         0,  0, HELP},
  {"pkg",     "pkg {list|install|remove|info} [NAME]",  "",             "",         0, -1, HELP},
  {"sudo",    "sudo CMD [ARGS...]",                     "",             "",         1, -1, HELP},
- {"curl",    "curl URL",                               "",             "",         1,  1, HELP},
+ {"curl",    "curl [-L] [-s] [-o FILE] URL",          "Lso:",         "",         1,  1, HELP},
  {"webdump", "webdump URL",                             "",             "",         1,  1, HELP},
  {"ping",    "ping HOST",                              "",             "",         1,  1, HELP},
  {"dns",     "dns NAME",                               "",             "",         1,  1, HELP},

@@ -1190,11 +1190,14 @@ static int enc_src_read(void *ctx, uint32_t off, void *dst, uint32_t len) {
     uint8_t *d = (uint8_t *)dst;
     uint32_t p = off, done = 0;
     while (len) {
-        if (s->gzip) {
-            if (p == 0) { d[0] = 0x78; p = 1; len--; done++; continue; }
-            if (p == 1) { d[0] = 0x01; p = 2; len--; done++; continue; }
-            p -= 2;
+        if (s->gzip && p < 2) {
+            /* synthesize a 2-byte zlib header (78 01) in front of the raw
+             * deflate stream; both bytes may arrive in one read call. */
+            static const uint8_t hd[2] = { 0x78, 0x01 };
+            d[0] = hd[p]; d++; done++; len--; p++;
+            continue;
         }
+        if (s->gzip) p -= 2;
         if (p >= s->len) break;
         uint32_t take = s->len - p;
         if (take > len) take = len;

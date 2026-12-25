@@ -1,0 +1,1 @@
+system@catos:/$ curl -s -o /tmp/GZ.HTML http://10.0.2.2:8141/gz curl: (6) could not resolve host resolve host: http://10.0.2.2:8141/gz dns server: 10.0.2.3 local ip: 10.0.2.15 gw: 10.0.2.2 curl: server answered HTTP 200 system@catos:/$ 
