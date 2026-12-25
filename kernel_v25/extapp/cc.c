@@ -2995,6 +2995,28 @@ static void gen_assign_expr(void) {
                 if (s && s->kind != SY_FUNC) {
                     if (s->is_const) { err_set("assignment to const object"); return; }
                     g_ti++;                       /* consume the NAME */
+                    /* whole-struct assignment: lhs and rhs are both non-pointer,
+                     * non-array struct/union objects.  Guarded strictly so cc.c's
+                     * own pointer/array/scalar assignments keep the scalar path. */
+                    if (o == OP_ASG && s->stidx >= 0 && !s->is_ptr && !s->is_arr) {
+                        token_t *rt = peek(1);
+                        sym_t *rs = (rt->kind == TK_ID) ? sym_lookup(rt->sp, rt->len) : 0;
+                        if (rs && rs->stidx >= 0 && !rs->is_ptr && !rs->is_arr) {
+                            int sz = g_st[s->stidx].size;
+                            int dw = (sz + 3) >> 2;
+                            gen_lvalue(s, 0);          /* eax = lhs address */
+                            e_mov_ecx_eax();           /* ecx = dst */
+                            gen_load(rs, 1);           /* eax = rhs address */
+                            ob8(0x89); ob8(0xC6);      /* mov esi,eax (src base) */
+                            for (int i = 0; i < dw; ++i) {
+                                ob8(0x8B); ob8(0x56); ob8((uint8_t)(4 * i)); /* mov edx,[esi+4i] */
+                                ob8(0x89); ob8(0x51); ob8((uint8_t)(4 * i)); /* mov [ecx+4i],edx */
+                            }
+                            g_ti += 2;                 /* consume '=' and rhs identifier */
+                            g_lv_sz = sz; g_ex_fp = 0;
+                            return;
+                        }
+                    }
                     gen_lvalue(s, 0);            /* eax = lvalue address */
                     int es = g_lv_sz;
                     int lvfp = g_lv_fp;
