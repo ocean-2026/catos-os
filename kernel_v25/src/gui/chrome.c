@@ -3372,6 +3372,73 @@ static int glab_lum(uint32_t c) {
 /* 受控双层场景：A 整屏黑白竖条背景，B 180x140 中灰玻璃窗压在条纹上。
  * F1 条纹在下面；F2 条纹统一改中灰。同一局部坐标读 g_a 采样 / g_c 模糊 / 最终帧
  * 缓冲与左右边缘带像素，输出 GL:sample / GL:blur / GL:hl / GL:final 行。 */
+/* v2.95 perfbench: `gui perfbench <static|mouse|drag>` diagnostic fixture. */
+extern void mouse_inject_abs(int x, int y);
+
+static void gui_probe_perfbench(const char *mode) {
+    const char *m = mode && *mode ? mode : "static";
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+    gui_demo_build();
+    layout_run();
+    gui_frame();
+
+    block *win = 0; block *bar = 0;
+    if (strcmp_probe(m, "drag") == 0) {
+        gui_term_open();
+        layout_run();
+        gui_frame();
+        win = btable_get(gui_term_root(0));
+        bar = win && win->first_child ? btable_get(win->first_child->id) : 0;
+    }
+
+    /* 先跑一帧冷帧把初始损伤/玻璃重算消化掉，再复位计时环，后续只统计稳态帧。 */
+    gui_idle_step();
+    task_sleep_ticks(1);
+    gui_perf_set("reset");
+    s_idle_frame_tick = timer_ticks - 3;
+    uint32_t t0 = timer_ticks;
+    int pressed = 0, released = 0;
+    int px = 0, py = 0;
+    while (timer_ticks - t0 < 120u) {
+        uint32_t el = timer_ticks - t0;
+        if (strcmp_probe(m, "mouse") == 0) {
+            int seg = (el / 4) % 4;
+            int k = (int)(el % 4);
+            int mx, my;
+            if (seg == 0)      { mx = 120 + k * 50; my = 120; }
+            else if (seg == 1) { mx = 320; my = 120 + k * 50; }
+            else if (seg == 2) { mx = 320 - k * 50; my = 320; }
+            else               { mx = 120; my = 320 - k * 50; }
+            mouse_inject_abs(mx, my);
+        } else if (strcmp_probe(m, "drag") == 0 && win && bar) {
+            if (el == 6 && !pressed) {
+                px = bar->x + 24; py = bar->y + bar->h / 2;
+                gui_inject_press(px, py);
+                pressed = 1;
+            } else if (pressed && !released && el < 46) {
+                int k = (int)(el - 6);
+                gui_inject_move(px + k * 5, py + k * 3);
+            } else if (pressed && !released && el == 46) {
+                gui_inject_release();
+                released = 1;
+            }
+        }
+        gui_idle_step();
+        task_sleep_ticks(1);
+    }
+
+    gui_perf_set("");
+    surf_report();
+    ser_write("PERFBENCH: mode="); ser_write(m);
+    ser_write(" ticks="); ser_dec(timer_ticks - t0);
+    ser_write(" frames="); ser_dec(stat_frames());
+    ser_write(" dmg_rects="); ser_dec(stat_damage_rects());
+    ser_write(" dmg_area="); ser_dec(stat_damage_area());
+    ser_write("\n");
+    gui_end();
+}
+
 void gui_probe_glab(void) {
     con_set_gui_mode(1);
     if (con_request_mode(CON_MODE_VBE24, CON_ORIGIN_CONSOLE) != 0) {
@@ -7792,6 +7859,11 @@ void gui_shell_cmd(const char *arg) {
                 ser_write("\n");
                 return;
             }
+        }
+        {
+            char pbw[16]; const char *pbr = 0;
+            split_word(arg, pbw, sizeof(pbw), &pbr);
+            if (!strcmp_probe(pbw, "perfbench")) { gui_probe_perfbench(pbr); return; }
         }
         if (!strcmp_probe(arg, "renderstat")) { surf_report(); glass_report(); return; }
         {

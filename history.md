@@ -16,3 +16,6 @@ CatOS[v2.92.5][易错点] 设置页液态玻璃：半透明/模糊只能放容�
 CatOS[v2.92.5][易错点] 探针 shell 下 HMP 相对鼠标落点会漂移（截图现 8×8 白方块）、开设置页后方向键钩子未挂焦点：真实点击/切页/拖拽不要靠 HP 鼠标硬凑，改用确定性种子盘（预置 `/etc/style glass=off`）出对照态，交互路径由门禁 pixel/drag 分片覆盖。
 CatOS[v2.92.7][易错点] 显卡/图形入口：真实 VMware 只有 SVGA II（15AD:0405/0710）、没有 Bochs dispi ID 端口（0x1CE/0x1CF）；QEMU `-vga vmware` 复用公共 VGA 核仍应答 dispi，所以 QEMU 上 24bpp dispi 兜底能成、真机不行——真机兜底只能靠 32bpp SVGA 低档（1024×768/800×600/640×480）。desktop 入口模式失败必须打 `why=` 原因标签（无设备/VRAM/FIFO/LFB map/回读不符），否则只回通用行无法定位。`-vga cirrus` 既无 SVGA 也无 dispi，内核当前无可用后端，失败属预期。
 CatOS[v2.92.7][易错点] 桌面回落分支：能播开机动画说明 VBE 模式已成功，回命令行多半在登录流程内部，不在显卡模式层。bootanim 阶段的 Esc/残留 exit_requested 只应跳过动画、清标志后继续进桌面（gui_input_reset），不能直接 return 0；自动登录缺用户时走 请求名→system→root→guest 兜底，全缺落内置 root/CAP_ALL 会话，不能因 user_by_name 为空就静默回 shell。每个退出分支要在串口+屏幕留 why（IB:boot-flow-fail why=）。
+CatOS[v2.95][易错点] GUI 帧计时：光标阶段必须 hide/show 分别计时求和，不能从 hide 到 show 跨度计时（中间隔着合成/回拷，会把整帧算进光标）；阶段环跳过时不写样本，若不在 `perf reset` 清空阶段环，跳过阶段会保留上一帧陈旧值污染 avg/p95——判稳态帧以整帧 median 为准。
+CatOS[v2.95][易错点] 零损伤（静止）帧影子缓冲保留上一帧已合成的玻璃像素，本帧跳过玻璃采样/模糊/高光结果逐像素相同；损伤帧再全窗重算。玻璃 g_on=1 默认对每窗每帧重算全分辨率背景采样+两趟盒式模糊+整窗高光，是静态帧最大开销。
+CatOS[v2.95][易错点] 自建 perfbench 夹具：先跑一帧冷帧消化初始损伤再复位计时环，否则 avg 被冷帧拉高；空白桌面扫指针常命中同一背景块、hover 不切换，复现不了 hover 重绘负载，带控件/图标的 hover 场景要单独打点。
