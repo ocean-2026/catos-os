@@ -214,6 +214,8 @@
 | PT_INTERP | 有（`/lib/ld-linux.so.2`，gcc `-pie` 默认带出；内核加载器只处理 PT_LOAD，忽略 INTERP） |
 
 ### 7.4 客态结果：非 PIE musl 卡在 **ET_EXEC 重基绝对地址缺口**（新 P0）
+> 状态更新（2026-12-25）：e356737f / 597145ff 已按链接基址加载修复，非 PIE
+> `links-musl.elf` 客态 PASS；实测见 §8.1。
 分别在**基线内核**与**合入 l3 补丁的内核**上跑 `tests/links_probe.py`（种子盘
 `/bin/links-musl.elf -dump /TEST.HTML`），两次故障现场完全一致：
 
@@ -248,6 +250,8 @@ eax=0813178c ecx=0 edx=023fffdc ebx=024c3000 ebp=0 esi=023fffb4 edi=023fff60 esp
     `USER_IMAGE_BASE 0x2000000 .. USER_EXT_END 0x2800000`（PDE 9）。
 
 ### 7.5 客态结果：PIE musl 卡在 **重定位表 128 条上限**（新 P0）
+> 状态更新（2026-12-25）：597145ff 已做 PIE 重定位分块；PIE 版能加载 / 重定位 /
+> TLS 就绪并干净退出，但尾随 URL 未送达，实测见 §8.2。
 在合入 l3 补丁的内核上跑 `/bin/links-pie.elf -dump /TEST.HTML`：
 
 ```
@@ -274,6 +278,53 @@ eax=0813178c ecx=0 edx=023fffdc ebx=024c3000 ebp=0 esi=023fffb4 edi=023fff60 esp
   做测试合并、重编 iso 跑探针；**验证后已反向回退，未把跨线改动提交到本分支**。
 - 即便合入 l3 补丁，§7.4 / §7.5 两个加载器缺口仍在（本次故障现场与基线一致）；l3 的
   syscall 扩面本轮**未被触达**（两个 musl 二进制都在进 main 前被加载器拦下）。
+
+## 8. 对 l3 597145ff 的实测状态（2026-12-25）
+
+测试合并：`git -C /home/user/wt/linux-elf-l3 diff 297d8e1c..HEAD -- kernel_v25 tests`
+→ 本 worktree `git apply` → `sh build.sh iso`。l3 HEAD `597145ff`（前序
+`e356737f` WIP：ET_EXEC 链接基址加载 + PIE 重定位分块 + GS/TLS 选择器；
+`d199f8d1` IRELATIVE/PT_TLS/auxv）。**内核改动验证后已反向回退，未提交进本分支。**
+
+### 8.1 非 PIE `links-musl.elf` —— 客态 PASS（l3 证据）；本线内置镜像复测待租约
+- 命令：`run /bin/links-musl.elf -dump /TEST.HTML`（l3 线 `20261224-l3-links-musl/statfix`
+  证据：屏幕渲染出标题/段落/实体/链接/表格，`[CE] exited pid=1 code=0 name=links-musl`）。
+- 本线已把 `links-musl.elf` 加进 `gen_builtin.py` OPTIONAL 并重编：`kernel.bin`
+  2,921,780 B（+812 KiB）、ISO 13,688,832 B，`check_link_layout` OK；内置镜像上的
+  客态复测因 QEMU 租约被 l3-selfhost 占用而排队，证据待落 `artifacts/links/20261225/embedded/`。
+- 进入用户态后触发的 syscall 序列（l3 报告 + 串口）：
+  | nr | 名称 | 结果 | 备注 |
+  |---|---|---|---|
+  | 243 | `set_thread_area` | ret=0 | base=0x081317c0；GS/TLS 注册 |
+  | 258 | `set_tid_address` | ret=1 | TID 地址注册 |
+  | 340 | `prlimit64` | **-38 ENOSYS** | 缺口；见 §8.3 |
+  | — | `brk` / `mmap2` / `read` / `write` / `open` / `close` / `lseek` / `stat64` 等 | 正常 | 本地文件渲染路径跑通 |
+- 结论：§7.4 ET_EXEC 重基缺口、§7.5 中阻塞非 PIE 的加载器路径在 597145ff 已打通；
+  非 PIE 静态版已内置进镜像（gen_builtin OPTIONAL）。
+
+### 8.2 PIE `links-musl-pie.elf` —— 加载/重定位/TLS 就绪，argv 未送达（未 PASS）
+- 命令：`/bin/links-musl-pie.elf -dump /TEST.HTML`，证据 `artifacts/links/20261225/pie/`。
+- 串口：`[CE] spawn pid=1 //bin/links-musl-pie.elf` → `[CE] exited pid=1 code=3
+  name=links-musl-pie`；无 #PF、无 ENOSYS、无缺页。
+- 屏幕：`URL expected after -dump`，exit(3)。
+- 现象：PIE 镜像加载、16010 条 RELATIVE 分块重定位、TLS 均就绪，进程进入 Links
+  `main` 并走到参数解析；但尾随 URL 未到达 `u`（`parse_options` 返回空串），
+  Links 判定缺 URL 以 `RET_SYNTAX(3)` 退出。
+- 待核对（加载器侧）：ET_DYN 初始栈 argc/argv 布局是否与 ET_EXEC 一致；PIE 下
+  `g_argc/g_argv` 拿到的参数个数 / 指针是否正确。非 PIE 同命令 argv 正常，差异在
+  镜像类型。
+- 其它：`.rel.dyn` 16010 条 RELATIVE 已被分块重定位接受（未再触发 §7.5 的 128 条
+  `-5`）；PIE 版暂不内置。
+
+### 8.3 仍缺失 / 待补 syscall 与缺口
+| nr | 名称 | 触发点 | 期望行为 | 状态 |
+|---|---|---|---|---|
+| 340 | `prlimit64` | 启动读 RLIMIT（堆/文件句柄上限） | 填 rlimit（软/硬限），返回 0；无内核限额时给宽松默认 | **ENOSYS，待补** |
+| 75 | `getrlimit` | 同 rlimit 路径（32 位） | 同上 | 待核是否被 340 覆盖 |
+| 343 | `getcpu` / 其它探测 | 视 libc 启动路径 | 未在本轮现场观测到；若后续出现 ENOSYS 补登 | 待观测 |
+| 网络 | `socketcall(102)` / `socket(359)` / `connect(362)` / `sendto(369)` / `recvfrom(371)` | `links -dump http://...` 在线抓取 | 建 TCP 连接、收发 HTTP | 内核线进行中；本线 `-net none` 未测 |
+- 注：340/75 未阻塞非 PIE 本地 `-dump`（Links 在 ENOSYS 后回落默认限额继续跑通），
+  但属应补的启动期 syscall。
 
 ## 5. 未完成 / 阻塞项
 
