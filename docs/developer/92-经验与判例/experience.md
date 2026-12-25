@@ -165,3 +165,4 @@ CatOS[经验] 帧门控节流做交互优化时，区分"门控延迟"与"渲染
 CatOS[v2.92.5][经验] 液态玻璃落地范式：不推倒全局玻璃算法，只在设置页容器层加「磨砂面色（向白/边框轻调）+ 顶部 1px 镜面高光 + 底部 1px 内阴影 + 细描边」三条固定直线装饰，随卡片脏位增量重绘、不随鼠标重算模糊；主题色由 tokens 派生，低内存/关闭时降级为纯色+细边。
 CatOS[linux-elf-l3][经验] 扩 ELF 加载器重定位前，先用 `readelf -r` 落盘真实二进制的类型分布（ig.elf/links.elf 全是 IRELATIVE，无 RELATIVE），再对照 `elf.h` 编号；槽内预置值是绝对链接 VA 还是相对偏移要逐条看 dump，不能照搬共享库 PIC 的 RELATIVE 假设。
 CatOS[linux-elf-l3][经验] 客态探针早期标记会被 80x25 滚动冲掉屏幕，取证以串口 breadcrumb（每号 `[lx] nr= ret=`）为准；探针脚本要保留串口落盘，不能只看 screen.txt。宿主 `-m32 -static` 头文件随环境重置会丢，缺 `bits/wordsize.h` 时重装 `gcc-multilib libc6-dev-i386`。
+CatOS[linux-elf-l3][经验] 定位客态 argv 丢失时，先比对进 load_into 前内核侧各 argv 指针的地址间距（差=串长+1）判断内核侧 argv 是否完整；若内核侧指针/长度都对、客态栈上串首字节却是 0，覆写者在初始栈 frame/auxv 布局，而不是 shell 解析或 argv 深拷贝。串口逐字符打印必须用 ser_putc(char c)；ser_write 入参是 const char*，把 char 当字符串传进去会被当错指针，导致诊断显示的串本身为空，别被假空串误导。

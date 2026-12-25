@@ -1,1 +1,1 @@
-system@catos:/$ /bin/links-musl.elf -dump http://10.0.2.2:8123/test.html URL expected after -dump [task 1 'links-musl' exit(3)] system@catos:/$ 
+system@catos:/$ /bin/links-musl.elf -dump http://10.0.2.2:8123/test.html 

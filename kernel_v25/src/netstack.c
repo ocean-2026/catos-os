@@ -346,6 +346,9 @@ void net_tcp_reset(void) {
     tcp.rcv_buf_len = 0;
 }
 
+int net_tcp_active(void) { return tcp.active; }
+int net_tcp_rxlen(void)  { return tcp.rcv_buf_len; }
+
 static void tcp_server_handle(const uint8_t *ip, const uint8_t *t,
                               uint8_t flags, uint32_t seq, uint32_t ack,
                               uint32_t seglen);   /* v2.71 fwd decl */

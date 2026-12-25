@@ -60,9 +60,10 @@
 | 243/258/311 | set_thread_area/set_tid_address/set_robust_list | 见 §2.2 |
 | 174/175 | rt_sigaction/rt_sigprocmask | 仅返回 0，未做信号投递 |
 | 54/55/221 | ioctl/fcntl/fcntl64 | 桩：ENOTTY / 0 |
-| 168/82 | poll/newselect | 最小桩 |
-| 359/362/369/371/373 | socket/connect/sendto/recvfrom/sendmsg | 全局单例 tcp |
-| 102 | socketcall | 子功能分派：socket/connect/sendto/recvfrom/… |
+| 168/82/142 | poll/select/_newselect | socket fd 按全局 TCP `active`/`rxlen` 回写 POLLOUT/POLLIN 就绪位；非就绪位清出 fdset；返回就绪数 |
+| 359/362/369/371/373 | socket/connect/sendto/recvfrom/shutdown | 全局单例 tcp |
+| 365 | getsockopt | 向 optval 写 0、optlen 写 4（SO_ERROR 无挂起错误）；366 setsockopt 桩 0 |
+| 102 | socketcall | 子功能分派：socket/connect/sendto/recvfrom/getsockopt/… |
 | 45 | brk | bump 堆 |
 
 ### 3.1 未实现 / 已知限制（P1，见 Links GAP.md §4）
@@ -115,3 +116,31 @@ ig.elf / links.elf 这类静态 glibc 非 PIE 二进制内保存的是链接期�
 - **stat64 结构布局修正**：改为 i386 Linux `struct stat64` 120 B 布局（st_mode@16、st_size@44、st_ino@112…），
   原 64 B 布局把 st_mode 写在偏移 8，Links 判定既非 S_IFDIR 也非 S_IFREG → "Unknown file type" exit 1。
 - 未验证：`links-musl-pie.elf`（ET_DYN，16010 条 RELATIVE）尚未跑；`-dump http://` 网络路径未测。
+
+## 7. 2026-12-25 追加：初始栈 frame 计数修复 + PIE 本地 dump PASS
+
+### 7.1 初始栈 argv frame 少算 1 个 dword（根因，已实测修复）
+`ce_load_into` Linux 分支初始栈 frame 词数旧公式 `an + 2 + 2*naux`，漏算 envp NULL 那 1 个 word。
+实际需要：argc(1) + argv(an) + argv NULL(1) + envp NULL(1) + auxv(2·naux) = **an + 3 + 2·naux** words。
+旧公式少 1 word，最后一条 auxv（AT_NULL 的 val=0）越界写 4 字节，覆盖最长 argv 串首字节：
+短参 `/TEST.HTML` 落在对齐间隙无害 → PASS；长参（32 个 A / URL 32+ 字符 / PIE argv[0] 长 23）越界 dword 正好压到 argv 首 3 字节 → 首字节为 0 → `u=""` →
+"URL expected after -dump" / "Unknown option?" exit(3)。三个现象（长参数、URL、PIE）全部吻合。
+
+修复：字符串先从 `USER_STACK_TOP-0x10` 向下放置；frame 留在其下方，`need_words = an + 3u + naux*2u`，
+`usp = (sp - need_words*4u - 16u) & ~15u`（16B 余量 + 16B 对齐）。
+
+### 7.2 本轮实测（2026-12-25 ISO，证据 `artifacts/linux-elf/20261225-*`）
+- `links-musl.elf -dump /TEST.HTML`：标题/段落/实体/表格渲染，`exit(0)`，**PASS**（`20261225-links-local/`）。
+- `links-musl-pie.elf -dump /TEST.HTML`（ET_DYN，16010 RELATIVE）：同页面渲染，`exit(0)`，**PASS**（`20261225-links-pie/`）；
+  此前 PIE 的 "URL expected after -dump" 即同一 argv 越界，frame 计数修复后通过。
+- 基线夹具回归：`hello` PASS（`HELLO_LINUX_ABI_ELF` exit(0)）、`file` PASS（`LINUX_FD_READ_OK` exit(0)）、
+  `sys` 与基线一致（屏幕 80×25 滚动冲掉早期标记，后期 OK 标记 + exit(0) 与 `20261224-l3-exec/sys` 屏显相同，属探针取屏限制，非回归）。
+
+### 7.3 网络 HTTP 路径（仍阻塞，未通）
+`socket/connect/sendto/recvfrom` 已分派，read/write/close 对 socket fd 路由；`getsockopt` 写零 optval/optlen；
+poll/select 按 TCP 状态回写就绪位。slirp DHCP 正常（10.0.2.15 / gw 10.0.2.2），`connect` 报 ESTABLISHED（`net_tcp_connect` 返回 0），
+但 Links 进入 `select`/`clock_gettime` 紧循环，**始终未发出 sendto/write**（无 HTTP 请求发出，未收到页面）。
+待定位：① connect 返回值/errno 语义（非阻塞 socket 下是否应返 -EINPROGRESS 让 Links 等 write 就绪，而非阻塞到 ESTABLISHED 后直走 `connected()`）；
+② select 回写用户 fdset 的可写/可读位是否与 Links `threads[]` 索引一致；③ fd 号 3/5 与 `lx_fd_slot` 槽位映射；④ getsockopt 后 Links 是否读到 optval=0。
+详见 `artifacts/linux-elf/20261225-links-http/NOTES.md`。
+

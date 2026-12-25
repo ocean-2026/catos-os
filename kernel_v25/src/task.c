@@ -70,6 +70,8 @@ extern int  net_tcp_connect(const uint8_t *peer, uint16_t port);
 extern int  net_tcp_send(const uint8_t *data, int len);
 extern int  net_tcp_recv(uint8_t *buf, int max, long ticks);
 extern void net_tcp_reset(void);
+extern int  net_tcp_active(void);
+extern int  net_tcp_rxlen(void);
 /* SAK 安全模式：活动期间 CE 事件轮询过滤按键（src/gui/sak.c）。 */
 extern int  gui_sak_active(void);
 extern int  net_up(void);
@@ -1880,7 +1882,8 @@ static int lx_connect(task_t *t, int fd, uint32_t uaddr) {
     if (copy_from_user(t, sa, (const void *)uaddr, 16) != 0) return -LX_EFAULT;
     uint16_t port = (uint16_t)((sa[2] << 8) | sa[3]);
     uint8_t ip[4] = { sa[4], sa[5], sa[6], sa[7] };
-    return net_tcp_connect(ip, port) == 0 ? 0 : -LX_ENOSYS;
+    int cr = net_tcp_connect(ip, port);
+    return cr == 0 ? 0 : -LX_ENOSYS;
 }
 
 static int lx_sendto(task_t *t, int fd, uint32_t ubuf, int len) {
@@ -1903,6 +1906,15 @@ static int lx_recvfrom(task_t *t, int fd, uint32_t ubuf, int len) {
     int n = net_tcp_recv((uint8_t *)buf, len, 50);
     if (n > 0 && copy_to_user(t, (void *)ubuf, buf, (uint32_t)n) != 0) return -LX_EFAULT;
     return n;
+}
+
+static int lx_getsockopt(task_t *t, uint32_t uoptval, uint32_t uoptlen) {
+    /* SO_ERROR etc.: report a zero int (our connect blocks to established,
+     * so there is no pending error).  Zeroing the optval buffer matters:
+     * Links' connected() reads the uninitialized err otherwise and retries. */
+    if (uoptval) { uint32_t z = 0; copy_to_user(t, (void *)uoptval, &z, 4); }
+    if (uoptlen) { uint32_t l = 4; copy_to_user(t, (void *)uoptlen, &l, 4); }
+    return 0;
 }
 
 static int lx_file_read(task_t *t, int s, uint32_t ubuf, int len) {
@@ -2367,15 +2379,54 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     case 168: { /* poll(fds, nfds, timeout) */
         int nfds = (int)a1;
         if (nfds < 0 || nfds > 16) return -LX_EINVAL;
+        uint32_t ready = 0;
+        int rd = net_tcp_active() && net_tcp_rxlen() > 0;
+        int wr = net_tcp_active();
         for (int i = 0; i < nfds; i++) {
             uint32_t e = a0 + (uint32_t)i * 8u;
-            uint32_t rev = 0;
-            if (copy_to_user(t, (void *)(e + 4u), &rev, 2) != 0) return -LX_EFAULT;
+            uint32_t fd = 0; uint16_t ev = 0;
+            if (copy_from_user(t, &fd, (void *)e, 4) != 0) return -LX_EFAULT;
+            if (copy_from_user(t, &ev, (void *)(e + 4u), 2) != 0) return -LX_EFAULT;
+            int s = lx_fd_slot((int)fd);
+            uint16_t rev = 0;
+            if (s >= 0 && t->lx_sock[s]) {
+                if (wr && (ev & 4)) rev |= 4;          /* POLLOUT */
+                if (rd && (ev & 1)) rev |= 1;         /* POLLIN  */
+            }
+            if (copy_to_user(t, (void *)(e + 6u), &rev, 2) != 0) return -LX_EFAULT;
+            if (rev) ready++;
         }
-        return 0;
+        return (int)ready;
     }
-    case 142: case 82:  /* _newselect / select: no fds ready */
-        return 0;
+    case 142: case 82: { /* _newselect / select: n, rfds, wfds, efds, timeout */
+        int n = (int)a0;
+        uint32_t ready = 0;
+        int rd = net_tcp_active() && net_tcp_rxlen() > 0;
+        int wr = net_tcp_active();
+        for (int s = 0; s < LX_FD_SLOTS; s++) {
+            if (!t->lx_used[s] || !t->lx_sock[s]) continue;
+            int fd = LX_FD_BASE + s;
+            if (fd >= n) break;
+            uint32_t bit = 1u << (fd % 32);
+            uint32_t waddr = 0;
+            uint32_t w = 0;
+            if (a1) {
+                waddr = a1 + (uint32_t)(fd / 32) * 4u;
+                if (copy_from_user(t, &w, (void *)waddr, 4) == 0 && (w & bit)) {
+                    if (rd) ready++;
+                    else { w &= ~bit; copy_to_user(t, (void *)waddr, &w, 4); }
+                }
+            }
+            if (a2) {
+                waddr = a2 + (uint32_t)(fd / 32) * 4u;
+                if (copy_from_user(t, &w, (void *)waddr, 4) == 0 && (w & bit)) {
+                    if (wr) ready++;
+                    else { w &= ~bit; copy_to_user(t, (void *)waddr, &w, 4); }
+                }
+            }
+        }
+        return (int)ready;
+    }
     case 240: { /* futex(addr, op, val, ...): single-threaded no-op */
         return 0;
     }
@@ -2392,9 +2443,10 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     case 367:  /* getsockname */
     case 368:  /* getpeername */
     case 373:  /* shutdown */
-    case 365:  /* getsockopt */
     case 366:  /* setsockopt */
         return 0;
+    case 365:  /* getsockopt(fd, level, optname, optval, optlen) */
+        return lx_getsockopt(t, a3, a4);
     case 362: { /* connect(fd, sockaddr, addrlen) */
         return lx_connect(t, (int)a0, a1);
     }
@@ -2426,8 +2478,9 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         case 7:  /* getpeername */
         case 13: /* shutdown */
         case 14: /* setsockopt */
-        case 15: /* getsockopt */
             return 0;
+        case 15: /* getsockopt(fd, level, optname, optval, optlen) */
+            return lx_getsockopt(t, av[3], av[4]);
         case 5:  /* accept */
         case 8:  /* socketpair */
             return -LX_ENOSYS;
@@ -5083,14 +5136,11 @@ static int ce_load_into(task_t *t, int slot, const char *path, int argc,
      * i386 SysV frame [argc, argv..., NULL, envp=NULL, auxv AT_NULL,0]. */
     static uint32_t argv_ptr[CE_ARGC_MAX];
     int an = argc > CE_ARGC_MAX - 1 ? CE_ARGC_MAX - 1 : argc;
-    uint32_t sp = USER_STACK_TOP - 0x10;
-    for (int i = 0; i < an; i++) {
-        const char *s = (argv && argv[i]) ? argv[i] : "";
-        uint32_t l = 0; while (s[l] && l < 64) l++;
-        sp -= l + 1;
-        k2u_copy(&t->space, sp, s, l + 1);
-        argv_ptr[i] = sp;
-    }
+    /* Measure the total argv string length (bounded) so the frame can be
+     * reserved FIRST below the strings, with a 16 B slack -- the old model
+     * grew strings down from the top and sized the frame off the bottom; the
+     * under-counted frame bytes (missing one envp word) plus tight alignment
+     * let the frame writes bleed into the leading bytes of the longest argv. */
     uint32_t usp;
     if (t->abi_linux) {
         /* i386 SysV frame: argc, argv..., NULL, envp=NULL, auxv pairs, AT_NULL.
@@ -5109,7 +5159,21 @@ static int ce_load_into(task_t *t, int slot, const char *path, int argc,
             { AT_NULL,   0 },
         };
         uint32_t naux = sizeof(auxv) / sizeof(auxv[0]);
-        usp = (sp - (uint32_t)(an + 2u + naux * 2u) * 4u) & ~15u;
+        /* argv strings first, grown down from the stack top. */
+        uint32_t sp = USER_STACK_TOP - 0x10;
+        for (int i = 0; i < an; i++) {
+            const char *s = (argv && argv[i]) ? argv[i] : "";
+            uint32_t l = 0; while (s[l] && l < 64) l++;
+            sp -= l + 1;
+            k2u_copy(&t->space, sp, s, l + 1);
+            argv_ptr[i] = sp;
+        }
+        /* Frame below the strings.  Words: argc(1) + argv(an) + argv NULL(1) +
+         * envp NULL(1) + auxv(2*naux) = an+3+2*naux (the envp null was missed
+         * in the old count, letting the trailing AT_NULL auxv clobber the
+         * longest argv).  16 B slack above the frame, 16 B alignment. */
+        uint32_t need_words = an + 3u + naux * 2u;
+        usp = (sp - need_words * 4u - 16u) & ~15u;
         uint32_t ac = (uint32_t)an;
         k2u_copy(&t->space, usp, &ac, 4);
         for (int i = 0; i < an; i++)
@@ -5132,6 +5196,14 @@ static int ce_load_into(task_t *t, int slot, const char *path, int argc,
             aoff += 8;
         }
     } else {
+        uint32_t sp = USER_STACK_TOP - 0x10;
+        for (int i = 0; i < an; i++) {
+            const char *s = (argv && argv[i]) ? argv[i] : "";
+            uint32_t l = 0; while (s[l] && l < 64) l++;
+            sp -= l + 1;
+            k2u_copy(&t->space, sp, s, l + 1);
+            argv_ptr[i] = sp;
+        }
         uint32_t argv_arr = (sp - CE_ARGC_MAX * 4) & ~3u;
         for (int i = 0; i < an; i++)
             k2u_copy(&t->space, argv_arr + i * 4, &argv_ptr[i], 4);
