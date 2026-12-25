@@ -89,6 +89,10 @@ OPTIONAL = [
     ("/bin/l3packce.ce",      os.path.join(ROOT, "extapp", "bin", "l3packce.ce")),
     ("/bin/L3HELLO.S",        os.path.join(ROOT, "..", "tools", "l3", "samples", "l3hello.s")),
     ("/bin/TEST.JS",           os.path.join(ROOT, "node", "TEST.JS")),
+    # Links 2.30 headless browser, static i386 musl build (links-port line).
+    # Embedded fallback so `run /bin/links-musl.elf -dump <file|url>` works
+    # without a seed disk.  See docs/developer/93-设计规格/gui/links-无头浏览器-2026-12-25.md.
+    ("/bin/links-musl.elf",    os.path.join(ROOT, "extapp", "bin", "links-musl.elf")),
     ("/appdevelop/HELLO.C",    os.path.join(ROOT, "extapp", "docs", "hello_c.txt")),
     ("/bin/OCNTOOLS.CFG",      os.path.join(ROOT, "extapp", "ocntools.cfg")),
     ("/bin/DEMO." + chr(99) + chr(115) + chr(99),
