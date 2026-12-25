@@ -1,0 +1,191 @@
+[
+  {
+    "host": "www.baidu.com",
+    "http_status": "200",
+    "bytes": "2443",
+    "curl_rc": 0,
+    "tls": {
+      "chain": [
+        {
+          "depth": 0,
+          "subject": "CN = www.baidu.com",
+          "issuer": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "pkey": "PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256",
+          "validity": "NotBefore: Dec 25 10:42:04 2026 GMT; NotAfter: Dec 25 11:42:04 2027 GMT"
+        },
+        {
+          "depth": 1,
+          "subject": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "issuer": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "pkey": "PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256",
+          "validity": "NotBefore: Jul 12 06:38:07 2026 GMT; NotAfter: Jul  4 06:38:07 2056 GMT"
+        }
+      ],
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "temp_key": "X25519, 253 bits",
+      "sclient_ok": true
+    }
+  },
+  {
+    "host": "httpbin.org",
+    "http_status": "200",
+    "bytes": "8632",
+    "curl_rc": 0,
+    "tls": {
+      "chain": [
+        {
+          "depth": 0,
+          "subject": "CN = httpbin.org",
+          "issuer": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "pkey": "PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256",
+          "validity": "NotBefore: Dec 25 05:37:09 2026 GMT; NotAfter: Dec 25 06:37:09 2027 GMT"
+        },
+        {
+          "depth": 1,
+          "subject": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "issuer": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "pkey": "PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256",
+          "validity": "NotBefore: Jul 12 06:38:07 2026 GMT; NotAfter: Jul  4 06:38:07 2056 GMT"
+        }
+      ],
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "temp_key": "X25519, 253 bits",
+      "sclient_ok": true
+    }
+  },
+  {
+    "host": "cloudflare.com",
+    "http_status": "301",
+    "bytes": "167",
+    "curl_rc": 0,
+    "tls": {
+      "chain": [
+        {
+          "depth": 0,
+          "subject": "CN = cloudflare.com",
+          "issuer": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "pkey": "PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256",
+          "validity": "NotBefore: Dec 25 07:18:35 2026 GMT; NotAfter: Dec 25 08:18:35 2027 GMT"
+        },
+        {
+          "depth": 1,
+          "subject": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "issuer": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "pkey": "PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256",
+          "validity": "NotBefore: Jul 12 06:38:07 2026 GMT; NotAfter: Jul  4 06:38:07 2056 GMT"
+        }
+      ],
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "temp_key": "X25519, 253 bits",
+      "sclient_ok": true
+    }
+  },
+  {
+    "host": "bing.com",
+    "http_status": "301",
+    "bytes": "0",
+    "curl_rc": 0,
+    "tls": {
+      "chain": [
+        {
+          "depth": 0,
+          "subject": "CN = bing.com",
+          "issuer": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "pkey": "PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256",
+          "validity": "NotBefore: Dec 25 10:11:00 2026 GMT; NotAfter: Dec 25 11:11:00 2027 GMT"
+        },
+        {
+          "depth": 1,
+          "subject": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "issuer": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "pkey": "PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256",
+          "validity": "NotBefore: Jul 12 06:38:07 2026 GMT; NotAfter: Jul  4 06:38:07 2056 GMT"
+        }
+      ],
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "temp_key": "X25519, 253 bits",
+      "sclient_ok": true
+    }
+  },
+  {
+    "host": "github.com",
+    "http_status": "200",
+    "bytes": "532015",
+    "curl_rc": 0,
+    "tls": {
+      "chain": [
+        {
+          "depth": 0,
+          "subject": "CN = github.com",
+          "issuer": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "pkey": "PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256",
+          "validity": "NotBefore: Dec 25 07:07:05 2026 GMT; NotAfter: Dec 25 08:07:05 2027 GMT"
+        },
+        {
+          "depth": 1,
+          "subject": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "issuer": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "pkey": "PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256",
+          "validity": "NotBefore: Jul 12 06:38:07 2026 GMT; NotAfter: Jul  4 06:38:07 2056 GMT"
+        }
+      ],
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "temp_key": "X25519, 253 bits",
+      "sclient_ok": true
+    }
+  },
+  {
+    "host": "www.qq.com",
+    "http_status": "501",
+    "bytes": "325",
+    "curl_rc": 0,
+    "tls": {
+      "chain": [
+        {
+          "depth": 0,
+          "subject": "CN = www.qq.com",
+          "issuer": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "pkey": "PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256",
+          "validity": "NotBefore: Dec 25 10:30:43 2026 GMT; NotAfter: Dec 25 11:30:43 2027 GMT"
+        },
+        {
+          "depth": 1,
+          "subject": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "issuer": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "pkey": "PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256",
+          "validity": "NotBefore: Jul 12 06:38:07 2026 GMT; NotAfter: Jul  4 06:38:07 2056 GMT"
+        }
+      ],
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "temp_key": "X25519, 253 bits",
+      "sclient_ok": true
+    }
+  },
+  {
+    "host": "example.com",
+    "http_status": "200",
+    "bytes": "577",
+    "curl_rc": 0,
+    "tls": {
+      "chain": [
+        {
+          "depth": 0,
+          "subject": "CN = example.com",
+          "issuer": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "pkey": "PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256",
+          "validity": "NotBefore: Dec 25 07:37:31 2026 GMT; NotAfter: Dec 25 08:37:31 2027 GMT"
+        },
+        {
+          "depth": 1,
+          "subject": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "issuer": "C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA",
+          "pkey": "PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256",
+          "validity": "NotBefore: Jul 12 06:38:07 2026 GMT; NotAfter: Jul  4 06:38:07 2056 GMT"
+        }
+      ],
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "temp_key": "X25519, 253 bits",
+      "sclient_ok": true
+    }
+  }
+]

@@ -1,0 +1,60 @@
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN = cloudflare.com
+   i:C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA
+   a:PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256
+   v:NotBefore: Dec 25 07:18:35 2026 GMT; NotAfter: Dec 25 08:18:35 2027 GMT
+-----BEGIN CERTIFICATE-----
+MIIB8DCCAZagAwIBAgIQUgWjPRxryzHNDi5Y7IW9iDAKBggqhkjOPQQDAjBoMQsw
+CQYDVQQGEwJDTjEQMA4GA1UECAwHQmVpamluZzEQMA4GA1UEBwwHQmVpamluZzET
+MBEGA1UECgwKdm9sY2VuZ2luZTEgMB4GA1UEAwwXYWxiLW91dGJvdW5kLWdhdGV3
+YXkgQ0EwHhcNMjYxMjI1MDcxODM1WhcNMjcxMjI1MDgxODM1WjAZMRcwFQYDVQQD
+Ew5jbG91ZGZsYXJlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABEO/cWbY
+aA+czi7zTQ5TtHNtBgyt9KuH+Sk9DcffDZK9PRQnPU/PKopAvghnE4BlY6RiGgH0
+90jyXcu8iZ5U4uSjcTBvMA4GA1UdDwEB/wQEAwIFoDATBgNVHSUEDDAKBggrBgEF
+BQcDATAMBgNVHRMBAf8EAjAAMB8GA1UdIwQYMBaAFGyKbCTuIN7TWdKBIGy3DecF
+QVaoMBkGA1UdEQQSMBCCDmNsb3VkZmxhcmUuY29tMAoGCCqGSM49BAMCA0gAMEUC
+IEk/12NhsoyZvOI06zkGEXyw4s7sGCPR7Nz9BKK5c6gjAiEAvcd1eiOuxMPZVaNN
+YNus9IPFZUsiJRzcsd2UatcBPRs=
+-----END CERTIFICATE-----
+ 1 s:C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA
+   i:C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA
+   a:PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256
+   v:NotBefore: Jul 12 06:38:07 2026 GMT; NotAfter: Jul  4 06:38:07 2056 GMT
+-----BEGIN CERTIFICATE-----
+MIICNjCCAd2gAwIBAgIUUCH7Ye52ueoGtCLa5DNOWx+VLPIwCgYIKoZIzj0EAwIw
+aDELMAkGA1UEBhMCQ04xEDAOBgNVBAgMB0JlaWppbmcxEDAOBgNVBAcMB0JlaWpp
+bmcxEzARBgNVBAoMCnZvbGNlbmdpbmUxIDAeBgNVBAMMF2FsYi1vdXRib3VuZC1n
+YXRld2F5IENBMCAXDTI2MDcxMjA2MzgwN1oYDzIwNTYwNzA0MDYzODA3WjBoMQsw
+CQYDVQQGEwJDTjEQMA4GA1UECAwHQmVpamluZzEQMA4GA1UEBwwHQmVpamluZzET
+MBEGA1UECgwKdm9sY2VuZ2luZTEgMB4GA1UEAwwXYWxiLW91dGJvdW5kLWdhdGV3
+YXkgQ0EwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAReiYZYslimpL0pym4a1W+K
+bzpc9uVASVbvC+dXxa8q7Hddgqlk/KVUHKEPjEcVKsdEKQcXQSJfvUVhGXUTWNpH
+o2MwYTAfBgNVHSMEGDAWgBRsimwk7iDe01nSgSBstw3nBUFWqDAPBgNVHRMBAf8E
+BTADAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUbIpsJO4g3tNZ0oEgbLcN
+5wVBVqgwCgYIKoZIzj0EAwIDRwAwRAIgcxbjDvN3R/TpWkrLFYAdeuXaWpsnA+HS
+6f35Ujxqe74CIGBroVWF1ZT6XLjhtgt4PXnefg6jPwXifDv4IR9ThmM5
+-----END CERTIFICATE-----
+---
+Server certificate
+subject=CN = cloudflare.com
+issuer=C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA
+---
+No client certificate CA names sent
+Peer signing digest: SHA256
+Peer signature type: ECDSA
+Server Temp Key: X25519, 253 bits
+---
+SSL handshake has read 1381 bytes and written 396 bytes
+Verification: OK
+---
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+Server public key is 256 bit
+Secure Renegotiation IS NOT supported
+Compression: NONE
+Expansion: NONE
+No ALPN negotiated
+Early data was not sent
+Verify return code: 0 (ok)
+---

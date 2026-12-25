@@ -408,6 +408,21 @@ static int oid_eq(const uint8_t *v, int vl, const uint8_t *oid, int ol) {
 static const uint8_t OID_RSA_ENC[]  = {0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x01};
 static const uint8_t OID_SECP256R1[]= {0x2a,0x86,0x48,0xce,0x3d,0x03,0x01,0x07};
 static const uint8_t OID_EC_PUBKEY[]= {0x2a,0x86,0x48,0xce,0x3d,0x02,0x01};   /* 1.2.840.10045.2.1 id-ecPublicKey */
+/* Certificate signatureAlgorithm OIDs (RSA PKCS#1 v1.5, ECDSA). */
+static const uint8_t OID_RSA_SHA1[]   = {0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x05}; /* 1.2.840.113549.1.1.5 */
+static const uint8_t OID_RSA_SHA256[] = {0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x0b}; /* 1.2.840.113549.1.1.11 */
+static const uint8_t OID_RSA_SHA384[] = {0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x0c}; /* 1.2.840.113549.1.1.12 */
+static const uint8_t OID_RSA_SHA512[] = {0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x0d}; /* 1.2.840.113549.1.1.13 */
+static const uint8_t OID_ECDSA_SHA256[] = {0x2a,0x86,0x48,0xce,0x3d,0x04,0x03,0x02};  /* 1.2.840.10045.4.3.2 */
+static const uint8_t OID_ECDSA_SHA384[] = {0x2a,0x86,0x48,0xce,0x3d,0x04,0x03,0x03};  /* 1.2.840.10045.4.3.3 */
+static const uint8_t OID_ECDSA_SHA512[] = {0x2a,0x86,0x48,0xce,0x3d,0x04,0x03,0x04};  /* 1.2.840.10045.4.3.4 */
+
+/* signatureAlgorithm class + digest, parsed from the certificate OID. */
+enum {
+    SIG_UNKNOWN = 0,
+    SIG_RSA_SHA1, SIG_RSA_SHA256, SIG_RSA_SHA384, SIG_RSA_SHA512,
+    SIG_ECDSA_SHA256, SIG_ECDSA_SHA384, SIG_ECDSA_SHA512
+};
 static const uint8_t OID_CN[]       = {0x55,0x04,0x03};
 static const uint8_t OID_SAN[]      = {0x55,0x1d,0x11};   /* 2.5.29.17 id-ce-subjectAltName */
 static const uint8_t OID_BC[]       = {0x55,0x1d,0x13};   /* 2.5.29.19 id-ce-basicConstraints */
@@ -431,6 +446,7 @@ typedef struct {
     uint8_t  tbs[2048]; int tbs_len;           /* signed TBSCertificate bytes */
     uint8_t  cert_sig[256]; int cert_siglen;
     int      cert_sig_rsa;
+    int      sig_alg;            /* SIG_* signatureAlgorithm of this cert */
     /* X.509 extensions parsed for chain validation. */
     int      has_bc;       /* BasicConstraints present */
     int      is_ca;        /* BasicConstraints cA TRUE */
@@ -648,6 +664,14 @@ static int cert_parse_one(const uint8_t *cert, int certlen, tls_cert_t *c) {
     int ooff = a_vo; uint8_t oid_tag; int o_vo, o_vl;
     if (der_child(cert, a_vo + a_vl, &ooff, &oid_tag, &o_vo, &o_vl) != 0) return -__LINE__;
     c->cert_sig_rsa = oid_eq(cert + o_vo, o_vl, OID_RSA_ENC, 9);
+    c->sig_alg = SIG_UNKNOWN;
+    if      (oid_eq(cert + o_vo, o_vl, OID_RSA_SHA1,   9)) c->sig_alg = SIG_RSA_SHA1;
+    else if (oid_eq(cert + o_vo, o_vl, OID_RSA_SHA256, 9)) c->sig_alg = SIG_RSA_SHA256;
+    else if (oid_eq(cert + o_vo, o_vl, OID_RSA_SHA384, 9)) c->sig_alg = SIG_RSA_SHA384;
+    else if (oid_eq(cert + o_vo, o_vl, OID_RSA_SHA512, 9)) c->sig_alg = SIG_RSA_SHA512;
+    else if (oid_eq(cert + o_vo, o_vl, OID_ECDSA_SHA256, 8)) c->sig_alg = SIG_ECDSA_SHA256;
+    else if (oid_eq(cert + o_vo, o_vl, OID_ECDSA_SHA384, 8)) c->sig_alg = SIG_ECDSA_SHA384;
+    else if (oid_eq(cert + o_vo, o_vl, OID_ECDSA_SHA512, 8)) c->sig_alg = SIG_ECDSA_SHA512;
 
     /* signatureValue BIT STRING */
     uint8_t bs_tag; int b_vo, b_vl;
@@ -773,42 +797,81 @@ static int ecdsa_decode_rs(const uint8_t *sig, int siglen, uint8_t rs[64]) {
     return 0;
 }
 
-static int verify_ecdsa(const uint8_t pub[64], const uint8_t digest[32],
+/* Compute the digest matching a certificate signatureAlgorithm; returns the
+ * digest length (20/32/48/64).  Unknown algorithms fall back to SHA-256. */
+static int sig_alg_digest(int alg, const uint8_t *data, int dlen, uint8_t *out) {
+    switch (alg) {
+    case SIG_RSA_SHA1:
+        crypto_sha1(out, data, (uint32_t)dlen); return 20;
+    case SIG_RSA_SHA384:
+    case SIG_ECDSA_SHA384:
+        crypto_sha384(out, data, (uint64_t)dlen); return 48;
+    case SIG_RSA_SHA512:
+    case SIG_ECDSA_SHA512:
+        crypto_sha512(out, data, (uint64_t)dlen); return 64;
+    case SIG_RSA_SHA256:
+    case SIG_ECDSA_SHA256:
+    case SIG_UNKNOWN:
+    default:
+        sha256(out, data, (uint32_t)dlen); return 32;
+    }
+}
+
+static int verify_ecdsa(const uint8_t pub[64], const uint8_t *digest, int digest_len,
                         const uint8_t *sig, int siglen) {
     uint8_t rs[64];
     if (ecdsa_decode_rs(sig, siglen, rs) != 0) return -1;
-    return uECC_verify(pub, digest, 32, rs, uECC_secp256r1()) ? 0 : -1;
+    /* uECC P-256 internal state holds 32 bytes; truncate any longer digest
+     * (ECDSA leftmost n-bit truncation, per ANSI X9.62). */
+    unsigned hs = digest_len < 32 ? (unsigned)digest_len : 32u;
+    return uECC_verify(pub, digest, hs, rs, uECC_secp256r1()) ? 0 : -1;
 }
 
 /* RSA verify with the modulus zero-padded to the 256-byte RSA-2048 width so
  * the PKCS#1 v1.5 encoding length k matches the raw certificate signature. */
 static int rsa_verify_padded(const tls_cert_t *k, const uint8_t *sig, int siglen,
-                              const uint8_t digest[32]) {
+                             const uint8_t *digest, int digest_len, int sig_alg) {
     uint8_t n256[256];
     if (k->rsa_nlen <= 0 || k->rsa_nlen > 256) return -1;
     for (int i = 0; i < 256; i++) n256[i] = 0;
     memcpy(n256 + 256 - k->rsa_nlen, k->rsa_n, k->rsa_nlen);
-    return crypto_rsa_pkcs1_sha256_verify(n256, 256, k->rsa_e, k->rsa_elen,
-                                           sig, siglen, digest);
+    switch (sig_alg) {
+    case SIG_RSA_SHA1:
+        return crypto_rsa_pkcs1_sha1_verify(n256, 256, k->rsa_e, k->rsa_elen,
+                                            sig, siglen, digest);
+    case SIG_RSA_SHA384:
+        return crypto_rsa_pkcs1_sha384_verify(n256, 256, k->rsa_e, k->rsa_elen,
+                                               sig, siglen, digest);
+    case SIG_RSA_SHA512:
+        return crypto_rsa_pkcs1_sha512_verify(n256, 256, k->rsa_e, k->rsa_elen,
+                                               sig, siglen, digest);
+    case SIG_RSA_SHA256:
+    default:
+        return crypto_rsa_pkcs1_sha256_verify(n256, 256, k->rsa_e, k->rsa_elen,
+                                              sig, siglen, digest);
+    }
 }
 
 /* Verify child's outer certificate signature with the parent public key. */
 static int cert_signed_by(const tls_cert_t *child, const tls_cert_t *parent) {
-    uint8_t digest[32];
-    sha256(digest, child->tbs, child->tbs_len);
+    uint8_t digest[64];
+    int dl = sig_alg_digest(child->sig_alg, child->tbs, child->tbs_len, digest);
     if (parent->is_rsa)
-        return rsa_verify_padded(parent, child->cert_sig, child->cert_siglen, digest);
-    return verify_ecdsa(parent->ec_pub, digest, child->cert_sig, child->cert_siglen);
+        return rsa_verify_padded(parent, child->cert_sig, child->cert_siglen,
+                                 digest, dl, child->sig_alg);
+    return verify_ecdsa(parent->ec_pub, digest, dl, child->cert_sig, child->cert_siglen);
 }
 
-/* Verify the ServerKeyExchange signature with the leaf public key. */
+/* Verify the ServerKeyExchange signature with the leaf public key.  In TLS1.2
+ * the SKE signature is computed over the handshake params with SHA-256 (the
+ * fixed TLS1.2 transcript hash), independent of the leaf certificate's sigAlg. */
 static int leaf_verify_ske(const tls_cert_t *leaf, const uint8_t *params, int plen,
                            const uint8_t *sig, int siglen) {
     uint8_t digest[32];
     sha256(digest, params, plen);
     if (leaf->is_rsa)
-        return rsa_verify_padded(leaf, sig, siglen, digest);
-    return verify_ecdsa(leaf->ec_pub, digest, sig, siglen);
+        return rsa_verify_padded(leaf, sig, siglen, digest, 32, SIG_RSA_SHA256);
+    return verify_ecdsa(leaf->ec_pub, digest, 32, sig, siglen);
 }
 
 /* ---- hostname matching (SAN dNSName, then CN; leftmost wildcard) ---- */

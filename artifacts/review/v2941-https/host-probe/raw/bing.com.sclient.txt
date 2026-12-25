@@ -1,0 +1,60 @@
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN = bing.com
+   i:C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA
+   a:PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256
+   v:NotBefore: Dec 25 10:11:00 2026 GMT; NotAfter: Dec 25 11:11:00 2027 GMT
+-----BEGIN CERTIFICATE-----
+MIIB5DCCAYqgAwIBAgIQXq2o/wuj5HK0rJgTRkjJ6TAKBggqhkjOPQQDAjBoMQsw
+CQYDVQQGEwJDTjEQMA4GA1UECAwHQmVpamluZzEQMA4GA1UEBwwHQmVpamluZzET
+MBEGA1UECgwKdm9sY2VuZ2luZTEgMB4GA1UEAwwXYWxiLW91dGJvdW5kLWdhdGV3
+YXkgQ0EwHhcNMjYxMjI1MTAxMTAwWhcNMjcxMjI1MTExMTAwWjATMREwDwYDVQQD
+EwhiaW5nLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABEor1ZWIvKUEYr7A
+pmg5br6c8nBl9H4E8nbHU520l9YkDzkreflf2E183zpzPqWAaTlLg45sFAEml8fU
+Q/5FWCyjazBpMA4GA1UdDwEB/wQEAwIFoDATBgNVHSUEDDAKBggrBgEFBQcDATAM
+BgNVHRMBAf8EAjAAMB8GA1UdIwQYMBaAFGyKbCTuIN7TWdKBIGy3DecFQVaoMBMG
+A1UdEQQMMAqCCGJpbmcuY29tMAoGCCqGSM49BAMCA0gAMEUCIQCGTNEMeQ0n3czC
+VLhva2ea5YaEEoJWRMIv8Tl7gqVAiQIgNeAWEeblB6uweyDnWWk3Tw072PY42e4Z
+SiEy7bWRq7Q=
+-----END CERTIFICATE-----
+ 1 s:C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA
+   i:C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA
+   a:PKEY: id-ecPublicKey, 256 (bit); sigalg: ecdsa-with-SHA256
+   v:NotBefore: Jul 12 06:38:07 2026 GMT; NotAfter: Jul  4 06:38:07 2056 GMT
+-----BEGIN CERTIFICATE-----
+MIICNjCCAd2gAwIBAgIUUCH7Ye52ueoGtCLa5DNOWx+VLPIwCgYIKoZIzj0EAwIw
+aDELMAkGA1UEBhMCQ04xEDAOBgNVBAgMB0JlaWppbmcxEDAOBgNVBAcMB0JlaWpp
+bmcxEzARBgNVBAoMCnZvbGNlbmdpbmUxIDAeBgNVBAMMF2FsYi1vdXRib3VuZC1n
+YXRld2F5IENBMCAXDTI2MDcxMjA2MzgwN1oYDzIwNTYwNzA0MDYzODA3WjBoMQsw
+CQYDVQQGEwJDTjEQMA4GA1UECAwHQmVpamluZzEQMA4GA1UEBwwHQmVpamluZzET
+MBEGA1UECgwKdm9sY2VuZ2luZTEgMB4GA1UEAwwXYWxiLW91dGJvdW5kLWdhdGV3
+YXkgQ0EwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAReiYZYslimpL0pym4a1W+K
+bzpc9uVASVbvC+dXxa8q7Hddgqlk/KVUHKEPjEcVKsdEKQcXQSJfvUVhGXUTWNpH
+o2MwYTAfBgNVHSMEGDAWgBRsimwk7iDe01nSgSBstw3nBUFWqDAPBgNVHRMBAf8E
+BTADAQH/MA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQUbIpsJO4g3tNZ0oEgbLcN
+5wVBVqgwCgYIKoZIzj0EAwIDRwAwRAIgcxbjDvN3R/TpWkrLFYAdeuXaWpsnA+HS
+6f35Ujxqe74CIGBroVWF1ZT6XLjhtgt4PXnefg6jPwXifDv4IR9ThmM5
+-----END CERTIFICATE-----
+---
+Server certificate
+subject=CN = bing.com
+issuer=C = CN, ST = Beijing, L = Beijing, O = volcengine, CN = alb-outbound-gateway CA
+---
+No client certificate CA names sent
+Peer signing digest: SHA256
+Peer signature type: ECDSA
+Server Temp Key: X25519, 253 bits
+---
+SSL handshake has read 1369 bytes and written 390 bytes
+Verification: OK
+---
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+Server public key is 256 bit
+Secure Renegotiation IS NOT supported
+Compression: NONE
+Expansion: NONE
+No ALPN negotiated
+Early data was not sent
+Verify return code: 0 (ok)
+---

@@ -1,0 +1,1 @@
+system@catos:/$ curl -s https://www.baidu.com/ <!doctype html><html lang=en><head><meta charset=utf-8><link rel=icon href=dat a:,><meta name=viewport content="width=device-width,initial-scale=1"><title>Exam ple Domain</title><style>html{color-scheme:light dark;background:lighsystem@cato s:/$ 
