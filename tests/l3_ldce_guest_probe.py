@@ -43,6 +43,11 @@ def main():
     serial = None
     if "--serial" in sys.argv:
         serial = sys.argv[sys.argv.index("--serial") + 1]
+    else:
+        # v2.93.0: always capture serial to a temp file -- the per-stage exit
+        # code assertions read `[CE] exited pid=.. code=.. name=..` from it.
+        import tempfile
+        serial = os.path.join(tempfile.gettempdir(), "l3_ldce_guest_serial.txt")
 
     qemu = find_qemu(None)
     if not qemu:

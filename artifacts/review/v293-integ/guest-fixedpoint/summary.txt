@@ -1,0 +1,10 @@
+# v2.93.0 guest-side cc fixed point (catos-v2.93.0.iso, QEMU real mode)
+# cmd: sh tools/verify_bootstrap.sh --iso kernel_v25/catos.iso --out artifacts/cc-bootstrap/20261225-guest-fp --port 4821
+VERDICT: PASS  cc2.ce == cc3.ce  size=256248  md5=8861e5b09098109b77305002940e40ad
+== guest screen ==
+== stage 1 ==
+system@catos:/$ /bin/cc.ce /SRC/CC.C /BIN/CC2.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 262144 src 262144 tok 60000 data 204800 sym 1800 st 16 source: /SRC/CC.C 224680 bytes, 44706 tokens code 181554 B, data 74670 B image 256248 bytes OK -> /BIN/CC2.CE [task 1 'cc' exit(0)] system@catos:/$ 
+
+== stage 2 ==
+system@catos:/$ /BIN/CC2.CE /SRC/CC.C /BIN/CC3.CE CatOS cc -- tiny C compiler (target one) -------------------------------------- heap: code 262144 src 262144 tok 60000 data 204800 sym 1800 st 16 source: /SRC/CC.C 224680 bytes, 44706 tokens code 181554 B, data 74670 B image 256248 bytes OK -> /BIN/CC3.CE [task 1 'CC2' exit(0)] system@catos:/$ 
+
