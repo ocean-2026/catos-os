@@ -40,3 +40,10 @@
 - 症状：动画播完回命令行、输入 desktop 同样播完动画回 shell。动画能播 = VBE 模式成功，根因在 `gui_boot_login_flow()` 内部：①bootanim 阶段退出标志直接打断流程；②自动登录 `system` 缺失即 return -1 → 落 shell，屏幕无提示。
 - 已修：bootanim 退出/rc<0 记 `bootanim-skip` 并 `gui_input_reset()` 后续进桌面；`gui_session_login()` 兜底链 system/root/guest，全缺落 UID_ROOT/CAP_ALL 内置会话（`GUI:login fallback session`）；流程退出分支 `IB:boot-flow-fail why=<why>` 上屏幕。
 - 未验证：QEMU 正常启动未触发兜底（种子用户存在）；缺用户/Esc 动画窗口分支仅代码走查，下一阶段可 `userdel system`（盘上持久化）重启复核。
+
+### v2.92.8 网络/声卡/TLS 已知限制（2026-12-24，QEMU 取证，真机待复核）
+- **NIC 驱动**：e1000（8086:100E/100F/1004）与 PCnet vlance（1022:2000）可用；**vmxnet3（15AD:07B0）无驱动**，net_ready=0。推荐 VMware `ethernet0.virtualDev="e1000"`。
+- **PCnet 大响应部分收包**：小体 HTTP/HTTPS 正常，>5 KB 响应可能丢段（rx 丢包），既有驱动可靠性问题，v2.92.8 未修。
+- **TLS**：无内置根 CA 包，链签名/主机名/有效期已校，根锚点不受信（`trust=chain-hostname-noroot`）；HTTPS 路径 chunked Transfer-Encoding 与 gzip 未解组；跨 http→https 跳转不自动跟随（-7）。
+- **声卡 ES1371**：驱动匹配 1274:1371 与 1274:5000；QEMU 6.2 无 es1371 模型，真机 VMware ES1371 未实测，若走 MEM BAR/异 IRQ/寄存器偏移会在 snddiag/串口给 reject 原因，sndtest 报 UNSUPPORTED/FAIL 不假 PASS。
+- **sndtest 判据已收紧**：PCSPK/OPL2 tone-only 与缺卡一律 UNSUPPORTED(rc=3)，仅真实 PCM（SB16/ES1371/AC97/HDA/CS4231A）出帧 frames>0 且播完才 PASS(rc=0)；门禁探针需把 UNSUPPORTED 视为 SKIP。

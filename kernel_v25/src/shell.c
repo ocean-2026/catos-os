@@ -175,15 +175,20 @@ static int shell_line_noninteractive(char *arg,
  * and `&` backgrounding stay on the existing task ring/pipe path; only a
  * plain file redirect is mirrored here.  Buffer is capped so a runaway
  * builtin cannot grow it without bound; overflow truncates the tail. */
-#define SH_REDIR_BUF 8192
+#define SH_REDIR_BUF 16384
 static char  g_redir_buf[SH_REDIR_BUF];
 static uint32_t g_redir_len;
 static int   g_redir_active;
 static char  g_redir_path[FS_PATH_MAX];
 static int   g_redir_append;
+/* v2.92.8: suppress the redirect tee for a builtin that writes its payload
+ * straight to the file itself (cmd_curl).  The shared tee for help/ls/dir
+ * keeps working; this only stops that one command's framing/body from being
+ * mirrored into g_redir_buf. */
+static int g_tee_bypass;
 
 static void redir_tee_char(char c) {
-    if (!g_redir_active) return;
+    if (!g_redir_active || g_tee_bypass) return;
     if (g_redir_len < SH_REDIR_BUF - 1) g_redir_buf[g_redir_len++] = c;
 }
 
@@ -636,6 +641,24 @@ static const signed char sine32_[32] = {
    -127, -125, -117, -106,  -90,  -71,  -49,  -25
 };
 
+/* v2.92.8: verdict split by real PCM engine vs tone-only fallback.
+ *
+ * Real PCM engines: SB16 / ES1370-1371 / AC97 / HDA / CS4231A.
+ * Tone-only: PCSPK (PIT square wave), OPL2 (FM synth) -- no PCM engine.
+ *
+ * The old command could print "SNDTEST PASS" for the PIT/OPL2 fallback and
+ * even for a zero-frame submission.  New verdict:
+ *   - no ready subsystem                 -> UNSUPPORTED reason=no-hw,        rc 3
+ *   - PCSPK / OPL2 tone-only path        -> UNSUPPORTED reason=no-pcm/no-hw, rc 3
+ *   - play rc<0 / timeout / frames==0    -> FAIL,                          rc 1
+ *   - real PCM, frames>0, drained, sane  -> PASS,                         rc 0
+ * g_last_rc mirrors the serial rc so shell `$?` reflects the verdict. */
+static int sndtest_backend_is_pcm(int b) {
+    return b == SND_BACKEND_SB16 || b == SND_BACKEND_ES1371 ||
+           b == SND_BACKEND_AC97 || b == SND_BACKEND_HDA ||
+           b == SND_BACKEND_CS4231A;
+}
+
 static void cmd_sndtest(const char *arg) {
     /* v2.84:  sndtest [HZ] [MS] [RATE] [FMT] [CH] [AMP] [PAN]
      *   FMT 0 = U8, 1 = S16.  CH 1/2.  AMP = percent of full scale
@@ -659,23 +682,51 @@ static void cmd_sndtest(const char *arg) {
         if (r) rate = r;
         fmt = fm; if (c) ch = c; if (a) amp = a; pan = p;
     }
-    if (!snd_info(SND_INFO_READY)) {
-        vga_write(trs("snd: no audio backend - SNDTEST SKIP\n",
-                      "snd: 没有声卡 —— SNDTEST 跳过\n"));
-        return;
-    }
     if (ch != 1 && ch != 2) ch = 1;
     if (fmt > 1) fmt = 0;
     if (amp == 0 || amp > 100) amp = 70;
     if (pan > 2) pan = 0;
     if (rate < 4000u || rate > 96000u) rate = 22050u;
 
+    int backend = snd_info(SND_INFO_BACKEND);
+    int ready   = snd_info(SND_INFO_READY);
+
+    /* ---- branch 1: no audio subsystem detected ------------------------ */
+    if (!ready || backend == SND_BACKEND_NONE) {
+        vga_write(trs("snd: no audio backend detected -- SNDTEST UNSUPPORTED\n",
+                      "snd: 未检测到声卡 —— SNDTEST UNSUPPORTED\n"));
+        vga_write("  reason=no-hw\n");
+        ser_write("[sndtest] rc=3 reason=no-hw back=0 frames=0 native=0 irqs=0\n");
+        g_last_rc = 3;
+        return;
+    }
+
+    /* ---- branch 2: tone-only fallbacks are NOT PCM playback ------------ */
+    if (!sndtest_backend_is_pcm(backend)) {
+        const char *reason = (backend == SND_BACKEND_OPL2) ? "no-pcm" : "no-hw";
+        vga_write(trs("snd: tone-only backend (no PCM engine) -- SNDTEST UNSUPPORTED\n",
+                      "snd: 仅蜂鸣/合成器后端（无 PCM 引擎）—— SNDTEST UNSUPPORTED\n"));
+        vga_write("  reason="); vga_write(reason);
+        vga_write(" backend="); vga_write(snd_backend_name());
+        vga_write(" frames="); print_int((int)snd_info(SND_INFO_LASTFRAMES));
+        vga_write(" native="); print_int((int)snd_info(SND_INFO_NATIVE_RATE));
+        vga_write(" irqs=");   print_int((int)snd_info(SND_INFO_IRQS));
+        vga_write("\n");
+        ser_write("[sndtest] rc=3 reason="); ser_write(reason);
+        ser_hex("[sndtest] back=",   (uint32_t)backend);
+        ser_hex("[sndtest] frames=", (uint32_t)snd_info(SND_INFO_LASTFRAMES));
+        ser_hex("[sndtest] native=", (uint32_t)snd_info(SND_INFO_NATIVE_RATE));
+        ser_hex("[sndtest] irqs=",   (uint32_t)snd_info(SND_INFO_IRQS));
+        g_last_rc = 3;
+        return;
+    }
+
     uint8_t *buf = snd_dma_buffer();
     uint32_t bpf = (fmt ? 2u : 1u) * ch;
     uint32_t n = snd_udiv64((uint64_t)rate * ms, 1000u);
     if (n == 0) n = 1;
     if (n * bpf > 65536u) n = 65536u / bpf;
-    if (n == 0) { vga_write("snd: block too large\n"); return; }
+    if (n == 0) { vga_write("snd: block too large\n"); g_last_rc = 1; return; }
 
     /* One table step per 1/32 of a cycle: step = freq * 32 * 65536 / rate. */
     uint32_t step = snd_udiv64((uint64_t)freq * 32u * 65536u, rate);
@@ -708,8 +759,11 @@ static void cmd_sndtest(const char *arg) {
     int rc = snd_play_fmt(buf, n, rate, (int)fmt, (int)ch);
     if (rc < 0) {
         vga_write(trs("snd: play failed rc=", "snd: play 失败 rc=")); print_int(rc);
-        vga_write("\nSNDTEST FAIL\n");
-        ser_hex("[sndtest] rc=", (uint32_t)rc);
+        vga_write("\nSNDTEST FAIL reason=play\n");
+        ser_write("[sndtest] rc=1 reason=play back=");
+        ser_hex("", (uint32_t)backend);
+        ser_write(" play_rc="); shell_ser_sdec(rc); ser_write("\n");
+        g_last_rc = 1;
         return;
     }
     uint32_t deadline = task_uptime_ms() + 4000u;
@@ -717,6 +771,8 @@ static void cmd_sndtest(const char *arg) {
         __asm__ volatile ("hlt");
 
     int after = snd_info(SND_INFO_IRQS);
+    uint32_t frames = snd_info(SND_INFO_LASTFRAMES);
+    int busy = snd_info(SND_INFO_PLAYING);
     vga_write("snd: back=");
     vga_write(snd_backend_name());
     vga_write(" hz="); print_int((int)freq);
@@ -724,59 +780,54 @@ static void cmd_sndtest(const char *arg) {
     vga_write(" rate=");   print_int((int)rate);
     vga_write(" fmt=");    print_int((int)fmt);
     vga_write(" ch=");     print_int((int)ch);
-    vga_write(" frames="); print_int((int)snd_info(SND_INFO_LASTFRAMES));
-    vga_write(" native="); print_int(snd_info(SND_INFO_NATIVE_RATE));
+    vga_write(" frames="); print_int((int)frames);
+    vga_write(" native="); print_int((int)snd_info(SND_INFO_NATIVE_RATE));
     vga_write(" irqs=");   print_int(after - before);
+    vga_write(" busy=");  print_int(busy);
     vga_write("\n");
 
     /* Machine-readable evidence line for the host harness. */
-    ser_hex("[sndtest] back=", (uint32_t)snd_info(SND_INFO_BACKEND));
-    ser_hex("[sndtest] frames=", (uint32_t)snd_info(SND_INFO_LASTFRAMES));
-    ser_hex("[sndtest] native=", (uint32_t)snd_info(SND_INFO_NATIVE_RATE));
-    ser_hex("[sndtest] irqs=", (uint32_t)(after - before));
-    ser_hex("[sndtest] busy=", (uint32_t)snd_info(SND_INFO_PLAYING));
+    ser_hex("[sndtest] back=",   (uint32_t)backend);
+    ser_hex("[sndtest] frames=", (uint32_t)frames);
+    ser_hex("[sndtest] native=",(uint32_t)snd_info(SND_INFO_NATIVE_RATE));
+    ser_hex("[sndtest] irqs=",  (uint32_t)(after - before));
+    ser_hex("[sndtest] busy=",  (uint32_t)busy);
     /* T-2026-12-08-02: which rule ended the ES1370 block — 1 means the
      * hardware DAC1 frame counter, 0 the tick fallback, 2 the wedge cap. */
-    if (snd_info(SND_INFO_BACKEND) == SND_BACKEND_ES1371) {
+    if (backend == SND_BACKEND_ES1371) {
         ser_hex("[sndtest] progress=", (uint32_t)es1371_info(ES1371_INFO_PROGRESS));
         ser_hex("[sndtest] stopmode=", (uint32_t)(es1371_info(ES1371_INFO_STOPMODE) & 0xFF));
         ser_hex("[sndtest] stoptick=", (uint32_t)es1371_info(ES1371_INFO_ELAPSED));
         ser_hex("[sndtest] scleft=", (uint32_t)es1371_info(ES1371_INFO_SCLEFT));
     }
-    if (snd_info(SND_INFO_BACKEND) == SND_BACKEND_CS4231A) {
+    if (backend == SND_BACKEND_CS4231A) {
         ser_hex("[cs4231] mode_id=", (uint32_t)cs4231a_info(CS4231A_INFO_MODE_ID));
         ser_hex("[cs4231] version=", (uint32_t)cs4231a_info(CS4231A_INFO_VERSION));
         ser_hex("[cs4231] fmt=", (uint32_t)cs4231a_info(CS4231A_INFO_FMTWORD));
     }
-    if (snd_info(SND_INFO_BACKEND) == SND_BACKEND_OPL2) {
-        ser_hex("[opl2] fnum=", (uint32_t)opl2_info(OPL2_INFO_FNUM));
-        ser_hex("[opl2] block=", (uint32_t)opl2_info(OPL2_INFO_BLOCK));
-        ser_hex("[opl2] fcalc=", (uint32_t)opl2_info(OPL2_INFO_FREQ));
-    }
 
-    /* PCM backends must complete; software-timed ones (ES1371 looped DMA,
-     * AC97, PC speaker) are judged by their own poll state machine.
-     * v2.91: a submitted-but-zero frame count is NOT a real playback.  PASS
-     * requires a nonzero number of frames handed to the backend, the block to
-     * have stopped playing, and (for the IRQ backend) a non-zero IRQ delta. */
-    int backend = snd_info(SND_INFO_BACKEND);
-    int needs_irq = (backend == 1);
-    uint32_t frames = snd_info(SND_INFO_LASTFRAMES);
-    int completed = needs_irq ? (after > before) : 1;
-    int played = completed && !snd_info(SND_INFO_PLAYING) && frames > 0;
-    if (played) {
-        if (backend == SND_BACKEND_PCSPK || backend == SND_BACKEND_OPL2) {
-            vga_write(trs("SNDTEST PASS (tone-only: PCM not used, audio chip did NOT play this block)\n",
-                          "SNDTEST 通过（仅蜂鸣器：PCM 未使用，声卡芯片没有参与）\n"));
-        } else {
-            vga_write(trs("SNDTEST PASS (PCM via ", "SNDTEST 通过（PCM 后端 "));
-            vga_write(snd_backend_name());
-            vga_write(")\n");
-        }
+    /* Verdict.  Real PCM engine, non-zero frames, block drained, sane rate.
+     * SB16 is the only IRQ-completion backend; the others are polled. */
+    const char *reason = 0;
+    int completed = (backend == SND_BACKEND_SB16) ? (after > before) : 1;
+    if (frames == 0)            reason = "no-frames";
+    else if (busy)              reason = "timeout";
+    else if (!completed)        reason = "no-irq";
+
+    if (!reason) {
+        vga_write(trs("SNDTEST PASS (PCM via ", "SNDTEST 通过（PCM 后端 "));
+        vga_write(snd_backend_name());
+        vga_write(")\n");
+        ser_write("[sndtest] rc=0 reason=ok\n");
+        g_last_rc = 0;
+    } else {
+        vga_write(trs("SNDTEST FAIL reason=", "SNDTEST 失败 reason="));
+        vga_write(reason); vga_write("\n");
+        ser_write("[sndtest] rc=1 reason="); ser_write(reason);
+        ser_hex("[sndtest] frames=", (uint32_t)frames);
+        ser_hex("[sndtest] busy=",   (uint32_t)busy);
+        g_last_rc = 1;
     }
-    else
-        vga_write(trs("SNDTEST FAIL (incomplete block)\n",
-                      "SNDTEST 失败（块未播完）\n"));
 }
 
 /* v2.86: play <file.wav> — RIFF/WAVE 16-bit PCM playback through
@@ -3379,12 +3430,25 @@ static void cmd_snddiag(const char *arg) {
     print_int(snd_info(SND_INFO_READY));
     vga_write("  err=");
     print_int(snd_info(SND_INFO_ERROR));
-    vga_write("\n");
+    /* v2.92.8: per-probe outcome bitmap so "no card" vs "card present but
+     * init failed" is distinguishable at a glance.  bit0 hda 1 ac97 2 es1371
+     * 3 sb16 4 wss 5 opl2. */
+    uint16_t pbits = snd_probe_bits_get();
+    vga_write("  probe=");
+    print_int((int)pbits);
+    vga_write(" (hda"); print_int((int)(pbits & 1u));
+    vga_write(" ac97"); print_int((int)((pbits >> 1) & 1u));
+    vga_write(" es1371"); print_int((int)((pbits >> 2) & 1u));
+    vga_write(" sb16"); print_int((int)((pbits >> 3) & 1u));
+    vga_write(" wss"); print_int((int)((pbits >> 4) & 1u));
+    vga_write(" opl2"); print_int((int)((pbits >> 5) & 1u));
+    vga_write(")\n");
     vga_write(trs("  ISA paths are not on PCI: SB16 0x220, CS4231A 0x534\n",
                   "  ISA 路径不在 PCI 上：SB16 0x220，CS4231A 0x534\n"));
     ser_hex("[snddiag] ncand=", (uint32_t)n);
     ser_hex("[snddiag] backend=", (uint32_t)be);
     ser_hex("[snddiag] ready=", (uint32_t)snd_info(SND_INFO_READY));
+    ser_hex("[snddiag] probe=", (uint32_t)pbits);
 }
 
 static void cmd_sndinfo(char *arg) {
@@ -4330,6 +4394,17 @@ extern int net_fail_code;
 extern int net_env_vmware(void);
 static void cmd_netdiag(const char *arg) {
     (void)arg;
+    extern uint8_t net_our_ip[4];
+    extern uint8_t net_gw_ip[4];
+    extern const uint8_t *net_dns_server_get(void);
+    const uint8_t *dns = net_dns_server_get();
+    vga_write("ip=");
+    for (int i = 0; i < 4; i++) { print_int(net_our_ip[i]); if (i < 3) vga_write("."); }
+    vga_write("  gw=");
+    for (int i = 0; i < 4; i++) { print_int(net_gw_ip[i]); if (i < 3) vga_write("."); }
+    vga_write("  dns=");
+    for (int i = 0; i < 4; i++) { print_int(dns[i]); if (i < 3) vga_write("."); }
+    vga_write("\n");
     vga_write("PCI bus 0: ");
     if (netdbg_pci_count == 0) vga_write(trs("no devices\n", "无设备\n"));
     for (int i = 0; i < netdbg_pci_count; i++) {
@@ -4414,20 +4489,63 @@ static void net_why_down(void) {
 /* ---------- curl: one-shot HTTP GET ---------- */
 static void cmd_curl(const char *arg) {
     while (*arg == ' ') arg++;
+    extern int   fs_write_raw_mode(const char *path, const char *data,
+                                   uint32_t len, int append);
     if (!*arg) {
         vga_write(trs("usage: curl [http://|https://]HOST[:port][/path]\n", "用法：curl [http://|https://]HOST[:port][/路径]\n"));
         vga_write(trs("  the scheme is optional; http and https (TLS 1.2) are supported\n", "  协议头可省略；支持 http 与 https（TLS 1.2）\n"));
         vga_write("e.g.   curl example.com/      curl https://10.0.2.2:8443/   curl 10.0.2.2:8080/API.txt\n");
+        g_last_rc = 2;
         return;
     }
-    if (!net_up()) { vga_write(trs("curl: network not ready", "curl: 网络未就绪")); net_why_down(); return; }
-    static char buf[8192];
-    int n = net_http_get(arg, buf, sizeof(buf));
+    int is_https = (strncmp_(arg, "https://", 8) == 0);
+    extern uint8_t net_our_ip[4];
+    extern uint8_t net_gw_ip[4];
+    extern const uint8_t *net_dns_server_get(void);
+    /* v2.92.8: remember whether this command line carries a file redirect
+     * up front.  When redirected, curl writes the raw HTTP body straight to
+     * the file itself; the status banner / bytes line stay on screen/serial
+     * only and never enter the file.  On failure the target is left untouched. */
+    int redir       = g_redir_active;
+    int redir_append = g_redir_append;
+    const char *dest = g_redir_path;
+    if (!net_up()) {
+        g_redir_len = 0; g_redir_buf[0] = 0;
+        vga_write(trs("curl: network not ready", "curl: 网络未就绪")); net_why_down();
+        ser_write("[curl] FAIL rc=1 scheme="); ser_write(is_https ? "https" : "http");
+        ser_write("\n");
+        g_last_rc = 1;
+        return;
+    }
+    static char buf[32768];
+    int n = net_http_get(arg, buf, sizeof(buf) - 1);
+    if (n >= 0 && n < (int)sizeof(buf)) buf[n] = 0;
     if (n < 0) {
-        ser_write("[curl] FAIL rc="); shell_ser_sdec(n); ser_write("\n");
+        /* failure: do NOT write anything to the redirect target; drop any
+         * tee'd partial so redir_flush leaves the file empty/original. */
+        g_redir_len = 0; g_redir_buf[0] = 0;
+        ser_write("[curl] FAIL rc="); shell_ser_sdec(n);
+        ser_write(" scheme="); ser_write(is_https ? "https" : "http");
+        ser_write("\n");
+        g_tee_bypass = redir;
         vga_write(trs("curl: error ", "curl: 错误 "));
         print_int(n);
         vga_write(" (1=NIC 2=host 3=connect 4=http 5=resp 6=send 7=https 8=redirects 9=certificate/trust)\n");
+        if (n == -2) {
+            /* v2.92.8: DNS failure -- name, DNS server, NIC/link and our IP/gw. */
+            const uint8_t *dns = net_dns_server_get();
+            vga_write("  resolve host: "); vga_write(arg); vga_write("\n");
+            vga_write("  dns server: ");
+            for (int i = 0; i < 4; i++) { print_int(dns[i]); if (i < 3) vga_write("."); }
+            vga_write("  local ip: ");
+            for (int i = 0; i < 4; i++) { print_int(net_our_ip[i]); if (i < 3) vga_write("."); }
+            vga_write("  gw: ");
+            for (int i = 0; i < 4; i++) { print_int(net_gw_ip[i]); if (i < 3) vga_write("."); }
+            vga_write("\n");
+            ser_write("[curl] dns=");
+            ser_hex("", (uint32_t)((dns[0]<<24)|(dns[1]<<16)|(dns[2]<<8)|dns[3]));
+            ser_write("\n");
+        }
         int st = net_http_last_status();
         const char *lo = net_http_last_location();
         if (st) {
@@ -4442,23 +4560,42 @@ static void cmd_curl(const char *arg) {
             if (n == -7)
                 vga_write(trs("curl: redirected to https -- cross-scheme https redirects are not supported yet; request that https URL directly\n", "curl: 该跳转指向 https —— 暂不支持跨协议跳转到 https，请直接请求该 https 地址\n"));
         }
+        g_tee_bypass = 0;
+        g_last_rc = 1;
         return;
     }
-    vga_write("--- ");
+
     int st = net_http_last_status();
+    if (redir) {
+        /* raw body straight to the target: `>` truncates first, `>>` appends.
+         * No banner/bytes line lands in the file. */
+        if (!redir_append) fs_write_raw_mode(dest, "", 0, 0);
+        if (n > 0) fs_write_raw_mode(dest, buf, (uint32_t)n, 1);
+        g_redir_len = 0; g_redir_buf[0] = 0;
+    }
+    g_tee_bypass = redir;
+    vga_write("--- ");
     vga_write(arg);
     if (st) { vga_write(" (HTTP "); print_int(st); vga_write(")"); }
     vga_write(" ---\n");
-    vga_write(buf);
+    if (!redir) vga_write(buf);
     if (n > 0 && buf[n-1] != '\n') vga_write("\n");
     vga_write("--- "); print_int(n); vga_write(" bytes ---\n");
+    g_tee_bypass = 0;
     ser_write("[curl] OK status="); shell_ser_dec(st);
-    ser_write(" bytes="); shell_ser_dec(n); ser_write("\n");
+    ser_write(" bytes="); shell_ser_dec(n);
+    ser_write(" scheme="); ser_write(is_https ? "https" : "http");
+    /* v2.92.8: TLS peer check status.  tls.c verifies the chain signatures,
+     * hostname and expiry; no root CA bundle is embedded, so the root anchor
+     * is NOT trusted -- label that explicitly instead of claiming full verify. */
+    if (is_https) ser_write(" trust=chain-hostname-noroot");
+    ser_write("\n");
     /* 野站 HTTPS 成功打点：串口留 status/bytes 供回归探针断言（CBC 路径不在此改动）。 */
-    if (strncmp_(arg, "https://", 8) == 0) {
+    if (is_https) {
         ser_write("TLS:wild status="); shell_ser_dec(st);
         ser_write(" bytes="); shell_ser_dec(n); ser_write("\n");
     }
+    g_last_rc = 0;
 }
 
 /* ---------- ping: ICMP echo ---------- */
@@ -4585,26 +4722,47 @@ static void cmd_sshd(char *arg) {
 /* ---------- dns: resolve a hostname ---------- */
 static void cmd_dns(const char *arg) {
     while (*arg == ' ') arg++;
-    if (!*arg) { vga_write(trs("usage: dns hostname\n", "用法：dns hostname\n")); return; }
+    extern uint8_t net_our_ip[4];
+    extern uint8_t net_gw_ip[4];
+    extern const uint8_t *net_dns_server_get(void);
+    if (!*arg) {
+        vga_write(trs("usage: dns hostname\n", "用法：dns hostname\n"));
+        vga_write("  current: ip ");
+        for (int i = 0; i < 4; i++) { print_int(net_our_ip[i]); if (i < 3) vga_write("."); }
+        vga_write("  gw ");
+        for (int i = 0; i < 4; i++) { print_int(net_gw_ip[i]); if (i < 3) vga_write("."); }
+        vga_write("  dns ");
+        const uint8_t *d = net_dns_server_get();
+        for (int i = 0; i < 4; i++) { print_int(d[i]); if (i < 3) vga_write("."); }
+        vga_write("\n");
+        return;
+    }
     if (!net_up()) { vga_write(trs("dns: network not ready", "dns: 网络未就绪")); net_why_down(); return; }
+    const uint8_t *dns = net_dns_server_get();
+    vga_write("dns server=");
+    for (int i = 0; i < 4; i++) { print_int(dns[i]); if (i < 3) vga_write("."); }
+    vga_write("  host="); vga_write(arg); vga_write("\n");
     uint8_t ip[4];
     if (net_dns_lookup(arg, ip) != 0) {
         vga_write(trs("dns: could not resolve '", "dns: 无法解析 '"));
         vga_write(arg);
-        vga_write("'\n");
+        vga_write("' via DNS ");
+        for (int i = 0; i < 4; i++) { print_int(dns[i]); if (i < 3) vga_write("."); }
+        vga_write(" (check NIC link, DHCP, DNS option 6; `netcfg IP GW DNS` to set static)\n");
+        ser_write("[dns] FAIL host="); ser_write(arg);
+        ser_write(" dns="); ser_hex("", (uint32_t)((dns[0]<<24)|(dns[1]<<16)|(dns[2]<<8)|dns[3]));
+        ser_write("\n");
+        g_last_rc = 1;
         return;
     }
     vga_write(arg);
     vga_write(" -> ");
-    char t[4];
-    for (int i = 0; i < 4; i++) {
-        int d = ip[i], ti = 0;
-        if (d == 0) { vga_putc('0'); }
-        while (d > 0) { t[ti++] = (char)('0' + d % 10); d /= 10; }
-        while (ti > 0) vga_putc(t[--ti]);
-        if (i < 3) vga_putc('.');
-    }
+    for (int i = 0; i < 4; i++) { print_int(ip[i]); if (i < 3) vga_write("."); }
     vga_write("\n");
+    ser_write("[dns] OK host="); ser_write(arg);
+    ser_write(" ip="); ser_hex("", (uint32_t)((ip[0]<<24)|(ip[1]<<16)|(ip[2]<<8)|ip[3]));
+    ser_write("\n");
+    g_last_rc = 0;
 }
 
 /* ---------- udp: send a datagram, then wait for one reply ----------

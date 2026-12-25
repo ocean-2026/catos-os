@@ -835,7 +835,16 @@ int net_dhcp_once(void) {
     for (int i = 0; i < 4; i++) net_our_ip[i] = yi[i];
     for (int i = 0; i < 4; i++) net_gw_ip[i] = (gw[0] || gw[1] || gw[2] || gw[3])
                                              ? gw[i] : srv[i];
-    if (dns[0] || dns[1] || dns[2] || dns[3]) net_dns_server_set(dns);
+    /* v2.92.8: some NAT implementations (notably VMware NAT) return no DNS
+     * option 6 at all, or hand back the NAT gateway as resolver.  If DHCP
+     * gave us no DNS, fall back to the gateway instead of keeping the QEMU
+     * slirp default 10.0.2.3, which does not exist off slirp. */
+    int dns_present = (dns[0] || dns[1] || dns[2] || dns[3]);
+    if (!dns_present) {
+        for (int i = 0; i < 4; i++) dns[i] = net_gw_ip[i];
+        dns_present = (dns[0] || dns[1] || dns[2] || dns[3]);
+    }
+    if (dns_present) net_dns_server_set(dns);
     net_arp_flush();
     dhcp_ok = 1;
     return 0;

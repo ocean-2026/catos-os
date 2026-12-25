@@ -329,3 +329,6 @@ CatOS[经验] “重启仍花屏/开始菜单左上角彩色噪声”类现象�
 
 CatOS[v2.92.5][易错点] 设置页液态玻璃：半透明/模糊只能放容器层（窗口外壳/侧栏/分组卡片/控件轨道），8px 位图字所在正文、白纸面、输入框必须不透明高对比；低内存/关玻璃只留磨砂面+细边，不逐像素混合。持久化走 `/etc/style glass=on|off`（默认开），无盘 Live 只读 FS 写失败属既有现象。
 CatOS[v2.92.5][易错点] 探针 shell 下 HMP 相对鼠标落点会漂移（截图现 8×8 白方块）、开设置页后方向键钩子未挂焦点：真实点击/切页/拖拽不要靠 HMP 鼠标硬凑，改用确定性种子盘（预置 `/etc/style glass=off`）出对照态，交互路径由门禁 pixel/drag 分片覆盖。
+CatOS[v2.92.8][易错点] 探针 TEXTBOOT 种子盘：mkdisk.mkdir 对同一名字会再分配簇并再写一个根目录项，`etc` 只能 mkdir 一次再复用返回值；重复 mkdir("etc") 会让 FAT 根出现两个 etc，内核读到空的那个 → installed=no / wizard-first，命令盲打全部落空。
+CatOS[v2.92.8][易错点] 重定向 tee 捕获所有 vga_write：curl 的 `--- url (HTTP 200) ---`、`--- N bytes ---` 横幅会被 tee 进目标文件；需要干净正文的内置命令要在 redirected 时由自己直写文件，并置 g_tee_bypass 屏蔽 tee，失败分支清空 g_redir_len，不把错误文本落盘。
+CatOS[v2.92.8][经验] VMware NAT DHCP 可能不给 DNS option 6：内核在无 DNS 时回退到网关（slirp 默认 10.0.2.3 保留）；`netcfg IP GW DNS` 可静态指定。DNS 查询 3 次重试、question/answer 压缩指针已解析。

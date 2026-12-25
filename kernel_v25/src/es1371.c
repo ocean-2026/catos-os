@@ -100,6 +100,7 @@
 #include "es1371.h"
 #include "io.h"
 #include "snd.h"      /* snd_convert() in es1371_play_ex */
+#include "serial_log.h"  /* v2.92.8: probe / BAR diagnostics */
 
 /* ---- PCI configuration space (copied verbatim from net.c) ------------ */
 static uint32_t pci_cfg_read(uint8_t bus, uint8_t dev, uint8_t fn, uint8_t off) {
@@ -370,7 +371,18 @@ int es1371_probe(void) {
             if (d != PCI_DEV_ES1370 && d != PCI_DEV_ES1371) continue;
 
             uint32_t bar0 = pci_cfg_read(0, dev, fn, 0x10);
-            if (!(bar0 & 1u)) continue;   /* I/O BAR only, never MEM BAR */
+            /* v2.92.8: log every recognized Ensoniq AudioPCI slot, and a
+             * BAR mismatch, so snddiag/serial can tell "card present but
+             * the driver rejected its BAR" apart from "no card at all". */
+            ser_write("ES1371:probe slot=");
+            ser_hex("", (uint32_t)((dev << 3) | fn));
+            ser_write(" id="); ser_hex("", id);
+            ser_write(" bar0="); ser_hex("", bar0);
+            if (!(bar0 & 1u)) {
+                ser_write(" reject=mem-bar\n");
+                continue;   /* I/O BAR only, never MEM BAR */
+            }
+            ser_write(" accept=io-bar\n");
 
             es_io = (uint16_t)(bar0 & 0xFFFCu);   /* drop type bits (net.c) */
             es_irq_line = (uint8_t)(pci_cfg_read(0, dev, fn, 0x3C) & 0xFFu);
