@@ -1351,6 +1351,110 @@ CASES_DEF = [
      '    if (rt_atoi("-7") != -7) return 3;\n'
      '    return 42;\n'
      '}\n', '42'),
+    ('361-array-2d-local-decl.c', 'multi-array', 'PASS', '二维数组声明与下标读写（char op[8][64]）',
+     'int ce_main(int argc, char **argv) {\n'
+     '    char op[8][64];\n'
+     '    op[3][4] = \'x\';\n'
+     '    return op[3][4];\n'
+     '}\n', '120'),
+    ('362-array-size-const-expr.c', 'array-decay', 'PASS', '数组尺寸用常量表达式（enum 乘法+加法）',
+     'enum { N = 5, M = 4 };\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    char a[N * M + 2];\n'
+     '    a[19] = 9;\n'
+     '    return a[19];\n'
+     '}\n', '9'),
+    ('363-multi-pointer-local.c', 'type-decl', 'PASS', '一条声明并列多个局部指针 char *a, *b;',
+     'int ce_main(int argc, char **argv) {\n'
+     '    char *a, *b;\n'
+     '    a = 0; b = 0;\n'
+     '    return 42;\n'
+     '}\n', '42'),
+    ('364-multi-pointer-global.c', 'type-decl', 'PASS', '一条声明并列多个全局指针 char *ga, *gb;',
+     'char *ga, *gb;\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    ga = 0; gb = 0;\n'
+     '    return 42;\n'
+     '}\n', '42'),
+    ('365-const-pointer-increment.c', 'type-decl', 'PASS', 'const 局部指针增量赋值（char * const p; p += 2）',
+     'int ce_main(int argc, char **argv) {\n'
+     '    char s[] = "hello";\n'
+     '    char * const p = s;\n'
+     '    p += 2;\n'
+     '    return p[0];\n'
+     '}\n', '108'),
+    ('366-bare-struct-tag-param.c', 'struct-member', 'PASS', '形参裸 struct tag 按值传参（免 typedef）',
+     'struct point { int x; int y; };\n'
+     'int f(struct point p) { return p.x; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct point q; q.x = 7; q.y = 8;\n'
+     '    return f(q);\n'
+     '}\n', '7'),
+    ('367-bare-struct-tag-ptr-param.c', 'struct-member', 'PASS', '形参裸 struct tag 指针（免 typedef）',
+     'struct point { int x; int y; };\n'
+     'int f(struct point *p) { return p->x; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct point q; q.x = 7; q.y = 8;\n'
+     '    return f(&q);\n'
+     '}\n', '7'),
+    ('368-struct-byval-8b.c', 'struct-member', 'PASS', '结构体按值传参 8B（两成员求和）',
+     'struct p8 { int x; int y; };\n'
+     'int f(struct p8 q) { return q.x + q.y; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct p8 v; v.x = 5; v.y = 7;\n'
+     '    return f(v);\n'
+     '}\n', '12'),
+    ('369-struct-byval-12b.c', 'struct-member', 'PASS', '结构体按值传参 12B（三成员求和）',
+     'struct s12 { int a; int b; int c; };\n'
+     'int f(struct s12 q) { return q.a + q.b + q.c; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct s12 v; v.a = 2; v.b = 3; v.c = 4;\n'
+     '    return f(v);\n'
+     '}\n', '9'),
+    ('370-struct-byval-16b.c', 'struct-member', 'PASS', '结构体按值传参 16B（四成员求和）',
+     'struct s16 { int a; int b; int c; int d; };\n'
+     'int f(struct s16 q) { return q.a + q.b + q.c + q.d; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct s16 v; v.a = 1; v.b = 2; v.c = 3; v.d = 4;\n'
+     '    return f(v);\n'
+     '}\n', '10'),
+    ('371-struct-byval-24b.c', 'struct-member', 'PASS', '结构体按值传参 24B（六成员，首末求和）',
+     'struct s24 { int a; int b; int c; int d; int e; int f; };\n'
+     'int f(struct s24 q) { return q.a + q.f; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct s24 v; v.a = 3; v.b = 1; v.c = 1; v.d = 1; v.e = 1; v.f = 9;\n'
+     '    return f(v);\n'
+     '}\n', '12'),
+    ('372-struct-byval-nested.c', 'struct-member', 'PASS', '嵌套结构体按值传参（外层+内层成员求和）',
+     'struct inner { int u; int v; };\n'
+     'struct outer { int x; struct inner i; int z; };\n'
+     'int f(struct outer q) { return q.x + q.i.u + q.i.v + q.z; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct outer w; w.x = 1; w.i.u = 2; w.i.v = 3; w.z = 4;\n'
+     '    return f(w);\n'
+     '}\n', '10'),
+    ('373-struct-byval-array-member.c', 'struct-member', 'PASS', '含数组成员结构体按值传参',
+     'struct av { int v[3]; };\n'
+     'int f(struct av q) { return q.v[0] + q.v[1] + q.v[2]; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct av w; w.v[0] = 1; w.v[1] = 2; w.v[2] = 3;\n'
+     '    return f(w);\n'
+     '}\n', '6'),
+    ('374-union-byval.c', 'struct-member', 'PASS', 'union 按值传参并读成员',
+     'union uu { int i; char b[4]; };\n'
+     'int f(union uu q) { return q.i; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    union uu w; w.i = 42;\n'
+     '    return f(w);\n'
+     '}\n', '42'),
+    ('375-struct-byval-no-mutate.c', 'struct-member', 'PASS', '按值传参不改调用方实参（副本独立）',
+     'struct p8 { int x; int y; };\n'
+     'int f(struct p8 q) { q.x = 99; return q.y; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct p8 v; v.x = 5; v.y = 7;\n'
+     '    int r = f(v);\n'
+     '    return v.x;\n'
+     '}\n', '5'),
 ]
 
 
