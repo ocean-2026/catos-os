@@ -112,6 +112,9 @@ typedef struct render_be {
      * damage rectangle intersects that rect (otherwise the arrow flashes at
      * frame rate even while the pointer is motionless). */
     int  (*mouse_cursor_still)(int *x, int *y, int *w, int *h);
+    /* v2.95: pointer shape selector. 0 arrow, 1 move (4-way), 2 h-resize,
+     * 3 v-resize, 4 diagonal resize.  NULL = backend ignores the shape. */
+    void (*mouse_cursor_shape)(int shape);
     void (*diag)(void);
 
     /* v2.25: adjustable glyph scale (vbe24 only today).  NULL = fixed

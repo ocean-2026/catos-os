@@ -325,25 +325,18 @@ static void st_load(void) {
      * 明暗模式只在「原本的主题」下参与选令牌。 */
     skin_sel = (gui_probe_skin_override >= 0) ? gui_probe_skin_override : cdeconf_skin();
     if (skin_sel < 0 || skin_sel >= FLAVOR_N) skin_sel = FLAVOR_CLASSIC;
-    enum gui_token tok = skin_sel != FLAVOR_CLASSIC
-                       ? gui_flavor_token(skin_sel, theme_mode == 1)
-                       : (theme_mode == 1 ? TOK_LIGHT : TOK_DARK);
+    enum gui_token tok = gui_flavor_token(skin_sel, theme_mode == 1);
     gui_theme_set(tok);
     anim_reduced(g_anim_on ? 0 : 1);
 }
 
 /* ---- 主题 / 强调色 / 语言 应用 ---------------------------------------------- */
 
-static enum gui_token st_theme_token(int mode) {
-    return mode == 1 ? TOK_LIGHT : TOK_DARK;
-}
-
 static void st_apply_theme(void) {
     const char *k = theme_mode == 1 ? "light" : theme_mode == 2 ? "dark" : "auto";
     st_save_kv(ST_CDE_PATH, "theme", k);
-    /* v2.92：小清新 / 上游主题为固定配色，明暗偏好只回写、不改当前风格令牌。 */
-    if (skin_sel != FLAVOR_CLASSIC) return;
-    gui_theme_set(st_theme_token(theme_mode));
+    /* v2.95：明暗模式对全部主题档生效（High Contrast 自身忽略明暗）。 */
+    gui_theme_set(gui_flavor_token(skin_sel, theme_mode == 1));
 }
 
 #define ST_ACCENT_N 4
@@ -356,7 +349,6 @@ static const char *const st_accent_hex[ST_ACCENT_N] = {
 
 static void st_apply_accent(int idx) {
     if (idx < 0 || idx >= ST_ACCENT_N) return;
-    if (skin_sel != FLAVOR_CLASSIC) return;   /* v2.92：个性化主题自带固定强调色 */
     accent_idx = idx;
     if (ro_mode_active()) { ro_mode_block("修改设置 / change setting"); return; }
     pal_set_rgb(PAL_ACCENT, st_accent_rgb[idx]);
@@ -609,6 +601,9 @@ static block_id st_row(block_id card, const char *title_en, const char *title_zh
     blk_spec lcol = st_panel(LAYER_WORK, 0, 0, 0);
     lcol.gap = 2;
     lcol.align_cross = XALN_START;
+    /* v2.95：左列容器不铺 panel 底——否则在卡片/玻璃磨砂面上会切出一块比卡面
+     * 更深的子矩形（用户截图"文字黑底块"）。文字叶子自身透明，列容器只需排布。 */
+    lcol.role_bg = ROLE_NONE; lcol.bg = 0;
     block_id lc = b_column(row, &lcol);
     blk_spec t = st_panel(LAYER_WORK, 0, 16, 0);
     t.font_size = 0;
@@ -838,17 +833,19 @@ static void st_build_notif(block_id vp) {
 
 /* ---- 个性化页（v2.92：三套主题包） ----------------------------------------------- */
 
-static const char *skin_en[FLAVOR_N]   = { "Original", "Fresh", "Upstream" };
-static const char *skin_zh[FLAVOR_N]   = { "原本的主题", "小清新", "上游主题" };
+static const char *skin_en[FLAVOR_N]   = { "Original", "Fresh", "Upstream", "High Contrast" };
+static const char *skin_zh[FLAVOR_N]   = { "原本的主题", "小清新", "上游主题", "高对比度" };
 static const char *skin_desc_en[FLAVOR_N] = {
     "Classic dark UI, as before",
     "Mint palette, rounded, patterned",
-    "Upstream grey-blue classic"
+    "Upstream grey-blue classic",
+    "Black background, yellow outline, maximum contrast"
 };
 static const char *skin_desc_zh[FLAVOR_N] = {
     "经典深色界面，保持原有观感",
     "薄荷奶油配色、圆角与波点壁纸",
-    "复刻上游灰蓝经典窗与开始菜单"
+    "复刻上游灰蓝经典窗与开始菜单",
+    "黑底黄描边，最高对比度"
 };
 
 static void st_vgrad(int x, int y, int w, int h, uint32_t a, uint32_t b, int bands) {
@@ -879,6 +876,12 @@ static void st_skin_prev_render(block_id id) {
         content = 0xFFFFFFu; ta = 0x496F9Fu; tb = 0x3B6295u; tfg = 0xFFFFFFu;
         ba = 0x476DA2u; bb = 0x304F7Cu; accent = 0x5A93D5u; txt = 0x1F2937u;
         dc[0] = dc[1] = dc[2] = 0xD1D5DBu;
+        rad = 0; tb_h = 9;
+    } else if (i == FLAVOR_HIGH_CONTRAST) {
+        dtop = 0x000000u; dbot = 0x000000u; face = 0x101010u; frame = 0xFFFF00u;
+        content = 0x101010u; ta = 0x202020u; tb = 0x202020u; tfg = 0xFFFFFFu;
+        ba = 0x202020u; bb = 0x202020u; accent = 0xFFFF00u; txt = 0xFFFFFFu;
+        dc[0] = 0xE5484Du; dc[1] = 0xF5B400u; dc[2] = 0x30B34Cu;
         rad = 0; tb_h = 9;
     } else if (theme_mode == 1) {           /* 原本 · 浅色 */
         dtop = 0xECECF1u; dbot = 0xE4E4ECu; face = 0xF7F7FBu; frame = 0xC8C8D6u;
@@ -1042,15 +1045,6 @@ void gui_settings_on_skin_change(int skin) {
     if (st_active) st_pending_skin = 1;
 }
 
-/* v2.92.3 P2-1: 递归置 inert（容器行 + 下拉/色板全部子块，命中与绘制同步灰化）。 */
-static void st_row_set_inert(block_id id, int inert) {
-    block *b = btable_get(id);
-    if (!b) return;
-    b->inert = inert ? 1 : 0;
-    for (block *c = b->first_child; c; c = c->next_sibling)
-        st_row_set_inert(c->id, inert);
-}
-
 static void st_build_personal(block_id vp) {
     int cw = ST_CONTENT_W - 48;
     block_id card = st_card(vp, cw);
@@ -1086,17 +1080,17 @@ static void st_build_personal(block_id vp) {
         st_txt(tcid, &ds, trs(skin_desc_en[i], skin_desc_zh[i]));
     }
 
-    /* 外观微调：明暗模式 / 强调色 —— 仅「原本的主题」生效 */
+    /* 外观微调：明暗模式 / 强调色（v2.95：对全部主题档生效；High Contrast 忽略明暗）。 */
     block_id card2 = st_card(vp, cw);
     st_card_title(card2, "Fine tuning", "外观微调");
     block_id r1 = st_row(card2, "Theme mode", "明暗模式",
-                         "Auto / Light / Dark (Original only)",
-                         "跟随系统 / 浅色 / 深色（仅原本主题）");
+                         "Auto / Light / Dark",
+                         "跟随系统 / 浅色 / 深色");
     st_push(r1);
     st_combo(r1, &def_theme);
     block_id r2 = st_row(card2, "Accent color", "强调色",
-                         "Preset palette (Original only)",
-                         "预设色板（仅原本主题）");
+                         "Preset palette",
+                         "预设色板");
     st_push(r2);
     st_accent_swatches(r2);
     /* v2.92.5 液态玻璃开关：设置页磨砂玻璃质感，可切回普通面板样式。 */
@@ -1105,12 +1099,6 @@ static void st_build_personal(block_id vp) {
                          "本设置页磨砂玻璃质感");
     st_push(rg);
     st_glass_toggle(rg);
-    /* v2.92.3 P2-1/P2-3: 小清新/上游主题自带固定配色，明暗模式与强调色不生效：
-     * 两行整体置 inert（灰化 + 禁止点击），不再呈现可操作态。 */
-    if (skin_sel != FLAVOR_CLASSIC) {
-        st_row_set_inert(r1, 1);
-        st_row_set_inert(r2, 1);
-    }
 }
 
 static void st_build_privacy(block_id vp) {

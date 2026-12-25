@@ -91,6 +91,7 @@ enum gui_flavor {
     FLAVOR_CLASSIC = 0,        /* 原本的主题 */
     FLAVOR_FRESH,              /* 小清新 */
     FLAVOR_UPSTREAM,           /* 上游主题 */
+    FLAVOR_HIGH_CONTRAST,      /* 高对比度 */
     FLAVOR_N
 };
 
@@ -100,6 +101,8 @@ enum gui_token {
     TOK_HIGH_CONTRAST,
     TOK_FRESH,                 /* v2.92 append-only：小清新 */
     TOK_UPSTREAM,              /* v2.92 append-only：上游主题 */
+    TOK_FRESH_DARK,            /* v2.95：小清新深色档 */
+    TOK_UPSTREAM_DARK,         /* v2.95：上游深色档 */
     TOK_NTOK
 };
 

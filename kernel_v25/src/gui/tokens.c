@@ -149,6 +149,64 @@ static const struct style tok_upstream = {
     .menu_sel_bg = 0xCFE7FAu, .menu_sel_fg = 0x0A1A3Fu
 };
 
+/* v2.95 小清新深色档：深薄荷炭底 + 薄荷强调色，明暗模式在 Fresh 下同样生效。 */
+static const struct style tok_fresh_dark = {
+    .fg = 0xD7EDE6u, .bg = 0x14251Fu, .accent = 0x3DB89Du,
+    .panel = 0x1D332Bu, .bar = 0x27443Au, .border = 0x3F6B5Du, .line = 0x35594Du,
+    .scale = 1, .pad = 0, .border_w = 1,
+    .radius = 0, .elevation = 0, .anim_ms = 0,
+    .radius4 = { 16, 16, 16, 16 },
+    .shadow = { 0, 16, 26, 38, 54, 72 },
+    .spacing = 8,
+    .font_small = 8, .font_body = 16, .font_title = 24, .font_display = 32,
+    .line_h = 18, .radius_hc_zero = 0, .border_w_hc = 2,
+    .muted = 0x8FB8ACu, .hover_bg = 0x244037u, .sel_bg = 0x2F6B58u, .sel_fg = 0xEAF7F2u,
+    .sidebar_bg = 0x182B24u, .toolbar_bg = 0x1F3830u, .status_bg = 0x1B3029u, .preview_bg = 0x182B24u,
+    .icon_dir = 0x57C9AEu, .icon_file = 0x9FC4B9u, .icon_image = 0xEE9C8Au,
+    .dot_close = 0xFF8F8Fu, .dot_min = 0xF7C663u, .dot_full = 0x7AD6A2u,
+    .flavor = FLAVOR_FRESH, .bevel = 0, .title_grad = 1, .desk_grad = 1,
+    .desk_pattern = 1, .bold_title = 0, .flat_geom = 0,
+    .bevel_hi = 0xFFFFFFu, .bevel_lo = 0x5E8B80u,
+    .title_a = 0x2E5648u, .title_b = 0x24453Au, .title_fg = 0xEAF7F2u,
+    .bar_a = 0x2A4E41u, .bar_b = 0x224036u, .bar_hi = 0x3F6B5Du,
+    .desk_top = 0x162922u, .desk_bot = 0x10201Bu, .desk_pat = 0x244037u, .desk_pat2 = 0x35594Du,
+    .desk_fg = 0xD7EDE6u,
+    .task_active = 0x2F6B58u, .task_idle = 0x27443Au,
+    .start_a = 0x3D8F77u, .start_b = 0x2F7560u,
+    .paper = 0x101D18u,
+    .menu_rail_bg = 0x1D332Bu, .menu_rail_fg = 0xD7EDE6u,
+    .menu_sel_bg = 0x2F6B58u, .menu_sel_fg = 0xEAF7F2u
+};
+
+/* v2.95 上游深色档：深海军蓝底 + 钢蓝标题/任务栏，保留上游 3D 凹凸语汇。 */
+static const struct style tok_upstream_dark = {
+    .fg = 0xE8EDF5u, .bg = 0x0B1A33u, .accent = 0x4F86C9u,
+    .panel = 0x1A2740u, .bar = 0x2C3A55u, .border = 0x000000u, .line = 0x8A93A6u,
+    .scale = 1, .pad = 0, .border_w = 1,
+    .radius = 0, .elevation = 0, .anim_ms = 0,
+    .radius4 = { 0, 0, 0, 0 },
+    .shadow = { 0, 0, 0, 0, 0, 0 },
+    .spacing = 8,
+    .font_small = 8, .font_body = 16, .font_title = 24, .font_display = 32,
+    .line_h = 18, .radius_hc_zero = 0, .border_w_hc = 2,
+    .muted = 0xAAB4C8u, .hover_bg = 0x26415Fu, .sel_bg = 0x3F689Eu, .sel_fg = 0xFFFFFFu,
+    .sidebar_bg = 0x232F47u, .toolbar_bg = 0x232F47u, .status_bg = 0x232F47u, .preview_bg = 0x232F47u,
+    .icon_dir = 0x7FB0F0u, .icon_file = 0xC2CBDDu, .icon_image = 0x5BBF7Au,
+    .dot_close = 0xE5484Du, .dot_min = 0xF5B400u, .dot_full = 0x30B34Cu,
+    .flavor = FLAVOR_UPSTREAM, .bevel = 1, .title_grad = 1, .desk_grad = 1,
+    .desk_pattern = 0, .bold_title = 0, .flat_geom = 1,
+    .bevel_hi = 0xFFFFFFu, .bevel_lo = 0x4B5563u,
+    .title_a = 0x33567Fu, .title_b = 0x274466u, .title_fg = 0xFFFFFFu,
+    .bar_a = 0x2E4E74u, .bar_b = 0x1F3856u, .bar_hi = 0x6E93BFu,
+    .desk_top = 0x0E2547u, .desk_bot = 0x060F1Eu, .desk_pat = 0x1D3A5Cu, .desk_pat2 = 0x162E4Au,
+    .desk_fg = 0xFFFFFFu,
+    .task_active = 0x3F689Eu, .task_idle = 0x2C4A6Eu,
+    .start_a = 0x4F86C9u, .start_b = 0x3A6AA0u,
+    .paper = 0x16223Au,
+    .menu_rail_bg = 0x1D3A5Cu, .menu_rail_fg = 0xFFFFFFu,
+    .menu_sel_bg = 0x3F689Eu, .menu_sel_fg = 0xFFFFFFu
+};
+
 const struct style *gui_token_style(enum gui_token t) {
     switch (t) {
     case TOK_DARK:           return &tok_dark;
@@ -156,6 +214,8 @@ const struct style *gui_token_style(enum gui_token t) {
     case TOK_HIGH_CONTRAST:  return &tok_hc;
     case TOK_FRESH:          return &tok_fresh;
     case TOK_UPSTREAM:       return &tok_upstream;
+    case TOK_FRESH_DARK:     return &tok_fresh_dark;
+    case TOK_UPSTREAM_DARK:  return &tok_upstream_dark;
     default:                 return &tok_dark;
     }
 }
@@ -170,9 +230,10 @@ int gui_flavor(void) {
 
 const char *gui_flavor_name(int flavor) {
     switch (flavor) {
-    case FLAVOR_FRESH:    return "fresh";
-    case FLAVOR_UPSTREAM: return "upstream";
-    default:              return "classic";
+    case FLAVOR_FRESH:           return "fresh";
+    case FLAVOR_UPSTREAM:        return "upstream";
+    case FLAVOR_HIGH_CONTRAST:   return "highcontrast";
+    default:                     return "classic";
     }
 }
 
@@ -181,8 +242,8 @@ int gui_flavor_from_name(const char *s) {
     int k = 0;
     while (s[k]) k++;
     /* 小写折叠逐字比对（freestanding 无 strcmp）。 */
-    const char *names[3] = { "classic", "fresh", "upstream" };
-    for (int f = 0; f < 3; f++) {
+    const char *names[FLAVOR_N] = { "classic", "fresh", "upstream", "highcontrast" };
+    for (int f = 0; f < FLAVOR_N; f++) {
         int i = 0;
         while (names[f][i] && s[i]) {
             char a = names[f][i], b = s[i];
@@ -208,9 +269,12 @@ uint32_t gui_mix_rgb(uint32_t ca, uint32_t cb, int t) {
 }
 
 enum gui_token gui_flavor_token(int flavor, int light_mode) {
-    if (flavor == FLAVOR_FRESH)    return TOK_FRESH;
-    if (flavor == FLAVOR_UPSTREAM) return TOK_UPSTREAM;
-    return light_mode ? TOK_LIGHT : TOK_DARK;
+    switch (flavor) {
+    case FLAVOR_FRESH:         return light_mode ? TOK_FRESH : TOK_FRESH_DARK;
+    case FLAVOR_UPSTREAM:       return light_mode ? TOK_UPSTREAM : TOK_UPSTREAM_DARK;
+    case FLAVOR_HIGH_CONTRAST:  return TOK_HIGH_CONTRAST;
+    default:                    return light_mode ? TOK_LIGHT : TOK_DARK;
+    }
 }
 
 /* 当前生效主题；绘制路径一律取这里，不允许在 UI 路径写死 RGB。 */

@@ -94,6 +94,7 @@ int       paint_clip_record_get(int i, int *x, int *y, int *w, int *h);
 /* v2.83 需求 8 探针：逐角解析结果（-1 = 贴边方角）。 */
 int       gui_corner_resolve(block *b, int corner);
 void      gui_fill_rect(int x, int y, int w, int h, uint32_t rgb);
+void      gui_fill_vgrad(int x, int y, int w, int h, uint32_t top, uint32_t bot);
 void      gui_draw_text(int x, int y, const char *txt, uint32_t fg, uint8_t scale);
 int       gui_desk_key_enter(void);
 void      gui_draw_text_utf8(int x, int y, const char *txt, uint32_t fg, uint8_t scale);
@@ -237,6 +238,7 @@ const char *gui_boot_flow_reason(void);
 void      gui_inject_wheel(int x, int y, int dz);
 block_id  gui_hit_test(int x, int y);
 int       gui_interaction_at(int x, int y, block_id *out, uint8_t *rdir);
+void      gui_probe_cursor_walk(void);
 #define GUI_IT_NONE   0
 #define GUI_IT_MOVE   1
 #define GUI_IT_RESIZE 2

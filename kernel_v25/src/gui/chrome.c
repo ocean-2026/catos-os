@@ -1811,7 +1811,8 @@ static void theme_apply_cfg_token(int skin) {
     const char *sc = cdeconf_scheme();
     int light = sc && *sc && strcmp_probe(sc, "light") == 0;
     gui_theme_set(gui_flavor_token(skin, light));
-    if (skin == FLAVOR_CLASSIC) {
+    /* v2.95：强调色对全部主题档生效（High Contrast 自身黄强调除外，由令牌固定）。 */
+    if (skin != FLAVOR_HIGH_CONTRAST) {
         unsigned argb;
         if (cdeconf_accent_rgb(&argb) == 0)
             gui_token_set_accent((uint32_t)argb);
@@ -1897,14 +1898,9 @@ void gui_skin_apply(int skin, int persist) {
  * waiting for the next gui_demo_build().  If no tree exists yet this only
  * caches the token; gui_demo_build() re-derives it from cdeconf_scheme() too. */
 void gui_theme_sync_scheme(const char *scheme) {
-    /* v2.92：小清新 / 上游主题为固定配色，终端明暗切换不得覆盖风格档。 */
-    int flv = gui_flavor();
-    if (flv == FLAVOR_FRESH)    { gui_theme_set(TOK_FRESH);    gui_force_next_frame(); return; }
-    if (flv == FLAVOR_UPSTREAM) { gui_theme_set(TOK_UPSTREAM); gui_force_next_frame(); return; }
-    if (scheme && *scheme && strcmp_probe(scheme, "light") == 0)
-        gui_theme_set(TOK_LIGHT);
-    else
-        gui_theme_set(TOK_DARK);
+    /* v2.95：明暗模式跟随 scheme；High Contrast 自身忽略明暗，令牌固定。 */
+    int light = scheme && *scheme && strcmp_probe(scheme, "light") == 0;
+    gui_theme_set(gui_flavor_token(gui_flavor(), light));
     /* I2: keep the accent= override across a theme switch. */
     {
         unsigned argb;
@@ -7659,6 +7655,7 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "hsel"))   { gui_probe_hsel(); return; }
         if (!strcmp_probe(arg, "dirty")) { gui_probe_dirty(); return; }
         if (!strcmp_probe(arg, "drag"))  { gui_probe_drag(); return; }
+        if (!strcmp_probe(arg, "cur-probe")) { gui_probe_cursor_walk(); return; }
         if (!strcmp_probe(arg, "deny"))  { gui_probe_deny(); return; }
         if (!strcmp_probe(arg, "hit"))   { gui_probe_hit(); return; }
         if (!strcmp_probe(arg, "rate"))  { gui_probe_rate(); return; }
@@ -8077,6 +8074,7 @@ void gui_shell_cmd(const char *arg) {
         if (style_contains(rest, "fresh"))         { shot_skin = 1; gui_probe_skin_override = 1; }
         else if (style_contains(rest, "upstream")) { shot_skin = 2; gui_probe_skin_override = 2; }
         else if (style_contains(rest, "classic"))  { shot_skin = 0; gui_probe_skin_override = 0; }
+        else if (style_contains(rest, "highcontrast")) { shot_skin = 3; gui_probe_skin_override = 3; }
         if (style_contains(rest, "light")) shot_tok = TOK_LIGHT;
         else if (style_contains(rest, "hc")) shot_tok = TOK_HIGH_CONTRAST;
         if (style_contains(rest, "high")) probe_tb_high = 1;
@@ -8179,7 +8177,7 @@ void gui_shell_cmd(const char *arg) {
     if (shot_appicons) gui_probe_app_icons();
     if (shot_reset) { gui_reset(); if (!free_sample && !flush_probe) gui_demo_build(); }
     if (shot_tok != TOK_DARK) gui_theme_set(shot_tok);
-    if (shot_skin >= 0) gui_theme_set(gui_flavor_token(shot_skin, 0));
+    if (shot_skin >= 0) gui_theme_set(gui_flavor_token(shot_skin, shot_tok == TOK_LIGHT));
     if (shot_style >= 0) gui_style_set(shot_style);
     if (shot_menu) {
         if (probe_search[0]) xcopy_local(menu_search, sizeof(menu_search), probe_search);
