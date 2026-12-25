@@ -166,7 +166,9 @@ CatOS[v2.92.5][经验] 液态玻璃落地范式：不推倒全局玻璃算法，
 <<<<<<< HEAD
 CatOS[B5自举cc][经验] 给自举 cc 写 freestanding 运行时：头放 `include/cc_std/` 才能被 cc 的 include 搜索目录（`include/cc_std/`、源码目录、`/SRC/`）解析，源码目录相对路径 `../runtime/xxx.h` 在宿主 shim 下 file_read 找不到；运行时函数全部 `static` 随单翻译单元摄入，避免 cc 单模块链接模型重复定义。可变参层 `va_list` 在 cc 侧是编译器内建（va_start/va_arg/va_end 由词法层直接识别），头里只给 typedef；宿主 gcc 要复用同一头时用 `#ifdef __GNUC__` 包 `#include_next <stdarg.h>` 取平台真实 va_list 与宏，cc 不预定义 __GNUC__ 会整段跳过，两套链路互不污染。
 CatOS[B5自举cc][经验] 运行时纯函数（memcpy/memset/memmove/memcmp/strlen/strcmp/strncmp/strcpy/strncpy/strchr/strrchr/strstr/atoi）用字节级循环即可被 cc 子集编译并在 ce_sim 跑出确定返回值；格式化层 rt_vsnprintf 写调用方缓冲、rt_snprintf 做可变参转发，先按位置断言 out[i] 字符，最后再整串 strcmp（cc 下对格式化缓冲的整串 strcmp 偶发误判，位置断言更稳）。
-=======
 CatOS[L3-20261224][经验] 验证 cc 自举产物不必先上 QEMU：`tests/ce_sim.py` 是宿主 i386 CE01 模拟机，可用 `--file host 客态名` 喂文件字典、`--dump-dir` 回收产物；把 cc 编出的 `.ce` 当普通子进程跑，逐段与 gcc 链产物比对 SHA-256，再跑最终 `.ce` 断言 banner/rc，即可在 ABI 级闭环自宿主链（as→packce→CE 运行）。命令封装见 `tests/l3_selfhost_test.py`。
 CatOS[L3-20261224][经验] 移植 C 程序到 cc 子集时，先拿最小探针（结构体数组成员、指针形参、一维数组下标、api->调用）在宿主 cc_host 上跑通，再整体搬；报错行号常滞后于真正出错的声明（typedef 失败会在后续函数形参处才爆），遇到 `name expected`/`expected ]` 先回查上面的类型声明与数组尺寸。
->>>>>>> feat/l3-selfhost-1224
+=======
+CatOS[linux-elf-l3][经验] 扩 ELF 加载器重定位前，先用 `readelf -r` 落盘真实二进制的类型分布（ig.elf/links.elf 全是 IRELATIVE，无 RELATIVE），再对照 `elf.h` 编号；槽内预置值是绝对链接 VA 还是相对偏移要逐条看 dump，不能照搬共享库 PIC 的 RELATIVE 假设。
+CatOS[linux-elf-l3][经验] 客态探针早期标记会被 80x25 滚动冲掉屏幕，取证以串口 breadcrumb（每号 `[lx] nr= ret=`）为准；探针脚本要保留串口落盘，不能只看 screen.txt。宿主 `-m32 -static` 头文件随环境重置会丢，缺 `bits/wordsize.h` 时重装 `gcc-multilib libc6-dev-i386`。
+>>>>>>> feat/linux-elf-l3-1224

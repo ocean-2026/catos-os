@@ -1,0 +1,1 @@
+system@catos:/$ /bin/links-musl.elf -dump /TEST.HTML Unable to find or create links config directory. Please check, that you have $ HOME variable set correctly and that you have write permission to your home dire ctory. ?Unknown file type [task 1 'links-musl' exit(1)] system@catos:/$ 

@@ -262,6 +262,8 @@ int  task_space_create(task_space_t *s) {
         s->dir = s->pt = s->pt2 = 0;
         return -1;
     }
+    s->pt3 = 0;
+    s->pt4 = 0;
     uint32_t *d  = (uint32_t *)s->dir;
     uint32_t *t  = (uint32_t *)s->pt;
     uint32_t *t2 = (uint32_t *)s->pt2;
@@ -289,13 +291,45 @@ static uint32_t *pt_for(task_space_t *s, uint32_t vaddr) {
     uint32_t pde = vaddr >> 22;
     if (pde == PDE_USER)     return (uint32_t *)s->pt;
     if (pde == PDE_USER_EXT) return (uint32_t *)s->pt2;
+    if (pde == PDE_USER_MMAP) return (uint32_t *)s->pt3;
+    if (pde == PDE_USER_EXEC || pde == PDE_USER_EXEC + 1u) return (uint32_t *)s->pt4;
+    return 0;
+}
+
+/* Lazily install the third private page table (PDE 10).  Allocated on the
+ * first Linux mmap so CE tasks pay no frame for it.  Returns 0 ok, -1 OOM. */
+int task_space_ensure_pt3(task_space_t *s) {
+    if (!s) return -1;
+    if (s->pt3) return 0;
+    uint32_t pt = frame_alloc();
+    if (!pt) return -1;
+    uint32_t *t = (uint32_t *)pt;
+    for (int i = 0; i < 1024; i++) t[i] = 0;
+    s->pt3 = pt;
+    uint32_t *d = (uint32_t *)s->dir;
+    d[PDE_USER_MMAP] = pt | 0x007u;    /* P | RW | US */
+    return 0;
+}
+
+/* Lazily install the private PT for the static-ELF link-base zone (PDE 512/513). */
+int task_space_ensure_pt4(task_space_t *s) {
+    if (!s) return -1;
+    if (s->pt4) return 0;
+    uint32_t pt = frame_alloc();
+    if (!pt) return -1;
+    uint32_t *t = (uint32_t *)pt;
+    for (int i = 0; i < 1024; i++) t[i] = 0;
+    s->pt4 = pt;
+    uint32_t *d = (uint32_t *)s->dir;
+    d[PDE_USER_EXEC]     = pt | 0x007u;
+    d[PDE_USER_EXEC + 1] = pt | 0x007u;
     return 0;
 }
 
 /* map a user virtual page (PDE 8 or 9) to a physical frame */
 int task_map_page(task_space_t *s, uint32_t vaddr, uint32_t pa, int user_writable) {
     uint32_t *t = pt_for(s, vaddr);
-    if (!t) return -1;
+    if (!t) { ser_write("[ELF] pt null va="); ser_hex("", vaddr); ser_hex(" pde=", vaddr >> 22); ser_hex(" pt4=", s->pt4); ser_write("\n"); return -1; }
     uint32_t pte = (vaddr >> 12) & 0x3FF;
     /* #D11 hardening: the allocator never hands out frames below frames_base
      * (the kernel image/.bss slice).  If a user mapping ever targets such a
@@ -399,6 +433,22 @@ void task_space_destroy(task_space_t *s) {
 #endif
         frame_free(s->pt2);
     }
+    if (s->pt3) {
+        uint32_t *t3 = (uint32_t *)s->pt3;
+        for (uint32_t i = 0; i < 1024; i++)
+            if (t3[i] & 1) { frame_free(t3[i] & ~0xFFFu);
+#ifdef CATOS_BENCH
+                _nf++;
+#endif
+            }
+        frame_free(s->pt3);
+    }
+    if (s->pt4) {
+        uint32_t *t4 = (uint32_t *)s->pt4;
+        for (uint32_t i = 0; i < 1024; i++)
+            if (t4[i] & 1) { frame_free(t4[i] & ~0xFFFu); }
+        frame_free(s->pt4);
+    }
     if (s->dir) frame_free(s->dir);
 #ifdef CATOS_BENCH
     g_sp_tab_free += perf_now() - _p1;
@@ -406,6 +456,8 @@ void task_space_destroy(task_space_t *s) {
 #endif
     s->pt = 0;
     s->pt2 = 0;
+    s->pt3 = 0;
+    s->pt4 = 0;
     s->dir = 0;
 }
 

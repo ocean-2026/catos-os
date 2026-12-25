@@ -30,9 +30,17 @@ typedef struct task_space {
     uint32_t pt;        /* user page table for PDE 8  (0x2000000..0x2400000) */
     uint32_t pt2;       /* user page table for PDE 9  (0x2400000..0x2800000),
                          * ELF images and anonymous mmap live here */
+    uint32_t pt3;       /* user page table for PDE 10 (0x2800000..0x2C00000),
+                         * Linux ELF anonymous mmap/brk spillover; lazily
+                         * allocated on first Linux mmap (CE tasks stay 0). */
+    uint32_t pt4;       /* user page table for PDE 512/513 (0x08000000..
+                         * 0x08800000), static non-PIE ELF loaded at its
+                         * link base; lazily allocated on first ET_EXEC map. */
 } task_space_t;
 
 int      task_space_create(task_space_t *s);
+int      task_space_ensure_pt3(task_space_t *s);  /* lazy PDE 10 PT install */
+int      task_space_ensure_pt4(task_space_t *s);  /* lazy PDE 512/513 PT install */
 int      task_map_page(task_space_t *s, uint32_t vaddr, uint32_t pa, int user_writable);
 int      task_unmap_page(task_space_t *s, uint32_t vaddr);   /* frees the frame */
 /* Stage 2B: clear the user PTE without freeing the frame (shared file cache). */
@@ -121,6 +129,26 @@ int    vma_contains(const vma_t *list, uint32_t addr);
 #define USER_EXT_END    0x2800000u
 #define USER_EXT_SIZE   (USER_EXT_END - USER_EXT_BASE)
 #define PDE_USER_EXT    9u
+
+/* ---- Linux ELF anonymous-mmap spillover zone (PDE 10, 4 MiB) -----------
+ * The PDE 9 anon zone is shared with ELF images and the CSO1 library
+ * zone; a static i386 musl/glibc binary plus its mmap'd heap/thread
+ * stacks needs headroom that PDE 9 cannot spare.  PDE 10 is a third
+ * private page table, allocated lazily per Linux task; CE tasks never
+ * touch it, so the legacy CE layout is unchanged. */
+#define USER_MMAP_BASE  0x2800000u
+#define USER_MMAP_END   0x2C00000u
+#define PDE_USER_MMAP   10u
+
+/* ---- static non-PIE ELF link-base zone (PDE 512/513, 128 MiB) -----------
+ * ET_EXEC images are mapped at their link-time p_vaddr (typical static i386
+ * at 0x08048000) instead of being slid into the extension arena.  Their own
+ * absolute immediates/pointer slots are valid only against that fixed base,
+ * so sliding them would break the image.  The zone spans 0x08000000..
+ * 0x08800000; the private PT is allocated lazily on the first ET_EXEC map. */
+#define USER_EXEC_BASE  0x08000000u
+#define USER_EXEC_END   0x08800000u
+#define PDE_USER_EXEC   32u      /* 0x08000000>>22 = 32; PDE 33 = 0x08400000 */
 
 /* ---- CSO1 shared-object zone (Stage 2A) -------------------------------
  * Reserved at the TOP of PDE 9 so the anonymous mmap / PIE first-fit scan

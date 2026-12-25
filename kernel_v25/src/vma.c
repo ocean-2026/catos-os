@@ -284,3 +284,50 @@ int vma_munmap(task_t *t, uint32_t addr, uint32_t len) {
     }
     return 0;
 }
+
+/* ---- Linux ELF anonymous mmap in the PDE 10 spillover zone ------------ */
+
+uint32_t vma_lx_mmap_anon(task_t *t, uint32_t len, int writable) {
+    if (!t || len == 0) return 0;
+    if (task_space_ensure_pt3(&t->space) != 0) return 0;
+    uint32_t want = VMA_GUARD_SZ + ((len + 0xFFFu) & ~0xFFFu);
+    uint32_t cur = USER_MMAP_BASE;
+    while (1) {
+        uint32_t next = USER_MMAP_END;
+        for (vma_t *x = t->vm; x; x = x->next)
+            if (x->start >= cur && x->start < next) next = x->start;
+        if (next - cur >= want && cur + want <= USER_MMAP_END) {
+            uint32_t base = cur;
+            vma_t *nv = vma_new(base, base + want, VMA_ANON, writable ? 1 : 0);
+            if (!nv) return 0;
+            nv->guard_pages = VMA_GUARD_PAGES;
+            t->vm = vma_insert(t->vm, nv);
+            return base + VMA_GUARD_SZ;
+        }
+        if (next >= USER_MMAP_END) return 0;     /* spillover zone exhausted */
+        cur = next;
+        for (vma_t *x = t->vm; x; x = x->next)
+            if (x->start == cur && x->end > cur) { cur = x->end; break; }
+        if (cur >= USER_MMAP_END) return 0;
+    }
+}
+
+int vma_lx_munmap(task_t *t, uint32_t addr, uint32_t len) {
+    if (!t || len == 0) return -22;
+    if (addr < USER_MMAP_BASE || addr + ((len + 0xFFFu) & ~0xFFFu) > USER_MMAP_END)
+        return -22;
+    uint32_t start = addr & ~0xFFFu;
+    uint32_t end   = addr + ((len + 0xFFFu) & ~0xFFFu);
+    vma_t *v = vma_find(t->vm, start);
+    if (!v || v->kind != VMA_ANON || end > v->end || start < v->start + VMA_GUARD_SZ)
+        return -22;
+    for (uint32_t p = start; p < end; p += 4096)
+        task_unmap_page(&t->space, p);
+    if (start == v->start + VMA_GUARD_SZ && end == v->end) {
+        t->vm = vma_remove(t->vm, v);
+        vma_free(v);
+    } else {
+        v->start = end;
+    }
+    return 0;
+}

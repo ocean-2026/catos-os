@@ -1,0 +1,1 @@
+system@catos:/$ /bin/lxhello.elf ?HELLO_LINUX_ABI_ELF[task 1 'lxhello' exit(0)] system@catos:/$ 

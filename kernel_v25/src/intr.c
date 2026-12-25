@@ -48,6 +48,9 @@ static void gdt_set(int i, uint32_t base, uint32_t limit, uint8_t access, uint8_
  * MSR, so the TLS base lives here and is refreshed on every context switch. */
 void gdt_tls_set_base(uint32_t base) {
     gdt_set(6, base, 0xFFF, 0xF2, 0xC0);
+    ser_write("[tls] gdt6 base="); ser_hex("", base);
+    ser_hex(" raw=", (uint32_t)gdt[6]);
+    ser_hex(" rawhi=", (uint32_t)(gdt[6] >> 32)); ser_write("\n");
 }
 
 /* descriptors in cpu.s: { uint16_t limit; uint32_t base; } */
@@ -144,6 +147,7 @@ static void ser_exc_log(int_frame_t *f) {
     ser_hex("edx=", f->edx);   ser_hex("ebx=", f->ebx);
     ser_hex("ebp=", f->ebp);   ser_hex("esi=", f->esi);
     ser_hex("edi=", f->edi);   ser_hex("esp=", f->esp_k);
+    ser_hex("gs=", f->gs);     ser_hex("fs=", f->fs);
     ser_write("\n");
 }
 
