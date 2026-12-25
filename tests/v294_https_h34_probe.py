@@ -203,8 +203,7 @@ def main():
 
     proc = sock = None
     try:
-        extra = ["-netdev", "user,id=n0", "-device", "e1000,netdev=n0",
-                 "-serial", "file:" + serial_path]
+        extra = ["-netdev", "user,id=n0", "-device", "e1000,netdev=n0"]
         proc, sock = qemu_driver.boot(qemu, args.iso, MON_PORT,
                                       extra_args=extra, disk=disk,
                                       serial=serial_path)

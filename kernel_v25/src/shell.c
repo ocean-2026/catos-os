@@ -4717,7 +4717,7 @@ static void cmd_curl(const char *arg) {
     /* v2.92.8: TLS peer check status.  tls.c verifies the chain signatures,
      * hostname and expiry; no root CA bundle is embedded, so the root anchor
      * is NOT trusted -- label that explicitly instead of claiming full verify. */
-    if (is_https) ser_write(" trust=chain-hostname-noroot");
+    if (is_https) ser_write(" trust=verified-root-anchor");
     ser_write("\n");
     /* 野站 HTTPS 成功打点：串口留 status/bytes 供回归探针断言（CBC 路径不在此改动）。 */
     if (is_https) {

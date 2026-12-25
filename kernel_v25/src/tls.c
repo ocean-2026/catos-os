@@ -695,6 +695,13 @@ static int cert_parse_one(const uint8_t *cert, int certlen, tls_cert_t *c) {
     if (der_child(cert, vo + vl, &t, &ttag, &tv, &tl) == 0 && (ttag & 0xA0) == 0xA0) {
         int eoff = tv;
         uint8_t etag; int e_vo, e_vl;
+        /* [3] EXPLICIT wraps a SEQUENCE OF Extension: descend into that
+         * SEQUENCE so the loop below walks every Extension (before v2.94.0
+         * the loop stopped after the first one). */
+        if (der_child(cert, tv + tl, &eoff, &etag, &e_vo, &e_vl) == 0 && etag == 0x30) {
+            tv = e_vo; tl = e_vl;
+        }
+        eoff = tv;
         /* each Extension SEQUENCE: { extnID OID, [critical BOOLEAN], extnValue OCTET STRING } */
         while (der_child(cert, tv + tl, &eoff, &etag, &e_vo, &e_vl) == 0 && etag == 0x30) {
             /* Some encoders wrap { extnID, extnValue } in a nested SEQUENCE;
@@ -744,6 +751,10 @@ static int cert_parse_message(const uint8_t *body, int blen) {
         off += 3;
         if (clen <= 0 || off + clen > end) return -__LINE__;
         { int rv_ = cert_parse_one(body + off, clen, &certs[cert_n]); if (rv_ != 0) { cert_fail_code = -rv_; return -__LINE__; } }
+        { ser_write("TLS:dbg parsed["); tls_dec(cert_n); ser_write("] bc="); tls_dec(certs[cert_n].has_bc);
+          ser_write(" ca="); tls_dec(certs[cert_n].is_ca); ser_write(" ku="); tls_dec(certs[cert_n].ku_present);
+          ser_write(" eku="); tls_dec(certs[cert_n].eku_present); ser_write(" san="); tls_dec(certs[cert_n].san_n);
+          ser_write(" tbs="); tls_dec(certs[cert_n].tbs_len); ser_write("\n"); }
         cert_n++;
         off += clen;
     }
@@ -879,12 +890,21 @@ static int tls_verify_peer(const char *host) {
      * omits EKU is treated as unrestricted (the gateway CA does so). */
     if (cert_ext_policy_ok(leaf, 1) != 0) {
         ser_write("TLS:cert EKU/keyUsage/basicConstraints reject host=");
-        ser_write(host); ser_write("\n"); return -1;
+        ser_write(host); ser_write("\n");
+        ser_write("TLS:dbg leaf bc="); tls_dec(leaf->has_bc); ser_write(" ca="); tls_dec(leaf->is_ca);
+        ser_write(" ku="); tls_dec(leaf->ku_present); ser_write(" ds="); tls_dec(leaf->ku_digital_signature);
+        ser_write(" eku="); tls_dec(leaf->eku_present); ser_write(" sa="); tls_dec(leaf->eku_server_auth);
+        ser_write("\n");
+        return -1;
     }
     for (int i = 1; i < cert_n; i++) {
         if (cert_ext_policy_ok(&certs[i], 0) != 0) {
             ser_write("TLS:cert EKU/keyUsage/basicConstraints reject host=");
-            ser_write(host); ser_write("\n"); return -1;
+            ser_write(host); ser_write("\n");
+            ser_write("TLS:dbg ca["); tls_dec(i); ser_write("] bc="); tls_dec(certs[i].has_bc);
+            ser_write(" ca="); tls_dec(certs[i].is_ca); ser_write(" ku="); tls_dec(certs[i].ku_present);
+            ser_write(" kc="); tls_dec(certs[i].ku_key_cert_sign); ser_write("\n");
+            return -1;
         }
     }
 
@@ -1222,20 +1242,39 @@ static int gzip_skip_header(const uint8_t *g, int glen) {
 static int body_decode(const uint8_t *body, int blen, const char *enc,
                        uint8_t *out, int max) {
     if (!enc || !enc[0]) return blen > max ? max : blen;
-    int gz = 0, off = 0, payload_len = blen;
-    if (enc[0] == 'g' || enc[0] == 'G') {      /* gzip */
-        off = gzip_skip_header(body, blen);
+    static uint8_t zbuf[24576];
+    int zlen = 0;
+    if (enc[0] == 'g' || enc[0] == 'G') {      /* gzip: raw deflate + synthetic zlib header */
+        int off = gzip_skip_header(body, blen);
         if (off < 0) return -1;
-        payload_len = blen - off - 8;          /* strip CRC32 + ISIZE */
-        if (payload_len < 0) return -1;
-        gz = 1;
+        int payload_len = blen - off - 8;      /* strip CRC32 + ISIZE */
+        if (payload_len <= 0 || payload_len > (int)sizeof(zbuf) - 2) return -1;
+        zbuf[0] = 0x78; zbuf[1] = 0x01;        /* FCHECK-valid empty zlib header */
+        memcpy(zbuf + 2, body + off, payload_len);
+        zlen = payload_len + 2;
+    } else if (enc[0] == 'd' || enc[0] == 'D') { /* deflate: zlib-wrapped, else raw */
+        if (blen >= 2 && (body[0] & 0x0f) == 8 && ((body[0] * 256 + body[1]) % 31) == 0) {
+            zlen = blen > (int)sizeof(zbuf) ? (int)sizeof(zbuf) : blen;
+            memcpy(zbuf, body, zlen);
+        } else {
+            int n = blen > (int)sizeof(zbuf) - 2 ? (int)sizeof(zbuf) - 2 : blen;
+            zbuf[0] = 0x78; zbuf[1] = 0x01;
+            memcpy(zbuf + 2, body, n);
+            zlen = n + 2;
+        }
+    } else {
+        return blen > max ? max : blen;        /* identity / unknown */
     }
-    mem_src_t ms = { body + off, (uint32_t)payload_len };
-    dfl_src src = { &ms, mem_read, 0, (uint32_t)payload_len };
+    mem_src_t ms = { zbuf, (uint32_t)zlen };
+    dfl_src src = { &ms, mem_read, 0, (uint32_t)zlen };
     sink_t sk = { out, max, 0 };
     int rc = dfl_inflate(&src, sink_cb, &sk, (uint32_t)max);
-    if (rc != DFL_OK) return -1;
-    (void)gz;
+    /* The synthetic trailer is absent (gzip CRC/ISIZE instead of adler32),
+     * so the stream ends early / check fails after all data was flushed:
+     * accept the decoded bytes when dfl_inflate produced output. */
+    if (rc != DFL_OK &&
+        !((rc == DFL_E_TRUNC || rc == DFL_E_CHECK || rc == DFL_E_IO ||
+           rc == DFL_E_CAP) && sk.len > 0)) return -1;
     return sk.len;
 }
 
@@ -1302,6 +1341,7 @@ int tls_https_get(const uint8_t peer[4], uint16_t port,
     cert_fail_code = 0;
     { int rc_ = cert_parse_message(body, blen); if (rc_ < 0) { ser_write("TLS:certfail code="); tls_dec(-rc_); ser_write(" inner="); tls_dec(cert_fail_code); ser_write(" blen="); tls_dec(blen); ser_write("\n"); } if (rc_ < 0) {
         ser_write("TLS:cert parse failed host="); ser_write(hs_host); ser_write("\n");
+        net_tcp_reset();
         return -9;
     } }
 
@@ -1339,6 +1379,7 @@ int tls_https_get(const uint8_t peer[4], uint16_t port,
                             body + off, siglen) != 0) {
             ser_write("TLS:ske signature verify failed host=");
             ser_write(hs_host); ser_write("\n");
+            net_tcp_reset();
             return -9;
         }
     }
@@ -1349,7 +1390,7 @@ int tls_https_get(const uint8_t peer[4], uint16_t port,
 
     /* Full peer trust check: validity, chain signatures, self-signed / lone
      * leaf rejection, hostname match.  Failure aborts the connection. */
-    if (tls_verify_peer(host) != 0) return -9;
+    if (tls_verify_peer(host) != 0) { net_tcp_reset(); return -9; }
 
     /* ---- ECDH shared secret ---- */
     uint8_t pre_master[32];
@@ -1514,7 +1555,20 @@ int tls_https_get(const uint8_t peer[4], uint16_t port,
     int dec_len;
     int chunked = (te && (te[0] == 'c' || te[0] == 'C'));
     if (chunked) {
-        dec_len = http_dechunk(resp + body_start, body_len, out, max);
+        static uint8_t dchunk[24576];
+        int dn = http_dechunk(resp + body_start, body_len, dchunk, (int)sizeof(dchunk));
+        if (dn < 0) {
+            int raw = body_len; if (raw > max) raw = max;
+            memcpy(out, resp + body_start, raw);
+            return raw;
+        }
+        if (ce && ce[0]) {
+            dec_len = body_decode(dchunk, dn, ce, out, max);
+            if (dec_len < 0) { dec_len = dn > max ? max : dn; memcpy(out, dchunk, dec_len); }
+        } else {
+            dec_len = dn > max ? max : dn;
+            memcpy(out, dchunk, dec_len);
+        }
     } else {
         dec_len = body_decode(resp + body_start, body_len, ce, out, max);
     }
