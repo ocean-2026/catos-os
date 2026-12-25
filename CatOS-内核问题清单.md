@@ -47,3 +47,18 @@
 - **TLS**：无内置根 CA 包，链签名/主机名/有效期已校，根锚点不受信（`trust=chain-hostname-noroot`）；HTTPS 路径 chunked Transfer-Encoding 与 gzip 未解组；跨 http→https 跳转不自动跟随（-7）。
 - **声卡 ES1371**：驱动匹配 1274:1371 与 1274:5000；QEMU 6.2 无 es1371 模型，真机 VMware ES1371 未实测，若走 MEM BAR/异 IRQ/寄存器偏移会在 snddiag/串口给 reject 原因，sndtest 报 UNSUPPORTED/FAIL 不假 PASS。
 - **sndtest 判据已收紧**：PCSPK/OPL2 tone-only 与缺卡一律 UNSUPPORTED(rc=3)，仅真实 PCM（SB16/ES1371/AC97/HDA/CS4231A）出帧 frames>0 且播完才 PASS(rc=0)；门禁探针需把 UNSUPPORTED 视为 SKIP。
+
+### v2.93.0 收尾：四条线（B5 自举 / L3 自举链 / Linux ELF / Links）收口与内核侧限制（2026-12-25）
+
+- **交付基线**：`catos-v2.93.0.iso` 13,807,616 B，sha256 `f1f601118a94234ebd4e6f569de824ca02ec32522890828d81efbc4a56f97f20`；`kernel_v25/include/catos_version.h` = `2.93.0`；集成分支 `integ/v2.93-1225` 合并 `feat/b5-rem-1224`、`feat/l3-selfhost-1224`、`feat/linux-elf-l3-1224`、`feat/links-port-1224` 与 main 的 GUI 提交 `682e57dc`。集成回归证据 `artifacts/review/v293-integ/`。
+- **cc B5 自举（固定点）**：conformance **394/394**；宿主固定点 **256,248 B** md5 `8861e5b09098109b77305002940e40ad`；`check_cc_std` 9/9；`cc_self_probe` rc=0；**客态两段自举** `cc.ce → CC2.CE → CC3.CE`（QEMU 真机态，256 KiB CE image / 2.75 MiB 用户堆）同样 256,248 B 同 md5（证据 `artifacts/review/v293-integ/guest-fixedpoint/summary.txt`）。
+- **cc B5-3 结构体按值/返回口径（易错点）**：按值传参分支必须**收紧为单 token 裸标识符**（`ends[a]==starts[a]+1`）；旧判定把 `f(m.disp_sym)` 这类成员表达式也当整结构体块推送 → `as.c` 被误编译 → ce_sim 崩（集成后 40/39/30 掉到 30/30 的根因）。返回路径走 hidden sret 指针 + 单层 `.member` 接收器。
+- **Linux ELF L3（内核侧，已取证）**：
+  - **初始栈 frame 词数必须 `an+3+2·naux`**（`argc` + argv[argc]=NULL + envp[0]=NULL + auxv 成对 + AT_NULL）；旧实现少算 1 word → 最长 argv 首字节被 AT_NULL(0) 清掉（表现为 PIE/Links 报 "URL expected after -dump"）。
+  - 加载器：ET_EXEC rebase + ET_DYN(PIE) RELATIVE/IRELATIVE(42) 重定位、PT_TLS + `set_thread_area` entry 6、i386 auxv、fd 表(open/read/write/close/lseek)、pipe/mkdir/rlimit/stat64 布局；`links-musl.elf`(ET_EXEC) 与 `links-musl-pie.elf`(ET_DYN, 16010 RELATIVE) `-dump /TEST.HTML` 均 PASS（`artifacts/review/v293-integ/{links-local,links-pie,reg-hello,reg-file,reg-sys}`）。
+  - 系统调用补齐：`select`(82/142)/`poll`(168) 回写就绪位、`getsockopt`(写 optval / SO_ERROR)、`fcntl`、`socketcall`(102) 与直连号、`sendto/recvfrom`。
+  - **HTTP 未通（已知限制，v2.93.0 未修）**：slirp DHCP 正常（10.0.2.15 / gw 10.0.2.2）、`connect` 返回 ESTABLISHED，但 Links 陷入 `select`/`clock_gettime` 紧循环、**始终未发出 sendto/write**；四个待核对点（connect 返回值/errno 语义、select 回写 fdset、fd↔槽位映射（fd 3/5/7 vs `lx_fd_slot`：`LX_FD_BASE=3`、8 槽）、`getsockopt` optval）见 `docs/developer/93-设计规格/kernel/linux-elf-l3-syscalls-2026-12-24.md §7` 与 `artifacts/linux-elf/20261225-links-http/NOTES.md`。另：`sendmsg/recvmsg` iovec 解包、多连接/teardown 未做。
+- **L3 自举链**：`ldce.ce`（多模块链接）+ `packce.ce`（打包）客态闭环，banner `multi-module link OK`，三段 exit code 0（`tests/l3_ldce_guest_probe.py`，在最终 ISO 上 ALL PASS，证据 `artifacts/l3/20261225-selfhost/guest/`）；探针缺 `--serial` 时不再漏读串口（默认落临时文件）。
+- **webdump 内置命令**：`webdump URL` 包装 `/bin/links-musl.elf -dump URL`（posix/sec/help/tab 注册，`999babdf`），干净盘 + `/TEST.HTML` 实测 PASS。
+- **GUI**：CDE 拖拽 surface 复用 + release-click 阈值 + Tab 焦点链（`682e57dc`，main 并行线并入）。
+- **教训**：集成期「宿主固定点散字节 diff」先看 `ce_diff.py` 定位到哪个模块字节不同，再二分 commit；本轮两次回归（本地 init 退化、push_args 过宽）都由宿主固定点 md5 变化第一时间暴露。串口诊断（`[SOC]/[CNT]/[SEL]/[STK]` 等）只可临时挂，交付前必须清干净（`ser_putc` 逐字符输出，禁止 `printf` 风格批量写串口）。
