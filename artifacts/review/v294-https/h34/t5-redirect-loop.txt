@@ -1,0 +1,1 @@
+system@catos:/$ curl -s http://10.0.2.2:8141/loop curl: (47) too many redirects curl: server answered HTTP 302 curl: Location: /loop system@catos:/$ 

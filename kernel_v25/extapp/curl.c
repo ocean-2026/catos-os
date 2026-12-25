@@ -10,7 +10,7 @@ __attribute__((section(".text.ce_entry")))
 int ce_main(int argc, char **argv) {
     catos_api_t *api = CE_API();
     char url[160];
-    char buf[1024];
+    char buf[16384];   /* H3-3: was 1024 -- bodies beyond a single sector were truncated */
 
     api->set_fg(2);
     api->write("=== CatOS curl ===\n");

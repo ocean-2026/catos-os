@@ -11,7 +11,20 @@
 #include "lock.h"
 #include "../include/tls.h"
 #include "../include/kstring.h"
+#include "../include/deflate.h"
+#include "../include/kvheap.h"
 extern volatile uint32_t timer_ticks;
+
+/* Provided by tls.c (linux-elf-l3 worktree): after a 3xx HTTPS reply it
+ * returns the parsed Location header; tls_https_get itself still returns -4
+ * with *status_out = code.  Declared locally here -- net.h is owned by the
+ * other agent. */
+extern const char *tls_https_last_location(void);
+
+/* Weak fallback until the linux-elf-l3 tls.c lands: an empty Location keeps
+ * the https 3xx branch degrading to old behavior instead of failing the
+ * kernel link.  Once tls.c provides the strong symbol it overrides this. */
+__attribute__((weak)) const char *tls_https_last_location(void) { return ""; }
 
 /* ---- configuration (defaults: QEMU user-net) ----
  * net.c overwrites these for VMware NAT (192.168.64.x) after layout probe. */
@@ -1164,6 +1177,83 @@ static int http_dechunk(const uint8_t *b, int len, uint8_t *out, int max) {
     return n;
 }
 
+/* ---- H3-2: gzip / deflate body decoding (plaintext HTTP) ------------- */
+
+typedef struct {
+    const uint8_t *base;
+    uint32_t      len;    /* compressed bytes at base (gzip header stripped) */
+    int           gzip;   /* 1: feed a synthetic 2-byte zlib header, raw deflate */
+} enc_src;
+
+static int enc_src_read(void *ctx, uint32_t off, void *dst, uint32_t len) {
+    enc_src *s = (enc_src *)ctx;
+    uint8_t *d = (uint8_t *)dst;
+    uint32_t p = off, done = 0;
+    while (len) {
+        if (s->gzip && p < 2) {
+            /* synthesize a 2-byte zlib header (78 01) in front of the raw
+             * deflate stream; both bytes may arrive in one read call. */
+            static const uint8_t hd[2] = { 0x78, 0x01 };
+            d[0] = hd[p]; d++; done++; len--; p++;
+            continue;
+        }
+        if (s->gzip) p -= 2;
+        if (p >= s->len) break;
+        uint32_t take = s->len - p;
+        if (take > len) take = len;
+        memcpy(d, s->base + p, take);
+        d += take; done += take; len -= take; p += take;
+    }
+    return (int)done;
+}
+
+typedef struct { uint8_t *out; int cap; int len; } enc_sink_ctx;
+
+static int enc_sink_cb(void *ctx, const uint8_t *buf, uint32_t n) {
+    enc_sink_ctx *c = (enc_sink_ctx *)ctx;
+    if (c->len + (int)n > c->cap) n = (uint32_t)(c->cap - c->len);
+    for (uint32_t i = 0; i < n; i++) c->out[c->len++] = buf[i];
+    return 0;
+}
+
+/* gzip member: skip the 10-byte fixed header plus optional FEXTRA/FNAME/
+ * FCOMMENT/FHCRC.  Returns the deflate-stream offset, or -1 on a malformed
+ * header (or when the 8-byte CRC32+ISIZE trailer is not present). */
+static int gzip_skip_header(const uint8_t *b, int len) {
+    if (len < 10 || b[0] != 0x1f || b[1] != 0x8b) return -1;
+    int flg = b[3];
+    int i = 10;
+    if (flg & 4) {
+        if (i + 2 > len) return -1;
+        int xlen = b[i] | (b[i+1] << 8); i += 2 + xlen;
+    }
+    if (flg & 8)  { while (i < len && b[i] != 0) i++; i++; }
+    if (flg & 16) { while (i < len && b[i] != 0) i++; i++; }
+    if (flg & 2)  i += 2;
+    if (i > len - 8) return -1;
+    return i;
+}
+
+/* Decode a Content-Encoding body.  `raw` is the already-dechunked compressed
+ * bytes; the decoded body goes to `out` (capacity `max`), length returned.
+ * Negative on decode failure. */
+static int http_decode_body(const uint8_t *raw, int raw_len, int gzip,
+                            uint8_t *out, int max) {
+    enc_src src;
+    src.base = raw; src.len = (uint32_t)raw_len; src.gzip = gzip;
+    enc_sink_ctx sink; sink.out = out; sink.cap = max; sink.len = 0;
+    dfl_src ds;
+    ds.ctx = &src; ds.read = enc_src_read;
+    ds.base = 0; ds.cap = src.len + (gzip ? 2u : 0u);
+    int rc = dfl_inflate(&ds, enc_sink_cb, &sink, (uint32_t)max);
+    /* gzip trails with a CRC32 (not adler32), and the synthetic zlib header
+     * we inject has no real trailer either; DFL_E_CHECK / DFL_E_TRUNC on the
+     * trailer is therefore expected once the sink produced output. */
+    if (rc != DFL_OK && rc != DFL_E_CHECK && rc != DFL_E_TRUNC) return rc;
+    if (sink.len == 0) return rc == DFL_OK ? 0 : -5;
+    return sink.len;
+}
+
 /* v2.73: scheme is optional ("baidu.com" == "http://baidu.com/").  Returns
  * 0 ok, -1 bad URL, -2 DNS failure, -7 https (TLS is not implemented -- say
  * so instead of pretending a connect failed). */
@@ -1205,16 +1295,25 @@ static int hl_copy(char *dst, int max, const char *src) {
 }
 
 static int http_make_next(const char *cur, const char *loc, char *next, int max) {
-    if (hl_ci_starts(loc, "https://")) return -7;
-    if (hl_ci_starts(loc, "http://")) { hl_copy(next, max, loc); return 0; }
+    /* H3-1: both schemes are accepted on either side.  An absolute
+     * http://… / https://… Location is used verbatim (http<->https both
+     * directions); a scheme-relative "//host/path" inherits the current
+     * scheme; "/path" and relative paths resolve against the current
+     * origin. */
+    int cur_https = hl_ci_starts(cur, "https://");
+    int o = cur_https ? 8 : (hl_ci_starts(cur, "http://") ? 7 : 0);
+
+    if (hl_ci_starts(loc, "http://") || hl_ci_starts(loc, "https://")) {
+        hl_copy(next, max, loc);
+        return 0;
+    }
     if (loc[0] == '/' && loc[1] == '/') {          /* //host/path */
-        hl_copy(next, max, "http:");
-        int n = 5; hl_copy(next + n, max - n, loc);
+        hl_copy(next, max, cur_https ? "https:" : "http:");
+        int n = cur_https ? 6 : 5;
+        hl_copy(next + n, max - n, loc);
         return 0;
     }
     /* origin = scheme://host[:port] of the current hop */
-    int o = 0;
-    if (hl_ci_starts(cur, "http://")) o = 7;
     int e = o;
     while (cur[e] && cur[e] != '/') e++;
     char origin[160];
@@ -1255,7 +1354,20 @@ static int http_fetch_once(const char *url, uint8_t *out, int max,
     /* D2 HTTPS: hand the whole exchange to the TLS client.  The plaintext
      * HTTP receive/body-extraction loop below is untouched. */
     if (is_https) {
-        return tls_https_get(peer, port, host, path, out, max, status_out);
+        int tr = tls_https_get(peer, port, host, path, out, max, status_out);
+        /* H3-1: a 3xx HTTPS reply carries its Location inside tls.c; mirror
+         * it into `loc` so the shared http_fetch() follower can hop again,
+         * including cross-scheme http<->https redirects. */
+        if (tr == -4 && status_out && *status_out >= 300 &&
+            *status_out < 400 && loc) {
+            const char *ll = tls_https_last_location();
+            if (ll) {
+                int k = 0;
+                while (ll[k] && k < locmax - 1) { loc[k] = (uint8_t)ll[k]; k++; }
+                loc[k] = 0;
+            }
+        }
+        return tr;
     }
 
     tcp.active = 0;
@@ -1295,7 +1407,7 @@ static int http_fetch_once(const char *url, uint8_t *out, int max,
             while (ti > 0) req[n++] = (uint8_t)t[--ti];
         }
         const char *v2 = "\r\nUser-Agent: CatOS-curl/1.0\r\nAccept: */*\r\n"
-                         "Accept-Encoding: identity\r\nConnection: close\r\n\r\n";
+                         "Accept-Encoding: gzip, deflate\r\nConnection: close\r\n\r\n";
         while (*v2 && n < 510) req[n++] = (uint8_t)*v2++;
         tcp_do_send(0x18, req, (uint32_t)n);     /* PSH|ACK */
     }
@@ -1338,20 +1450,53 @@ static int http_fetch_once(const char *url, uint8_t *out, int max,
     if (http_hdr(tcp.rcv_buf, tcp.rcv_buf_len, "Transfer-Encoding", &v, &vlen))
         chunked = (vlen >= 7 && hl_lower(v[0]) == 'c');   /* "chunked" */
 
-    int avail = tcp.rcv_buf_len - body_start;
-    if (chunked) {
-        int n = http_dechunk(tcp.rcv_buf + body_start, avail, out, max);
-        return n;
+    int enc_gzip = 0, enc_deflate = 0;
+    if (http_hdr(tcp.rcv_buf, tcp.rcv_buf_len, "Content-Encoding", &v, &vlen)) {
+        if (vlen >= 4 && (hl_ci_starts((const char *)v, "gzip") ||
+                           hl_ci_starts((const char *)v, "x-gzip")))
+            enc_gzip = 1;
+        else if (vlen >= 6 && hl_ci_starts((const char *)v, "deflate"))
+            enc_deflate = 1;
     }
+
+    int avail = tcp.rcv_buf_len - body_start;
     if (http_hdr(tcp.rcv_buf, tcp.rcv_buf_len, "Content-Length", &v, &vlen)) {
         int cl = 0;
         for (int k = 0; k < vlen && v[k] >= '0' && v[k] <= '9'; k++) cl = cl * 10 + (v[k] - '0');
         if (cl < avail) avail = cl;
     }
-    if (avail > max) avail = max;
     if (avail < 0) avail = 0;
-    for (int i = 0; i < avail; i++) out[i] = tcp.rcv_buf[body_start + i];
-    return avail;
+
+    if (!enc_gzip && !enc_deflate) {
+        if (avail > max) avail = max;
+        if (chunked)
+            return http_dechunk(tcp.rcv_buf + body_start,
+                                tcp.rcv_buf_len - body_start, out, max);
+        for (int i = 0; i < avail; i++) out[i] = tcp.rcv_buf[body_start + i];
+        return avail;
+    }
+
+    /* H3-2: stage the compressed bytes in a kvheap scratch, then decompress.
+     * RFC order: dechunk first, inflate second. */
+    uint8_t *raw = kvmalloc(avail > 0 ? (uint32_t)avail : 1u, 16);
+    if (!raw) return -5;
+    int raw_len;
+    if (chunked) {
+        raw_len = http_dechunk(tcp.rcv_buf + body_start,
+                               tcp.rcv_buf_len - body_start, raw, avail);
+    } else {
+        for (int i = 0; i < avail; i++) raw[i] = tcp.rcv_buf[body_start + i];
+        raw_len = avail;
+    }
+    int hdr = 0;
+    if (enc_gzip) {
+        hdr = gzip_skip_header(raw, raw_len);
+        if (hdr < 0) { kvmfree(raw); return -5; }
+    }
+    int dn = http_decode_body(raw + hdr, raw_len - hdr - (enc_gzip ? 8 : 0),
+                             enc_gzip, out, max);
+    kvmfree(raw);
+    return dn;
 }
 
 /* v2.70/v2.73: shared HTTP GET core with redirect following.  Returns the
