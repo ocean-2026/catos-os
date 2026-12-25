@@ -333,3 +333,4 @@ CatOS[L3-20261224][易错点] cc 子集编译工具链程序时，以下写法�
 CatOS[L3-20261224][易错点] cc 无 stdio/stdlib/string/ctype：文件读写走 `api->file_read/file_write/fsize`，堆走 `api->alloc`，退出走 `api->exit`；字符串/数字/字符分类（strlen/strcmp/strncpy/strchr/memcpy/isdigit/isalpha/strtoul）必须在工具内自实现，不能 include 系统头。
 CatOS[L3-20261224][易错点] 多模块 flat 镜像链接时，模块间 4 字节对齐的填充字节必须保留在输出 blob 里（文件偏移==VMA 偏移）；若把模块紧凑拼接、只在符号表用 rounded 偏移，abs32/rel32 回填与 api_slot 落点都会错位。rel32 回填基准是「指令起始 + insn_len」，不是「补丁字段偏移 + insn_len」。
 CatOS[L3-20261224][易错点] cc 子集结构体里不能放「结构体数组」成员：`typedef struct { obj_sym_t sym[32]; ... } mod_t;` 中该嵌套数组之后声明的标量成员不会被注册，访问 `m->nsym` 报 `no such member`。规避：把 per-module 符号/重定位表提成顶层扁平数组 `static obj_sym_t m_sym[256]`，下标 `mod*MAX+k`，mod_t 只保留标量与 code 指针。
+CatOS[L3-20261225][易错点] 链接器 `ldce` 命令行约定是「输出文件在前、输入对象在后」（`ldce OUT.BIN mod1.o32 mod2.o32`）；客态探针把对象写在前、输出写在后时，cc 版会把第一个对象当成输出，随后在缺失的产物名上报 `cannot open object`，极易被误判成“内嵌二进制对象读不出来”。排障先核对参数顺序，再怀疑文件系统/二进制读取。
