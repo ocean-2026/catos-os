@@ -1978,9 +1978,31 @@ static int push_args(void) {
     int n = 0;
     for (int a = k - 1; a >= 0; --a) {
         g_ti = starts[a];
-        gen_assign_expr();
-        if (g_ex_fp == 2) { e_push_arg_val(2); n += 2; }
-        else { e_push_eax(); n++; }
+        sym_t *ps = 0;
+        token_t *tk = &g_tok[starts[a]];
+        if (tk->kind == TK_ID) ps = sym_lookup(tk->sp, tk->len);
+        int bs = (ps && !ps->is_ptr && !ps->is_arr && ps->stidx >= 0)
+                 ? g_st[ps->stidx].size : 0;
+        if (bs > 0) {
+            /* by-value struct argument: push the whole block, high dword first
+             * so the low dword lands in the lowest callee slot.  Guarded
+             * strictly to non-pointer, non-array struct symbols; cc.c itself
+             * passes every struct by pointer, so this branch never fires on
+             * the self-compile fixed point. */
+            int dw = (bs + 3) >> 2;
+            gen_load(ps, 1);                 /* eax = struct address */
+            e_mov_ecx_eax();
+            for (int i = dw - 1; i >= 0; --i) {
+                ob8(0x8B); ob8(0x51); ob8((uint8_t)(4 * i));  /* mov edx,[ecx+4i] */
+                ob8(0x52);                                   /* push edx */
+            }
+            n += dw;
+            g_ti = ends[a];                  /* skip the bare-identifier argument */
+        } else {
+            gen_assign_expr();
+            if (g_ex_fp == 2) { e_push_arg_val(2); n += 2; }
+            else { e_push_eax(); n++; }
+        }
     }
     g_ti = rp_idx;
     if (!accept_op(OP_RP)) err_set("expected )");

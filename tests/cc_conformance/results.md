@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-25 13:23:12
+- 运行时间: 2026-12-25 13:27:05
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **367**
-- 实际 PASS: **367**；实际 FAIL: **0**
+- 用例总数: **375**
+- 实际 PASS: **375**；实际 FAIL: **0**
 
 > 判定口径：编译级 + M1b 起带 `* exit: N` 的用例经 `tests/ce_sim.py`（宿主 CE/x87 模拟器）运行并校验 ce_main 返回值。PASS = 编译成功且（有 exit 时）运行返回期望值；reject 用例要求编译拒绝。基线 FAIL 数保留为历史对照，不美化。
 
@@ -198,7 +198,7 @@
 | 186 | `186-long.c` | arith-promotion | PASS | **PASS** | 74 | - | - |
 | 187 | `187-shift-left.c` | bitwise | PASS | **PASS** | 67 | - | - |
 | 188 | `188-compare-chain.c` | arith-promotion | PASS | **PASS** | 174 | - | - |
-| 189 | `189-struct-pass.c` | struct-member | PASS | **PASS** | 116 | - | - |
+| 189 | `189-struct-pass.c` | struct-member | PASS | **PASS** | 123 | - | - |
 | 190 | `190-for-if.c` | control-flow | PASS | **PASS** | 270 | - | - |
 | 191 | `191-char-sub.c` | char-signedness | PASS | **PASS** | 105 | - | - |
 | 192 | `192-uint.c` | arith-promotion | PASS | **PASS** | 85 | - | - |
@@ -291,7 +291,7 @@
 | 279 | `279-long-long-2.c` | arith-promotion | PASS | **PASS** | 66 | - | - |
 | 280 | `280-nested-call-2.c` | func-pointer | PASS | **PASS** | 151 | - | - |
 | 281 | `281-array-ptr-decay.c` | array-decay | PASS | **PASS** | 139 | - | - |
-| 282 | `282-struct-copy-arg.c` | struct-member | PASS | **PASS** | 116 | - | - |
+| 282 | `282-struct-copy-arg.c` | struct-member | PASS | **PASS** | 119 | - | - |
 | 283 | `283-if-nested.c` | control-flow | PASS | **PASS** | 142 | - | - |
 | 284 | `284-for-two-var.c` | control-flow | PASS | **PASS** | 204 | - | - |
 | 285 | `285-do-while-expr.c` | control-flow | PASS | **PASS** | 189 | - | - |
@@ -375,5 +375,13 @@
 | 363 | `363-multi-pointer-local.c` | type-decl | PASS | **PASS** | 86 | rc=42 expect=42 | - |
 | 364 | `364-multi-pointer-global.c` | type-decl | PASS | **PASS** | 92 | rc=42 expect=42 | - |
 | 365 | `365-const-pointer-increment.c` | type-decl | PASS | **PASS** | 212 | rc=108 expect=108 | - |
-| 366 | `366-bare-struct-tag-param.c` | struct-member | PASS | **PASS** | 137 | rc=7 expect=7 | - |
+| 366 | `366-bare-struct-tag-param.c` | struct-member | PASS | **PASS** | 144 | rc=7 expect=7 | - |
 | 367 | `367-bare-struct-tag-ptr-param.c` | struct-member | PASS | **PASS** | 137 | rc=7 expect=7 | - |
+| 368 | `368-struct-byval-8b.c` | struct-member | PASS | **PASS** | 162 | rc=12 expect=12 | - |
+| 369 | `369-struct-byval-12b.c` | struct-member | PASS | **PASS** | 205 | rc=9 expect=9 | - |
+| 370 | `370-struct-byval-16b.c` | struct-member | PASS | **PASS** | 248 | rc=10 expect=10 | - |
+| 371 | `371-struct-byval-24b.c` | struct-member | PASS | **PASS** | 262 | rc=12 expect=12 | - |
+| 372 | `372-struct-byval-nested.c` | struct-member | PASS | **PASS** | 260 | rc=10 expect=10 | - |
+| 373 | `373-struct-byval-array-member.c` | struct-member | PASS | **PASS** | 283 | rc=6 expect=6 | - |
+| 374 | `374-union-byval.c` | struct-member | PASS | **PASS** | 119 | rc=42 expect=42 | - |
+| 375 | `375-struct-byval-no-mutate.c` | struct-member | PASS | **PASS** | 183 | rc=5 expect=5 | - |
