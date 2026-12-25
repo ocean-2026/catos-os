@@ -509,6 +509,7 @@ static void cmd_help(void) {
 
     help_head("network (PCnet)");
     help_row("curl URL",    "HTTP GET (http://IP[:port]/path)");
+    help_row("webdump URL",  "headless text browser (-dump via bundled /bin/links-musl.elf)");
     help_row("ping IP",     "ICMP echo (3 tries)");
     help_row("dns NAME",    "resolve a hostname");
     help_row("udp IP PORT TEXT", "send one UDP datagram and wait for a reply");
@@ -2793,7 +2794,7 @@ static const char *BUILTIN_NAMES[] = {
     "userdel", "passwd", "chcaps", "grants", "chmod", "chown", "history", "ps",
     "locktest", "vkprobe",
     "top", "jobs", "log", "hwinfo", "acpi", "smp", "sndinfo", "sndtest", "snddiag", "sndcaps", "hdadbg", "pcspkchk", "es1370gr", "cs4231dbg", "cs4231code", "cs4231set", "opl2dbg", "opl2chk", "netcfg",
-    "uptime", "kill", "curl", "ping", "dns", "udp", "netdiag", "sshd",
+    "uptime", "kill", "curl", "webdump", "ping", "dns", "udp", "netdiag", "sshd",
     "faultinfo", "crashlog", "fsck", "color",
     "bsod", "blue", "panicmode",
     "cowsay", "sl", "rain", "train", "fortune", "cal", "yes",   /* NIGHT-P3 */
@@ -4487,6 +4488,46 @@ static void net_why_down(void) {
 }
 
 /* ---------- curl: one-shot HTTP GET ---------- */
+/* v2.93: webdump -- headless text-browser front-end.  Thin wrapper over the
+ * bundled Linux-ELF Links build: `webdump URL` runs
+ * `/bin/links-musl.elf -dump URL` as a foreground task, so the dumped page
+ * text goes straight to the console / serial (and can be redirected with
+ * `webdump URL > FILE` through the builtin stdout tee like other builtins). */
+static void cmd_webdump(const char *carg) {
+    char argbuf[192];
+    int al = 0;
+    const char *a0 = carg ? carg : "";
+    while (*a0 == ' ') a0++;
+    while (a0[al] && al < (int)sizeof(argbuf) - 1) { argbuf[al] = a0[al]; al++; }
+    argbuf[al] = 0;
+    while (al > 0 && argbuf[al - 1] == ' ') argbuf[--al] = 0;
+    if (!argbuf[0]) {
+        vga_write(trs("usage: webdump URL\n", "用法：webdump URL\n"));
+        vga_write("e.g.   webdump http://10.0.2.2:8123/test.html\n");
+        g_last_rc = 2;
+        return;
+    }
+    if (!fs_fs_ready()) { vga_write(trs("webdump: no FAT32 volume.\n", "webdump: 没有 FAT32 卷.\n")); g_last_rc = 1; return; }
+    {
+        uint32_t c = 0, s = 0;
+        if (fs_resolve_file("/bin/links-musl.elf", &c, &s) != 0) {
+            vga_write(trs("webdump: /bin/links-musl.elf not found\n", "webdump: 找不到 /bin/links-musl.elf\n"));
+            g_last_rc = 127;
+            return;
+        }
+    }
+    {
+        char *argv[8];
+        int argc = 2;
+        argv[0] = (char *)"/bin/links-musl.elf";
+        argv[1] = (char *)"-dump";
+        argv[2] = argbuf;
+        argc = 3;
+        spawn_ce_redirect(argv[0], argc, argv, 1, g_uid, 0, 0, -1, -1);
+    }
+    g_last_rc = 0;
+}
+
 static void cmd_curl(const char *arg) {
     while (*arg == ' ') arg++;
     extern int   fs_write_raw_mode(const char *path, const char *data,
@@ -8630,7 +8671,7 @@ static void bar_put_str(char *b, int *n, const char *s) {
  * the input line), exactly one replacement goes back into the line. */
 static const char *sh_cmds[] = {
     "about","alias","autostart","bg","cal","caps","cat","cd","chcaps","grants","chmod","chown","clear","cls",
-    "color","cowsay","cp","curl","date","df","dir","dns","echo","edit","env",
+    "color","cowsay","cp","curl","webdump","date","df","dir","dns","echo","edit","env",
     "export","faultinfo","crashlog","fg","fortune","format","fsck","gfx","hang","help","hwinfo","acpi","smp",
     "bsod","blue","panicmode",
     "groupadd","groups","daemon","history","id","jobs","kill","lang","log","login","ls","lsuser","mem","mkdir","mount","mv","umount",
@@ -9469,6 +9510,7 @@ static void shell_exec(char *cmd, char *arg) {
         }
         else if (!strcmp_(cmd, "sshd"))         cmd_sshd(arg);
         else if (!strcmp_(cmd, "curl"))        cmd_curl(arg);
+        else if (!strcmp_(cmd, "webdump"))    cmd_webdump(arg);
         else if (!strcmp_(cmd, "ping"))        cmd_ping(arg);
         else if (!strcmp_(cmd, "dns"))         cmd_dns(arg);
         else if (!strcmp_(cmd, "udp"))         cmd_udp(arg);

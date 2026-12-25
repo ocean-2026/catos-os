@@ -148,6 +148,7 @@ static const need_t NEEDS[] = {
     { "chown",     CAP_USERADM },
     { "kill",      CAP_KILL },
     { "curl",      CAP_NET },
+    { "webdump",   CAP_NET },
     { "ping",      CAP_NET },
     { "dns",       CAP_NET },
     { "udp",       CAP_NET },
