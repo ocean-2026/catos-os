@@ -37,6 +37,7 @@ block *btable_alloc_at(blk_kind kind, block_id id) {
     memset(b, 0, sizeof(*b));
     b->id = id;
     b->kind = kind;
+    b->click_on_up = 1;      /* v2.93：控件默认松开命中触发；需按下触发者显式置 0 */
     n_live++;
     /* PF:BTA：同 id 复用落档，与 PF:BTF 配对；此时五槽已被 memset 清 0。 */
     ser_write("PF:BTA id="); ser_hex("", b->id);
@@ -54,6 +55,7 @@ block *btable_alloc(blk_kind kind) {
     memset(b, 0, sizeof(*b));
     b->id = (block_id)(b - slots + 1);
     b->kind = kind;
+    b->click_on_up = 1;      /* v2.93：控件默认松开命中触发；需按下触发者显式置 0 */
     n_live++;
     /* PF:BTA：同 id 复用落档（同 alloc_at）。 */
     ser_write("PF:BTA id="); ser_hex("", b->id);

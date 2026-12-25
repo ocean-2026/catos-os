@@ -14,6 +14,10 @@
 #include "mouse.h"
 #include "kstring.h"
 
+/* v2.93：纯位移复用窗口 surface 的计数（探针/性能观测，只增不清）。 */
+static uint32_t g_surf_reuse;
+uint32_t stat_surf_reuse(void) { return g_surf_reuse; }
+
 extern volatile uint32_t timer_ticks;
 extern uint64_t perf_now(void);
 extern uint32_t perf_mhz(void);
@@ -564,6 +568,16 @@ static void gui_caret_poll(void) {
 
 /* ---- 帧 ----------------------------------------------------------------- */
 
+/* v2.93 纯位移复用判据：被拖窗口子树除窗口根自己的位置脏外，没有任何
+ * 子块需要重排/重绘。动画或内容更新会置子块 dirty/snap，从而拒绝复用。 */
+static int subtree_clean_for_move(block *b) {
+    for (block *c = b->first_child; c; c = c->next_sibling) {
+        if (c->snap || c->dirty_paint || c->dirty_layout || c->move_only) return 0;
+        if (!subtree_clean_for_move(c)) return 0;
+    }
+    return 1;
+}
+
 void gui_frame(void) {
     if (timer_ticks == s_last_tick) {
         stat_note_double_commit();
@@ -598,6 +612,17 @@ void gui_frame(void) {
     /* rAF 等价物：布局/动画帧值落定后、损伤收集前回调；回调写回的几何
      * 参与本帧损伤收集与重合成（与 anim_apply 同一时机口径）。 */
     gui_frame_cb_tick();
+
+    /* v2.93：纯位移窗口核验。必须在 damage 收集清 has_old 之前完成。 */
+    for (int i = 0; i < paint_count; i++) {
+        block *b = paint_list[i];
+        b->move_ok = 0;
+        if (!b->move_only) continue;
+        int ok = b->parent && b->parent->kind == BLK_ROOT &&
+                 b->has_old && b->old_w == b->w && b->old_h == b->h &&
+                 b->w > 0 && b->h > 0 && subtree_clean_for_move(b);
+        b->move_ok = ok ? 1 : 0;
+    }
 
     dmg_reset();
     paint_begin_frame();
@@ -663,6 +688,7 @@ void gui_frame(void) {
     /* 顶层窗口根（root 直接子层），有序去重，供离屏 surface 合成与遮挡跳过。 */
     block *roots[GUI_PAINT_MAX]; int rn = 0;
     int root_dirty[GUI_PAINT_MAX];
+    int root_reuse[GUI_PAINT_MAX];
     for (int i = 0; i < paint_count; i++) {
         block *r = top_root_of(paint_list[i]);
         if (!r || r == gui_root_block()) continue;
@@ -672,8 +698,10 @@ void gui_frame(void) {
             dup = rn++;
             roots[dup] = r;
             root_dirty[dup] = 0;
+            root_reuse[dup] = 0;
         }
         if (paint_list[i]->snap) root_dirty[dup] = 1;
+        if (r->move_ok) root_reuse[dup] = 1;
     }
 
     /* A.5 背景缓存：命中则先把缓存背景恢复进各损伤矩形；未命中用主题底色兜底。 */
@@ -717,15 +745,24 @@ void gui_frame(void) {
             surf_acquire(r->id, r->w, r->h, &pitch) : 0;
         if (buf) {
             surf_note_surf();
+            /* 纯位移且已有有效 surface：窗口内容一像素未变，只做像素搬运，
+             * 不整窗重绘；玻璃/动画/子块更新已在上方判据中排除。 */
+            /* 玻璃后处理读的是本帧 shadow 上刚 blit 的窗口本体，并重新采样
+             * 新位置的模糊背景；surface 里保存的是绘制阶段本体，不含玻璃
+             * 像素，因此玻璃开启时复用同样正确，且旧背景不会残留。 */
+            int reuse_buf = root_reuse[ri] &&
+                            surf_is_valid(r->id, r->w, r->h);
+            if (reuse_buf) g_surf_reuse++;
             /* 先把离屏目标指到本窗持久 buf：脏窗随后重画；干净窗复用上帧 buf，
              * blit 前重新 target，避免 g_surf=0 拷空（T-03 第①步）。 */
             vbe24_surf_target(buf, pitch, r->x, r->y, r->w, r->h);
-            if (root_dirty[ri]) {
+            if (root_dirty[ri] && !reuse_buf) {
                 paint_begin_frame();
                 gui_fill_rect(r->x, r->y, r->w, r->h,
                               gui_active_style()->panel);
                 paint_node(r);
             }
+            surf_mark_valid(r->id);
             surf_roots[sr_n++] = r;
             /* 按 damage 矩形把 surface 合成进后台缓冲。 */
             for (int rc = 0; rc < dmg_n; rc++) {
@@ -795,6 +832,8 @@ void gui_frame(void) {
     for (int i = 0; i < paint_count; i++) {
         paint_list[i]->dirty_paint = 0;
         paint_list[i]->snap = 0;
+        paint_list[i]->move_only = 0;
+        paint_list[i]->move_ok = 0;
     }
 
     /* 影子 → LFB：只回拷本帧损伤矩形，不整屏拷贝。换页前等垂直回扫窗口；

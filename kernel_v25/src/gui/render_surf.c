@@ -37,6 +37,7 @@ typedef struct {
     uint8_t  *raw;                 /* 含前后 guard 的整块，kvmfree 用这个 */
     uint8_t  *buf;                 /* 可绘制区起点（raw + SURF_GUARD） */
     uint32_t  w, h, pitch, bytes;  /* bytes = 可绘制字节数（不含 guard） */
+    uint8_t   valid;               /* 至少完成过一次完整窗口绘制（可供纯位移复用） */
 } surf_t;
 
 /* T-2026-12-12-07：每幅 surface 前后各 16B 金丝雀。绘制只允许落在
@@ -96,6 +97,7 @@ static void surf_free_entry(surf_t *e) {
     e->raw = 0; e->buf = 0;
     e->w = e->h = e->pitch = e->bytes = 0;
     e->id = 0;
+    e->valid = 0;
 }
 
 /* 金丝雀写入 / 校验（T-2026-12-12-07）。校验失败打串口并记入崩溃环。 */
@@ -173,6 +175,7 @@ uint8_t *surf_acquire(block_id id, int w, int h, uint32_t *pitch) {
         e->raw = raw; e->buf = raw + SURF_GUARD;
         e->w = (uint32_t)w; e->h = (uint32_t)h;
         e->pitch = (uint32_t)w * 3u; e->bytes = bytes; e->id = id;
+        e->valid = 0;   /* 刚清底的缓冲还不是有效窗口内容 */
         pool_bytes += bytes;
         if (pool_bytes > pool_peak) pool_peak = pool_bytes;
         surf_canary_write(e);
@@ -180,6 +183,23 @@ uint8_t *surf_acquire(block_id id, int w, int h, uint32_t *pitch) {
     }
     *pitch = e->pitch;
     return e->buf;
+}
+
+/* v2.93：窗口 surface 完成一次完整绘制后置有效；纯位移帧可复用它做像素搬运。
+ * 尺寸变化/重建/关闭时 valid 自动清零，避免把空缓冲或旧尺寸内容贴上屏。 */
+void surf_mark_valid(block_id id) {
+    for (int i = 0; i < SURF_MAX; i++) {
+        if (pool[i].buf && pool[i].id == id) { pool[i].valid = 1; return; }
+    }
+}
+
+int surf_is_valid(block_id id, int w, int h) {
+    for (int i = 0; i < SURF_MAX; i++) {
+        surf_t *e = &pool[i];
+        if (e->buf && e->id == id && e->valid &&
+            e->w == (uint32_t)w && e->h == (uint32_t)h) return 1;
+    }
+    return 0;
 }
 
 /* 窗口关闭 / 离开：归还其 surface。 */

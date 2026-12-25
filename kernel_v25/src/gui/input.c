@@ -295,6 +295,69 @@ static void focus_set(block *b) {
     }
 }
 
+/* ---- v2.93 Tab 焦点链：在当前活动窗口内按树序循环可交互控件 ----
+ * 候选取「叶子型」交互块：按钮 / 输入框 / 无可交互后代的 on_click 控件，
+ * 跳过不可见、inert、零尺寸与纯容器；容器带 on_click 但内部有按钮时只走
+ * 子控件，避免一次 Tab 先停在整窗背景上。 */
+static int tab_has_stop(block *b) {
+    if (!b || !b->visible || b->inert || b->w <= 0 || b->h <= 0) return 0;
+    if (b->layer < LAYER_WORK) return 0;
+    if (b->kind == BLK_INPUT || b->kind == BLK_BUTTON) return 1;
+    for (block *c = b->first_child; c; c = c->next_sibling)
+        if (tab_has_stop(c)) return 1;
+    return b->on_click != 0;
+}
+
+static int tab_is_stop(block *b) {
+    if (!b || !b->visible || b->inert || b->w <= 0 || b->h <= 0) return 0;
+    if (b->layer < LAYER_WORK) return 0;
+    if (b->kind == BLK_INPUT || b->kind == BLK_BUTTON) return 1;
+    if (!b->on_click) return 0;
+    for (block *c = b->first_child; c; c = c->next_sibling)
+        if (tab_has_stop(c)) return 0;
+    return 1;
+}
+
+static void tab_collect(block *b, block **out, int *n, int cap) {
+    if (!b || *n >= cap) return;
+    for (block *c = b->first_child; c && *n < cap; c = c->next_sibling) {
+        if (tab_is_stop(c)) out[(*n)++] = c;
+        else tab_collect(c, out, n, cap);
+    }
+}
+
+int gui_tab_focus_root(block_id root_id, int backward) {
+    block *scope = btable_get(root_id);
+    if (!scope || !scope->visible) return 0;
+    block *list[96];
+    int n = 0;
+    tab_collect(scope, list, &n, 96);
+    if (n <= 0) return 0;
+    int cur = -1;
+    for (int i = 0; i < n; i++) if (list[i] == focused) { cur = i; break; }
+    int next = cur < 0 ? (backward ? n - 1 : 0)
+                       : (backward ? (cur + n - 1) % n : (cur + 1) % n);
+    block *old = focused, *nb = list[next];
+    focus_set(nb);
+    if (old && btable_get(old->id) == old) gui_mark_dirty(old->id);
+    if (nb && btable_get(nb->id) == nb) gui_mark_dirty(nb->id);
+    return 1;
+}
+
+block_id gui_focus_id(void) { return focused ? focused->id : 0; }
+
+static int tab_focus_move(int backward) {
+    const inst_rec_t *a = inst_active();
+    return (a && a->root) ? gui_tab_focus_root(a->root, backward) : 0;
+}
+
+/* 键盘 Tab 统一入口：菜单 > 顶层浮层 > 活动窗口控件链。1=已消费。 */
+int gui_tab_step(int backward) {
+    if (gui_menu_is_open()) return gui_menu_tab(backward);
+    if (pop_key(backward ? KB_UP : KB_DOWN)) return 1;
+    return tab_focus_move(backward);
+}
+
 /* 沿父链找最近的可滚动块（OVF_SCROLL 且滚动条可见）；没有则返回 0。 */
 static block *scroll_ancestor(block *b) {
     for (; b; b = b->parent)
@@ -420,13 +483,15 @@ static void on_press(int x, int y) {
     /* 手势进入拖拽/缩放：不再是一次点击，清掉 armed 按钮。 */
     if (mode != DRAG_NONE) armed_block = 0;
 
-    /* A7.2：click_on_up 按钮按下只记账，松开重算命中同块才回调；其余块维持
-     * 旧的按下即触发。双击锚点（桌面图标等非 armed 块）仍走按下即派发。 */
+    /* v2.93：所有控件默认 click_on_up（btable 初始化 1，可显式置 0 改回按下
+     * 触发）：按下只记账，松开重算命中同块且未超位移阈值才回调。 */
     int armed = act && act->click_on_up;
     if (armed) { armed_block = act; armed_x0 = x; armed_y0 = y; }
-    if (is_dbl && act_dbl && act_dbl->on_dblclick)
+    if (is_dbl && act_dbl && act_dbl->on_dblclick) {
+        /* 双击在第二次按下即派发：撤销本次 armed，松开不再补一次单击。 */
+        if (armed_block == act) armed_block = 0;
         act_dbl->on_dblclick(act_dbl->id, x - act_dbl->x, y - act_dbl->y);
-    else if (!armed && act && act->on_click) {
+    } else if (!armed && act && act->on_click) {
         PF_CHK_CALL("on_click", act->on_click, act->id);
         act->on_click(act->id, x - act->x, y - act->y);
     }
@@ -438,7 +503,19 @@ static void on_press(int x, int y) {
     }
 }
 
+/* 任意按下手势都跟踪位移阈值：不是只有进入 drag_block 才算拖拽。
+ * 按钮/输入框上按住后移动超过 4px 即取消 armed，松开不补发 click。 */
+static void press_track_move(int x, int y) {
+    if (!cur_press_block) return;
+    if (x - press_x0 > DBL_DRAG_THRESH || press_x0 - x > DBL_DRAG_THRESH ||
+        y - press_y0 > DBL_DRAG_THRESH || press_y0 - y > DBL_DRAG_THRESH) {
+        press_dragged = 1;
+        armed_block = 0;
+    }
+}
+
 static void on_drag_move(int x, int y) {
+    press_track_move(x, y);
     block *sb = sb_drag_target();
     if (sb) {
         sb_mouse(sb, x, y, 1);
@@ -460,6 +537,9 @@ static void on_drag_move(int x, int y) {
         /* 脏矩形：改几何前缓存旧矩形，供合成层算「旧 ∪ 新」损伤条带。 */
         b->old_x = b->x; b->old_y = b->y;
         b->old_w = b->w; b->old_h = b->h; b->has_old = 1;
+        /* 顶层窗口根纯位移：允许 compose 复用已有离屏 surface 按像素搬运，
+         * 不整窗重绘（仅当子树无其他脏且尺寸未变时生效，见 compose.c）。 */
+        if (b->parent && b->parent->kind == BLK_ROOT) b->move_only = 1;
         int nx = x - drag_off_x, ny = y - drag_off_y;
         /* 位移只交声明位置 setter：pos_x/pos_y + moved，drag_bounds 约束在
          * setter 内单次应用；input 阶段不就地夹紧、不落绝对几何（R1.1 / R3.1）。
@@ -499,8 +579,14 @@ static void on_drag_move(int x, int y) {
     /* 损伤 = 被拖块子树新包围盒 ∪ 旧包围盒（compose 第一遍按 has_old 回推旧位，
      * dmg_add_pad 已含阴影外扩）；损伤矩形内先以底色填实再重绘相交节点，旧位置
      * 由背景/兄弟在同帧补齐，不再整树标脏。OVF_VISIBLE 逃逸子块的父块脏位已在
-     * 上方并入。旧位残影以 gui_pixel_assert drag 组 old-rect 断言复核。 */
-    gui_mark_dirty(b->id);
+     * 上方并入。旧位残影以 gui_pixel_assert drag 组 old-rect 断言复核。
+     * v2.93：顶层窗口纯位移只标窗口根自身，子树内容未变——compose 因此可复用
+     * 已绘制 surface 做像素搬运，不再把整窗子树标脏后重画。 */
+    if (drag_mode == DRAG_MOVE && b->parent && b->parent->kind == BLK_ROOT) {
+        b->dirty_paint = 1;
+    } else {
+        gui_mark_dirty(b->id);
+    }
 }
 
 static void on_release(int x, int y) {
@@ -509,7 +595,10 @@ static void on_release(int x, int y) {
     if (armed_block) {
         block *ab = armed_block;
         armed_block = 0;
-        if (!drag_block && !press_dragged) {
+        int moved = x - armed_x0 > DBL_DRAG_THRESH || armed_x0 - x > DBL_DRAG_THRESH ||
+                    y - armed_y0 > DBL_DRAG_THRESH || armed_y0 - y > DBL_DRAG_THRESH;
+        if (!drag_block && !press_dragged && !moved &&
+            btable_get(ab->id) == ab) {
             block *rb = hit_test(x, y);
             block *ract = rb;
             while (ract && !ract->on_click) ract = ract->parent;
@@ -557,6 +646,7 @@ static void input_revalidate(void) {
         drag_block = 0;
         drag_mode = DRAG_NONE;
     }
+    if (focused && btable_get(focused->id) != focused) focused = 0;
 }
 
 void gui_pump_input(void) {
@@ -605,6 +695,8 @@ void gui_pump_input(void) {
             on_drag_move(e.x, e.y);
         } else if (sb_drag_target()) {
             on_drag_move(e.x, e.y);
+        } else if (pressed_block || armed_block || cur_press_block) {
+            press_track_move(e.x, e.y);   /* 未进拖拽也按阈值取消 click */
         }
     }
     int k = kb_getkey_timed(1);
@@ -618,6 +710,12 @@ void gui_pump_input(void) {
             k = -1;
         } else if ((k == KB_F10 || k == KB_F11) && gui_tbar_key(k)) {
             k = -1;                              /* v2.83：最小化 / 全屏 */
+        } else if (k == KB_TAB) {
+            /* v2.93：菜单/浮层优先用 Tab 在条目间循环；否则在活动窗口的
+             * 可交互控件间 Tab / Shift+Tab 循环。未消费时（如登录卡）留给
+             * 当前 key_hook，保持原有行为。 */
+            int sh = kb_shift();
+            if (gui_tab_step(sh)) k = -1;
         } else if (k == 10 && !key_hook && gui_desk_key_enter()) {
             /* v2.83 T-06：桌面回车打开选中条目——只在没有组件持有键盘钩子时生效。
              * T-2026-12-05-03：原实现无条件先于 key_hook 抢 Enter，记事本里按回车

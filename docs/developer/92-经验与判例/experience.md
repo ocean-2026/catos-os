@@ -172,3 +172,5 @@ CatOS[linux-elf-l3][经验] 客态探针早期标记会被 80x25 滚动冲掉屏
 CatOS[经验] 第三方二进制落地评估顺序：先 readelf 静态体检（类型/机种/INTERP/重定位/段数/大小/跨度），再做最小客态探针播种盘跑一次抓 `[CE] spawn` 行与串口；加载层被拒（reloc/容量）和 syscall 层缺口要分开记，不要混在一张表里。Links 2.30 裁掉 33 语言翻译表（language.inc 只留 english、N_LANGUAGES 33→1）后静态 ELF 从 2.16MiB 降到 1.73MiB，才进得了 2MiB 文件上限；多语言 UI 表是静态二进制体积的大头之一。
 CatOS[links-port][经验] 给自研加载器移植第三方 C 静态 ELF，工具链选型顺序：先 musl 替代 glibc 消掉 IFUNC/IRELATIVE（musl 静态无重定位、体积更小、无 TLS 段），再按加载器支持的镜像形态选链接模型——现有重基模型只对 ET_DYN/PIE 成立（靠 RELATIVE 槽重定位），非 PIE ET_EXEC 的 baked 绝对地址在重基后无处可指。验证形态是否匹配：`readelf -h` 看 Type(EXEC/DYN)、`readelf -r` 看重定位类型与条数、`readelf -l` 看 PT_LOAD 跨度与 INTERP/TLS。
 CatOS[L3-20261225][经验] 校验两个汇编器编码对等时，用 `tests/l3_as_coverage_test.py` 把同一组 `.s` 分别喂给宿主 gcc 版与 cc 版 `as.ce`（ce_sim 模拟机）做逐字节比对，比逐指令人工读码更能暴露 modrm/rel32/立即数宽度差异；50 样例覆盖 mov/lea/算术逻辑/cmp/imul/neg/not/jcc/间接寻址/数据定义。
+CatOS[v2.93][经验] 窗口 surface 复用判据：用独立 `valid` 位标记“完成过一次完整绘制”的缓冲，且仅在“同尺寸纯位移 + 子树无 snap/dirty + surface valid”时跳过重绘；玻璃后处理作用于 shadow 而非 surface 本体，因此复用不会残留旧背景。
+CatOS[v2.93][经验] 松开命中要覆盖“未进入 drag_block 的普通控件”：按下后位移阈值跟踪必须在无 drag_block 的移动分支也执行，并按按下坐标与松开坐标双重复核，才能在按钮内拖动 20px 仍不误触 click。

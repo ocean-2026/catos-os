@@ -148,7 +148,9 @@ static block *create_block(blk_kind kind, block_id parent_id,
                            const blk_spec *s) {
     block *b = btable_alloc(kind);
     if (!b) return 0;
-    b->click_on_up = (kind == BLK_BUTTON) ? 1 : 0;   /* 按钮默认松开命中触发 */
+    /* v2.93：控件默认松开命中触发（btable 已初始化 1）；画布/自绘拖拽面板
+     * 如需按下即触发，必须显式置 click_on_up=0。 */
+    b->click_on_up = 1;
     b->icon_fit = 0;                                /* 默认整格 2× 居中；桌面条目显式置 1 */
     block *p = btable_get(parent_id);
     apply_spec(b, s);
