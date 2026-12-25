@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-24 20:33:59
+- 运行时间: 2026-12-25 13:23:12
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **360**
-- 实际 PASS: **360**；实际 FAIL: **0**
+- 用例总数: **367**
+- 实际 PASS: **367**；实际 FAIL: **0**
 
 > 判定口径：编译级 + M1b 起带 `* exit: N` 的用例经 `tests/ce_sim.py`（宿主 CE/x87 模拟器）运行并校验 ce_main 返回值。PASS = 编译成功且（有 exit 时）运行返回期望值；reject 用例要求编译拒绝。基线 FAIL 数保留为历史对照，不美化。
 
@@ -370,3 +370,10 @@
 | 358 | `358-rt-search.c` | runtime | PASS | **PASS** | 7260 | rc=42 expect=42 | - |
 | 359 | `359-rt-snprintf.c` | runtime | PASS | **PASS** | 7376 | rc=42 expect=42 | - |
 | 360 | `360-rt-memmove-atoi.c` | runtime | PASS | **PASS** | 7210 | rc=42 expect=42 | - |
+| 361 | `361-array-2d-local-decl.c` | multi-array | PASS | **PASS** | 131 | rc=120 expect=120 | - |
+| 362 | `362-array-size-const-expr.c` | array-decay | PASS | **PASS** | 97 | rc=9 expect=9 | - |
+| 363 | `363-multi-pointer-local.c` | type-decl | PASS | **PASS** | 86 | rc=42 expect=42 | - |
+| 364 | `364-multi-pointer-global.c` | type-decl | PASS | **PASS** | 92 | rc=42 expect=42 | - |
+| 365 | `365-const-pointer-increment.c` | type-decl | PASS | **PASS** | 212 | rc=108 expect=108 | - |
+| 366 | `366-bare-struct-tag-param.c` | struct-member | PASS | **PASS** | 137 | rc=7 expect=7 | - |
+| 367 | `367-bare-struct-tag-ptr-param.c` | struct-member | PASS | **PASS** | 137 | rc=7 expect=7 | - |

@@ -1351,6 +1351,52 @@ CASES_DEF = [
      '    if (rt_atoi("-7") != -7) return 3;\n'
      '    return 42;\n'
      '}\n', '42'),
+    ('361-array-2d-local-decl.c', 'multi-array', 'PASS', '二维数组声明与下标读写（char op[8][64]）',
+     'int ce_main(int argc, char **argv) {\n'
+     '    char op[8][64];\n'
+     '    op[3][4] = \'x\';\n'
+     '    return op[3][4];\n'
+     '}\n', '120'),
+    ('362-array-size-const-expr.c', 'array-decay', 'PASS', '数组尺寸用常量表达式（enum 乘法+加法）',
+     'enum { N = 5, M = 4 };\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    char a[N * M + 2];\n'
+     '    a[19] = 9;\n'
+     '    return a[19];\n'
+     '}\n', '9'),
+    ('363-multi-pointer-local.c', 'type-decl', 'PASS', '一条声明并列多个局部指针 char *a, *b;',
+     'int ce_main(int argc, char **argv) {\n'
+     '    char *a, *b;\n'
+     '    a = 0; b = 0;\n'
+     '    return 42;\n'
+     '}\n', '42'),
+    ('364-multi-pointer-global.c', 'type-decl', 'PASS', '一条声明并列多个全局指针 char *ga, *gb;',
+     'char *ga, *gb;\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    ga = 0; gb = 0;\n'
+     '    return 42;\n'
+     '}\n', '42'),
+    ('365-const-pointer-increment.c', 'type-decl', 'PASS', 'const 局部指针增量赋值（char * const p; p += 2）',
+     'int ce_main(int argc, char **argv) {\n'
+     '    char s[] = "hello";\n'
+     '    char * const p = s;\n'
+     '    p += 2;\n'
+     '    return p[0];\n'
+     '}\n', '108'),
+    ('366-bare-struct-tag-param.c', 'struct-member', 'PASS', '形参裸 struct tag 按值传参（免 typedef）',
+     'struct point { int x; int y; };\n'
+     'int f(struct point p) { return p.x; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct point q; q.x = 7; q.y = 8;\n'
+     '    return f(q);\n'
+     '}\n', '7'),
+    ('367-bare-struct-tag-ptr-param.c', 'struct-member', 'PASS', '形参裸 struct tag 指针（免 typedef）',
+     'struct point { int x; int y; };\n'
+     'int f(struct point *p) { return p->x; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct point q; q.x = 7; q.y = 8;\n'
+     '    return f(&q);\n'
+     '}\n', '7'),
 ]
 
 

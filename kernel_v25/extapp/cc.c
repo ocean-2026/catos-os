@@ -3259,25 +3259,22 @@ static int parse_type(int *sz, int *is_ptr, int *stidx, int *uns, int *is_const)
         int d = *is_ptr;
         d = d + 1;
         *is_ptr = d;
+        accept_kw("const");   /* `char * const p`: const on the pointer itself: consume */
     }
     return 1;
 }
 
+static int cexpr_or(void);
 static int const_size(void) {
-    int neg = 0;
-    if (accept_op(OP_MINUS)) neg = 1;
-    if (cur()->kind == TK_ID) {
-        /* enum constant as an array size: g_sym[SYM_MAX] */
-        const_t *c = c_find(cur()->sp, cur()->len);
-        if (!c) return 0;                    /* unsized []: silent */
-        int v = c->val;
-        g_ti++;
-        return neg ? -v : v;
-    }
-    if (cur()->kind != TK_NUM) { return 0; }  /* unsized []: silent */
-    int v = cur()->num;
-    g_ti++;
-    return neg ? -v : v;
+    /* array dimension: a constant expression (literal, enum id, parens or
+     * arithmetic such as `OPN_MAX * NAME`), folded with the same cexpr
+     * parser used by global/static initialisers.  Anything else (empty [])
+     * is an unsized array: return 0 silently. */
+    token_t *t = cur();
+    if (t->kind != TK_NUM && t->kind != TK_CHR && t->kind != TK_ID &&
+        !at_op(OP_MINUS) && !at_op(OP_LP))
+        return 0;
+    return cexpr_or();
 }
 
 /* ---- integer constant expression over the token stream (global/static
@@ -3525,6 +3522,7 @@ static void gen_local_decl(int need_semi) {
             s = parse_fptr_local(sz, ptr, st, uns, is_const, fp);
             if (!s) return;
         } else {
+            while (at_op(OP_STAR)) g_ti++;     /* per-declarator `*` in `char *a, *b;` */
             token_t *nm = cur();
             if (nm->kind != TK_ID) { err_set("name expected"); return; }
             g_ti++;
@@ -4273,6 +4271,7 @@ static void parse_program(void) {
                 if (!accept_op(OP_SEMI)) { err_set("expected ;"); return; }
                 break;
             }
+            while (at_op(OP_STAR)) g_ti++;     /* per-declarator `*` in `char *a, *b;` */
             token_t *nm = cur();
             if (nm->kind != TK_ID) { err_set("name expected"); return; }
             g_ti++;
