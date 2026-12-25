@@ -81,6 +81,13 @@ OPTIONAL = [
     # L3 MVP: CE01 image produced in-tree by tools/l3 (as386 + packce),
     # see docs/developer/93-设计规格/kernel/L3原型-2026-12-19.md.
     ("/bin/l3hello.ce",        os.path.join(ROOT, "extapp", "bin", "l3hello.ce")),
+    # M4-3: two-module image linked by tools/l3/ldce (as386 --obj objects).
+    ("/bin/l3multi.ce",       os.path.join(ROOT, "extapp", "bin", "l3multi.ce")),
+    # M4-4: cc-built subset assembler/packager + sample source for the in-guest
+    # self-host probe (tools/l3/cc/*.c).  Skipped when the files are absent.
+    ("/bin/l3as.ce",          os.path.join(ROOT, "extapp", "bin", "l3as.ce")),
+    ("/bin/l3packce.ce",      os.path.join(ROOT, "extapp", "bin", "l3packce.ce")),
+    ("/bin/L3HELLO.S",        os.path.join(ROOT, "..", "tools", "l3", "samples", "l3hello.s")),
     ("/bin/TEST.JS",           os.path.join(ROOT, "node", "TEST.JS")),
     ("/appdevelop/HELLO.C",    os.path.join(ROOT, "extapp", "docs", "hello_c.txt")),
     ("/bin/OCNTOOLS.CFG",      os.path.join(ROOT, "extapp", "ocntools.cfg")),

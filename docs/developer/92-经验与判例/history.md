@@ -329,6 +329,7 @@ CatOS[经验] “重启仍花屏/开始菜单左上角彩色噪声”类现象�
 
 CatOS[v2.92.5][易错点] 设置页液态玻璃：半透明/模糊只能放容器层（窗口外壳/侧栏/分组卡片/控件轨道），8px 位图字所在正文、白纸面、输入框必须不透明高对比；低内存/关玻璃只留磨砂面+细边，不逐像素混合。持久化走 `/etc/style glass=on|off`（默认开），无盘 Live 只读 FS 写失败属既有现象。
 CatOS[v2.92.5][易错点] 探针 shell 下 HMP 相对鼠标落点会漂移（截图现 8×8 白方块）、开设置页后方向键钩子未挂焦点：真实点击/切页/拖拽不要靠 HMP 鼠标硬凑，改用确定性种子盘（预置 `/etc/style glass=off`）出对照态，交互路径由门禁 pixel/drag 分片覆盖。
+<<<<<<< HEAD
 CatOS[v2.92.8][易错点] 探针 TEXTBOOT 种子盘：mkdisk.mkdir 对同一名字会再分配簇并再写一个根目录项，`etc` 只能 mkdir 一次再复用返回值；重复 mkdir("etc") 会让 FAT 根出现两个 etc，内核读到空的那个 → installed=no / wizard-first，命令盲打全部落空。
 CatOS[v2.92.8][易错点] 重定向 tee 捕获所有 vga_write：curl 的 `--- url (HTTP 200) ---`、`--- N bytes ---` 横幅会被 tee 进目标文件；需要干净正文的内置命令要在 redirected 时由自己直写文件，并置 g_tee_bypass 屏蔽 tee，失败分支清空 g_redir_len，不把错误文本落盘。
 CatOS[v2.92.8][经验] VMware NAT DHCP 可能不给 DNS option 6：内核在无 DNS 时回退到网关（slirp 默认 10.0.2.3 保留）；`netcfg IP GW DNS` 可静态指定。DNS 查询 3 次重试、question/answer 压缩指针已解析。
@@ -338,3 +339,9 @@ CatOS[B5自举cc][易错点] 结构体按值 ABI 现状实测矩阵（ce_sim）�
 
 CatOS[B5自举cc][易错点] 结构体按值 ABI（B5-3）二轮二分：cc.c 自身局部结构体寻址会被固定点拦截。把 gen_lvalue 的「非指针非数组结构体整对象」分支改为把对象地址留在 EAX（不再解引用首 dword）后，宿主单测能编过，但自举固定点立刻退化：CC2=263576B md5 b716cc2d56bb0e7a7f738ccfdb8478a7（code 188935），CC3 在 ce_native32 编 cc.c 时 `cc: line 31: unsupported type or qualifier !"#$%&'` 直接拒绝（stage2 日志 artifacts/cc-bootstrap/20261224-fp/host-stage2.log）。宿主侧加 fprintf 探针回放编译 cc.c，命中的整对象加载：`L`(st=3, sz=1)×46、`g_mac`(st=1,sz=392)×1、`d`(st=5,sz=4)×7、`t`(st=0,sz=1)×1。说明 cc.c 自己的局部/全局结构体符号仍被 gen_lvalue 当成整对象标量读取，且其本地结构体 size 解析已是错的（pp_lex_t 报 sz=1，应为 12）。在补齐「结构体局部布局/成员链类型回落」之前，整对象地址模式不能对 cc.c 自身打开；强行命中会改动 cc.c 自身镜像致固定点不成立。安全护栏：整结构体分支条件必须严格 `!is_ptr && !is_arr && stidx>=0`，且落地前先用宿主探针列出命中符号清单核对无 cc.c 自有结构体。
 CatOS[B5自举cc][经验] 本轮守固定点落地的中性改动：push_args 由「LTR 求值 + dword 镜像反转」改为「深度感知切分顶层逗号实参区间、从右到左直接求值压栈」（cdecl RTL 原生压栈，去掉每个调用点的反转循环）；double 实参压栈顺序改为先 edx(高) 后 eax(低)，使低 dword 落在块最低槽（对齐 gcc -m32）；parse_func 形参 poff 为非指针结构体形参按 g_st[pst].size 向上取整到 4 步进（cc.c 自身无结构体形参，该分支当前惰性）。固定点实测 CC2==CC3 250597B md5 bf65efcd238585832f507cf952bb1142，conformance 360/360，check_std 9/9，probe_rc=0。
+=======
+CatOS[L3-20261224][易错点] cc 子集编译工具链程序时，以下写法会被拒：①二维数组（结构体成员 `char op[8][64]`）报 `expected ]`；②数组尺寸用表达式（`OPN_MAX*NAME`）报 `expected ]`，必须写字面常量；③一条声明并列多个指针（`char *a,*b;`）报 `name expected [punct *]`，要拆两行；④`const` 局部指针做 `s+=2` 被判 `assignment to const object`，局部指针形参去掉 const；⑤函数形参写裸 `struct tag *p` 报 `name expected`，必须先 `typedef struct {...} name;` 再用 `name *p`。
+CatOS[L3-20261224][易错点] cc 无 stdio/stdlib/string/ctype：文件读写走 `api->file_read/file_write/fsize`，堆走 `api->alloc`，退出走 `api->exit`；字符串/数字/字符分类（strlen/strcmp/strncpy/strchr/memcpy/isdigit/isalpha/strtoul）必须在工具内自实现，不能 include 系统头。
+CatOS[L3-20261224][易错点] 多模块 flat 镜像链接时，模块间 4 字节对齐的填充字节必须保留在输出 blob 里（文件偏移==VMA 偏移）；若把模块紧凑拼接、只在符号表用 rounded 偏移，abs32/rel32 回填与 api_slot 落点都会错位。rel32 回填基准是「指令起始 + insn_len」，不是「补丁字段偏移 + insn_len」。
+CatOS[L3-20261224][易错点] cc 子集结构体里不能放「结构体数组」成员：`typedef struct { obj_sym_t sym[32]; ... } mod_t;` 中该嵌套数组之后声明的标量成员不会被注册，访问 `m->nsym` 报 `no such member`。规避：把 per-module 符号/重定位表提成顶层扁平数组 `static obj_sym_t m_sym[256]`，下标 `mod*MAX+k`，mod_t 只保留标量与 code 指针。
+>>>>>>> feat/l3-selfhost-1224
