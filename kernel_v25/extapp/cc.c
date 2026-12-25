@@ -1980,8 +1980,9 @@ static int push_args(void) {
     for (int a = k - 1; a >= 0; --a) {
         g_ti = starts[a];
         sym_t *ps = 0;
+        int one_tok = (ends[a] - starts[a]) == 1;
         token_t *tk = &g_tok[starts[a]];
-        if (tk->kind == TK_ID) ps = sym_lookup(tk->sp, tk->len);
+        if (one_tok && tk->kind == TK_ID) ps = sym_lookup(tk->sp, tk->len);
         int bs = (ps && !ps->is_ptr && !ps->is_arr && ps->stidx >= 0)
                  ? g_st[ps->stidx].size : 0;
         if (bs > 0) {
@@ -3033,8 +3034,18 @@ static void gen_assign_expr(void) {
                      * own pointer/array/scalar assignments keep the scalar path. */
                     if (o == OP_ASG && s->stidx >= 0 && !s->is_ptr && !s->is_arr) {
                         token_t *rt = peek(1);
+                        token_t *rt2 = peek(2);
                         sym_t *rs = (rt->kind == TK_ID) ? sym_lookup(rt->sp, rt->len) : 0;
+                        int call_sret = (rt && rt->kind == TK_ID && rt2 && rt2->op == OP_LP &&
+                                         rs && rs->kind == SY_FUNC && rs->stidx >= 0 &&
+                                         !rs->is_ptr && !rs->is_arr);
+                        int bare_id = 0;
                         if (rs && rs->stidx >= 0 && !rs->is_ptr && !rs->is_arr) {
+                            int follow = (rt2 && rt2->kind == TK_PUNCT) ? rt2->op : 0;
+                            bare_id = !(follow == OP_DOT || follow == OP_ARROW ||
+                                        follow == OP_LSB || follow == OP_LP);
+                        }
+                        if (bare_id) {
                             int sz = g_st[s->stidx].size;
                             int dw = (sz + 3) >> 2;
                             gen_lvalue(s, 0);          /* eax = lhs address */
@@ -3046,6 +3057,25 @@ static void gen_assign_expr(void) {
                                 ob8(0x89); ob8(0x51); ob8((uint8_t)(4 * i)); /* mov [ecx+4i],edx */
                             }
                             g_ti += 2;                 /* consume '=' and rhs identifier */
+                            g_lv_sz = sz; g_ex_fp = 0;
+                            return;
+                        }
+                        if (call_sret) {
+                            /* rhs = struct-returning call: compile it (sret temp slot
+                             * address lands in eax), then block-copy temp -> lhs.
+                             * dst must be saved across the call: callee trashes ecx. */
+                            int sz = g_st[s->stidx].size;
+                            int dw = (sz + 3) >> 2;
+                            gen_lvalue(s, 0);          /* eax = lhs address */
+                            e_push_eax();              /* save dst across the call */
+                            g_ti++;                    /* consume '=' */
+                            gen_assign_expr();         /* call; eax = sret temp slot addr */
+                            ob8(0x89); ob8(0xC6);      /* mov esi,eax (src base) */
+                            e_pop_ecx();               /* ecx = dst */
+                            for (int i = 0; i < dw; ++i) {
+                                ob8(0x8B); ob8(0x56); ob8((uint8_t)(4 * i)); /* mov edx,[esi+4i] */
+                                ob8(0x89); ob8(0x51); ob8((uint8_t)(4 * i)); /* mov [ecx+4i],edx */
+                            }
                             g_lv_sz = sz; g_ex_fp = 0;
                             return;
                         }
@@ -3729,8 +3759,15 @@ static void gen_stmt(void) {
             int dw = (sz + 3) >> 2;
             if (!at_op(OP_SEMI)) {
                 token_t *rs = cur();
+                token_t *rs2 = peek(1);
                 sym_t *rsym = (rs->kind == TK_ID) ? sym_lookup(rs->sp, rs->len) : 0;
+                int ret_bare = 0;
                 if (rsym && rsym->stidx >= 0 && !rsym->is_ptr && !rsym->is_arr) {
+                    int follow = (rs2 && rs2->kind == TK_PUNCT) ? rs2->op : 0;
+                    ret_bare = !(follow == OP_DOT || follow == OP_ARROW ||
+                                 follow == OP_LSB || follow == OP_LP);
+                }
+                if (ret_bare) {
                     gen_load(rsym, 1);              /* eax = source object addr */
                     ob8(0x89); ob8(0xC6);           /* esi = src base */
                     ob8(0x8B); ob8(0x4D); ob8(0x08);/* ecx = [ebp+8] sret slot */

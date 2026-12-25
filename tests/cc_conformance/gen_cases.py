@@ -1530,6 +1530,62 @@ CASES_DEF = [
      'int ce_main(int argc, char **argv) {\n'
      '    return mk(3, 4).x + mk(5, 6).y;\n'
      '}\n', '9'),
+    ('387-struct-assign-call-8b.c', 'struct-member', 'PASS', '结构体赋值接收返回调用 8B，赋后读成员',
+     'struct p8 { int x; int y; };\n'
+     'struct p8 mk(int a, int b) { struct p8 r; r.x = a; r.y = b; return r; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct p8 q; q = mk(3, 4);\n'
+     '    return q.x + q.y;\n'
+     '}\n', '7'),
+    ('388-struct-assign-call-16b.c', 'struct-member', 'PASS', '结构体赋值接收返回调用 16B',
+     'struct s16 { int a; int b; int c; int d; };\n'
+     'struct s16 mk(int a, int d) { struct s16 r; r.a = a; r.b = 2; r.c = 3; r.d = d; return r; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct s16 q; q = mk(1, 4);\n'
+     '    return q.a + q.d;\n'
+     '}\n', '5'),
+    ('389-struct-assign-call-24b.c', 'struct-member', 'PASS', '结构体赋值接收返回调用 24B',
+     'struct s24 { int a; int b; int c; int d; int e; int f; };\n'
+     'struct s24 mk(int a, int f) { struct s24 r; r.a = a; r.b = 1; r.c = 1; r.d = 1; r.e = 1; r.f = f; return r; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct s24 q; q = mk(3, 9);\n'
+     '    return q.a + q.f;\n'
+     '}\n', '12'),
+    ('390-struct-assign-call-nested.c', 'struct-member', 'PASS', '嵌套结构体赋值接收返回调用',
+     'struct inner { int u; int v; };\n'
+     'struct outer { int x; struct inner i; };\n'
+     'struct outer mk(int x, int u) { struct outer r; r.x = x; r.i.u = u; r.i.v = 7; return r; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct outer q; q = mk(3, 4);\n'
+     '    return q.x;\n'
+     '}\n', '3'),
+    ('391-struct-assign-call-two-vars.c', 'struct-member', 'PASS', '两次返回调用分别赋给不同变量互不覆盖',
+     'struct p8 { int x; int y; };\n'
+     'struct p8 mk(int a, int b) { struct p8 r; r.x = a; r.y = b; return r; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct p8 q; struct p8 r; q = mk(3, 4); r = mk(5, 6);\n'
+     '    return q.x + q.y + r.x + r.y;\n'
+     '}\n', '18'),
+    ('392-scalar-assign-call-regress.c', 'struct-member', 'PASS', '标量返回调用赋值回归（不受结构体分支影响）',
+     'int mk(int a, int b) { return a + b; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    int q; q = mk(3, 4);\n'
+     '    return q;\n'
+     '}\n', '7'),
+    ('393-struct-member-arg.c', 'struct-member', 'PASS', '结构体局部的成员表达式作实参（不被误判为整结构体按值传递）',
+     'struct m { int disp_sym; int pad; };\n'
+     'int f(int v) { return v + 1; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct m mm; mm.disp_sym = 6; mm.pad = 2;\n'
+     '    return f(mm.disp_sym);\n'
+     '}\n', '7'),
+    ('394-struct-bare-arg-regress.c', 'struct-member', 'PASS', '裸结构体变量按值传参回归（成员表达式加固后仍命中块推送）',
+     'struct p8 { int x; int y; };\n'
+     'int f(struct p8 q) { return q.x + q.y; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct p8 v; v.x = 5; v.y = 7;\n'
+     '    return f(v);\n'
+     '}\n', '12'),
 ]
 
 
