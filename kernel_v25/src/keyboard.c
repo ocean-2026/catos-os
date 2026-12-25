@@ -101,6 +101,9 @@ int kb_peek(void) { return scq_tail != scq_head; }
 /* v2.83: 只读查询 Alt 是否按住（菜单加速键用；不消费、不改修饰态）。 */
 int kb_alt(void) { return alt; }
 
+/* v2.93: 只读查询 Shift 是否按住（Shift+Tab 焦点反向遍历用；不消费、不改修饰态）。 */
+int kb_shift(void) { return shift; }
+
 /* SAK request: consumed by the GUI / shell on poll; clears on read. */
 int  sak_requested(void) { int f = sak_flag; sak_flag = 0; return f; }
 void sak_request_clear(void) { sak_flag = 0; }

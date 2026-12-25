@@ -262,6 +262,10 @@ void      gui_menu_open(void);
 void      gui_menu_close(void);
 int       gui_menu_is_open(void);
 int       gui_menu_accel(int code);   /* v2.83 Alt+字母：开菜单 / 直达匹配，1=已消费 */
+int       gui_menu_tab(int backward); /* v2.93 Tab/Shift+Tab：菜单条目循环，1=已消费 */
+int       gui_tab_step(int backward);  /* v2.93 Tab 统一入口：菜单/浮层/窗口焦点链 */
+int       gui_tab_focus_root(block_id root, int backward);
+block_id  gui_focus_id(void);
 
 /* inputbox.c BLK_INPUT 单行输入框（v1 单实例） */
 void      ib_attach(block_id id, void (*on_submit)(block_id id, const char *text));
@@ -420,6 +424,9 @@ void      surf_set(int on);
 int       surf_enabled(void);
 uint8_t  *surf_acquire(block_id id, int w, int h, uint32_t *pitch);
 void      surf_invalidate(block_id id);
+void      surf_mark_valid(block_id id);
+int       surf_is_valid(block_id id, int w, int h);
+uint32_t  stat_surf_reuse(void);
 void      surf_note_event(void);
 uint32_t  surf_frame_commit_events(void);
 void      surf_frame_counters_reset(void);

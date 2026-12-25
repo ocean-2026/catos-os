@@ -324,6 +324,10 @@ typedef struct block {
      * has_old=0 时以下四个值无效。收集进 damage 后即清零。 */
     int32_t  old_x, old_y, old_w, old_h;
     uint8_t  has_old;
+    /* 仅拖拽位移标脏：input 在 DRAG_MOVE 且目标是顶层窗口根时置 move_only；
+     * compose 核验子树无其他脏且尺寸未变后置 move_ok，复用已有窗口 surface
+     * 做像素搬运而不整窗重绘（帧末清零，不入 ABI）。 */
+    uint8_t  move_only, move_ok;
 
     /* v2.83 标题栏按钮状态（append-only，内部字段，不入 blk_spec / CE ABI）：
      * mined = 已最小化（保留实例，仅隐藏）；maxed = 已铺满工作区；

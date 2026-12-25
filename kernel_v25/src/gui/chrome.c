@@ -2913,7 +2913,7 @@ void gui_menu_open(void) {
     gui_set_pos(mr, x, y);
     layout_run();
 
-    menu_sel = menu_row_n > 0 ? 0 : -1;
+    menu_sel = menu_row_n > 0 ? 0 : -1;   /* 打开即预选首项（既有口径） */
     menu_paint_sel();
     if (probe_menu_tall) menu_scroll_bottom();
     gui_modal_inert(menu_root);
@@ -2951,6 +2951,12 @@ int gui_menu_accel(int code) {
         }
     }
     return 1;   /* 未匹配：保持预选首项，吞键 */
+}
+
+/* v2.93 Tab/Shift+Tab：在菜单可执行行间循环，不触发动作。 */
+int gui_menu_tab(int backward) {
+    if (!menu_open) return 0;
+    return menu_key(backward ? KB_UP : KB_DOWN, 0);
 }
 
 static void gui_menu_toggle(block_id id, int32_t lx, int32_t ly) {
@@ -4095,6 +4101,79 @@ static void gui_probe_clickup(void) {
     ser_write("GUI:clickup normal="); ser_dec(fired_normal);
     ser_write(" closed="); ser_dec(closed_normal);
     ser_write(" out="); ser_dec(fired_out);
+    ser_write(" result="); ser_dec(ok ? 1 : 0); ser_write("\n");
+    gui_end();
+}
+
+/* v2.93 CDE 借鉴收尾探针：Tab/Shift+Tab 焦点链 + 控件内拖动不误触 click +
+ * 顶层窗口纯位移复用有效 surface（次数由 stat_surf_reuse 观测）。 */
+static int g_probe_cde_clicks;
+static void probe_cde_click(block_id id, int32_t lx, int32_t ly) {
+    (void)id; (void)lx; (void)ly;
+    g_probe_cde_clicks++;
+}
+
+static void gui_probe_cde(void) {
+    gui_begin();
+    gui_root_block()->w = disp_w(); gui_root_block()->h = disp_h();
+    g_probe_cde_clicks = 0;
+
+    blk_spec ws = spec_panel(LAYER_WORK, 300, 180, 1);
+    ws.drag_mode = DRAG_FULL;
+    block_id W = b_stack(0, &ws);
+    blk_spec bs = spec_panel(LAYER_WORK, 260, 28, 1);
+    bs.on_click = probe_cde_click;
+    block_id B1 = b_button(W, &bs, "One");
+    block_id B2 = b_button(W, &bs, "Two");
+    block_id B3 = b_button(W, &bs, "Three");
+    layout_run();
+    gui_force_next_frame();
+    gui_frame();
+
+    block *w = btable_get(W), *b1 = btable_get(B1);
+    int f1 = gui_tab_focus_root(W, 0) && gui_focus_id() == B1;
+    int f2 = gui_tab_focus_root(W, 0) && gui_focus_id() == B2;
+    int f3 = gui_tab_focus_root(W, 0) && gui_focus_id() == B3;
+    int f4 = gui_tab_focus_root(W, 0) && gui_focus_id() == B1;
+    int f5 = gui_tab_focus_root(W, 1) && gui_focus_id() == B3;
+
+    /* 控件内按下后移动 20px（仍在按钮矩形内）再松开：必须按拖动取消 click。 */
+    int c0 = g_probe_cde_clicks;
+    gui_inject_press(b1->x + 10, b1->y + 10);
+    gui_inject_move(b1->x + 30, b1->y + 10);
+    gui_inject_release_at(b1->x + 30, b1->y + 10);
+    int no_click = g_probe_cde_clicks == c0;
+    gui_inject_press(b1->x + 10, b1->y + 10);
+    gui_inject_release();
+    int yes_click = g_probe_cde_clicks == c0 + 1;
+
+    layout_run(); gui_force_next_frame(); gui_frame();   /* 消化 click 带来的焦点/按钮脏位 */
+    uint32_t reuse0 = stat_surf_reuse();
+    int x0 = w->x, y0 = w->y;
+    int px = w->x + 24, py = w->y + w->h - 16;   /* 按钮下方的窗口空白区 */
+    gui_inject_press(px, py);
+    gui_inject_move(px + 64, py + 36);
+    gui_inject_release_at(px + 64, py + 36);
+    gui_force_next_frame();
+    gui_frame();
+    int moved = (w->x != x0 || w->y != y0);
+    uint32_t reuse = stat_surf_reuse() - reuse0;
+
+    /* Tab 统一入口在菜单打开时走菜单条目循环，而不是切窗口焦点。 */
+    gui_menu_open(); layout_run();
+    int m0 = menu_sel;
+    int mt = gui_tab_step(0);
+    int menu_tab = mt && menu_sel != m0;
+    gui_menu_close();
+
+    int ok = f1 && f2 && f3 && f4 && f5 && no_click && yes_click && moved &&
+             reuse >= 1 && menu_tab;
+    ser_write("GUI:cde tab="); ser_dec(f1 + f2 + f3 + f4 + f5);
+    ser_write(" drag_cancel="); ser_dec(no_click);
+    ser_write(" click="); ser_dec(yes_click);
+    ser_write(" moved="); ser_dec(moved);
+    ser_write(" surf_reuse="); ser_dec((int)reuse);
+    ser_write(" menu_tab="); ser_dec(menu_tab);
     ser_write(" result="); ser_dec(ok ? 1 : 0); ser_write("\n");
     gui_end();
 }
@@ -7787,6 +7866,7 @@ void gui_shell_cmd(const char *arg) {
         if (!strcmp_probe(arg, "r5term"))  { gui_probe_r5term(); return; }
         if (!strcmp_probe(arg, "menu-accel")) { gui_probe_menu_accel(); return; }
         if (!strcmp_probe(arg, "clickup"))    { gui_probe_clickup(); return; }
+        if (!strcmp_probe(arg, "cde"))        { gui_probe_cde(); return; }
         if (!strcmp_probe(arg, "icon-audit")){ gui_probe_icon_audit(); return; }
         if (!strcmp_probe(arg, "scaled"))    { gui_probe_scaled(); return; }
         {

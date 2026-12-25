@@ -332,3 +332,5 @@ CatOS[v2.92.5][易错点] 探针 shell 下 HMP 相对鼠标落点会漂移（截
 CatOS[v2.92.8][易错点] 探针 TEXTBOOT 种子盘：mkdisk.mkdir 对同一名字会再分配簇并再写一个根目录项，`etc` 只能 mkdir 一次再复用返回值；重复 mkdir("etc") 会让 FAT 根出现两个 etc，内核读到空的那个 → installed=no / wizard-first，命令盲打全部落空。
 CatOS[v2.92.8][易错点] 重定向 tee 捕获所有 vga_write：curl 的 `--- url (HTTP 200) ---`、`--- N bytes ---` 横幅会被 tee 进目标文件；需要干净正文的内置命令要在 redirected 时由自己直写文件，并置 g_tee_bypass 屏蔽 tee，失败分支清空 g_redir_len，不把错误文本落盘。
 CatOS[v2.92.8][经验] VMware NAT DHCP 可能不给 DNS option 6：内核在无 DNS 时回退到网关（slirp 默认 10.0.2.3 保留）；`netcfg IP GW DNS` 可静态指定。DNS 查询 3 次重试、question/answer 压缩指针已解析。
+CatOS[v2.93][易错点] GUI 探针同一 PIT tick 内连续调用 `gui_frame()` 会被 `timer_ticks == s_last_tick` 去重提前返回，导致注入拖拽后看不到 surface 复用/新帧；探针需在每次要提交的帧前调 `gui_force_next_frame()`。
+CatOS[v2.93][易错点] 顶层窗口纯位移若仍用 `gui_mark_dirty(win)` 会把整棵子树标脏，surface 复用判据永远不成立；`DRAG_MOVE` 顶层根应只置根 `dirty_paint=1`，由 compose 核验子树干净后跳过重绘。
