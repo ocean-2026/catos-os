@@ -3050,6 +3050,30 @@ static void gen_assign_expr(void) {
                             bare_id = !(follow == OP_DOT || follow == OP_ARROW ||
                                         follow == OP_LSB || follow == OP_LP);
                         }
+                        /* chained struct assignment: `r = q = p` parses right-
+                         * associatively as `r = (q = p)`.  Compile the inner
+                         * assignment first, then block-copy the inner result
+                         * object q into r.  dst is saved across the inner expr. */
+                        int chained = (rs && rs->stidx >= 0 && !rs->is_ptr &&
+                                       !rs->is_arr && rt2 && rt2->kind == TK_PUNCT &&
+                                       rt2->op == OP_ASG);
+                        if (chained) {
+                            int sz = g_st[s->stidx].size;
+                            int dw = (sz + 3) >> 2;
+                            gen_lvalue(s, 0);          /* eax = lhs dst addr */
+                            e_push_eax();              /* save dst across inner */
+                            g_ti++;                    /* consume outer '=' */
+                            gen_assign_expr();         /* inner `q = p`; q = p */
+                            e_pop_ecx();               /* ecx = dst */
+                            gen_load(rs, 1);           /* eax = inner result obj */
+                            ob8(0x89); ob8(0xC6);      /* mov esi,eax (src base) */
+                            for (int i = 0; i < dw; ++i) {
+                                ob8(0x8B); ob8(0x56); ob8((uint8_t)(4 * i)); /* mov edx,[esi+4i] */
+                                ob8(0x89); ob8(0x51); ob8((uint8_t)(4 * i)); /* mov [ecx+4i],edx */
+                            }
+                            g_lv_sz = sz; g_ex_fp = 0;
+                            return;
+                        }
                         if (bare_id) {
                             int sz = g_st[s->stidx].size;
                             int dw = (sz + 3) >> 2;
@@ -3728,6 +3752,47 @@ static void gen_local_decl(int need_semi) {
                 e_st8_eax_ptr();
             }
             g_ti++;
+            } else if (!is_arr && !ptr && s->stidx >= 0) {
+            /* struct object initialised by value: copy another struct object
+             * or a struct-returning call result onto the stack slot (mirrors
+             * the assignment struct-copy path in gen_assign_expr). */
+            token_t *rt = cur();
+            token_t *rt2 = peek(1);
+            sym_t *rs = (rt->kind == TK_ID) ? sym_lookup(rt->sp, rt->len) : 0;
+            int call_sret = (rt && rt->kind == TK_ID && rt2 && rt2->kind == TK_PUNCT &&
+                             rt2->op == OP_LP && rs && rs->kind == SY_FUNC &&
+                             rs->stidx >= 0 && !rs->is_ptr && !rs->is_arr);
+            int bare_id = 0;
+            if (rs && rs->stidx >= 0 && !rs->is_ptr && !rs->is_arr) {
+                int follow = (rt2 && rt2->kind == TK_PUNCT) ? rt2->op : 0;
+                bare_id = !(follow == OP_DOT || follow == OP_ARROW ||
+                            follow == OP_LSB || follow == OP_LP);
+            }
+            {
+                int bsz = g_st[s->stidx].size;
+                int dw = (bsz + 3) >> 2;
+                if (bare_id) {
+                    e_lea_eax_ebp(s->off); e_mov_ecx_eax();  /* ecx = dst slot */
+                    gen_load(rs, 1);             /* eax = src object addr */
+                    ob8(0x89); ob8(0xC6);        /* mov esi,eax (src base) */
+                    for (int i = 0; i < dw; ++i) {
+                        ob8(0x8B); ob8(0x56); ob8((uint8_t)(4 * i));
+                        ob8(0x89); ob8(0x51); ob8((uint8_t)(4 * i));
+                    }
+                    g_ti++;                      /* consume rhs identifier */
+                } else if (call_sret) {
+                    e_lea_eax_ebp(s->off); e_push_eax();  /* save dst slot */
+                    gen_assign_expr();           /* eax = sret temp slot addr */
+                    ob8(0x89); ob8(0xC6);        /* mov esi,eax (src base) */
+                    e_pop_ecx();                 /* ecx = dst */
+                    for (int i = 0; i < dw; ++i) {
+                        ob8(0x8B); ob8(0x56); ob8((uint8_t)(4 * i));
+                        ob8(0x89); ob8(0x51); ob8((uint8_t)(4 * i));
+                    }
+                } else {
+                    err_set("bad struct initialiser"); return;
+                }
+            }
             } else {
             /* zero the array, or store the scalar */
             gen_assign_expr();

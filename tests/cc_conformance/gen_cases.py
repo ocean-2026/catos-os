@@ -1608,6 +1608,35 @@ CASES_DEF = [
      'int ce_main(int argc, char **argv) {\n'
      '    return mk(3, 4).i.v + mk(3, 4).x;\n'
      '}\n', '10'),
+    ('398-struct-var-init.c', 'struct-member', 'PASS', '局部结构体声明用同类型结构体变量初始化（按值块拷贝）',
+     'struct p8 { int x; int y; };\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct p8 b; b.x = 5; b.y = 7;\n'
+     '    struct p8 a = b;\n'
+     '    return a.x + a.y;\n'
+     '}\n', '12'),
+    ('399-struct-call-init.c', 'struct-member', 'PASS', '局部结构体声明用返回结构体的调用返回值初始化（sret 临时槽块拷贝）',
+     'struct p8 { int x; int y; };\n'
+     'struct p8 mk(int a, int b) { struct p8 r; r.x = a; r.y = b; return r; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct p8 q = mk(3, 4);\n'
+     '    return q.x + q.y;\n'
+     '}\n', '7'),
+    ('400-struct-chain-assign.c', 'struct-member', 'PASS', '结构体链式赋值 r = q = p（右结合，内层先赋值再块拷贝）',
+     'struct p8 { int x; int y; };\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct p8 p; p.x = 5; p.y = 7;\n'
+     '    struct p8 q, r;\n'
+     '    r = q = p;\n'
+     '    return r.x + r.y + q.x + q.y;\n'
+     '}\n', '24'),
+    ('401-scalar-chain-assign.c', 'arith-promotion', 'PASS', '标量整数链式赋值 r = q = p（回归对照）',
+     'int ce_main(int argc, char **argv) {\n'
+     '    int p = 11;\n'
+     '    int q, r;\n'
+     '    r = q = p;\n'
+     '    return r + q + p;\n'
+     '}\n', '33'),
 ]
 
 
