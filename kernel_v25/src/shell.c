@@ -4493,6 +4493,8 @@ static void net_why_down(void) {
  * `/bin/links-musl.elf -dump URL` as a foreground task, so the dumped page
  * text goes straight to the console / serial (and can be redirected with
  * `webdump URL > FILE` through the builtin stdout tee like other builtins). */
+static const char *curl_reason(int r);
+
 static void cmd_webdump(const char *carg) {
     char argbuf[192];
     int al = 0;
@@ -4516,40 +4518,123 @@ static void cmd_webdump(const char *carg) {
             return;
         }
     }
+    /* H4: https:// URLs are fetched by the kernel net stack (TLS lives in
+     * tls.c) and staged to a scratch FAT file, then Links renders that local
+     * file.  http:// URLs keep going through Links' own HTTP client.  A failed
+     * HTTPS fetch (trust reject / HTTP>=400 / connect) reports a non-zero
+     * rc and must not fall through to a successful render. */
+    const char *local = argbuf;
+    char tmpfile[FS_PATH_MAX]; tmpfile[0] = 0;
+    if (strncmp_(argbuf, "https://", 8) == 0) {
+        extern int fs_write_raw_mode(const char *path, const char *data,
+                                     uint32_t len, int append);
+        static char wbuf[32768];
+        int n = net_http_download(argbuf, (uint8_t *)wbuf, sizeof(wbuf));
+        if (n < 0) {
+            vga_write(trs("webdump: HTTPS fetch failed: ", "webdump: HTTPS 抓取失败: "));
+            vga_write(curl_reason(n));
+            vga_write("\n");
+            ser_write("[webdump] FAIL rc="); shell_ser_sdec(n); ser_write("\n");
+            g_last_rc = 1;
+            return;
+        }
+        const char *tp = "/tmp/WEB.HTML";
+        int ti = 0;
+        while (tp[ti] && ti < (int)sizeof(tmpfile) - 1) { tmpfile[ti] = tp[ti]; ti++; }
+        tmpfile[ti] = 0;
+        fs_write_raw_mode(tmpfile, "", 0, 0);
+        if (n > 0) fs_write_raw_mode(tmpfile, wbuf, (uint32_t)n, 1);
+        local = tmpfile;
+        ser_write("[webdump] https fetched bytes="); shell_ser_dec(n); ser_write("\n");
+    }
     {
         char *argv[8];
         int argc = 2;
         argv[0] = (char *)"/bin/links-musl.elf";
         argv[1] = (char *)"-dump";
-        argv[2] = argbuf;
+        argv[2] = (char *)local;
         argc = 3;
         spawn_ce_redirect(argv[0], argc, argv, 1, g_uid, 0, 0, -1, -1);
     }
     g_last_rc = 0;
 }
 
+/* H3-3: map the shared netstack/tls error codes onto curl-style short
+ * reasons shown after `curl: (nn) ...`. */
+static const char *curl_reason(int r) {
+    switch (r) {
+    case -1:  return "(1)   network/NIC not ready";
+    case -2:  return "(6)   could not resolve host";
+    case -3:  return "(7)   failed to connect";
+    case -4:  return "(22)  HTTP server error status";
+    case -5:  return "(52)  empty reply from server";
+    case -6:  return "(6)   send request failed";
+    case -7:  return "(7)   unsupported scheme";
+    case -8:  return "(47)  too many redirects";
+    case -9:  return "(60)  TLS certificate rejected";
+    case -11: return "(56)  reply truncated/timeout";
+    case -12: return "(56)  connection reset by peer";
+    case -13: return "(18)  transfer incomplete (idle)";
+    default:  return "(nn)   fetch failed";
+    }
+}
+
 static void cmd_curl(const char *arg) {
-    while (*arg == ' ') arg++;
     extern int   fs_write_raw_mode(const char *path, const char *data,
                                    uint32_t len, int append);
-    if (!*arg) {
-        vga_write(trs("usage: curl [http://|https://]HOST[:port][/path]\n", "用法：curl [http://|https://]HOST[:port][/路径]\n"));
+    /* H3-3: `curl [-L] [-s] [-o FILE] URL`.  -L follows redirects (the
+     * shared follower already hops up to 6 times; the flag is accepted and
+     * documented), -s silent (banner/bytes line off), -o writes the body
+     * straight to FILE. */
+    int follow = 0, silent = 0;
+    char outfile[FS_PATH_MAX]; outfile[0] = 0;
+    char url[256]; url[0] = 0;
+    while (*arg) {
+        while (*arg == ' ') arg++;
+        if (!*arg) break;
+        if (arg[0] == '-' && arg[1]) {
+            char fl = arg[1];
+            arg += 2;
+            if (fl == 'L' || fl == 'l') { follow = 1; }
+            else if (fl == 's' || fl == 'q') { silent = 1; }
+            else if (fl == 'o' || fl == 'O') {
+                while (*arg == ' ') arg++;
+                int n = 0;
+                while (*arg && *arg != ' ' && n < (int)sizeof(outfile) - 1)
+                    outfile[n++] = *arg++;
+                outfile[n] = 0;
+            } else {
+                vga_write(trs("curl: unknown option\n", "curl: 未知选项\n"));
+                g_last_rc = 2;
+                return;
+            }
+        } else {
+            int n = 0;
+            while (*arg && *arg != ' ' && n < (int)sizeof(url) - 1)
+                url[n++] = *arg++;
+            url[n] = 0;
+            break;
+        }
+    }
+    if (!url[0]) {
+        vga_write(trs("usage: curl [-L] [-s] [-o FILE] [http://|https://]HOST[:port][/path]\n", "用法：curl [-L] [-s] [-o 文件] [http://|https://]HOST[:port][/路径]\n"));
         vga_write(trs("  the scheme is optional; http and https (TLS 1.2) are supported\n", "  协议头可省略；支持 http 与 https（TLS 1.2）\n"));
-        vga_write("e.g.   curl example.com/      curl https://10.0.2.2:8443/   curl 10.0.2.2:8080/API.txt\n");
+        vga_write("e.g.   curl -L example.com/   curl -s -o /TMP/x.html https://10.0.2.2:8443/\n");
         g_last_rc = 2;
         return;
     }
-    int is_https = (strncmp_(arg, "https://", 8) == 0);
+    int is_https = (strncmp_(url, "https://", 8) == 0);
     extern uint8_t net_our_ip[4];
     extern uint8_t net_gw_ip[4];
     extern const uint8_t *net_dns_server_get(void);
     /* v2.92.8: remember whether this command line carries a file redirect
      * up front.  When redirected, curl writes the raw HTTP body straight to
      * the file itself; the status banner / bytes line stay on screen/serial
-     * only and never enter the file.  On failure the target is left untouched. */
+     * only and never enter the file.  On failure the target is left untouched.
+     * -o FILE wins over a shell-level `>` redirect. */
     int redir       = g_redir_active;
     int redir_append = g_redir_append;
-    const char *dest = g_redir_path;
+    const char *dest = outfile[0] ? outfile : g_redir_path;
     if (!net_up()) {
         g_redir_len = 0; g_redir_buf[0] = 0;
         vga_write(trs("curl: network not ready", "curl: 网络未就绪")); net_why_down();
@@ -4559,7 +4644,7 @@ static void cmd_curl(const char *arg) {
         return;
     }
     static char buf[32768];
-    int n = net_http_get(arg, buf, sizeof(buf) - 1);
+    int n = net_http_get(url, buf, sizeof(buf) - 1);
     if (n >= 0 && n < (int)sizeof(buf)) buf[n] = 0;
     if (n < 0) {
         /* failure: do NOT write anything to the redirect target; drop any
@@ -4567,15 +4652,16 @@ static void cmd_curl(const char *arg) {
         g_redir_len = 0; g_redir_buf[0] = 0;
         ser_write("[curl] FAIL rc="); shell_ser_sdec(n);
         ser_write(" scheme="); ser_write(is_https ? "https" : "http");
+        ser_write(" follow="); ser_write(follow ? "1" : "0");
         ser_write("\n");
         g_tee_bypass = redir;
-        vga_write(trs("curl: error ", "curl: 错误 "));
-        print_int(n);
-        vga_write(" (1=NIC 2=host 3=connect 4=http 5=resp 6=send 7=https 8=redirects 9=certificate/trust)\n");
+        vga_write("curl: ");
+        vga_write(curl_reason(n));
+        vga_write("\n");
         if (n == -2) {
             /* v2.92.8: DNS failure -- name, DNS server, NIC/link and our IP/gw. */
             const uint8_t *dns = net_dns_server_get();
-            vga_write("  resolve host: "); vga_write(arg); vga_write("\n");
+            vga_write("  resolve host: "); vga_write(url); vga_write("\n");
             vga_write("  dns server: ");
             for (int i = 0; i < 4; i++) { print_int(dns[i]); if (i < 3) vga_write("."); }
             vga_write("  local ip: ");
@@ -4598,8 +4684,6 @@ static void cmd_curl(const char *arg) {
             vga_write(trs("curl: Location: ", "curl: 跳转到 "));
             vga_write(lo);
             vga_write("\n");
-            if (n == -7)
-                vga_write(trs("curl: redirected to https -- cross-scheme https redirects are not supported yet; request that https URL directly\n", "curl: 该跳转指向 https —— 暂不支持跨协议跳转到 https，请直接请求该 https 地址\n"));
         }
         g_tee_bypass = 0;
         g_last_rc = 1;
@@ -4607,7 +4691,7 @@ static void cmd_curl(const char *arg) {
     }
 
     int st = net_http_last_status();
-    if (redir) {
+    if (redir || outfile[0]) {
         /* raw body straight to the target: `>` truncates first, `>>` appends.
          * No banner/bytes line lands in the file. */
         if (!redir_append) fs_write_raw_mode(dest, "", 0, 0);
@@ -4615,13 +4699,17 @@ static void cmd_curl(const char *arg) {
         g_redir_len = 0; g_redir_buf[0] = 0;
     }
     g_tee_bypass = redir;
-    vga_write("--- ");
-    vga_write(arg);
-    if (st) { vga_write(" (HTTP "); print_int(st); vga_write(")"); }
-    vga_write(" ---\n");
-    if (!redir) vga_write(buf);
-    if (n > 0 && buf[n-1] != '\n') vga_write("\n");
-    vga_write("--- "); print_int(n); vga_write(" bytes ---\n");
+    if (!silent) {
+        vga_write("--- ");
+        vga_write(url);
+        if (st) { vga_write(" (HTTP "); print_int(st); vga_write(")"); }
+        vga_write(" ---\n");
+    }
+    if (!redir && !outfile[0]) vga_write(buf);
+    if (!silent) {
+        if (n > 0 && buf[n-1] != '\n') vga_write("\n");
+        vga_write("--- "); print_int(n); vga_write(" bytes ---\n");
+    }
     g_tee_bypass = 0;
     ser_write("[curl] OK status="); shell_ser_dec(st);
     ser_write(" bytes="); shell_ser_dec(n);
