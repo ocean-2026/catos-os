@@ -1,0 +1,220 @@
+PREVIEW:mode=full reason=cmdline:catos.mode=full
+IB:boot=iso-grub magic=0x2badb002
+BOOTDEV:iso-grub magic=0x2badb002 cmdline="catos.mode=full"
+ROMODE:off
+[btime] 0ms K0 kernel_main enter
+ISO:iso-unknown
+PF:BE init be=011f3220  glo=be110c01  ghi=be110c02 
+[btime] 0ms K1 vga+kbd init
+[btime] 0ms K2 paging
+[intr] serial breadcrumb channel up
+[fpu] caps=0000000f  cr4=00000610  cr0=80000019 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=01aa7000  pid=00000000 
+[guard] static-slot guard rejected=1 intact=1 result=1
+kvheap selftest: PASS total=13 free=0 bytes=0
+SB:heap ok 8000000 B
+[btime] 10ms K3 intr+tasks+sti
+[acpi] rsdp=000f59e0 fadt=0ffe17b9 madt=0ffe182d cpus=1
+[smp] fw_cpus=1 bsp_apic=0 lapic=fee00000 
+[btime] 110ms K4 mem+cpu calibrate
+[btime] 110ms K5 snd_init
+[btime] 110ms K6 usb_start
+
+[net] init begin
+[net] e1000 up, MAC=0x00000052:0x00000054:0x00000000:0x00000012:0x00000034:0x00000056
+[btime] 110ms K7 net_init
+ahci: no AHCI controller (ATA PIO remains the disk path)
+[btime] 110ms K7c ahci_probe
+[btime] 110ms K7b mouse_init
+SCHED:task0-kstack
+[btime] 110ms S0 shell_run enter
+[btime] 110ms A0 ata_scan 4 slots
+[btime] 110ms A10 1
+[btime] 110ms A11 0
+[btime] 110ms A12 0
+[btime] 110ms A13 0
+[btime] 110ms A2 ata_scan done
+[btime] 110ms V0 probe_volume enter
+[btime] 120ms V1 FAT cache loaded
+[btime] 120ms V2 mirror verify done
+BOOTSCAN: installs=0
+[btime] 120ms F0 fs_init enter
+[btime] 120ms F1 before fat_probe
+[btime] 120ms V0 probe_volume enter
+[btime] 120ms V1 FAT cache loaded
+[btime] 120ms V2 mirror verify done
+[btime] 120ms F2 fat_probe done
+[btime] 120ms F3 part_scan done
+RTC:tz=+08 loc=14:17:17 date=2026-12-25
+IB:installed=no
+IB:boot-branch=wizard-first
+[btime] 310ms S1 fs_init done
+IB:cfg accent=none
+MOUSE:cfg speed=1 style=default
+[btime] 330ms S2 lang_init
+[btime] 330ms S3 env_init
+GFX:try 1280x1024x32
+GFX:mode=1280x1024x32 src=bochs
+PF:BE switch be=011f3360  glo=be110c01  ghi=be110c02 
+[btime] 350ms S4 ce_init
+INIT: phase=pending (fresh first-boot)
+[btime] 380ms S5 user/acl/session
+[btime] 380ms B0 builtins resolve+seed
+builtin: kept user-modified /bin/vprobe.ce
+builtin: kept user-modified /bin/e3probe.ce
+builtin: kept user-modified /bin/cc.ce
+builtin: kept user-modified /bin/allocprobe.ce
+builtin: kept user-modified /bin/heaptest.ce
+builtin: kept user-modified /bin/hw.ce
+builtin: kept user-modified /bin/hello.ce
+builtin: kept user-modified /bin/captest.ce
+builtin: kept user-modified /bin/hello.elf
+builtin: kept user-modified /bin/libmath.so
+builtin: kept user-modified /bin/rel8.so
+builtin: kept user-modified /appdevelop/API.TXT
+builtin: kept user-modified /appdevelop/CEFORMAT.TXT
+builtin: kept user-modified /docs/welcome.md
+builtin: kept user-modified /docs/guide.md
+builtin: kept user-modified /docs/syntax.md
+builtin: kept user-modified /samples/desktop.bmp
+builtin: kept user-modified /samples/photo32.bmp
+builtin: kept user-modified /samples/demo.png
+builtin: kept user-modified /bin/node.ce
+builtin: kept user-modified /bin/l3hello.ce
+builtin: kept user-modified /bin/TEST.JS
+builtin: kept user-modified /appdevelop/HELLO.C
+builtin: kept user-modified /bin/OCNTOOLS.CFG
+builtin: kept user-modified /bin/DEMO.csc
+builtin: kept user-modified /bin/DEMO1.TAD
+builtin: kept user-modified /bin/DEMO2.TAD
+builtin: kept user-modified /bin/DEMO.GO
+[tls] gdt6 base=00000000  raw=00000fff  rawhi=0000f200 
+[tls] gdt6 base=00000000  raw=00000fff  rawhi=0000f200 
+[tls] gdt6 base=00000000  raw=00000fff  rawhi=0000f200 
+[tls] gdt6 base=00000000  raw=00000fff  rawhi=0000f200 
+[ELF] exec link-base zone ok
+[ELF] IREL count=00000000  base=00000000  link_base=08048000 
+[STK] usp=023fff40  a=023fffdc  "/bin/links-musl.elf" a=023fffd6  "-dump" a=023fffb7  "http://10.0.2.2:8123/test.html"
+[SPAWN] abi_linux=00000001  gs=00000033  SEL_TLS=00000033 
+[CE] spawn pid=1 //bin/links-musl.elf
+[tls] gdt6 base=00000000  raw=00000fff  rawhi=0000f200 
+[lx] set_thread_area ptr=023ffdb8  ent=ffffffff  base=081317c0  lim=000fffff  flg=00000051 
+[tls] gdt6 base=081317c0  raw=17c00fff  rawhi=0800f213 
+[lx] nr=000000f3  ret=00000000 
+[lx] nr=00000102  ret=00000001 
+[lx] nr=00000154  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=000000ae  ret=00000000 
+[lx] nr=000000ae  ret=00000000 
+[lx] nr=00000014  ret=00000001 
+[lx] nr=0000002a  ret=00000000 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=0000002d  ret=02100000 
+[lx] nr=0000002d  ret=02101000 
+
+[intr] exc device n/a
+int=00000007 err=00000000 eip=080a08a4 cr2=00000000 cr3=036ab000 cs=0000001b efl=00000283 eax=000000fe ecx=000000ff edx=000000ff ebx=0810b000 ebp=00000000 esi=02100008 edi=00000000 esp=0132bfb4 gs=00000033 fs=00000023 
+[lx] nr=000000af  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000003  ret=fffffff5 
+[lx] nr=00000109  ret=00000000 
+[SEL] n=00000006  r=00000008  w=00000020  t=023ffdd0 
+[lx] nr=0000008e  ret=00000001 

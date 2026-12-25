@@ -174,3 +174,4 @@ CatOS[links-port][经验] 给自研加载器移植第三方 C 静态 ELF，工�
 CatOS[L3-20261225][经验] 校验两个汇编器编码对等时，用 `tests/l3_as_coverage_test.py` 把同一组 `.s` 分别喂给宿主 gcc 版与 cc 版 `as.ce`（ce_sim 模拟机）做逐字节比对，比逐指令人工读码更能暴露 modrm/rel32/立即数宽度差异；50 样例覆盖 mov/lea/算术逻辑/cmp/imul/neg/not/jcc/间接寻址/数据定义。
 CatOS[v2.93][经验] 窗口 surface 复用判据：用独立 `valid` 位标记“完成过一次完整绘制”的缓冲，且仅在“同尺寸纯位移 + 子树无 snap/dirty + surface valid”时跳过重绘；玻璃后处理作用于 shadow 而非 surface 本体，因此复用不会残留旧背景。
 CatOS[v2.93][经验] 松开命中要覆盖“未进入 drag_block 的普通控件”：按下后位移阈值跟踪必须在无 drag_block 的移动分支也执行，并按按下坐标与松开坐标双重复核，才能在按钮内拖动 20px 仍不误触 click。
+CatOS[linux-elf-l3][经验] 定位客态 argv 丢失时，先比对进 load_into 前内核侧各 argv 指针的地址间距（差=串长+1）判断内核侧 argv 是否完整；若内核侧指针/长度都对、客态栈上串首字节却是 0，覆写者在初始栈 frame/auxv 布局，而不是 shell 解析或 argv 深拷贝。串口逐字符打印必须用 ser_putc(char c)；ser_write 入参是 const char*，把 char 当字符串传进去会被当错指针，导致诊断显示的串本身为空，别被假空串误导。

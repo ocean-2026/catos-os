@@ -78,6 +78,10 @@ int  net_udp_recv(char *ip_out, int *port_out, uint8_t *buf, int max);
  *   0 = nothing yet, -1 = bad args */
 int  net_ping(const char *ip);
 /*   one ICMP echo request (ip or hostname); 0 = reply, -1 = no reply */
+void net_tcp_reset(void);
+/*   tear down the single client TCP context (close/shutdown); no FIN sent */
+int  net_tcp_active(void);
+int  net_tcp_rxlen(void);
 
 /* ---- TCP server (v2.71): passive listener for sshd ----------------- */
 int  net_tcp_listen(uint16_t port);
