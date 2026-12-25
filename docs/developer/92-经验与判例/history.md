@@ -329,7 +329,6 @@ CatOS[经验] “重启仍花屏/开始菜单左上角彩色噪声”类现象�
 
 CatOS[v2.92.5][易错点] 设置页液态玻璃：半透明/模糊只能放容器层（窗口外壳/侧栏/分组卡片/控件轨道），8px 位图字所在正文、白纸面、输入框必须不透明高对比；低内存/关玻璃只留磨砂面+细边，不逐像素混合。持久化走 `/etc/style glass=on|off`（默认开），无盘 Live 只读 FS 写失败属既有现象。
 CatOS[v2.92.5][易错点] 探针 shell 下 HMP 相对鼠标落点会漂移（截图现 8×8 白方块）、开设置页后方向键钩子未挂焦点：真实点击/切页/拖拽不要靠 HMP 鼠标硬凑，改用确定性种子盘（预置 `/etc/style glass=off`）出对照态，交互路径由门禁 pixel/drag 分片覆盖。
-<<<<<<< HEAD
 CatOS[v2.92.8][易错点] 探针 TEXTBOOT 种子盘：mkdisk.mkdir 对同一名字会再分配簇并再写一个根目录项，`etc` 只能 mkdir 一次再复用返回值；重复 mkdir("etc") 会让 FAT 根出现两个 etc，内核读到空的那个 → installed=no / wizard-first，命令盲打全部落空。
 CatOS[v2.92.8][易错点] 重定向 tee 捕获所有 vga_write：curl 的 `--- url (HTTP 200) ---`、`--- N bytes ---` 横幅会被 tee 进目标文件；需要干净正文的内置命令要在 redirected 时由自己直写文件，并置 g_tee_bypass 屏蔽 tee，失败分支清空 g_redir_len，不把错误文本落盘。
 CatOS[v2.92.8][经验] VMware NAT DHCP 可能不给 DNS option 6：内核在无 DNS 时回退到网关（slirp 默认 10.0.2.3 保留）；`netcfg IP GW DNS` 可静态指定。DNS 查询 3 次重试、question/answer 压缩指针已解析。
@@ -343,8 +342,13 @@ CatOS[L3-20261224][易错点] cc 子集编译工具链程序时，以下写法�
 CatOS[L3-20261224][易错点] cc 无 stdio/stdlib/string/ctype：文件读写走 `api->file_read/file_write/fsize`，堆走 `api->alloc`，退出走 `api->exit`；字符串/数字/字符分类（strlen/strcmp/strncpy/strchr/memcpy/isdigit/isalpha/strtoul）必须在工具内自实现，不能 include 系统头。
 CatOS[L3-20261224][易错点] 多模块 flat 镜像链接时，模块间 4 字节对齐的填充字节必须保留在输出 blob 里（文件偏移==VMA 偏移）；若把模块紧凑拼接、只在符号表用 rounded 偏移，abs32/rel32 回填与 api_slot 落点都会错位。rel32 回填基准是「指令起始 + insn_len」，不是「补丁字段偏移 + insn_len」。
 CatOS[L3-20261224][易错点] cc 子集结构体里不能放「结构体数组」成员：`typedef struct { obj_sym_t sym[32]; ... } mod_t;` 中该嵌套数组之后声明的标量成员不会被注册，访问 `m->nsym` 报 `no such member`。规避：把 per-module 符号/重定位表提成顶层扁平数组 `static obj_sym_t m_sym[256]`，下标 `mod*MAX+k`，mod_t 只保留标量与 code 指针。
-=======
 CatOS[linux-elf-l3][易错点] R_386_IRELATIVE 在 x86-32 的类型号是 42（0x2a），不是 37；37 是 x86_64 的号。ELF 报告里的类型号必须以 `/usr/include/elf.h` 的 `R_386_*` 为准，别照抄 64 位表。
 CatOS[linux-elf-l3][易错点] ET_EXEC 重定位 `base = USER_EXT_BASE - (min_va & ~0xFFF)` 在 32 位会回绕成大值；解析器/符号越界校验必须按"链接 VA - link_base"的偏移项做，不能拿回绕后的 base 做原始 VA 区间比较，否则会把镜像内每个解析器都判成越界。运行时 VA 用 `base + 绝对链接 VA`（同样回绕），不要再减一次 link_base。
 CatOS[linux-elf-l3][易错点] 静态 glibc 非 PIE i386 二进制（`gcc -m32 -static`）不含 R_386_RELATIVE 重定位项，代码里保存的是链接期绝对 VA；加载器若把段滑动到别的基址，这些绝对立即数/槽位不会被修复，解析器进入后即 #GP/缺页。要跑这类二进制要么映射到链接基址 0x08048000，要么用静态 PIE 构建。
->>>>>>> feat/linux-elf-l3-1224
+CatOS[links-port][易错点] 云主机 Ubuntu 环境会在会话之间重置 apt 安装的 32 位工具链：gcc-multilib / libc6-dev-i386 装过后隔一段时间头文件与 crt 消失，configure/make 报 `bits/libc-header-start.h: No such file` 或 `cannot find crt1.o`。重跑前先 `sudo apt-get update && sudo apt-get install -y gcc-multilib libc6-dev-i386`，且 configure→make→strip 要在同一连续窗口完成；musl-tools 只带 x86_64 crt，`musl-gcc -m32` 出不了 32 位静态二进制。
+CatOS[links-port][易错点] 静态 glibc x86-32 二进制必带 `R_386_IRELATIVE`(37) IFUNC 重定位（GOT 槽指向 glibc memcpy/memset 等运行时解析器）。CatOS ELF 加载器 `dl_reloc_apply`（dl.c）只认 R_386_32(1)/GLOB_DAT(6)/JMP_SLOT(7)/PC32(2)/RELATIVE(8)，遇 37 返回 DL_ERR_RELOC → `elf_apply_relocs` 返回 -8 → 客态 `[CE] spawn fail=-8`，在进入用户态、任何 syscall 之前被拒。最小 glibc static hello 也有 14 条 IRELATIVE，非 Links 专属。
+CatOS[links-port][易错点] 评估第三方 Linux ELF 能否落地，先 `readelf -r` 看重定位类型、`readelf -l` 看 PT_INTERP/PT_LOAD、`readelf -h` 数 phnum/shnum（内核上限 16/32）、量文件大小（ELF_MAX_FILE=2MiB）与虚拟跨度（扩展 arena 4MiB）。静态 glibc 链接前别假设能直接跑，IFUNC 解析器需要加载器在重定位阶段调用 resolver 回填 GOT。
+CatOS[links-port][易错点] 自构建 i386 musl：musl.libc.org release tarball 当日 404/503，用 GitHub 镜像 esmil/musl 钉 commit；`make -j2` 在本机 OOM 被 SIGKILL(137)，必须 `make -j1`。产物 `lib/libc.a`+crt1/crti/crtn（非 PIE）与 Scrt1.o（PIE），驱动包装要在 -c 与链接两条路径分开拼 crt/头文件/库路径。
+CatOS[links-port][易错点] CatOS ELF 加载器把 ET_EXEC 重基到 USER_EXT_BASE(0x2400000) 扩展 arena，但静态 ET_EXEC 代码的全局引用是链接态绝对地址(0x0804xxxx)，镜像内无可重定位项、加载器也不按 delta 修正绝对指针 → 进 main 前用户态写未映射 bss 页 #PF（err=7，eip 在 arena、cr2=0x08131xxx）。现有能跑的探针都是手工汇编/ET_DYN；静态 C 编译 ELF 在加载器改成“ET_EXEC 按链接态 vaddr 加载”之前跑不起来。
+CatOS[links-port][易错点] `elf_apply_relocs()` 对每个 SHT_REL 段硬编码上限 128 条（relbuf[256]/dynsym_buf[128]），超限直接 `return -5`（spawn fail=-5）。真实 PIE C 二进制 .rel.dyn 有上万条 R_386_RELATIVE，必须先把缓冲按镜像大小放开；判断 -5 是越界还是 reloc 超限，先核 PT_LOAD 重基后末址是否仍在 USER_EXT_END(0x2800000) 内。
+CatOS[links-port][易错点] 跨线只读复核：l3 补丁用 `git diff 基线..HEAD -- kernel_v25 tests` 导成 /tmp 补丁在本 worktree `git apply` 做测试合并，重编 iso 跑探针后必须 `git apply -R` 回退，不得把跨线改动提交到本分支；注意 /tmp 文件在会话间会被清，补丁要用时再导。

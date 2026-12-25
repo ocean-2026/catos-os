@@ -1,0 +1,4 @@
+# Links 2.30 upstream tarball manifest (CatOS links-port line, 2026-12-24)
+# Source: https://links.twibright.com/download/links-2.30.tar.bz2
+# Recorded via `sha256sum links-2.30.tar.bz2` after download; size 6569493 B.
+c4631c6b5a11527cdc3cb7872fc23b7f2b25c2b021d596be410dadb40315f166  links-2.30.tar.bz2

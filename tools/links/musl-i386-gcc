@@ -1,0 +1,20 @@
+#!/bin/sh
+# musl-i386-gcc - static musl i386 driver for the CatOS links-port line.
+#
+# Wraps gcc -m32 so an autotools project can use it as CC: the compile (-c)
+# path uses musl's own headers (no host glibc headers); the link path links
+# statically against the local musl crt + libc.a, no host crt/libc.
+#
+# Prereq: third_party/musl-i386 installed by tools/links/build_musl.sh.
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+MUSL="$ROOT/third_party/musl-i386"
+
+case " $* " in
+  *" -c "*)
+    exec gcc -m32 -nostdinc -I"$MUSL/include" -fno-stack-protector "$@" ;;
+  *)
+    exec gcc -m32 -nostdinc -I"$MUSL/include" -nostdlib -static \
+      -L"$MUSL/lib" \
+      "$MUSL/lib/crt1.o" "$MUSL/lib/crti.o" \
+      "$@" "$MUSL/lib/libc.a" -lgcc "$MUSL/lib/crtn.o" ;;
+esac

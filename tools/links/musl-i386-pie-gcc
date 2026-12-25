@@ -1,0 +1,21 @@
+#!/bin/sh
+# musl-i386-pie-gcc - PIE (ET_DYN) musl i386 driver for the CatOS links-port
+# line.  CatOS' ELF loader rebases images into the PDE-9 ext arena and only
+# resolves relocations for ET_DYN (PIE) images; a non-PIE static ET_EXEC
+# bakes absolute 0x08048xxx addresses that are not mapped after rebase
+# (see GAP.md P0 rebase gap).  This driver links against musl's Scrt1.o
+# PIE startup so the result is an ET_DYN with R_386_RELATIVE slots.
+#
+# Prereq: third_party/musl-i386 installed by tools/links/build_musl.sh.
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+MUSL="$ROOT/third_party/musl-i386"
+
+case " $* " in
+  *" -c "*)
+    exec gcc -m32 -fPIE -nostdinc -I"$MUSL/include" -fno-stack-protector "$@" ;;
+  *)
+    exec gcc -m32 -fPIE -pie -nostdinc -I"$MUSL/include" -nostdlib \
+      -L"$MUSL/lib" \
+      "$MUSL/lib/Scrt1.o" "$MUSL/lib/crti.o" \
+      "$@" "$MUSL/lib/libc.a" -lgcc "$MUSL/lib/crtn.o" ;;
+esac

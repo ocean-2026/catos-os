@@ -1,0 +1,1 @@
+system@catos:/$ /bin/links-musl.elf -dump /TEST.HTML [task 1 'links-musl' killed: page fault at eip=0x02457851 cr2=0x0813178c] system@catos:/$ 
