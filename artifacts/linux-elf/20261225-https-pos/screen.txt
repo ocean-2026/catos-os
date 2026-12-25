@@ -1,0 +1,24 @@
+net: AMD PCnet-PCI up  mac=5254:12:3456
+
+system@catos:/$ curl https://10.0.2.2:8443/
+  curl: ? ?
+  note: ?  gfx ? ? ? ? ? ? ?  (switch to gfx mode to display CJK)
+  -3 (1=NIC 2=host 3=connect 4=http 5=resp 6=send 7=https 8=redirects 9=certific
+ate/trust)
+system@catos:/$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

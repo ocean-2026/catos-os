@@ -47,6 +47,8 @@ int  net_http_get(const char *url, char *buf, int max);
 int  net_http_last_status(void);              /* v2.73: last HTTP status code */
 const char *net_http_last_location(void);     /* v2.73: last 3xx Location       */
 int  net_http_download(const char *url, uint8_t *buf, int max);
+/* TLS-side last 3xx Location; mirrored by net_http_last_location(). */
+const char *tls_https_last_location(void);
 /* v2.78 D10: streaming download.  The sink is called with each body slice
  * as it arrives (0 = keep going, non-zero = abort).  Returns the total body
  * bytes, or a negative code: -9 chunk framing, -10 sink rejected,

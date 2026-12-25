@@ -32,4 +32,7 @@ int tls_https_get(const uint8_t peer[4], uint16_t port,
                   const char *host, const char *path,
                   uint8_t *out, int max, int *status_out);
 
+/* Last 3xx response Location header (empty string when none). */
+const char *tls_https_last_location(void);
+
 #endif /* TLS_H */

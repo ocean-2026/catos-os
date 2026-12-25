@@ -643,11 +643,12 @@ static const uint8_t sha512_iv[64] = {
     0x5b,0xe0,0xcd,0x19,0x13,0x7e,0x21,0x79
 };
 
-void crypto_sha512(uint8_t out[64], const uint8_t *m, uint64_t n) {
+static void sha512_worker(uint8_t *out, const uint8_t *iv, uint64_t outlen,
+                          const uint8_t *m, uint64_t n) {
     uint8_t h[64], x[256];
     u64 i, b = n;
 
-    FOR(i, 64) h[i] = sha512_iv[i];
+    FOR(i, 64) h[i] = iv[i];
 
     sha512_hashblocks(h, m, n);
     m += n;
@@ -663,7 +664,11 @@ void crypto_sha512(uint8_t out[64], const uint8_t *m, uint64_t n) {
     ts64(x + n - 8, b << 3);
     sha512_hashblocks(h, x, n);
 
-    FOR(i, 64) out[i] = h[i];
+    FOR(i, outlen) out[i] = h[i];
+}
+
+void crypto_sha512(uint8_t out[64], const uint8_t *m, uint64_t n) {
+    sha512_worker(out, sha512_iv, 64, m, n);
 }
 
 /* ---- Ed25519 ---- */

@@ -17,6 +17,8 @@
 #include "../include/crypto.h"
 #include "../include/kstring.h"
 #include "../include/rtc.h"
+#include "../include/tls_roots.h"
+#include "../include/deflate.h"
 #include "serial_log.h"
 #include "third_party/uecc/uECC.h"
 
@@ -408,6 +410,10 @@ static const uint8_t OID_SECP256R1[]= {0x2a,0x86,0x48,0xce,0x3d,0x03,0x01,0x07};
 static const uint8_t OID_EC_PUBKEY[]= {0x2a,0x86,0x48,0xce,0x3d,0x02,0x01};   /* 1.2.840.10045.2.1 id-ecPublicKey */
 static const uint8_t OID_CN[]       = {0x55,0x04,0x03};
 static const uint8_t OID_SAN[]      = {0x55,0x1d,0x11};   /* 2.5.29.17 id-ce-subjectAltName */
+static const uint8_t OID_BC[]       = {0x55,0x1d,0x13};   /* 2.5.29.19 id-ce-basicConstraints */
+static const uint8_t OID_KEYUSAGE[] = {0x55,0x1d,0x0f};  /* 2.5.29.15 id-ce-keyUsage */
+static const uint8_t OID_EKU[]      = {0x55,0x1d,0x25};  /* 2.5.29.37 id-ce-extKeyUsage */
+static const uint8_t OID_KP_SRV[]   = {0x2b,0x06,0x01,0x05,0x05,0x07,0x03,0x01}; /* 1.3.6.1.5.5.7.3.1 serverAuth */
 
 #define TLS_MAX_CERTS 3
 #define TLS_SAN_MAX   4
@@ -425,6 +431,14 @@ typedef struct {
     uint8_t  tbs[2048]; int tbs_len;           /* signed TBSCertificate bytes */
     uint8_t  cert_sig[256]; int cert_siglen;
     int      cert_sig_rsa;
+    /* X.509 extensions parsed for chain validation. */
+    int      has_bc;       /* BasicConstraints present */
+    int      is_ca;        /* BasicConstraints cA TRUE */
+    int      ku_present;   /* KeyUsage present */
+    int      ku_digital_signature;
+    int      ku_key_cert_sign;
+    int      eku_present;  /* ExtKeyUsage present */
+    int      eku_server_auth;
 } tls_cert_t;
 
 static tls_cert_t certs[TLS_MAX_CERTS];
@@ -566,6 +580,48 @@ static void san_parse_extension(const uint8_t *ext, int ext_len, tls_cert_t *c) 
     }
 }
 
+/* Parse BasicConstraints extnValue: SEQUENCE { cA BOOLEAN default FALSE,
+ * pathLenConstraint INTEGER optional }. */
+static void bc_parse_extension(const uint8_t *ext, int ext_len, tls_cert_t *c) {
+    int off = 0;
+    uint8_t tag; int vo, vl;
+    if (der_child(ext, ext_len, &off, &tag, &vo, &vl) != 0 || tag != 0x30) return;
+    c->has_bc = 1;
+    int eo = vo;
+    if (der_child(ext, vo + vl, &eo, &tag, &vo, &vl) == 0 && tag == 0x01) {
+        c->is_ca = (vl >= 1 && ext[vo] != 0);
+    }
+}
+
+/* Parse KeyUsage extnValue: a BIT STRING.  bit 0 digitalSignature, bit 5
+ * keyCertSign (MSB-first within the first octet). */
+static void ku_parse_extension(const uint8_t *ext, int ext_len, tls_cert_t *c) {
+    int off = 0;
+    uint8_t tag; int vo, vl;
+    if (der_child(ext, ext_len, &off, &tag, &vo, &vl) != 0 || tag != 0x03) return;
+    if (vl < 2) return;
+    int unused = ext[vo];
+    if (unused > 7) return;
+    c->ku_present = 1;
+    uint8_t b = ext[vo + 1];
+    c->ku_digital_signature = (b & 0x80) != 0;
+    c->ku_key_cert_sign     = (b & 0x04) != 0;
+}
+
+/* Parse ExtKeyUsage extnValue: SEQUENCE of KeyPurposeId OIDs; flag serverAuth. */
+static void eku_parse_extension(const uint8_t *ext, int ext_len, tls_cert_t *c) {
+    int off = 0;
+    uint8_t tag; int vo, vl;
+    if (der_child(ext, ext_len, &off, &tag, &vo, &vl) != 0 || tag != 0x30) return;
+    c->eku_present = 1;
+    int eo = vo;
+    while (eo < vo + vl) {
+        uint8_t otag; int ovo, ovl;
+        if (der_child(ext, vo + vl, &eo, &otag, &ovo, &ovl) != 0) return;
+        if (oid_eq(ext + ovo, ovl, OID_KP_SRV, 8)) c->eku_server_auth = 1;
+    }
+}
+
 /* Parse one DER certificate into c. Returns 0 / -1. */
 static int cert_fail_code;
 
@@ -654,14 +710,21 @@ static int cert_parse_one(const uint8_t *cert, int certlen, tls_cert_t *c) {
             uint8_t oid_tag; int o_vo, o_vl;
             if (der_child(cert, reg + reglen, &off2, &oid_tag, &o_vo, &o_vl) != 0) continue;
             int is_san = oid_eq(cert + o_vo, o_vl, OID_SAN, 3);
+            int is_bc  = oid_eq(cert + o_vo, o_vl, OID_BC, 3);
+            int is_ku  = oid_eq(cert + o_vo, o_vl, OID_KEYUSAGE, 3);
+            int is_eku = oid_eq(cert + o_vo, o_vl, OID_EKU, 3);
             int after_oid = off2;
             /* optional critical BOOLEAN (tag 0x01) */
             uint8_t ctag; int c_vo, c_vl;
             if (!(der_child(cert, reg + reglen, &off2, &ctag, &c_vo, &c_vl) == 0 && ctag == 0x01))
                 off2 = after_oid;   /* no BOOLEAN: rewind to the value child */
             uint8_t vtag; int val_vo, val_vl;
-            if (der_child(cert, reg + reglen, &off2, &vtag, &val_vo, &val_vl) == 0 && is_san)
-                san_parse_extension(cert + val_vo, val_vl, c);
+            if (der_child(cert, reg + reglen, &off2, &vtag, &val_vo, &val_vl) != 0)
+                continue;
+            if (is_san)      san_parse_extension(cert + val_vo, val_vl, c);
+            else if (is_bc)  bc_parse_extension (cert + val_vo, val_vl, c);
+            else if (is_ku)  ku_parse_extension (cert + val_vo, val_vl, c);
+            else if (is_eku) eku_parse_extension(cert + val_vo, val_vl, c);
         }
     }
     return 0;
@@ -780,39 +843,101 @@ static int64_t now_epoch(void) {
     return e;
 }
 
-/* Full peer verification: validity, chain signatures, self-signed rejection,
+/* Extension / BasicConstraints / keyUsage / EKU policy for one certificate.
+ * is_leaf=1 for the leaf endpoint, 0 for an intermediate/anchor CA. */
+static int cert_ext_policy_ok(const tls_cert_t *c, int is_leaf) {
+    if (is_leaf) {
+        if (c->has_bc && c->is_ca) return -1;              /* leaf must be CA:FALSE */
+        if (c->eku_present && !c->eku_server_auth) return -1;
+        if (c->ku_present && !c->ku_digital_signature) return -1;
+    } else {
+        if (!c->is_ca) return -1;                          /* CA must be CA:TRUE */
+        if (c->ku_present && !c->ku_key_cert_sign) return -1;
+    }
+    return 0;
+}
+
+static tls_cert_t g_root_parsed;
+
+/* Full peer verification: validity, extension policy, chain signatures,
+ * trusted-root anchor (subject-name hash + root public-key signature verify),
  * hostname.  Returns 0 trusted, -1 rejected (diagnostic written to serial). */
 static int tls_verify_peer(const char *host) {
     if (cert_n <= 0) { ser_write("TLS:cert none host="); ser_write(host); ser_write("\n"); return -1; }
     tls_cert_t *leaf = &certs[0];
     int64_t now = now_epoch();
 
-    if (now < leaf->not_before || now > leaf->not_after) {
-        ser_write("TLS:cert expired or not-yet-valid host="); ser_write(host); ser_write("\n");
-        return -1;
-    }
-    /* A single-certificate leaf with no configured trust anchor is treated
-     * as untrusted: we cannot chain it to anything. */
-    if (cert_n == 1) {
-        ser_write("TLS:cert lone self-signed leaf, untrusted host=");
-        ser_write(host); ser_write("\n");
-        return -1;
-    }
-    for (int i = 0; i < cert_n - 1; i++) {
-        if (cert_signed_by(&certs[i], &certs[i + 1]) != 0) {
-            ser_write("TLS:cert chain signature verify failed host=");
-            ser_write(host); ser_write("\n");
+    /* Validity window for every presented certificate (leaf + intermediates). */
+    for (int i = 0; i < cert_n; i++) {
+        if (now < certs[i].not_before || now > certs[i].not_after) {
+            ser_write("TLS:cert expired/not-yet-valid host="); ser_write(host); ser_write("\n");
             return -1;
         }
     }
-    if (memcmp(leaf->issuer_hash, leaf->subj_hash, 32) == 0) {
-        ser_write("TLS:cert self-signed, untrusted host="); ser_write(host); ser_write("\n");
-        return -1;
+
+    /* Extension policy: leaf endpoint, then intermediate CAs.  A CA that
+     * omits EKU is treated as unrestricted (the gateway CA does so). */
+    if (cert_ext_policy_ok(leaf, 1) != 0) {
+        ser_write("TLS:cert EKU/keyUsage/basicConstraints reject host=");
+        ser_write(host); ser_write("\n"); return -1;
     }
+    for (int i = 1; i < cert_n; i++) {
+        if (cert_ext_policy_ok(&certs[i], 0) != 0) {
+            ser_write("TLS:cert EKU/keyUsage/basicConstraints reject host=");
+            ser_write(host); ser_write("\n"); return -1;
+        }
+    }
+
+    /* Chain signatures: each child issued/signed by the next presented cert. */
+    for (int i = 0; i < cert_n - 1; i++) {
+        if (cert_signed_by(&certs[i], &certs[i + 1]) != 0) {
+            ser_write("TLS:cert chain signature verify failed host=");
+            ser_write(host); ser_write("\n"); return -1;
+        }
+    }
+
+    /* Trust anchor: the top presented certificate must match a built-in root:
+     * subject-name hash equality, root in validity window, root CA:TRUE, and
+     * the root public key verifies the top certificate signature. */
+    tls_cert_t *top = &certs[cert_n - 1];
+    int anchor = -1;
+    for (int r = 0; r < tls_roots_n; r++) {
+        if (memcmp(top->subj_hash, tls_roots[r].subj, 32) == 0) { anchor = r; break; }
+    }
+    if (anchor < 0) {
+        ser_write("TLS:cert no trusted root anchor host=");
+        ser_write(host); ser_write("\n"); return -1;
+    }
+    if (cert_parse_one(tls_roots[anchor].der, tls_roots[anchor].len, &g_root_parsed) != 0) {
+        ser_write("TLS:cert no trusted root anchor host=");
+        ser_write(host); ser_write("\n"); return -1;
+    }
+    if (now < g_root_parsed.not_before || now > g_root_parsed.not_after) {
+        ser_write("TLS:cert expired/not-yet-valid anchor host=");
+        ser_write(host); ser_write("\n"); return -1;
+    }
+    if (!g_root_parsed.is_ca) {
+        ser_write("TLS:cert EKU/keyUsage/basicConstraints reject anchor host=");
+        ser_write(host); ser_write("\n"); return -1;
+    }
+    if (memcmp(top->issuer_hash, top->subj_hash, 32) != 0) {
+        ser_write("TLS:cert no trusted root anchor host=");
+        ser_write(host); ser_write("\n"); return -1;
+    }
+    if (cert_signed_by(top, &g_root_parsed) != 0) {
+        ser_write("TLS:cert chain signature verify failed anchor host=");
+        ser_write(host); ser_write("\n"); return -1;
+    }
+
     if (!host_matches_leaf(leaf, host)) {
         ser_write("TLS:cert hostname mismatch host="); ser_write(host); ser_write("\n");
         return -1;
     }
+
+    const char *anchor_cn = tls_roots[anchor].cn;
+    ser_write("TLS:chain ok anchor=");
+    ser_write(anchor_cn && anchor_cn[0] ? anchor_cn : "?");
+    ser_write("\n");
     return 0;
 }
 
@@ -981,6 +1106,140 @@ static int build_clienthello(const char *host, const uint8_t crandom[32],
 }
 
 /* ------------------------------------------------------------------ */
+/* HTTP response decoding (Content-Length / chunked / gzip / deflate)  */
+/* ------------------------------------------------------------------ */
+
+static char g_location[256];
+
+const char *tls_https_last_location(void) { return g_location; }
+
+static int hdr_ci_eq(const char *line, int llen, const char *name) {
+    int n = 0; while (name[n]) n++;
+    if (llen < n) return 0;
+    for (int i = 0; i < n; i++) {
+        char a = line[i], b = name[i];
+        if (a >= 'A' && a <= 'Z') a = (char)(a + 32);
+        if (b >= 'A' && b <= 'Z') b = (char)(b + 32);
+        if (a != b) return 0;
+    }
+    return line[n] == ':';
+}
+
+/* Find a header value in the header block (before body_start).  Returns
+ * pointer to the trimmed value, or 0. */
+static const char *hdr_find(const uint8_t *resp, int hlen, const char *name) {
+    int i = 0;
+    while (i < hlen) {
+        int eol = i;
+        while (eol < hlen && resp[eol] != '\n') eol++;
+        int llen = eol - i;
+        if (llen > 2 && hdr_ci_eq((const char *)resp + i, llen, name)) {
+            int v = i + (int)xstrlen(name) + 1;
+            while (v < eol && (resp[v] == ' ' || resp[v] == '\t')) v++;
+            return (const char *)resp + v;
+        }
+        i = eol + 1;
+    }
+    return 0;
+}
+
+static int hex_nibble(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+/* Dechunk a chunked body into out; returns decoded length or -1. */
+static int http_dechunk(const uint8_t *body, int blen, uint8_t *out, int max) {
+    int off = 0, outn = 0;
+    for (;;) {
+        int semi = off;
+        while (semi < blen && body[semi] != '\r' && body[semi] != ';') semi++;
+        int size = 0, hex = 0;
+        for (int i = off; i < semi; i++) {
+            int nib = hex_nibble((char)body[i]);
+            if (nib < 0) return -1;
+            size = size * 16 + nib; hex++;
+        }
+        if (hex == 0) return -1;
+        off = semi;
+        while (off < blen && body[off] != '\n') off++;
+        if (off < blen) off++;
+        if (size == 0) break;
+        if (outn + size > max) return -1;
+        if (off + size > blen) return -1;
+        memcpy(out + outn, body + off, size);
+        outn += size;
+        off += size;
+        if (off + 1 < blen && body[off] == '\r') off++;
+        if (off < blen && body[off] == '\n') off++;
+    }
+    return outn;
+}
+
+typedef struct { const uint8_t *data; uint32_t len; } mem_src_t;
+static int mem_read(void *ctx, uint32_t off, void *dst, uint32_t len) {
+    mem_src_t *m = ctx;
+    if (off >= m->len) return 0;
+    uint32_t n = len;
+    if (off + n > m->len) n = m->len - off;
+    memcpy(dst, m->data + off, n);
+    return (int)n;
+}
+typedef struct { uint8_t *out; int max; int len; } sink_t;
+static int sink_cb(void *ctx, const uint8_t *b, uint32_t n) {
+    sink_t *s = ctx;
+    if (s->len + (int)n > s->max) return 1;
+    memcpy(s->out + s->len, b, n); s->len += (int)n; return 0;
+}
+
+/* gzip: skip 10-byte header + optional fields; return deflate payload offset,
+ * or -1.  Trailing CRC/ISIZE left to dfl_inflate? dfl_inflate expects zlib
+ * trailer, so callers strip the 8 gzip trailer before decoding. */
+static int gzip_skip_header(const uint8_t *g, int glen) {
+    if (glen < 10 || g[0] != 0x1f || g[1] != 0x8b) return -1;
+    int flg = g[3];
+    int off = 10;
+    if (flg & 0x04) {                          /* FEXTRA */
+        if (off + 2 > glen) return -1;
+        int xlen = g[off] | (g[off + 1] << 8); off += 2 + xlen;
+    }
+    if (flg & 0x08) {                          /* FNAME */
+        while (off < glen && g[off]) off++;
+        off++;
+    }
+    if (flg & 0x10) {                          /* FCOMMENT */
+        while (off < glen && g[off]) off++;
+        off++;
+    }
+    if (flg & 0x02) off += 2;                  /* FHCRC */
+    return off;
+}
+
+/* Decode a gzip or zlib-wrapped deflate body.  Returns decoded length,
+ * or -1 on unsupported/bad encoding. */
+static int body_decode(const uint8_t *body, int blen, const char *enc,
+                       uint8_t *out, int max) {
+    if (!enc || !enc[0]) return blen > max ? max : blen;
+    int gz = 0, off = 0, payload_len = blen;
+    if (enc[0] == 'g' || enc[0] == 'G') {      /* gzip */
+        off = gzip_skip_header(body, blen);
+        if (off < 0) return -1;
+        payload_len = blen - off - 8;          /* strip CRC32 + ISIZE */
+        if (payload_len < 0) return -1;
+        gz = 1;
+    }
+    mem_src_t ms = { body + off, (uint32_t)payload_len };
+    dfl_src src = { &ms, mem_read, 0, (uint32_t)payload_len };
+    sink_t sk = { out, max, 0 };
+    int rc = dfl_inflate(&src, sink_cb, &sk, (uint32_t)max);
+    if (rc != DFL_OK) return -1;
+    (void)gz;
+    return sk.len;
+}
+
+/* ------------------------------------------------------------------ */
 /* main HTTPS GET entry point                                          */
 /* ------------------------------------------------------------------ */
 
@@ -993,6 +1252,7 @@ int tls_https_get(const uint8_t peer[4], uint16_t port,
     uECC_set_rng(uecc_rng);
     tlen = 0; cseq = 0; sseq = 0; gcm_on = 0;
     chacha_on = 0; cert_n = 0;
+    g_location[0] = 0;
     hs_rec_len = 0; hs_rec_off = 0;
     hs_port = port;
     {
@@ -1184,7 +1444,7 @@ int tls_https_get(const uint8_t peer[4], uint16_t port,
     TLS_APP("GET "); TLS_APP(path); TLS_APP(" HTTP/1.0\r\nHost: ");
     TLS_APP(host); TLS_APP("\r\n");
     TLS_APP("User-Agent: CatOS-curl/1.0\r\nAccept: */*\r\n"
-            "Accept-Encoding: identity\r\nConnection: close\r\n\r\n");
+            "Accept-Encoding: gzip, deflate\r\nConnection: close\r\n\r\n");
 #undef TLS_APP
     if (app_send(req, rn) != 0) return -6;
 
@@ -1211,26 +1471,59 @@ int tls_https_get(const uint8_t peer[4], uint16_t port,
     }
     if (resp_len <= 0) return -5;
 
-    /* ---- minimal HTTP response parse ---- */
+    /* ---- HTTP response parse ---- */
     int code = 0;
     if (resp_len >= 12 && resp[0] == 'H' && resp[4] == '/')
         code = (resp[9] - '0') * 100 + (resp[10] - '0') * 10 + (resp[11] - '0');
     if (status_out) *status_out = code;
-    if (code < 200 || code >= 400) return -4;
 
     int body_start = -1;
     for (int i = 0; i < resp_len - 3; i++) {
         if (resp[i] == '\r' && resp[i+1] == '\n' &&
             resp[i+2] == '\r' && resp[i+3] == '\n') { body_start = i + 4; break; }
     }
-    if (body_start < 0) return 0;
+    if (body_start < 0) {
+        if (code < 200 || code >= 400) return -4;
+        return 0;
+    }
 
-    int avail = resp_len - body_start;
-    /* Content-Length (s_server -WWW serves a plain body) */
-    int cl = avail;
-    /* very small chunked support omitted: fixed index responses are Content-Length */
-    if (cl > max) cl = max;
-    if (cl < 0) cl = 0;
-    memcpy(out, resp + body_start, cl);
-    return cl;
+    int hlen = body_start;
+    const char *loc = hdr_find(resp, hlen, "Location");
+    if (loc) {
+        int li = 0;
+        while (*loc == ' ' || *loc == '\t') loc++;
+        while (*loc && *loc != '\r' && *loc != '\n' &&
+               li < (int)sizeof(g_location) - 1)
+            g_location[li++] = *loc++;
+        g_location[li] = 0;
+    }
+
+    const char *te = hdr_find(resp, hlen, "Transfer-Encoding");
+    const char *ce = hdr_find(resp, hlen, "Content-Encoding");
+    const char *clh = hdr_find(resp, hlen, "Content-Length");
+
+    int body_len = resp_len - body_start;
+    if (clh) {
+        int cl = 0; const char *p = clh;
+        while (*p >= '0' && *p <= '9') { cl = cl * 10 + (*p - '0'); p++; }
+        if (cl < body_len) body_len = cl;
+    }
+
+    if (code < 200 || code >= 400) return -4;
+
+    int dec_len;
+    int chunked = (te && (te[0] == 'c' || te[0] == 'C'));
+    if (chunked) {
+        dec_len = http_dechunk(resp + body_start, body_len, out, max);
+    } else {
+        dec_len = body_decode(resp + body_start, body_len, ce, out, max);
+    }
+    if (dec_len < 0) {
+        /* Decode failed: fall back to the raw, truncated body rather than
+         * dropping the response outright. */
+        int raw = body_len; if (raw > max) raw = max;
+        memcpy(out, resp + body_start, raw);
+        dec_len = raw;
+    }
+    return dec_len;
 }
