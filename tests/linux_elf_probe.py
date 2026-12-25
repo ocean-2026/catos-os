@@ -97,7 +97,10 @@ def main():
         open(os.path.join(args.out, "screen.txt"), "w").write(txt)
         print("--- screen ---")
         print(txt[-800:])
-        missing = [m for m in expect if m not in txt]
+        # 80-col VGA text wraps long marker lines mid-token ("CG T_OK");
+        # compare with all whitespace removed.
+        _flat = "".join(txt.split())
+        missing = [m for m in expect if m not in _flat]
         ok = not missing
         if missing:
             print("MISSING:", missing)

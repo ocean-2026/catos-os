@@ -1,0 +1,1 @@
+system@catos:/$ /bin/lxfile.elf LINUX_FD_READ_OK [task 1 'lxfile' exit(0)] system@catos:/$ 

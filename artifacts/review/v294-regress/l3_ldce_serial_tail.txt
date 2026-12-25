@@ -1,0 +1,160 @@
+PF:NODE id=00000033  kind=0000000b  render=010e7af0  par=00000032  seq=000011b5 
+PF:NODE id=00000034  kind=0000000b  render=010e8870  par=00000032  seq=000011b6 
+PF:NODE id=00000035  kind=0000000b  render=010e8f50  par=00000032  seq=000011b7 
+PF:NODE id=00000036  kind=0000000b  render=010e9230  par=00000032  seq=000011b8 
+GUI:bootanim done frames=84 pct=100 a=255 busy=0 reduced=0
+GUI:bootanim perf frames=84 avg=29ms min=20 max=150 total=2460ms
+PF:BTF id=00000002  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000003  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000004  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000005  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000006  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000007  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000008  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000009  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000000a  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000000b  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000000c  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000000d  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000000e  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000000f  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000010  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000011  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000012  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000013  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000014  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000015  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000016  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000017  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000018  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000019  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000001a  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000001b  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000001c  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000001d  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000001e  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000001f  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000020  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000021  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000022  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000023  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000024  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000025  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000026  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000027  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000028  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000029  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000002a  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000002b  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000002c  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000002d  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000002e  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000002f  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000030  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000031  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000033  parent=00000000  kind=0000000b  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=010e7af0  usr=00000000 
+PF:BTF id=00000034  parent=00000000  kind=0000000b  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=010e8870  usr=00000000 
+PF:BTF id=00000035  parent=00000000  kind=0000000b  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=010e8f50  usr=00000000 
+PF:BTF id=00000036  parent=00000000  kind=0000000b  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=010e9230  usr=00000000 
+PF:BTF id=00000032  parent=00000000  kind=0000000b  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=00000001  parent=00000000  kind=0000000b  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+GUI:login auto system (init pending)
+PF:BTA id=00000001  kind=00000005 
+PF:BTA id=00000002  kind=00000001 
+PF:BTA id=00000003  kind=00000002 
+PF:BTA id=00000004  kind=00000004 
+PF:BTA id=00000005  kind=00000002 
+PF:BTA id=00000006  kind=0000000c 
+PF:BTA id=00000007  kind=0000000c 
+PF:BTA id=00000008  kind=0000000c 
+TBAR:dots bar=3 close=8 min=6 full=7 bar_h=34
+PF:BTA id=00000009  kind=00000005 
+PF:BTA id=0000000a  kind=00000002 
+IB:ui-open
+PF:BTA id=0000000b  kind=0000000c 
+PF:BTA id=0000000c  kind=0000000c 
+IB:ui-step=lang
+PF:NODE id=00000001  kind=00000005  render=00000000  par=000003e8  seq=000011b9 
+PF:NODE id=00000002  kind=00000001  render=00000000  par=000003e8  seq=000011ba 
+PF:NODE id=00000003  kind=00000002  render=00000000  par=00000002  seq=000011bb 
+PF:NODE id=00000004  kind=00000004  render=00000000  par=00000003  seq=000011bc 
+PF:TXT id=00000004  kind=00000004  fs=00000000 
+PF:TXT-buf la=013abbf0  lasz=000000a0 
+PF:NODE id=00000005  kind=00000002  render=00000000  par=00000003  seq=000011bd 
+PF:NODE id=00000006  kind=0000000c  render=010e50a0  par=00000005  seq=000011be 
+PF:NODE id=00000007  kind=0000000c  render=010e50c0  par=00000005  seq=000011bf 
+PF:NODE id=00000008  kind=0000000c  render=010e50b0  par=00000005  seq=000011c0 
+PF:NODE id=00000009  kind=00000005  render=010cc100  par=00000002  seq=000011c1 
+PF:NODE id=0000000a  kind=00000002  render=00000000  par=00000002  seq=000011c2 
+PF:NODE id=0000000b  kind=0000000c  render=00000000  par=0000000a  seq=000011c3 
+[corner] id=11 x=648 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=0 straight=134
+[corner] id=11 x=648 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=1 straight=134
+PF:TXT id=0000000b  kind=0000000c  fs=00000000 
+PF:TXT-buf la=013abc10  lasz=000000a0 
+PF:NODE id=0000000c  kind=0000000c  render=00000000  par=0000000a  seq=000011c4 
+[corner] id=12 x=810 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=0 straight=134
+[corner] id=12 x=810 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=1 straight=134
+PF:TXT id=0000000c  kind=0000000c  fs=00000000 
+PF:TXT-buf la=013abc10  lasz=000000a0 
+TBAR:align bar=3 align=3 grp_x=580 grp_w=56 bar_w=640 pad_r=4 gap_r=24
+GUI:desktop ready
+RTC:tz=+08 loc=20:21:23 date=2026-12-25
+PF:HOOK kind=key fn=010ccb20  ud=00000000  code=0000001b 
+PF:BTA id=0000000d  kind=0000000c 
+PF:BTA id=0000000e  kind=0000000c 
+IB:ui-confirm cancel
+PF:NODE id=00000002  kind=00000001  render=00000000  par=000003e8  seq=000011c5 
+PF:NODE id=00000003  kind=00000002  render=00000000  par=00000002  seq=000011c6 
+PF:NODE id=00000004  kind=00000004  render=00000000  par=00000003  seq=000011c7 
+PF:TXT id=00000004  kind=00000004  fs=00000000 
+PF:TXT-buf la=013abbe0  lasz=000000a0 
+PF:NODE id=00000005  kind=00000002  render=00000000  par=00000003  seq=000011c8 
+PF:NODE id=00000006  kind=0000000c  render=010e50a0  par=00000005  seq=000011c9 
+PF:NODE id=00000007  kind=0000000c  render=010e50c0  par=00000005  seq=000011ca 
+PF:NODE id=00000008  kind=0000000c  render=010e50b0  par=00000005  seq=000011cb 
+PF:NODE id=00000009  kind=00000005  render=010cc100  par=00000002  seq=000011cc 
+PF:NODE id=0000000a  kind=00000002  render=00000000  par=00000002  seq=000011cd 
+PF:NODE id=0000000d  kind=0000000c  render=00000000  par=0000000a  seq=000011ce 
+[corner] id=13 x=648 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=0 straight=134
+[corner] id=13 x=648 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=1 straight=134
+PF:TXT id=0000000d  kind=0000000c  fs=00000000 
+PF:TXT-buf la=013abc00  lasz=000000a0 
+PF:NODE id=0000000e  kind=0000000c  render=00000000  par=0000000a  seq=000011cf 
+[corner] id=14 x=810 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=0 straight=134
+[corner] id=14 x=810 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=1 straight=134
+PF:TXT id=0000000e  kind=0000000c  fs=00000000 
+PF:TXT-buf la=013abc00  lasz=000000a0 
+PF:BTF id=0000000b  parent=00000000  kind=0000000c  click=010cc710  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BTF id=0000000c  parent=00000000  kind=0000000c  click=010cc9e0  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=91 us=39
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+PF:HOOK kind=key fn=010ccb20  ud=00000000  code=0000000a 
+IB:ui-cancel to=shell
+PF:BTF id=00000001  parent=00000000  kind=00000005  click=00000000  drag=00000000  dbl=00000000  rclk=00000000  render=00000000  usr=00000000 
+PF:BE switch be=012f9220  glo=be110c01  ghi=be110c02 
+[btime] 9240ms S8 autostart done
+[btime] 9240ms S9 shell prompt ready
+[btime] 17270ms F0 fs_init enter
+[btime] 17270ms F1 before fat_probe
+[btime] 17270ms V0 probe_volume enter
+[btime] 17270ms V1 FAT cache loaded
+[btime] 17270ms V2 mirror verify done
+[btime] 17270ms F2 fat_probe done
+[btime] 17270ms F3 part_scan done
+[btime] 17270ms B0 builtins resolve+seed
+[btime] 17870ms B1 builtins done
+[btime] 17870ms P0 pkg repo resolve+seed
+[btime] 17890ms P1 pkg repo done
+[SPAWN] abi_linux=00000000  gs=00000023  SEL_TLS=00000033 
+[CE] spawn pid=1 /bin/l3ldce.ce
+GUI:decl leaked=0
+[CE] exited pid=1 code=0 name=l3ldce
+[SPAWN] abi_linux=00000000  gs=00000023  SEL_TLS=00000033 
+[CE] spawn pid=1 /bin/l3packce.ce
+GUI:decl leaked=0
+[CE] exited pid=1 code=0 name=l3packce
+[SPAWN] abi_linux=00000000  gs=00000023  SEL_TLS=00000033 
+[CE] spawn pid=1 /bin/L3MULTI.CE
+GUI:decl leaked=0
+[CE] exited pid=1 code=0 name=L3MULTI
