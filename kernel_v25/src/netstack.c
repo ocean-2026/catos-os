@@ -335,6 +335,17 @@ int net_tcp_recv(uint8_t *buf, int max, long ticks) {
     return n;
 }
 
+/* Tear down the single client TCP context (close(2)/shutdown from a Linux
+ * ELF).  The global stack serves one active connection at a time; clearing
+ * active/state/rcv lets the next connect() start cleanly.  No FIN segment is
+ * sent (the slirp peer tolerates a dropped client for the local probe path). */
+void net_tcp_reset(void) {
+    tcp.active = 0;
+    tcp.state  = TCP_CLOSED;
+    tcp.err    = 0;
+    tcp.rcv_buf_len = 0;
+}
+
 static void tcp_server_handle(const uint8_t *ip, const uint8_t *t,
                               uint8_t flags, uint32_t seq, uint32_t ack,
                               uint32_t seglen);   /* v2.71 fwd decl */

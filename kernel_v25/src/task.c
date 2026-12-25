@@ -69,6 +69,7 @@ extern int  net_init(void);
 extern int  net_tcp_connect(const uint8_t *peer, uint16_t port);
 extern int  net_tcp_send(const uint8_t *data, int len);
 extern int  net_tcp_recv(uint8_t *buf, int max, long ticks);
+extern void net_tcp_reset(void);
 /* SAK 安全模式：活动期间 CE 事件轮询过滤按键（src/gui/sak.c）。 */
 extern int  gui_sak_active(void);
 extern int  net_up(void);
@@ -1886,8 +1887,8 @@ static int lx_sendto(task_t *t, int fd, uint32_t ubuf, int len) {
     int s = lx_fd_slot(fd);
     if (s < 0 || !t->lx_sock[s]) return -LX_EBADF;
     if (!ubuf || len < 0) return -LX_EFAULT;
-    char buf[1024];
-    if (len > (int)sizeof(buf)) len = (int)sizeof(buf);
+    char *buf = e3_fw_buf[t->tid];
+    if (len > (int)sizeof(e3_fw_buf[0])) len = (int)sizeof(e3_fw_buf[0]);
     if (copy_from_user(t, buf, (const void *)ubuf, (uint32_t)len) != 0) return -LX_EFAULT;
     net_tcp_send((uint8_t *)buf, len);
     return len;
@@ -1897,8 +1898,8 @@ static int lx_recvfrom(task_t *t, int fd, uint32_t ubuf, int len) {
     int s = lx_fd_slot(fd);
     if (s < 0 || !t->lx_sock[s]) return -LX_EBADF;
     if (!ubuf || len < 0) return -LX_EFAULT;
-    char buf[1024];
-    if (len > (int)sizeof(buf)) len = (int)sizeof(buf);
+    char *buf = e3_fr_buf[t->tid];
+    if (len > (int)sizeof(e3_fr_buf[0])) len = (int)sizeof(e3_fr_buf[0]);
     int n = net_tcp_recv((uint8_t *)buf, len, 50);
     if (n > 0 && copy_to_user(t, (void *)ubuf, buf, (uint32_t)n) != 0) return -LX_EFAULT;
     return n;
@@ -1998,7 +1999,8 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         int fd = (int)a0;
         if (fd == 0) return 0;
         int s = lx_fd_slot(fd);
-        if (s < 0 || !t->lx_used[s] || t->lx_sock[s]) return -LX_EBADF;
+        if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
+        if (t->lx_sock[s]) return lx_recvfrom(t, fd, a1, (int)a2);
         if (t->lx_pipe[s] == 1) {
             int idx = t->lx_pidx[s];
             int avail = (int)t->lx_plen[idx] - (int)t->lx_poff[idx];
@@ -2020,7 +2022,8 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         int fd = (int)a0;
         if (fd == 1 || fd == 2) return lx_vga_write(t, a1, (int)a2);
         int s = lx_fd_slot(fd);
-        if (s < 0 || !t->lx_used[s] || t->lx_sock[s]) return -LX_EBADF;
+        if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
+        if (t->lx_sock[s]) return lx_sendto(t, fd, a1, (int)a2);
         if (t->lx_pipe[s] == 2) {
             int idx = t->lx_pidx[s];
             int len = (int)a2;
@@ -2068,6 +2071,7 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     case 6: {  /* close(fd) */
         int s = lx_fd_slot((int)a0);
         if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
+        if (t->lx_sock[s]) net_tcp_reset();
         if (t->lx_pipe[s]) {
             int pi = t->lx_pidx[s];
             t->lx_pipe[s] = 0; t->lx_pidx[s] = 0;
@@ -2378,6 +2382,19 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     case 359: { /* socket(domain, type, prot) */
         return lx_socket(t);
     }
+    case 360:  /* socketpair */
+    case 364:  /* accept4(fd, addr, len, flags) */
+    case 370:  /* sendmsg */
+    case 372:  /* recvmsg */
+        return -LX_ENOSYS;
+    case 361:  /* bind */
+    case 363:  /* listen */
+    case 367:  /* getsockname */
+    case 368:  /* getpeername */
+    case 373:  /* shutdown */
+    case 365:  /* getsockopt */
+    case 366:  /* setsockopt */
+        return 0;
     case 362: { /* connect(fd, sockaddr, addrlen) */
         return lx_connect(t, (int)a0, a1);
     }
@@ -2387,13 +2404,11 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     case 371: { /* recvfrom(fd, buf, len, flags, src, addrlen) */
         return lx_recvfrom(t, (int)a0, a1, (int)a2);
     }
-    case 365: case 366: case 361: case 363: case 373:
-        return 0;                       /* getsockopt/setsockopt/bind/listen/shutdown */
     case 102: { /* socketcall(call, args_ptr) */
         uint32_t call = a0;
         if (!a1) return -LX_EFAULT;
-        uint32_t av[4];
-        if (copy_from_user(t, av, (const void *)a1, 16) != 0) return -LX_EFAULT;
+        uint32_t av[6];
+        if (copy_from_user(t, av, (const void *)a1, 24) != 0) return -LX_EFAULT;
         switch (call) {
         case 1:  /* socket(domain, type, prot) */
             return lx_socket(t);
@@ -2405,9 +2420,17 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         case 10: /* recv(fd, buf, len, flags) */
         case 12: /* recvfrom(fd, buf, len, flags, src, len) */
             return lx_recvfrom(t, (int)av[0], av[1], (int)av[2]);
-        case 14: /* getsockopt */
-        case 15: /* setsockopt */
+        case 2:  /* bind */
+        case 4:  /* listen */
+        case 6:  /* getsockname */
+        case 7:  /* getpeername */
+        case 13: /* shutdown */
+        case 14: /* setsockopt */
+        case 15: /* getsockopt */
             return 0;
+        case 5:  /* accept */
+        case 8:  /* socketpair */
+            return -LX_ENOSYS;
         default:
             return -LX_ENOSYS;
         }
@@ -4782,6 +4805,23 @@ static int ce_load_into(task_t *t, int slot, const char *path, int argc,
 #if CATOS_SPAWN_TRACE
     ser_write("[SPAWN] enter "); ser_write(path ? path : "(null)"); ser_write("\n");
 #endif
+
+    /* Deep-copy argv before the loader chain: the source tokens live in the
+     * shell's call frame, and a deep loader call can otherwise clobber them
+     * before the user-stack frame below is assembled. */
+    {
+        static char sa[CE_ARGC_MAX][64];
+        static char *spv[CE_ARGC_MAX];
+        int an = argc > CE_ARGC_MAX - 1 ? CE_ARGC_MAX - 1 : argc;
+        for (int i = 0; i < an; i++) {
+            const char *src = (argv && argv[i]) ? argv[i] : "";
+            int k = 0;
+            for (; src[k] && k < 63; k++) sa[i][k] = src[k];
+            sa[i][k] = 0;
+            spv[i] = sa[i];
+        }
+        argv = spv;
+    }
 
     uint32_t clus = 0, size = 0;
     if (!path || fs_resolve_file(path, &clus, &size) != 0) {
