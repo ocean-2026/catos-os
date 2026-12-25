@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-25 13:27:05
+- 运行时间: 2026-12-25 13:53:42
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **375**
-- 实际 PASS: **375**；实际 FAIL: **0**
+- 用例总数: **394**
+- 实际 PASS: **394**；实际 FAIL: **0**
 
 > 判定口径：编译级 + M1b 起带 `* exit: N` 的用例经 `tests/ce_sim.py`（宿主 CE/x87 模拟器）运行并校验 ce_main 返回值。PASS = 编译成功且（有 exit 时）运行返回期望值；reject 用例要求编译拒绝。基线 FAIL 数保留为历史对照，不美化。
 
@@ -385,3 +385,22 @@
 | 373 | `373-struct-byval-array-member.c` | struct-member | PASS | **PASS** | 283 | rc=6 expect=6 | - |
 | 374 | `374-union-byval.c` | struct-member | PASS | **PASS** | 119 | rc=42 expect=42 | - |
 | 375 | `375-struct-byval-no-mutate.c` | struct-member | PASS | **PASS** | 183 | rc=5 expect=5 | - |
+| 376 | `376-struct-assign-8b.c` | struct-member | PASS | **PASS** | 141 | rc=12 expect=12 | - |
+| 377 | `377-struct-assign-16b-global.c` | struct-member | PASS | **PASS** | 242 | rc=10 expect=10 | - |
+| 378 | `378-struct-assign-nested.c` | struct-member | PASS | **PASS** | 198 | rc=6 expect=6 | - |
+| 379 | `379-union-assign.c` | struct-member | PASS | **PASS** | 98 | rc=42 expect=42 | - |
+| 380 | `380-struct-assign-24b.c` | struct-member | PASS | **PASS** | 249 | rc=12 expect=12 | - |
+| 381 | `381-struct-ret-8b-dot.c` | struct-member | PASS | **PASS** | 173 | rc=3 expect=3 | - |
+| 382 | `382-struct-ret-16b-dot.c` | struct-member | PASS | **PASS** | 269 | rc=9 expect=9 | - |
+| 383 | `383-struct-ret-24b-dot.c` | struct-member | PASS | **PASS** | 323 | rc=10 expect=10 | - |
+| 384 | `384-struct-ret-nested.c` | struct-member | PASS | **PASS** | 206 | rc=3 expect=3 | - |
+| 385 | `385-struct-ret-array-member.c` | struct-member | PASS | **PASS** | 272 | rc=9 expect=9 | - |
+| 386 | `386-struct-ret-two-calls.c` | struct-member | PASS | **PASS** | 215 | rc=9 expect=9 | - |
+| 387 | `387-struct-assign-call-8b.c` | struct-member | PASS | **PASS** | 219 | rc=7 expect=7 | - |
+| 388 | `388-struct-assign-call-16b.c` | struct-member | PASS | **PASS** | 285 | rc=5 expect=5 | - |
+| 389 | `389-struct-assign-call-24b.c` | struct-member | PASS | **PASS** | 351 | rc=12 expect=12 | - |
+| 390 | `390-struct-assign-call-nested.c` | struct-member | PASS | **PASS** | 240 | rc=3 expect=3 | - |
+| 391 | `391-struct-assign-call-two-vars.c` | struct-member | PASS | **PASS** | 301 | rc=18 expect=18 | - |
+| 392 | `392-scalar-assign-call-regress.c` | struct-member | PASS | **PASS** | 134 | rc=7 expect=7 | - |
+| 393 | `393-struct-member-arg.c` | struct-member | PASS | **PASS** | 146 | rc=7 expect=7 | - |
+| 394 | `394-struct-bare-arg-regress.c` | struct-member | PASS | **PASS** | 162 | rc=12 expect=12 | - |
