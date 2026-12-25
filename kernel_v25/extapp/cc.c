@@ -2495,21 +2495,26 @@ static void gen_postfix(void) {
          * function's declared return type (a struct pointer) supplies the
          * member offsets. */
         int first_arrow = 1;
+        int cur_st = s->stidx;
         for (;;) {
             if (sret && at_op(OP_DOT)) {
-                /* by-value struct return: eax already holds the temp slot
-                 * address; add the member offset and load the member value. */
+                /* by-value struct return: eax holds the current struct object
+                 * base.  Follow the member chain: nested struct/union members
+                 * keep the base address; only a scalar leaf loads the value. */
                 g_ti++;
                 token_t *mn = cur();
                 if (mn->kind != TK_ID) { err_set("member name expected"); return; }
-                stdef_t *d = &g_st[s->stidx];
-                int msz = 4, mptr = 0, marr = 0;
-                int moff = st_member(d, mn->sp, mn->len, &msz, &mptr, &marr, 0, 0, 0);
+                stdef_t *d = &g_st[cur_st];
+                int msz = 4, mptr = 0, marr = 0, muns = 0, mst = -1, mfp = 0;
+                int moff = st_member(d, mn->sp, mn->len, &msz, &mptr, &marr,
+                                      &muns, &mst, &mfp);
                 g_ti++;
                 if (moff < 0) { err_set("no such member"); return; }
                 if (moff) { ob8(0x81); ob8(0xC0); ob32((uint32_t)moff); }
-                e_ld_eax_ptr();
-                g_ex_fp = 0;
+                if (mptr) { e_ld_eax_ptr(); cur_st = -1; g_ex_fp = 0; }
+                else if (marr) { cur_st = -1; g_ex_fp = 0; }
+                else if (mst >= 0) { cur_st = mst; g_ex_fp = 0; }
+                else { e_ld_eax_ptr(); g_ex_fp = mfp; }
                 first_arrow = 0;
                 continue;
             }
