@@ -87,6 +87,11 @@ OPTIONAL = [
     # self-host probe (tools/l3/cc/*.c).  Skipped when the files are absent.
     ("/bin/l3as.ce",          os.path.join(ROOT, "extapp", "bin", "l3as.ce")),
     ("/bin/l3packce.ce",      os.path.join(ROOT, "extapp", "bin", "l3packce.ce")),
+    # M4-4: cc-built subset linker + the two host-produced .o32 objects for the
+    # in-guest multi-module link probe (skipped when the files are absent).
+    ("/bin/l3ldce.ce",        os.path.join(ROOT, "extapp", "bin", "l3ldce.ce")),
+    ("/bin/L3MAIN.O32",       os.path.join(ROOT, "extapp", "bin", "l3main.o32")),
+    ("/bin/L3LIB.O32",        os.path.join(ROOT, "extapp", "bin", "l3lib.o32")),
     ("/bin/L3HELLO.S",        os.path.join(ROOT, "..", "tools", "l3", "samples", "l3hello.s")),
     ("/bin/TEST.JS",           os.path.join(ROOT, "node", "TEST.JS")),
     # Links 2.30 headless browser, static i386 musl build (links-port line).
