@@ -1565,6 +1565,7 @@ static int g_ex_pdepth;/* pointer depth of the expression result (0 = not a poin
 static int g_ex_bsz;   /* ultimate pointee base size (for multi-level deref) */
 static int g_lv_fp;    /* floating kind of the object gen_lvalue just addressed */
 static int g_ret_fp;   /* floating kind of the function being compiled's return type */
+static int g_ret_st = -1; /* struct type index of current fn return; -1 = scalar/void */
 static int g_lv_step = 1;   /* ++/-- step: pointee size when the lvalue is a pointer */
 static int g_star_no_load;  /* one-shot: outermost '*' in an assignment target keeps the address */
 
@@ -2463,15 +2464,30 @@ static void gen_postfix(void) {
     g_ti++;
 
     if (s->kind == SY_FUNC && at_op(OP_LP)) {
+        int sret = (s->stidx >= 0 && !s->is_ptr && !s->is_arr);
+        int temp_off = 0;
+        if (sret) {
+            /* caller-side hidden sret slot: a temp object in this frame, its
+             * address passed as the leftmost (last-pushed) argument.  The
+             * slot lives in the caller frame and is reclaimed on return. */
+            int tsz = g_st[s->stidx].size;
+            int tdw = (tsz + 3) >> 2;
+            g_frame += tdw * 4;
+            temp_off = -g_frame;
+        }
         g_ti++;                                   /* ( */
         int n = push_args();
+        if (sret) {
+            e_lea_eax_ebp(temp_off);              /* eax = &temp slot */
+            e_push_eax();                         /* hidden sret arg, pushed last */
+        }
         ob8(0xE8); ob32(0);
         if ((uint32_t)g_ncall < g_call_cap) {
             g_call_at[g_ncall] = (int)ob_at() - 4;
             g_call_sym[g_ncall] = (int)(s - g_sym);
             g_ncall++;
         } else err_set("too many calls");
-        e_add_esp(n * 4);
+        e_add_esp((n + (sret ? 1 : 0)) * 4);
         g_ex_fp = s->is_fp ? s->is_fp : 0;   /* M1b: floating return value */
         g_ex_pdepth = 0; g_ex_pfp = 0; g_ex_bsz = 0;
         /* postfix ->member on a call result: peek(n)->kind etc.  The
@@ -2479,6 +2495,23 @@ static void gen_postfix(void) {
          * member offsets. */
         int first_arrow = 1;
         for (;;) {
+            if (sret && at_op(OP_DOT)) {
+                /* by-value struct return: eax already holds the temp slot
+                 * address; add the member offset and load the member value. */
+                g_ti++;
+                token_t *mn = cur();
+                if (mn->kind != TK_ID) { err_set("member name expected"); return; }
+                stdef_t *d = &g_st[s->stidx];
+                int msz = 4, mptr = 0, marr = 0;
+                int moff = st_member(d, mn->sp, mn->len, &msz, &mptr, &marr, 0, 0, 0);
+                g_ti++;
+                if (moff < 0) { err_set("no such member"); return; }
+                if (moff) { ob8(0x81); ob8(0xC0); ob32((uint32_t)moff); }
+                e_ld_eax_ptr();
+                g_ex_fp = 0;
+                first_arrow = 0;
+                continue;
+            }
             if (at_op(OP_ARROW) && s->stidx >= 0) {
                 g_ti++;
                 token_t *mn = cur();
@@ -3687,6 +3720,34 @@ static void gen_stmt(void) {
     if (accept_op(OP_SEMI)) return;
 
     if (accept_kw("return")) {
+        if (g_ret_st >= 0) {
+            /* struct/union by-value return via hidden sret pointer at [ebp+8].
+             * Copy the result object into the caller-supplied slot; return the
+             * slot pointer in eax.  Guarded: only fires for a struct-returning
+             * function, which cc.c itself never defines. */
+            int sz = g_st[g_ret_st].size;
+            int dw = (sz + 3) >> 2;
+            if (!at_op(OP_SEMI)) {
+                token_t *rs = cur();
+                sym_t *rsym = (rs->kind == TK_ID) ? sym_lookup(rs->sp, rs->len) : 0;
+                if (rsym && rsym->stidx >= 0 && !rsym->is_ptr && !rsym->is_arr) {
+                    gen_load(rsym, 1);              /* eax = source object addr */
+                    ob8(0x89); ob8(0xC6);           /* esi = src base */
+                    ob8(0x8B); ob8(0x4D); ob8(0x08);/* ecx = [ebp+8] sret slot */
+                    for (int i = 0; i < dw; ++i) {
+                        ob8(0x8B); ob8(0x56); ob8((uint8_t)(4 * i));
+                        ob8(0x89); ob8(0x51); ob8((uint8_t)(4 * i));
+                    }
+                    g_ti++;                         /* consume source identifier */
+                } else {
+                    gen_expr();                     /* nested call / other: not wired */
+                }
+            }
+            ob8(0x8B); ob8(0x45); ob8(0x08);    /* mov eax,[ebp+8] */
+            if (!accept_op(OP_SEMI)) { err_set("expected ;"); return; }
+            ob8(0x89); ob8(0xEC); ob8(0x5D); ob8(0xC3);
+            return;
+        }
         if (!at_op(OP_SEMI)) {
             gen_expr();
             if (g_ex_fp != g_ret_fp) e_fp_conv(g_ex_fp, g_ret_fp);
@@ -3932,7 +3993,10 @@ static void parse_func(int rsz, int rptr, int rst, int rfp) {
     g_ti++;                                   /* ( */
     g_nloc = 0;
     g_frame = 0;
-    int np = 0, poff = 8;
+    int np = 0;
+    int rstruct = (rst >= 0 && !rptr && rfp == 0);
+    g_ret_st = rstruct ? rst : -1;
+    int poff = rstruct ? 12 : 8;            /* hidden sret pointer occupies [ebp+8] */
     g_ret_fp = rfp;
     if (at_kw("void") && peek_op(1, OP_RP)) {
         g_ti++;                               /* (void): empty parameter list */
@@ -4000,6 +4064,7 @@ static void parse_func(int rsz, int rptr, int rst, int rfp) {
     ob8(0x89); ob8(0xEC); ob8(0x5D); ob8(0xC3);
     ob_patch(sub_at + 2, (uint32_t)((g_frame + 15) & ~15u));
     g_ret_fp = 0;
+    g_ret_st = -1;
 }
 
 /* ---- stage 1: struct / typedef / enum top-level parsers ---- */

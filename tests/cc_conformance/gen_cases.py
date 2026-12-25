@@ -1493,6 +1493,43 @@ CASES_DEF = [
      '    struct s24 r; r = v;\n'
      '    return r.a + r.f;\n'
      '}\n', '12'),
+    ('381-struct-ret-8b-dot.c', 'struct-member', 'PASS', '结构体值返回 8B，调用结果直接取成员 .x',
+     'struct p8 { int x; int y; };\n'
+     'struct p8 mk(int a, int b) { struct p8 r; r.x = a; r.y = b; return r; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    return mk(3, 4).x;\n'
+     '}\n', '3'),
+    ('382-struct-ret-16b-dot.c', 'struct-member', 'PASS', '结构体值返回 16B，调用结果取首/末成员',
+     'struct s16 { int a; int b; int c; int d; };\n'
+     'struct s16 mk(int a, int d) { struct s16 r; r.a = a; r.b = 2; r.c = 3; r.d = d; return r; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    return mk(1, 4).a + mk(5, 8).d;\n'
+     '}\n', '9'),
+    ('383-struct-ret-24b-dot.c', 'struct-member', 'PASS', '结构体值返回 24B，调用结果取首/末成员',
+     'struct s24 { int a; int b; int c; int d; int e; int f; };\n'
+     'struct s24 mk(int a, int f) { struct s24 r; r.a = a; r.b = 1; r.c = 1; r.d = 1; r.e = 1; r.f = f; return r; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    return mk(3, 9).a + mk(2, 7).f;\n'
+     '}\n', '10'),
+    ('384-struct-ret-nested.c', 'struct-member', 'PASS', '嵌套结构体值返回，调用结果取外层标量成员',
+     'struct inner { int u; int v; };\n'
+     'struct outer { int x; struct inner i; };\n'
+     'struct outer mk(int x, int u) { struct outer r; r.x = x; r.i.u = u; r.i.v = 7; return r; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    return mk(3, 4).x;\n'
+     '}\n', '3'),
+    ('385-struct-ret-array-member.c', 'struct-member', 'PASS', '含数组成员的结构体值返回，取尾部标量成员',
+     'struct arr { int v[3]; int w; };\n'
+     'struct arr mk(int a0, int w) { struct arr r; r.v[0] = a0; r.v[1] = 5; r.v[2] = 6; r.w = w; return r; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    return mk(3, 9).w;\n'
+     '}\n', '9'),
+    ('386-struct-ret-two-calls.c', 'struct-member', 'PASS', '连续两次结构体返回调用，临时槽互不干扰',
+     'struct p8 { int x; int y; };\n'
+     'struct p8 mk(int a, int b) { struct p8 r; r.x = a; r.y = b; return r; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    return mk(3, 4).x + mk(5, 6).y;\n'
+     '}\n', '9'),
 ]
 
 
