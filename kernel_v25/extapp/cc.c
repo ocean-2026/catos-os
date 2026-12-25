@@ -1085,8 +1085,13 @@ static void pp_expand_body(pp_macro_t *m, const char *a, int an,
 
     blen = slen(b);
     i = 0;
+    int paste = 0;                          /* 1 = next token pasted via `##` */
     while (i < blen) {
         char c = b[i];
+        if (paste) {                         /* drop blanks around the paste */
+            while (i < blen && (b[i] == ' ' || b[i] == '\t')) i++;
+            if (i < blen) c = b[i];
+        }
         if (c == '"' || c == '\'') {
             char q = c;
             pp_putc(b[i++], tmp, &to, PP_EXP);
@@ -1095,12 +1100,12 @@ static void pp_expand_body(pp_macro_t *m, const char *a, int an,
                 pp_putc(b[i++], tmp, &to, PP_EXP);
             }
             if (i < blen) pp_putc(b[i++], tmp, &to, PP_EXP);
+            paste = 0;
             continue;
         }
         if (c == '#' && i + 1 < blen && b[i+1] == '#') {
-            g_err = 1;
-            sncpy(g_msg, "token pasting (##) not supported", sizeof(g_msg) - 1);
-            return;
+            i += 2; paste = 1;               /* token pasting: join neighbors */
+            continue;
         }
         if (c == '#') {
             int s2 = i + 1, e2 = s2;
@@ -1117,7 +1122,7 @@ static void pp_expand_body(pp_macro_t *m, const char *a, int an,
                     pp_putc(ac, tmp, &to, PP_EXP);
                 }
                 pp_putc('"', tmp, &to, PP_EXP);
-                i = e2;
+                i = e2; paste = 0;
                 continue;
             }
         }
@@ -1127,11 +1132,11 @@ static void pp_expand_body(pp_macro_t *m, const char *a, int an,
             k = pp_parm_idx(m, b + s2, e2 - s2);
             if (k >= 0) pp_copy_range(a, tmp, &to, PP_EXP, as[k], ae[k]);
             else        pp_copy_range(b, tmp, &to, PP_EXP, s2, e2);
-            i = e2;
+            i = e2; paste = 0;
             continue;
         }
         pp_putc(c, tmp, &to, PP_EXP);
-        i++;
+        i++; paste = 0;
     }
     tmp[to] = 0;
     if (pp_depth < 8) {                         /* rescan nested macros  */
@@ -1180,7 +1185,9 @@ static void pp_expand_line(const char *line, int len, char *out, uint32_t *o, ui
                     }
                     { int k2; for(k2=0;k2<nl;k2++) pp_putc(line[s+k2],out,o,cap); }
                 } else {
-                    if (pp_depth<8) { pp_depth++; pp_expand_line(m->repl, slen(m->repl), out, o, cap); pp_depth--; }
+                    /* object-like: route through the same body pass so `##`
+                     * pasting and `#` stringizing in the repl are honoured. */
+                    pp_expand_body(m, "", 0, out, o, cap);
                 }
             } else {
                 int k; for(k=0;k<nl;k++) pp_putc(line[s+k],out,o,cap);
@@ -1651,10 +1658,10 @@ static void e_restore_val(int fp) {
     if (fp == 2) { ob8(0x58); ob8(0x5A); }      /* pop eax; pop edx */
     else e_pop_eax();
 }
-/* push a function argument dword sequence (reversal in push_args expects
- * low dword first, high dword second) */
+/* push a function argument dword sequence (RTL push: high dword first so the
+ * low dword lands at the block's lowest slot, matching the gcc -m32 layout) */
 static void e_push_arg_val(int fp) {
-    if (fp == 2) { ob8(0x50); ob8(0x52); }      /* push eax; push edx */
+    if (fp == 2) { ob8(0x52); ob8(0x50); }      /* push edx; push eax */
     else e_push_eax();
 }
 
@@ -1942,24 +1949,41 @@ static void gen_load(sym_t *s, int want_addr) {
 /* push args right-to-left: we evaluate left-to-right and reverse.
  * A double argument occupies two dwords (little-endian low word pushed
  * first, high word second); n counts total dwords. */
+/* cdecl arguments are pushed right-to-left.  The token stream is scanned once
+ * (depth-aware) to split top-level comma-separated argument ranges, then each
+ * range is evaluated and pushed from rightmost to leftmost, so no post-hoc
+ * dword/block reversal is needed.  (Struct-by-value block push and sret are a
+ * follow-up: see cc-结构体值传递-缺口诊断-2026-12-24.md.) */
 static int push_args(void) {
-    int n = 0;
+    int starts[32], ends[32], k = 0;
     if (!at_op(OP_RP)) {
+        int start = g_ti, depth = 0;
         for (;;) {
-            gen_assign_expr();
-            if (g_ex_fp == 2) { e_push_arg_val(2); n += 2; }
-            else { e_push_eax(); n++; }
-            if (!accept_op(OP_COMMA)) break;
+            token_t *x = cur();
+            if (x->kind == TK_EOF) break;
+            if (x->op == OP_LP || x->op == OP_LSB) depth++;
+            else if (x->op == OP_RP || x->op == OP_RSB) {
+                if (depth == 0) break;
+                depth--;
+            } else if (x->op == OP_COMMA && depth == 0) {
+                ends[k] = g_ti; starts[k] = start; k++;
+                start = g_ti + 1;
+            }
+            g_ti++;
+            if (at_op(OP_RP) && depth == 0) break;
         }
+        starts[k] = start; ends[k] = g_ti; k++;
     }
+    int rp_idx = g_ti;
+    int n = 0;
+    for (int a = k - 1; a >= 0; --a) {
+        g_ti = starts[a];
+        gen_assign_expr();
+        if (g_ex_fp == 2) { e_push_arg_val(2); n += 2; }
+        else { e_push_eax(); n++; }
+    }
+    g_ti = rp_idx;
     if (!accept_op(OP_RP)) err_set("expected )");
-    for (int i = 0; i < n / 2; i++) {
-        int o1 = i * 4, o2 = (n - 1 - i) * 4;
-        ob8(0x8B); ob8(0x44); ob8(0x24); ob8((uint32_t)o1);
-        ob8(0x8B); ob8(0x4C); ob8(0x24); ob8((uint32_t)o2);
-        ob8(0x89); ob8(0x4C); ob8(0x24); ob8((uint32_t)o1);
-        ob8(0x89); ob8(0x44); ob8(0x24); ob8((uint32_t)o2);
-    }
     return n;
 }
 
@@ -2577,6 +2601,25 @@ static void gen_unary(void) {
         g_ex_fp = 0; g_ex_pfp = 0; g_ex_pdepth = 0; g_ex_bsz = 0;
         return;
     }
+    /* _Alignof / alignof(类型): i386 默认对齐要求（char 1，short 2，
+     * 其余标量/指针/结构体 4；double 按 i386 默认 4）。 */
+    if (at_kw("_Alignof")) {
+        g_ti++;
+        if (!accept_op(OP_LP)) { err_set("alignof expects ("); return; }
+        int asz = 4, apt = 0, ast = -1, auns = 0, ac = 0;
+        if (!parse_type(&asz, &apt, &ast, &auns, &ac)) {
+            err_set("alignof expects type"); return;
+        }
+        if (!accept_op(OP_RP)) { err_set("expected )"); return; }
+        int align = 4;
+        if (apt) align = 4;
+        else if (ast >= 0) align = 4;
+        else if (asz == 1) align = 1;
+        else if (asz == 2) align = 2;
+        e_mov_eax(align);
+        g_ex_psz = 0; g_ex_fp = 0; g_ex_pfp = 0; g_ex_pdepth = 0; g_ex_bsz = 0;
+        return;
+    }
     int o = tok_op();
     if (g_tok[g_ti].kind == TK_PUNCT) {
         if (o == OP_NOT)   {
@@ -3101,7 +3144,7 @@ static int is_type_kw(void) {
     if (is_va_list_tok(cur())) return 1;
     if (at_kw("static") || at_kw("const") || at_kw("signed") || at_kw("unsigned")) return 1;
     if (at_kw("_Noreturn")) return 1;
-    if (at_kw("alignas") || at_kw("_Alignas")) return 1;
+    if (at_kw("_Alignas")) return 1;
     if (at_kw("int") || at_kw("char") || at_kw("void") || at_kw("short") ||
         at_kw("long") || at_kw("struct") || at_kw("union") ||
         at_kw("enum") ||
@@ -3450,7 +3493,9 @@ static int init_elem(sym_t *s, int off, uint32_t unit, int ptr, int fp) {
  * skipped; nested parens are not expected in this placeholder cut. */
 static void parse_alignas(void) {
     g_align = 0;
-    if (!(at_kw("alignas") || at_kw("_Alignas"))) return;
+    /* 仅保留 C11 关键字 `_Alignas`；`alignas` 拼写由 <stdalign.h> 宏引入，
+     * 未含头时是普通标识符，不得在此吞掉（负向对照）。 */
+    if (!at_kw("_Alignas")) return;
     g_ti++;
     accept_op(OP_LP);
     if (cur()->kind == TK_NUM) {
@@ -3884,7 +3929,14 @@ static void parse_func(int rsz, int rptr, int rst, int rfp) {
                                   puns, pfp, pconst);
             if (ps) {
                 ps->off = poff;
-                poff += (pp ? 4 : (pfp == 2 ? 8 : 4));
+                if (pp) poff += 4;
+                else if (pst >= 0) {
+                    int psz = g_st[pst].size;
+                    psz = (psz + 3) & ~3;          /* struct block rounded to dword */
+                    poff += psz;
+                }
+                else if (pfp == 2) poff += 8;
+                else poff += 4;
             }
             np++;
             if (accept_op(OP_COMMA)) continue;

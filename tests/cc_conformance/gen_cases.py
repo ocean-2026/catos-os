@@ -319,24 +319,28 @@ CASES_DEF = [
      "    float f = 1.0f;\n"
      "    return (int)f;\n"
      "}\n"),
-    ("058-include-iso646.c", "headers", "FAIL", "#include <iso646.h> + alternative token",
+    ("058-include-iso646.c", "headers", "PASS", "<iso646.h> and/not/or 别名运行值",
      "#include <iso646.h>\n"
      "int ce_main(int argc, char **argv) {\n"
      "    int a = 1; int b = 0;\n"
-     "    return a and b;\n"
-     "}\n"),
+     "    if (a and not b) return 42;\n"
+     "    if (a or b) return 1;\n"
+     "    return 0;\n"
+     "}\n", "42"),
     ("059-include-limits.c", "headers", "FAIL", "#include <limits.h> + 极限宏常量",
      "#include <limits.h>\n"
      "int ce_main(int argc, char **argv) {\n"
      "    int v = INT_MAX;\n"
      "    return v;\n"
      "}\n"),
-    ("060-include-stdalign.c", "headers", "FAIL", "#include <stdalign.h> + alignas",
+    ("060-include-stdalign.c", "headers", "PASS", "<stdalign.h> alignas/alignof 运行值",
      "#include <stdalign.h>\n"
      "int ce_main(int argc, char **argv) {\n"
      "    alignas(8) int x = 1;\n"
+     "    if (alignof(int) != 4) return 2;\n"
+     "    if (alignof(char) != 1) return 3;\n"
      "    return x;\n"
-     "}\n"),
+     "}\n", "1"),
     ("061-include-stdarg.c", "headers", "FAIL", "#include <stdarg.h> + va_list",
      "#include <stdarg.h>\n"
      "int ce_main(int argc, char **argv) {\n"
@@ -725,10 +729,9 @@ CASES_DEF = [
      "struct inner { int a; }; struct outer { struct inner i; int b; };\n"
      "int ce_main(int argc, char **argv) { struct outer o; o.i.a = 3; o.b = 4; return o.i.a + o.b; }\n"
 ),
-    ("146-fn-macro.c", "preprocessor", "FAIL", "函数式宏 #define ADD(a,b)（缺口：function-like 宏未支持）",
+    ("146-fn-macro.c", "preprocessor", "PASS", "函数式宏 #define ADD(a,b) 替换求值",
      "#define ADD(a, b) ((a) + (b))\n"
-     "int ce_main(int argc, char **argv) { return ADD(1, 2); }\n"
-),
+     "int ce_main(int argc, char **argv) { return ADD(1, 2); }\n", "3"),
     ("147-const-ptr.c", "const-semantics", "FAIL", "指向 const 的指针赋值（缺口：const 指针限定未区分）",
      "int ce_main(int argc, char **argv) { const int *p; int v = 3; p = &v; return *p; }\n"
 ),
@@ -1257,6 +1260,97 @@ CASES_DEF = [
     ('346-unsigned-promotion.c', 'unsigned', 'PASS', '有符号/无符号混合提升为无符号', 'int ce_main(int argc, char **argv) { int s = -1; unsigned int u = 0x80000000u; if (s < u) return 1; return 42; }\n', '42'),
     ('347-ternary-int-double.c', 'double', 'PASS', '三元表达式 int/double 混合提升', 'int ce_main(int argc, char **argv) { int a = 1; double d = (argc > 1) ? a : 2.5; return (int)(d * 2.0); }\n', '5'),
     ('348-double-nan-cmp.c', 'double', 'PASS', 'NaN 无序比较：== 假、!= 真、四序假', 'int ce_main(int argc, char **argv) { double z = 0.0; double n = z / z; if (n == n) return 1; if (!(n != n)) return 2; if (n < 1.0) return 3; if (n <= 1.0) return 4; if (n > 1.0) return 5; if (n >= 1.0) return 6; return 42; }\n', '42'),
+    ('349-iso646-all-aliases.c', 'headers', 'PASS', '<iso646.h> 全 11 个别名（位/比较/复合赋值）',
+     '#include <iso646.h>\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    int x = 0xF; int y = 0x3;\n'
+     '    if ((x bitand y) != 0x3) return 1;\n'
+     '    if ((x bitor y) != 0xF) return 2;\n'
+     '    if ((x xor y) != 0xC) return 3;\n'
+     '    if (compl 0 != -1) return 4;\n'
+     '    if (x not_eq y == 0) return 5;\n'
+     '    x and_eq y; if (x != 0x3) return 6;\n'
+     '    x or_eq 0xC; if (x != 0xF) return 7;\n'
+     '    x xor_eq 0xF; if (x != 0) return 8;\n'
+     '    return 42;\n'
+     '}\n', '42'),
+    ('350-iso646-no-include.c', 'headers', 'PASS', '负向：未包含 iso646.h 的别名 `and`',
+     'int ce_main(int argc, char **argv) {\n'
+     '    int a = 1; int b = 0;\n'
+     '    return a and b;\n'
+     '}\n', 'reject'),
+    ('351-stdalign-no-include.c', 'headers', 'PASS', '负向：未包含 stdalign.h 的裸 `alignas`',
+     'int ce_main(int argc, char **argv) {\n'
+     '    alignas(8) int x = 1;\n'
+     '    return x;\n'
+     '}\n', 'reject'),
+    ('352-iso646-alias-not-id.c', 'headers', 'PASS', '负向：含头后别名拼写不能再作标识符',
+     '#include <iso646.h>\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    int and = 1;\n'
+     '    return and;\n'
+     '}\n', 'reject'),
+    ('353-pp-paste-fn-ident.c', 'preprocessor', 'PASS', '函数式宏 ## 拼接两个形参为标识符',
+     '#define CAT2(a, b) a##b\n'
+     'int foobar = 42;\n'
+     'int ce_main(int argc, char **argv) { return CAT2(foo, bar); }\n', '42'),
+    ('354-pp-paste-suffix.c', 'preprocessor', 'PASS', '函数式宏 ## 形参拼接数字后缀',
+     '#define SUF(x) x##1\n'
+     'int x1 = 7;\n'
+     'int ce_main(int argc, char **argv) { return SUF(x); }\n', '7'),
+    ('355-pp-paste-number.c', 'preprocessor', 'PASS', '函数式宏 ## 拼接数字字面量',
+     '#define CAT2(a, b) a##b\n'
+     'int ce_main(int argc, char **argv) { int v = CAT2(12, 34); return v; }\n', '1234'),
+    ('356-pp-paste-object.c', 'preprocessor', 'PASS', '对象式宏 ## 拼接字面量',
+     '#define FOUR 1##2\n'
+     'int ce_main(int argc, char **argv) { int v = FOUR; return v; }\n', '12'),
+    ('357-rt-str-mem-atoi.c', 'runtime', 'PASS', 'freestanding 运行时：strcpy/strcmp/strlen/memcpy/memcmp/memset/atoi',
+     '#include "cc_rt.h"\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    char a[16]; char b[16]; char m[16];\n'
+     '    rt_strcpy(a, "hello");\n'
+     '    rt_strcpy(b, "hello");\n'
+     '    if (rt_strcmp(a, b) != 0) return 1;\n'
+     '    if (rt_strlen(a) != 5) return 2;\n'
+     '    rt_memcpy(m, a, 6);\n'
+     '    if (rt_memcmp(m, a, 6) != 0) return 3;\n'
+     '    rt_memset(m, 0, 16);\n'
+     '    if (m[0] != 0) return 9;\n'
+     '    if (rt_atoi("  -42") != -42) return 5;\n'
+     '    return 42;\n'
+     '}\n', '42'),
+    ('358-rt-search.c', 'runtime', 'PASS', 'freestanding 运行时：strstr/strchr/strrchr/strncmp',
+     '#include "cc_rt.h"\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    if (rt_strstr("abcdef", "def") == 0) return 4;\n'
+     '    if (rt_strchr("abc", \'b\') == 0) return 6;\n'
+     '    if (rt_strrchr("abcb", \'b\') == 0) return 7;\n'
+     '    if (rt_strncmp("abcd", "abce", 4) >= 0) return 8;\n'
+     '    return 42;\n'
+     '}\n', '42'),
+    ('359-rt-snprintf.c', 'runtime', 'PASS', 'freestanding 运行时：snprintf 多格式 %d %s %x 位置断言',
+     '#include "cc_rt.h"\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    char out[24];\n'
+     '    rt_snprintf(out, 24, "%d %s %x", 42, "ok", 255);\n'
+     '    if (out[0] != \'4\') return 11;\n'
+     '    if (out[1] != \'2\') return 12;\n'
+     '    if (out[3] != \'o\') return 13;\n'
+     '    if (out[4] != \'k\') return 14;\n'
+     '    if (out[6] != \'f\') return 15;\n'
+     '    if (out[7] != \'f\') return 16;\n'
+     '    return 42;\n'
+     '}\n', '42'),
+    ('360-rt-memmove-atoi.c', 'runtime', 'PASS', 'freestanding 运行时：memmove/atoi 正负号',
+     '#include "cc_rt.h"\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    char y[16];\n'
+     '    rt_memmove(y, "hello", 6);\n'
+     '    if (rt_strcmp(y, "hello") != 0) return 1;\n'
+     '    if (rt_atoi("+123") != 123) return 2;\n'
+     '    if (rt_atoi("-7") != -7) return 3;\n'
+     '    return 42;\n'
+     '}\n', '42'),
 ]
 
 

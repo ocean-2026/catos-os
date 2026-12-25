@@ -1,0 +1,8 @@
+/home/user/wt/b5-rem/include/cc_std/stdarg.h:13:2: warning: #include_next is a GCC extension
+   13 | #include_next <stdarg.h>
+      |  ^~~~~~~~~~~~
+/home/user/wt/b5-rem/include/cc_std/stdarg.h:13:2: warning: #include_next in primary source file
+In file included from /home/user/wt/b5-rem/include/cc_std/stdarg.h:13:
+/home/user/wt/b5-rem/include/cc_std/stdarg.h:13:2: warning: #include_next is a GCC extension
+   13 | #include_next <stdarg.h>
+      |  ^~~~~~~~~~~~

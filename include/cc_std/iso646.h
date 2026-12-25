@@ -1,13 +1,11 @@
-/* iso646.h -- freestanding <iso646.h> 最小占位（B5 / M1a，2026-12-05）。
+/* iso646.h -- C89 7.12 / C99 7.19 <iso646.h>: alternative token macro aliases.
  *
- * 依赖与限制:
- *   - 标准 alternative token 映射（and <=> &&, and_eq <=> &=, ...）在 C 里
- *     是通过宏替换实现的；cc 当前没有宏展开（B3 第二批：预处理），
- *     本头不能用 #define 提供这些别名，否则在 cc 侧不生效。
- *   - 本头只登记映射表（注释），供 B3 预处理批在 lexer/词法别名层落地；
- *     宿主 gcc -std=c89 -pedantic 下本头为空编译单元，无 error。
+ * 11 个宏把字母拼写别名映射回标准标点。对 cc 而言，预处理层把对象式
+ * 宏展开为标点文本；词法层在 <iso646.h> 已包含（g_iso646 置位）时也把
+ * 这些拼写识别为对应标点。未包含本头时，`and`/`or`/`not` 等仍是普通
+ * 标识符，不会被当作关键字（C 标准语义：别名仅由本头的宏引入）。
  *
- * 目标映射（C89 7.12 / C99 7.19）:
+ * 映射表（C89 7.12）:
  *   and      -> &&        and_eq   -> &=
  *   bitand   -> &         bitor    -> |
  *   compl    -> ~         not      -> !
@@ -15,8 +13,17 @@
  *   or_eq    -> |=        xor      -> ^
  *   xor_eq   -> ^=
  *
- * 现状: cc 词法层只识别标准标点（&& & | ~ ! != || |= ^ ^=），上述
- *       拼写别名一个都不识别。
+ * 无包含守卫（与 cc_std 其它头一致；cc 预处理以 include guard 宏展开
+ * 去重，不靠 #ifndef）。
  */
-
-/* 占位：无对象/类型声明，避免在不支持宏的 cc 里产生误导性定义。 */
+#define and      &&
+#define and_eq   &=
+#define bitand   &
+#define bitor    |
+#define compl    ~
+#define not      !
+#define not_eq   !=
+#define or       ||
+#define or_eq    |=
+#define xor      ^
+#define xor_eq   ^=
