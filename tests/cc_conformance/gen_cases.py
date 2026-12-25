@@ -1455,6 +1455,44 @@ CASES_DEF = [
      '    int r = f(v);\n'
      '    return v.x;\n'
      '}\n', '5'),
+    ('376-struct-assign-8b.c', 'struct-member', 'PASS', '整结构体赋值 8B（局部=局部，读成员）',
+     'struct p8 { int x; int y; };\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct p8 q; q.x = 5; q.y = 7;\n'
+     '    struct p8 r; r = q;\n'
+     '    return r.x + r.y;\n'
+     '}\n', '12'),
+    ('377-struct-assign-16b-global.c', 'struct-member', 'PASS', '整结构体赋值 16B（全局=局部，读成员）',
+     'struct s16 { int a; int b; int c; int d; };\n'
+     'struct s16 g;\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct s16 v; v.a = 1; v.b = 2; v.c = 3; v.d = 4;\n'
+     '    g = v;\n'
+     '    return g.a + g.b + g.c + g.d;\n'
+     '}\n', '10'),
+    ('378-struct-assign-nested.c', 'struct-member', 'PASS', '嵌套结构体整赋值（外层+内层成员读取）',
+     'struct inner { int u; int v; };\n'
+     'struct outer { int x; struct inner i; };\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct outer a; a.x = 1; a.i.u = 2; a.i.v = 3;\n'
+     '    struct outer b; b = a;\n'
+     '    return b.x + b.i.u + b.i.v;\n'
+     '}\n', '6'),
+    ('379-union-assign.c', 'struct-member', 'PASS', 'union 整赋值并读成员',
+     'union uu { int i; char b[4]; };\n'
+     'union uu g;\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    union uu w; w.i = 42;\n'
+     '    g = w;\n'
+     '    return g.i;\n'
+     '}\n', '42'),
+    ('380-struct-assign-24b.c', 'struct-member', 'PASS', '整结构体赋值 24B（首末成员求和）',
+     'struct s24 { int a; int b; int c; int d; int e; int f; };\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct s24 v; v.a = 3; v.b = 1; v.c = 1; v.d = 1; v.e = 1; v.f = 9;\n'
+     '    struct s24 r; r = v;\n'
+     '    return r.a + r.f;\n'
+     '}\n', '12'),
 ]
 
 
