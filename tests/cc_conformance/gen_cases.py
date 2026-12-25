@@ -1586,6 +1586,28 @@ CASES_DEF = [
      '    struct p8 v; v.x = 5; v.y = 7;\n'
      '    return f(v);\n'
      '}\n', '12'),
+    ('395-struct-ret-deep-chain-2lvl.c', 'struct-member', 'PASS', '结构体返回调用结果两层成员链 f().i.u（嵌套 struct 保留基址）',
+     'struct inner { int u; int v; };\n'
+     'struct outer { int x; struct inner i; };\n'
+     'struct outer mk(int x, int u) { struct outer r; r.x = x; r.i.u = u; r.i.v = 7; return r; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    return mk(3, 4).i.u;\n'
+     '}\n', '4'),
+    ('396-struct-ret-deep-chain-3lvl.c', 'struct-member', 'PASS', '结构体返回调用结果三层成员链 f().i.k.z',
+     'struct c2 { int z; };\n'
+     'struct c1 { struct c2 k; int u; };\n'
+     'struct outer { struct c1 i; int x; };\n'
+     'struct outer mk() { struct outer r; r.i.k.z = 9; r.i.u = 5; r.x = 1; return r; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    return mk().i.k.z;\n'
+     '}\n', '9'),
+    ('397-struct-ret-deep-chain-siblings.c', 'struct-member', 'PASS', '结构体返回调用嵌套链取内层兄弟 + 外层标量（两次调用求和）',
+     'struct inner { int u; int v; };\n'
+     'struct outer { int x; struct inner i; };\n'
+     'struct outer mk(int x, int u) { struct outer r; r.x = x; r.i.u = u; r.i.v = 7; return r; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    return mk(3, 4).i.v + mk(3, 4).x;\n'
+     '}\n', '10'),
 ]
 
 
