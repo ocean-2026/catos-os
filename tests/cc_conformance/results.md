@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-25 17:37:54
+- 运行时间: 2026-12-25 20:22:05
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **397**
-- 实际 PASS: **397**；实际 FAIL: **0**
+- 用例总数: **401**
+- 实际 PASS: **401**；实际 FAIL: **0**
 
 > 判定口径：编译级 + M1b 起带 `* exit: N` 的用例经 `tests/ce_sim.py`（宿主 CE/x87 模拟器）运行并校验 ce_main 返回值。PASS = 编译成功且（有 exit 时）运行返回期望值；reject 用例要求编译拒绝。基线 FAIL 数保留为历史对照，不美化。
 
@@ -407,3 +407,7 @@
 | 395 | `395-struct-ret-deep-chain-2lvl.c` | struct-member | PASS | **PASS** | 212 | rc=4 expect=4 | - |
 | 396 | `396-struct-ret-deep-chain-3lvl.c` | struct-member | PASS | **PASS** | 182 | rc=9 expect=9 | - |
 | 397 | `397-struct-ret-deep-chain-siblings.c` | struct-member | PASS | **PASS** | 254 | rc=10 expect=10 | - |
+| 398 | `398-struct-var-init.c` | struct-member | PASS | **PASS** | 141 | rc=12 expect=12 | - |
+| 399 | `399-struct-call-init.c` | struct-member | PASS | **PASS** | 219 | rc=7 expect=7 | - |
+| 400 | `400-struct-chain-assign.c` | struct-member | PASS | **PASS** | 199 | rc=24 expect=24 | - |
+| 401 | `401-scalar-chain-assign.c` | arith-promotion | PASS | **PASS** | 126 | rc=33 expect=33 | - |
