@@ -1500,7 +1500,8 @@ static void tb_style_btn(block *bb, int active) {
     if (tok->flavor != FLAVOR_UPSTREAM) return;
     bb->st.role_bg = ROLE_NONE;
     bb->st.bg = active ? tok->task_active : tok->task_idle;
-    bb->st.role_fg = ROLE_DESK_FG;
+    /* 上游经典任务钮文字为黑色（灰/亮蓝底上黑字）；其余主题跟随桌面前景色。 */
+    bb->st.role_fg = (tok->flavor == FLAVOR_UPSTREAM) ? ROLE_FG : ROLE_DESK_FG;
     if (tok->bold_title) bb->font_bold = 1;
 }
 
@@ -1637,11 +1638,16 @@ static void clock_refresh(int force) {
     rtc_read(&t);
     char clk[16];
     int o = 0;
+    /* 上游经典时钟只显示 24h HH:MM（上游 cde_time_text：5 字符，无秒）；
+     * 其余主题保持 HH:MM:SS 不变。 */
+    int up_clock = (gui_active_style()->flavor == FLAVOR_UPSTREAM);
     clk[o++] = (char)('0' + t.hour / 10); clk[o++] = (char)('0' + t.hour % 10);
     clk[o++] = ':';
     clk[o++] = (char)('0' + t.minute / 10); clk[o++] = (char)('0' + t.minute % 10);
-    clk[o++] = ':';
-    clk[o++] = (char)('0' + t.second / 10); clk[o++] = (char)('0' + t.second % 10);
+    if (!up_clock) {
+        clk[o++] = ':';
+        clk[o++] = (char)('0' + t.second / 10); clk[o++] = (char)('0' + t.second % 10);
+    }
     clk[o] = 0;
     if (!force && clock_last[0] && strcmp_probe(clk, clock_last) == 0) return;
     for (int i = 0; i < 16; i++) clock_last[i] = clk[i];
@@ -1697,14 +1703,14 @@ void gui_demo_build(void) {
     {
         const struct style *tk = gui_active_style();
         if (tk->flavor == FLAVOR_UPSTREAM) {
-            /* 上游：蓝色凸起 Start 钮 + 彩色四格窗徽 + 白色粗体 Start */
+            /* 上游经典：灰面 3D 凸起 Start 钮 + 彩色四格窗徽 + 黑色文字
+             * （上游 paint_taskbar：box_rect 凸起灰钮，黑字，四色 3x3 旗徽）。 */
             start.req_w = 84;
             start.pad_l = 28; start.pad_r = 6;
             start.icon = 0;
-            start.role_bg = ROLE_NONE;
-            start.bg = tk->task_active;
-            start.role_fg = ROLE_TITLE_FG;
-            start.border_w = 0;   /* v2.92：参考图 Start 为平蓝条，无粗黑外框 */
+            start.role_bg = ROLE_BAR;
+            start.role_fg = ROLE_FG;
+            start.border_w = 1;
             start.render = up_start_logo_render;
         } else if (tk->flavor == FLAVOR_FRESH) {
             /* 小清新：薄荷胶囊 Start 钮（圆角 + 无描边） */
@@ -1874,10 +1880,10 @@ static void up_start_logo_render(block_id id) {
     block *b = btable_get(id);
     if (!b || b->w < 24 || b->h < 16) return;
     int x = b->x + 7, y = b->y + (b->h - 17) / 2;
-    gui_fill_rect(x,      y,      8, 8, 0xE5484Du);
-    gui_fill_rect(x + 9,  y,      8, 8, 0x30B34Cu);
-    gui_fill_rect(x,      y + 9,  8, 8, 0x3B82F6u);
-    gui_fill_rect(x + 9,  y + 9,  8, 8, 0xF5B400u);
+    gui_fill_rect(x,      y,      8, 8, 0xB91C1Cu);
+    gui_fill_rect(x + 9,  y,      8, 8, 0x0B6E4Fu);
+    gui_fill_rect(x,      y + 9,  8, 8, 0x1E3A8Au);
+    gui_fill_rect(x + 9,  y + 9,  8, 8, 0xFDE68Au);
 }
 
 /* 切换个性化主题风格（设置页 / 终端 skin 命令共用）。
@@ -2536,7 +2542,7 @@ static void menu_up_feat_row(block_id parent, const shell_app_t *a, const char *
 static void menu_up_build(block_id root_id) {
     const struct style *tok = gui_active_style();
     blk_spec menu = spec_panel(LAYER_OVERLAY, 0, 0, 1);
-    menu.role_bg = ROLE_NONE; menu.bg = 0xE8EDF4u; menu.role_fg = ROLE_FG;
+    menu.role_bg = ROLE_NONE; menu.bg = tok->bar; menu.role_fg = ROLE_FG;
     menu.pad_l = menu.pad_r = menu.pad_t = menu.pad_b = 3;
     menu.gap = 0;
     menu_root = b_row(root_id, &menu);
@@ -2587,7 +2593,7 @@ static void menu_up_build(block_id root_id) {
         blk_spec sp = spec_panel(LAYER_OVERLAY, 0, 0, 0); sp.role_bg = ROLE_NONE; sp.grow = 1;
         b_column(lid, &sp);
         blk_spec sep = spec_panel(LAYER_OVERLAY, 0, 2, 0);
-        sep.role_bg = ROLE_NONE; sep.bg = 0x2F3D55u;
+        sep.role_bg = ROLE_NONE; sep.bg = tok->line;
         b_rect(lid, &sep);
         blk_spec apr = spec_panel(LAYER_OVERLAY, 0, 28, 0);
         apr.role_bg = ROLE_NONE;
@@ -2645,7 +2651,7 @@ static void menu_up_build(block_id root_id) {
         if (utb && tok->bold_title) utb->font_bold = 1;   /* v2.92.3 审美 P1: 走 bold_title 令牌 */
     }
     blk_spec rsep = spec_panel(LAYER_OVERLAY, 0, 1, 0);
-    rsep.role_bg = ROLE_NONE; rsep.bg = 0x6C8FB5u;
+    rsep.role_bg = ROLE_NONE; rsep.bg = tok->line;
     b_rect(rid, &rsep);
 
     {
@@ -2675,7 +2681,7 @@ static void menu_up_build(block_id root_id) {
     b_column(rid, &rsp);
     {
         blk_spec sdb = spec_panel(LAYER_OVERLAY, 0, 32, 1);
-        sdb.role_bg = ROLE_NONE; sdb.bg = 0x3F6CA3u; sdb.role_fg = ROLE_DESK_FG;
+        sdb.role_bg = ROLE_NONE; sdb.bg = 0x16306Bu; sdb.role_fg = ROLE_DESK_FG;
         sdb.pad_l = 10; sdb.pad_r = 8; sdb.gap = 8; sdb.align_cross = XALN_STRETCH;
         sdb.on_click = menu_up_shutdown_click;
         block_id sdid = b_row(rid, &sdb);
