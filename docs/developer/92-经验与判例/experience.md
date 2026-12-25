@@ -175,3 +175,4 @@ CatOS[L3-20261225][经验] 校验两个汇编器编码对等时，用 `tests/l3_
 CatOS[v2.93][经验] 窗口 surface 复用判据：用独立 `valid` 位标记“完成过一次完整绘制”的缓冲，且仅在“同尺寸纯位移 + 子树无 snap/dirty + surface valid”时跳过重绘；玻璃后处理作用于 shadow 而非 surface 本体，因此复用不会残留旧背景。
 CatOS[v2.93][经验] 松开命中要覆盖“未进入 drag_block 的普通控件”：按下后位移阈值跟踪必须在无 drag_block 的移动分支也执行，并按按下坐标与松开坐标双重复核，才能在按钮内拖动 20px 仍不误触 click。
 CatOS[linux-elf-l3][经验] 定位客态 argv 丢失时，先比对进 load_into 前内核侧各 argv 指针的地址间距（差=串长+1）判断内核侧 argv 是否完整；若内核侧指针/长度都对、客态栈上串首字节却是 0，覆写者在初始栈 frame/auxv 布局，而不是 shell 解析或 argv 深拷贝。串口逐字符打印必须用 ser_putc(char c)；ser_write 入参是 const char*，把 char 当字符串传进去会被当错指针，导致诊断显示的串本身为空，别被假空串误导。
+CatOS[linux-elf-l3][经验] 第三方事件驱动程序（Links/libevent 类）在最小内核上跑网络，fd 编号必须与内核槽位一一对应：set_handlers 用客态 fd 索引 threads[]，select 回写的位图也按客态 fd 位运算；只要存在 dup/多连接复用而内核 fd 表不独立跟踪，就会出现“socket 已握手但写回调派发不到”的假死。排查时在 read/write/select 分支按 fd 打一次性标记，比单看 netstack 握手状态更快定位错位层。
