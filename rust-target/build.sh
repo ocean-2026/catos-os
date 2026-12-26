@@ -39,13 +39,14 @@ echo "[1/2] rustc --emit=obj ($TARGET) + as 桩对象"
 
 ${AS:-as} --32 -o "$WORK/shim.o" "$ROOT/rust-target/src/shim.asm"
 
-echo "[2/2] ld 静态链接 ELF32"
+echo "[2/2] ld 静态链接 ELF32（gc-sections + strip 瘦身）"
 # rlib 顺序：应用对象 + asm 桩 → panic_abort → core → alloc → compiler_builtins
 set +e
 "$LD" -m elf_i386 \
     -nostdlib -static \
     -T "$ROOT/rust-target/catos.ld" \
     -e _start \
+    --gc-sections --strip-all \
     -o "$OUT" \
     "$WORK/main.o" \
     "$WORK/shim.o" \

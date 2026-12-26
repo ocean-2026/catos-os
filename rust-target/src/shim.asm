@@ -51,3 +51,47 @@ _RNvCs3G7pDRQHpOl_7___rustc35___rust_no_alloc_shim_is_unstable_v2:
     .type  _RNvCs3G7pDRQHpOl_7___rustc26___rust_alloc_error_handler, @function
 _RNvCs3G7pDRQHpOl_7___rustc26___rust_alloc_error_handler:
     ud2
+
+    /* C ABI: catos_mmap_anon(len) -> 映射基址（失败返回 0 / 负值）
+     * mmap2(addr=0, len, prot=PROT_RW, flags=MAP_PRIVATE|MAP_ANON, fd=0, off=0)
+     * Linux i386：ebx=addr, ecx=len, edx=prot, esi=flags, edi=fd, ebp=off
+     * 注意：ebx/esi/edi/ebp 是 i386 C ABI 的被调用者保存寄存器，必须先压栈
+     * 保护，否则返回后 Rust 调用方持有的活指针被踩坏（第一轮已因此 page fault）。 */
+    .globl catos_mmap_anon
+    .type  catos_mmap_anon, @function
+catos_mmap_anon:
+    push   %ebx
+    push   %esi
+    push   %edi
+    push   %ebp
+    mov    16(%esp), %ecx          /* len */
+    xor    %ebx, %ebx              /* addr = 0 */
+    mov    $3, %edx                /* PROT_READ|PROT_WRITE */
+    mov    $0x22, %esi             /* MAP_PRIVATE(0x2)|MAP_ANON(0x20) */
+    xor    %edi, %edi              /* fd = 0 */
+    xor    %ebp, %ebp              /* offset = 0 */
+    mov    $192, %eax              /* mmap2 */
+    int    $0x80
+    pop    %ebp
+    pop    %edi
+    pop    %esi
+    pop    %ebx
+    ret
+
+    /* C ABI: catos_munmap(addr, len) -> int  (syscall 91 munmap) */
+    .globl catos_munmap
+    .type  catos_munmap, @function
+catos_munmap:
+    push   %ebx
+    push   %esi
+    push   %edi
+    push   %ebp
+    mov    16(%esp), %ebx          /* addr */
+    mov    20(%esp), %ecx          /* len */
+    mov    $91, %eax
+    int    $0x80
+    pop    %ebp
+    pop    %edi
+    pop    %esi
+    pop    %ebx
+    ret
