@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 262144 src 262144 tok 60000 data 204800 sym 1800 st 16
+source: artifacts/review/v298-glib/out/gstring_append_truncate.combined.c
+  11480 bytes, 6568 tokens
+  code 22565 B, data 31 B
+  image 22620 bytes
+OK -> artifacts/review/v298-glib/out/gstring_append_truncate.ce

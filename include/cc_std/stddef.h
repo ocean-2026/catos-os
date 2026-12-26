@@ -18,5 +18,6 @@ typedef unsigned int   size_t;
 typedef int            wchar_t;
 
 const void *NULL = 0;
+const unsigned int SIZE_MAX = 4294967295U;
 
 /* offsetof 待落地；本头不提供假宏。 */

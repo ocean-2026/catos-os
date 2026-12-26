@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 262144 src 262144 tok 60000 data 204800 sym 1800 st 16
+source: artifacts/review/v298-glib/out/header_limits.h.c
+  69 bytes, 111 tokens
+  code 32 B, data 36 B
+  image 92 bytes
+OK -> artifacts/review/v298-glib/out/header_limits.h.ce

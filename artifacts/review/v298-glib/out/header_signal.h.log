@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 262144 src 262144 tok 60000 data 204800 sym 1800 st 16
+source: artifacts/review/v298-glib/out/header_signal.h.c
+  69 bytes, 52 tokens
+  code 67 B, data 0 B
+  image 91 bytes
+OK -> artifacts/review/v298-glib/out/header_signal.h.ce

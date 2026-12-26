@@ -30,5 +30,7 @@ const int      INT_MIN     = -2147483647 - 1;
 const int      INT_MAX     = 2147483647;
 const unsigned int UINT_MAX = 4294967295U;
 
-/* long / long long 区间：类型本身未实现，待 B3 第一批（64 位整型）。
- * 先不定义 LONG_MAX 等，避免把 32 位值冒充 64 位 ABI。 */
+/* i386 ILP32：long 为 32 位，与 int 同宽。long long 64 位区间待 B3。 */
+const long      LONG_MIN    = -2147483647 - 1;
+const long      LONG_MAX    = 2147483647;
+const unsigned long ULONG_MAX = 4294967295U;

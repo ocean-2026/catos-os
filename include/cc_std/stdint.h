@@ -18,10 +18,12 @@ typedef unsigned short     uint16_t;
 typedef int                int32_t;
 typedef unsigned int       uint32_t;
 
-/* 待 B3 第一批（64 位整型）:
+/* 注：intptr_t/uintptr_t 未注册别名——cc 的 typedef 别名表只有 24 项，
+ * 被定宽类型与 stddef 占位类型占满；需要指针宽整型时直接用 int/unsigned int。
+ *
+ * 待 B3 第一批（64 位整型）:
  *   typedef long long       int64_t;
  *   typedef unsigned long long uint64_t;
- *   typedef intptr_t / uintptr_t 按 32/64 位目标定。
  */
 
 const int8_t   INT8_MIN   = -127 - 1;

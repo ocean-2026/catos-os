@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 262144 src 262144 tok 60000 data 204800 sym 1800 st 16
+source: artifacts/review/v298-glib/out/utf8_unichar.combined.c
+  11530 bytes, 6566 tokens
+  code 22589 B, data 16 B
+  image 22629 bytes
+OK -> artifacts/review/v298-glib/out/utf8_unichar.ce
