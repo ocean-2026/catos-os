@@ -14,13 +14,18 @@ gcc -std=c99 -I$INC -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer 
     $KAT/san_main.c $MOD -o /tmp/kat32_san -lcrypto
 /tmp/kat32_san
 
-echo "== 2. -m32 freestanding full KAT (12 cases, statically linked) =="
+echo "== 1b. 64-bit embedded real-chain vectors (good=1, tampered-r=0) =="
+gcc -std=c99 -I$INC -O1 -g \
+    $KAT/chain64_main.c $KAT/chain_vec.c $MOD -o /tmp/chain64
+/tmp/chain64
+
+echo "== 2. -m32 freestanding full KAT + real chain (statically linked) =="
 gcc -m32 -nostdlib -static -ffreestanding -fno-pic -fno-stack-protector \
     -fno-stack-check -mno-red-zone -mno-sse -O2 -std=c99 \
     -I$KAT/stub -I$INC \
-    $KAT/harness32_all.c $KAT/vectors_all.c $MOD $KAT/start32.s -o /tmp/kat32_32
-timeout 120 /tmp/kat32_32
-echo "32-bit KAT: all cases match (exit 0)"
+    $KAT/harness32_all.c $KAT/vectors_all.c $KAT/chain_vec.c $MOD $KAT/start32.s -o /tmp/kat32_32
+timeout 300 /tmp/kat32_32
+echo "32-bit KAT + chain: all cases match (exit 0)"
 
 echo "== 3. module -m32 freestanding single-TU compile (warnings only) =="
 gcc -m32 -ffreestanding -fno-pic -fno-stack-protector -fno-stack-check \
