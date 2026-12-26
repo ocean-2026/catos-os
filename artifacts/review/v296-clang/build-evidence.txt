@@ -1,0 +1,47 @@
+== toolchain ==
+Ubuntu clang version 14.0.0-1ubuntu1.1
+Ubuntu LLD 14.0.0 (compatible with GNU linkers)
+gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0
+
+== route A: clang CE probes ==
+== [clang] building clangc.ce (C) ==
+  cc=clang-14 lld=ld.lld-14
+  compile+stub: 0.475s
+bin/clangc.ce: image=296 bss=0x0 api_off=0x124
+OK -> bin/clangc.ce (image=296 bss=0 api_off=124 ce_bytes=316)
+== [clang] building clangcpp.ce (C++) ==
+  cc=clang++-14 lld=ld.lld-14
+  compile+stub: 0.619s
+bin/clangcpp.ce: image=268 bss=0x0 api_off=0x108
+OK -> bin/clangcpp.ce (image=268 bss=0 api_off=108 ce_bytes=288)
+
+--- clangc ---
+-rw-r--r-- 1 user user  316 Dec 26 10:39 bin/clangc.ce
+-rwxr-xr-x 1 user user 4944 Dec 26 10:39 build/clangc.elf
+-rw-r--r-- 1 user user 1016 Dec 26 10:39 build/clangc.o
+a0c327f000386e7d11b3da35e4d594aa55f695cbbfdc1a35d4eea911948b1f88  bin/clangc.ce
+  1] 0000a5
+  2] 00007c
+  3] 000004
+--- clangcpp ---
+-rw-r--r-- 1 user user  288 Dec 26 10:39 bin/clangcpp.ce
+-rwxr-xr-x 1 user user 4956 Dec 26 10:39 build/clangcpp.elf
+-rw-r--r-- 1 user user 1084 Dec 26 10:39 build/clangcpp.o
+fcda7609ef4fa6ee3a29af2995a56a9102ba2c0777c3836218334002aa938c46  bin/clangcpp.ce
+  1] 0000a5
+  2] 00005e
+  3] 000004
+
+== baseline: gcc hello.ce ==
+-rw-r--r-- 1 user user  312 Dec 26 10:39 bin/hello.ce
+-rwxr-xr-x 1 user user 3208 Dec 26 10:39 build/hello.exe
+-rw-r--r-- 1 user user 1060 Dec 26 10:39 build/hello.o
+57b6a31f5207809ca1e17574653e50ccdc283eebcbb09e4069ba1130f159dde4  bin/hello.ce
+
+== QuickJS real C module (host x86-64 object) ==
+-rw-r--r-- 1 user user 1413976 Dec 26 10:39 /home/user/wt/clang/artifacts/review/v296-clang/quickjs-host.o
+undefined symbols: 102
+undefined unique: 102
+
+== QuickJS i386 freestanding attempt (expected blocker) ==
+/usr/include/stdlib.h:26:10: fatal error: 'bits/libc-header-start.h' file not found

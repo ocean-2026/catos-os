@@ -1,0 +1,16 @@
+lease: GRANTED to clang-eval for 20min
+qemu: /home/user/bin/qemu-system-i386
+== guest: run /bin/clangc.ce
+PASS clangc: Hello from clang-cross CE!  + ld.lld, i386 freestanding Time: 2026-12-26 10:35:58 alloc test: abcdefghij [task 1 'clangc' exit(0)] system@catos:/$ 
+PASS clangc: route A: clang 14 + ld.lld  + ld.lld, i386 freestanding Time: 2026-12-26 10:35:58 alloc test: abcdefghij [task 1 'clangc' exit(0)] system@catos:/$ 
+PASS clangc: alloc test:           + ld.lld, i386 freestanding Time: 2026-12-26 10:35:58 alloc test: abcdefghij [task 1 'clangc' exit(0)] system@catos:/$ 
+== guest: run /bin/clangcpp.ce
+PASS clangcpp: Hello from clang C++ probe!  probe! C++ namespace+class+template box.twice()=42 add<int>=42 add<long>=7 [task 1 'clangcpp' exit(0)] system@catos:/$ 
+PASS clangcpp: C++ namespace+class+template  probe! C++ namespace+class+template box.twice()=42 add<int>=42 add<long>=7 [task 1 'clangcpp' exit(0)] system@catos:/$ 
+PASS clangcpp: box.twice()=42      probe! C++ namespace+class+template box.twice()=42 add<int>=42 add<long>=7 [task 1 'clangcpp' exit(0)] system@catos:/$ 
+PASS clangcpp: add<int>=42         probe! C++ namespace+class+template box.twice()=42 add<int>=42 add<long>=7 [task 1 'clangcpp' exit(0)] system@catos:/$ 
+PASS clangcpp: add<long>=7         probe! C++ namespace+class+template box.twice()=42 add<int>=42 add<long>=7 [task 1 'clangcpp' exit(0)] system@catos:/$ 
+serial log: /home/user/wt/clang/artifacts/review/v296-clang/serial.log (302974 bytes)
+lease: RELEASED (clang-eval)
+
+== summary: 8/8 PASS ==

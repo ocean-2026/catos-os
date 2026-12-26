@@ -1,0 +1,24 @@
+system@catos:/$ run /bin/clangcpp.ce
+  Hello from clang C++ probe!
+  C++ namespace+class+template
+  box.twice()=42
+  add<int>=42
+  add<long>=7
+  [task 1 'clangcpp' exit(0)]
+system@catos:/$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
