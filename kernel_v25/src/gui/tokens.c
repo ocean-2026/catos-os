@@ -119,10 +119,13 @@ static const struct style tok_fresh = {
     .menu_sel_bg = 0xBCE8DAu, .menu_sel_fg = 0x143F36u
 };
 
-/* v2.92 上游主题：复刻上游经典灰蓝窗格——深蓝渐变桌面、灰蓝渐变标题条白粗字、
- * 经典方块按钮、#9CA3AF 灰面板 + 白纸内容、3D 凹凸边框、蓝渐变任务栏与经典开始菜单。 */
+/* v2.95 上游主题：按上游 CatOS-Next（32bpp 调色板 pal_rgb）忠实复刻经典灰蓝窗格。
+ * 调色板取自上游 src/gfx.c pal_rgb：blue #1E3A8A / grey #9CA3AF / darkgrey #4B5563 /
+ * lblue #60A5FA / red #B91C1C / green #0B6E4F / yellow #FDE68A / white / black。
+ * 上游经典档：平蓝标题条白字、灰面板 + 白纸内容、3D 凹凸边框、灰任务栏 + 亮蓝任务钮、
+ * 两栏开始菜单（左白右蓝）。几何仍走我们自己的块树/绘制层，未搬运上游代码。 */
 static const struct style tok_upstream = {
-    .fg = 0x000000u, .bg = 0x0E2A78u, .accent = 0x4E86C8u,
+    .fg = 0x000000u, .bg = 0x14318Cu, .accent = 0x1E3A8Au,
     .panel = 0xFFFFFFu, .bar = 0x9CA3AFu, .border = 0x000000u, .line = 0x4B5563u,
     .scale = 1, .pad = 0, .border_w = 1,
     .radius = 0, .elevation = 0, .anim_ms = 0,
@@ -131,22 +134,22 @@ static const struct style tok_upstream = {
     .spacing = 8,
     .font_small = 8, .font_body = 16, .font_title = 24, .font_display = 32,
     .line_h = 18, .radius_hc_zero = 0, .border_w_hc = 2,
-    .muted = 0x4B5563u, .hover_bg = 0xCFE7FAu, .sel_bg = 0xCFE7FAu, .sel_fg = 0x0A1A3Fu,
+    .muted = 0x4B5563u, .hover_bg = 0x60A5FAu, .sel_bg = 0x1E3A8Au, .sel_fg = 0xFFFFFFu,
     .sidebar_bg = 0x9CA3AFu, .toolbar_bg = 0x9CA3AFu, .status_bg = 0x9CA3AFu, .preview_bg = 0x9CA3AFu,
-    .icon_dir = 0x1D4ED8u, .icon_file = 0x374151u, .icon_image = 0x15803Du,
-    .dot_close = 0xE5484Du, .dot_min = 0xF5B400u, .dot_full = 0x30B34Cu,
+    .icon_dir = 0x1E3A8Au, .icon_file = 0x374151u, .icon_image = 0x0B6E4Fu,
+    .dot_close = 0xB91C1Cu, .dot_min = 0xFDE68Au, .dot_full = 0x0B6E4Fu,
     .flavor = FLAVOR_UPSTREAM, .bevel = 1, .title_grad = 1, .desk_grad = 1,
     .desk_pattern = 0, .bold_title = 0, .flat_geom = 1,   /* v2.92.1 审美 P1-1: 8px 位图伪粗膨胀糊字, 回退非粗保证可读 */
     .bevel_hi = 0xFFFFFFu, .bevel_lo = 0x4B5563u,
-    .title_a = 0x496F9Fu, .title_b = 0x3B6295u, .title_fg = 0xFFFFFFu,
-    .bar_a = 0x476DA2u, .bar_b = 0x304F7Cu, .bar_hi = 0xA9C1E2u,
-    .desk_top = 0x14318Cu, .desk_bot = 0x08142Bu, .desk_pat = 0x1D3C8Cu, .desk_pat2 = 0x163580u,
+    .title_a = 0x1E3A8Au, .title_b = 0x1E3A8Au, .title_fg = 0xFFFFFFu,
+    .bar_a = 0x9CA3AFu, .bar_b = 0x9CA3AFu, .bar_hi = 0xFFFFFFu,
+    .desk_top = 0x14318Cu, .desk_bot = 0x06101Eu, .desk_pat = 0x1D3C8Cu, .desk_pat2 = 0x163580u,
     .desk_fg = 0xFFFFFFu,
-    .task_active = 0x5A93D5u, .task_idle = 0x3F689Eu,
-    .start_a = 0x6BA2E0u, .start_b = 0x4F86C9u,
+    .task_active = 0x60A5FAu, .task_idle = 0x9CA3AFu,
+    .start_a = 0x9CA3AFu, .start_b = 0x9CA3AFu,
     .paper = 0xFFFFFFu,
-    .menu_rail_bg = 0x265786u, .menu_rail_fg = 0xFFFFFFu,
-    .menu_sel_bg = 0xCFE7FAu, .menu_sel_fg = 0x0A1A3Fu
+    .menu_rail_bg = 0x1E3A8Au, .menu_rail_fg = 0xFFFFFFu,
+    .menu_sel_bg = 0x60A5FAu, .menu_sel_fg = 0x000000u
 };
 
 const struct style *gui_token_style(enum gui_token t) {
