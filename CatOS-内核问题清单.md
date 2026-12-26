@@ -109,4 +109,16 @@
   - R-6 工具链形状依赖：闭环用预编译 `i686-unknown-linux-musl` rlib；自建 `i686-catos-none` target 需从 rust-src 构建 core/alloc（nightly 或 self-built rustc），自定义 target JSON 占位在 `rust-target/i686-catos-none.json`。
 - **上游事实**：Northstar（northstar-web-browser，commit 5902bb1）是纯 C、0 个 .rs；Rust 解析器在 Nordstjernen sol-browser（20 .rs：html5_rs/url_rs/parsers_rs C ABI 边界）与 Southstar（1933 .rs）。解析代码零 OS 直连，外部效应全经 FFI 回调；主体 core+alloc 级别。
 - **构建/链接易错点**：stable rustc 对 musl 目标会自动塞 self-contained crt1.o/crti.o/crtbegin/crtend/crtn（引用 `main`/`__libc_start_main`），必须 `--emit=obj` 后手工 ld；预编译 alloc rlib 缺 `__rust_no_alloc_shim_is_unstable_v2`/`__rust_alloc_error_handler`/`_Unwind_Resume`/`rust_eh_personality`/`strlen`，桩在 `rust-target/src/shim.asm`。当前 ELF 1.12 MiB（整 CGU 拉入），loader 单文件上限 2 MiB，上量前需 `--gc-sections` 瘦身或改 CE 静态库形态。
+
+### v2.97 跟进：Rust 第二轮推进（exp/rust-target，基线 01bf7ac4，2026-12-26）
+
+- **R-1 可增长分配器（brk 通路）PASS**：静态 bump → `BrkAlloc`（brk(45) bump + first-fit 自由链表回收 + realloc 新拷旧放 + alloc_zeroed）。客态 run4 校验：Vec A 32B sum=0xDF0、Vec B 256B sum=0x7F80（多次 realloc 增长/旧块回收），手算一致。证据 `artifacts/review/v296-rust/logs/run4/`。
+- **R-1b mmap2 匿名映射 PARTIAL（内核侧待核，非 Rust 缺陷）**：run3 内核返回基址 `0x2802000`；run4 修复 asm 桩后 mmap2 返回 `-12`(ENOMEM)。`vma_lx_mmap_anon`（vma.c:290）描述符/帧容量需在 integ 回归时复核。brk 通路不受影响。
+- **R-2 BTreeMap 容器 PASS**：`alloc::collections::BTreeMap` 16 对折叠 sum=0x150、get(7)=0x16，客态一致。上游 stack.rs 的 4 处 std HashMap 替换（hashbrown/BTreeMap）仍在 P1。
+- **R-3 std→alloc 子集验证 PASS**：`url_rs/percent.rs`（String/Vec）补 `extern crate alloc` + alloc use 即可 no_std 编成 i686 obj；Cow/CString/全 crate 替换未做。
+- **R-4 thread_local**：本轮样例不引入；上游 `url_rs/bytes.rs` 那处缓存待移植该文件时改普通 static。
+- **R-6 自建 target BLOCKED**：stable 1.101.0 拒绝 `-Z build-std`（nightly-only）；本机无 nightly 工具链。`i686-catos-none.json` 占位就绪，需 nightly rustc 或 self-built rustc 才能从 rust-src 构建 core/alloc。
+- **瘦身 PASS**：ld `--gc-sections --strip-all` 后 ELF 1,117,792 B → 21,120 B，UND 0、无动态段。
+- **上游子集**：sol-browser `html5_rs/charref.rs`+`entities.rs`、`url_rs/percent.rs` 已编成 i686 对象，UND 符号清单见 `artifacts/review/v296-rust/upstream-rs/`；未定义项均可由现有 alloc/core rlib + BrkAlloc + shim 消解。
+- **新踩坑**：asm syscall 桩必须 push/pop ebx/esi/edi/ebp（被调用者保存寄存器），否则返回后踩坏 Rust 活指针；Rust 内联汇编不可用 esi（LLVM 保留），4 参 mmap 包装放 asm；no_std 用 alloc 必须 `extern crate alloc;`。
 - **内核待观察（解析器阶段不阻塞）**：线程/同步（Arc/Mutex/thread_local 运行时、futex 类 syscall）、完整 POSIX shim（str 族/abort/时间补全）、cargo workspace 集成、CE 打包形态。

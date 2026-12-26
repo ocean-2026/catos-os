@@ -28,3 +28,9 @@ CatOS[v2.95][易错点] 任务栏顶“灰白条”不是任务栏自己画的�
 CatOS[v2.96][易错点] Rust no_std 交叉链：stable rustc 对 musl 目标会自动塞 self-contained crt1.o/crti.o/crtbegin/crtend/crtn（引用 main / __libc_start_main），freestanding 链接直接报 multiple definition `_start` + undefined `main`/`__libc_start_main`；绕法是 `rustc --emit=obj` 出对象，再用 host ld 手工链 rlib（panic_abort/core/alloc/compiler_builtins），不让 rustc 做最终链接。
 CatOS[v2.96][易错点] 预编译 i686-musl alloc rlib 按完整 std 工作区编译，no_std 链接缺 `__rust_no_alloc_shim_is_unstable_v2`、`__rust_alloc_error_handler`、`_Unwind_Resume`、`rust_eh_personality`、`strlen`；stable 通道又没有 `#[alloc_error_handler]`，先在 asm 桩里空实现/trap 占位，切 nightly/自建工具链后再替换。
 CatOS[v2.96][易错点] Rust 内存原语 shim（memcpy/memset/…）用字节循环写，不要用 ptr::copy_nonoverlapping/write_bytes——编译器可能把它们再折叠成同名 memcpy intrinsic，形成递归链接环。
+CatOS[v2.97][易错点] Rust no_std 下引用 alloc crate 必须在 crate 根写 `extern crate alloc;`，光 `use alloc::vec::Vec;` 报 E0433 `cannot find module or crate alloc`；no_std 不像 std 自动挂 alloc。
+CatOS[v2.97][易错点] i386 C ABI 的 asm syscall 桩必须保护被调用者保存寄存器 ebx/esi/edi/ebp：栈上先 push、返回前 pop。直接改写 esi/edi/ebp 做 mmap2 参数会在 ret 后踩坏 Rust 调用方持有的活指针，表现为写映射前 page fault（cr2 近 -0x1ba4，eax 却是合法映射基址），根因不在内核也不在 Rust 高层。
+CatOS[v2.97][易错点] LLVM Rust 内联汇编保留 esi 作内部寄存器，`in("esi")` 直接报 cannot use register esi；需要第 4 参数走 esi 的系统调用（mmap2 flags）不能用 core::arch::asm!，包装放到 .asm 桩里纯汇编实现，Rust 侧 extern "C" 调用。
+CatOS[v2.97][易错点] rustc 1.101.0 stable 不接受 `-C function-sections=yes`（unknown codegen option）；按函数裁剪节只能靠链接器 ld `--gc-sections --strip-all`（本轮 ELF 1.12MiB→21KiB）。
+CatOS[v2.97][易错点] stable 通道拒绝 `-Z build-std=core,alloc`（option Z is only accepted on the nightly compiler）；自建 custom target 想从 rust-src 构 core/alloc 必须先装 nightly 工具链或 self-built rustc，stable 上此路不通。
+CatOS[v2.97][易错点] `u32::wrapping_xor` 方法不存在；位异或直接 `a ^ b` 即可，XOR 本身不溢出。

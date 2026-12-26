@@ -1,17 +1,19 @@
-//! CatOS 最小 Rust 闭环样例（no_std + core + alloc，bump allocator）。
+//! CatOS Rust 闭环样例 v2（no_std + core + alloc，brk 可增长分配器 + 自由链表）。
 //!
-//! 目标：在 CatOS 的 ELF32 i386 Linux-ABI 加载器下启动，
-//!   1. 证明 core 可用：直接写串口/控制台（int 0x80 write）；
-//!   2. 证明 alloc 可用：bump 分配器上跑一个 Vec<u8>，算校验和回显；
-//!   3. 退出走 int 0x80 exit。
+//! 在 v1 固定 bump 之上推进：
+//!   - R-1：全局分配器接 brk(45) 增长堆，带 first-fit 自由链表回收；
+//!          另提供 mmap2(192)/munmap(91) 匿名映射通路并在客态自测一段；
+//!   - R-2：alloc::collections::BTreeMap 容器客态插入/查询/折叠校验；
+//!   - R-4：样例不引入任何 thread_local（上游 url_rs 那处缓存的替代见报告）。
 //!
-//! 不依赖任何 libc / std / 动态库；panic=abort，panic 处理器直接退出。
+//! 不依赖 libc / std / 动态库；panic=abort。
 
 #![no_std]
 #![no_main]
 
 extern crate alloc;
 
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 /* ------------------------------------------------------------------ */
@@ -30,6 +32,13 @@ unsafe fn syscall3(nr: u32, a: u32, b: u32, c: u32) -> i32 {
         options(nostack, preserves_flags)
     );
     ret
+}
+
+/* mmap2 需要第 4 参数走 esi，而 LLVM 内联汇编保留 esi 作内部寄存器；
+ * 这两个包装改在 shim.asm 里用纯汇编实现（见 catos_mmap_anon/catos_munmap）。 */
+extern "C" {
+    fn catos_mmap_anon(len: u32) -> u32;
+    fn catos_munmap(addr: u32, len: u32) -> i32;
 }
 
 #[inline(always)]
@@ -63,8 +72,7 @@ fn put_hex(mut v: u32) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 最小 libc 内存原语 shim：core/alloc 内部按 C ABI 期望这些符号          */
-/* （不接 musl libc，闭环阶段由本文件直接提供）。                          */
+/* 最小 libc 内存原语 shim                                              */
 /* ------------------------------------------------------------------ */
 
 #[no_mangle]
@@ -126,31 +134,82 @@ pub unsafe extern "C" fn bcmp(a: *const u8, b: *const u8, n: usize) -> i32 {
 }
 
 /* ------------------------------------------------------------------ */
-/* Bump 分配器（静态 BSS 堆，无 brk/mmap）                              */
+/* R-1：brk 可增长分配器 + 自由链表                                     */
 /* ------------------------------------------------------------------ */
 
-const HEAP_SIZE: usize = 64 * 1024;
+const BLK_ALIGN: usize = 16;
 
-static mut HEAP: [u8; HEAP_SIZE] = [0u8; HEAP_SIZE];
-static mut HEAP_OFF: usize = 0;
+#[repr(C)]
+struct Block {
+    size: usize,   /* 载荷字节数（不含头） */
+    next: *mut Block, /* 自由链表指针（仅空闲时有效） */
+}
 
-struct Bump;
+#[inline(always)]
+fn round_up(v: usize, align: usize) -> usize {
+    (v + align - 1) & !(align - 1)
+}
 
-unsafe impl alloc::alloc::GlobalAlloc for Bump {
+static mut BRK_CUR: u32 = 0;
+static mut FREE: *mut Block = core::ptr::null_mut();
+
+#[inline(always)]
+unsafe fn brk_sys(addr: u32) -> u32 {
+    syscall3(45, addr, 0, 0) as u32
+}
+
+struct BrkAlloc;
+
+unsafe impl alloc::alloc::GlobalAlloc for BrkAlloc {
     unsafe fn alloc(&self, layout: alloc::alloc::Layout) -> *mut u8 {
-        let align = layout.align();
         let size = layout.size();
-        let off = HEAP_OFF;
-        let aligned = (off + align - 1) & !(align - 1);
-        if aligned + size > HEAP_SIZE {
+        let align = layout.align().max(BLK_ALIGN);
+        let need = round_up(core::mem::size_of::<Block>() + size, align);
+
+        /* 1) 自由链表 first-fit */
+        let mut prev: *mut Block = core::ptr::null_mut();
+        let mut cur = FREE;
+        while !cur.is_null() {
+            let blk = &*cur;
+            if blk.size >= size {
+                if prev.is_null() {
+                    FREE = blk.next;
+                } else {
+                    (*prev).next = blk.next;
+                }
+                return (cur as *mut u8).add(core::mem::size_of::<Block>());
+            }
+            prev = cur;
+            cur = blk.next;
+        }
+
+        /* 2) brk 向上增长 */
+        if BRK_CUR == 0 {
+            BRK_CUR = brk_sys(0);
+        }
+        let start = round_up(BRK_CUR as usize, align) as u32;
+        let new_end = start.checked_add(need as u32).unwrap_or(0);
+        if new_end == 0 {
             return core::ptr::null_mut();
         }
-        HEAP_OFF = aligned + size;
-        HEAP.as_mut_ptr().add(aligned)
+        let r = brk_sys(new_end);
+        if r < new_end {
+            return core::ptr::null_mut(); /* brk 失败（堆上限） */
+        }
+        BRK_CUR = new_end;
+        let blk = start as *mut Block;
+        (*blk).size = size;
+        (*blk).next = core::ptr::null_mut();
+        (blk as *mut u8).add(core::mem::size_of::<Block>())
     }
 
-    unsafe fn dealloc(&self, _ptr: *mut u8, _layout: alloc::alloc::Layout) {
-        /* bump：不回收；闭环阶段够用 */
+    unsafe fn dealloc(&self, ptr: *mut u8, _layout: alloc::alloc::Layout) {
+        if ptr.is_null() {
+            return;
+        }
+        let blk = (ptr as *mut Block).sub(1);
+        (*blk).next = FREE;
+        FREE = blk;
     }
 
     unsafe fn alloc_zeroed(&self, layout: alloc::alloc::Layout) -> *mut u8 {
@@ -173,16 +232,33 @@ unsafe impl alloc::alloc::GlobalAlloc for Bump {
         let new = self.alloc(alloc::alloc::Layout::from_size_align(new_size, layout.align()).unwrap());
         if !new.is_null() {
             core::ptr::copy_nonoverlapping(ptr, new, layout.size());
+            self.dealloc(ptr, layout);
         }
         new
     }
 }
 
 #[global_allocator]
-static ALLOC: Bump = Bump;
+static ALLOC: BrkAlloc = BrkAlloc;
 
 /* ------------------------------------------------------------------ */
-/* panic / alloc 错误处理：abort 路线，直接 exit(1)                     */
+/* mmap2 / munmap 通路自测（匿名映射，独立于分配器）                    */
+/* ------------------------------------------------------------------ */
+
+const MAP_PRIVATE: u32 = 0x02;
+const MAP_ANON: u32 = 0x20;
+const PROT_RW: u32 = 0x3;
+
+unsafe fn mmap_anon(len: u32) -> u32 {
+    catos_mmap_anon(len)
+}
+
+unsafe fn munmap(addr: u32, len: u32) -> i32 {
+    catos_munmap(addr, len)
+}
+
+/* ------------------------------------------------------------------ */
+/* panic 处理器                                                         */
 /* ------------------------------------------------------------------ */
 
 #[panic_handler]
@@ -194,41 +270,96 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
     loop {}
 }
 
-/* 注：stable 通道没有 #[alloc_error_handler]；OOM 时 allocator 返回空指针，
- * 后续 Vec 操作会触发 panic，由上面的 panic 处理器 exit(1)。
- * 待切到 nightly / 自建工具链后再补正式 alloc 错误钩子。 */
-
 /* ------------------------------------------------------------------ */
-/* 入口：loader 跳到 _start，不返回                                    */
+/* 入口                                                                 */
 /* ------------------------------------------------------------------ */
 
 #[no_mangle]
 pub extern "C" fn _start() -> ! {
-    puts("RUST_CATOS_BOOT core=ok\n");
+    puts("RUST_CATOS_BOOT v2 brk-alloc\n");
 
-    /* alloc 闭环：Vec 上放 32 个字节，算累加校验和 */
-    let mut v: Vec<u8> = Vec::new();
+    /* 1) Vec A：32 字节，累加校验和，随后 drop（释放回自由链表） */
+    let mut a: Vec<u8> = Vec::new();
     for i in 0..32u32 {
-        v.push((i.wrapping_mul(7).wrapping_add(3)) as u8);
+        a.push((i.wrapping_mul(7).wrapping_add(3)) as u8);
     }
-    let mut sum: u32 = 0;
-    for &b in &v {
-        sum = sum.wrapping_add(b as u32);
+    let mut sum_a: u32 = 0;
+    for &b in &a {
+        sum_a = sum_a.wrapping_add(b as u32);
     }
-
-    puts("RUST_CATOS_HEAP_OK len=");
-    put_hex(v.len() as u32);
+    puts("RUST_CATOS_VEC_A len=");
+    put_hex(a.len() as u32);
     puts(" sum=0x");
-    put_hex(sum);
+    put_hex(sum_a);
+    puts("\n");
+    drop(a);
+
+    /* 2) Vec B：扩容到 256 字节（触发多次 realloc 增长 + 旧块回收） */
+    let mut b: Vec<u8> = Vec::new();
+    for i in 0..256u32 {
+        b.push((i.wrapping_mul(13).wrapping_add(5)) as u8);
+    }
+    let mut sum_b: u32 = 0;
+    for &x in &b {
+        sum_b = sum_b.wrapping_add(x as u32);
+    }
+    puts("RUST_CATOS_VEC_B len=");
+    put_hex(b.len() as u32);
+    puts(" sum=0x");
+    put_hex(sum_b);
     puts("\n");
 
-    /* 完整性校验：前 8 字节回显 */
-    puts("RUST_CATOS_BYTES ");
-    for i in 0..8 {
-        put_hex(v[i] as u32);
-        puts(" ");
+    /* 3) R-2：BTreeMap 插入 16 对，折叠校验 */
+    let mut m: BTreeMap<u32, u32> = BTreeMap::new();
+    for i in 0..16u32 {
+        m.insert(i, i.wrapping_mul(3).wrapping_add(1));
     }
+    let mut sum_m: u32 = 0;
+    for (k, v) in &m {
+        sum_m = sum_m.wrapping_add(k ^ *v);
+    }
+    let lookup = m.get(&7).copied().unwrap_or(0);
+    puts("RUST_CATOS_MAP pairs=");
+    put_hex(m.len() as u32);
+    puts(" sum=0x");
+    put_hex(sum_m);
+    puts(" k7=");
+    put_hex(lookup);
     puts("\n");
+    drop(b);
+    drop(m);
+
+    /* 4) mmap2 匿名映射自测：写图案 → 回读校验 → munmap */
+    let map_len: u32 = 4096;
+    let addr = unsafe { mmap_anon(map_len) };
+    let mut sum_mm: u32 = 0;
+    if addr != 0 && (addr as i32) > 0 {
+        let p = addr as *mut u8;
+        unsafe {
+            for i in 0..map_len {
+                let byte = (i.wrapping_mul(31).wrapping_add(17)) as u8;
+                *p.add(i as usize) = byte;
+            }
+            for i in 0..map_len {
+                let expect = (i.wrapping_mul(31).wrapping_add(17)) as u8;
+                let got = *p.add(i as usize);
+                if got != expect {
+                    puts("RUST_CATOS_MMAP_MISMATCH\n");
+                    syscall3(1, 2, 0, 0);
+                    loop {}
+                }
+                sum_mm = sum_mm.wrapping_add(got as u32);
+            }
+            munmap(addr, map_len);
+        }
+        puts("RUST_CATOS_MMAP sum=0x");
+        put_hex(sum_mm);
+        puts("\n");
+    } else {
+        puts("RUST_CATOS_MMAP_FAIL\n");
+        unsafe { syscall3(1, 3, 0, 0); }
+        loop {}
+    }
 
     puts("RUST_CATOS_DONE\n");
     unsafe {

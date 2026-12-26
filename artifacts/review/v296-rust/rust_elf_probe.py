@@ -66,7 +66,14 @@ def main():
         print(txt[-1200:], flush=True)
 
         flat = "".join(txt.split())
-        expect = ["RUST_CATOS_BOOT", "RUST_CATOS_HEAP_OK", "RUST_CATOS_DONE"]
+        expect = [
+            "RUST_CATOS_BOOT",
+            "RUST_CATOS_VEC_A", "sum=0xdf0",
+            "RUST_CATOS_VEC_B", "sum=0x7f80",
+            "RUST_CATOS_MAP", "sum=0x150", "k7=16",
+            "RUST_CATOS_MMAP", "sum=0x7f800",
+            "RUST_CATOS_DONE",
+        ]
         missing = [m for m in expect if m not in flat]
         print("MISSING:", missing, flush=True)
         print("RESULT:", "PASS" if not missing else "FAIL", flush=True)

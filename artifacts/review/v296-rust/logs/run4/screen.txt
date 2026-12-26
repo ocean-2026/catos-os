@@ -1,0 +1,1 @@
+system@catos:/$ /bin/rusthello.elf RUST_CATOS_BOOT v2 brk-alloc RUST_CATOS_VEC_A len=20 sum=0xdf0 RUST_CATOS_VEC_B len=100 sum=0x7f80 RUST_CATOS_MAP pairs=10 sum=0x150 k7=16 RUST_CATOS_MMAP_FAIL [task 1 'rusthello' exit(3)] system@catos:/$ 

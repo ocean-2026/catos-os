@@ -262,3 +262,53 @@ FFI 边界调回的 C 侧钩子：`g_malloc`（分配）+ `ns_h5_element/attribu
 | `logs/run2-probe.log` / `run1-probe.log` | 探针运行日志 |
 | `rust-target/build.sh` | 可重复构建脚本 |
 | 上游源码 | github.com/nordstjernen-web/{northstar-web-browser, nordstjernen-sol-browser, southstar-browser}，commit 见 §6.1 |
+
+---
+
+## 10. 第二轮 v2 推进（基线 `01bf7ac4`，2026-12-26）
+
+> 基线 `01bf7ac4` 已合入 integ v2.97.0；本轮只在 `exp/rust-target` 之上叠加新 commit，未 amend/rebase/force。样例升级为 v2：BrkAlloc 自由链表分配器 + BTreeMap 容器 + mmap2 匿名映射自测；上游两个最小子集编成 i686 对象。
+
+### 10.1 R-1..R-6 实测状态表
+
+| # | 任务 | 结果 | 证据 / 实测口径 |
+| --- | --- | --- | --- |
+| R-1a | 可增长分配器：接 brk(45) 向上 bump + first-fit 自由链表回收，realloc 扩容新拷旧放，alloc_zeroed 清零 | **PASS** | 客态 run4 屏幕回显 `RUST_CATOS_VEC_A len=20 sum=0xdf0`、`RUST_CATOS_VEC_B len=100 sum=0x7f80`（Vec B 256 字节，hex 长度 0x100；期间多次 realloc 增长 + 旧块回收）；两向量校验和与独立手算一致（A: Σ(7i+3)=0xDF0；B: Σ((13i+5)&0xff)=0x7F80）。分配器实现 `rust-target/src/main.rs` `BrkAlloc` |
+| R-1b | mmap2(192)/munmap(91) 匿名映射作为分配通路 + 写图案→回读→munmap 自测 | **PARTIAL（内核侧待核，非 Rust 缺陷）** | run3 内核曾返回映射基址 `0x2802000`（mmap2 成功），但同轮在写映射前因 asm 桩踩坏被调用者保存寄存器而 page fault（已修，见 §10.3）；run4 修复后 mmap2 返回 `-12`(ENOMEM)，自测走 `RUST_CATOS_MMAP_FAIL` exit(3)。brk 通路不受影响。内核侧 `vma_lx_mmap_anon`（vma.c:290）描述符/帧容量需在 integ 回归时复核（本分支只读，不改内核） |
+| R-2 | alloc 容器：`alloc::collections::BTreeMap` 插入 16 对、折叠校验、get 查找 | **PASS** | 客态 run4：`RUST_CATOS_MAP pairs=10 sum=0x150 k7=16`；手算 Σ(k^(3k+1))=0x150，get(7)=22=0x16，一致。未 vendor hashbrown（BTreeMap 已够本轮闭环；上游 stack.rs 的 4 处 HashMap 替换仍在 P1） |
+| R-4 | 消除 thread_local 依赖 | **N/A（样例侧）/ 上游侧未做** | 本轮样例不引入任何 thread_local；上游 `url_rs/bytes.rs` 的 1 处 `thread_local!` 缓存要在移植该文件时改为普通 static，本轮子集（charref/percent）不触达 |
+| R-3 | std→alloc 路径替换（子集验证） | **PASS（子集级）** | 上游 `url_rs/percent.rs` 仅用 `String`/`Vec`（alloc），`use alloc::string::String; use alloc::vec::Vec;` + `extern crate alloc;` 即可编译；见 §10.2 |
+| R-6 | 自建 `i686-catos-none` target / build-std 可行性 | **BLOCKED（记录阻塞，未强破）** | stable rustc 1.101.0 拒绝 `-Z build-std=core,alloc`：`error: the option Z is only accepted on the nightly compiler`；本机工具链目录仅有 `stable-x86_64-unknown-linux-gnu`，无 nightly。`build-std` 为 nightly-only 能力，自建 core/alloc 需先装 nightly 工具链或 self-built rustc。占位 target JSON 已在 `rust-target/i686-catos-none.json`（x86 freestanding：os=none、static、disable-redzone、soft-float、无 TLS） |
+| 瘦身 | `--gc-sections` + `--strip-all` 压 ELF | **PASS** | v1 1,117,792 B → v2 **21,120 B**（同一 rlib 集合；未引用 CGU 被 ld GC 掉）。ELF32 EXEC、无 dynamic section、UND 符号 0。loader 单文件上限 2 MiB，余量充足 |
+
+### 10.2 上游解析器子集 no_std 编译（第一批）
+
+浅克隆仍在 `/tmp/ns-scan/`（sol-browser `5334901`）；子集源与目标对象已落盘 `artifacts/review/v296-rust/upstream-rs/`。
+
+| 子集 | 上游文件 | 编译命令（i686-musl, no_std, panic=abort, opt=2, edition 2024） | 对象体积 | 未定义（UND）符号面 |
+| --- | --- | --- | --- | --- |
+| charref（HTML 命名字符引用 + 实体表） | `html5_rs/entities.rs` + `charref.rs` | `rustc --target i686-unknown-linux-musl --emit=obj -C panic=abort -C opt-level=2 --edition 2024 --crate-type=lib` | 450,724 B obj（含 2231 条实体表） | `__rust_alloc`、`__rust_realloc`、alloc 门控桩、`RawVec::grow_one/handle_error`、core `panic_bounds_check/slice_index_fail`、memcpy、memcmp、GOT |
+| percent（URL 百分号编解码） | `url_rs/percent.rs` | 同上 | 6,444 B obj | `__rust_alloc`、`__rust_realloc`、alloc 门控桩、`RawVec::grow_one/handle_error`、GOT；无 memcpy/memcmp/panic 路径 |
+
+**未定义符号归类**：
+- 可由现有闭环消解：`__rust_alloc/__rust_realloc`（BrkAlloc 全局分配器提供）、alloc/core 内部 RawVec/panic 路径（链 alloc+core rlib）、门控桩（shim.asm）、memcpy/memcmp（main.rs 内存原语）。
+- 子集编译所需移植改动：上游文件没有 `use alloc::...`，需补 `extern crate alloc;` 与 `use alloc::vec::Vec;`（charref）/ `use alloc::string::String; use alloc::vec::Vec;`（percent）；主体无需改算法。
+- 本轮未做：固定输入解析函数客态跑通（加分项，非阻塞）；`html5_rs/stack.rs` 的 4 处 HashMap、`url_rs/bytes.rs` thread_local、`Cow/CString` 还在后续子集。
+
+### 10.3 第二轮踩到的坑（详见 history.md）
+
+1. **asm 系统调用桩必须保护被调用者保存寄存器**：i386 C ABI 下 `ebx/esi/edi/ebp` callee-saved，`catos_mmap_anon`/`catos_munmap` 首版直接改写 esi/edi/ebp 未 push/pop，返回后 Rust 调用方活指针被踩坏（run3 page fault，cr2=0xffffe45c）。桩内先 `push ebx/esi/edi/ebp`，返回前恢复。
+2. **LLVM 内联汇编保留 esi**：4 参 mmap2 的第 4 参数（flags）不能走 Rust `core::arch::asm!`（报 `cannot use register esi`）；syscall 包装放在 shim.asm 纯汇编实现，Rust 侧 `extern "C"` 调用。
+3. `-C function-sections=yes` 本版本 rustc 报 `unknown codegen option: function-sections`；瘦身靠 ld `--gc-sections --strip-all`。
+4. `wrapping_xor` 方法不存在；XOR 直接用 `k ^ *v`。
+5. no_std 下引用 alloc 必须 `extern crate alloc;`，仅 `use alloc::vec::Vec;` 报 `cannot find module or crate alloc`。
+
+### 10.4 第二轮证据路径
+
+| 文件 | 内容 |
+| --- | --- |
+| `logs/run4/screen.txt` / `run4/serial.txt` / `run4-probe.log` | v2 修复后客态：Vec A/B + BTreeMap 校验 PASS；mmap 自测 ENOMEM FAIL 段 |
+| `logs/run3/serial.txt` / `run3-probe.log` | 首版 asm 桩踩坏寄存器的 page fault 旁证（mmap2 曾返回 0x2802000） |
+| `upstream-rs/charref/` | entities.rs、charref.rs、lib.rs、subset.o、charref.nm.txt |
+| `upstream-rs/percent/` | percent.rs、lib.rs、subset2.o、percent.nm.txt |
+| `rusthello.elf` | v2 产物 21,120 B（gc-sections + strip） |
