@@ -1,0 +1,1 @@
+system@catos:/$ /bin/rusthello.elf RUST_CATOS_BOOT core=ok RUST_CATOS_HEAP_OK len=20 sum=0xdf0 RUST_CATOS_BYTES 3 a 11 18 1f 26 2d 34 RUST_CATOS_DONE [task 1 'rusthello' exit(0)] system@catos:/$ 

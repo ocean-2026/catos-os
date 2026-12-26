@@ -1,0 +1,29 @@
+{
+  "_comment": "CatOS 自研目标占位规格（end-state）。当前最小闭环仍使用预编译的 i686-unknown-linux-musl 核心（rustup target add i686-unknown-linux-musl），因为自定义 triple 没有预编译 libcore，需先从 rust-src 构建 core/alloc。见 artifacts/review/v296-rust/rust-report.md 的『目标选型』一节。",
+  "arch": "x86",
+  "llvm-target": "i686-unknown-none-elf",
+  "target-endian": "little",
+  "target-pointer-width": "32",
+  "target-c-int-width": "32",
+  "os": "none",
+  "env": "none",
+  "vendor": "catos",
+  "relocation-model": "static",
+  "code-model": "small",
+  "disable-redzone": true,
+  "disable-default-libraries": true,
+  "disable-write-back-cspr": false,
+  "features": "-mmx,-sse,-sse2,-3dnow,+soft-float",
+  "has-elf-tls": false,
+  "min-atomic-width": 32,
+  "atomic-cas": true,
+  "linker-flavor": "ld",
+  "executables": true,
+  "panic-abort-tests": true,
+  "pre-link-args": {
+    "ld": ["-m", "elf_i386", "-nostdlib", "-static"]
+  },
+  "post-link-args": {
+    "ld": []
+  }
+}

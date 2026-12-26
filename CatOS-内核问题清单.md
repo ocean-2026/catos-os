@@ -96,3 +96,17 @@
 
 - 全部 rc=0：taskmgr 7/7 PASS（`shell` + `taskmgr`）；`v295_gui_fix_probe` 17 帧 bad=-；`v2941_https_sites` 15/15 PASS（3 真站 + self/mismatch/**expired** 三类负例）；`v294_https_verify` 15/15 PASS；客态自举固定点 CC2==CC3 259,349 B md5 `4dd76c58c3847d525c0b4337102f93d7`；`l3_ldce` ALL PASS；linux_elf hello/file/sys 3×PASS；links ET_EXEC/PIE 2×PASS；webdump local PASS。证据与明细 `artifacts/review/v295-regress/REPORT.md`。
 - **任务栏灰白条（v2.95.0 最终修）**：玻璃后处理只属于浮层窗口；`ROLE_TASKBAR` 根块必须排除在 `glass_capture/glass_apply` 之外，否则 blend 压暗条身 + 顶缘镜面高光带出 5 行灰白条（`666670`）。
+
+### v2.96 前置：Rust 正面支持 —— 最小闭环（exp/rust-target，2026-12-26，内核零改动）
+
+- **现状**：Rust 工具链 rustc 1.101.0（host x86_64，交叉 i386），闭环样例 no_std+core+alloc（bump 分配器）编成静态 ELF32 i386，挂已有 Linux-ABI ELF 加载器客态跑通：屏幕回显 `RUST_CATOS_BOOT / RUST_CATOS_HEAP_OK len=20 sum=0xdf0 / RUST_CATOS_DONE [task 1 'rusthello' exit(0)]`，校验和手算 0xDF0 一致。证据 `artifacts/review/v296-rust/logs/`，报告 `artifacts/review/v296-rust/rust-report.md`，交接 `handoff-rust.md`。**仅最小闭环，不代表 Rust 已全面支持**；std/cargo/线程/完整 libc shim 未做。
+- **Rust 侧已知缺口（移植上游解析器前必补）**：
+  - R-1 分配器：当前 64 KiB 静态 BSS bump，不回收；需接 brk(45)/匿名 mmap2(192) 做可增长 arena，支持 realloc 移动与 alloc_zeroed。
+  - R-2 HashMap：解析器 4 处 `std::collections::HashMap`，需换 hashbrown（alloc-only）或 BTreeMap；`std::hash` → `core::hash`。
+  - R-3 std→alloc：`Cow`/`String`/`Vec`/`Box` 走 `alloc::*`；`CString` 用 alloc 实现或 FFI 改 `(ptr,len)`；stable 通道无 `#[alloc_error_handler]`，OOM 钩子暂以 trap 桩占位。
+  - R-4 thread_local：url_rs 有 1 处 base-URL 缓存；单线程解析先去依赖，将来多线程再做 TLS 运行时（loader 已支持 PT_TLS）。
+  - R-5 C ABI 桥接：上游 12 个 `ns_rs_*` 导出（HTML/URL 解析）需接到 CatOS 自己的 sink/分配回调。
+  - R-6 工具链形状依赖：闭环用预编译 `i686-unknown-linux-musl` rlib；自建 `i686-catos-none` target 需从 rust-src 构建 core/alloc（nightly 或 self-built rustc），自定义 target JSON 占位在 `rust-target/i686-catos-none.json`。
+- **上游事实**：Northstar（northstar-web-browser，commit 5902bb1）是纯 C、0 个 .rs；Rust 解析器在 Nordstjernen sol-browser（20 .rs：html5_rs/url_rs/parsers_rs C ABI 边界）与 Southstar（1933 .rs）。解析代码零 OS 直连，外部效应全经 FFI 回调；主体 core+alloc 级别。
+- **构建/链接易错点**：stable rustc 对 musl 目标会自动塞 self-contained crt1.o/crti.o/crtbegin/crtend/crtn（引用 `main`/`__libc_start_main`），必须 `--emit=obj` 后手工 ld；预编译 alloc rlib 缺 `__rust_no_alloc_shim_is_unstable_v2`/`__rust_alloc_error_handler`/`_Unwind_Resume`/`rust_eh_personality`/`strlen`，桩在 `rust-target/src/shim.asm`。当前 ELF 1.12 MiB（整 CGU 拉入），loader 单文件上限 2 MiB，上量前需 `--gc-sections` 瘦身或改 CE 静态库形态。
+- **内核待观察（解析器阶段不阻塞）**：线程/同步（Arc/Mutex/thread_local 运行时、futex 类 syscall）、完整 POSIX shim（str 族/abort/时间补全）、cargo workspace 集成、CE 打包形态。
