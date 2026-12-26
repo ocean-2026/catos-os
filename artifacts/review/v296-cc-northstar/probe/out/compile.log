@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 262144 src 262144 tok 60000 data 204800 sym 1800 st 16
+source: /home/user/wt/cc-chrome/artifacts/review/v296-cc-northstar/probe/src/probe_p1.c
+  3010 bytes, 2275 tokens
+  code 8235 B, data 202 B
+  image 8461 bytes
+OK -> /home/user/wt/cc-chrome/artifacts/review/v296-cc-northstar/probe/out/probe_p1.ce

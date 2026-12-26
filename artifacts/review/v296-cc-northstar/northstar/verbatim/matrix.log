@@ -1,0 +1,27 @@
+Northstar verbatim -> cc blocker matrix (2026-12-26, cc rebuilt from patched cc.c)
+cc host: gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0
+
+### datetime.c
+cc: preprocess: include not found
+
+### media_types.c
+cc: preprocess: include not found
+
+### css_syntax.c
+cc: preprocess: include not found
+
+### download_name.c
+cc: preprocess: include not found
+
+### netutil.c
+cc: preprocess: include not found
+
+### encoding.c
+cc: preprocess: include not found
+
+### config.c
+cc: preprocess: include not found
+
+### css_calc.c
+cc: preprocess: include not found
+

@@ -111,3 +111,20 @@
 - **P-384（secp384r1）未实现，记为限制**：`spki_parse`（tls.c:538-553）只认 secp256r1，其它 EC 曲线（含 secp384r1）在 `pt==0x06` 分支 `return -1` 通用拒证，无专门“P-384 不支持”诊断。uECC 只编 secp256r1。下一轮二选一：补 secp384r1 曲线点运算，或在识别 secp384r1 OID 时打明确 unsupported 诊断并写边界。
 - **Links 原生 HTTP 仍 FAIL（未收口）**：L3 `links-musl.elf -dump http://10.0.2.2:8123/...` 写出 534B 请求后卡在 select(0x8e)/clock_gettime(0x109) 紧循环，响应段未进 `rcv_buf`。已确认主线路径缺口：`task.c` 的 L3 `poll`(nr=168)/`select`(nr=142/82) 只读 `net_tcp_active()/net_tcp_rxlen()`，入口未 `net_poll()` 排空 NIC（对照 idle 循环 task.c:495、UDP 接收 task.c:2929、内核 `net_tcp_recv` 都有排空）；CE 自带 curl/webdump 阻塞在 `net_tcp_recv` 内循环排空，故内核 TCP 收发 + e1000 收包路径本轮实测通过。第二个收包丢弃点尚未定位（e1000 路径缺 RX 面包屑）：下一轮在 `net_rx_dispatch`/`tcp_handle`/`e1000_recv` 加面包屑重建，复跑 `tests/links_http_probe.py` 定位。遗留串口 `/home/user/wt/links-port/artifacts/linux-elf/20261225-links-http-fix2/serial.txt.gz`。
 - **负例口径**：mismatch 叶自签，客态先在“无受信根锚点”被拒，SAN/主机名匹配未走到；主机名匹配由宿主 KAT 覆盖。要客态验主机名不匹配，需一张受信锚点签发但 SAN 不符的测试叶（内置根表当前未签发这类叶）。
+### v2.96 cc 北极星转向：独立编译 Chrome/Chromium 差距盘点（2026-12-26，分支 exp/cc-chrome，基线 15678ed7；未起 QEMU，证据在 artifacts/review/v296-cc-chrome/）
+
+- **范围结论**：完整 Chromium（x86-64 / C++20 / libc++ / GN+Ninja / 8–16 GiB RAM / 35–100 GiB 磁盘）不在本批交付边界；现实中段锚点是先让 cc 编「使用标准头的真实通用 C 程序」，再到 Northstar 级别纯 C 极简浏览器内核。本轮不宣称 cc 能编 Chrome。
+- **G-PP-1（🟠 预处理器）**：条件编译跳过分支内的 `#define`/`#undef` 仍注册进宏表（`cc.c` `pp_process()` 的 define 分支未像 include 那样先判 `pp_cond_skip()`）。探针 `probe_if5.c`：`M=1` 取真分支，宏 `L` 却被 `#else` 的 `"min"` 覆盖，ce_sim rc=2（应为 1）。修法：define/undef 指令包进 `if (!pp_cond_skip())` 门控。
+- **G-VA-1（🟠 变参）**：`rt_snprintf` 格式串里 `%s`（char* 槽）之后的局部 int 实参 va_arg 错位，读出字符串指针/陈旧槽（`"%d %s %d"` 输出 `62 bravo 117571611`）；两个局部 int 的 `"%d %d"` 正常，全字面量用例 359 通过。待定位调用侧 `push_args` 与 callee `va_arg` 步进口径。
+- **G-FP-1（🟠 函数指针）**：数组元素上的间接调用 `fa[0](x,y)` 未打通——下标链结束后不回查尾随 `(`；裸名 `fp(...)`、`(*fp)(...)` 可用。落点 `gen_postfix`/`gen_lvalue`，复用现有 `push_args` + `FF D0 call eax`。
+- **现状基线（宿主链）**：conformance 401/401 PASS；宿主 cc 可完整解析 `cc.c`；CE 镜像上限 320 KiB、用户堆 2.75 MiB、i386 32 位。缺标准头：`stdio/stdlib/string/math/errno/time/unistd/pthread/signal`；无多 TU 链接、无 libc/libc++、无 C++ 前端。
+- **未做**：未改 cc.c/cc_self.c/打包脚本；标准头最小映射、P2 C 特性补齐、P3 C++ 子集均为后续阶段。
+
+### v2.96 cc 北极星转向 Northstar（2026-12-26，分支 exp/cc-chrome；证据 artifacts/review/v296-cc-northstar/）
+
+- **目标口径**：近期验收从 Chromium 改为 **Northstar**（github.com/nordstjernen-web/northstar-web-browser，GPL-3.0，单进程，约 240 kLOC 自有 C + GTK4 壳）；第一阶段能独立编译运行 Northstar 纯 C 最小子集，第二阶段 Nordstjernen 旗舰。Northstar 树内无 Rust（Rust 解析器在旗舰/Southstar）；HTML 解析 lexbor(C)、JS QuickJS(C)。
+- **依赖清单（待 cc 逐步对齐）**：系统必需 GTK4≥4.14、GLib/GObject/GIO≥2.80、Cairo 1.18、HarfBuzz 8.3、FriBidi 1.0.6、fontconfig 2.15、FreeType、libcurl≥8.5、OpenSSL、libpsl、SQLite、zlib、libseccomp、SDL3 3.2；可选 GStreamer/MF、dav1d/vpx/openh264、avif、epoxy/glslang、brotli/zstd、enchant、thai；子项目 pinned：lexbor c7d7c4a、QuickJS 6daaa0f、Wuffs 0.4.0-alpha.13、WAMR 2.4.6、pl_mpeg/minimp3/web-text-lib in-tree。构建 meson≥1.3 + ninja，无 CMake/C++（1.0.21 起）；C 标准 gnu2x/c2x/gnu11/c11。
+- **第一批阻塞（未解除）**：B1 GLib 类型/容器/字符串/Unicode 层（最高层硬阻塞）；B2 标准头未映射 `string/stdlib/stdio/math/errno/time/unistd/fcntl/wchar/signal`；B3 POSIX/平台头（mm/socket/stat/prctl/random、pthread、seccomp、Win/macOS 专有）；B4 链接期第三方库与子项目（cc 单 TU 扁平镜像，无链接器/外部符号解析）。
+- **本轮已修 cc 缺口**：G-CAST-1 cast 到 long/long long/short/signed 及尾随宽度词（long long 64 位截宽未验证）；G-CONST-1 指针形参 const 误标对象 const（改 `ptr ? 0 : pconst`）。回归：conformance 401/401 FAIL=0，宿主 cc 自解析 rc=0。
+- **仍未修语言缺口**：G-PP-1 跳过分支宏污染、G-VA-1 变参 `%s` 后 int 槽错位、G-FP-1 数组元素 fptr 调用、G-DI-1 指定初始化器、G-CL-1 复合字面量；`static inline/restrict/VLA/跨 TU/字面量拼接` 待核。
+- **可运行证据**：P1 样例 rc=89（`sum=62 best=27`）；Northstar  lifted 日期/解析模块 rc=91（`d2=20813 ms=45045500`，参考值独立对拍）。逐字 Northstar 源编译 FAIL（预处理 include not found）。不宣称 Northstar 已可编译。
