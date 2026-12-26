@@ -42,7 +42,8 @@ import gen_cases  # noqa: E402
 
 
 def parse_header(text):
-    meta = {"category": "-", "baseline": "-", "feature": "-", "expect": "-", "exit": "-"}
+    meta = {"category": "-", "baseline": "-", "feature": "-", "expect": "-",
+            "exit": "-", "diag": "-"}
     for key in meta:
         m = re.search(r"^\s*\*?\s*%s:\s*(.+?)\s*$" % key, text, re.M)
         if m:
@@ -148,7 +149,11 @@ def main():
         if meta["expect"] == "reject":
             # A clean rejection is exit 1 with a "cc:" diagnostic; a crash
             # (signal / other exit code / no diagnostic) must NOT count.
+            # If the header pins a `diag:` substring, the diagnostic must
+            # contain that keyword field.
             ok = (not res["pass"]) and res["exit"] == 1 and res["diag"].startswith("cc:")
+            if ok and meta["diag"] != "-" and meta["diag"] not in res["diag"]:
+                ok = False
             rt = "compile-reject" if ok else ("crash-exit=%s diag=%r" % (res["exit"], res["diag"][:40]))
         else:
             ok = res["pass"]

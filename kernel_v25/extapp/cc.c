@@ -60,8 +60,13 @@ enum {
      *   STRUCT_MAX * sizeof(stdef_t)   31,296  (16 * 1,956)
      *   2 * REL_MAX * sizeof(int)      16,384  (2,048 * 2 * 4)
      *   2 * CALLMAX * sizeof(int)      24,576  (3,072 * 2 * 4; cc.c now >2K calls)
+     *   PP_MAC_MAX * sizeof(pp_macro_t) 50,176  (128 * 392; v298-cc2, moved from .bss)
      *                                  ---------
-     *                                 2,661,888  <= 2,878,400 (slack ~216 KiB)
+     *                                 2,712,064  <= 2,878,400 (slack ~162 KiB)
+     *
+     * The #include read/expand buffers (PP_INC_BUF, 64 KiB each) are drawn
+     * per recursion frame and freed once the header is copied out, so they
+     * are transient and do not count against the retained heap table above.
      *
      * TOK_HEAP equals the TOK_MAX compile-time ceiling; the token set has
      * ~17K slots of head-room instead of the old 1.4K.
@@ -71,7 +76,7 @@ enum {
      * several cuts of new locals legal (158,400 B from the heap slack). */
     SYM_MAX = 1800, LOC_MAX = 128, REL_MAX = 2048,
     CALLMAX = 3072, APIREF_MAX = 256, DREL_MAX = 64, STRUCT_MAX = 16,
-    SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 24, CONST_MAX = 96,
+    SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 64, CONST_MAX = 96,
     MAXDIM = 3,               /* array dimensions carried per symbol */
     MAXSTRIDE = 4,            /* MAXDIM+1: decayed-parameter stride chain */
     BRK_MAX = 64, LBL_MAX = 48,
@@ -155,6 +160,7 @@ static int name_eqn(const char *a, const char *b, int nb);
 
 static int  g_err;
 static char g_msg[64];
+static char g_fname[128];      /* input source file for diagnostics */
 static int  g_ti;            /* current token index; declared here because err_set snapshots it */
 static int  g_err_ti = -1;   /* token index at the moment the first error fired */
 static void err_set(const char *m) {
@@ -266,6 +272,43 @@ static token_t *err_tok(void) {
     int i = g_err_ti;
     if (i < 0 || i > g_ntok) i = g_ti;
     return &g_tok[i];
+}
+
+/* Unified diagnostic:
+ *   cc: <file>:<line>: <message> [token: <seen>]
+ *   | <one-line source snippet, width capped at 60>
+ * `et` is the offending token (may be NULL when no token was captured). */
+static void diag_emit(catos_api_t *api, token_t *et) {
+    api->write("cc: ");
+    api->write(g_fname);
+    api->write(":");
+    if (et) api->print_int(et->line); else api->write("0");
+    api->write(": ");
+    api->write(g_msg);
+    api->write(" [token: ");
+    if (!et) {
+        api->write("none");
+    } else if (et->kind == TK_ID) {
+        char tmp[32]; int n = et->len; if (n > 30) n = 30;
+        int q; for (q = 0; q < n; q++) tmp[q] = et->sp[q]; tmp[n] = 0;
+        api->write("id '"); api->write(tmp); api->write("'");
+    } else if (et->kind == TK_PUNCT) {
+        api->write("punct "); api->write(g_punct[et->op]);
+    } else {
+        api->write("kind "); api->print_int(et->kind);
+    }
+    api->write("]\n");
+    if (et && et->sp && g_src) {
+        const char *s = et->sp;
+        const char *a = s;
+        while (a > g_src && a[-1] != '\n') a--;
+        const char *b = s;
+        while (*b && *b != '\n') b++;
+        char line[64]; int w = 0; const char *q;
+        for (q = a; q < b && w < 60; q++) line[w++] = *q;
+        line[w] = 0;
+        api->write("  | "); api->write(line); api->write("\n");
+    }
 }
 
 /* g_punct moved to the runtime-initialised g_punct[] above */
@@ -759,7 +802,8 @@ static int tokenize(void) {
  * one rescan (stringize `#x` supported); token pasting `##` is recognised and
  * explicitly reported unsupported -- never silently swallowed.
  * ================================================================== */
-#define PP_MAC_MAX 48
+#define PP_MAC_MAX 128
+#define PP_MAC_FALLBACK 16
 #define PP_INC_MAX 16
 #define PP_INC_DEPTH 8
 #define PP_NAME 32
@@ -769,6 +813,7 @@ static int tokenize(void) {
 #define PP_EXP 384          /* one expansion / argument-substitution body  */
 #define PP_PN 192           /* PP_PARAM_MAX * PP_PARAM_LEN, spelled out     */
 #define PP_TMPBUF 385       /* PP_EXP + 1; array dims cannot be expressions */
+#define PP_INC_BUF (64 * 1024)  /* #include file + processed scratch, heap-backed */
 
 typedef struct {
     char name[PP_NAME];
@@ -777,8 +822,13 @@ typedef struct {
     int  fn;        /* 1 = function-like: pn[0..argc-1] hold the names   */
     int  argc;
 } pp_macro_t;
-static pp_macro_t g_mac[PP_MAC_MAX];
-static int g_nmac;
+static pp_macro_t g_mac_static[PP_MAC_FALLBACK];
+static pp_macro_t *g_mac;
+static int g_nmac, g_mac_cap;
+static char g_inc_buf_static[4096];
+static uint32_t g_inc_buf_cap;
+static char g_inc_out_static[4096];
+static uint32_t g_inc_out_cap;
 
 static char g_inc_vis[PP_INC_MAX][128];
 static int g_nvis;
@@ -965,7 +1015,7 @@ static int pp_load_file(catos_api_t *api, const char *path, char *buf, int cap) 
     for (;;) {
         int want=cap-1-n;
         if (want<=0) break;
-        if (want>16384) want=16384;
+        if (want>cap) want=cap;
         got=api->file_read(path, buf+n, want, n);
         if (got<0) return n>0 ? n : -1;
         if (got==0) break;
@@ -1255,19 +1305,32 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
                             for(v=0;v<g_nvis;v++) if(!pp_cmp(g_inc_vis[v],path,slen(path))){vis=1;break;}
                             if (!vis) {
                                 if (g_nvis<PP_INC_MAX) { sncpy(g_inc_vis[g_nvis],path,127); g_nvis++; }
-                                char hbuf[16384];
-                                int hn=pp_load_file(api,path,hbuf,sizeof(hbuf)-1);
+                                /* Per-call heap scratch: the parent level's read
+                                 * buffer must survive a nested include, so the
+                                 * buffers are per recursion frame (heap, not stack).
+                                 * Freed once the included header is copied out. */
+                                char *hbuf = (char *)cc_alloc(api, PP_INC_BUF,
+                                        g_inc_buf_static, (uint32_t)sizeof(g_inc_buf_static),
+                                        &g_inc_buf_cap);
+                                char *hout = (char *)cc_alloc(api, PP_INC_BUF,
+                                        g_inc_out_static, (uint32_t)sizeof(g_inc_out_static),
+                                        &g_inc_out_cap);
+                                int hn = pp_load_file(api,path,hbuf,(int)g_inc_buf_cap-1);
                                 if (hn>=0) {
-                                    char hout[16384]; uint32_t ho=0;
+                                    uint32_t ho=0;
                                     hbuf[hn]=0;   /* M1b: was unterminated; multi-include
                                                    * read stale stack (no guards) */
                                     if (!pp_process(api,hbuf,hout,&ho,depth+1,
-                                                    (uint32_t)sizeof(hout))) return 0;
-                                    if (o + ho > ocap) { err_set("include overflow"); return 0; }
+                                                    g_inc_out_cap)) {
+                                        api->free(hbuf); api->free(hout); return 0;
+                                    }
+                                    if (o + ho > ocap) { err_set("include overflow");
+                                        api->free(hbuf); api->free(hout); return 0; }
                                     uint32_t k=0;
                                     for (k=0;k<ho;k++) out[o+k]=hout[k];
                                     o+=ho;
                                 }
+                                api->free(hbuf); api->free(hout);
                             }
                         } else { err_set("include not found"); return 0; }
                     }
@@ -1328,7 +1391,7 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
                 }
                 pp_macro_t *m=pp_mac_find(name,nl);
                 if (!m) {
-                    if (g_nmac>=PP_MAC_MAX) { err_set("too many macros"); return 0; }
+                    if (g_nmac>=g_mac_cap) { err_set("too many macros"); return 0; }
                     m=&g_mac[g_nmac++];
                 }
                 sncpy(m->name,name,PP_NAME-1);
@@ -5153,6 +5216,9 @@ int ce_main(int argc, char **argv) {
     g_st = g_st_static;
     g_rel_at = g_rel_static; g_rel_off = g_rel_static + 32;
     g_call_at = g_call_static; g_call_sym = g_call_static + 32;
+    g_mac = g_mac_static; g_mac_cap = PP_MAC_FALLBACK;
+    g_inc_buf_cap = (uint32_t)sizeof(g_inc_buf_static);
+    g_inc_out_cap = (uint32_t)sizeof(g_inc_out_static);
     catos_api_t *api = __ce_api;
 
     api->write("CatOS cc -- tiny C compiler (target one)\n");
@@ -5161,6 +5227,7 @@ int ce_main(int argc, char **argv) {
         api->write("usage: run /bin/cc.ce SRC.C OUT.CE\n");
         return 1;
     }
+    sncpy(g_fname, argv[1], (int)sizeof(g_fname) - 1);
 
     /* Take the working sets from the heap: the CE image+bss window is only
      * 512 KiB (USER_IMAGE_BASE..USER_VSYSCALL) and the code must fit too,
@@ -5197,6 +5264,13 @@ int ce_main(int argc, char **argv) {
                                          g_st_static,
                                          (uint32_t)sizeof(g_st_static), &cap);
         g_st = t; g_st_cap = cap / (uint32_t)sizeof(stdef_t);
+    }
+    {
+        uint32_t cap = 0;
+        pp_macro_t *t = (pp_macro_t *)cc_alloc(api,
+                (uint32_t)PP_MAC_MAX * sizeof(pp_macro_t),
+                g_mac_static, (uint32_t)sizeof(g_mac_static), &cap);
+        g_mac = t; g_mac_cap = cap / (int)sizeof(pp_macro_t);
     }
     {
         uint32_t cap = 0;
@@ -5267,7 +5341,8 @@ int ce_main(int argc, char **argv) {
                                 (uint32_t)sizeof(g_pp_static), &g_pp_cap);
         uint32_t pp_len = 0;
         if (!pp_process(api, g_src, g_pp, &pp_len, 0, g_pp_cap)) {
-            api->write("cc: preprocess: "); api->write(g_msg); api->write("\n");
+            api->write("cc: "); api->write(g_fname);
+            api->write(": preprocess: "); api->write(g_msg); api->write("\n");
             return 1;
         }
         g_slen = pp_len;
@@ -5277,7 +5352,8 @@ int ce_main(int argc, char **argv) {
     }
 
     if (!tokenize()) {
-        api->write("cc: lexer: "); api->write(g_msg); api->write("\n");
+        api->write("cc: "); api->write(g_fname);
+        api->write(": lexer: "); api->write(g_msg); api->write("\n");
         return 1;
     }
     api->write("  "); api->print_int(n); api->write(" bytes, ");
@@ -5291,26 +5367,7 @@ int ce_main(int argc, char **argv) {
 
     parse_program();
     if (g_err) {
-        token_t *et = err_tok();
-        api->write("cc: line "); api->print_int(et->line);
-        api->write(": "); api->write(g_msg);
-        api->write(" [token: ");
-        if (et->kind == TK_ID) {
-            char tmp[32];
-            int n = et->len; if (n > 30) n = 30;
-            for (int q = 0; q < n; q++) tmp[q] = et->sp[q];
-            tmp[n] = 0;
-            api->write("id '");
-            api->write(tmp);
-            api->write("'");
-        } else if (et->kind == TK_PUNCT) {
-            api->write("punct ");
-            api->write(g_punct[et->op]);
-        } else {
-            api->write("kind ");
-            api->print_int(et->kind);
-        }
-        api->write("]\n");
+        diag_emit(api, err_tok());
         /* R9 probe: dump data-section usage at failure (diagnostic only) */
         api->write("  data "); api->print_int((int)g_dlen);
         api->write("/"); api->print_int((int)g_data_cap);
