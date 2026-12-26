@@ -19,9 +19,10 @@
 | 项 | 结果 | 证据 |
 |---|---|---|
 | P1 样例（既有标准头真实 C 程序） | **PASS** rc=89，`RESULT.DAT=sum=62 best=27` | `probe/out/sim.log`、`probe/out/RESULT.DAT` |
-| Northstar  lifted 日期/解析模块 | **PASS** rc=91，`RESULT.DAT=d2=20813 ms=45045500` | `northstar/out/sim.log`、`northstar/out/RESULT.DAT` |
-| 逐字 Northstar 源文件编译 | **FAIL**（预处理：include not found，GLib/标准头缺失） | `northstar/verbatim/matrix.log` |
-| conformance 全量回归 | **PASS** 401/401 FAIL=0 | `tests/cc_conformance/results.md`、`baseline/results.md` |
+| Northstar lifted 日期/解析模块（上一版） | **PASS** rc=91，`RESULT.DAT=d2=20813 ms=45045500` | `northstar/out/sim.log`、`northstar/out/RESULT.DAT` |
+| **Tier-0 逐字 `datetime.c`（+`.h`）** | **PASS** rc=91，`RESULT.DAT=d2=20813 ms=45045500`（21 B） | `tier0/out/tier0.log`、`tier0/out/tier0.ce`、`tier0/out/RESULT.DAT`；逐字源 `tier0/src/datetime.c`、`datetime.h`（diff 与镜像一致）；驱动 `tier0/src/tier0_main.c`；脚本 `scripts/run_tier0.sh` |
+| 其余 7 个逐字 Northstar 源文件编译 | **FAIL**（预处理：include not found，GLib/标准头缺失） | `northstar/verbatim/matrix.log` |
+| conformance 全量回归 | **PASS** 406 例，404 PASS / 2 FAIL（405 指定初始化器、406 复合字面量跟踪项）；既有 401 基线不回退 | `tests/cc_conformance/results.md`、`baseline/results.md` |
 | 宿主 cc 自解析 | **PASS** rc=0 | `cc_self_probe.sh` 输出 |
 
 ## 3. 阻塞点（第一批，详见 gap-report §4）
@@ -30,12 +31,15 @@
 - **B2 未映射标准头**：`string.h`(87)、`stdlib.h`(13)、`stdio.h`(12)、`math.h`(33)、`errno.h`、`time.h`、`unistd.h`、`fcntl.h`、`wchar.h`、`signal.h` 等。
 - **B3 POSIX/平台头**：`sys/mman|socket|stat|prctl|random`、`pthread.h`、`seccomp.h`、Windows/macOS 专有权。
 - **B4 链接期第三方库**：GTK4/GLib/GIO/Cairo/HarfBuzz/FriBidi/fontconfig/FreeType/crypto/curl/psl/SQLite/zlib/seccomp/SDL3/GStreamer；子项目 lexbor c7d7c4a、QuickJS 6daaa0f、Wuffs 0.4.0-alpha.13、WAMR 2.4.6、pl_mpeg、web-text-lib。
-- **未修语言缺口**：G-PP-1 跳过分支宏污染、G-VA-1 变参 `%s` 后 int 槽错位、G-FP-1 数组元素 fptr 调用、G-DI-1 指定初始化器、G-CL-1 复合字面量；`static inline/restrict/VLA/跨 TU/字面量拼接` 待核。
+- **未修语言缺口**：G-DI-1 指定初始化器、G-CL-1 复合字面量（FAIL 跟踪用例 405/406）；G-FP-1 变量下标 `fa[i](...)` 仍未通（常量下标已通）；`static inline/restrict/VLA/跨 TU/字面量拼接` 待核。
+- **已修（v2.97）**：G-PP-1 跳过分支宏污染、G-VA-1 变参 `%s` 后 int 槽错位；新增 `string.h/stdlib.h/stdio.h` 最小映射 + glib-lite v1 头。
 
 ## 4. 本轮 cc 改动（`kernel_v25/extapp/cc.c`）
 
 - G-CAST-1：cast 类型识别补入 `long/long long/short/signed` 及尾随宽度词。注意：`long long` 64 位 cast 截宽本轮未做运行验证。
 - G-CONST-1：函数指针形参登记按 `ptr ? 0 : pconst` 丢弃对象 const，对齐局部/全局口径。
+- **v2.97**：G-PP-1 `pp_process()` define/undef 门控 `pp_cond_skip()`；G-VA-1 va_arg 指针槽步进取 `aptr ? 4 : asz`。
+- **v2.97 新增头/垫片**：`include/cc_std/string.h`、`stdlib.h`、`stdio.h`、`glib.h`（glib-lite v1）。
 
 ## 5. 复现命令
 
@@ -44,9 +48,13 @@ cd /home/user/wt/cc-chrome
 sh artifacts/review/v296-cc-northstar/scripts/run_probe.sh
 # 期望末尾：VERDICT PASS: P1 rc=89, northstar lifted module rc=91
 
+# Tier-0 逐字 datetime.c（v2.97 新增）
+sh artifacts/review/v296-cc-northstar/scripts/run_tier0.sh
+# 期望末尾：TIER0 PASS: rc=91，RESULT.DAT=d2=20813 ms=45045500
+
 # 全量 conformance（可选）
 python3 tests/cc_conformance/run.py
-# 期望：cases=401 PASS=401 FAIL=0
+# 期望：cases=406 PASS=404 FAIL=2（405/406 为跟踪项）
 
 # 宿主 cc 自解析（可选）
 bash tests/cc_self_probe.sh
@@ -54,9 +62,9 @@ bash tests/cc_self_probe.sh
 
 ## 6. 下一步（优先级）
 
-1. 补 `string.h/stdlib.h/stdio.h` 最小映射（复用 `cc_rt.h`），解除高频 `string.h`。
-2. 把 G-DI-1 / G-CL-1 补成 conformance 用例并修 cc.c；续推 G-PP-1/G-VA-1/G-FP-1。
-3. 下一个 lifted 对拍候选：`media_types.c` 类型表 或 `download_name.c` 文件名清洗；记录新阻塞。
+1. 修 G-DI-1（指定初始化器 `.a = v` / `[k]=v`）、G-CL-1（复合字面量），补 conformance 后把 405/406 转 PASS；先补 `sizeof` 表达式与 `struct T *` 声明符类型，glib-lite 才能加 GString/GPtrArray 容器。
+2. 打通 G-FP-1 变量下标 `fa[i](...)`：gen_lvalue 索引链结束后尾随 `(` 调度 `FF D0 call eax`（复用现有 push_args）。
+3. 下一个逐字/lifted 对拍候选：`media_types.c` 类型表 或 `download_name.c` 文件名清洗；按其实际 GLib/标准头使用面扩展 glib-lite 与标准头。
 4. 单独评估 lexbor / QuickJS 子项目可达性，出子报告（不进本分支编译证据）。
 
 ## 7. 提交边界

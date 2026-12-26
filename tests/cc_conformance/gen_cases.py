@@ -1637,6 +1637,51 @@ CASES_DEF = [
      '    r = q = p;\n'
      '    return r + q + p;\n'
      '}\n', '33'),
+    # ---- G-PP-1: 条件编译跳过分支内 #define/#undef 不得注册宏 -------------
+    ('402-pp-cond-skip-define.c', 'preprocessor', 'PASS',
+     '#if 0 跳过分支内的 #define 不得注册（否则 M 被误认）',
+     '#if 0\n'
+     '#define M 7\n'
+     '#endif\n'
+     'int ce_main(int argc, char **argv) { return M; }\n', 'reject'),
+    # ---- G-VA-1: 变参 %s 指针槽后局部 int 实参 va_arg 对齐 ---------------
+    ('403-va-mixed-pointer-int.c', 'variadic', 'PASS',
+     'va_arg 先取 char* 指针槽再取 int 不错位（G-VA-1）',
+     '#include <stdarg.h>\n'
+     '#include <string.h>\n'
+     'int f(const char *fmt, ...) {\n'
+     '    va_list ap; va_start(ap, fmt);\n'
+     '    char *s = va_arg(ap, char *);\n'
+     '    int n = va_arg(ap, int);\n'
+     '    va_end(ap);\n'
+     '    return n + (strlen(s) - 5);\n'
+     '}\n'
+     'int ce_main(int argc, char **argv) { return f("x", "bravo", 7); }\n', '7'),
+    # ---- G-FP-1: 函数指针数组下标 NUM 元素调用 fa[0](x) ------------------
+    ('404-fptr-array-num-index.c', 'function-pointer', 'PASS',
+     '函数指针数组常量下标元素调用 fa[0](a,b)（G-FP-1 NUM 下标）',
+     'int add(int a, int b) { return a + b; }\n'
+     'int mul(int a, int b) { return a * b; }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    int (*fa[2])(int, int);\n'
+     '    fa[0] = add; fa[1] = mul;\n'
+     '    return fa[0](5, 6) + fa[1](5, 6);\n'
+     '}\n', '41'),
+    # ---- G-DI-1: 指定初始化器（未实现，FAIL 跟踪项） ---------------------
+    ('405-designated-initializer.c', 'initializer', 'FAIL',
+     '指定初始化器 .member = value（G-DI-1，未实现）',
+     'struct D { int a; int b; };\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct D d = { .b = 2, .a = 3 };\n'
+     '    return d.a + d.b;\n'
+     '}\n'),
+    # ---- G-CL-1: 复合字面量（未实现，FAIL 跟踪项） -----------------------
+    ('406-compound-literal.c', 'initializer', 'FAIL',
+     '复合字面量 (int[]){1,2,3}（G-CL-1，未实现）',
+     'int ce_main(int argc, char **argv) {\n'
+     '    int *p = (int[]){1, 2, 3};\n'
+     '    return p[1];\n'
+     '}\n'),
 ]
 
 

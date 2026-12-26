@@ -1,0 +1,4 @@
+tier0 ns_datetime OK
+
+[ce_sim] steps=3987 rc=91
+[ce_sim] wrote RESULT.DAT (21 bytes)

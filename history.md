@@ -31,3 +31,8 @@ CatOS[v2.96][易错点] 多 subagent 共用同一 worktree 时，`git status --s
 CatOS[v2.96][易错点] cc 表达式 cast 的括号类型白名单原本只认 char/float/double/int/void/unsigned + typedef 别名；`(long)`/`(long long)`/`(short)`/`(signed)` 会被当成标识符报 `undeclared name [token: id 'long']`。修法：gen_postfix 的 cast 识别块补 long/long long/short/signed，并消费尾随宽度词（int/long/long long/short/char/signed）。i386 ILP32 下 long/short 落 32 位 int cast 路径；long long 的 64 位截宽本轮未做运行验证，conformance 暂无 long-long cast 用例。
 CatOS[v2.96][易错点] cc const 口径：`const char *p` 的 const 限定解引用物，指针对象自身仍可变。parse_func 登记形参原来把 pconst 直传 local_new，导致 `p++`/`p =` 被报 `assignment to const object`；修法与局部/全局声明一致，传 `ptr ? 0 : pconst`。
 CatOS[v2.96][易错点] cc 的 `#include` 解析目录是相对 CWD（`include/cc_std/`、源文件目录、`/SRC/`），编译探针必须在 worktree 根目录跑 cc_host；在探针子目录运行会误报 `preprocess: include not found`，先换根目录再判头文件缺失。
+CatOS[v2.97][易错点] cc 条件编译门控：`pp_process()` 的 `#define`/`#undef` 分支体必须像 `#include` 分支一样先判 `pp_cond_skip()` 再注册宏；跳过分支里的宏若写进宏表会污染后续展开。`#ifdef/#if/#else/#endif` 本身仍要无条件执行以维护条件栈，不能一起跳过。
+CatOS[v2.97][易错点] cc 变参 va_arg 指针槽错位：根因是 `parse_type` 星号循环只递增 `is_ptr` 没改 `sz`，`char *` 的 sz 仍是 pointee 大小 1。**不要**在星号循环里直接 `*sz=4`（会破坏 rt_snprintf 只写出首字符），正确修法只在 va_arg builtin 步进处取 `step = aptr ? 4 : asz`（指针槽按 4 字节）。
+CatOS[v2.97][易错点] cc 宿主 shim 解析本地头依赖 argv[1] 的相对路径目录：`g_src_dir` 取 argv[1] 末个 `/` 前缀，file_read 对绝对路径探测不到，传绝对路径作源文件会误报 `preprocess: include not found`。跑 cc_host 一律在 worktree 根目录用相对源/相对输出路径。
+CatOS[v2.97][易错点] 标准头/垫片注释里不能写 `*/`：块注释中 `FILE*/fopen` 的 `*/` 会提前闭合注释，后面的标识符被当代码解析，报 `lexer: bad character`。写头文件注释避免在单词间用星号。
+CatOS[v2.97][易错点] cc 单 TU 无法在 `.c` 里 `#include "x.c"`：递归 include 撑爆预处理缓冲（preprocess buffer full）。可验收做法是构建脚本把逐字 .c 文本与驱动文本拼接成生成物 combined.c（逐字源不动），而不是改源文件。

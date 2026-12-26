@@ -114,3 +114,13 @@
 - **本轮已修 cc 缺口**：G-CAST-1 cast 到 long/long long/short/signed 及尾随宽度词（long long 64 位截宽未验证）；G-CONST-1 指针形参 const 误标对象 const（改 `ptr ? 0 : pconst`）。回归：conformance 401/401 FAIL=0，宿主 cc 自解析 rc=0。
 - **仍未修语言缺口**：G-PP-1 跳过分支宏污染、G-VA-1 变参 `%s` 后 int 槽错位、G-FP-1 数组元素 fptr 调用、G-DI-1 指定初始化器、G-CL-1 复合字面量；`static inline/restrict/VLA/跨 TU/字面量拼接` 待核。
 - **可运行证据**：P1 样例 rc=89（`sum=62 best=27`）；Northstar  lifted 日期/解析模块 rc=91（`d2=20813 ms=45045500`，参考值独立对拍）。逐字 Northstar 源编译 FAIL（预处理 include not found）。不宣称 Northstar 已可编译。
+
+### v2.97 cc 北极星 Tier-0（2026-12-26，分支 exp/cc-chrome；证据 artifacts/review/v296-cc-northstar/）
+
+- **Tier-0 验收通过**：逐字 `src/datetime.c` + `datetime.h`（与只读镜像 diff 一致）在 CatOS cc 下编译，ce_sim rc=91，`RESULT.DAT=d2=20813 ms=45045500`（21 B）；第二个真实验收样例。复现 `sh artifacts/review/v296-cc-northstar/scripts/run_tier0.sh`。逐字源与 CatOS shim 分开：驱动 `tier0/src/tier0_main.c`、垫片 `include/cc_std/glib.h`、运行时 `cc_rt.h`。
+- **已修 cc 缺口**：G-PP-1（条件编译跳过分支内 `#define`/`#undef` 仍注册宏 → `pp_process()` 包 `if (!pp_cond_skip())` 门控）；G-VA-1（变参 `%s` 指针槽后局部 int va_arg 错位 → va_arg 步进 `step = aptr ? 4 : asz`；勿在 parse_type 星号循环里 `*sz=4`，会破坏 rt_snprintf 单字符输出）。
+- **部分打通**：G-FP-1 函数指针数组常量下标 `fa[0](a,b)` 可用；变量下标 `fa[i](a,b)` 仍未通（索引链结束后尾随 `(` 未调度间接调用）。
+- **未修阻塞**：G-DI-1 指定初始化器（conformance 405）、G-CL-1 复合字面量（conformance 406）；二者前置依赖 `sizeof` 表达式与 `struct T *` 声明符类型打通。
+- **标准头/垫片 v1**：新增 `include/cc_std/string.h`、`stdlib.h`、`stdio.h`（cc_rt 例程宏别名；stdlib 无 qsort/bsearch/exit/strtod，stdio 无 FILE 流）与 `glib.h`（glib-lite v1：标量类型、TRUE/FALSE、g_malloc/free/realloc/strdup/strndup/snprintf、g_ascii_*；无 GString/GPtrArray/GHashTable/GList，受限于 sizeof 与结构声明符）。
+- **cc 约束备忘**：单 TU 无链接器；`.c` 内 `#include "x.c"` 会让预处理器递归撑爆缓冲，Tier-0 改用脚本把逐字 .c 文本与驱动拼接成生成物 `tier0_combined.c`；cc 读取本地头依赖相对 CWD 的源文件目录，传绝对路径作 argv[1] 时宿主 shim 的本地 include 探测不到（include not found），编译命令用相对路径。
+- **回归基线**：conformance 406 例 PASS=404 FAIL=2（405/406 跟踪项），既有 401 基线不回退；宿主 cc 自解析通过。

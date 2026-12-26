@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-26 10:33:35
+- 运行时间: 2026-12-26 11:17:22
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **401**
-- 实际 PASS: **401**；实际 FAIL: **0**
+- 用例总数: **406**
+- 实际 PASS: **404**；实际 FAIL: **2**
 
 > 判定口径：编译级 + M1b 起带 `* exit: N` 的用例经 `tests/ce_sim.py`（宿主 CE/x87 模拟器）运行并校验 ce_main 返回值。PASS = 编译成功且（有 exit 时）运行返回期望值；reject 用例要求编译拒绝。基线 FAIL 数保留为历史对照，不美化。
 
@@ -411,3 +411,8 @@
 | 399 | `399-struct-call-init.c` | struct-member | PASS | **PASS** | 219 | rc=7 expect=7 | - |
 | 400 | `400-struct-chain-assign.c` | struct-member | PASS | **PASS** | 199 | rc=24 expect=24 | - |
 | 401 | `401-scalar-chain-assign.c` | arith-promotion | PASS | **PASS** | 126 | rc=33 expect=33 | - |
+| 402 | `402-pp-cond-skip-define.c` | preprocessor | PASS | **PASS** | 0 | compile-reject | cc: line 7: undeclared name [token: id 'M'] |
+| 403 | `403-va-mixed-pointer-int.c` | variadic | PASS | **PASS** | 7216 | rc=7 expect=7 | - |
+| 404 | `404-fptr-array-num-index.c` | function-pointer | PASS | **PASS** | 256 | rc=41 expect=41 | - |
+| 405 | `405-designated-initializer.c` | initializer | FAIL | **FAIL** | 0 | - | cc: line 8: bad constant expression [token: punct .] |
+| 406 | `406-compound-literal.c` | initializer | FAIL | **FAIL** | 0 | - | cc: line 7: undeclared name [token: id 'int'] |
