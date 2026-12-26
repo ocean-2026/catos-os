@@ -1,0 +1,204 @@
+## source tree: /home/user/src/northstar-web-browser-main
+## top-level commit (if a git checkout):
+(not a git checkout)
+
+== total files ==
+581
+== files by extension ==
+    156 h
+    151 c
+     43 lang
+     30 sh
+     25 md
+     21 svg
+     21 html
+     19 txt
+     13 patch
+     11 yml
+     11 js
+     11 build
+      6 py
+      6 json
+      5 wrap
+      4 ps1
+      3 in
+      2 xml
+      2 spec
+      2 options
+      2 gitignore
+      2 gif
+      1 wraplock
+      1 vcxproj
+      1 /src/web-text-lib/THANKS
+== non-C/non-H source types (expect 0 Rust / 0 C++ / 0 asm in Northstar) ==
+0
+0
+== C/H LOC, in-tree regions ==
+flat src/*.c (engine) files: 97
+flat src/*.c (engine) LOC:   220923 total
+flat src/*.h files:          87
+src/gtk/*.c LOC:               7486 total
+src/audio/*.c LOC:             3896 total
+src/web-text-lib/*.c LOC:      39062 total
+src/web-text-lib/*.h LOC:     12021 total
+subprojects/plmpeg LOC:        4450 total
+== third-party wrap pins (fetched at build, not in this tree) ==
+-- subprojects/lexbor.wrap
+[wrap-git]
+# master after v3.0.1 (no newer release), pinned to its commit for its
+# memory-safety fixes.
+url = https://github.com/lexbor/lexbor.git
+revision = c7d7c4a56296393ed4aebf6294d64cd740466af7
+depth = 1
+patch_directory = lexbor
+-- subprojects/pdfjs-dist.wrap
+[wrap-file]
+directory = pdfjs-dist-6.5.438
+source_url = https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-6.5.438.tgz
+source_filename = pdfjs-dist-6.5.438.tgz
+source_hash = 7461aefcd27c4ef0dd76f9ca5760f09466eb6b3f934432670c12132e7b3d6faa
+lead_directory_missing = true
+patch_directory = pdfjs-dist
+-- subprojects/quickjs.wrap
+[wrap-git]
+url = https://github.com/bellard/quickjs.git
+revision = 6daaa0f12ac4614ffe81376f6f86cc962d4693e7
+depth = 1
+patch_directory = quickjs
+diff_files = quickjs-external-buffer-transfer.patch, quickjs-cross-realm-compile-check.patch, quickjs-caller-realm-outside.patch, quickjs-pending-job-context.patch, quickjs-repoint-arraybuffer.patch, quickjs-reset-global-lexicals.patch, quickjs-regexp-legacy-statics.patch, quickjs-function-caller.patch, quickjs-serialize-map-set-regexp.patch, quickjs-date-parse-unicode-space.patch, quickjs-regexp-backpatch-oom.patch
+
+[provide]
+quickjs = quickjs_dep
+-- subprojects/wamr.wrap
+[wrap-file]
+directory = wasm-micro-runtime-WAMR-2.4.6
+source_url = https://github.com/bytecodealliance/wasm-micro-runtime/archive/refs/tags/WAMR-2.4.6.tar.gz
+source_filename = wasm-micro-runtime-WAMR-2.4.6.tar.gz
+source_hash = 6a8de3f74671a72698b4bd61a96c1ce8966db077b2adad7b720757cfd9caff62
+patch_directory = wamr
+diff_files = wamr-northstar.patch
+-- subprojects/wuffs.wrap
+[wrap-file]
+directory = wuffs-0.4.0-alpha.13
+source_url = https://github.com/google/wuffs/archive/refs/tags/v0.4.0-alpha.13.tar.gz
+source_filename = wuffs-0.4.0-alpha.13.tar.gz
+source_hash = 1e3c403a5741c80945d2cfcc3f917ac676de121e202e33ac7a08411bfd8d3c0f
+patch_directory = wuffs
+diff_files = wuffs-jpeg-16bit-dqt.patch
+
+[provide]
+wuffs = wuffs_dep
+== GLib call surface (engine flat src/*.c) -- top 25 ==
+   3776 g_free
+   1563 g_strdup
+   1505 g_ascii_strcasecmp
+    828 g_string_append
+    711 g_ptr_array_index
+    561 g_array_index
+    505 g_string_append_c
+    454 g_new0
+    453 g_ascii_strncasecmp
+    441 g_string_free
+    422 g_hash_table_lookup
+    417 g_ptr_array_add
+    393 g_ptr_array_free
+    390 g_strdup_printf
+    375 g_str_has_prefix
+    341 g_autofree
+    322 g_string_new
+    312 g_string_append_printf
+    268 g_array_append_val
+    251 g_hash_table_destroy
+    244 g_strndup
+    231 g_array_free
+    204 g_ptr_array_new
+    195 g_hash_table_new_full
+    189 g_get_monotonic_time
+== GLib headers included ==
+34
+== pthread usage ==
+      3 pthread_t
+      3 pthread_create
+      2 pthread_setname_np
+      2 pthread_self
+      2 pthread_attr_t
+      2 pthread_attr_setstacksize
+      2 pthread_attr_init
+      2 pthread_attr_destroy
+      1 pthread_kill
+      1 pthread_join
+      1 pthread_equal
+      1 pthread_detach
+      1 pthread_cancel
+      1 pthread_attr_setdetachstate
+== POSIX / system headers included ==
+    115 #include <string.h>
+     47 #include <math.h>
+     29 #include <stdlib.h>
+     16 #include <stdio.h>
+     10 #include <errno.h>
+      9 #include <fcntl.h>
+      7 #include <unistd.h>
+      6 #include <stdint.h>
+      6 #include <stdarg.h>
+      5 #include <time.h>
+      5 #include <stddef.h>
+      5 #include <locale.h>
+      4 #include <stdbool.h>
+      3 #include <limits.h>
+== external library headers included ==
+      5 #include <curl/curl.h>
+      4 #include <sqlite3.h>
+      3 #include <openssl/evp.h>
+      3 #include <epoxy/gl.h>
+      2 #include <zlib.h>
+      2 #include <openssl/rand.h>
+      2 #include <gst/gst.h>
+      2 #include <gst/app/gstappsink.h>
+      2 #include <fontconfig/fontconfig.h>
+      2 #include <fontconfig/fcfreetype.h>
+      1 #include <vpx/vpx_decoder.h>
+      1 #include <vpx/vp8dx.h>
+      1 #include <thai/thwchar.h>
+      1 #include <thai/thbrk.h>
+      1 #include <openssl/x509.h>
+      1 #include <openssl/rsa.h>
+      1 #include <openssl/params.h>
+      1 #include <openssl/param_build.h>
+      1 #include <openssl/opensslv.h>
+      1 #include <openssl/obj_mac.h>
+      1 #include <openssl/kdf.h>
+      1 #include <openssl/err.h>
+      1 #include <openssl/ec.h>
+      1 #include <openssl/crypto.h>
+      1 #include <openssl/core_names.h>
+      1 #include <openssl/bn.h>
+      1 #include <lexbor/url/url.h>
+      1 #include <lexbor/unicode/idna.h>
+      1 #include <lexbor/html/interfaces/template_element.h>
+      1 #include <lexbor/html/html.h>
+      1 #include <lexbor/encoding/single.h>
+      1 #include <lexbor/encoding/range.h>
+      1 #include <lexbor/encoding/multi.h>
+      1 #include <lexbor/encoding/encoding.h>
+      1 #include <lexbor/dom/dom.h>
+      1 #include <lexbor/core/base.h>
+      1 #include <hb.h>
+      1 #include <gst/video/video.h>
+      1 #include <fribidi.h>
+      1 #include <freetype/ftmm.h>
+      1 #include <epoxy/wgl.h>
+      1 #include <epoxy/egl.h>
+      1 #include <enchant.h>
+      1 #include <curl/websockets.h>
+      1 #include <avif/avif.h>
+== C language features used in flat engine sources ==
+g_autofree : 25 files
+__attribute__ : 1 files
+_Atomic|g_atomic : 14 files
+_Thread_local : 2 files
+restrict : 6 files
+va_list|stdarg : 6 files
+typeof|__typeof : 4 files
+inline : 19 files
+pthread : 3 files
