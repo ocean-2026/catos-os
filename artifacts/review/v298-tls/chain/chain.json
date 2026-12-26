@@ -1,8 +1,8 @@
 {
   "root_cn": "CatOS Test Root P384",
-  "root_der_sha256": "725f0133981cf83ee46e8c6abe4d6c2b1b16f5f104eece958229919cc17118a1",
-  "root_subject_sha256": "0f92e0e65551600396787615afa14d7a0e605bf210a76bafb247fe6148a24615",
-  "root_subject_der_len": 33,
+  "root_der_sha256": "0ef83d72097a0604fbd49a6c83d910479a8108ce3a06ff9cf691c410d8798421",
+  "root_subject_sha256": "ff59fbd04e08fa4bdf2a6d6929cc7b64589232cb7b3ae47df8c17cea48d8d9aa",
+  "root_subject_der_len": 31,
   "leaf_ok_san": "10.0.2.2",
   "leaf_mismatch_san": "other.example",
   "signature_alg": "ecdsa-with-SHA384",

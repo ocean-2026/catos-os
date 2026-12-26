@@ -87,12 +87,26 @@ def make_leaf(root_key, root_cert, san_dns, cn):
 
 
 def subject_der(cert):
-    """取 Subject 的原始 DER 字节（内核 subj_hash 的口径：SEQUENCE TLV 原样）。"""
+    """取 Subject Name 的 DER **内容**（去掉外层 0x30 tag + 长度字节）。
+
+    口径必须与内核 `tls.c::name_extract` / `tools/tls/mk_roots.py::subject_name`
+    一致：三者都对 Name SEQUENCE 的 content 做 SHA-256（der_child 返回 content
+    起点与 content 长度）。若用 `public_bytes()` 的完整 TLV（含 tag+len），
+    哈希会与内核算出的 subj_hash 不一致，导致锚点匹配失败。
+    """
     try:
-        return cert.subject.public_bytes()
+        tlv = cert.subject.public_bytes()
     except TypeError:                      # 老版本需要 backend 参数
         from cryptography.hazmat.backends import default_backend
-        return cert.subject.public_bytes(default_backend())
+        tlv = cert.subject.public_bytes(default_backend())
+    # 剥掉外层 tag 与长度字节，只留 content。
+    l = tlv[1]
+    h = 2
+    if l & 0x80:
+        n = l & 0x7f
+        l = int.from_bytes(tlv[2:2 + n], "big")
+        h = 2 + n
+    return tlv[h:h + l]
 
 
 def c_array(b, per=12):
