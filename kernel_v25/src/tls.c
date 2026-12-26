@@ -21,6 +21,7 @@
 #include "../include/deflate.h"
 #include "serial_log.h"
 #include "third_party/uecc/uECC.h"
+#include "../include/tls_p384.h"
 
 static int xstrlen(const char *s) { int n = 0; while (s[n]) n++; return n; }
 
@@ -400,6 +401,18 @@ static int der_read_int(const uint8_t *d, int len, int *off, uint8_t out[32]) {
     return 0;
 }
 
+/* Pull one INTEGER, right-justified into 48 big-endian bytes (P-384). */
+static int der_read_int48(const uint8_t *d, int len, int *off, uint8_t out[48]) {
+    uint8_t tag; int vo, vl;
+    if (der_child(d, len, off, &tag, &vo, &vl) != 0 || tag != 0x02) return -1;
+    int p = vo;
+    while (vl > 1 && d[p] == 0) { p++; vl--; }
+    if (vl > 48) return -1;
+    for (int i = 0; i < 48; i++) out[i] = 0;
+    memcpy(out + 48 - vl, d + p, vl);
+    return 0;
+}
+
 static int oid_eq(const uint8_t *v, int vl, const uint8_t *oid, int ol) {
     return vl == ol && memcmp(v, oid, ol) == 0;
 }
@@ -407,6 +420,7 @@ static int oid_eq(const uint8_t *v, int vl, const uint8_t *oid, int ol) {
 /* DER OID value bytes (content only, no 06 tag). */
 static const uint8_t OID_RSA_ENC[]  = {0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x01};
 static const uint8_t OID_SECP256R1[]= {0x2a,0x86,0x48,0xce,0x3d,0x03,0x01,0x07};
+static const uint8_t OID_SECP384R1[]= {0x2b,0x81,0x04,0x00,0x22};          /* 1.3.132.0.34 secp384r1 */
 static const uint8_t OID_EC_PUBKEY[]= {0x2a,0x86,0x48,0xce,0x3d,0x02,0x01};   /* 1.2.840.10045.2.1 id-ecPublicKey */
 /* Certificate signatureAlgorithm OIDs (RSA PKCS#1 v1.5, ECDSA). */
 static const uint8_t OID_RSA_SHA1[]   = {0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x05}; /* 1.2.840.113549.1.1.5 */
@@ -438,6 +452,8 @@ typedef struct {
     uint8_t  rsa_n[256]; int rsa_nlen;
     uint8_t  rsa_e[8];   int rsa_elen;
     uint8_t  ec_pub[64];                       /* ECDSA P-256 X||Y */
+    int      ec_is_p384;                        /* 1: ec_pub384 holds a P-384 key; 0: P-256 ec_pub */
+    uint8_t  ec_pub384[96];                    /* ECDSA P-384 X||Y (48+48) */
     uint8_t  subj_hash[32];                    /* SHA256 over Name DER */
     uint8_t  issuer_hash[32];
     char     cn[96];
@@ -549,8 +565,13 @@ static int spki_parse(const uint8_t *spki, int spki_len, tls_cert_t *c) {
     {
         uint8_t pt; int pvo, pvl;   /* consume NULL (RSA) or namedCurve (EC) param if present */
         if (der_child(spki, a_vo + a_vl, &ooff, &pt, &pvo, &pvl) == 0 && is_ec && pt == 0x06) {
-            /* v2.91.1 #244: only secp256r1 named curve is supported by uECC */
-            if (!oid_eq(spki + pvo, pvl, OID_SECP256R1, 8)) return -1;
+            if (oid_eq(spki + pvo, pvl, OID_SECP384R1, 5)) {
+                c->ec_is_p384 = 1;
+            } else if (oid_eq(spki + pvo, pvl, OID_SECP256R1, 8)) {
+                c->ec_is_p384 = 0;
+            } else {
+                return -1;
+            }
         }
     }
     /* subjectPublicKey BIT STRING (sibling after the alg SEQUENCE) */
@@ -568,6 +589,11 @@ static int spki_parse(const uint8_t *spki, int spki_len, tls_cert_t *c) {
         c->rsa_elen = spki_read_int(key, a_vo + a_vl, &roff, c->rsa_e, 8);
         if (c->rsa_elen < 0) return -1;
         c->is_rsa = 1;
+    } else if (c->ec_is_p384) {
+        /* EC point: 0x04 || X(48) || Y(48) for secp384r1 */
+        if (key_len != 97 || key[0] != 0x04) return -1;
+        memcpy(c->ec_pub384, key + 1, 96);
+        c->is_rsa = 0;
     } else {
         /* EC point OCTET STRING content: 0x04 || X(32) || Y(32) */
         if (key_len != 65 || key[0] != 0x04) return -1;
@@ -797,6 +823,16 @@ static int ecdsa_decode_rs(const uint8_t *sig, int siglen, uint8_t rs[64]) {
     return 0;
 }
 
+/* P-384: decode ECDSA signature SEQUENCE into two 48-byte scalars. */
+static int ecdsa_decode_rs384(const uint8_t *sig, int siglen, uint8_t r[48], uint8_t s[48]) {
+    int off = 0; uint8_t tag; int vo, vl;
+    if (der_child(sig, siglen, &off, &tag, &vo, &vl) != 0 || tag != 0x30) return -1;
+    off = vo;   /* rewind to SEQUENCE content */
+    if (der_read_int48(sig, siglen, &off, r) != 0) return -1;
+    if (der_read_int48(sig, siglen, &off, s) != 0) return -1;
+    return 0;
+}
+
 /* Compute the digest matching a certificate signatureAlgorithm; returns the
  * digest length (20/32/48/64).  Unknown algorithms fall back to SHA-256. */
 static int sig_alg_digest(int alg, const uint8_t *data, int dlen, uint8_t *out) {
@@ -825,6 +861,14 @@ static int verify_ecdsa(const uint8_t pub[64], const uint8_t *digest, int digest
      * (ECDSA leftmost n-bit truncation, per ANSI X9.62). */
     unsigned hs = digest_len < 32 ? (unsigned)digest_len : 32u;
     return uECC_verify(pub, digest, hs, rs, uECC_secp256r1()) ? 0 : -1;
+}
+
+/* P-384 ECDSA verify (secp384r1) through the standalone tls_p384 module. */
+static int verify_ecdsa_p384(const uint8_t pub[96], const uint8_t *digest, int digest_len,
+                             const uint8_t *sig, int siglen) {
+    uint8_t r[48], s[48];
+    if (ecdsa_decode_rs384(sig, siglen, r, s) != 0) return -1;
+    return tls_p384_ecdsa_verify(pub, digest, digest_len, r, s) == 1 ? 0 : -1;
 }
 
 /* RSA verify with the modulus zero-padded to the 256-byte RSA-2048 width so
@@ -859,6 +903,9 @@ static int cert_signed_by(const tls_cert_t *child, const tls_cert_t *parent) {
     if (parent->is_rsa)
         return rsa_verify_padded(parent, child->cert_sig, child->cert_siglen,
                                  digest, dl, child->sig_alg);
+    if (parent->ec_is_p384)
+        return verify_ecdsa_p384(parent->ec_pub384, digest, dl,
+                                 child->cert_sig, child->cert_siglen);
     return verify_ecdsa(parent->ec_pub, digest, dl, child->cert_sig, child->cert_siglen);
 }
 
@@ -871,6 +918,8 @@ static int leaf_verify_ske(const tls_cert_t *leaf, const uint8_t *params, int pl
     sha256(digest, params, plen);
     if (leaf->is_rsa)
         return rsa_verify_padded(leaf, sig, siglen, digest, 32, SIG_RSA_SHA256);
+    if (leaf->ec_is_p384)
+        return verify_ecdsa_p384(leaf->ec_pub384, digest, 32, sig, siglen);
     return verify_ecdsa(leaf->ec_pub, digest, 32, sig, siglen);
 }
 
