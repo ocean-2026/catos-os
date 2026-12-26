@@ -80,7 +80,7 @@ git clone --depth 1 https://github.com/Nothing-Left2024/CatOS-Next /tmp/CatOS-Ne
 - 块 kind 枚举 `include/gui/block.h` 的 `blk_kind`，同样 append-only。
 - 实例注册 `src/gui/registry.c`：`GUI_REG_CAP` 槽位、`k_inst_kinds[]` 单表、`inst_register` 拒收未登记 kind。
 - 几何唯一写者 `src/gui/layout.c`；合成唯一写者 `src/gui/compose.c` 的 `mark_subtree_paint` / `paint_before` / `sort_paint`；像素出口只有画布通道。
-- 门禁入口 `tools/gate_all.sh`；门禁清单由脚本内 `GATES=` 一行定义（当前 **21 项**：`ce e3 vprobe locktest pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link playwav playedge smp netproof animcontent bootlogin`）。`install-boot` **单列、不进这套清单**（用户 2026-12-13 拍板），论序为第 22 门。
+- 门禁入口 `tools/gate_all.sh`；门禁清单由脚本内 `GATES=` 一行定义（当前 **21 项**：`ce e3 vprobe locktest pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link playwav playedge smp netproof animcontent bootlogin`）。`install-boot` **单列、不进这套清单**（用户 2026-12-13 拍板）；按总数计它是第 22 门。
 - 证据目录 `artifacts/gate/<YYYYmmdd-HHMMSS>/`（入库）；ISO/bin/pe/o/ce **不入库**。
 - 文档：`docs/developer/` 15 篇是入口；`docs/developer/11-roadmap.md` 是批次真相源；`docs/developer/90-待办/全局待办总表.md` 线 I 是 install/Settings/组件三项的记档；`docs/developer/92-经验与判例/CatOS-内核问题清单.md` 是缺陷与判例编号库；`docs/developer/92-经验与判例/history.md` / `docs/developer/92-经验与判例/experience.md` 是易错点与经验。
 
