@@ -2578,11 +2578,40 @@ static void gen_postfix(void) {
                 g_ti++; g_ti++; g_ti++;
             }
         }
+        if (idx >= 0) {
+            if (at_op(OP_LP)) {
+                g_ti++;                               /* ( */
+                int n = push_args();
+                e_mov_eax_ebp(s->off + idx * 4);
+                ob8(0xFF); ob8(0xD0);                 /* call eax */
+                e_add_esp(n * 4);
+                g_ex_psz = 0;            /* call result is a scalar, not a pointer */
+                g_ex_fp = (s->kind == SY_FPTR) ? s->is_fp : 0;
+                g_ex_pfp = 0; g_ex_pdepth = 0; g_ex_bsz = 0;
+                return;
+            }
+        } else if (at_op(OP_LSB) && peek_op(2, OP_RSB) && peek_op(3, OP_LP)) {
+            /* variable / non-constant index into an fptr array: fa[i](...).
+             * Walk the chain to the element address, save it across argument
+             * evaluation, reload the fptr and indirect-call through it.
+             * Plain `p[i]` rvalues (no trailing call) keep the shared tail. */
+            gen_lvalue(s, 0);
+            g_ti++;                                   /* ( */
+            ob8(0x89); ob8(0xC2);                     /* edx = element address */
+            int n = push_args();
+            ob8(0x89); ob8(0xD0);                     /* eax = element address */
+            e_ld_eax_ptr();                           /* eax = fptr target */
+            ob8(0xFF); ob8(0xD0);                     /* call eax */
+            e_add_esp(n * 4);
+            g_ex_psz = 0;
+            g_ex_fp = (s->kind == SY_FPTR) ? s->is_fp : 0;
+            g_ex_pfp = 0; g_ex_pdepth = 0; g_ex_bsz = 0;
+            return;
+        }
         if (at_op(OP_LP)) {
             g_ti++;                                   /* ( */
             int n = push_args();
-            if (idx >= 0) e_mov_eax_ebp(s->off + idx * 4);
-            else gen_lvalue(s, 1);                    /* eax = function pointer */
+            gen_lvalue(s, 1);                    /* eax = function pointer */
             ob8(0xFF); ob8(0xD0);                     /* call eax */
             e_add_esp(n * 4);
             g_ex_psz = 0;            /* call result is a scalar, not a pointer */
