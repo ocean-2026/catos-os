@@ -353,6 +353,11 @@ typedef struct catos_api {
     int      (*snd_play_ex)(const void *pcm, int frames, int rate, int fmt_ch);      /*103*/
     uint32_t (*snd_caps)(void);                                                      /*104*/
     int      (*snd_volume)(int pct);                                                 /*105*/
+    /* v2.96 G3: monotonic clock, slot 106 (append-only).  clock_ms() returns
+     * kernel uptime in milliseconds (monotonic since boot, never rolls back);
+     * the adapter maps GLib g_get_monotonic_time() / CLOCK_MONOTONIC onto it.
+     * No args; old binaries do not index the slot. */
+    uint32_t (*clock_ms)(void);                                                      /*106*/
 } catos_api_t;
 
 /* snd_info() selectors.  Kept in the user-visible header so CE apps do

@@ -1664,3 +1664,9 @@ RESULT = GREEN
 - **32 位 PSE、无 PAE，物理寻址上限 4 GiB**：`cpu_paging_enable()` 只开 PSE 4MB 大页；>4GiB 的 RAM 不可达。内存映射只取 multiboot `mem_lower/mem_upper`（flags bit1），**未遍历 mmap 表**（flags bit6），PCI hole（约 3.5–4GiB）以上高区内存不枚举（deferred，未改）。
 - **固定内存大头**：内核堆虚拟窗口 8192 页 ≈ 32MiB（`kvheap.c`）；滚动回滚 `SB` 固定 8MB（`render.c` 10000 行 × 列）；GUI shadow 1280×1024×3=3.75MB；surface 池预算 8MB。32/48MB 降级（surface 失败 `deg=1` 任务栏不画），**64MB 最小可行**，推荐 128–256MB，舒适 256MB+。
 - **交互节拍**：`gui_idle_step()` 新增 `mouse_queue_depth()`（`mouse.c` 事件环深度，单生产者 IRQ12/单消费者任务）+ `kb_key_pending()` 待处理判定；键鼠排队时帧门控 3→1 tick，静止仍 3 tick。空闲吞吐不回归；合成空桌面短窗口未观测到活动帧率抬升（受 ~19ms/帧渲染吞吐限制），属输入延迟门控缩短，非渲染提速。
+
+### v2.96 Northstar 平台缺口 G3/G7 小步修复（2026-12-26，分支 `research/northstar`，待主线门禁并入）
+
+- **G3 单调时钟（已修-内核侧）**：CE ABI 追加槽 106 `clock_ms()`（append-only），`task.c` 枚举 `SYS_CLOCK_MS` / nargs 0 / dispatch 返回 `uptime_ms()`（开机单调 ms，不回卷），供适配层映射 GLib `g_get_monotonic_time()` / `CLOCK_MONOTONIC`。回归：`tests/v296_g3_clock_ms_probe.py` 经 `ce_sim` rc=91，日志 `artifacts/review/v296-northstar/g3_clock_ms_probe.log`。time 格式化/本地化后置。
+- **G7 非阻塞 RX（已修-内核侧）**：`netstack.c`/`net.h` 新增 `net_tcp_readable()`、`net_tcp_recv_nb()`，只 drain 已有缓冲、不 poll/yield；既有阻塞 `net_tcp_recv(buf,max,ticks)` 保留。回归：`tests/v296_g7_net_nb_probe.py`（对象编译 + 符号导出 + 非阻塞属性断言），日志 `artifacts/review/v296-northstar/g7_net_nb_probe.log`。CE 事件循环/多路复用/多句柄 socket syscall 后置。
+- 其余 G1/G2/G4/G5/G6/G8/G9/G10/G12/G13/G14/G15/G16 挂账三态表见工作副本根目录 `CatOS-内核问题清单.md`「v2.96 Northstar 平台缺口」小节。本轮未重建 ISO、未跑客态 QEMU；并入主线前须过完整 build.sh + ISO + guest 回归。

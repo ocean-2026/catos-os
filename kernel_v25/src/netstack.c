@@ -362,6 +362,29 @@ void net_tcp_reset(void) {
 int net_tcp_active(void) { return tcp.active; }
 int net_tcp_rxlen(void)  { return tcp.rcv_buf_len; }
 
+/* v2.96 G7: nonblocking RX hooks for a future CE event loop / adapter.
+ * These never poll the NIC and never yield: they only drain whatever the
+ * incoming path has already buffered.  The buffered bytes are the same
+ * rcv_buf the blocking net_tcp_recv() drains, so mixing the two is safe. */
+int net_tcp_readable(void) { return tcp.active && tcp.rcv_buf_len > 0; }
+
+int net_tcp_recv_nb(uint8_t *buf, int max) {
+    if (buf == 0 || max <= 0) return -1;
+    int n = 0;
+    while (tcp.rcv_buf_len > 0 && n < max) {
+        int take = tcp.rcv_buf_len;
+        if (take > max - n) take = max - n;
+        memcpy(buf + n, tcp.rcv_buf, take);
+        int rem = tcp.rcv_buf_len - take;
+        for (int i = 0; i < rem; i++) tcp.rcv_buf[i] = tcp.rcv_buf[take + i];
+        tcp.rcv_buf_len = rem;
+        n += take;
+    }
+    if (n > 0) return n;
+    if (!tcp.active) return -1;
+    return 0;
+}
+
 static void tcp_server_handle(const uint8_t *ip, const uint8_t *t,
                               uint8_t flags, uint32_t seq, uint32_t ack,
                               uint32_t seglen);   /* v2.71 fwd decl */

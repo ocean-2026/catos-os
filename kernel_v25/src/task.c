@@ -1146,6 +1146,7 @@ enum {
     SYS_POSIX_WAITPID,
     /* v2.84 audio-v3: unified PCM playback (append-only; slots 103..105). */
     SYS_SND_PLAY_EX, SYS_SND_CAPS, SYS_SND_VOLUME,
+    SYS_CLOCK_MS,   /* v2.96 G3: monotonic uptime-ms, slot 106 (append-only) */
     SYS_COUNT
 };
 #define SYS_LS_NEXT 1000
@@ -1237,7 +1238,7 @@ static void build_vsyscall_page(uint8_t *page) {
         /*96*/0,                                    /* thread_switches() */
         /*97*/2, /*98*/4, /*99*/1,                /* setlocale / locale_query / locale_ctype */
         /*100*/0, /*101*/3, /*102*/3,            /* posix fork / exec / waitpid */
-        /*103*/4, /*104*/0, /*105*/1,            /* snd_play_ex / caps / volume */    };
+        /*103*/4, /*104*/0, /*105*/1, /*106*/0,  /* snd_play_ex/caps/volume + clock_ms */    };
     uint32_t taddr[SYS_COUNT];
     /* Overflow segment: thunks that do not fit segment A go into the gap
      * right after the API table (16-byte aligned), before the ls thunk. */
@@ -3393,6 +3394,10 @@ void isr_syscall(int_frame_t *f) {
     case SYS_SND_VOLUME:
         if (!aud_ok) { ret = (uint32_t)-13; break; }
         ret = (uint32_t)snd_volume((int)a1);
+        break;
+    case SYS_CLOCK_MS:
+        /* v2.96 G3: monotonic uptime-ms since boot; no args, no audit gate. */
+        ret = uptime_ms();
         break;
     /* ---- v2.12: 24bpp truecolour drawing ----------------------------
      * The framebuffer is never mapped into a ring3 page directory.  Both
