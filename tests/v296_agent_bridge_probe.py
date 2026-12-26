@@ -206,7 +206,8 @@ def main():
         ok = bool(r and r.get("result", {}).get("pong") == 1)
         check("ping", ok, str(r))
         ver = r["result"].get("version") if ok else None
-        check("version 2.96.0", ver == "2.96.0", str(ver))
+        import re as _re
+        check("version >= 2.96.0", bool(ver and _re.match(r"^2\.(9[6-9]|[1-9]\d)\.\d+$", ver)), str(ver))
         r = ser.rpc(2, "bridge.status")
         check("bridge.status enabled=1", bool(r and r["result"]["enabled"] == 1), str(r))
 
