@@ -1,124 +1,110 @@
 # CatOS
 
-一个面向 32 位 x86 的实验性操作系统内核，目标是向**可通用命令行操作系统**挺进
-（路线图见 `docs/临时废弃/ROADMAP-通用操作系统.md`）。内核以 GRUB El Torito no-emulation ISO
-引导启动，用户态 CE（CatOS Executable）应用通过一组**只增不改（append-only）** 的
-ABI 表（v2.81 起 72 槽，P3 声明式块 ABI 追加 72..76）与内核通信。当前最新版本 **v2.82**。
-**文档总入口：[`docs/README.md`](docs/README.md)** —— 开发者/用户/历史版本/临时废弃四类。开发者文档入口：[`docs/developer/README.md`](docs/developer/README.md)（本表能力更新到 v2.82，块化 GUI 与后续能力以开发者文档为准）。
+**官方 CatOS 的 32 位 i386 发行版**：内核态块化 GUI + CE 应用生态 + 21 道门禁 + 每版可交付 ISO。
 
-**代理总则：[`AGENTS.md`](AGENTS.md)** —— 所有参与本项目的代理开工先读：红线、构建与门禁口径、批次与协作、交付规范、判例速查、官方版（`Nothing-Left2024/CatOS-Next`）学习协议。
+当前版本 **v2.97.0**（2026-12-26）· 上游官方版 [Nothing-Left2024/CatOS-Next](https://github.com/Nothing-Left2024/CatOS-Next)（Apache-2.0）
 
-## 能力一览
+> **关系口径**：上游是**官方版本**，本仓库是它的**发行版（distribution）**。同一代 32 位 i386 + GRUB Multiboot 1 内核路线上，发行版额外提供块化 GUI 桌面、CE 应用集、门禁体系、安装/设置与交付流程。我们不直接 merge 上游，只做"读、学、试、记"的能力级借鉴。
 
-| 领域 | 能力 |
+<!--
+对外首屏截图位（建议 2 张 + 1 段 10 秒 GIF，放在 docs/assets/ 下）：
+![桌面](docs/assets/desktop.png)
+![浏览器打开 https 站点](docs/assets/browser-https.png)
+-->
+
+## 30 秒跑起来
+
+```sh
+qemu-system-i386 -cdrom catos-v2.97.0.iso -m 256 -hda catos_disk.img
+```
+
+启动即 root 登录（提示符 `root@catos:/$`）。常用：`help` / `ls` / `cat` / `run` / `caps` / `faultinfo` / `fsck` / `curl` / `webdump`；桌面用 `gui` 启动。
+
+## 能力一览（v2.97.0）
+
+| 域 | 现状 |
 |---|---|
-| 进程 | 多任务、spawn/wait、管道、`>`/`>>` 重定向、ELF32 PIE+ASLR 加载器 |
-| 文件系统 | FAT32（双 FAT、脏扇区增量写、mount 时镜像自检 + `fsck`）、Unix 式 uid/gid/mode ACL |
-| 用户 | 多用户账户（`/etc/passwd`）、7 位能力位（CAP_NET/KILL/FSADMIN/AUDIO/USERADM/DEVICE/SYS）、初始用户 root、`su`/`login`/`useradd`/`chmod`/`chown` |
-| 诊断 | 致命故障记录（向量/ring/任务/eip/CR2）+ `faultinfo` 命令、`panic()` 统一入口 |
-| 图形 | VGA 文本 + 800x600 24 位真彩，双后端（QEMU/Bochs VBE dispi 24bpp、VMware SVGA II 32bpp XRGB 承载 RGB24），用户态绘图 ABI（gfx_info/rect/blit）；`vbe` / `vbe24` / `gfx24` / `svgainfo` |
-| 音频 | Sound Blaster 16（ISA DMA）PCM 驱动 |
-| 网络 | 用户态网络栈（curl/netinfo 等应用，能力位门控）+ DHCP 客户端（VMware NAT 可用）+ TCP 服务端（v2.71 `sshd`：OpenSSH/paramiko 可直连 CatOS shell；v2.72 开机自启动 + host key 持久化） |
-| 安全 | 二进制注册表 hive、命令契约（POSIX 风格参数校验）、能力策略/审计、CPKG02 签名包（RSA-512） |
-| 应用 | 22+ 内置 CE 应用（node.js 子集解释器、微型 C 编译器 cc、ocntools 工具箱（文件管理器/十六进制编辑/搜索/版本控制）、adofai 音游、calc、curl…）；应用可从磁盘分发，内核内嵌副本仅作 fallback；`pkg install/remove` 装卸签名扩展 |
-| 包管理 | 本地 `/pkg/` 仓库 + v2.70 远程仓库：`pkg repo [URL]` / `pkg update` / `pkg fetch NAME\|URL`，HTTP 拉签名包后验签安装（二进制安全下载 `net_http_download`） |
-| 桌面 | 可拆卸图形桌面扩展（v2.69 P1 已落地，见 `docs/developer/93-设计规格/gui/CDE-模块化设计.md`）：`desktop.ce` 纯用户态桌面经 `pkg install/remove desktop` 装卸，内核只提供鼠标原语(gotoxy/gfx)+通用图形原语；新增 CE 槽 66..68 mouse_x/y/buttons |
+| 进程与内存 | 多任务、spawn/wait、管道、`>`/`>>` 重定向、ELF32 PIE + ASLR；Linux-ABI 加载器含 mmap/mprotect/munmap、`posix fork/exec/waitpid`。⚠️ fork 仍整页复制（无 COW）、`MAX_TASKS=16`、匿名 `mmap2` 有 `-ENOMEM` 缺陷 |
+| 文件系统 | FAT32（双 FAT、脏扇区增量写、mount 自检、只读全卷 `fsck`）；Unix 式 uid/gid/mode ACL；MBR 分区。⚠️ 无 GPT、无事务日志 |
+| 用户与权限 | `/etc/passwd` 多用户、7 位能力位（CAP_NET/KILL/FSADMIN/AUDIO/USERADM/DEVICE/SYS）、`su`/`login`/`useradd`/`chmod`/`chown`/`caps` |
+| 图形桌面 | 800×600 24bpp，双后端（QEMU/Bochs VBE、VMware SVGA II 32bpp）；块化桌面（块树几何、层叠、脏位、合成单写者、画布唯一像素出口）；三套主题（Original/Fresh/Upstream）+ 高对比、四形光标、任务栏/开始菜单、任务管理器（PCB + GUI 会话合并）、玻璃合成零损伤跳帧 |
+| 网络与 TLS | 用户态网络栈 + e1000/PCnet；DHCP；TCP 服务端 `sshd`（OpenSSH/paramiko 可直连 shell）；TLS 1.2（SHA-1/256/384/512、RSA、ECDSA-P256，P-384 在途）+ **115 个内置根锚点** + 完整链/主机名/有效期校验，真站验证 15/15 |
+| 安全 | 能力位策略与审计、命令契约（POSIX 风格参数校验）、二进制注册表 hive、CPKG02 RSA-512 签名包 |
+| 工具链 | 自带 `cc`（C 编译器）conformance **404/406**；`clang-14 + ld.lld-14` 交叉编译 CE 客态 8/8；Rust `no_std`（BrkAlloc + BTreeMap，`--gc-sections` 1.12 MiB → 21 KiB）；`glib-lite v1`；Northstar Tier-0 `datetime.c` 逐字编译并在客态通过日期断言 |
+| 应用 | 内核态 GUI：终端 / 文件管理 / 设置 / 浏览器 / 记事本 / 计算器 / 任务管理器 / 图片。CE 源码 78 个（`kernel_v25/extapp/`），ISO 只装白名单 8 个（`vprobe e3probe cc allocprobe heaptest hw hello captest`） |
+| 智能体桥 | `agentd` M1：COM1 行式 JSON-RPC，`screen.capture`（RLE+base64+光标）、`input.mouse/key`、`window.list`、`app.launch`、急停 `Ctrl+Alt+X`、审计环；46/46 |
+| 门禁 | `tools/gate_all.sh` **21 门**（ce / e3 / vprobe / locktest / pixel / drag / dedup / kinds / stack×6 / link / playwav / playedge / smp / netproof / animcontent / bootlogin）+ 单列 `install-boot`；每份日志首行绑定 `kernel.pe` 的 sha256 |
 
-## 文档索引
+## 三条架构不变量（本项目的核心资产）
 
-- [`docs/README.md`](docs/README.md) —— **文档总入口：开发者 / 用户手册 / 历史版本 / 临时废弃**
-- [`docs/developer/README.md`](docs/developer/README.md) —— **开发者文档入口（架构/上手/代码地图/GUI 契约/构建/门禁/排错）**
-- [`docs/developer/90-待办/全局待办总表.md`](docs/developer/90-待办/全局待办总表.md) —— **当前待办与承诺回填**
-- [`docs/developer/91-上游学习/README.md`](docs/developer/91-上游学习/README.md) —— 官方 `Nothing-Left2024/CatOS-Next` 学习与设备特定结论
-- [`docs/developer/92-经验与判例/README.md`](docs/developer/92-经验与判例/README.md) —— 易错点、可复用经验、内核问题清单
-- [`docs/developer/93-设计规格/README.md`](docs/developer/93-设计规格/README.md) —— GUI/ABI/网络/包/测试/战略设计规格
-- [`docs/用户手册/README.md`](docs/用户手册/README.md) —— 快捷键、图形模式、桌面自启动
-- [`docs/历史版本变更/README.md`](docs/历史版本变更/README.md) —— 全版本精华与各版本变更说明
-- [`docs/临时废弃/README.md`](docs/临时废弃/README.md) —— 旧交接/旧报告/重复稿，**不是当前事实**
-- [`docs/临时废弃/ROADMAP-通用操作系统.md`](docs/临时废弃/ROADMAP-通用操作系统.md) —— 通用化路线图（行动纲领）
-- [`docs/developer/93-设计规格/gui/CDE-模块化设计.md`](docs/developer/93-设计规格/gui/CDE-模块化设计.md) —— 可拆卸可安装图形桌面扩展
-- `kernel_v25/extapp/docs/API.txt` —— CE ABI 系统调用表（v2.14）
-- `docs/` 其余文件 —— 设计文档与历史记录；新文档先放 `docs/临时废弃/`，用完提炼
+1. **没有窗口系统，只有块树**：`layout.c` 是几何唯一写者，`compose.c` 是合成唯一写者，`cvchan.c` 是唯一像素出口；层级用 `layer`/`z` 显式表达，不靠创建顺序，不靠"看着像"。
+2. **CE ABI 只增不改**：当前 **107 槽**（索引 0..106），新版本只在尾部追加，旧二进制继续可用；`blk_kind` 同样 append-only。
+3. **门禁即证据**：构建产物 sha256 写进每份门禁日志首行，收尾断言全部日志与最终镜像一致——让"这个 ISO 被门禁验证过"成为文件事实，而不是人的记性。
+
+## 构建
+
+```sh
+sh build.sh kernel   # kernel_v25/build/kernel.bin
+sh build.sh iso      # + kernel_v25/catos.iso
+sh build.sh disk     # + catos_disk.img（预装 /bin，应用与内核解耦）
+```
+
+依赖：GNU 工具链（`gcc -m32` / `ld` / `objcopy`）、`python`，以及入库的 GRUB 引导模板 `kernel_v25/build/catos_work.iso`（**必需输入**，随仓库分发）。Windows 下的 MinGW32 显式调用方式见 `kernel_v25/build.sh` 头部注释与 `docs/developer/06-build-and-link.md`。
+
+## 测试与门禁
+
+```sh
+sh tools/gate_all.sh             # 构建 + 全 21 门
+sh tools/gate_all.sh --no-build  # 不构建，用现有 kernel.pe 只跑门禁
+```
+
+证据落 `artifacts/gate/<YYYYmmdd-HHMMSS>/`；退出码 0 = 全绿且 sha 一致，非 0 = 有门禁红/缺失/sha 不一致。`tests/` 下有 347 个探针脚本（CE 格式、客态回归、GUI 像素断言、网络/TLS 真站与负例、用户/磁盘/音频/多核）。
+
+## 项目路线
+
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| **v2.98（当前批）** | HTTPS / Links 收口：P-384 验签、Links 原生 HTTPS、HTTP 第二丢包点、GUI 浏览器解阻断、客态 SAN 真负例 | 🚧 进行中 |
+| **中期（非 64 位追平）** | 内存与进程基础（R-1b mmap2、COW fork、`MAX_TASKS=32`、多 fd 事件循环）、存储（AHCI 读写 / GPT / USB MSC / 网卡补齐）、工具链（cc 406/406、glib-lite v2） | 待办 |
+| **远期一：Northstar** | 长期目标，不是放弃项。按 Tier 推进：Tier-0 `datetime.c` ✅ → Tier-1 七个逐字文件 → Tier-2 子系统（G1 libc 类型 / G2 GLib 兼容 / G7 事件循环）→ Tier-3 最小可用浏览器。当前只保证 Tier-0 口径不回退 | 📈 分阶段 |
+| **远期二：64 位** | 进入条件：**非 64 位 P0/P1 追平 + 用户放行**。第一步不是写代码，是架构选型 ADR：32 位内核 + 64 位 ring3 桥（上游已验证）vs 整体 x86_64 迁移 | ⏳ 门槛未到 |
+
+## 已知限制（诚实清单）
+
+- **进程**：无 COW（fork 整页复制）、`MAX_TASKS=16`、匿名 `mmap2` 会返回 `-ENOMEM`
+- **网络**：GUI 浏览器**主动阻断 `https://`**（CLI `curl`/`webdump` 已支持真站验证）；PCnet 大响应（>5 KB）丢段；TLS 1.3 未做
+- **存储**：AHCI 仅只读探测（系统盘走 ATA PIO）、无 GPT、无 USB MSC
+- **图形**：仅 BMP/PPM 解码；TTF 已解析但未接 GUI；固定 800×600
+- **架构**：32 位 4 GiB 地址墙；SMP 仅拉起 AP 后 idle；CE 镜像 320 KiB / BSS 512 KiB 上限
+- **媒体**：无 MP3/AAC 解码，仅 PCM/WAV
 
 ## 目录结构
 
 | 路径 | 说明 |
 |---|---|
 | `kernel_v25/` | **内核与构建的唯一源码事实**（`src/`、`include/`、`extapp/`、`build/`） |
-| `kernel_v25/build/apps.list` | 内置应用**单一来源清单**（build.sh 与 gen_builtin.py 共用） |
-| `kernel_v25/build/mkdisk.py` | 宿主侧生成预装应用的 FAT32 磁盘（#90） |
-| `tests/` | CE 格式测试、CE 回归、QEMU 实机回归、宿主侧测试工具 |
-| `docs/` | 四类文档：开发者 / 用户手册 / 历史版本 / 临时废弃，入口 `docs/README.md` |
-| `CatOS_Logo/` | 品牌 Logo 源资产（16–1024 px PNG、ICO、像素 SVG） |
-| `artifacts/` | 门禁日志、运行截图、交付索引（`artifacts/delivery/INDEX.md`） |
+| `kernel_v25/build/apps.list` | 内置应用单一来源清单（build.sh 与 gen_builtin.py 共用） |
+| `tests/` | CE 格式、客态回归、QEMU 实机回归、宿主侧探针 |
+| `tools/gate_all.sh` | 门禁单一入口（21 门 + 证据落盘） |
+| `docs/` | 四类文档：开发者 / 用户手册 / 历史版本 / 临时废弃 |
+| `artifacts/` | 门禁日志、运行截图、交付索引 |
 | `deliverables/` | 原型与阶段性交付附件 |
-| `release/` | 本地发布归档；`release/archive/` 放旧 ISO/kernel，**gitignored** |
-| `_archive/` | 本地快照/旧根文件备份（zip 等，**gitignored**） |
-| `build.sh` | 根目录构建入口（委托给 `kernel_v25/build.sh`） |
 
-## 构建
+## 文档导航
 
-依赖：GNU 工具链（MSYS2 mingw32 的 `gcc` / `ld` / `objcopy`）、`python`（用于 CE 应用
-打包与 ISO 生成）、以及 **已入库的 GRUB 引导模板** `kernel_v25/build/catos_work.iso`。
+| 我想…… | 去读 |
+|---|---|
+| 第一次接手、跑起来、改第一行 | [`docs/developer/01-getting-started.md`](docs/developer/01-getting-started.md) |
+| 查架构、代码地图、GUI 契约、构建、门禁 | [`docs/developer/README.md`](docs/developer/README.md) |
+| 看现在还有什么没做 | [`全部待办.md`](全部待办.md) |
+| 学官方上游、查设备特定结论 | [`docs/developer/91-上游学习/README.md`](docs/developer/91-上游学习/README.md) |
+| 查踩过的坑、可复用经验、缺陷编号 | [`docs/developer/92-经验与判例/README.md`](docs/developer/92-经验与判例/README.md) |
+| 找设计规格（GUI/ABI/网络/包/测试） | [`docs/developer/93-设计规格/README.md`](docs/developer/93-设计规格/README.md) |
+| 快捷键、图形模式、桌面自启动 | [`docs/用户手册/README.md`](docs/用户手册/README.md) |
+| 代理开工红线与协作纪律 | [`AGENTS.md`](AGENTS.md) |
 
-```sh
-sh build.sh kernel   # 仅产出 kernel_v25/build/kernel.bin
-sh build.sh iso      # 产出 kernel.bin 与 kernel_v25/catos.iso
-sh build.sh disk     # 产出预装全部应用的 catos_disk.img（应用与内核解耦，#90）
-```
+## 许可与交付
 
-在 Windows（Git Bash）下的推荐调用方式——显式给出 MinGW 路径，避免 `gcc` 被其他
-工具链劫持：
-
-```sh
-cd kernel_v25 && env -i \
-  PATH=/d/msys/mingw32/bin:/usr/bin:/bin HOME=/tmp TMP=/tmp TEMP=/tmp \
-  PYTHON=/c/Users/Admin/.workbuddy/binaries/python/versions/3.13.12/python.exe \
-  sh build.sh iso
-```
-
-ISO 的组装由 `kernel_v25/build/patch_work_iso.py` 完成：它读取 GRUB 模板
-`build/catos_work.iso`，把 `kernel.bin` 作为 `kernel.bin;1` 目录项追加进去。
-**该模板是构建的必需输入，必须随仓库一起分发**（详见 `.gitignore` 中的说明）。
-
-## 运行
-
-```sh
-# 纯 ISO（应用来自内核内嵌 fallback）
-qemu-system-i386 -cdrom kernel_v25/catos.iso -m 256
-
-# ISO + 预装磁盘（应用来自磁盘，推荐，#90 之后的主形态）
-qemu-system-i386 -cdrom kernel_v25/catos.iso -m 256 -hda kernel_v25/catos_disk.img
-```
-
-启动后即以 **root** 登录（提示符 `root@catos:/$`）。常用命令：`help` / `ls` / `cat` /
-`cp` / `mv` / `rm` / `run` / `whoami` / `caps` / `faultinfo` / `fsck`；用户管理：
-`useradd` / `su` / `login` / `passwd` / `chcaps` / `chmod` / `chown`；进阶工具：
-`ocntools`（文件管理器/十六进制编辑/搜索/版本控制）、`adofai`（音游）。
-
-## 测试
-
-```sh
-python tests/test_mkce.py          # CE01 格式单元测试（48 例）
-python tests/ce_regress.py         # CE 应用回归（宿主模拟器）
-python tests/test_app_list.py      # apps.list 单一来源守卫
-python tests/qemu_regress.py kernel_v25/catos.iso --qemu 'C:\qemu-portable\qemu-system-i386.exe'
-# 其余实机回归：ot_regress / diag_regress / disk_regress / user_regress / vprobe_regress /
-#              snd_regress / gfx24_regress / svga24_regress（-vga vmware）/ heap_regress /
-#              go_regress（各自独立 monitor 端口）
-```
-
-## 许可
-
-仓库内代码与文档仅供学习与研究使用。
-
----
-
-## 附录：v2.80 交付回填（2026-11-25，仅回填，不改上文正文）
-
-- **交付基线**：main / `feat/gui-blocks` HEAD `70df122`；源码/ISO 基线提交 `502d203`（tree `20e607577b24815b91a018b6e2739705bd197c39`），其后均纯文档，`kernel_v25/` 源码未再变。
-- **双 ISO**（各 12,079,104 B）：release `catos-v2.80.iso` `c6ebc9d3656e6adec74862eb551ec0deb391adebdce5338b24f841d1246099fe`；test `catos-v2.80-test.iso` `1cf2f08ecda65032fef19368294e6a18e7dcdd4a07e2486f6c3712b2e5adbdd8`。
-- **门禁**：vprobe 10/10（157.1s）、E3 2/2（80.1s）、F11 9/9（161.8s），`check_link_layout.py --strict` RC=0；日志 `gate-{vprobe,e3,f11}-full-0930.log`。
-- **ACPI 关机已入 main**：`502d203` 仅 cherry-pick `94f3ba1`——PM1_CNT 端口偏移 `0x48/0x4C → 0x40/0x44`、守卫 `paging_map_top()`、`poweroff` 别名 + 关机串口打点；纯加法 `paging_map_top()` 访问器，本线 `task_page_is_user()` 保留。
-- **`feat/smp` 未整体合并**：其 merge-base 为旧基 `76d0f646`，整体合并会回退已交付的 TLS 状态码透传（`77f0ec0`）、browser v0.1、ring3 镜像 US 位修因（`8fea31e`）；故只做选择性 cherry-pick，未带 `6e99d5e` AHCI 骨架。
-- **AHCI D4 实测**：本线未编入 AHCI 驱动（仅 `ata.c` IDE/ATAPI PIO）；AHCI 诊断 `PxTFD=0x130 / PxSIG=0x101 / DMA 全零`，HBA 未响应，IDENTIFY/DMA 未打通，D4 保持 🔶 deferred。
+- 仓库代码与文档当前**仅供学习与研究使用**，尚未选定标准开源许可（Apache-2.0 / MIT / 双许可待定，见 `全部待办.md` §4）
+- 引导层 GRUB 按 GPLv3 以**独立程序**分发，交付 ISO 根目录必须带 `GRUB-GPLv3-NOTICE.TXT`、`GRUB-SOURCE-OFFER.TXT`、`GPL-3.0.TXT`
+- 发布命名 `catos-vX.YY.Z.iso`（三段式递增，禁日期后缀）；sha256 与运行截图随交付记录留档
