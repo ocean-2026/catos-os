@@ -1719,6 +1719,218 @@ CASES_DEF = [
      '    struct P arr[3] = { [1] = { .x = 2, .y = 3 } };\n'
      '    return arr[1].x + arr[1].y + arr[0].x;\n'
      '}\n', '5'),
+    # ---- v298-cc2: 边界与真实项目头文件边际用例 (411 起) -----------------
+    ("411-deep-nested-paren.c", "boundary", "PASS",
+     "深层嵌套括号与数组下标表达式",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 3, b = 4, c = 5, d = 6;\n"
+     "    int r = (((a + b) * (c - d)));\n"
+     "    int e = (((r + a) - (b * c)));\n"
+     "    return e;\n"
+     "}\n"),
+    ("412-array-3d-flat.c", "boundary", "PASS",
+     "三维数组扁平初始化与下标访问",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a[2][2][2] = { 1, 2, 3, 4, 5, 6, 7, 8 };\n"
+     "    int r = a[1][1][1] + a[0][0][0];\n"
+     "    return r;\n"
+     "}\n"),
+    ("413-long-id-string-escape.c", "boundary", "PASS",
+     "长标识符与混合转义字符串字面量",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int probe_identifier_name_413 = 7;\n"
+     "    char s[] = \"tab\\tnew\\nquote\\\"\";\n"
+     "    return probe_identifier_name_413 + s[1];\n"
+     "}\n"),
+    ("414-big-switch.c", "boundary", "PASS",
+     "十分支大 switch",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int x = 7;\n"
+     "    switch (x) {\n"
+     "        case 0: return 10;\n"
+     "        case 1: return 11;\n"
+     "        case 2: return 12;\n"
+     "        case 3: return 13;\n"
+     "        case 4: return 14;\n"
+     "        case 5: return 15;\n"
+     "        case 6: return 16;\n"
+     "        case 7: return 17;\n"
+     "        case 8: return 18;\n"
+     "        case 9: return 19;\n"
+     "        default: return 20;\n"
+     "    }\n"
+     "}\n"),
+    ("415-deep-struct-chain.c", "boundary", "PASS",
+     "三层嵌套结构体成员链穿透",
+     "struct Inner { int x; int y; };\n"
+     "struct Middle { struct Inner in; int z; };\n"
+     "struct Outer { struct Middle mid; int w; };\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    struct Outer o;\n"
+     "    o.mid.in.x = 3; o.mid.in.y = 4; o.mid.z = 5; o.w = 6;\n"
+     "    return o.mid.in.x + o.mid.in.y + o.mid.z + o.w;\n"
+     "}\n"),
+    ("416-struct-in-union.c", "boundary", "PASS",
+     "union 内嵌结构体成员访问",
+     "struct P { int a; int b; };\n"
+     "union U { struct P p; int raw; };\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    union U u;\n"
+     "    u.p.a = 2; u.p.b = 3;\n"
+     "    return u.p.a + u.p.b;\n"
+     "}\n"),
+    ("417-typedef-chain.c", "boundary", "PASS",
+     "三层 typedef 别名链",
+     "typedef int I;\n"
+     "typedef I I2;\n"
+     "typedef I2 I3;\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    I3 v = 9;\n"
+     "    I2 w = v + 1;\n"
+     "    return (int)w;\n"
+     "}\n"),
+    ("418-bitfield-boundary.c", "boundary", "PASS",
+     "1/3/1 位域边界读写",
+     "struct B { unsigned a:1; unsigned b:3; unsigned c:1; };\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    struct B v;\n"
+     "    v.a = 1; v.b = 7; v.c = 1;\n"
+     "    return v.a + v.b + v.c;\n"
+     "}\n"),
+    ("419-unsigned-wrap-shift.c", "boundary", "PASS",
+     "无符号回绕与 1<<31 移位边界",
+     "int ce_main(int argc, char **argv) {\n"
+     "    unsigned u = 0u - 1u;\n"
+     "    unsigned sh = 1u << 31;\n"
+     "    return (int)(u & 1u) + (int)(sh >> 31);\n"
+     "}\n"),
+    ("420-fptr-table.c", "boundary", "PASS",
+     "三入口函数指针表下标调用",
+     "int add(int a, int b) { return a + b; }\n"
+     "int sub(int a, int b) { return a - b; }\n"
+     "int mul(int a, int b) { return a * b; }\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int (*ft[3])(int, int);\n"
+     "    ft[0] = add; ft[1] = sub; ft[2] = mul;\n"
+     "    int r = ft[0](3, 4) + ft[1](10, 2) + ft[2](3, 3);\n"
+     "    return r;\n"
+     "}\n"),
+    ("421-macro-nested-if.c", "boundary", "PASS",
+     "对象宏/函数式宏与嵌套 #if/#ifdef",
+     "#define A 2\n"
+     "#define B 3\n"
+     "#define MUL(x, y) ((x) * (y))\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "#if defined(A)\n"
+     "#if B > 0\n"
+     "    int r = MUL(A, B);\n"
+     "#else\n"
+     "    int r = 0;\n"
+     "#endif\n"
+     "#else\n"
+     "    int r = 1;\n"
+     "#endif\n"
+     "    return r;\n"
+     "}\n"),
+    ("422-union-array.c", "boundary", "PASS",
+     "union 数组初始化与下标访问",
+     "union U { int i; char c; };\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    union U arr[4];\n"
+     "    arr[0].i = 1; arr[1].i = 2; arr[2].i = 3; arr[3].i = 4;\n"
+     "    return arr[0].i + arr[3].i;\n"
+     "}\n"),
+    ("423-nested-call-expr.c", "boundary", "PASS",
+     "表达式内深层嵌套函数调用",
+     "int f(int x) { return x + 1; }\n"
+     "int g(int x) { return x * 2; }\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int r = f(g(f(2))) + g(f(g(3)));\n"
+     "    return r;\n"
+     "}\n"),
+    ("424-nested-block-shadow.c", "boundary", "PASS",
+     "嵌套块与内层变量遮蔽外层",
+     "int ce_main(int argc, char **argv) {\n"
+     "    {\n"
+     "        int a = 1, b = 2, c = 3;\n"
+     "        int d = a + b + c;\n"
+     "        {\n"
+     "            int b = 10, c = 20;\n"
+     "            d += b + c;\n"
+     "        }\n"
+     "        return d;\n"
+     "    }\n"
+     "}\n"),
+    ("425-pointer-array.c", "boundary", "PASS",
+     "指向局部变量的指针数组",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int x = 5, y = 6, z = 7;\n"
+     "    int *p[3];\n"
+     "    p[0] = &x; p[1] = &y; p[2] = &z;\n"
+     "    return *p[0] + *p[1] + *p[2];\n"
+     "}\n"),
+    ("426-struct-array-init.c", "boundary", "PASS",
+     "结构体数组初始化列表",
+     "struct Pt { int x; int y; };\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    struct Pt arr[3] = { {1, 2}, {3, 4}, {5, 6} };\n"
+     "    return arr[0].x + arr[2].y;\n"
+     "}\n"),
+    ("427-union-struct-member.c", "boundary", "PASS",
+     "union 内嵌 struct 二级成员访问",
+     "union U { int i; struct { int lo; int hi; } s; };\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    union U u;\n"
+     "    u.s.lo = 4; u.s.hi = 5;\n"
+     "    return u.s.lo + u.s.hi;\n"
+     "}\n"),
+    ("428-macro-cube.c", "boundary", "PASS",
+     "宏嵌套：平方宏内嵌于立方宏",
+     "#define TWO 2\n"
+     "#define SQ(x) ((x) * (x))\n"
+     "#define CUBE(x) SQ(x) * (x)\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    return CUBE(TWO);\n"
+     "}\n"),
+    ("429-string-escapes.c", "boundary", "PASS",
+     "字符串内多转义序列混合",
+     "int ce_main(int argc, char **argv) {\n"
+     "    char s[] = \"a\\rb\\tc\\nd\\\\e\\\'f\\\"g\";\n"
+     "    int r = s[0] + s[3];\n"
+     "    return r;\n"
+     "}\n"),
+    ("430-typedef-struct-tag.c", "boundary", "PASS",
+     "typedef 结构体标签与类型同名",
+     "typedef struct Pt { int x; int y; } Pt;\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    Pt p; p.x = 5; p.y = 6;\n"
+     "    return p.x + p.y;\n"
+     "}\n"),
+    ("431-char-array-escape-init.c", "boundary", "PASS",
+     "字符数组按转义字符常量列表初始化",
+     "int ce_main(int argc, char **argv) {\n"
+     "    char a[] = {'a', '\\n', '\\t', '\\0'};\n"
+     "    return a[0] + a[2];\n"
+     "}\n"),
+    # ---- v298-cc2: 拒绝用例（compile-reject，诊断须含关键字段） ----------
+    ("432-reject-missing-semi.c", "diagnostic", "PASS",
+     "负向：声明末尾缺分号，诊断给出期望 token",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int a = 1\n"
+     "    return a;\n"
+     "}\n", "reject", "expected ;"),
+    ("433-reject-unknown-type.c", "diagnostic", "PASS",
+     "负向：未声明类型名，诊断定位出错标识符",
+     "int ce_main(int argc, char **argv) {\n"
+     "    bogus_type_t x;\n"
+     "    return 0;\n"
+     "}\n", "reject", "undeclared name"),
+    ("434-reject-unmatched-rbrace.c", "diagnostic", "PASS",
+     "负向：多余右花括号，诊断给出见到的 punct",
+     "int ce_main(int argc, char **argv) {\n"
+     "    return 1;\n"
+     "}\n"
+     "}\n", "reject", "type expected"),
 ]
 
 
@@ -1727,6 +1939,7 @@ def main():
     for item in CASES_DEF:
         fname, category, baseline, feature, body = item[:5]
         expect = item[5] if len(item) > 5 else None
+        diag = item[6] if len(item) > 6 else None
         header = (
             "/* case: %s\n"
             " * category: %s\n"
@@ -1737,6 +1950,8 @@ def main():
             header += " * expect: reject\n"
         elif expect:
             header += " * exit: %s\n" % expect
+        if diag:
+            header += " * diag: %s\n" % diag
         header += " */\n"
         with open(os.path.join(CASES, fname), "w", encoding="utf-8") as f:
             f.write(header + body)

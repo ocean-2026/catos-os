@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-26 20:45:47
+- 运行时间: 2026-12-26 21:28:01
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **410**
-- 实际 PASS: **410**；实际 FAIL: **0**
+- 用例总数: **434**
+- 实际 PASS: **434**；实际 FAIL: **0**
 
 > 判定口径：编译级 + M1b 起带 `* exit: N` 的用例经 `tests/ce_sim.py`（宿主 CE/x87 模拟器）运行并校验 ce_main 返回值。PASS = 编译成功且（有 exit 时）运行返回期望值；reject 用例要求编译拒绝。基线 FAIL 数保留为历史对照，不美化。
 
@@ -65,14 +65,14 @@
 | 53 | `053-const-local.c` | const-semantics | PASS | **PASS** | 74 | - | - |
 | 54 | `054-const-global.c` | const-semantics | PASS | **PASS** | 62 | - | - |
 | 55 | `055-const-pointer.c` | const-semantics | PASS | **PASS** | 56 | - | - |
-| 56 | `056-const-mutation.c` | const-semantics | PASS | **PASS** | 0 | compile-reject | cc: line 9: assignment to const object [token: id 'z'] |
+| 56 | `056-const-mutation.c` | const-semantics | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/056-const-mutation.c:9: assignme |
 | 57 | `057-include-float.c` | headers | FAIL | **PASS** | 209 | - | - |
 | 58 | `058-include-iso646.c` | headers | PASS | **PASS** | 212 | rc=42 expect=42 | - |
-| 59 | `059-include-limits.c` | headers | FAIL | **PASS** | 100 | - | - |
+| 59 | `059-include-limits.c` | headers | FAIL | **PASS** | 112 | - | - |
 | 60 | `060-include-stdalign.c` | headers | PASS | **PASS** | 148 | rc=1 expect=1 | - |
 | 61 | `061-include-stdarg.c` | headers | FAIL | **PASS** | 56 | - | - |
 | 62 | `062-include-stdbool.c` | headers | FAIL | **PASS** | 75 | - | - |
-| 63 | `063-include-stddef.c` | headers | FAIL | **PASS** | 78 | - | - |
+| 63 | `063-include-stddef.c` | headers | FAIL | **PASS** | 82 | - | - |
 | 64 | `064-include-stdint.c` | headers | FAIL | **PASS** | 110 | - | - |
 | 65 | `065-include-stdnoreturn.c` | headers | FAIL | **PASS** | 74 | - | - |
 | 66 | `066-unsigned-char-load.c` | char-signedness | PASS | **PASS** | 93 | - | - |
@@ -227,8 +227,8 @@
 | 215 | `215-shift-chain.c` | bitwise | PASS | **PASS** | 78 | - | - |
 | 216 | `216-bit-chain.c` | bitwise | PASS | **PASS** | 83 | - | - |
 | 217 | `217-enum-arith.c` | type-decl | PASS | **PASS** | 65 | - | - |
-| 218 | `218-include-ifcond.c` | preprocessor | PASS | **PASS** | 82 | - | - |
-| 219 | `219-include-ifdef.c` | preprocessor | PASS | **PASS** | 71 | - | - |
+| 218 | `218-include-ifcond.c` | preprocessor | PASS | **PASS** | 94 | - | - |
+| 219 | `219-include-ifdef.c` | preprocessor | PASS | **PASS** | 83 | - | - |
 | 220 | `220-static-local-multi.c` | init-list | PASS | **PASS** | 111 | - | - |
 | 221 | `221-escape-tab.c` | string-literal | PASS | **PASS** | 75 | - | - |
 | 222 | `222-escape-null.c` | string-literal | PASS | **PASS** | 131 | - | - |
@@ -277,7 +277,7 @@
 | 265 | `265-shift-left-var.c` | bitwise | PASS | **PASS** | 85 | - | - |
 | 266 | `266-enum-gap-2.c` | type-decl | PASS | **PASS** | 56 | - | - |
 | 267 | `267-preproc-object-arith.c` | preprocessor | PASS | **PASS** | 65 | - | - |
-| 268 | `268-include-guard.c` | preprocessor | PASS | **PASS** | 60 | - | - |
+| 268 | `268-include-guard.c` | preprocessor | PASS | **PASS** | 64 | - | - |
 | 269 | `269-static-global-2.c` | type-decl | PASS | **PASS** | 87 | - | - |
 | 270 | `270-global-char-init.c` | string-literal | PASS | **PASS** | 86 | - | - |
 | 271 | `271-string-char-write.c` | string-literal | PASS | **PASS** | 157 | - | - |
@@ -340,9 +340,9 @@
 | 328 | `328-double-precision.c` | double | PASS | **PASS** | 267 | rc=1000 expect=1000 | - |
 | 329 | `329-stdnoreturn-include.c` | headers | PASS | **PASS** | 115 | rc=5 expect=5 | - |
 | 330 | `330-noreturn-direct.c` | headers | PASS | **PASS** | 115 | rc=6 expect=6 | - |
-| 331 | `331-noreturn-no-include.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: line 7: unsupported type or qualifier noreturn [token: id 'noreturn'] |
-| 332 | `332-neg-fp-modulo.c` | float | PASS | **PASS** | 0 | compile-reject | cc: line 7: bad operator on floating operand [token: punct )] |
-| 333 | `333-neg-fp-bitwise.c` | float | PASS | **PASS** | 0 | compile-reject | cc: line 7: bad operator on floating operand [token: punct )] |
+| 331 | `331-noreturn-no-include.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/331-noreturn-no-include.c:7: uns |
+| 332 | `332-neg-fp-modulo.c` | float | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/332-neg-fp-modulo.c:7: bad opera |
+| 333 | `333-neg-fp-bitwise.c` | float | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/333-neg-fp-bitwise.c:7: bad oper |
 | 334 | `334-float-rounding.c` | float | PASS | **PASS** | 197 | rc=100 expect=100 | - |
 | 335 | `335-double-5args.c` | float | PASS | **PASS** | 486 | rc=16 expect=16 | - |
 | 336 | `336-float-array-init.c` | float | PASS | **PASS** | 314 | rc=12 expect=12 | - |
@@ -359,17 +359,17 @@
 | 347 | `347-ternary-int-double.c` | double | PASS | **PASS** | 260 | rc=5 expect=5 | - |
 | 348 | `348-double-nan-cmp.c` | double | PASS | **PASS** | 774 | rc=42 expect=42 | - |
 | 349 | `349-iso646-all-aliases.c` | headers | PASS | **PASS** | 569 | rc=42 expect=42 | - |
-| 350 | `350-iso646-no-include.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: line 9: expected ; [token: id 'and'] |
-| 351 | `351-stdalign-no-include.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: line 8: undeclared name [token: id 'alignas'] |
-| 352 | `352-iso646-alias-not-id.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: line 26: name expected [token: punct &&] |
+| 350 | `350-iso646-no-include.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/350-iso646-no-include.c:9: expec |
+| 351 | `351-stdalign-no-include.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/351-stdalign-no-include.c:8: und |
+| 352 | `352-iso646-alias-not-id.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/352-iso646-alias-not-id.c:26: na |
 | 353 | `353-pp-paste-fn-ident.c` | preprocessor | PASS | **PASS** | 62 | rc=42 expect=42 | - |
 | 354 | `354-pp-paste-suffix.c` | preprocessor | PASS | **PASS** | 62 | rc=7 expect=7 | - |
 | 355 | `355-pp-paste-number.c` | preprocessor | PASS | **PASS** | 74 | rc=1234 expect=1234 | - |
 | 356 | `356-pp-paste-object.c` | preprocessor | PASS | **PASS** | 74 | rc=12 expect=12 | - |
-| 357 | `357-rt-str-mem-atoi.c` | runtime | PASS | **PASS** | 7428 | rc=42 expect=42 | - |
-| 358 | `358-rt-search.c` | runtime | PASS | **PASS** | 7284 | rc=42 expect=42 | - |
-| 359 | `359-rt-snprintf.c` | runtime | PASS | **PASS** | 7400 | rc=42 expect=42 | - |
-| 360 | `360-rt-memmove-atoi.c` | runtime | PASS | **PASS** | 7234 | rc=42 expect=42 | - |
+| 357 | `357-rt-str-mem-atoi.c` | runtime | PASS | **PASS** | 12673 | rc=42 expect=42 | - |
+| 358 | `358-rt-search.c` | runtime | PASS | **PASS** | 12529 | rc=42 expect=42 | - |
+| 359 | `359-rt-snprintf.c` | runtime | PASS | **PASS** | 12645 | rc=42 expect=42 | - |
+| 360 | `360-rt-memmove-atoi.c` | runtime | PASS | **PASS** | 12479 | rc=42 expect=42 | - |
 | 361 | `361-array-2d-local-decl.c` | multi-array | PASS | **PASS** | 131 | rc=120 expect=120 | - |
 | 362 | `362-array-size-const-expr.c` | array-decay | PASS | **PASS** | 97 | rc=9 expect=9 | - |
 | 363 | `363-multi-pointer-local.c` | type-decl | PASS | **PASS** | 86 | rc=42 expect=42 | - |
@@ -411,8 +411,8 @@
 | 399 | `399-struct-call-init.c` | struct-member | PASS | **PASS** | 219 | rc=7 expect=7 | - |
 | 400 | `400-struct-chain-assign.c` | struct-member | PASS | **PASS** | 199 | rc=24 expect=24 | - |
 | 401 | `401-scalar-chain-assign.c` | arith-promotion | PASS | **PASS** | 126 | rc=33 expect=33 | - |
-| 402 | `402-pp-cond-skip-define.c` | preprocessor | PASS | **PASS** | 0 | compile-reject | cc: line 7: undeclared name [token: id 'M'] |
-| 403 | `403-va-mixed-pointer-int.c` | variadic | PASS | **PASS** | 7216 | rc=7 expect=7 | - |
+| 402 | `402-pp-cond-skip-define.c` | preprocessor | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/402-pp-cond-skip-define.c:7: und |
+| 403 | `403-va-mixed-pointer-int.c` | variadic | PASS | **PASS** | 12461 | rc=7 expect=7 | - |
 | 404 | `404-fptr-array-num-index.c` | function-pointer | PASS | **PASS** | 256 | rc=41 expect=41 | - |
 | 405 | `405-designated-initializer.c` | initializer | PASS | **PASS** | 107 | rc=5 expect=5 | - |
 | 406 | `406-compound-literal.c` | initializer | PASS | **PASS** | 105 | rc=2 expect=2 | - |
@@ -420,3 +420,27 @@
 | 408 | `408-compound-literal-addr.c` | initializer | PASS | **PASS** | 162 | rc=45 expect=45 | - |
 | 409 | `409-fptr-param.c` | function-pointer | PASS | **PASS** | 376 | rc=17 expect=17 | - |
 | 410 | `410-designated-struct-array.c` | initializer | PASS | **PASS** | 170 | rc=5 expect=5 | - |
+| 411 | `411-deep-nested-paren.c` | boundary | PASS | **PASS** | 233 | - | - |
+| 412 | `412-array-3d-flat.c` | boundary | PASS | **PASS** | 311 | - | - |
+| 413 | `413-long-id-string-escape.c` | boundary | PASS | **PASS** | 308 | - | - |
+| 414 | `414-big-switch.c` | boundary | PASS | **PASS** | 366 | - | - |
+| 415 | `415-deep-struct-chain.c` | boundary | PASS | **PASS** | 191 | - | - |
+| 416 | `416-struct-in-union.c` | boundary | PASS | **PASS** | 113 | - | - |
+| 417 | `417-typedef-chain.c` | boundary | PASS | **PASS** | 101 | - | - |
+| 418 | `418-bitfield-boundary.c` | boundary | PASS | **PASS** | 152 | - | - |
+| 419 | `419-unsigned-wrap-shift.c` | boundary | PASS | **PASS** | 143 | - | - |
+| 420 | `420-fptr-table.c` | boundary | PASS | **PASS** | 380 | - | - |
+| 421 | `421-macro-nested-if.c` | boundary | PASS | **PASS** | 84 | - | - |
+| 422 | `422-union-array.c` | boundary | PASS | **PASS** | 233 | - | - |
+| 423 | `423-nested-call-expr.c` | boundary | PASS | **PASS** | 234 | - | - |
+| 424 | `424-nested-block-shadow.c` | boundary | PASS | **PASS** | 224 | - | - |
+| 425 | `425-pointer-array.c` | boundary | PASS | **PASS** | 284 | - | - |
+| 426 | `426-struct-array-init.c` | boundary | PASS | **PASS** | 201 | - | - |
+| 427 | `427-union-struct-member.c` | boundary | PASS | **PASS** | 113 | - | - |
+| 428 | `428-macro-cube.c` | boundary | PASS | **PASS** | 76 | - | - |
+| 429 | `429-string-escapes.c` | boundary | PASS | **PASS** | 308 | - | - |
+| 430 | `430-typedef-struct-tag.c` | boundary | PASS | **PASS** | 113 | - | - |
+| 431 | `431-char-array-escape-init.c` | boundary | PASS | **PASS** | 155 | - | - |
+| 432 | `432-reject-missing-semi.c` | diagnostic | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/432-reject-missing-semi.c:10: ex |
+| 433 | `433-reject-unknown-type.c` | diagnostic | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/433-reject-unknown-type.c:9: und |
+| 434 | `434-reject-unmatched-rbrace.c` | diagnostic | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/434-reject-unmatched-rbrace.c:11 |
