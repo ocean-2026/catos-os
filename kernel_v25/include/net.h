@@ -84,6 +84,14 @@ void net_tcp_reset(void);
 /*   tear down the single client TCP context (close/shutdown); no FIN sent */
 int  net_tcp_active(void);
 int  net_tcp_rxlen(void);
+/*   v2.96 G7: nonblocking client-side RX hooks for a future event loop.
+ *   net_tcp_readable(): 1 when the single client context has buffered bytes.
+ *   net_tcp_recv_nb(): drain whatever is buffered without polling/yielding;
+ *     returns bytes copied (>0), 0 if nothing is buffered, -1 if the peer
+ *     closed with no pending data.  Does not block; unlike net_tcp_recv()
+ *     it never waits on `ticks`. */
+int  net_tcp_readable(void);
+int  net_tcp_recv_nb(uint8_t *buf, int max);
 
 /* ---- TCP server (v2.71): passive listener for sshd ----------------- */
 int  net_tcp_listen(uint16_t port);

@@ -1,0 +1,11 @@
+== build G3 probe .ce ==
+== building v296_g3_clock_ms.ce ==
+  [build_ce] v296_g3_clock_ms self-defines __ce_api; skipping ce_app.o (avoids duplicate .ce_api cell)
+/home/user/wt/northstar/kernel_v25/extapp/v296g3_stage/v296_g3_clock_ms.ce: image=204 bss=0x0 api_off=0xc8
+OK -> v296g3_stage/v296_g3_clock_ms.ce
+== built /home/user/wt/northstar/kernel_v25/extapp/v296g3_stage/v296_g3_clock_ms.ce ==
+== ce_sim run ==
+G3 clock_ms OK
+
+[ce_sim] steps=26 rc=91
+PASS: G3 clock_ms monotonic probe rc=91, marker present

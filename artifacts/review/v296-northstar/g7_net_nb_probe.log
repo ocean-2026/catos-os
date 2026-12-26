@@ -1,0 +1,11 @@
+== compile netstack.c ==
+== compile task.c ==
+== exported netstack symbols ==
+  ok: net_tcp_readable @ 00001740
+  ok: net_tcp_recv_nb @ 00001760
+  ok: net_tcp_rxlen @ 00001730
+  ok: net_tcp_active @ 00001720
+  ok: legacy net_tcp_recv retained
+  ok: net_tcp_recv_nb issues no poll/yield (nonblocking)
+  ok: net.h exposes both new hooks
+PASS: G7 nonblocking RX hooks compile, exported, nonblocking

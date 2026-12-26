@@ -172,9 +172,21 @@ class Machine:
         self.ww(LOAD_BASE + self.api_off, table)
         for slot in range(len(API_NAMES)):
             self.ww(table + slot * 4, THUNK_BASE + slot)
+        # v2.96 G3: slot 106 clock_ms (append-only).  The legacy API_NAMES
+        # list only models slots 0..63; write the new thunk marker directly so
+        # a probe can reach slot 106.  Other unmodelled slots stay zeroed.
+        self.ww(table + 106 * 4, THUNK_BASE + 106)
         self.api_table = table
 
     def call_api(self, slot):
+        # v2.96 G3: slot 106 clock_ms() -- monotonic uptime-ms since boot.
+        # The host simulator has no timer IRQ; advance a counter so a probe
+        # can assert t2 >= t1 (never rolls back).
+        if slot == 106:
+            if not hasattr(self, "_ms"):
+                self._ms = 0
+            self._ms += 1
+            return self._ms
         name = API_NAMES[slot] if slot < len(API_NAMES) else "?"
         esp = self.regs["esp"]
         args = [self.rw((esp + 4 + i * 4) & 0xFFFFFFFF) for i in range(4)]

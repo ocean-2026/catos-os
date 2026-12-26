@@ -1,18 +1,18 @@
 
 ## v2.96 Northstar 平台缺口（待集成，2026-12-26）
 
-> 来源：Northstar 浏览器移植调研分支 `research/northstar`（基线 15678ed7）。完整证据见 `artifacts/review/v296-northstar/northstar-survey.md`、`porting-checklist.md`、`handoff-northstar.md`。下表为 CatOS 侧挂账，**本轮未改内核**；候选微修复须在主线跑完整 build + ISO + guest 回归后再动工。
+> 来源：Northstar 浏览器移植调研分支 `research/northstar`（基线 b15e33db，G3/G7 修复 commit `c4017a09`）。完整证据见 `artifacts/review/v296-northstar/northstar-survey.md`、`porting-checklist.md`、`handoff-northstar.md`。下表为 CatOS 侧挂账；v2.96 已在本分支小步落地 G3、G7（内核侧），其余条目仍挂账，须在主线跑完整 build + ISO + guest 回归后再动工。
 > 三态：**已有**可直接复用／**需适配**有相近能力需包一层／**缺失**未实现需新建。
 
 | # | 能力域 | Northstar 需求 | CatOS 现状 | 三态 | 最小适配接口 / 挂账动作 |
 |---|---|---|---|---|---|
 | G1 | libc 类型/头 | stdint/stddef/stdarg/stdbool/limits/string/stdio/stdlib/errno/time/locale/math | CE stub 仅少量字符串/atoi；内核 freestanding C99 | 缺失 | 适配层先给固定宽度类型 + 字符串原语；stdio 流后置 |
 | G2 | GLib 容器/分配 | g_new0/g_free、GString/GArray/GPtrArray/GHashTable、g_strdup/strndup/g_ascii_*、g_strstrip/strsplit | CE alloc/free + brk/mmap；内核 kvmalloc | 缺失 | 新建 GLib-lite：容器 + 字符串 + 分配，头文件隔离；不引事件循环 |
-| G3 | 时间基准 | g_get_monotonic_time、time 格式化 | 内核 tick、`time_str` | 需适配 | 单调时钟槽位（ticks→ms）；格式化后置 |
+| G3 | 时间基准 | g_get_monotonic_time、time 格式化 | 内核 tick、`time_str`、CE 槽 106 `clock_ms()`（v2.96 落地） | 部分已修 | **单调时钟槽位已落地**：`clock_ms()` 返回开机单调 ms（`uptime_ms()`，不回卷）；探针 `tests/v296_g3_clock_ms_probe.py` rc=91（日志 `artifacts/review/v296-northstar/g3_clock_ms_probe.log`）。time 格式化/本地化后置 |
 | G4 | 线程/同步 | pthread_create/join/detach/cancel、GMutex/GCond、atomic refcount、TLS | `task.c` 任务、`lock.c` mutex/wq、`task_signal`；无 ring3 线程/futex/condvar/TLS | 缺失（架构级） | 首轮单线程；worker 推迟到“扩展线程 ABI”；适配层先串行队列替代并发 |
 | G5 | 进程/信号 | fork/exec/wait、信号、worker 进程 | `posix_proc.c` fork/exec/waitpid、`task_signal`；CE spawn/wait | 需适配 | 子进程走现有 task spawn；无线程需求不上 ring3 |
 | G6 | 文件系统 | POSIX open/close/read/write/seek/stat、目录、路径 | `fs.c` FAT32 行文本 + raw 读写、`fs_enum_entries` | 需适配 | 适配层 fd 表 + `ns_open/read/write/lseek/stat/close` 包 fs 助手 |
-| G7 | 网络 | getaddrinfo/socket/connect/send/recv/poll、多句柄、HTTP/2、WebSocket | `netstack.c` 单连接阻塞 TCP + 一个 listen/accept + UDP + DNS + 一次性 HTTP GET | 缺失（事件循环+多句柄） | 首轮单请求阻塞；事件循环/多路复用后置；HTTP/2、WS 后置 |
+| G7 | 网络 | getaddrinfo/socket/connect/send/recv/poll、多句柄、HTTP/2、WebSocket | `netstack.c` 单连接阻塞 TCP + 一个 listen/accept + UDP + DNS + 一次性 HTTP GET；v2.96 内核侧非阻塞钩子 `net_tcp_readable/recv_nb` | 部分已修 | **内核侧非阻塞 RX 钩子已落地**（不 poll/yield， draining 已有缓冲），探针 `tests/v296_g7_net_nb_probe.py`（日志 `artifacts/review/v296-northstar/g7_net_nb_probe.log`）。CE 事件循环/多路复用/多句柄/socket syscall 仍后置；HTTP/2、WS 后置 |
 | G8 | TLS/密码学 | OpenSSL EVP（AES/哈希/EC）、TLS 流 read/write | `tls.c` AES + 根证书 + 算法，公开仅 `tls_https_get` 一次性 GET | 需适配 | 暴露通用 TLS 流 connect/handshake/read/write；WebCrypto 后置 |
 | G9 | 字体/文本 | FreeType、HarfBuzz、FriBidi、fontconfig、行内换行 | `font8.c` 8×16 位图 + TTF 子集、`textlayout.c` | 缺失（后置） | 首轮位图字体 + 简单折行；shaping/双向/字体匹配后置 |
 | G10 | 图形/绘制 | Cairo 矢量路径、帧缓冲合成、Canvas 2D、SVG | `canvas.c` 24bpp pixel/rect/blit、块树、`chrome.c` 桌面 | 需适配（外壳层） | canvas blit/rect 承接页面位图；矢量路径/合成层后置；不追求 Cairo 语义等价 |
@@ -23,10 +23,10 @@
 | G15 | 持久化存储 | SQLite（IndexedDB）、Cookie/缓存分区 | fs 文本/raw 写盘 | 缺失（后置） | 首轮无 IndexedDB；书签/历史 fs 文件兜底 |
 | G16 | 硬化/沙箱 | seccomp、Landlock、PR_SET_NO_NEW_PRIVS | 无 seccomp/Landlock 概念 | 不适用 | 不移植过滤器；挂账记录 |
 
-**候选微修复（挂账，未动工，待主线门禁）**：
-- 网络：在 netstack 现有单连接之上补超时可控 recv 包装，为将来事件循环留钩子。验收：现有 `curl`/`webdump` 不回归；新包装 idle 不忙等。
-- 时间：补单调时钟访问槽位（ticks→ms），供 GLib `g_get_monotonic_time` 适配。验收：tick 单调、回绕有处理，`uptime` 不回归。
-- 工具链：cc 自举线补 `long`、`typedef`、基础原型类型、`const`（Tier-0 前置）。验收：cc 与 gcc 双产物跑同一纯 C 例程，输出一致。
+**候选微修复状态（v2.96）**：
+- 网络（G7，**已修-内核侧**）：netstack 加 `net_tcp_readable()` / `net_tcp_recv_nb()` 非阻塞钩子，只 drain 已有缓冲、不 poll/yield；既有阻塞 `net_tcp_recv(buf,max,ticks)` 保留。回归：`tests/v296_g7_net_nb_probe.py`（对象编译 + 符号 + 非阻塞属性断言）。残余：CE 侧非阻塞 socket/poll 事件循环接口后置。
+- 时间（G3，**已修-内核侧**）：CE 槽 106 `clock_ms()` 暴露单调 uptime-ms，映射 GLib `g_get_monotonic_time` / `CLOCK_MONOTONIC`；探针 `tests/v296_g3_clock_ms_probe.py` 经 `ce_sim` rc=91。残余：time 格式化/本地化后置。
+- 工具链：cc 自举线补 `long`、`typedef`、基础原型类型、`const`（Tier-0 前置）。验收：cc 与 gcc 双产物跑同一纯 C 例程，输出一致。（cc 线已在 `b3b07753` 补 cast-long 与 const-ptr-param；其余 typedef/原型类型仍挂账。）
 
 **边界结论**：Northstar 本体 0 Rust 文件（跨 tag 1.0.1–1.0.34 + main 复核）；Rust 线参考实现是家族 Southstar（Rust/Cargo）。Northstar 引擎扁平 C 97 文件 / 220,923 LOC，GLib 调用面数千处；首轮可编译切入点为纯 leaf 模块 `src/datetime.c/.h`（宿主 gcc + 4 行类型 stub 已自测通过）。
 
