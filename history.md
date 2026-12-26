@@ -28,3 +28,4 @@ CatOS[v2.95][易错点] 任务栏顶“灰白条”不是任务栏自己画的�
 CatOS[v2.96][易错点] serial_log.c:ser_putc 的 THRE guard 太小（4000）在 QEMU chardev socket 流控下会丢字节（长响应 screen.capture 的 base64 坏成 Incorrect padding）；已改 SER_GUARD*256
 CatOS[v2.96][易错点] kernel_v25/build.sh 加新 .c 要同时改两处清单：for src in ... 与 KERNEL_OBJS="..."，只改前者会 ld undefined reference
 CatOS[v2.96][易错点] QEMU 双向串口要 -chardev socket,id=ser0,path=<unix>,server=on,wait=off -serial chardev:ser0，不能用 -serial file:（只写）；agentd 响应行带 @@RPC 前缀，探针按行过滤
+CatOS[v2.96][易错点] L3 Linux ELF 客态等在 select(nr=142/82)/poll(nr=168) 上时，task.c 的这两个分支只查 net_tcp_active()/net_tcp_rxlen()，入口必须像内核 net_tcp_recv()/UDP 接收那样 net_poll() 排空 NIC；否则客态紧循环在 select/poll 上时 idle 不被调度，RX 帧滞留在 e1000 环、rcv_buf 恒空。CE 自带 curl/webdump 阻塞在 net_tcp_recv 内循环排空，故内核 TCP 收发 + e1000 收包路径要靠内核侧探针证明，L3 客态路径要单独在 select/poll 入口补排空。

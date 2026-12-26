@@ -1,0 +1,31 @@
+PASS A1 curl https example.com body text          system@catos:/$ curl -s https://example.com/ <!doctype html><html lang=en><head><meta charset=utf-8>
+PASS A2 serial TLS:chain ok anchor                ['TLS:chain ok anchor=alb-outbound-gateway CA']
+PASS A3 serial [curl] OK 200 https                ['[curl] OK status=200 bytes=577 scheme=https trust=verified-root-anchor']
+PASS B1 curl -o https example.com ok              system@catos:/$ curl -s -o /tmp/EX.HTML https://example.com/ system@catos:/$  | ['[curl] OK status=200 bytes=577 scheme=https trust=verified-root-anch
+PASS C webdump https example.com renders          system@catos:/$ webdump https://example.com This domain is for use in documentation examples without needing p
+PASS D1 curl self-signed rejected (60)            system@catos:/$ curl -s https://10.0.2.2:8152/ curl: (60) TLS certificate rejected system@catos:/$ 
+PASS D2 serial [curl] FAIL rc=-9                  ['[curl] FAIL rc=-9 scheme=https follow=0']
+PASS E webdump self-signed fails (no page)        system@catos:/$ webdump https://10.0.2.2:8152/ webdump: HTTPS fetch failed: (60) TLS certificate rejected syst
+PASS F http gzip decoded (decoded text on screen)  <p>line01 abcdefg</p> <p>line02 abcdefg</p> <p>line03 abcdefg</p> <p>line04 abcdefg</p> <p>line05 a
+PASS G http deflate decoded                        <p>line01 abcdefg</p> <p>line02 abcdefg</p> <p>line03 abcdefg</p> <p>line04 abcdefg</p> <p>line05 a
+PASS G2 http chunked decoded                       <p>line01 abcdefg</p> <p>line02 abcdefg</p> <p>line03 abcdefg</p> <p>line04 abcdefg</p> <p>line05 a
+PASS H http 302 relative Location followed         <p>line01 abcdefg</p> <p>line02 abcdefg</p> <p>line03 abcdefg</p> <p>line04 abcdefg</p> <p>line05 a
+PASS I redirect loop -> (47) too many             system@catos:/$ curl -s http://10.0.2.2:8151/loop curl: (47) too many redirects curl: server answered HTTP 302
+PASS J curl -o gzip file ok                       ['[curl] OK status=200 bytes=323 scheme=http']
+PASS K saved /tmp/GZ.HTML holds decoded body       line06 abcdefg line07 abcdefg line08 abcdefg line09 abcdefg line10 abcdefg line11 abcdefg [task 1 'links-musl
+== SUMMARY 15/15 PASS ==
+PASS A1 curl https example.com body text
+PASS A2 serial TLS:chain ok anchor
+PASS A3 serial [curl] OK 200 https
+PASS B1 curl -o https example.com ok
+PASS C webdump https example.com renders
+PASS D1 curl self-signed rejected (60)
+PASS D2 serial [curl] FAIL rc=-9
+PASS E webdump self-signed fails (no page)
+PASS F http gzip decoded (decoded text on screen)
+PASS G http deflate decoded
+PASS G2 http chunked decoded
+PASS H http 302 relative Location followed
+PASS I redirect loop -> (47) too many
+PASS J curl -o gzip file ok
+PASS K saved /tmp/GZ.HTML holds decoded body

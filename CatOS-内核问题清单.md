@@ -105,3 +105,9 @@
 - **GUI 合成事件打标**：鼠标 `mouse_event_t.synth`；键盘在 `keyboard.c` 增加 `scq_syn[]` 平行环 + `kbd_feed_byte_synth()` + `kb_last_key_synth()`；消费处 `input.c:gui_pump_input()` 打 `SYNTH:mouse/key` 串口标记（探针需读整份 serial.log，滚动窗口会漏计）。
 - **point-click 覆盖判定**：点被上层窗口盖住的坐标命中的是上层窗口（z-order 正确行为）；探针“再点回 notepad”必须选未被 settings 盖住的区域。
 - **急停热键 Ctrl+Alt+X** 放在 `keyboard.c:scq_pop()` 入口消费（任何模式先命中，不落应用），`kb_estop_requested()` 读即清。
+### v2.96 HTTP/HTTPS 收口（独立分支 `fix/http-closure`，基线 15678ed7，2026-12-26）
+
+- **HTTPS 线在新基线 ISO 复跑全绿**：`tests/v294_https_verify.py` 15/15（纯/gzip/deflate/chunked/302/循环/落盘/自签拒）；`tests/v2941_https_sites.py` 15/15（example.com/httpbin.org/www.baidu.com 三真站 `trust=verified-root-anchor`；self 8161 / mismatch 8162 / expired 8163 三负例 `[curl] FAIL rc=-9`）。证据 `artifacts/review/v296-http/https-verify/`、`artifacts/review/v296-http/https-sites/`；交接 `artifacts/review/v296-http/handoff-http.md`。
+- **P-384（secp384r1）未实现，记为限制**：`spki_parse`（tls.c:538-553）只认 secp256r1，其它 EC 曲线（含 secp384r1）在 `pt==0x06` 分支 `return -1` 通用拒证，无专门“P-384 不支持”诊断。uECC 只编 secp256r1。下一轮二选一：补 secp384r1 曲线点运算，或在识别 secp384r1 OID 时打明确 unsupported 诊断并写边界。
+- **Links 原生 HTTP 仍 FAIL（未收口）**：L3 `links-musl.elf -dump http://10.0.2.2:8123/...` 写出 534B 请求后卡在 select(0x8e)/clock_gettime(0x109) 紧循环，响应段未进 `rcv_buf`。已确认主线路径缺口：`task.c` 的 L3 `poll`(nr=168)/`select`(nr=142/82) 只读 `net_tcp_active()/net_tcp_rxlen()`，入口未 `net_poll()` 排空 NIC（对照 idle 循环 task.c:495、UDP 接收 task.c:2929、内核 `net_tcp_recv` 都有排空）；CE 自带 curl/webdump 阻塞在 `net_tcp_recv` 内循环排空，故内核 TCP 收发 + e1000 收包路径本轮实测通过。第二个收包丢弃点尚未定位（e1000 路径缺 RX 面包屑）：下一轮在 `net_rx_dispatch`/`tcp_handle`/`e1000_recv` 加面包屑重建，复跑 `tests/links_http_probe.py` 定位。遗留串口 `/home/user/wt/links-port/artifacts/linux-elf/20261225-links-http-fix2/serial.txt.gz`。
+- **负例口径**：mismatch 叶自签，客态先在“无受信根锚点”被拒，SAN/主机名匹配未走到；主机名匹配由宿主 KAT 覆盖。要客态验主机名不匹配，需一张受信锚点签发但 SAN 不符的测试叶（内置根表当前未签发这类叶）。
