@@ -512,7 +512,7 @@ void gui_perf_set(const char *op) {
     if (!op || !*op) { gui_perf_dump(); return; }
     if (perf_eq(op, "on"))    { perf_on = 1; return; }
     if (perf_eq(op, "off"))   { perf_on = 0; return; }
-    if (perf_eq(op, "reset")) { perf_n = 0; perf_head = 0; perf_on = 1; return; }
+    if (perf_eq(op, "reset")) { perf_n = 0; perf_head = 0; perf_on = 1; surf_stage_reset(); return; }
 }
 
 void gui_perf_dump(void) {
@@ -589,6 +589,7 @@ void gui_frame(void) {
     gui_caret_poll();
 
     uint64_t t0 = perf_now();
+    uint64_t tl0 = t0;
 
     paint_count = 0;
     collect(gui_root_block());
@@ -608,6 +609,12 @@ void gui_frame(void) {
     anim_tick(16);
     layout_run();
     anim_apply_walk(gui_root_block());
+    {
+        uint64_t tl1 = perf_now();
+        uint32_t mhz_l = perf_mhz();
+        surf_stage_record(6,   /* STAGE_LAYOUT (render_surf.c enum) */
+            mhz_l ? (uint32_t)((uint32_t)(tl1 - tl0) / mhz_l) : 0);
+    }
 
     /* rAF 等价物：布局/动画帧值落定后、损伤收集前回调；回调写回的几何
      * 参与本帧损伤收集与重合成（与 anim_apply 同一时机口径）。 */
@@ -656,6 +663,11 @@ void gui_frame(void) {
     }
     dmg_coalesce();
 
+    /* v2.95：本帧零损伤（静态帧）时整窗跳过玻璃采样/模糊/高光——影子缓冲里
+     * 保留的是上一帧已合成的玻璃像素，body 与背景均未变，重算结果逐像素相同；
+     * 下一帧出现损伤时再全窗重算。避免静态桌面每帧白付全分辨率玻璃开销。 */
+    int frame_static = (dmg_n == 0);
+
     /* v2.90：静止光标且本帧损伤不碰箭头矩形时，整帧跳过 hide/show——否则
      * 每帧擦除再重画箭头，host 采样下静止指针也会持续闪烁（#闪烁）。 */
     int cur_skip = 0;
@@ -674,8 +686,14 @@ void gui_frame(void) {
         }
     }
     /* 帧前 hide：先把光标存底还原，本帧新内容画在干净底色上；箭头在 dmg
-     * 矩形回拷之后由 show 重画（#229）。 */
+     * 矩形回拷之后由 show 重画（#229）。hide/show 分别计时，求和记 cursor 阶段。 */
+    uint64_t th0 = perf_now();
+    uint32_t cur_hide_us = 0;
     if (be && be->mouse_cursor_hide && !cur_skip) be->mouse_cursor_hide();
+    {
+        uint32_t mhz_ch = perf_mhz();
+        cur_hide_us = mhz_ch ? (uint32_t)((uint32_t)(perf_now() - th0) / mhz_ch) : 0;
+    }
 
     int shadow = s_shadow_ready;
     if (shadow) vbe24_shadow_sink(1);
@@ -733,8 +751,9 @@ void gui_frame(void) {
             surf_note_occl_window();
             continue;
         }
-        /* 本窗上屏前快照背景：前序窗已合成进后台，本窗面板尚未写入。 */
-        if (glass_enabled() && glass_capture(r)) glass_roots[gn++] = r;
+        /* 本窗上屏前快照背景：前序窗已合成进后台，本窗面板尚未写入。
+         * 静态帧（零损伤）不采背景，玻璃在帧后处理一并跳过。 */
+        if (!frame_static && glass_enabled() && glass_capture(r)) glass_roots[gn++] = r;
         uint32_t pitch = 0;
         /* 声明圆角的顶层浮层（开始菜单等）不走离屏 surface：surface 清底是
          * 不透明面板色，圆角外的像素会留下一个方形底色块覆盖下层；让它们
@@ -819,8 +838,9 @@ void gui_frame(void) {
         surf_stage_record(4, mhz ? (uint32_t)((uint32_t)(tc1 - tc0) / mhz) : 0);
     }
 
-    /* B 玻璃后处理：折射 / 模糊 / 高光 / 合成回窗口（全窗口、全分辨率）。 */
-    if (glass_enabled())
+    /* B 玻璃后处理：折射 / 模糊 / 高光 / 合成回窗口（全窗口、全分辨率）。
+     * 静态帧零损伤：影子保留上一帧玻璃像素，整段跳过，不在此重算。 */
+    if (!frame_static && glass_enabled())
         for (int k = 0; k < gn; k++) glass_apply(glass_roots[k]);
 
     /* 背景缓存快照：本帧背景层已合成，供下一帧命中。 */
@@ -852,7 +872,14 @@ void gui_frame(void) {
 
     /* 帧后 show：dmg 矩形已先到 LFB，再重采影子底色、画箭头、仅回拷箭头矩形，
      * 箭头不会被后续 dmg blit 切角；静止帧底色也取最新影子，不自延旧存底（#229）。 */
+    uint64_t ts0 = perf_now();
     if (be && be->mouse_cursor_show && !cur_skip) be->mouse_cursor_show();
+    {
+        uint32_t mhz_cs = perf_mhz();
+        uint32_t cur_show_us = mhz_cs ? (uint32_t)((uint32_t)(perf_now() - ts0) / mhz_cs) : 0;
+        surf_stage_record(7,   /* STAGE_CURSOR (render_surf.c enum) */
+            cur_hide_us + cur_show_us);
+    }
 
     uint64_t t1 = perf_now();
 

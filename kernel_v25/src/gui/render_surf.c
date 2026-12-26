@@ -74,7 +74,8 @@ static int      g_bg_valid;
 
 enum {
     STAGE_SAMPLE = 0, STAGE_BLUR, STAGE_REFRACT, STAGE_HL,
-    STAGE_COMP, STAGE_PRESENT, STAGE_N
+    STAGE_COMP, STAGE_PRESENT,
+    STAGE_LAYOUT, STAGE_CURSOR, STAGE_N
 };
 #define STAGE_RING 32
 static uint32_t stage_ring[STAGE_N][STAGE_RING];
@@ -291,6 +292,15 @@ void surf_stage_record(int stage, uint32_t us) {
     if (stage_n[stage] < STAGE_RING) stage_n[stage]++;
 }
 
+/* 清空阶段计时环：跳过的阶段不应保留上一帧陈旧值污染 avg/p95。 */
+void surf_stage_reset(void) {
+    for (int i = 0; i < STAGE_N; i++) {
+        stage_n[i] = 0; stage_head[i] = 0;
+    }
+    for (int i = 0; i < STAGE_N; i++)
+        for (int k = 0; k < STAGE_RING; k++) stage_ring[i][k] = 0;
+}
+
 static const char *stage_name(int i) {
     switch (i) {
     case STAGE_SAMPLE:  return "sample";
@@ -299,6 +309,8 @@ static const char *stage_name(int i) {
     case STAGE_HL:      return "highlight";
     case STAGE_COMP:    return "composite";
     case STAGE_PRESENT: return "present";
+    case STAGE_LAYOUT:  return "layout";
+    case STAGE_CURSOR:  return "cursor";
     default: return "?";
     }
 }
