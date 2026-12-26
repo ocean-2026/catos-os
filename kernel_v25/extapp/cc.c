@@ -3667,6 +3667,42 @@ static int init_elem(sym_t *s, int off, uint32_t unit, int ptr, int fp) {
     return 1;
 }
 
+/* Designated / positional brace initialiser for a local struct object:
+ *   struct D d = { .b = 2, .a = 3 };
+ *   struct E e = { 1, 2 };                       (positional fallback)
+ * Each designator picks the member by name; an anonymous element fills the
+ * next member in declaration order.  Members are scalar/pointer in this cut. */
+static void init_struct_design(sym_t *s) {
+    stdef_t *sd = &g_st[s->stidx];
+    int mi = 0;
+    while (!at_op(OP_RB) && cur()->kind != TK_EOF && !g_err) {
+        int moff, msz = 4, mptr = 0, marr = 0, muns = 0, mst = -1, mfp = 0;
+        if (at_op(OP_DOT)) {
+            g_ti++;
+            token_t *mn = cur();
+            if (mn->kind != TK_ID) { err_set("member name expected"); return; }
+            g_ti++;
+            moff = st_member(sd, mn->sp, mn->len, &msz, &mptr, &marr,
+                             &muns, &mst, &mfp);
+            if (moff < 0) { err_set("no such member"); return; }
+            if (!accept_op(OP_ASG)) { err_set("expected ="); return; }
+            int k;
+            for (k = 0; k < sd->nmemb; k++)
+                if (name_eqn(&sd->m_name[k * 16], mn->sp, mn->len)) break;
+            mi = k + 1;
+        } else {
+            if (mi >= sd->nmemb) { err_set("too many initialisers"); return; }
+            moff = sd->m_off[mi];
+            msz  = sd->m_sz[mi]; mptr = sd->m_ptr[mi]; marr = sd->m_arr[mi];
+            muns = sd->m_uns[mi]; mst = sd->m_st[mi]; mfp = sd->m_fp[mi];
+            mi++;
+        }
+        if (!init_elem(s, moff, msz, mptr, mfp)) return;
+        accept_op(OP_COMMA);
+    }
+    accept_op(OP_RB);
+}
+
 /* swallow an `alignas ( constant )` / `_Alignas ( constant )` attribute
  * prefix; alignment enforcement is not implemented yet (M1b), the slot
  * keeps the default 4-B alignment.  Only a single constant operand is
@@ -3733,7 +3769,11 @@ static void gen_local_decl(int need_semi) {
             if (!s) return;
         }
         if (accept_op(OP_ASG)) {
-            if (at_op(OP_LB)) {
+            if (at_op(OP_LB) && !is_arr && !ptr && s->stidx >= 0) {
+                /* struct brace: designated .m = v with positional fallback. */
+                g_ti++;
+                init_struct_design(s);
+            } else if (at_op(OP_LB)) {
                 /* Brace initialiser, one element at a time via init_elem():
                  *   scalar int x = { 5 };
                  *   1-D    int a[4]     = { 0, 0, 0, 0 };
@@ -3764,10 +3804,18 @@ static void gen_local_decl(int need_semi) {
                         if (!accept_op(OP_RB)) { err_set("expected }"); return; }
                         ridx++;
                     } else {
+                        int elem = n;
                         if (at_op(OP_LB)) { err_set("nested initialiser: >2 dimensions unsupported"); return; }
-                        if (n >= total) { err_set("too many initialisers"); return; }
-                        if (!init_elem(s, (int)(n * (int)unit), unit, ptr, fp)) return;
-                        n++;
+                        if (at_op(OP_LSB)) {
+                            /* array designator: [ k ] = v */
+                            g_ti++;
+                            elem = const_size();
+                            if (!accept_op(OP_RSB)) { err_set("expected ]"); return; }
+                            if (!accept_op(OP_ASG)) { err_set("expected ="); return; }
+                        }
+                        if (elem >= total) { err_set("too many initialisers"); return; }
+                        if (!init_elem(s, (int)(elem * (int)unit), unit, ptr, fp)) return;
+                        n = elem + 1;
                     }
                     if (accept_op(OP_COMMA)) continue;
                     break;
@@ -4666,23 +4714,43 @@ static void parse_program(void) {
                         } else err_set("too many data relocs");
                     }
                 } else if (at_op(OP_LB) && !is_arr && !ptr && st >= 0) {
-                    /* struct S g = { a, b }; -- fill members in declaration
-                     * order; nested braces fall through to the flat path. */
+                    /* struct S g = { .y = 4, .x = 2 }; -- designated .m = v
+                     * with positional fallback in declaration order. */
                     stdef_t *sd = &g_st[st];
                     int mi = 0;
                     g_ti++;
                     while (!at_op(OP_RB) && cur()->kind != TK_EOF && !g_err) {
+                        int moff, msz = 4, mptr = 0, marr = 0, muns = 0, mst = -1, mfp = 0;
                         if (at_op(OP_LB)) { g_ti++; continue; }
-                        if (mi < sd->nmemb) {
-                            uint32_t b3 = (uint32_t)g->addr + (uint32_t)sd->m_off[mi];
-                            int w3 = sd->m_sz[mi];
+                        if (at_op(OP_DOT)) {
+                            g_ti++;
+                            token_t *mn = cur();
+                            if (mn->kind != TK_ID) { err_set("member name expected"); return; }
+                            g_ti++;
+                            moff = st_member(sd, mn->sp, mn->len, &msz, &mptr, &marr,
+                                             &muns, &mst, &mfp);
+                            if (moff < 0) { err_set("no such member"); return; }
+                            if (!accept_op(OP_ASG)) { err_set("expected ="); return; }
+                            int k;
+                            for (k = 0; k < sd->nmemb; k++)
+                                if (name_eqn(&sd->m_name[k * 16], mn->sp, mn->len)) break;
+                            mi = k + 1;
+                        } else {
+                            if (mi >= sd->nmemb) { err_set("too many initialisers"); return; }
+                            moff = sd->m_off[mi];
+                            msz  = sd->m_sz[mi]; mptr = sd->m_ptr[mi]; marr = sd->m_arr[mi];
+                            muns = sd->m_uns[mi]; mst = sd->m_st[mi]; mfp = sd->m_fp[mi];
+                            mi++;
+                        }
+                        {
+                            uint32_t b3 = (uint32_t)g->addr + (uint32_t)moff;
+                            int w3 = msz;
                             int v3 = cexpr_value();
                             if (g_err) return;
                             if (w3 != 1) { g_data[b3+1] = (uint8_t)(v3>>8);
                                            g_data[b3+2] = (uint8_t)(v3>>16);
                                            g_data[b3+3] = (uint8_t)(v3>>24); }
                             g_data[b3] = (uint8_t)v3;
-                            mi++;
                         }
                         if (!accept_op(OP_COMMA) && !at_op(OP_RB)) { err_set("expected ,"); return; }
                     }
@@ -4699,6 +4767,13 @@ static void parse_program(void) {
                         if (accept_op(OP_COMMA)) continue;   /* {a,b},{c,d} */
                         if (at_op(OP_LB)) { depth++; g_ti++; continue; }
                         if (at_op(OP_RB)) { depth--; g_ti++; continue; }
+                        if (at_op(OP_LSB)) {
+                            /* array designator: [ k ] = v */
+                            g_ti++;
+                            idx = const_size();
+                            if (!accept_op(OP_RSB)) { err_set("expected ]"); return; }
+                            if (!accept_op(OP_ASG)) { err_set("expected ="); return; }
+                        }
                         uint32_t b2 = (uint32_t)g->addr + (uint32_t)(idx * (int)unit);
                         if (cur()->kind == TK_STR && unit == 4) {
                             /* global pointer array from string literals: append

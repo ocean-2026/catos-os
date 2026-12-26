@@ -1667,14 +1667,14 @@ CASES_DEF = [
      '    fa[0] = add; fa[1] = mul;\n'
      '    return fa[0](5, 6) + fa[1](5, 6);\n'
      '}\n', '41'),
-    # ---- G-DI-1: 指定初始化器（未实现，FAIL 跟踪项） ---------------------
-    ('405-designated-initializer.c', 'initializer', 'FAIL',
-     '指定初始化器 .member = value（G-DI-1，未实现）',
+    # ---- G-DI-1: 指定初始化器（.member = v / [k] = v） --------------------
+    ('405-designated-initializer.c', 'initializer', 'PASS',
+     '指定初始化器 .member = value（G-DI-1），结构体成员按名回填、其余位置顺序兜底',
      'struct D { int a; int b; };\n'
      'int ce_main(int argc, char **argv) {\n'
      '    struct D d = { .b = 2, .a = 3 };\n'
      '    return d.a + d.b;\n'
-     '}\n'),
+     '}\n', '5'),
     # ---- G-CL-1: 复合字面量（未实现，FAIL 跟踪项） -----------------------
     ('406-compound-literal.c', 'initializer', 'FAIL',
      '复合字面量 (int[]){1,2,3}（G-CL-1，未实现）',
