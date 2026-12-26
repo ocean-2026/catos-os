@@ -155,6 +155,7 @@ static int name_eqn(const char *a, const char *b, int nb);
 
 static int  g_err;
 static char g_msg[64];
+static char g_fname[128];      /* input source file for diagnostics */
 static int  g_ti;            /* current token index; declared here because err_set snapshots it */
 static int  g_err_ti = -1;   /* token index at the moment the first error fired */
 static void err_set(const char *m) {
@@ -266,6 +267,43 @@ static token_t *err_tok(void) {
     int i = g_err_ti;
     if (i < 0 || i > g_ntok) i = g_ti;
     return &g_tok[i];
+}
+
+/* Unified diagnostic:
+ *   cc: <file>:<line>: <message> [token: <seen>]
+ *   | <one-line source snippet, width capped at 60>
+ * `et` is the offending token (may be NULL when no token was captured). */
+static void diag_emit(catos_api_t *api, token_t *et) {
+    api->write("cc: ");
+    api->write(g_fname);
+    api->write(":");
+    if (et) api->print_int(et->line); else api->write("0");
+    api->write(": ");
+    api->write(g_msg);
+    api->write(" [token: ");
+    if (!et) {
+        api->write("none");
+    } else if (et->kind == TK_ID) {
+        char tmp[32]; int n = et->len; if (n > 30) n = 30;
+        int q; for (q = 0; q < n; q++) tmp[q] = et->sp[q]; tmp[n] = 0;
+        api->write("id '"); api->write(tmp); api->write("'");
+    } else if (et->kind == TK_PUNCT) {
+        api->write("punct "); api->write(g_punct[et->op]);
+    } else {
+        api->write("kind "); api->print_int(et->kind);
+    }
+    api->write("]\n");
+    if (et && et->sp && g_src) {
+        const char *s = et->sp;
+        const char *a = s;
+        while (a > g_src && a[-1] != '\n') a--;
+        const char *b = s;
+        while (*b && *b != '\n') b++;
+        char line[64]; int w = 0; const char *q;
+        for (q = a; q < b && w < 60; q++) line[w++] = *q;
+        line[w] = 0;
+        api->write("  | "); api->write(line); api->write("\n");
+    }
 }
 
 /* g_punct moved to the runtime-initialised g_punct[] above */
@@ -5184,6 +5222,7 @@ int ce_main(int argc, char **argv) {
         api->write("usage: run /bin/cc.ce SRC.C OUT.CE\n");
         return 1;
     }
+    sncpy(g_fname, argv[1], (int)sizeof(g_fname) - 1);
 
     /* Take the working sets from the heap: the CE image+bss window is only
      * 512 KiB (USER_IMAGE_BASE..USER_VSYSCALL) and the code must fit too,
@@ -5297,7 +5336,8 @@ int ce_main(int argc, char **argv) {
                                 (uint32_t)sizeof(g_pp_static), &g_pp_cap);
         uint32_t pp_len = 0;
         if (!pp_process(api, g_src, g_pp, &pp_len, 0, g_pp_cap)) {
-            api->write("cc: preprocess: "); api->write(g_msg); api->write("\n");
+            api->write("cc: "); api->write(g_fname);
+            api->write(": preprocess: "); api->write(g_msg); api->write("\n");
             return 1;
         }
         g_slen = pp_len;
@@ -5307,7 +5347,8 @@ int ce_main(int argc, char **argv) {
     }
 
     if (!tokenize()) {
-        api->write("cc: lexer: "); api->write(g_msg); api->write("\n");
+        api->write("cc: "); api->write(g_fname);
+        api->write(": lexer: "); api->write(g_msg); api->write("\n");
         return 1;
     }
     api->write("  "); api->print_int(n); api->write(" bytes, ");
@@ -5321,26 +5362,7 @@ int ce_main(int argc, char **argv) {
 
     parse_program();
     if (g_err) {
-        token_t *et = err_tok();
-        api->write("cc: line "); api->print_int(et->line);
-        api->write(": "); api->write(g_msg);
-        api->write(" [token: ");
-        if (et->kind == TK_ID) {
-            char tmp[32];
-            int n = et->len; if (n > 30) n = 30;
-            for (int q = 0; q < n; q++) tmp[q] = et->sp[q];
-            tmp[n] = 0;
-            api->write("id '");
-            api->write(tmp);
-            api->write("'");
-        } else if (et->kind == TK_PUNCT) {
-            api->write("punct ");
-            api->write(g_punct[et->op]);
-        } else {
-            api->write("kind ");
-            api->print_int(et->kind);
-        }
-        api->write("]\n");
+        diag_emit(api, err_tok());
         /* R9 probe: dump data-section usage at failure (diagnostic only) */
         api->write("  data "); api->print_int((int)g_dlen);
         api->write("/"); api->print_int((int)g_data_cap);
