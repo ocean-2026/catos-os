@@ -71,7 +71,7 @@ enum {
      * several cuts of new locals legal (158,400 B from the heap slack). */
     SYM_MAX = 1800, LOC_MAX = 128, REL_MAX = 2048,
     CALLMAX = 3072, APIREF_MAX = 256, DREL_MAX = 64, STRUCT_MAX = 16,
-    SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 24, CONST_MAX = 96,
+    SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 64, CONST_MAX = 96,
     MAXDIM = 3,               /* array dimensions carried per symbol */
     MAXSTRIDE = 4,            /* MAXDIM+1: decayed-parameter stride chain */
     BRK_MAX = 64, LBL_MAX = 48,
@@ -759,7 +759,8 @@ static int tokenize(void) {
  * one rescan (stringize `#x` supported); token pasting `##` is recognised and
  * explicitly reported unsupported -- never silently swallowed.
  * ================================================================== */
-#define PP_MAC_MAX 48
+#define PP_MAC_MAX 128
+#define PP_MAC_FALLBACK 16
 #define PP_INC_MAX 16
 #define PP_INC_DEPTH 8
 #define PP_NAME 32
@@ -769,6 +770,7 @@ static int tokenize(void) {
 #define PP_EXP 384          /* one expansion / argument-substitution body  */
 #define PP_PN 192           /* PP_PARAM_MAX * PP_PARAM_LEN, spelled out     */
 #define PP_TMPBUF 385       /* PP_EXP + 1; array dims cannot be expressions */
+#define PP_INC_BUF (64 * 1024)  /* #include file + processed scratch, heap-backed */
 
 typedef struct {
     char name[PP_NAME];
@@ -777,8 +779,13 @@ typedef struct {
     int  fn;        /* 1 = function-like: pn[0..argc-1] hold the names   */
     int  argc;
 } pp_macro_t;
-static pp_macro_t g_mac[PP_MAC_MAX];
-static int g_nmac;
+static pp_macro_t g_mac_static[PP_MAC_FALLBACK];
+static pp_macro_t *g_mac;
+static int g_nmac, g_mac_cap;
+static char g_inc_buf_static[4096];
+static uint32_t g_inc_buf_cap;
+static char g_inc_out_static[4096];
+static uint32_t g_inc_out_cap;
 
 static char g_inc_vis[PP_INC_MAX][128];
 static int g_nvis;
@@ -965,7 +972,7 @@ static int pp_load_file(catos_api_t *api, const char *path, char *buf, int cap) 
     for (;;) {
         int want=cap-1-n;
         if (want<=0) break;
-        if (want>16384) want=16384;
+        if (want>cap) want=cap;
         got=api->file_read(path, buf+n, want, n);
         if (got<0) return n>0 ? n : -1;
         if (got==0) break;
@@ -1255,19 +1262,32 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
                             for(v=0;v<g_nvis;v++) if(!pp_cmp(g_inc_vis[v],path,slen(path))){vis=1;break;}
                             if (!vis) {
                                 if (g_nvis<PP_INC_MAX) { sncpy(g_inc_vis[g_nvis],path,127); g_nvis++; }
-                                char hbuf[16384];
-                                int hn=pp_load_file(api,path,hbuf,sizeof(hbuf)-1);
+                                /* Per-call heap scratch: the parent level's read
+                                 * buffer must survive a nested include, so the
+                                 * buffers are per recursion frame (heap, not stack).
+                                 * Freed once the included header is copied out. */
+                                char *hbuf = (char *)cc_alloc(api, PP_INC_BUF,
+                                        g_inc_buf_static, (uint32_t)sizeof(g_inc_buf_static),
+                                        &g_inc_buf_cap);
+                                char *hout = (char *)cc_alloc(api, PP_INC_BUF,
+                                        g_inc_out_static, (uint32_t)sizeof(g_inc_out_static),
+                                        &g_inc_out_cap);
+                                int hn = pp_load_file(api,path,hbuf,(int)g_inc_buf_cap-1);
                                 if (hn>=0) {
-                                    char hout[16384]; uint32_t ho=0;
+                                    uint32_t ho=0;
                                     hbuf[hn]=0;   /* M1b: was unterminated; multi-include
                                                    * read stale stack (no guards) */
                                     if (!pp_process(api,hbuf,hout,&ho,depth+1,
-                                                    (uint32_t)sizeof(hout))) return 0;
-                                    if (o + ho > ocap) { err_set("include overflow"); return 0; }
+                                                    g_inc_out_cap)) {
+                                        api->free(hbuf); api->free(hout); return 0;
+                                    }
+                                    if (o + ho > ocap) { err_set("include overflow");
+                                        api->free(hbuf); api->free(hout); return 0; }
                                     uint32_t k=0;
                                     for (k=0;k<ho;k++) out[o+k]=hout[k];
                                     o+=ho;
                                 }
+                                api->free(hbuf); api->free(hout);
                             }
                         } else { err_set("include not found"); return 0; }
                     }
@@ -1328,7 +1348,7 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
                 }
                 pp_macro_t *m=pp_mac_find(name,nl);
                 if (!m) {
-                    if (g_nmac>=PP_MAC_MAX) { err_set("too many macros"); return 0; }
+                    if (g_nmac>=g_mac_cap) { err_set("too many macros"); return 0; }
                     m=&g_mac[g_nmac++];
                 }
                 sncpy(m->name,name,PP_NAME-1);
@@ -5153,6 +5173,9 @@ int ce_main(int argc, char **argv) {
     g_st = g_st_static;
     g_rel_at = g_rel_static; g_rel_off = g_rel_static + 32;
     g_call_at = g_call_static; g_call_sym = g_call_static + 32;
+    g_mac = g_mac_static; g_mac_cap = PP_MAC_FALLBACK;
+    g_inc_buf_cap = (uint32_t)sizeof(g_inc_buf_static);
+    g_inc_out_cap = (uint32_t)sizeof(g_inc_out_static);
     catos_api_t *api = __ce_api;
 
     api->write("CatOS cc -- tiny C compiler (target one)\n");
@@ -5197,6 +5220,13 @@ int ce_main(int argc, char **argv) {
                                          g_st_static,
                                          (uint32_t)sizeof(g_st_static), &cap);
         g_st = t; g_st_cap = cap / (uint32_t)sizeof(stdef_t);
+    }
+    {
+        uint32_t cap = 0;
+        pp_macro_t *t = (pp_macro_t *)cc_alloc(api,
+                (uint32_t)PP_MAC_MAX * sizeof(pp_macro_t),
+                g_mac_static, (uint32_t)sizeof(g_mac_static), &cap);
+        g_mac = t; g_mac_cap = cap / (int)sizeof(pp_macro_t);
     }
     {
         uint32_t cap = 0;
