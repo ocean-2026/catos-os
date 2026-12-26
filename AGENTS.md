@@ -82,7 +82,7 @@ git clone --depth 1 https://github.com/Nothing-Left2024/CatOS-Next /tmp/CatOS-Ne
 - 几何唯一写者 `src/gui/layout.c`；合成唯一写者 `src/gui/compose.c` 的 `mark_subtree_paint` / `paint_before` / `sort_paint`；像素出口只有画布通道。
 - 门禁入口 `tools/gate_all.sh`；门禁清单由脚本内 `GATES=` 一行定义（当前 **21 项**：`ce e3 vprobe locktest pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link playwav playedge smp netproof animcontent bootlogin`）。`install-boot` **单列、不进这套清单**（用户 2026-12-13 拍板）；按总数计它是第 22 门。
 - 证据目录 `artifacts/gate/<YYYYmmdd-HHMMSS>/`（入库）；ISO/bin/pe/o/ce **不入库**。
-- 文档：`docs/developer/` 15 篇是入口；`docs/developer/11-roadmap.md` 是批次真相源；`docs/developer/90-待办/全局待办总表.md` 线 I 是 install/Settings/组件三项的记档；`docs/developer/92-经验与判例/CatOS-内核问题清单.md` 是缺陷与判例编号库；`docs/developer/92-经验与判例/history.md` / `docs/developer/92-经验与判例/experience.md` 是易错点与经验。
+- 文档：`docs/developer/` **20 篇顶层 `.md`** 是入口（含子目录共 149 篇）；`docs/developer/11-roadmap.md` 是批次真相源；`docs/developer/90-待办/全局待办总表.md` 线 I 是 install/Settings/组件三项的记档（**该表停在 v2.82，当前执行入口是仓库根 `全部待办.md`**）；`docs/developer/92-经验与判例/CatOS-内核问题清单.md` 是缺陷与判例编号库；`docs/developer/92-经验与判例/history.md` / `docs/developer/92-经验与判例/experience.md` 是易错点与经验。
 
 ## 3. 硬红线（违反的代价通常不是编译错误，而是几小时后才显形的错位/残影/假绿）
 

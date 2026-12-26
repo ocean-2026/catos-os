@@ -12,6 +12,20 @@
 ![浏览器打开 https 站点](docs/assets/browser-https.png)
 -->
 
+## 仓库地图
+
+CatOS 相关内容分散在 5 个仓库。**`catos-os` 是唯一门面**，其余为子件或历史出处：
+
+| 仓库 | 可见性 | 定位 | 最近推送 |
+|---|---|---|---|
+| [`catos-os`](https://github.com/ocean-2026/catos-os) | 公开 | **唯一门面**：内核 + 块化 GUI + 21 道门禁 + 交付 | 2026-12-26 |
+| [`CatOS`](https://github.com/ocean-2026/CatOS) | 私有 | 早期内核参考树，停在 2026-11 的 v2.2x 时代 | 2026-11-19 |
+| [`catos-ce-tools`](https://github.com/ocean-2026/catos-ce-tools) | 公开 | CE 应用工具链与运行时的历史快照（工具已并入本仓） | 2026-11-14 |
+| [`ocean-tools`](https://github.com/ocean-2026/ocean-tools) | 公开 | 用户态全屏 shell `ot`（`ocntools.c`）的源码出处 | 2026-11-05 |
+| [`catos-cde`](https://github.com/ocean-2026/catos-cde) | 公开 | 可拆卸桌面外壳 CDE 的探索分支，独立于主线 | 2026-11-20 |
+
+> 只有 `catos-os` 在活跃维护。其余四个保留作历史与出处，**不接收新功能**；长期无动作的按"归档（archive）"处理。
+
 ## 30 秒跑起来
 
 ```sh
