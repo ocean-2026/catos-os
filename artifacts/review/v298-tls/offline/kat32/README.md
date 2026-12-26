@@ -81,14 +81,65 @@ sh artifacts/review/v298-tls/offline/kat32/run_kat32.sh
   P-384 验签 SKE 36.45s、chain1 36.92s，两次累计 ≈73s，探针窗口仅 16s 必然超时。
   离线原生单次 6.73–8.16s，TCG 约 5.1×。模块阶段完整推进、公钥在曲线、r 求逆
   成功、两次均 rc=1。
-- **性能优化待办（大块，未开工，勿半成品入库）**：
-  1. Jacobian 射影坐标：点加/倍点不再每次求逆，整条标量乘结束只在末尾做一次
-     仿射回映求逆；这是最大头（当前仿射坐标每个点加/倍点一次 Fermat 求逆）。
+- **性能优化待办**：
+  1. ~~Jacobian 射影坐标~~ **已完成**（见上节，单次 8561ms→158.9ms）。
   2. 批量求逆（Montgomery trick）：若保留仿射，把多个点的求逆合并为一次求逆 +
      若干乘法。
   3. Montgomery 域乘法：`mul_mod` 当前 plain `bmul24 + rem_mod`，改 Montgomery
      形式可减少归约次数。
-  4. 目标量级：宿主单次 <1s、客态 TCG 单次数秒，使整条握手（SKE + 两次链验签）
-     落进探针/产品超时窗口；同时复核射影坐标下最深栈帧仍 ≤8KiB。
+  4. 目标量级：宿主单次 <1s（**已达成**）、客态 TCG 单次数秒；同时复核射影坐标
+     下最深栈帧仍 ≤8KiB（**已复核 ≈2.4KiB**）。
 - digest TBS 切片口径（内核 `cert_parse_one` 与离线提取可能差 2–4 字节）以
   内核实际切片为准；离线链级向量仅用于边界/崩溃压测，不校验 digest 口径。
+
+## 性能优化：Jacobian 射影标量乘（分支 `feat/v298-p384-perf`）
+
+### 改造内容（`kernel_v25/src/tls_p384.c`）
+
+标量乘由仿射坐标改为 Jacobian 射影坐标：
+
+- 新增 `jpt` 射影点 `(X, Y, Z, inf)`；`jdbl`（射影倍点）、
+  `jadd_mixed`（射影 + 仿射基点混合加）、`j_to_affine`（末尾一次回映）、
+  `j_mul`（射影 double-and-add，结束才回映到仿射）。
+- 倍点公式（a=−3）：`M=3XX−3Z1⁴`，`X3=M²−2S`，`Y3=M(S−X3)−8Y1⁴`，
+  `Z3=2Y1Z1`。
+- 混合加公式：`U2=x2Z1²`，`S2=y2Z1³`，`H=U2−X1`，`R=S2−Y1`，
+  `X3=R²−HH(X1+U2)`，`Y3=R(X1HH−X3)−Y1H³`，`Z3=Z1H`。
+- verify 路径：`T1=u1·G`、`T2=u2·P` 各走一次 `j_mul`，末尾一次
+  仿射 `af_add(T1,T2)`。整条验签求逆次数从约 769 次降到 4 次
+  （s 求逆 1 + 两次回映 2 + 最终仿射加 1）。
+- 对外 API `tls_p384_ecdsa_verify` 签名/行为不变；`tls_p384.h` ABI 未改。
+
+### 宿主单次验签耗时（同机 O1，best-of-3）
+
+| 版本 | 单次验签 | 备注 |
+|------|----------|------|
+| 仿射（改造前，基线） | 8561 ms | 每个点加/倍点一次 Fermat 求逆 |
+| Jacobian 射影（改造后） | **158.9 / 159.5 / 160.4 ms**（best 158.9 ms） | 求逆仅 4 次/验签，≈54× |
+
+已达离线原生 <1s 量级目标；客态 TCG 耗时待重建 ISO 复核（射影乘法本身
+省掉了绝大部分求逆，预期客态同步下降）。
+
+### 栈帧复核（-m32 `-fstack-usage`）
+
+最深帧：`tls_p384_ecdsa_verify` 1232 B → `j_mul` 1128 B（内含内联的
+`jdbl.part.0` 720 B）；另一路径 `af_add` 384 B → `mod_inv` 344 B。
+最深嵌套约 2.4 KiB，留在 8 KiB 内核栈硬限内（shell task0 32KiB 例外）。
+
+### 回归
+
+`sh artifacts/review/v298-tls/offline/kat32/run_kat32.sh` 全绿：
+
+- 64 位 ASan/UBSan 真实 root→leaf DER：2/2（正例通过、篡改 r 拒绝）。
+- 64 位内嵌真实链向量：正例 verify=1、篡改 r=0。
+- -m32 freestanding 裸静态 harness：KAT 12/12 + 真实链全过。
+- 模块单 TU -m32 编译 clean，无未用变量/告警。
+
+### 未完成 / 可选后续
+
+- 批量求逆（Montgomery trick）：当前最终仿射聚合与 s 求逆仍可后续合并。
+- Montgomery 域乘法：`mul_mod` 仍为 plain `bmul24 + rem_mod`，归约次数
+  可再降。
+- Shamir 双标量乘（u1·G + u2·P 合并为一次扫描）可消掉最后一次仿射加。
+- 客态 ISO 探针复核：本轮未重建 ISO；离线已绿，需在闸门外重建测试 ISO
+  跑 `tests/v298_tls_chain_probe.py` 确认握手落进超时窗口。

@@ -58,6 +58,13 @@ static const uint32_t BB[LIMB] = {
     0x5013875Au, 0x0314088Fu, 0xFE814112u, 0x181D9C6Eu,
     0xE3F82D19u, 0x988E056Bu, 0xE23EE7E4u, 0xB3312FA7u
 };
+/* small field constants */
+static const uint32_t ONE[LIMB] = {
+    1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u
+};
+static const uint32_t THREE[LIMB] = {
+    3u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u
+};
 
 /* ------------------------- 384-bit big integers ---------------------- */
 
@@ -224,24 +231,30 @@ static void n_mul(bw *o, const bw *a, const bw *b) {
     mul_mod(o, a, b, N);
 }
 
-/* ------------------------- affine point arithmetic ------------------- */
-/*
- * Affine coordinates over the short Weierstrass curve y^2 = x^3 - 3x + b
- * (a = -3).  Affine (rather than Jacobian) coordinates are used for the
- * scalar multiplication: each addition/doubling performs one field
- * inversion, which is slower but keeps the point-group formulas short and
- * auditable.  The field remains mod p.
+/* ------------------------- point arithmetic -------------------------
+ *
+ * Short Weierstrass curve y^2 = x^3 - 3x + b (a = -3) over F_p.
+ *
+ * The scalar multiplication runs in Jacobian projective coordinates
+ * (X : Y : Z), affine x = X/Z^2, y = Y/Z^3.  Doubling and mixed addition
+ * stay in the projective plane and perform no field inversion; the only
+ * inversion is the single affine lift at the end of each scalar multiply.
+ * The final two scalar products are lifted back to affine and combined with
+ * one affine addition (one more inversion).
  */
 typedef struct { bw x, y; int inf; } apt;
 
+/* Jacobian projective point. */
+typedef struct { bw X, Y, Z; int inf; } jpt;
+
 static void af_inf(apt *p) { p->inf = 1; }
 
-/* affine addition: o = Pa + Pb (mod p) */
+/* affine addition: o = Pa + Pb (mod p).  Used only for the final T1 + T2. */
 static void af_add(apt *o, const apt *Pa, const apt *Pb) {
     if (Pa->inf) { *o = *Pb; return; }
     if (Pb->inf) { *o = *Pa; return; }
 
-    bw lam, x3, y3, num, den, inv, x2, diff, three;
+    bw lam, x3, y3, num, den, inv, x2, diff;
 
     if (bcmp(&Pa->x, &Pb->x) == 0) {
         if (bcmp(&Pa->y, &Pb->y) != 0) { af_inf(o); return; } /* Pa + (-Pa) */
@@ -249,9 +262,7 @@ static void af_add(apt *o, const apt *Pa, const apt *Pb) {
         p_mul_plain(&x2, &Pa->x, &Pa->x);
         p_add(&num, &x2, &x2);
         p_add(&num, &num, &x2);                /* 3 x^2 */
-        three.v[0] = 3;
-        for (int i = 1; i < LIMB; i++) three.v[i] = 0;
-        p_sub(&num, &num, &three);             /* 3 x^2 - 3 */
+        p_sub(&num, &num, (const bw *)THREE);  /* 3 x^2 - 3 */
         p_add(&den, &Pa->y, &Pa->y);          /* 2 y */
     } else {
         /* general: lambda = (y2 - y1) / (x2 - x1) */
@@ -273,21 +284,132 @@ static void af_add(apt *o, const apt *Pa, const apt *Pb) {
     o->x = x3; o->y = y3; o->inf = 0;
 }
 
-/* o = k * g, double-and-add, MSB first (affine) */
-static void af_mul(apt *o, const apt *g, const bw *k) {
-    apt acc;
-    af_inf(&acc);
+/* ---- Jacobian projective group formulas (a = -3) ---- */
+
+static void j_inf(jpt *p) {
+    p->inf = 1;
+    bzero(&p->X); bzero(&p->Y); bzero(&p->Z);
+}
+
+/* projective doubling: o = 2 * p */
+static void jdbl(jpt *o, const jpt *p) {
+    if (p->inf) { *o = *p; return; }
+
+    bw XX, YY, YYYY, Z1Z1, Z1Z4, S, M, t, t2, X3, Y3, Z3;
+
+    p_mul_plain(&XX, &p->X, &p->X);
+    p_mul_plain(&YY, &p->Y, &p->Y);
+    p_mul_plain(&YYYY, &YY, &YY);
+    p_mul_plain(&Z1Z1, &p->Z, &p->Z);
+    p_mul_plain(&Z1Z4, &Z1Z1, &Z1Z1);
+
+    /* S = 2((X1 + YY)^2 - XX - YYYY) */
+    p_add(&t, &p->X, &YY);
+    p_mul_plain(&t2, &t, &t);
+    p_sub(&t2, &t2, &XX);
+    p_sub(&t2, &t2, &YYYY);
+    p_add(&S, &t2, &t2);
+
+    /* M = 3 XX + a Z1^4 = 3 XX - 3 Z1^4 (a = -3) */
+    p_add(&M, &XX, &XX);
+    p_add(&M, &M, &XX);
+    p_mul_plain(&t, (const bw *)THREE, &Z1Z4);
+    p_sub(&M, &M, &t);
+
+    /* X3 = M^2 - 2S */
+    p_mul_plain(&X3, &M, &M);
+    p_add(&t, &S, &S);
+    p_sub(&X3, &X3, &t);
+
+    /* Y3 = M(S - X3) - 8 YYYY */
+    p_sub(&t, &S, &X3);
+    p_mul_plain(&Y3, &M, &t);
+    p_add(&t2, &YYYY, &YYYY);
+    p_add(&t2, &t2, &t2);
+    p_add(&t2, &t2, &t2);
+    p_sub(&Y3, &Y3, &t2);
+
+    /* Z3 = 2 Y1 Z1 */
+    p_mul_plain(&Z3, &p->Y, &p->Z);
+    p_add(&Z3, &Z3, &Z3);
+
+    o->X = X3; o->Y = Y3; o->Z = Z3; o->inf = 0;
+}
+
+/* mixed addition: o = p1 + (gx, gy) where the second point is affine. */
+static void jadd_mixed(jpt *o, const jpt *p1, const bw *gx, const bw *gy) {
+    if (p1->inf) {
+        bcopy(&o->X, gx); bcopy(&o->Y, gy);
+        bcopy(&o->Z, (const bw *)ONE); o->inf = 0;
+        return;
+    }
+
+    bw Z1Z1, U2, S2, H, R, HH, R2, HHH, X3, Y3, Z3, t, t2;
+
+    p_mul_plain(&Z1Z1, &p1->Z, &p1->Z);         /* Z1^2 */
+    p_mul_plain(&U2, gx, &Z1Z1);               /* U2 = x2 Z1^2 */
+    p_mul_plain(&t, &p1->Z, &Z1Z1);            /* Z1^3 */
+    p_mul_plain(&S2, gy, &t);
+
+    p_sub(&H, &U2, &p1->X);
+    p_sub(&R, &S2, &p1->Y);
+
+    if (b_is_zero(&H)) {
+        if (b_is_zero(&R)) { jdbl(o, p1); return; }  /* same point: double */
+        j_inf(o); return;                              /* P + (-P) */
+    }
+
+    p_mul_plain(&HH, &H, &H);
+    p_mul_plain(&R2, &R, &R);
+    p_mul_plain(&HHH, &H, &HH);               /* H^3 */
+
+    /* X3 = R^2 - HH X1 - HH U2 */
+    p_mul_plain(&t, &HH, &p1->X);
+    p_mul_plain(&t2, &HH, &U2);
+    p_sub(&X3, &R2, &t);
+    p_sub(&X3, &X3, &t2);
+
+    /* Y3 = R (X1 HH - X3) - Y1 H^3 */
+    p_mul_plain(&t, &p1->X, &HH);
+    p_sub(&t, &t, &X3);
+    p_mul_plain(&Y3, &R, &t);
+    p_mul_plain(&t2, &p1->Y, &HHH);
+    p_sub(&Y3, &Y3, &t2);
+
+    /* Z3 = Z1 H */
+    p_mul_plain(&Z3, &p1->Z, &H);
+
+    o->X = X3; o->Y = Y3; o->Z = Z3; o->inf = 0;
+}
+
+/* lift projective point to affine; returns 0 on success, -1 if Z has no inverse. */
+static int j_to_affine(const jpt *p, apt *o) {
+    if (p->inf) { o->inf = 1; return 0; }
+    bw zi, zi2, zi3;
+    if (!mod_inv(&zi, &p->Z, P)) { o->inf = 1; return -1; }
+    p_mul_plain(&zi2, &zi, &zi);
+    p_mul_plain(&zi3, &zi2, &zi);
+    p_mul_plain(&o->x, &p->X, &zi2);
+    p_mul_plain(&o->y, &p->Y, &zi3);
+    o->inf = 0;
+    return 0;
+}
+
+/* o = k * (gx, gy), double-and-add in Jacobian, one affine lift at the end. */
+static void j_mul(apt *o, const bw *gx, const bw *gy, const bw *k) {
+    jpt acc;
+    j_inf(&acc);
     for (int bit = 383; bit >= 0; bit--) {
-        apt dbl;
-        af_add(&dbl, &acc, &acc);   /* acc = 2 acc */
+        jpt dbl;
+        jdbl(&dbl, &acc);
         acc = dbl;
         if ((k->v[bit >> 5] >> (bit & 31)) & 1u) {
-            apt sum;
-            af_add(&sum, &acc, g);
+            jpt sum;
+            jadd_mixed(&sum, &acc, gx, gy);
             acc = sum;
         }
     }
-    *o = acc;
+    j_to_affine(&acc, o);
 }
 
 /* check plain affine point on curve: y^2 == x^3 - 3x + b mod p */
@@ -309,7 +431,7 @@ int tls_p384_ecdsa_verify(const uint8_t pub[96],
                            const uint8_t *digest, int digest_len,
                            const uint8_t r[48], const uint8_t s[48]) {
     bw Px, Py, R, S, z, w, u1, u2, axn;
-    apt G, P, T1, T2, Q;
+    apt T1, T2, Q;
     uint8_t zbuf[48];
 
     be_to_bw(&Px, pub);
@@ -342,10 +464,8 @@ int tls_p384_ecdsa_verify(const uint8_t pub[96],
     n_mul(&u1, &z, &w);
     n_mul(&u2, &R, &w);
 
-    bcopy(&G.x, (const bw *)GX); bcopy(&G.y, (const bw *)GY); G.inf = 0;
-    P.x = Px; P.y = Py; P.inf = 0;
-    af_mul(&T1, &G, &u1);
-    af_mul(&T2, &P, &u2);
+    j_mul(&T1, (const bw *)GX, (const bw *)GY, &u1);
+    j_mul(&T2, &Px, &Py, &u2);
     af_add(&Q, &T1, &T2);
 
     if (Q.inf) return 0;
