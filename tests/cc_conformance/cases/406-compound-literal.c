@@ -1,7 +1,8 @@
 /* case: 406-compound-literal.c
  * category: initializer
- * baseline: FAIL
- * feature: 复合字面量 (int[]){1,2,3}（G-CL-1，未实现）
+ * baseline: PASS
+ * feature: 复合字面量 (int[]){1,2,3} 作为右值落到匿名对象地址（G-CL-1）
+ * exit: 2
  */
 int ce_main(int argc, char **argv) {
     int *p = (int[]){1, 2, 3};

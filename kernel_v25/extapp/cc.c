@@ -1883,6 +1883,7 @@ static int parse_type(int *sz, int *is_ptr, int *stidx, int *uns, int *is_const)
 static stdef_t *parse_struct_def(void);   /* forward: inline struct/union body in parse_type */
 static void enum_body(void);               /* forward: shared enum member body */
 static void do_incdec(int kind, int prefix);
+static int gen_compound_literal(void);   /* forward: (type){...} in gen_postfix */
 static void gen_unary(void);           /* forward: cast in gen_postfix calls it */
 static int is_type_kw_at(token_t *t);  /* forward: sizeof type-keyword check */
 
@@ -2220,6 +2221,9 @@ static void gen_postfix(void) {
         return;
     }
     if (accept_op(OP_LP)) {
+        /* compound literal: ( type [*] [N] ) { ... }, matched before the
+         * plain cast / parenthesized expression paths. */
+        if (gen_compound_literal()) return;
         /* C cast: ( type [*]* ) unary.  Lookahead so (expr) still works:
          * the token after '(' must start a type and be followed by stars
          * and ')' -- a variable name never matches. */
@@ -2578,11 +2582,40 @@ static void gen_postfix(void) {
                 g_ti++; g_ti++; g_ti++;
             }
         }
+        if (idx >= 0) {
+            if (at_op(OP_LP)) {
+                g_ti++;                               /* ( */
+                int n = push_args();
+                e_mov_eax_ebp(s->off + idx * 4);
+                ob8(0xFF); ob8(0xD0);                 /* call eax */
+                e_add_esp(n * 4);
+                g_ex_psz = 0;            /* call result is a scalar, not a pointer */
+                g_ex_fp = (s->kind == SY_FPTR) ? s->is_fp : 0;
+                g_ex_pfp = 0; g_ex_pdepth = 0; g_ex_bsz = 0;
+                return;
+            }
+        } else if (at_op(OP_LSB) && peek_op(2, OP_RSB) && peek_op(3, OP_LP)) {
+            /* variable / non-constant index into an fptr array: fa[i](...).
+             * Walk the chain to the element address, save it across argument
+             * evaluation, reload the fptr and indirect-call through it.
+             * Plain `p[i]` rvalues (no trailing call) keep the shared tail. */
+            gen_lvalue(s, 0);
+            g_ti++;                                   /* ( */
+            ob8(0x89); ob8(0xC2);                     /* edx = element address */
+            int n = push_args();
+            ob8(0x89); ob8(0xD0);                     /* eax = element address */
+            e_ld_eax_ptr();                           /* eax = fptr target */
+            ob8(0xFF); ob8(0xD0);                     /* call eax */
+            e_add_esp(n * 4);
+            g_ex_psz = 0;
+            g_ex_fp = (s->kind == SY_FPTR) ? s->is_fp : 0;
+            g_ex_pfp = 0; g_ex_pdepth = 0; g_ex_bsz = 0;
+            return;
+        }
         if (at_op(OP_LP)) {
             g_ti++;                                   /* ( */
             int n = push_args();
-            if (idx >= 0) e_mov_eax_ebp(s->off + idx * 4);
-            else gen_lvalue(s, 1);                    /* eax = function pointer */
+            gen_lvalue(s, 1);                    /* eax = function pointer */
             ob8(0xFF); ob8(0xD0);                     /* call eax */
             e_add_esp(n * 4);
             g_ex_psz = 0;            /* call result is a scalar, not a pointer */
@@ -3638,6 +3671,134 @@ static int init_elem(sym_t *s, int off, uint32_t unit, int ptr, int fp) {
     return 1;
 }
 
+/* Designated / positional brace initialiser for a local struct object:
+ *   struct D d = { .b = 2, .a = 3 };
+ *   struct E e = { 1, 2 };                       (positional fallback)
+ * Each designator picks the member by name; an anonymous element fills the
+ * next member in declaration order.  Members are scalar/pointer in this cut. */
+static void init_struct_design(sym_t *s, int base_off) {
+    stdef_t *sd = &g_st[s->stidx];
+    int mi = 0;
+    while (!at_op(OP_RB) && cur()->kind != TK_EOF && !g_err) {
+        int moff, msz = 4, mptr = 0, marr = 0, muns = 0, mst = -1, mfp = 0;
+        if (at_op(OP_DOT)) {
+            g_ti++;
+            token_t *mn = cur();
+            if (mn->kind != TK_ID) { err_set("member name expected"); return; }
+            g_ti++;
+            moff = st_member(sd, mn->sp, mn->len, &msz, &mptr, &marr,
+                             &muns, &mst, &mfp);
+            if (moff < 0) { err_set("no such member"); return; }
+            if (!accept_op(OP_ASG)) { err_set("expected ="); return; }
+            int k;
+            for (k = 0; k < sd->nmemb; k++)
+                if (name_eqn(&sd->m_name[k * 16], mn->sp, mn->len)) break;
+            mi = k + 1;
+        } else {
+            if (mi >= sd->nmemb) { err_set("too many initialisers"); return; }
+            moff = sd->m_off[mi];
+            msz  = sd->m_sz[mi]; mptr = sd->m_ptr[mi]; marr = sd->m_arr[mi];
+            muns = sd->m_uns[mi]; mst = sd->m_st[mi]; mfp = sd->m_fp[mi];
+            mi++;
+        }
+        if (!init_elem(s, base_off + moff, msz, mptr, mfp)) return;
+        accept_op(OP_COMMA);
+    }
+    accept_op(OP_RB);
+}
+
+/* compound literal: ( type [*] [N] ) { ... }
+ * The anonymous object is laid out in the data section (its initialiser is a
+ * compile-time constant in this cut); the object's address lands in EAX.
+ * Returns 1 when the parenthesized form was a compound literal and fully
+ * consumed; 0 when the cursor did not match (tokens rolled back to the '(').
+ * Supported: 1-D scalar/pointer arrays and scalar/pointer struct members;
+ * nested brace blocks fall through to the flat fill. */
+static int gen_compound_literal(void) {
+    int save = g_ti;
+    int sz = 4, ptr = 0, st = -1, uns = 0, cnst = 0;
+    int is_arr = 0, dim = 0;
+    if (!parse_type(&sz, &ptr, &st, &uns, &cnst)) { g_ti = save; return 0; }
+    if (accept_op(OP_LSB)) {
+        dim = const_size();
+        if (!accept_op(OP_RSB)) { g_ti = save; return 0; }
+        is_arr = 1;
+    }
+    if (!accept_op(OP_RP)) { g_ti = save; return 0; }
+    if (!at_op(OP_LB)) { g_ti = save; return 0; }
+    g_ti++;                                   /* '{' */
+    uint32_t unit = ptr ? 4 : sz;
+    int off = g_dlen;
+    if (st >= 0) {
+        stdef_t *sd = &g_st[st];
+        int bytes = sd->size;
+        if (g_dlen + (uint32_t)bytes > g_data_cap) { err_set("data section full"); return 0; }
+        for (int i = 0; i < bytes; i++) g_data[g_dlen++] = 0;
+        int mi = 0;
+        while (!at_op(OP_RB) && cur()->kind != TK_EOF && !g_err) {
+            int moff, msz = 4, mptr = 0, marr = 0, muns = 0, mst = -1, mfp = 0;
+            if (at_op(OP_DOT)) {
+                g_ti++;
+                token_t *mn = cur();
+                if (mn->kind != TK_ID) { err_set("member name expected"); return 0; }
+                g_ti++;
+                moff = st_member(sd, mn->sp, mn->len, &msz, &mptr, &marr,
+                                 &muns, &mst, &mfp);
+                if (moff < 0) { err_set("no such member"); return 0; }
+                if (!accept_op(OP_ASG)) { err_set("expected ="); return 0; }
+                int k;
+                for (k = 0; k < sd->nmemb; k++)
+                    if (name_eqn(&sd->m_name[k * 16], mn->sp, mn->len)) break;
+                mi = k + 1;
+            } else {
+                if (mi >= sd->nmemb) { err_set("too many initialisers"); return 0; }
+                moff = sd->m_off[mi];
+                msz  = sd->m_sz[mi]; mptr = sd->m_ptr[mi]; marr = sd->m_arr[mi];
+                muns = sd->m_uns[mi]; mst = sd->m_st[mi]; mfp = sd->m_fp[mi];
+                mi++;
+            }
+            int v = cexpr_value();
+            if (g_err) return 0;
+            uint32_t b = (uint32_t)off + (uint32_t)moff;
+            g_data[b] = (uint8_t)v;
+            if (msz != 1) {
+                g_data[b+1] = (uint8_t)(v >> 8);
+                g_data[b+2] = (uint8_t)(v >> 16);
+                g_data[b+3] = (uint8_t)(v >> 24);
+            }
+ accept_op(OP_COMMA);
+        }
+        accept_op(OP_RB);
+    } else {
+        int idx = 0;
+        while (!at_op(OP_RB) && cur()->kind != TK_EOF && !g_err) {
+            int elem = idx;
+            if (at_op(OP_LSB)) {
+                g_ti++;
+                elem = const_size();
+                if (!accept_op(OP_RSB)) { err_set("expected ]"); return 0; }
+                if (!accept_op(OP_ASG)) { err_set("expected ="); return 0; }
+            }
+            int v = cexpr_value();
+            if (g_err) return 0;
+            uint32_t b = (uint32_t)off + (uint32_t)(elem * (int)unit);
+            if (b + 4 > g_data_cap) { err_set("data section full"); return 0; }
+            if ((uint32_t)g_dlen < b + 4) g_dlen = b + 4;
+            g_data[b] = (uint8_t)v;
+            g_data[b+1] = (uint8_t)(v >> 8);
+            g_data[b+2] = (uint8_t)(v >> 16);
+            g_data[b+3] = (uint8_t)(v >> 24);
+            idx = elem + 1;
+            accept_op(OP_COMMA);
+        }
+        accept_op(OP_RB);
+    }
+    e_data_addr(off);
+    g_ex_psz = unit; g_ex_pdepth = 1; g_ex_pfp = 0; g_ex_bsz = (ptr ? 4 : sz);
+    g_ex_fp = 0; g_ex_uns = uns;
+    return 1;
+}
+
 /* swallow an `alignas ( constant )` / `_Alignas ( constant )` attribute
  * prefix; alignment enforcement is not implemented yet (M1b), the slot
  * keeps the default 4-B alignment.  Only a single constant operand is
@@ -3704,7 +3865,11 @@ static void gen_local_decl(int need_semi) {
             if (!s) return;
         }
         if (accept_op(OP_ASG)) {
-            if (at_op(OP_LB)) {
+            if (at_op(OP_LB) && !is_arr && !ptr && s->stidx >= 0) {
+                /* struct brace: designated .m = v with positional fallback. */
+                g_ti++;
+                init_struct_design(s, 0);
+            } else if (at_op(OP_LB)) {
                 /* Brace initialiser, one element at a time via init_elem():
                  *   scalar int x = { 5 };
                  *   1-D    int a[4]     = { 0, 0, 0, 0 };
@@ -3735,10 +3900,24 @@ static void gen_local_decl(int need_semi) {
                         if (!accept_op(OP_RB)) { err_set("expected }"); return; }
                         ridx++;
                     } else {
-                        if (at_op(OP_LB)) { err_set("nested initialiser: >2 dimensions unsupported"); return; }
-                        if (n >= total) { err_set("too many initialisers"); return; }
-                        if (!init_elem(s, (int)(n * (int)unit), unit, ptr, fp)) return;
-                        n++;
+                        int elem = n;
+                        if (at_op(OP_LSB)) {
+                            /* array designator: [ k ] = v */
+                            g_ti++;
+                            elem = const_size();
+                            if (!accept_op(OP_RSB)) { err_set("expected ]"); return; }
+                            if (!accept_op(OP_ASG)) { err_set("expected ="); return; }
+                        }
+                        if (elem >= total) { err_set("too many initialisers"); return; }
+                        if (s->stidx >= 0 && at_op(OP_LB)) {
+                            /* array of structs: element brace { .m = v, ... } */
+                            g_ti++;
+                            init_struct_design(s, (int)(elem * (int)unit));
+                        } else {
+                            if (at_op(OP_LB)) { err_set("nested initialiser: >2 dimensions unsupported"); return; }
+                            if (!init_elem(s, (int)(elem * (int)unit), unit, ptr, fp)) return;
+                        }
+                        n = elem + 1;
                     }
                     if (accept_op(OP_COMMA)) continue;
                     break;
@@ -4139,6 +4318,16 @@ static void parse_func(int rsz, int rptr, int rst, int rfp) {
                 err_set("unsupported parameter type"); return;
             }
             pfp = g_last_fp;
+            if (at_op(OP_LP)) {
+                /* function-pointer parameter: int (*f)(int, int) */
+                sym_t *ps = parse_fptr_local(psz, pp, pst, puns, pconst, pfp);
+                if (!ps) return;
+                ps->off = poff;
+                poff += 4;
+                np++;
+                if (accept_op(OP_COMMA)) continue;
+                break;
+            }
             token_t *pn = cur();
             if (pn->kind != TK_ID) { err_set("parameter expected"); return; }
             g_ti++;
@@ -4637,23 +4826,43 @@ static void parse_program(void) {
                         } else err_set("too many data relocs");
                     }
                 } else if (at_op(OP_LB) && !is_arr && !ptr && st >= 0) {
-                    /* struct S g = { a, b }; -- fill members in declaration
-                     * order; nested braces fall through to the flat path. */
+                    /* struct S g = { .y = 4, .x = 2 }; -- designated .m = v
+                     * with positional fallback in declaration order. */
                     stdef_t *sd = &g_st[st];
                     int mi = 0;
                     g_ti++;
                     while (!at_op(OP_RB) && cur()->kind != TK_EOF && !g_err) {
+                        int moff, msz = 4, mptr = 0, marr = 0, muns = 0, mst = -1, mfp = 0;
                         if (at_op(OP_LB)) { g_ti++; continue; }
-                        if (mi < sd->nmemb) {
-                            uint32_t b3 = (uint32_t)g->addr + (uint32_t)sd->m_off[mi];
-                            int w3 = sd->m_sz[mi];
+                        if (at_op(OP_DOT)) {
+                            g_ti++;
+                            token_t *mn = cur();
+                            if (mn->kind != TK_ID) { err_set("member name expected"); return; }
+                            g_ti++;
+                            moff = st_member(sd, mn->sp, mn->len, &msz, &mptr, &marr,
+                                             &muns, &mst, &mfp);
+                            if (moff < 0) { err_set("no such member"); return; }
+                            if (!accept_op(OP_ASG)) { err_set("expected ="); return; }
+                            int k;
+                            for (k = 0; k < sd->nmemb; k++)
+                                if (name_eqn(&sd->m_name[k * 16], mn->sp, mn->len)) break;
+                            mi = k + 1;
+                        } else {
+                            if (mi >= sd->nmemb) { err_set("too many initialisers"); return; }
+                            moff = sd->m_off[mi];
+                            msz  = sd->m_sz[mi]; mptr = sd->m_ptr[mi]; marr = sd->m_arr[mi];
+                            muns = sd->m_uns[mi]; mst = sd->m_st[mi]; mfp = sd->m_fp[mi];
+                            mi++;
+                        }
+                        {
+                            uint32_t b3 = (uint32_t)g->addr + (uint32_t)moff;
+                            int w3 = msz;
                             int v3 = cexpr_value();
                             if (g_err) return;
                             if (w3 != 1) { g_data[b3+1] = (uint8_t)(v3>>8);
                                            g_data[b3+2] = (uint8_t)(v3>>16);
                                            g_data[b3+3] = (uint8_t)(v3>>24); }
                             g_data[b3] = (uint8_t)v3;
-                            mi++;
                         }
                         if (!accept_op(OP_COMMA) && !at_op(OP_RB)) { err_set("expected ,"); return; }
                     }
@@ -4670,6 +4879,13 @@ static void parse_program(void) {
                         if (accept_op(OP_COMMA)) continue;   /* {a,b},{c,d} */
                         if (at_op(OP_LB)) { depth++; g_ti++; continue; }
                         if (at_op(OP_RB)) { depth--; g_ti++; continue; }
+                        if (at_op(OP_LSB)) {
+                            /* array designator: [ k ] = v */
+                            g_ti++;
+                            idx = const_size();
+                            if (!accept_op(OP_RSB)) { err_set("expected ]"); return; }
+                            if (!accept_op(OP_ASG)) { err_set("expected ="); return; }
+                        }
                         uint32_t b2 = (uint32_t)g->addr + (uint32_t)(idx * (int)unit);
                         if (cur()->kind == TK_STR && unit == 4) {
                             /* global pointer array from string literals: append
