@@ -16,8 +16,6 @@
 
 #include <stdarg.h>
 
-typedef int rt_size_t;
-
 /* ---- memory ---------------------------------------------------------- */
 static char *rt_memcpy(char *d, char *s, int n) {
     int i = 0;
@@ -225,6 +223,126 @@ static int rt_snprintf(char *buf, int size, char *fmt, ...) {
     r = rt_vsnprintf(buf, size, fmt, ap);
     va_end(ap);
     return r;
+}
+
+/* ---- extended string / memory (v2) ------------------------------------ */
+static char *rt_memchr(char *s, int c, int n) {
+    int i = 0;
+    for (i = 0; i < n; i++) {
+        if ((int)(unsigned char)s[i] == c) return s + i;
+    }
+    return 0;
+}
+
+static char *rt_memrchr(char *s, int c, int n) {
+    int i = n - 1;
+    for (i = n - 1; i >= 0; i--) {
+        if ((int)(unsigned char)s[i] == c) return s + i;
+    }
+    return 0;
+}
+
+static int rt_strnlen(const char *s, int max) {
+    int n = 0;
+    while (n < max && s[n] != 0) n++;
+    return n;
+}
+
+static int rt_strspn(const char *s, const char *accept) {
+    int i = 0, j, ok;
+    while (s[i] != 0) {
+        ok = 0; j = 0;
+        while (accept[j] != 0) { if (s[i] == accept[j]) ok = 1; j++; }
+        if (!ok) break;
+        i++;
+    }
+    return i;
+}
+
+static int rt_strcspn(const char *s, const char *reject) {
+    int i = 0, j, hit;
+    while (s[i] != 0) {
+        hit = 0; j = 0;
+        while (reject[j] != 0) { if (s[i] == reject[j]) hit = 1; j++; }
+        if (hit) break;
+        i++;
+    }
+    return i;
+}
+
+/* Non-reentrant tokenizer reentrant variant: caller keeps the state in
+ * `saveptr`; first call passes the string, later calls pass 0. */
+static char *rt_strtok_r(char *s, const char *delim, char **saveptr) {
+    char *start;
+    int i, j, ok, k, found;
+    if (s != 0) { *saveptr = s; }
+    start = *saveptr;
+    if (start == 0) return 0;
+    i = 0;
+    while (start[i] != 0) {
+        ok = 1; j = 0;
+        while (delim[j] != 0) { if (start[i] == delim[j]) ok = 0; j++; }
+        if (ok) break;
+        i++;
+    }
+    if (start[i] == 0) { *saveptr = 0; return 0; }
+    found = 0; j = i;
+    while (start[j] != 0) {
+        ok = 1; k = 0;
+        while (delim[k] != 0) { if (start[j] == delim[k]) ok = 0; k++; }
+        if (!ok) { start[j] = 0; *saveptr = start + j + 1; found = 1; break; }
+        j++;
+    }
+    if (!found) *saveptr = 0;
+    return start + i;
+}
+
+static int rt_strcasecmp(const char *a, const char *b) {
+    int i = 0, ca, cb;
+    while (a[i] != 0 && b[i] != 0) {
+        ca = (int)(unsigned char)a[i]; cb = (int)(unsigned char)b[i];
+        if (ca >= 'A' && ca <= 'Z') ca += 32;
+        if (cb >= 'A' && cb <= 'Z') cb += 32;
+        if (ca != cb) return ca - cb;
+        i++;
+    }
+    ca = (int)(unsigned char)a[i]; cb = (int)(unsigned char)b[i];
+    return ca - cb;
+}
+
+static int rt_strncasecmp(const char *a, const char *b, int n) {
+    int i = 0, ca, cb;
+    if (n <= 0) return 0;
+    while (i < n && a[i] != 0 && b[i] != 0) {
+        ca = (int)(unsigned char)a[i]; cb = (int)(unsigned char)b[i];
+        if (ca >= 'A' && ca <= 'Z') ca += 32;
+        if (cb >= 'A' && cb <= 'Z') cb += 32;
+        if (ca != cb) return ca - cb;
+        i++;
+    }
+    if (i >= n) return 0;
+    ca = (int)(unsigned char)a[i]; cb = (int)(unsigned char)b[i];
+    return ca - cb;
+}
+
+/* Minimal decimal floating-point parse: optional sign, whole digits,
+ * optional '.' fraction.  No exponent, no hex/NaN/Inf. */
+static double rt_strtod(const char *s, char **endp) {
+    int i = 0, sign = 1;
+    double whole = 0.0, frac = 0.0, scale = 1.0;
+    if (s[i] == '-') { sign = -1; i++; }
+    else if (s[i] == '+') i++;
+    while (s[i] >= '0' && s[i] <= '9') { whole = whole * 10.0 + (double)(s[i] - '0'); i++; }
+    if (s[i] == '.') {
+        i++;
+        while (s[i] >= '0' && s[i] <= '9') {
+            frac = frac * 10.0 + (double)(s[i] - '0');
+            scale = scale * 10.0;
+            i++;
+        }
+    }
+    if (endp) *endp = (char *)(s + i);
+    return sign * (whole + frac / scale);
 }
 
 #endif /* CC_RT_H */
