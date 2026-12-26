@@ -1,0 +1,1 @@
+system@catos:/$ dir /tmp EX.HTML GZ.HTML WEB.HTML --- 3 entries system@catos:/$ 

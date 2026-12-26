@@ -196,3 +196,11 @@
 - **标准头/垫片 v1**：新增 `include/cc_std/string.h`、`stdlib.h`、`stdio.h`（cc_rt 例程宏别名；stdlib 无 qsort/bsearch/exit/strtod，stdio 无 FILE 流）与 `glib.h`（glib-lite v1：标量类型、TRUE/FALSE、g_malloc/free/realloc/strdup/strndup/snprintf、g_ascii_*；无 GString/GPtrArray/GHashTable/GList，受限于 sizeof 与结构声明符）。
 - **cc 约束备忘**：单 TU 无链接器；`.c` 内 `#include "x.c"` 会让预处理器递归撑爆缓冲，Tier-0 改用脚本把逐字 .c 文本与驱动拼接成生成物 `tier0_combined.c`；cc 读取本地头依赖相对 CWD 的源文件目录，传绝对路径作 argv[1] 时宿主 shim 的本地 include 探测不到（include not found），编译命令用相对路径。
 - **回归基线**：conformance 406 例 PASS=404 FAIL=2（405/406 跟踪项），既有 401 基线不回退；宿主 cc 自解析通过。
+
+### v2.97.0 集成收口（2026-12-26，integ/v2.93-1225；ISO sha256 24ecd37c…17dca0f）
+
+- **合并**：http/cc/clang/northstar/rust 五线首轮 + rust v2 `dff99649` / clang v2 `c866784c` / northstar G3+G7 `c4017a09`+`4b7ee9f0` / cc v2 `981850a9`（10 个 merge commit，见 `artifacts/review/v297-regress/REPORT.md`）。文档类冲突用 `/home/user/wt/resolve_union.py` 两边保留。
+- **新 ISO 客态回归（全 PASS）**：`artifacts/review/v297-regress/` — agent bridge 46/46、taskmgr 7/7、gui-fix 2 帧 bad=-、https-verify 15/15、https-sites 15/15。
+- **宿主回归（全 PASS）**：cc conformance 406 例 404 PASS / 2 FAIL（跟踪项 405 指定初始化器、406 复合字面量）；G3 `clock_ms` rc=91；G7 非阻塞 RX PASS；cc 线 Tier-0 `run_tier0.sh` rc=91。
+- **Links 原生 HTTP（仍 FAIL，第二丢包点已定位，未合入）**：诊断构建 `CATOS_RX_TRACE=1` 面包屑证实响应 456B 已进 `rcv_buf`（`RX:tcp store=0x1c8`），但随后 FIN 把 `tcp.active` 清 0，原就绪判定 `rd = active && rxlen>0` 把仍在缓冲的数据判成不可读 → links 客态在 `select`(142)/`clock_gettime`(265) 紧循环、从不 `read`。修法（select/poll 就绪度 `rd = rxlen>0`，即使 FIN 后）+ links-port `abb20adb` 的 dup/dup2/fd 分类就绪迁入在 `fix/http-closure` commit `68140ae0`：必要但不充分，release ISO 复测仍 FAIL（4 个期望 token 全缺）。下轮开了 `CATOS_RX_TRACE=1` 再验线索：select nfds/位图是否覆盖 socket 槽、links 是否走 recvfrom(socketcall 12)、`net_poll()` 在 e1000 后端是否每次 select 入口排空。证据 `artifacts/review/v296-http/links-http-trace1/root-cause-evidence.txt`。
+- **Rust R-1b mmap2 匿名映射 ENOMEM（内核侧待查，不阻塞 brk 通路）**：`vma_lx_mmap_anon`（vma.c:290）在 `rusthello.elf` 客态 `mmap2(192)` len=4096 prot=3 flags=0x22 返回 0 → task.c:2288 回 -ENOMEM；可能点：`task_space_ensure_pt3` 的 `frame_alloc()` 失败、`vma_new` 的 `kzalloc_frame()` 失败、或 spillover 区 0x2800000–0x2C00000 的 next 扫描把 zone 判满。下轮用带串口的诊断构建单步确认。

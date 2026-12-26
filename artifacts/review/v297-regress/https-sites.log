@@ -1,0 +1,32 @@
+PASS REAL example_com anchor                      ['TLS:chain ok anchor=alb-outbound-gateway CA']
+PASS REAL example_com curl OK https               ['[curl] OK status=200 bytes=577 scheme=https trust=verified-root-anchor']
+PASS REAL httpbin_org anchor                      ['TLS:chain ok anchor=alb-outbound-gateway CA']
+PASS REAL httpbin_org curl OK https               ['[curl] OK status=200 bytes=8632 scheme=https trust=verified-root-anchor']
+PASS REAL www_baidu_com anchor                    ['TLS:chain ok anchor=alb-outbound-gateway CA']
+PASS REAL www_baidu_com curl OK https             ['[curl] OK status=200 bytes=227 scheme=https trust=verified-root-anchor']
+PASS N-self curl rejected (60)                    system@catos:/$ curl -s https://10.0.2.2:8161/ curl: (60) TLS certificate rejected system@catos:/$ 
+PASS N-self serial FAIL rc=-9                     ['[curl] FAIL rc=-9 scheme=https follow=0']
+PASS N-self webdump fails (no page)               system@catos:/$ webdump https://10.0.2.2:8161/ webdump: HTTPS fetch failed: (60) TLS certificate rejected syst
+PASS N-mismatch curl rejected (60)                system@catos:/$ curl -s https://10.0.2.2:8162/ curl: (60) TLS certificate rejected system@catos:/$ 
+PASS N-mismatch serial FAIL rc=-9                 ['[curl] FAIL rc=-9 scheme=https follow=0']
+PASS N-mismatch webdump fails (no page)           system@catos:/$ webdump https://10.0.2.2:8162/ webdump: HTTPS fetch failed: (60) TLS certificate rejected syst
+PASS N-expired curl rejected (60)                 system@catos:/$ curl -s https://10.0.2.2:8163/ curl: (60) TLS certificate rejected system@catos:/$ 
+PASS N-expired serial FAIL rc=-9                  ['[curl] FAIL rc=-9 scheme=https follow=0']
+PASS N-expired webdump fails (no page)            system@catos:/$ webdump https://10.0.2.2:8163/ webdump: HTTPS fetch failed: (60) TLS certificate rejected syst
+== SUMMARY 15/15 PASS ==
+PASS REAL example_com anchor
+PASS REAL example_com curl OK https
+PASS REAL httpbin_org anchor
+PASS REAL httpbin_org curl OK https
+PASS REAL www_baidu_com anchor
+PASS REAL www_baidu_com curl OK https
+PASS N-self curl rejected (60)
+PASS N-self serial FAIL rc=-9
+PASS N-self webdump fails (no page)
+PASS N-mismatch curl rejected (60)
+PASS N-mismatch serial FAIL rc=-9
+PASS N-mismatch webdump fails (no page)
+PASS N-expired curl rejected (60)
+PASS N-expired serial FAIL rc=-9
+PASS N-expired webdump fails (no page)
+SITES_EXIT=0

@@ -1,0 +1,13 @@
+PASS shell prompt                               
+PASS desktop-up                                 
+PASS taskmgr opened                             
+PASS tm list has >=2 entries                    nr=2
+PASS shell PCB row present                      pcb=[('0', '0', '0', 'shell')]
+PASS non-shell entry present                    rows=[('0', '0', '0', 'shell'), ('1', '1', '3', 'taskmgr')]
+PASS no crash/fault in serial                   []
+SHOT /home/user/wt/integ/artifacts/review/v295-taskmgr/v295-taskmgr.png
+== TM rows ==
+  pid=0 src=0 ring=0 name=shell
+  pid=1 src=1 ring=3 name=taskmgr
+RESULT=PASS (7/7)
+TM_EXIT=0

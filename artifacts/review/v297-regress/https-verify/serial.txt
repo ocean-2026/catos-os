@@ -1,0 +1,400 @@
+
+[net] init begin
+[net] e1000 up, MAC=0x00000052:0x00000054:0x00000000:0x00000012:0x00000034:0x00000056
+[btime] 110ms K7 net_init
+ahci: no AHCI controller (ATA PIO remains the disk path)
+[btime] 110ms K7c ahci_probe
+[btime] 110ms K7b mouse_init
+SCHED:task0-kstack
+[btime] 110ms S0 shell_run enter
+[btime] 110ms A0 ata_scan 4 slots
+[btime] 110ms A10 1
+[btime] 110ms A11 0
+[btime] 110ms A12 0
+[btime] 110ms A13 0
+[btime] 110ms A2 ata_scan done
+[btime] 110ms V0 probe_volume enter
+[btime] 120ms V1 FAT cache loaded
+[btime] 120ms V2 mirror verify done
+BOOTSCAN: installs=0
+[btime] 120ms F0 fs_init enter
+[btime] 120ms F1 before fat_probe
+[btime] 120ms V0 probe_volume enter
+[btime] 120ms V1 FAT cache loaded
+[btime] 120ms V2 mirror verify done
+[btime] 120ms F2 fat_probe done
+[btime] 120ms F3 part_scan done
+RTC:tz=+08 loc=11:30:15 date=2026-12-26
+IB:installed=no
+IB:boot-branch=wizard-first
+[btime] 130ms S1 fs_init done
+IB:cfg accent=none
+MOUSE:cfg speed=1 style=default
+[btime] 160ms S2 lang_init
+[btime] 160ms S3 env_init
+GFX:try 1280x1024x32
+GFX:mode=1280x1024x32 src=bochs
+[btime] 180ms S4 ce_init
+INIT: phase=pending (fresh first-boot)
+[btime] 220ms S5 user/acl/session
+[btime] 220ms B0 builtins resolve+seed
+[btime] 720ms B1 builtins done
+[btime] 720ms S6 builtins installed
+[btime] 720ms P0 pkg repo resolve+seed
+[btime] 740ms P1 pkg repo done
+[btime] 740ms S7 pkg repo seeded
+BOOT:autostart wizard-first
+IB:desktop-up mode=vbe24
+GUI:shadow init free_frames=54357 need_full=961
+GUI:shadow seed=zero (lfb inherit disabled)
+GUI:shadow mode=1 w=1280 h=1024 bytes=3932160 heap_before=8003584 heap_after=11939840
+GUI:bootanim start frames=84 reduced=0
+GUI:frame first=1 us=182021 rects=1 area=1310720 frame_us=182021
+SURF:stat pool_used=3932160 pool_peak=3932160 alloc_fail=0 surf=1 deg=0 heap=19812352
+GUI:frame n=31 us=40528
+SURF:stat pool_used=3932160 pool_peak=3932160 alloc_fail=0 surf=1 deg=0 heap=19812352
+GUI:frame n=61 us=38544
+GUI:bootanim done frames=84 pct=100 a=255 busy=0 reduced=0
+GUI:bootanim perf frames=84 avg=30ms min=20 max=160 total=2560ms
+GUI:login auto system (init pending)
+TBAR:dots bar=3 close=8 min=6 full=7 bar_h=34
+IB:ui-open
+IB:ui-step=lang
+[corner] id=11 x=648 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=0 straight=134
+[corner] id=11 x=648 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=1 straight=134
+[corner] id=12 x=810 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=0 straight=134
+[corner] id=12 x=810 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=1 straight=134
+TBAR:align bar=3 align=3 grp_x=580 grp_w=56 bar_w=640 pad_r=4 gap_r=24
+GUI:desktop ready
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=91 us=70
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=121 us=91
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=151 us=64
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=181 us=89
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=211 us=68
+IB:ui-confirm cancel
+[corner] id=13 x=648 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=0 straight=134
+[corner] id=13 x=648 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=1 straight=134
+[corner] id=14 x=810 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=0 straight=134
+[corner] id=14 x=810 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=1 straight=134
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=241 us=17
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=271 us=31
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=301 us=100
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=331 us=85
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=361 us=48
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=391 us=60
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=421 us=55
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=451 us=99
+IB:ui-cancel to=shell
+[btime] 24220ms S8 autostart done
+[btime] 24220ms S9 shell prompt ready
+TLS:rec msgs=1 port=443 host=example.com
+TLS:rec msgs=1 port=443 host=example.com
+TLS:dbg parsed[0] bc=1 ca=0 ku=1 eku=1 san=1 tbs=404
+TLS:dbg parsed[1] bc=1 ca=1 ku=1 eku=0 san=0 tbs=481
+TLS:rec msgs=1 port=443 host=example.com
+TLS:rec msgs=1 port=443 host=example.com
+TLS:chain ok anchor=alb-outbound-gateway CA
+[curl] OK status=200 bytes=577 scheme=https trust=verified-root-anchor
+TLS:wild status=200 bytes=577
+TLS:rec msgs=1 port=443 host=example.com
+TLS:rec msgs=1 port=443 host=example.com
+TLS:dbg parsed[0] bc=1 ca=0 ku=1 eku=1 san=1 tbs=404
+TLS:dbg parsed[1] bc=1 ca=1 ku=1 eku=0 san=0 tbs=481
+TLS:rec msgs=1 port=443 host=example.com
+TLS:rec msgs=1 port=443 host=example.com
+TLS:chain ok anchor=alb-outbound-gateway CA
+[curl] OK status=200 bytes=577 scheme=https trust=verified-root-anchor
+TLS:wild status=200 bytes=577
+TLS:rec msgs=1 port=443 host=example.com
+TLS:rec msgs=1 port=443 host=example.com
+TLS:dbg parsed[0] bc=1 ca=0 ku=1 eku=1 san=1 tbs=404
+TLS:dbg parsed[1] bc=1 ca=1 ku=1 eku=0 san=0 tbs=481
+TLS:rec msgs=1 port=443 host=example.com
+TLS:rec msgs=1 port=443 host=example.com
+TLS:chain ok anchor=alb-outbound-gateway CA
+[webdump] https fetched bytes=577
+[ELF] exec link-base zone ok
+[ELF] IREL count=00000000  base=00000000  link_base=08048000 
+[SPAWN] abi_linux=00000001  gs=00000033  SEL_TLS=00000033 
+[CE] spawn pid=1 /bin/links-musl.elf
+[lx] set_thread_area ptr=023ffdd8  ent=ffffffff  base=081317c0  lim=000fffff  flg=00000051 
+[lx] nr=000000f3  ret=00000000 
+[lx] nr=00000102  ret=00000001 
+[lx] nr=00000154  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=000000ae  ret=00000000 
+[lx] nr=000000ae  ret=00000000 
+[lx] nr=00000014  ret=00000001 
+[lx] nr=0000002a  ret=00000000 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=0000002d  ret=02100000 
+[lx] nr=0000002d  ret=02101000 
+
+[intr] exc device n/a
+int=00000007 err=00000000 eip=080a08a4 cr2=00000000 cr3=037db000 cs=0000001b efl=00000283 eax=000000fe ecx=000000ff edx=000000ff ebx=0810b000 ebp=00000000 esi=02100008 edi=00000000 esp=0143bfb4 gs=00000033 fs=00000023 
+[lx] nr=000000af  ret=00000000 
+[lx] nr=000000ae  ret=00000000 
+[lx] nr=0000007a  ret=00000000 
+[lx] nr=000000c3  ret=fffffffe 
+[lx] nr=000000c3  ret=fffffffe 
+[lx] nr=00000027  ret=00000000 
+[lx] nr=0000000f  ret=00000000 
+[lx] nr=00000066  ret=00000005 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=0000002a  ret=00000000 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=0000002d  ret=02103000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=000000b7  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=000000c3  ret=00000000 
+[lx] nr=00000005  ret=00000005 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=00000241 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=0000002d  ret=02104000 
+[lx] nr=0000002d  ret=02105000 
+[lx] nr=0000002d  ret=02106000 
+[lx] nr=0000002d  ret=02107000 
+[lx] nr=0000002d  ret=02108000 
+[lx] nr=0000002d  ret=02109000 
+[lx] nr=0000002d  ret=0210a000 
+[lx] nr=0000002d  ret=0210b000 
+[lx] nr=0000002d  ret=0210c000 
+[lx] nr=0000002d  ret=0210d000 
+[lx] nr=0000002d  ret=0210e000 
+[lx] nr=0000002d  ret=0210f000 
+[lx] nr=0000002d  ret=02110000 
+[lx] nr=0000002d  ret=02111000 
+[lx] nr=0000002d  ret=02112000 
+[lx] nr=0000002d  ret=02113000 
+[lx] nr=0000002d  ret=02114000 
+[lx] nr=0000002d  ret=02115000 
+[lx] nr=0000002d  ret=02116000 
+[lx] nr=0000002d  ret=02117000 
+[lx] nr=0000002d  ret=02118000 
+[lx] nr=0000002d  ret=02119000 
+[lx] nr=0000002d  ret=0211a000 
+[lx] nr=0000002d  ret=0211b000 
+[lx] nr=0000002d  ret=0211c000 
+[lx] nr=0000002d  ret=0211d000 
+[lx] nr=0000002d  ret=0211e000 
+[lx] nr=0000002d  ret=0211f000 
+[lx] nr=0000002d  ret=02120000 
+[lx] nr=0000002d  ret=02121000 
+[lx] nr=0000002d  ret=02122000 
+[lx] nr=0000002d  ret=02123000 
+[lx] nr=0000002d  ret=02124000 
+[lx] nr=0000002d  ret=02125000 
+[lx] nr=0000002d  ret=02126000 
+[lx] nr=0000002d  ret=02127000 
+[lx] nr=0000002d  ret=02128000 
+[lx] nr=0000002d  ret=0212a000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=0000002d  ret=0213b000 
+[lx] nr=00000004  ret=000000a6 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000005  ret=00000005 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000026  ret=ffffffda 
+[lx] nr=0000000a  ret=ffffffda 
+[lx] nr=00000109  ret=00000000 
+GUI:decl leaked=0
+[CE] exited pid=1 code=0 name=links-musl
+TLS:rec msgs=1 port=8152 host=10.0.2.2
+TLS:rec msgs=1 port=8152 host=10.0.2.2
+TLS:dbg parsed[0] bc=1 ca=1 ku=0 eku=0 san=0 tbs=293
+TLS:rec msgs=1 port=8152 host=10.0.2.2
+TLS:rec msgs=1 port=8152 host=10.0.2.2
+TLS:cert EKU/keyUsage/basicConstraints reject host=10.0.2.2
+TLS:dbg leaf bc=1 ca=1 ku=0 ds=0 eku=0 sa=0
+[curl] FAIL rc=-9 scheme=https follow=0
+TLS:rec msgs=1 port=8152 host=10.0.2.2
+TLS:rec msgs=1 port=8152 host=10.0.2.2
+TLS:dbg parsed[0] bc=1 ca=1 ku=0 eku=0 san=0 tbs=293
+TLS:rec msgs=1 port=8152 host=10.0.2.2
+TLS:rec msgs=1 port=8152 host=10.0.2.2
+TLS:cert EKU/keyUsage/basicConstraints reject host=10.0.2.2
+TLS:dbg leaf bc=1 ca=1 ku=0 ds=0 eku=0 sa=0
+[webdump] FAIL rc=-9
+[curl] OK status=200 bytes=323 scheme=http
+[curl] OK status=200 bytes=323 scheme=http
+[curl] OK status=200 bytes=323 scheme=http
+[curl] OK status=200 bytes=323 scheme=http
+[curl] FAIL rc=-8 scheme=http follow=0
+[curl] OK status=200 bytes=323 scheme=http
+[ELF] exec link-base zone ok
+[ELF] IREL count=00000000  base=00000000  link_base=08048000 
+[SPAWN] abi_linux=00000001  gs=00000033  SEL_TLS=00000033 
+[CE] spawn pid=1 /bin/links-musl.elf
+[lx] set_thread_area ptr=023ffdd8  ent=ffffffff  base=081317c0  lim=000fffff  flg=00000051 
+[lx] nr=000000f3  ret=00000000 
+[lx] nr=00000102  ret=00000001 
+[lx] nr=00000154  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=000000ae  ret=00000000 
+[lx] nr=000000ae  ret=00000000 
+[lx] nr=00000014  ret=00000001 
+[lx] nr=0000002a  ret=00000000 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=0000002d  ret=02100000 
+[lx] nr=0000002d  ret=02101000 
+
+[intr] exc device n/a
+int=00000007 err=00000000 eip=080a08a4 cr2=00000000 cr3=037dc000 cs=0000001b efl=00000283 eax=000000fe ecx=000000ff edx=000000ff ebx=0810b000 ebp=00000000 esi=02100008 edi=00000000 esp=0143bfb4 gs=00000033 fs=00000023 
+[lx] nr=000000af  ret=00000000 
+[lx] nr=000000ae  ret=00000000 
+[lx] nr=0000007a  ret=00000000 
+[lx] nr=000000c3  ret=fffffffe 
+[lx] nr=000000c3  ret=fffffffe 
+[lx] nr=00000027  ret=00000000 
+[lx] nr=0000000f  ret=00000000 
+[lx] nr=00000066  ret=00000005 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=0000002a  ret=00000000 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=0000002d  ret=02103000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000005  ret=00000007 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=fffffffb 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=000000b7  ret=00000001 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=000000c3  ret=00000000 
+[lx] nr=00000005  ret=00000005 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000003  ret=00000143 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=0000002d  ret=02114000 
+[lx] nr=00000004  ret=00000118 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000109  ret=00000000 
+[lx] nr=00000005  ret=00000005 
+[lx] nr=000000dd  ret=00000000 
+[lx] nr=00000006  ret=00000000 
+[lx] nr=00000026  ret=ffffffda 
+[lx] nr=0000000a  ret=ffffffda 
+[lx] nr=00000109  ret=00000000 
+GUI:decl leaked=0
+[CE] exited pid=1 code=0 name=links-musl

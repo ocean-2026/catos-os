@@ -1,0 +1,22 @@
+{
+ "screen": {
+  "w": 1280,
+  "h": 1024
+ },
+ "focused": 1,
+ "count": 1,
+ "windows": [
+  {
+   "id": 1,
+   "kind": "settings",
+   "title": "\u8bbe\u7f6e",
+   "x": 240,
+   "y": 16,
+   "w": 800,
+   "h": 600,
+   "z": 1,
+   "visible": 1,
+   "focused": 1
+  }
+ ]
+}

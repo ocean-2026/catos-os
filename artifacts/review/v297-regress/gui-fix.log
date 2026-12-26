@@ -1,0 +1,12 @@
+FRAME classic-dark-personal bad=-
+  SER SETTINGS:write-fail key=iconsize
+  SER SETTINGS:inst=1 kind=settings
+  SER SETTINGS:write-fail key=theme
+  SER ST:path=open w=800 h=600 pool=5495040 heap=21381632
+FRAME fresh-light-personal bad=-
+  SER SETTINGS:write-fail key=iconsize
+  SER SETTINGS:inst=1 kind=settings
+  SER SETTINGS:write-fail key=theme
+  SER ST:path=open w=800 h=600 pool=4055040 heap=19939840
+DONE rc=0
+GUI_EXIT=0

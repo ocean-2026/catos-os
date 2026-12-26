@@ -1,0 +1,51 @@
+lease: GRANTED to v296-agent for 15min
+PASS shell prompt 
+PASS desktop up IB:desktop-up=True
+PASS ping {'id': 1, 'result': {'pong': 1, 'version': '2.96.0', 'enabled': 1}}
+PASS version >= 2.96.0 2.96.0
+PASS bridge.status enabled=1 {'id': 2, 'result': {'enabled': 1, 'version': '2.96.0', 'audit_count': 1}}
+PASS window.list has settings {"screen": {"w": 1280, "h": 1024}, "focused": 1, "count": 1, "windows": [{"id": 1, "kind": "settings", "title": "\u8bbe\u7f6e", "x": 240, "y": 16, "w": 800, "h": 600, "z": 1, "visible": 1, "focused": 1}]}
+PASS screen size sane 1280x1024
+PASS screen.capture region 800x600 rle=58768B 0.27s colors=763
+PASS capture cursor info {"x": 0, "y": 0, "shape": 0, "name": "arrow"}
+PASS screen.capture full 1280x1024 rle=75720B 0.39s
+PASS input.mouse drag accepted {'id': 6, 'result': {'ok': True, 'action': 'drag', 'x': 300, 'y': 28}}
+PASS drag moved settings window dx=100 dy=50 rect={'id': 1, 'kind': 'settings', 'title': '设置', 'x': 340, 'y': 66, 'w': 800, 'h': 600, 'z': 1, 'visible': 1, 'focused': 1}
+PASS capture after drag 800x600
+PASS app.launch notepad {'id': 10, 'result': {'ok': True, 'name': 'notepad'}}
+PASS notepad opened + focused focused=2 nwin={'id': 2, 'kind': 'notepad', 'title': '记事本', 'x': 140, 'y': 64, 'w': 520, 'h': 328, 'z': 3, 'visible': 1, 'focused': 1} count=2
+PASS input.key type accepted {'id': 20, 'result': {'ok': True, 'action': 'type', 'n': 11}}
+PASS typing changed notepad pixels diff=262
+PASS input.key hotkey accepted {'id': 22, 'result': {'ok': True, 'action': 'hotkey', 'mods': 'ctrl', 'key': 'a'}}
+PASS ctrl+a changed notepad pixels (selection) diff=582
+PASS input.key press enter {'id': 24, 'result': {'ok': True, 'action': 'press', 'key': 'enter'}}
+PASS enter+type line2 changed pixels diff=607
+PASS input.mouse click accepted {'id': 30, 'result': {'ok': True, 'action': 'click', 'x': 348, 'y': 516}}
+PASS click focused settings (hit-test + z-order) focused=1 settings=1 click=(348,516)
+PASS click focused notepad again focused=2 notepad=2 click=(180,368)
+PASS input.mouse scroll accepted {'id': 36, 'result': {'ok': True, 'action': 'scroll', 'x': 400, 'y': 228}}
+PASS unknown method -> -32601 {'id': 40, 'error': {'code': -32601, 'message': 'method not found'}}
+PASS bad mouse action -> -32602 {'id': 41, 'error': {'code': -32602, 'message': 'unknown mouse action'}}
+PASS unknown app -> error {'id': 42, 'error': {'code': -32602, 'message': 'unknown app name'}}
+PASS coords clamped to screen {'ok': True, 'action': 'move', 'x': 1279, 'y': 0}
+PASS unknown key -> -32602 {'id': 44, 'error': {'code': -32602, 'message': 'unknown key'}}
+PASS malformed JSON -> -32600 {'id': 0, 'error': {'code': -32600, 'message': 'missing method'}}
+PASS bridge.disable {'id': 50, 'result': {'enabled': 0}}
+PASS disabled -> -32001 {'id': 51, 'error': {'code': -32001, 'message': 'bridge disabled (estop or bridge.disable)'}}
+PASS ping still served while disabled {'id': 52, 'result': {'pong': 1, 'version': '2.96.0', 'enabled': 0}}
+PASS bridge.enable {'id': 53, 'result': {'enabled': 1}}
+PASS re-enabled move ok {'id': 54, 'result': {'ok': True, 'action': 'move', 'x': 30, 'y': 30}}
+PASS estop hotkey Ctrl+Alt+X serial=True status={'id': 62, 'result': {'enabled': 0, 'version': '2.96.0', 'audit_count': 44}}
+PASS estop blocks input.key -> -32001 {'id': 63, 'error': {'code': -32001, 'message': 'bridge disabled (estop or bridge.disable)'}}
+PASS bridge.enable after estop {'id': 64, 'result': {'enabled': 1}}
+PASS audit ring has synth-tagged entries n=16 [{'seq': 42, 'method': 'input.key', 'ok': 1, 'synth': 1}, {'seq': 43, 'method': 'bridge.estop', 'ok': 1, 'synth': 0}, {'seq': 44, 'method': 'wait', 'ok': 0, 'synth': 0}, {'seq': 45, 'method': 'bridge.status', 'ok': 1, 'synth': 0}, {'seq': 46, 'method': 'input.key', 'ok': 0, 'synth': 0}, {'seq': 47, 'method': 'bridge.enable', 'ok': 1, 'synth': 0}]
+PASS wait 500ms 0.53s
+PASS full screen changed after actions diff=443389
+SHOT qemu-screendump-final.png
+PASS serial SYNTH:mouse markers n=20
+PASS serial SYNTH:key markers n=18
+PASS no crash/fault markers []
+PASS all @@RPC lines parsed as JSON []
+lease: RELEASED (v296-agent)
+== SUMMARY 46/46 PASS ==
+AGENT_EXIT=0

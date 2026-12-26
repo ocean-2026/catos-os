@@ -1,0 +1,192 @@
+PREVIEW:mode=full reason=cmdline:catos.mode=full
+IB:boot=iso-grub magic=0x2badb002
+BOOTDEV:iso-grub magic=0x2badb002 cmdline="catos.mode=full"
+ROMODE:off
+[btime] 0ms K0 kernel_main enter
+ISO:iso-unknown
+[btime] 0ms K1 vga+kbd init
+[btime] 0ms K2 paging
+[intr] serial breadcrumb channel up
+[fpu] caps=0000000f  cr4=00000610  cr0=80000019 
+[link][RISK] refuse user map onto kernel static frame va=02000000  frame=01bd6000  pid=00000000 
+[guard] static-slot guard rejected=1 intact=1 result=1
+kvheap selftest: PASS total=13 free=0 bytes=0
+SB:heap ok 8000000 B
+[btime] 10ms K3 intr+tasks+sti
+[acpi] rsdp=000f59e0 fadt=0ffe17b9 madt=0ffe182d cpus=1
+[smp] fw_cpus=1 bsp_apic=0 lapic=fee00000 
+[btime] 110ms K4 mem+cpu calibrate
+[btime] 110ms K5 snd_init
+[btime] 110ms K6 usb_start
+
+[net] init begin
+[net] e1000 up, MAC=0x00000052:0x00000054:0x00000000:0x00000012:0x00000034:0x00000056
+[btime] 110ms K7 net_init
+ahci: no AHCI controller (ATA PIO remains the disk path)
+[btime] 110ms K7c ahci_probe
+[btime] 110ms K7b mouse_init
+SCHED:task0-kstack
+[btime] 110ms S0 shell_run enter
+[btime] 110ms A0 ata_scan 4 slots
+[btime] 110ms A10 1
+[btime] 110ms A11 0
+[btime] 110ms A12 0
+[btime] 110ms A13 0
+[btime] 110ms A2 ata_scan done
+[btime] 110ms V0 probe_volume enter
+[btime] 120ms V1 FAT cache loaded
+[btime] 120ms V2 mirror verify done
+BOOTSCAN: installs=0
+[btime] 120ms F0 fs_init enter
+[btime] 120ms F1 before fat_probe
+[btime] 120ms V0 probe_volume enter
+[btime] 130ms V1 FAT cache loaded
+[btime] 130ms V2 mirror verify done
+[btime] 130ms F2 fat_probe done
+[btime] 130ms F3 part_scan done
+RTC:tz=+08 loc=11:35:53 date=2026-12-26
+IB:installed=no
+IB:boot-branch=wizard-first
+[btime] 140ms S1 fs_init done
+IB:cfg accent=none
+MOUSE:cfg speed=1 style=default
+[btime] 170ms S2 lang_init
+[btime] 170ms S3 env_init
+GFX:try 1280x1024x32
+GFX:mode=1280x1024x32 src=bochs
+[btime] 190ms S4 ce_init
+INIT: phase=pending (fresh first-boot)
+[btime] 260ms S5 user/acl/session
+[btime] 260ms B0 builtins resolve+seed
+[btime] 890ms B1 builtins done
+[btime] 890ms S6 builtins installed
+[btime] 890ms P0 pkg repo resolve+seed
+[btime] 920ms P1 pkg repo done
+[btime] 920ms S7 pkg repo seeded
+BOOT:autostart wizard-first
+IB:desktop-up mode=vbe24
+GUI:shadow init free_frames=54357 need_full=961
+GUI:shadow seed=zero (lfb inherit disabled)
+GUI:shadow mode=1 w=1280 h=1024 bytes=3932160 heap_before=8003584 heap_after=11939840
+GUI:bootanim start frames=84 reduced=0
+GUI:frame first=1 us=180745 rects=1 area=1310720 frame_us=180745
+SURF:stat pool_used=3932160 pool_peak=3932160 alloc_fail=0 surf=1 deg=0 heap=19812352
+GUI:frame n=31 us=36476
+SURF:stat pool_used=3932160 pool_peak=3932160 alloc_fail=0 surf=1 deg=0 heap=19812352
+GUI:frame n=61 us=38329
+GUI:bootanim done frames=84 pct=100 a=255 busy=0 reduced=0
+GUI:bootanim perf frames=84 avg=29ms min=20 max=160 total=2490ms
+GUI:login auto system (init pending)
+TBAR:dots bar=3 close=8 min=6 full=7 bar_h=34
+IB:ui-open
+IB:ui-step=lang
+[corner] id=11 x=648 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=0 straight=134
+[corner] id=11 x=648 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=1 straight=134
+[corner] id=12 x=810 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=0 straight=134
+[corner] id=12 x=810 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=1 straight=134
+TBAR:align bar=3 align=3 grp_x=580 grp_w=56 bar_w=640 pad_r=4 gap_r=24
+GUI:desktop ready
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=91 us=47
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=121 us=83
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=151 us=94
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=181 us=61
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=211 us=120
+IB:ui-confirm cancel
+[corner] id=13 x=648 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=0 straight=134
+[corner] id=13 x=648 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=1 straight=134
+[corner] id=14 x=810 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=0 straight=134
+[corner] id=14 x=810 y=729 ri=-1,-1,-1,-1 r=8,8,8,8 mode=cap2 w=150 h=20 bw=1 straight=134
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=241 us=68
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=271 us=60
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=301 us=123
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=331 us=50
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=361 us=57
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=391 us=63
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=421 us=91
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=2 deg=0 heap=20865024
+GUI:frame n=451 us=184
+IB:ui-cancel to=shell
+SURF:stat pool_used=4980720 pool_peak=4980720 alloc_fail=0 surf=1 deg=0 heap=20865024
+[btime] 24420ms S8 autostart done
+[btime] 24420ms S9 shell prompt ready
+TLS:rec msgs=1 port=443 host=example.com
+TLS:rec msgs=1 port=443 host=example.com
+TLS:dbg parsed[0] bc=1 ca=0 ku=1 eku=1 san=1 tbs=404
+TLS:dbg parsed[1] bc=1 ca=1 ku=1 eku=0 san=0 tbs=481
+TLS:rec msgs=1 port=443 host=example.com
+TLS:rec msgs=1 port=443 host=example.com
+TLS:chain ok anchor=alb-outbound-gateway CA
+[curl] OK status=200 bytes=577 scheme=https trust=verified-root-anchor
+TLS:wild status=200 bytes=577
+TLS:rec msgs=1 port=443 host=httpbin.org
+TLS:rec msgs=1 port=443 host=httpbin.org
+TLS:dbg parsed[0] bc=1 ca=0 ku=1 eku=1 san=1 tbs=405
+TLS:dbg parsed[1] bc=1 ca=1 ku=1 eku=0 san=0 tbs=481
+TLS:rec msgs=1 port=443 host=httpbin.org
+TLS:rec msgs=1 port=443 host=httpbin.org
+TLS:chain ok anchor=alb-outbound-gateway CA
+[curl] OK status=200 bytes=8632 scheme=https trust=verified-root-anchor
+TLS:wild status=200 bytes=8632
+TLS:rec msgs=1 port=443 host=www.baidu.com
+TLS:rec msgs=1 port=443 host=www.baidu.com
+TLS:dbg parsed[0] bc=1 ca=0 ku=1 eku=1 san=1 tbs=409
+TLS:dbg parsed[1] bc=1 ca=1 ku=1 eku=0 san=0 tbs=481
+TLS:rec msgs=1 port=443 host=www.baidu.com
+TLS:rec msgs=1 port=443 host=www.baidu.com
+TLS:chain ok anchor=alb-outbound-gateway CA
+[curl] OK status=200 bytes=227 scheme=https trust=verified-root-anchor
+TLS:wild status=200 bytes=227
+TLS:rec msgs=1 port=8161 host=10.0.2.2
+TLS:rec msgs=1 port=8161 host=10.0.2.2
+TLS:dbg parsed[0] bc=0 ca=0 ku=0 eku=0 san=1 tbs=232
+TLS:rec msgs=1 port=8161 host=10.0.2.2
+TLS:rec msgs=1 port=8161 host=10.0.2.2
+TLS:cert no trusted root anchor host=10.0.2.2
+[curl] FAIL rc=-9 scheme=https follow=0
+TLS:rec msgs=1 port=8161 host=10.0.2.2
+TLS:rec msgs=1 port=8161 host=10.0.2.2
+TLS:dbg parsed[0] bc=0 ca=0 ku=0 eku=0 san=1 tbs=232
+TLS:rec msgs=1 port=8161 host=10.0.2.2
+TLS:rec msgs=1 port=8161 host=10.0.2.2
+TLS:cert no trusted root anchor host=10.0.2.2
+[webdump] FAIL rc=-9
+TLS:rec msgs=1 port=8162 host=10.0.2.2
+TLS:rec msgs=1 port=8162 host=10.0.2.2
+TLS:dbg parsed[0] bc=0 ca=0 ku=0 eku=0 san=1 tbs=247
+TLS:rec msgs=1 port=8162 host=10.0.2.2
+TLS:rec msgs=1 port=8162 host=10.0.2.2
+TLS:cert no trusted root anchor host=10.0.2.2
+[curl] FAIL rc=-9 scheme=https follow=0
+TLS:rec msgs=1 port=8162 host=10.0.2.2
+TLS:rec msgs=1 port=8162 host=10.0.2.2
+TLS:dbg parsed[0] bc=0 ca=0 ku=0 eku=0 san=1 tbs=247
+TLS:rec msgs=1 port=8162 host=10.0.2.2
+TLS:rec msgs=1 port=8162 host=10.0.2.2
+TLS:cert no trusted root anchor host=10.0.2.2
+[webdump] FAIL rc=-9
+TLS:rec msgs=1 port=8163 host=10.0.2.2
+TLS:rec msgs=1 port=8163 host=10.0.2.2
+TLS:dbg parsed[0] bc=0 ca=0 ku=0 eku=0 san=1 tbs=232
+TLS:rec msgs=1 port=8163 host=10.0.2.2
+TLS:rec msgs=1 port=8163 host=10.0.2.2
+TLS:cert expired/not-yet-valid host=10.0.2.2
+[curl] FAIL rc=-9 scheme=https follow=0
+TLS:rec msgs=1 port=8163 host=10.0.2.2
+TLS:rec msgs=1 port=8163 host=10.0.2.2
+TLS:dbg parsed[0] bc=0 ca=0 ku=0 eku=0 san=1 tbs=232
+TLS:rec msgs=1 port=8163 host=10.0.2.2
+TLS:rec msgs=1 port=8163 host=10.0.2.2
+TLS:cert expired/not-yet-valid host=10.0.2.2
+[webdump] FAIL rc=-9

@@ -1,0 +1,1 @@
+system@catos:/$ curl -s -o /tmp/GZ.HTML http://10.0.2.2:8151/gz system@catos:/$ 
