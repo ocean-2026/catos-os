@@ -15,7 +15,7 @@
 
 ## 0. 一句话结论
 
-CatOS cc 仍是一个 **freestanding C 子集编译器**（i386 32 位、单翻译单元、扁平 CE 镜像、经 vsyscall 表访问运行时），宿主一致性套件 401/401 通过。Northstar 是一个约 240 kLOC 自有 C 引擎 + GLib/GTK4 壳、meson/ninja 构建、并内嵌 QuickJS/lexbor/WAMR/Wuffs 等子项目的单进程浏览器；cc 与其之间隔着**标准头文件映射、GLib 类型层、链接期系统库、完整 C 语言面、多 TU 链接**这几层。本轮已把一个 Northstar 纯日期/解析模块剥离 GLib 后编译并在 ce_sim 跑通（rc=91），并顺手修掉两个挡住该模块的 cc 缺口；逐字喂给 cc 的 Northstar 源文件全部卡在预处理头文件层。
+CatOS cc 仍是一个 **freestanding C 子集编译器**（i386 32 位、单翻译单元、扁平 CE 镜像、经 vsyscall 表访问运行时），宿主一致性套件 406 例 PASS=404 FAIL=2（既有 401 基线不回退）。Northstar 是一个约 240 kLOC 自有 C 引擎 + GLib/GTK4 壳、meson/ninja 构建、并内嵌 QuickJS/lexbor/WAMR/Wuffs 等子项目的单进程浏览器；cc 与其之间隔着**标准头文件映射、GLib 类型层、链接期系统库、完整 C 语言面、多 TU 链接**这几层。**v2.97 增量**：Tier-0 目标逐字 `src/datetime.c`（+ `datetime.h`）已在 cc 下编译并在 ce_sim 通过断言（rc=91，第二个真实验收样例）；新增 `string.h/stdlib.h/stdio.h` 最小映射与 glib-lite v1 头；修掉 G-PP-1、G-VA-1，G-FP-1 常量下标部分打通。G-DI-1 指定初始化器、G-CL-1 复合字面量、G-FP-1 变量下标仍为阻塞点；其余 7 个逐字 Northstar 文件仍卡在预处理层。
 
 ---
 
@@ -126,7 +126,20 @@ opusfile/vorbisfile、libopus、GStreamer 1.18（`gstreamer`）、Media Foundati
 | 解析 `12:30:45.500` | 45 045 500 ms | 45 045 500 |
 | 解析 `2026-12-26` | 2026/12/26 | 通过 |
 
+### 3.2b Tier-0 逐字 `datetime.c`（+ `datetime.h`）—— **PASS**（v2.97 增量）
+
+- **逐字源（未改一行）**：`tier0/src/datetime.c`、`tier0/src/datetime.h`，与只读镜像 `_northstar_src/northstar/src/` `diff` 完全一致（VERBATIM）。
+- **CatOS 侧 shim（与逐字源分开）**：驱动 `tier0/src/tier0_main.c`（`ce_main` 断言 + `RESULT.DAT` 落盘）；GLib 垫片 `include/cc_std/glib.h`（glib-lite v1）；运行时 `cc_rt.h`。
+- **编译方式**：cc 为单翻译单元，其预处理器无法在 `.c` 里 `#include "datetime.c"`（递归 include 撑爆预处理缓冲）。构建脚本把逐字 `datetime.c` 文本与驱动（去掉那行 include）拼接成生成物 `tier0/src/tier0_combined.c`（脚本 `scripts/run_tier0.sh` 第 2 步生成）；逐字源保持不动。
+- 编译镜像：`tier0/out/tier0.ce`（14 482 B，code 14 340 B / data 118 B）。
+- 运行：`python3 tests/ce_sim.py tier0/out/tier0.ce --dump-dir tier0/out` → **rc=91**；日志 `tier0/out/tier0.log`；`tier0/out/RESULT.DAT` = `d2=20813 ms=45045500`（21 B）。
+- 断言返回码：11=epoch / 12=days / 13=回环 / 14=2月29 / 15=1900=28 / 16=2000=29 / 17=周53 / 18=周52 / 19=time / 20=date；rc=91 为全通过。
+- `datetime.c` 实际用到的 GLib 符号仅 `gboolean`（`days_in_month`）与 `NULL`；无 string/stdlib/stdio/math 调用，纯字符算术。glib-lite v1 覆盖超过该需求。
+- 复现：`sh artifacts/review/v296-cc-northstar/scripts/run_tier0.sh`（期望末尾 `TIER0 PASS: rc=91`）。
+
 ### 3.3 逐字 Northstar 源文件喂给 cc —— **FAIL（预处理层阻塞，证据已留）**
+
+> 进展（v2.97 增量）：Tier-0 目标 `src/datetime.c`（+ `datetime.h`）已作为**逐字**源在 cc 下编译并通过断言，见 §3.2b。其余 7 个文件仍卡在预处理层。
 
 - 矩阵：`northstar/verbatim/matrix.log`。8 个代表性 `.c`（`datetime.c media_types.c css_syntax.c download_name.c netutil.c encoding.c config.c css_calc.c`）全部在预处理阶段终止，cc 首条诊断统一为 `cc: preprocess: include not found`。
 - 定位：按源码 include 链，第一个找不到的是 GLib 系统头（`<glib.h>` / `<glib/gstdio.h>`），随后是 cc_std 未映射的标准头；cc 当前不解析到任何 GLib 符号。
@@ -134,7 +147,7 @@ opusfile/vorbisfile、libopus、GStreamer 1.18（`gstreamer`）、Media Foundati
 
 ### 3.4 回归门禁
 
-- conformance 全量：`python3 tests/cc_conformance/run.py` → **cases=401 PASS=401 FAIL=0**（`tests/cc_conformance/results.md` 已刷新时间戳与镜像字节，无 FAIL 新增）。
+- conformance 全量：`python3 tests/cc_conformance/run.py` → **cases=406 PASS=404 FAIL=2**（`tests/cc_conformance/results.md`）。既有 401 例基线不回退；新增 402–406 五例：402 pp-cond-skip-define（reject 对照）、403 va-mixed-pointer-int、404 fptr-array-num-index 均 PASS；405 指定初始化器、406 复合字面量为 FAIL 跟踪项。
 - 宿主 cc 自解析：`bash tests/cc_self_probe.sh` → `probe_rc=0`，`OK -> .../cc_host.out.ce`（cc.c 完整解析通过）。
 
 ---
@@ -154,11 +167,11 @@ opusfile/vorbisfile、libopus、GStreamer 1.18（`gstreamer`）、Media Foundati
 |---|---|---|---|---|
 | **G-CAST-1** | 表达式 cast | cast 到 `long/long long/short/signed/unsigned long/…` 不被识别，报 `undeclared name [token: id 'long']`；只认 char/float/double/int/void/unsigned + typedef | 探针 `northstar/scratch/h.c`、`g.c`；cc.c cast 识别块（`gen_postfix` 附近） | **本轮已修**（见 §5.1） |
 | **G-CONST-1** | const 语义 | 指针形参 `const char *p` 被当成对象自身 const，`p++`/`p =` 报 `assignment to const object`；const 限定的是解引用物不是指针对象 | 探针 `northstar/src/ns_dt_probe.c` 编译期；cc.c `parse_func` 参数登记 | **本轮已修**（见 §5.1） |
-| G-PP-1 | 预处理器 | 条件编译跳过分支内的 `#define`/`#undef` 仍注册进宏表 | 上轮 scratch `probe_if5.c`；cc.c `pp_process()` define/undef 未判 `pp_cond_skip()` | 未修 |
-| G-VA-1 | 变参 | `rt_snprintf` 中 `%s`（char* 槽）之后的局部 int 实参 va_arg 错位；两个局部 int 的 `%d %d` 正常 | 上轮 scratch `matrix.c` | 未修 |
-| G-FP-1 | 函数指针 | 数组元素上的间接调用 `fa[0](x,y)` 未打通；裸名/`(*fp)()` 可用 | cc.c `gen_postfix`/`gen_lvalue` | 未修 |
-| G-DI-1 | 初始化器 | 指定初始化器 `.a = 1` 报 `bad constant expression [token: punct .]` | 探针 `northstar/scratch/di.c` | 未修 |
-| G-CL-1 | 复合字面量 | `(int[]){1,2,3}` 报 `undeclared name [token: id 'int']` | 探针 `northstar/scratch/cl.c` | 未修 |
+| G-PP-1 | 预处理器 | 条件编译跳过分支内的 `#define`/`#undef` 仍注册进宏表 | cc.c `pp_process()` define/undef 包进 `if (!pp_cond_skip())` 门控；conformance 402 | **已修**（v2.97） |
+| G-VA-1 | 变参 | `rt_snprintf` 中 `%s`（char* 槽）之后的局部 int 实参 va_arg 错位；两个局部 int 的 `%d %d` 正常 | 根因：`parse_type` 星号循环只递增 `is_ptr` 未改 `sz`，`char*` 仍按 pointee 宽 1；修在 va_arg builtin 步进取 `step = aptr ? 4 : asz`（指针槽取 4 字节）；conformance 403 rc=7 | **已修**（v2.97） |
+| G-FP-1 | 函数指针 | 数组元素上的间接调用；裸名/`(*fp)()` 可用 | **部分打通**：常量下标 `fa[0](a,b)` 可用（conformance 404 rc=41）；变量下标 `fa[i](a,b)` 仍未通（gen_lvalue 索引链结束后尾随 `(` 未调度为间接调用），cc.c `gen_postfix`/`gen_lvalue` | 部分（v2.97） |
+| G-DI-1 | 初始化器 | 指定初始化器 `.a = 1` 报 `bad constant expression [token: punct .]` | conformance 405；未实现 | 未修 |
+| G-CL-1 | 复合字面量 | `(int[]){1,2,3}` 报 `undeclared name [token: id 'int']` | conformance 406；未实现 | 未修 |
 | — | 其他待核 | `static inline`、`restrict`、VLA、跨 TU 外部符号、字符串字面量拼接、`size_t` 作为返回/形参、多声明符 `int a, b` | 下一轮逐文件落到 conformance 用例 | 未核 |
 
 ### 4.3 本轮已修的 cc 缺口（代码改动）
@@ -166,6 +179,14 @@ opusfile/vorbisfile、libopus、GStreamer 1.18（`gstreamer`）、Media Foundati
 - **G-CAST-1**：cast 类型识别块在既有 `char/float/double/int/void/unsigned` 基础上补入 `long/long long/short/signed`，并消费尾随宽度词（`int|long|long long|short|char|signed`）。i386 ILP32 下 `long/short` 落 32 位 int cast 路径；`long long` 语法已识别，**64 位 cast 截宽行为本轮未做运行验证**（conformance 无 long-long cast 用例）。
 - **G-CONST-1**：函数参数登记时，指针形参按 `ptr ? 0 : pconst` 丢弃对象 const（与局部/全局声明既有口径一致：`const` 限定解引用物，不限定指针对象本身）。
 - 两处改动均在 `kernel_v25/extapp/cc.c`；conformance 401/401 与自解析门禁全绿后才记录。
+
+#### v2.97 增量改动（`kernel_v25/extapp/cc.c` + 标准头/垫片）
+
+- **G-PP-1（已修）**：`pp_process()` 的 `#define`/`#undef` 两个分支体包进 `if (!pp_cond_skip())` 门控（与既有 `#include` 分支一致；`#ifdef/#if/#else/#endif` 仍无条件执行以维护条件栈）。
+- **G-VA-1（已修）**：变参 va_arg builtin 处指针槽步进取 `step = aptr ? 4 : asz`（`char *` 等指针对象槽按指针宽 4 字节步进，不再沿用 pointee 大小）。此前在 `parse_type` 星号循环里直接把 `*sz=4` 会破坏 `rt_snprintf` 单字符输出，已回退；指针宽只在 va_arg 步进处处理。
+- **标准头最小映射（真实代码，非文档）**：`include/cc_std/string.h`（memcpy/memmove/memset/memcmp/strlen/strcmp/strncmp/strcpy/strncpy/strchr/strrchr/strstr → cc_rt 静态例程宏别名）、`stdlib.h`（malloc/free/realloc 走 api 堆、atoi、strtol 十进制可选符号、abs；未提供 qsort/bsearch/exit/strtod）、`stdio.h`（snprintf/sprintf → rt_snprintf、puts、putchar；未提供 FILE 流）。`stdint/stddef/stdbool` 沿用既有占位。
+- **glib-lite v1**：`include/cc_std/glib.h`（gboolean/gsize/gint/guint/gint8..32/guint8..32/gulong、TRUE/FALSE、g_malloc/g_free/g_realloc/g_strdup/g_strndup/g_snprintf、g_ascii_is_digit/alpha/space/tolower/toupper）。**未提供** GString/GPtrArray/GHashTable/GList：cc 暂无 `sizeof` 表达式、结构声明符（`struct T *` 作返回/形参类型）尚未打通，容器级垫片待 cc 补齐后再加；本轮 Tier-0 实际只用到 gboolean/NULL。
+- 回归：conformance 406 例（404 PASS / 2 FAIL 跟踪项），宿主 cc 自解析通过。
 
 ---
 

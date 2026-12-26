@@ -1273,6 +1273,7 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
                     }
                 }
             } else if (pp_is_dir(in,ds,dl,"define")) {
+                if (!pp_cond_skip()) {
                 int xs=di; while(xs<e&&(in[xs]==' '||in[xs]=='\t'))xs++;
                 int ns=xs; while(xs<e&&pp_ident(in[xs]))xs++;
                 char name[PP_NAME]; int nl=xs-ns, z; if(nl>PP_NAME-1)nl=PP_NAME-1;
@@ -1337,7 +1338,9 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
                     for (q2=0; q2<PP_PN; q2++) m->pn[q2]=pnm[q2];
                 }
                 m->fn=fn; m->argc=argc;
+                }
             } else if (pp_is_dir(in,ds,dl,"undef")) {
+                if (!pp_cond_skip()) {
                 int xs=di; while(xs<e&&(in[xs]==' '||in[xs]=='\t'))xs++;
                 int xe=xs; while(xe<e&&pp_ident(in[xe]))xe++;
                 int nl=xe-xs, j;
@@ -1345,6 +1348,7 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
                     if (name_eqn(g_mac[j].name, in+xs, nl)) {
                         g_nmac--; g_mac[j]=g_mac[g_nmac]; break;
                     }
+                }
                 }
             }
             i=e+1;
@@ -2439,7 +2443,7 @@ static void gen_postfix(void) {
             err_set("va_arg type expected"); return;
         }
         accept_op(OP_RP);
-        int step = asz; if (step < 1) step = 4;
+        int step = aptr ? 4 : asz; if (step < 1) step = 4;  /* pointer slot is 4 bytes (G-VA-1) */
         e_mov_eax_ebp(ap->off);   /* eax = ap pointer */
         e_push_eax();
         e_ld_eax_ptr();           /* eax = *(T*)ap (value) */
