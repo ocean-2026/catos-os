@@ -1,0 +1,9 @@
+TLS:rec msgs=1 port=443 host=example.com
+TLS:rec msgs=1 port=443 host=example.com
+TLS:dbg parsed[0] bc=1 ca=0 ku=1 eku=1 san=1 tbs=405
+TLS:dbg parsed[1] bc=1 ca=1 ku=1 eku=0 san=0 tbs=481
+TLS:rec msgs=1 port=443 host=example.com
+TLS:rec msgs=1 port=443 host=example.com
+TLS:chain ok anchor=alb-outbound-gateway CA
+[curl] OK status=200 bytes=577 scheme=https trust=verified-root-anchor
+TLS:wild status=200 bytes=577

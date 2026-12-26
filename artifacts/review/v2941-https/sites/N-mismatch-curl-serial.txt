@@ -1,0 +1,7 @@
+TLS:rec msgs=1 port=8162 host=10.0.2.2
+TLS:rec msgs=1 port=8162 host=10.0.2.2
+TLS:dbg parsed[0] bc=0 ca=0 ku=0 eku=0 san=1 tbs=247
+TLS:rec msgs=1 port=8162 host=10.0.2.2
+TLS:rec msgs=1 port=8162 host=10.0.2.2
+TLS:cert no trusted root anchor host=10.0.2.2
+[curl] FAIL rc=-9 scheme=https follow=0

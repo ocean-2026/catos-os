@@ -671,6 +671,77 @@ void crypto_sha512(uint8_t out[64], const uint8_t *m, uint64_t n) {
     sha512_worker(out, sha512_iv, 64, m, n);
 }
 
+/* SHA-384 IV (FIPS 180-4), distinct from SHA-512; output truncated to 48 B. */
+static const uint8_t sha384_iv[64] = {
+    0xcb,0xbb,0x9d,0x5d,0xc1,0x05,0x9e,0xd8,
+    0x62,0x9a,0x29,0x2a,0x36,0x7c,0xd5,0x07,
+    0x91,0x59,0x01,0x5a,0x30,0x70,0xdd,0x17,
+    0x15,0x2f,0xec,0xd8,0xf7,0x0e,0x59,0x39,
+    0x67,0x33,0x26,0x67,0xff,0xc0,0x0b,0x31,
+    0x8e,0xb4,0x4a,0x87,0x68,0x58,0x15,0x11,
+    0xdb,0x0c,0x2e,0x0d,0x64,0xf9,0x8f,0xa7,
+    0x47,0xb5,0x48,0x1d,0xbe,0xfa,0x4f,0xa4
+};
+
+void crypto_sha384(uint8_t out[48], const uint8_t *m, uint64_t n) {
+    sha512_worker(out, sha384_iv, 48, m, n);
+}
+
+/* ---- SHA-1 (FIPS 180-1), freestanding 32-bit big-endian ------------ */
+
+#define SHA1_ROT(x,c) (((x) << (c)) | ((x) >> (32-(c))))
+
+static void sha1_block(uint32_t h[5], const uint8_t *p) {
+    uint32_t w[80];
+    int i;
+    for (i = 0; i < 16; i++)
+        w[i] = ((uint32_t)p[i*4] << 24) | ((uint32_t)p[i*4+1] << 16) |
+               ((uint32_t)p[i*4+2] << 8)  |  (uint32_t)p[i*4+3];
+    for (i = 16; i < 80; i++)
+        w[i] = SHA1_ROT(w[i-3] ^ w[i-8] ^ w[i-14] ^ w[i-16], 1);
+
+    uint32_t a=h[0], b=h[1], c=h[2], d=h[3], e=h[4], t;
+    for (i = 0; i < 80; i++) {
+        uint32_t f, k;
+        if (i < 20)      { f = (b & c) | (~b & d);            k = 0x5A827999u; }
+        else if (i < 40) { f = b ^ c ^ d;                     k = 0x6ED9EBA1u; }
+        else if (i < 60) { f = (b & c) | (b & d) | (c & d);   k = 0x8F1BBCDCu; }
+        else             { f = b ^ c ^ d;                     k = 0xCA62C1D6u; }
+        t = SHA1_ROT(a, 5) + f + e + k + w[i];
+        e = d; d = c; c = SHA1_ROT(b, 30); b = a; a = t;
+    }
+    h[0]+=a; h[1]+=b; h[2]+=c; h[3]+=d; h[4]+=e;
+}
+
+void crypto_sha1(uint8_t out[20], const void *in, uint32_t n) {
+    const uint8_t *m = (const uint8_t *)in;
+    uint32_t h[5] = { 0x67452301u, 0xEFCDAB89u, 0x98BADCFEu, 0x10325476u, 0xC3D2E1F0u };
+    uint8_t buf[128];
+    uint32_t i, total = n;
+
+    while (n >= 64) { sha1_block(h, m); m += 64; n -= 64; }
+
+    /* pad: 0x80, zeros, 64-bit big-endian bit length (in 2 bytes here). */
+    uint32_t j = 0;
+    for (i = 0; i < n; i++) buf[j++] = m[i];
+    buf[j++] = 0x80;
+    if (j > 56) { while (j < 64) buf[j++] = 0; sha1_block(h, buf); j = 0; }
+    while (j < 56) buf[j++] = 0;
+    uint64_t bits = (uint64_t)total * 8;
+    buf[56] = (uint8_t)(bits >> 56); buf[57] = (uint8_t)(bits >> 48);
+    buf[58] = (uint8_t)(bits >> 40); buf[59] = (uint8_t)(bits >> 32);
+    buf[60] = (uint8_t)(bits >> 24); buf[61] = (uint8_t)(bits >> 16);
+    buf[62] = (uint8_t)(bits >> 8);  buf[63] = (uint8_t)bits;
+    sha1_block(h, buf);
+
+    for (i = 0; i < 5; i++) {
+        out[i*4]   = (uint8_t)(h[i] >> 24);
+        out[i*4+1] = (uint8_t)(h[i] >> 16);
+        out[i*4+2] = (uint8_t)(h[i] >> 8);
+        out[i*4+3] = (uint8_t)h[i];
+    }
+}
+
 /* ---- Ed25519 ---- */
 
 static void ge_add(gf p[4], gf q[4]) {
@@ -934,22 +1005,57 @@ static void rsa_bn_pow(const rsa_bn_t *sig, const rsa_bn_t *n,
     rsa_bn_copy(&res, out);
 }
 
-/* SHA-256 DigestInfo prefix (OID 2.16.840.1.101.3.4.2.1), 19 bytes. */
-static const uint8_t rsa_sha256_di[19] = {
+/* PKCS#1 v1.5 DigestInfo prefixes (ASN.1 DER), per hash.  The trailing
+ * 0x04 NN OCTET STRING length is included in each prefix; only the digest
+ * bytes are appended after it. */
+typedef struct {
+    const uint8_t *di;
+    int di_len;
+    int digest_len;
+} rsa_di_info_t;
+
+/* SHA-1 (1.3.14.3.2.26), 20 B digest. */
+static const uint8_t rsa_di_sha1[] = {
+    0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a,
+    0x05, 0x00, 0x04, 0x14
+};
+/* SHA-256 (2.16.840.1.101.3.4.2.1), 32 B digest. */
+static const uint8_t rsa_di_sha256[] = {
     0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01,
     0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20
 };
+/* SHA-384 (2.16.840.1.101.3.4.2.2), 48 B digest. */
+static const uint8_t rsa_di_sha384[] = {
+    0x30, 0x41, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01,
+    0x65, 0x03, 0x04, 0x02, 0x02, 0x05, 0x00, 0x04, 0x30
+};
+/* SHA-512 (2.16.840.1.101.3.4.2.3), 64 B digest. */
+static const uint8_t rsa_di_sha512[] = {
+    0x30, 0x51, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01,
+    0x65, 0x03, 0x04, 0x02, 0x03, 0x05, 0x00, 0x04, 0x40
+};
 
-/* Verify a PKCS#1 v1.5 RSA signature over a SHA-256 digest.
- * n/e are big-endian public key parameters; sig is the raw big-endian
- * signature of length nlen.  Returns 0 on valid, -1 otherwise. */
-int crypto_rsa_pkcs1_sha256_verify(const uint8_t *n, int nlen,
-                                    const uint8_t *e, int elen,
-                                    const uint8_t *sig, int siglen,
-                                    const uint8_t digest[32]) {
+static const rsa_di_info_t rsa_di_table[] = {
+    [RSA_DI_SHA1]   = { rsa_di_sha1,   (int)sizeof(rsa_di_sha1),   20 },
+    [RSA_DI_SHA256] = { rsa_di_sha256, (int)sizeof(rsa_di_sha256), 32 },
+    [RSA_DI_SHA384] = { rsa_di_sha384, (int)sizeof(rsa_di_sha384), 48 },
+    [RSA_DI_SHA512] = { rsa_di_sha512, (int)sizeof(rsa_di_sha512), 64 },
+};
+
+/* Verify a PKCS#1 v1.5 RSA signature over a raw digest.  n/e are
+ * big-endian public key parameters; sig is the raw big-endian signature of
+ * length nlen.  Returns 0 on valid, -1 otherwise. */
+int crypto_rsa_pkcs1_verify(const uint8_t *n, int nlen,
+                             const uint8_t *e, int elen,
+                             const uint8_t *sig, int siglen,
+                             const uint8_t *digest, int digest_len,
+                             rsa_di_t di) {
     if (!n || !e || !sig || !digest || nlen < 64 || nlen > 256) return -1;
     if (siglen != nlen) return -1;
     if (elen <= 0 || elen > 8) return -1;
+    if (di < 0 || di > RSA_DI_SHA512) return -1;
+    const rsa_di_info_t *d = &rsa_di_table[di];
+    if (digest_len != d->digest_len) return -1;
 
     rsa_bn_t bn_n, bn_e, bn_sig, bn_m;
     rsa_bn_from_be(n, nlen, &bn_n);
@@ -966,7 +1072,7 @@ int crypto_rsa_pkcs1_sha256_verify(const uint8_t *n, int nlen,
     }
 
     /* Build the expected EMSA-PKCS1-v1.5 encoding. */
-    int tlen = (int)sizeof(rsa_sha256_di) + 32;
+    int tlen = d->di_len + d->digest_len;
     if (nlen < tlen + 3) return -1;
     uint8_t em[256];
     int k = nlen;
@@ -975,12 +1081,44 @@ int crypto_rsa_pkcs1_sha256_verify(const uint8_t *n, int nlen,
     for (int i = 0; i < ps; i++) em[2 + i] = 0xFF;
     em[2 + ps] = 0x00;
     int p = 3 + ps;
-    for (int i = 0; i < (int)sizeof(rsa_sha256_di); i++) em[p++] = rsa_sha256_di[i];
-    for (int i = 0; i < 32; i++) em[p++] = digest[i];
+    for (int i = 0; i < d->di_len; i++) em[p++] = d->di[i];
+    for (int i = 0; i < d->digest_len; i++) em[p++] = digest[i];
 
     uint8_t diff = 0;
     for (int i = 0; i < k; i++) diff |= (uint8_t)(m[i] ^ em[i]);
     return diff == 0 ? 0 : -1;
+}
+
+int crypto_rsa_pkcs1_sha1_verify(const uint8_t *n, int nlen,
+                                 const uint8_t *e, int elen,
+                                 const uint8_t *sig, int siglen,
+                                 const uint8_t digest[20]) {
+    return crypto_rsa_pkcs1_verify(n, nlen, e, elen, sig, siglen, digest,
+                                   20, RSA_DI_SHA1);
+}
+
+int crypto_rsa_pkcs1_sha256_verify(const uint8_t *n, int nlen,
+                                    const uint8_t *e, int elen,
+                                    const uint8_t *sig, int siglen,
+                                    const uint8_t digest[32]) {
+    return crypto_rsa_pkcs1_verify(n, nlen, e, elen, sig, siglen, digest,
+                                   32, RSA_DI_SHA256);
+}
+
+int crypto_rsa_pkcs1_sha384_verify(const uint8_t *n, int nlen,
+                                  const uint8_t *e, int elen,
+                                  const uint8_t *sig, int siglen,
+                                  const uint8_t digest[48]) {
+    return crypto_rsa_pkcs1_verify(n, nlen, e, elen, sig, siglen, digest,
+                                   48, RSA_DI_SHA384);
+}
+
+int crypto_rsa_pkcs1_sha512_verify(const uint8_t *n, int nlen,
+                                   const uint8_t *e, int elen,
+                                   const uint8_t *sig, int siglen,
+                                   const uint8_t digest[64]) {
+    return crypto_rsa_pkcs1_verify(n, nlen, e, elen, sig, siglen, digest,
+                                   64, RSA_DI_SHA512);
 }
 
 /* ================================================================== */
@@ -1037,6 +1175,48 @@ int main(void) {
         { const char *h = "a3ed307b730fa77c07531300c6e4a282330011d4d4caf6bb7b63ae05950f4b66";
           for (int i = 0; i < 32; i++) { unsigned v; sscanf(h + 2*i, "%2x", &v); ref119[i] = (uint8_t)v; } }
         check("sha256(119B)", o63, ref119, 32);
+    }
+    /* SHA-1 FIPS 180-1 vectors */
+    {
+        uint8_t o[20];
+        crypto_sha1(o, "abc", 3);
+        uint8_t w[20] = {0xa9,0x99,0x3e,0x36,0x47,0x06,0x81,0x6a,0xba,0x3e,
+                         0x25,0x71,0x78,0x50,0xc2,0x6c,0x9c,0xd0,0xd8,0x9d};
+        check("sha1(abc)", o, w, 20);
+        crypto_sha1(o, "", 0);
+        uint8_t w2[20] = {0xda,0x39,0xa3,0xee,0x5e,0x6b,0x4b,0x0d,0x32,0x55,
+                          0xbf,0xef,0x95,0x60,0x18,0x90,0xaf,0xd8,0x07,0x09};
+        check("sha1(empty)", o, w2, 20);
+        uint8_t in63[63], ref63[20];
+        for (int i = 0; i < 63; i++) in63[i] = (uint8_t)i;
+        crypto_sha1(o, in63, 63);
+        { const char *h = "6d942da0c4392b123528f2905c713a3ce28364bd";
+          for (int i = 0; i < 20; i++) { unsigned v; sscanf(h + 2*i, "%2x", &v); ref63[i] = (uint8_t)v; } }
+        check("sha1(63B)", o, ref63, 20);
+    }
+    /* SHA-384 FIPS 180-4 vectors */
+    {
+        uint8_t o[48];
+        crypto_sha384(o, "abc", 3);
+        uint8_t w[48] = {0xcb,0x00,0x75,0x3f,0x45,0xa3,0x5e,0x8b,0xb5,0xa0,
+                         0x3d,0x69,0x9a,0xc6,0x50,0x07,0x27,0x2c,0x32,0xab,
+                         0x0e,0xde,0xd1,0x63,0x1a,0x8b,0x60,0x5a,0x43,0xff,
+                         0x5b,0xed,0x80,0x86,0x07,0x2b,0xa1,0xe7,0xcc,0x23,
+                         0x58,0xba,0xec,0xa1,0x34,0xc8,0x25,0xa7};
+        check("sha384(abc)", o, w, 48);
+        crypto_sha384(o, "", 0);
+        uint8_t w2[48] = {0x38,0xb0,0x60,0xa7,0x51,0xac,0x96,0x38,0x4c,0xd9,
+                          0x32,0x7e,0xb1,0xb1,0xe3,0x6a,0x21,0xfd,0xb7,0x11,
+                          0x14,0xbe,0x07,0x43,0x4c,0x0c,0xc7,0xbf,0x63,0xf6,
+                          0xe1,0xda,0x27,0x4e,0xde,0xbf,0xe7,0x6f,0x65,0xfb,
+                          0xd5,0x1a,0xd2,0xf1,0x48,0x98,0xb9,0x5b};
+        check("sha384(empty)", o, w2, 48);
+        uint8_t in119[119], ref119[48];
+        for (int i = 0; i < 119; i++) in119[i] = (uint8_t)(i * 7 + 1);
+        crypto_sha384(o, in119, 119);
+        { const char *h = "a85358ee85933e871b25f79df7d77600a23665a18975476460d0c0d036171b46e0879ee40a7bb67da4cd4f4db1d929b3";
+          for (int i = 0; i < 48; i++) { unsigned v; sscanf(h + 2*i, "%2x", &v); ref119[i] = (uint8_t)v; } }
+        check("sha384(119B)", o, ref119, 48);
     }
     /* AES-128: CTR with zero IV encrypting the zero block yields the raw
      * AES(ctr) keystream, which must match the FIPS-197 cipher path

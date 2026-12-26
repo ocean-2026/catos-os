@@ -46,6 +46,12 @@ void hmac_sha256(uint8_t out[32], const uint8_t *key, uint32_t klen,
 /* ---- SHA-512 (Ed25519 internals; also handy) ---- */
 void crypto_sha512(uint8_t out[64], const uint8_t *m, uint64_t n);
 
+/* ---- SHA-384 (FIPS 180-4; truncated SHA-512, 48 bytes) ---- */
+void crypto_sha384(uint8_t out[48], const uint8_t *m, uint64_t n);
+
+/* ---- SHA-1 (legacy; 20 bytes, RSA PKCS#1 v1.5 signature verification) ---- */
+void crypto_sha1(uint8_t out[20], const void *in, uint32_t n);
+
 /* ---- X25519 ---- */
 void crypto_x25519_pub(uint8_t pub[32], const uint8_t priv[32]);
 void crypto_x25519(uint8_t shared[32], const uint8_t priv[32],
@@ -72,12 +78,41 @@ void crypto_aes128_ctr_crypt(aes128_ctr_t *c, uint8_t *buf, uint32_t len);
 /* ---- kernel RNG (rdtsc-mixed xorshift; demo-grade entropy) ---- */
 void crypto_random(uint8_t *buf, int n);
 
-/* ---- RSA PKCS#1 v1.5 verify over a SHA-256 digest (TLS cert/SKE) ---- */
-/* n/e are big-endian public parameters; sig is raw BE, length nlen.
+/* ---- RSA PKCS#1 v1.5 signature verification (TLS cert/SKE) --------- */
+/* Hash algorithm used by the PKCS#1 v1.5 DigestInfo prefix. */
+typedef enum {
+    RSA_DI_SHA1 = 0,
+    RSA_DI_SHA256,
+    RSA_DI_SHA384,
+    RSA_DI_SHA512
+} rsa_di_t;
+
+/* Generic PKCS#1 v1.5 verify over a raw digest.  di is the full ASN.1
+ * DigestInfo prefix for the chosen hash; digest_len is the digest length.
+ * n/e are big-endian public parameters; sig is raw BE, length nlen.
  * Returns 0 on valid signature, -1 otherwise. */
+int crypto_rsa_pkcs1_verify(const uint8_t *n, int nlen,
+                             const uint8_t *e, int elen,
+                             const uint8_t *sig, int siglen,
+                             const uint8_t *digest, int digest_len,
+                             rsa_di_t di);
+
+/* Per-hash wrappers (kept for back-compat with the SSH/host harnesses). */
+int crypto_rsa_pkcs1_sha1_verify(const uint8_t *n, int nlen,
+                                 const uint8_t *e, int elen,
+                                 const uint8_t *sig, int siglen,
+                                 const uint8_t digest[20]);
 int crypto_rsa_pkcs1_sha256_verify(const uint8_t *n, int nlen,
-                                    const uint8_t *e, int elen,
-                                    const uint8_t *sig, int siglen,
-                                    const uint8_t digest[32]);
+                                   const uint8_t *e, int elen,
+                                   const uint8_t *sig, int siglen,
+                                   const uint8_t digest[32]);
+int crypto_rsa_pkcs1_sha384_verify(const uint8_t *n, int nlen,
+                                  const uint8_t *e, int elen,
+                                  const uint8_t *sig, int siglen,
+                                  const uint8_t digest[48]);
+int crypto_rsa_pkcs1_sha512_verify(const uint8_t *n, int nlen,
+                                   const uint8_t *e, int elen,
+                                   const uint8_t *sig, int siglen,
+                                   const uint8_t digest[64]);
 
 #endif
