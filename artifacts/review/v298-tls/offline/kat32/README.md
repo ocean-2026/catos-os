@@ -73,11 +73,22 @@ sh artifacts/review/v298-tls/offline/kat32/run_kat32.sh
 
 ## 剩余 / 待客态验证
 
-- **需重建测试 ISO 跑 `tests/v298_tls_chain_probe.py` 客态复核**：正例应到
-  `TLS:chain ok anchor=CatOS Test Root P384` + `[curl] OK`；负例应到
-  `TLS:cert hostname mismatch` + `[curl] FAIL rc=-9`。
-- 模块仿射坐标每点一次 Fermat 求逆，单次验签宿主约 8.16 s、客态更慢；
-  最深帧 ~2.4 KiB 是次大户。后续 Montgomery 域 + Jacobian 射影坐标优化时
-  一并降低栈帧与耗时。
+- **锚点匹配口径已修（commit b66ff8af）**：`gen_test_chain.py` 原先按完整 Name
+  TLV（含 0x30 tag+len）算 subj SHA-256，与内核 `name_extract` / `mk_roots` 的
+  Name **content-only** 口径不一致，导致第 116 测试根 `no trusted root anchor`。
+  生成器已剥掉外层 tag+长度，重生成链夹具与离线链向量；离线锚点哈希核对一致。
+- **客态复核仍被 P-384 性能卡住（非挂起、非模块缺陷）**：客态 TCG 实测单次
+  P-384 验签 SKE 36.45s、chain1 36.92s，两次累计 ≈73s，探针窗口仅 16s 必然超时。
+  离线原生单次 6.73–8.16s，TCG 约 5.1×。模块阶段完整推进、公钥在曲线、r 求逆
+  成功、两次均 rc=1。
+- **性能优化待办（大块，未开工，勿半成品入库）**：
+  1. Jacobian 射影坐标：点加/倍点不再每次求逆，整条标量乘结束只在末尾做一次
+     仿射回映求逆；这是最大头（当前仿射坐标每个点加/倍点一次 Fermat 求逆）。
+  2. 批量求逆（Montgomery trick）：若保留仿射，把多个点的求逆合并为一次求逆 +
+     若干乘法。
+  3. Montgomery 域乘法：`mul_mod` 当前 plain `bmul24 + rem_mod`，改 Montgomery
+     形式可减少归约次数。
+  4. 目标量级：宿主单次 <1s、客态 TCG 单次数秒，使整条握手（SKE + 两次链验签）
+     落进探针/产品超时窗口；同时复核射影坐标下最深栈帧仍 ≤8KiB。
 - digest TBS 切片口径（内核 `cert_parse_one` 与离线提取可能差 2–4 字节）以
   内核实际切片为准；离线链级向量仅用于边界/崩溃压测，不校验 digest 口径。
