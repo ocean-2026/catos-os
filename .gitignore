@@ -189,3 +189,7 @@ artifacts/l3/20261225-selfhost/**/*.ppm
 tools/clang-eval/upstream/
 # clang eval build scratch (objects/ELF/flat binary/CE intermediate; reproducible)
 tools/clang-eval/build/
+# v2.98 P-384 KAT: harness binaries and regenerated vectors/DER (reproducible via run_kat.sh)
+artifacts/review/v298-p384/kat/kat_main
+artifacts/review/v298-p384/kat/perf_main
+artifacts/review/v298-p384/kat/vectors/

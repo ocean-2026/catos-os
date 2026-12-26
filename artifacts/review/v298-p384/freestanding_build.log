@@ -1,0 +1,4 @@
+$ gcc -m32 -ffreestanding -fno-pic -fno-stack-protector -mno-sse -mno-sse2 -O2 -std=c99 -Wall -Iinclude -c src/tls_p384.c -o /tmp/p384.o
+RC=0
+obj size:
+-rw-r--r-- 1 user user 6524 Dec 26 21:30 /tmp/p384.o
