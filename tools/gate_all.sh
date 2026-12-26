@@ -23,6 +23,7 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 K=$REPO/kernel_v25
 ISO=$K/catos.iso
 PE=$K/build/kernel.pe
+DISK=$K/catos_disk.img
 PATH=/home/user/bin:$PATH
 export PATH
 
@@ -138,6 +139,21 @@ run() {  # run <logname> <secs> <cmd...>
 }
 
 cd "$REPO" || exit 1
+
+# 产物前置检查（2026-12-26）：--no-build 不替你构建，缺 catos_disk.img 时过去是在
+# tests/crash_attack.py 里抛 FileNotFoundError（裸 traceback），CI 里不可读、也看不出
+# 该补什么。这里在跑任何门之前先点名缺哪个产物，退出码 2（区别于门禁自身 rc=1）。
+# --finalize 只做日志核对，不重跑门禁，故不参与本检查。
+if [ "$FINALIZE" != "1" ]; then
+    MISSING=""
+    [ -f "$ISO" ] || MISSING="$MISSING $ISO"
+    [ -f "$DISK" ] || MISSING="$MISSING $DISK"
+    if [ -n "$MISSING" ]; then
+        echo "RED   preflight：缺少产物$MISSING"
+        echo "      --no-build 只跑门禁、不构建；先执行 sh build.sh kernel|iso|disk"
+        exit 2
+    fi
+fi
 
 # 校验器自测（Bug A 的反向自测）：喂"中间 FAIL、末尾 PASS"的假日志必须判红。
 # 这条自己红了 = 日志校验器坏了 → 门禁整体不可信，直接记红，不再往下判绿。
