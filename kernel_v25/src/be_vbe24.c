@@ -74,6 +74,7 @@ static uint8_t v24_stride_now(void) { return v24_stride_now_; }
 #define GFX24_PITCH ((uint32_t)v24_wv * v24_stride_now())
 #define GFX24_FB_BYTES (GFX24_PITCH * (uint32_t)v24_hv)
 #include "mouse.h"
+#include "intr.h"
 #include "svga.h"
 #include "io.h"
 #include "paging.h"
@@ -335,20 +336,78 @@ static void fill(int x, int y, int w, int h, uint32_t c) {
 }
 
 /* ---- v2.57: software pixel mouse cursor (dirty-rect save/restore) ------- */
-/* The arrow is a 12x12 outline; the pixels underneath it are saved before
- * drawing and restored on erase/move, so a move only touches two small
- * rects -- never a full-frame repaint.  Saved bytes follow the physical
- * device layout (B,G,R,X) so the SVGA 4-byte stride path round-trips. */
-/* v2.91: the software pointer is downgraded to a single solid block (no arrow
- * sprite, no shadow blit).  The 10x10 block keeps the absolute hit coordinate
- * and click target unchanged; only the visual form changes. */
-#define MC_W 10
-#define MC_H 10
-#define MC_COLOR 0xFFFFFFu
+/* v2.95: restored real pointer sprites (the v2.91 downgrade to a 10x10 solid
+ * block is gone).  Five 16x16 shapes: arrow / move (4-way) / h-resize /
+ * v-resize / diagonal resize.  Ink pixels are painted as the background
+ * complement (XOR-style inverse) plus a contrasting outline, so the pointer
+ * stays legible on any theme or background.  Fast side-to-side shaking
+ * enlarges the sprite 2x; it shrinks back once the pointer settles.
+ *
+ * Shape contract (mirrored in render_be.h mouse_cursor_shape):
+ *   0 CURSOR_ARROW  default, hotspot (0,0)
+ *   1 CURSOR_MOVE   4-way, hotspot centre (8,8)
+ *   2 CURSOR_HRES   E-W resize, hotspot centre
+ *   3 CURSOR_VRES   N-S resize, hotspot centre
+ *   4 CURSOR_DRES   NW-SE diagonal resize, hotspot centre
+ */
+#define CURSOR_ARROW 0
+#define CURSOR_MOVE  1
+#define CURSOR_HRES  2
+#define CURSOR_VRES  3
+#define CURSOR_DRES  4
+#define CURSOR_N     5
+
+#define MC_SPR_W 16
+#define MC_SPR_H 16
+#define MC_ZOOM  2
+#define MC_MAX_W (MC_SPR_W * MC_ZOOM)
+#define MC_MAX_H (MC_SPR_H * MC_ZOOM)
+#define MC_SAVE_BYTES (MC_MAX_W * MC_MAX_H * 4)
+
+/* 16x16 masks, bit 15 = leftmost pixel. */
+static const uint16_t spr_arrow[16] = {
+    0x8000, 0xC000, 0xA000, 0x9000,
+    0x8800, 0x8400, 0x8200, 0x8100,
+    0x8080, 0x8040, 0x8020, 0x8110,
+    0x8090, 0x8060, 0x0000, 0x0000,
+};
+static const uint16_t spr_move[16] = {
+    0x0100, 0x0380, 0x0100, 0x0100,
+    0x0100, 0x0100, 0x0100, 0xE28E,
+    0xFABE, 0xE28E, 0x0100, 0x0100,
+    0x0100, 0x0100, 0x0380, 0x0100,
+};
+static const uint16_t spr_hres[16] = {
+    0x0000, 0x0000, 0x2004, 0x700E,
+    0xF81F, 0x700E, 0x2004, 0x07F8,
+    0x07F8, 0x0000, 0x0000, 0x0000,
+    0x0000, 0x0000, 0x0000, 0x0000,
+};
+static const uint16_t spr_vres[16] = {
+    0x0000, 0x0100, 0x0380, 0x0100,
+    0x0100, 0x0100, 0x0100, 0x0100,
+    0x0100, 0x0100, 0x0100, 0x0100,
+    0x0380, 0x0100, 0x0000, 0x0000,
+};
+static const uint16_t spr_dres[16] = {
+    0x8000, 0xC000, 0xA000, 0x2000,
+    0x1000, 0x0800, 0x0400, 0x0200,
+    0x0100, 0x0080, 0x0040, 0x0020,
+    0x0010, 0x000C, 0x0005, 0x0003,
+};
+
+/* Hotspot in base-sprite pixels. */
+static const int mc_hot_x[CURSOR_N] = { 0, 8, 8, 8, 8 };
+static const int mc_hot_y[CURSOR_N] = { 0, 8, 8, 8, 8 };
+
 static int      mc_valid, mc_x, mc_y;
+static int      mc_w, mc_h;            /* current drawn rect size */
 static int      mc_visible;            /* arrow is currently shown (retained across restore) */
 static int      mc_suppressed;         /* v2.89: persistent pointer suppress (boot anim) */
-static uint8_t  mc_save[MC_W * MC_H * 4];
+static int      mc_shape = CURSOR_ARROW;
+static int      mc_zoom;               /* shake-enlarged 2x */
+static uint32_t mc_zoom_until;
+static uint8_t  mc_save[MC_SAVE_BYTES];
 
 /* v2.66: registered by render.c -- force-repaints the CELLS under a pixel
  * rect from the cell grid.  The arrow is raw LFB pixels and is invisible
@@ -358,6 +417,50 @@ static uint8_t  mc_save[MC_W * MC_H * 4];
 static void (*mc_dirty_cb)(int px, int py, int pw, int ph) = 0;
 void vbe24_set_mouse_dirty_cb(void (*cb)(int, int, int, int)) { mc_dirty_cb = cb; }
 
+static void mc_shape_set(int shape) {
+    if (shape < 0 || shape >= CURSOR_N) shape = CURSOR_ARROW;
+    mc_shape = shape;
+}
+
+static const uint16_t *mc_sprite(int shape) {
+    switch (shape) {
+    case CURSOR_MOVE: return spr_move;
+    case CURSOR_HRES: return spr_hres;
+    case CURSOR_VRES: return spr_vres;
+    case CURSOR_DRES: return spr_dres;
+    default:           return spr_arrow;
+    }
+}
+
+static void mc_read_px(int dx, int dy, uint8_t *b, uint8_t *g, uint8_t *r) {
+    if (dst_is_shadow()) {
+        const uint8_t *p = g_shadow + (uint32_t)dy * g_shadow_pitch
+                                   + (uint32_t)dx * 3u;
+        *b = p[0]; *g = p[1]; *r = p[2];
+    } else {
+        volatile uint8_t *p = lfb + (uint32_t)dy * g_pitch + (uint32_t)dx * g_stride;
+        *b = p[g_b]; *g = p[g_g]; *r = p[g_r];
+    }
+}
+
+static void mc_write_px(int dx, int dy, uint8_t b, uint8_t g, uint8_t r) {
+    if (dst_is_shadow()) {
+        uint8_t *p = g_shadow + (uint32_t)dy * g_shadow_pitch
+                               + (uint32_t)dx * 3u;
+        p[0] = b; p[1] = g; p[2] = r;
+    } else {
+        volatile uint8_t *p = lfb + (uint32_t)dy * g_pitch + (uint32_t)dx * g_stride;
+        p[g_b] = b; p[g_g] = g; p[g_r] = r;
+        if (g_stride == 4u) p[g_x] = 0xFFu;
+    }
+}
+
+static int mc_in_bounds(int dx, int dy) {
+    int wlim = dst_is_shadow() ? (int)g_shadow_w : GFX24_W;
+    int hlim = dst_is_shadow() ? (int)g_shadow_h : GFX24_H;
+    return dx >= 0 && dy >= 0 && dx < wlim && dy < hlim;
+}
+
 static void mc_restore(void) {
     if (!mc_valid) return;
     int shadow = dst_is_shadow();
@@ -366,20 +469,20 @@ static void mc_restore(void) {
      * 边界必须按“实际目标缓冲”的尺寸算，不能一律用 GFX24_W/H。 */
     int wlim = shadow ? (int)g_shadow_w : GFX24_W;
     int hlim = shadow ? (int)g_shadow_h : GFX24_H;
-    for (int j = 0; j < MC_H; j++) {
+    for (int j = 0; j < mc_h; j++) {
         int dy = mc_y + j;
         if (dy < 0 || dy >= hlim) continue;
-        for (int i = 0; i < MC_W; i++) {
+        for (int i = 0; i < mc_w; i++) {
             int dx = mc_x + i;
             if (dx < 0 || dx >= wlim) continue;
-            const uint8_t *s = mc_save + (j * MC_W + i) * 4;
+            const uint8_t *s = mc_save + (j * mc_w + i) * 4;
             if (shadow) {
                 uint8_t *p = g_shadow + (uint32_t)dy * g_shadow_pitch
                                         + (uint32_t)dx * 3u;
                 p[0] = s[0]; p[1] = s[1]; p[2] = s[2];
             } else {
                 volatile uint8_t *p = lfb + (uint32_t)dy * g_pitch
-                                          + (uint32_t)dx * g_stride;
+                                      + (uint32_t)dx * g_stride;
                 p[g_b] = s[0]; p[g_g] = s[1]; p[g_r] = s[2];
                 if (g_stride == 4u) p[g_x] = s[3];
             }
@@ -390,45 +493,133 @@ static void mc_restore(void) {
 
 static void mc_invalidate(void) { mc_valid = 0; }
 
-/* Save the pixels under the arrow and draw it (no restore first). */
-static void mc_save_and_draw(int x, int y) {
-    mc_x = x; mc_y = y;
-    int shadow = dst_is_shadow();
-    int wlim = shadow ? (int)g_shadow_w : GFX24_W;
-    int hlim = shadow ? (int)g_shadow_h : GFX24_H;
-    for (int j = 0; j < MC_H; j++) {
-        int dy = y + j;
-        if (dy < 0 || dy >= hlim) continue;
-        for (int i = 0; i < MC_W; i++) {
-            int dx = x + i;
-            if (dx < 0 || dx >= wlim) continue;
-            uint8_t *s = mc_save + (j * MC_W + i) * 4;
-            if (shadow) {
-                const uint8_t *p = g_shadow + (uint32_t)dy * g_shadow_pitch
-                                            + (uint32_t)dx * 3u;
-                s[0] = p[0]; s[1] = p[1]; s[2] = p[2]; s[3] = 0xFFu;
-            } else {
-                volatile uint8_t *p = lfb + (uint32_t)dy * g_pitch
-                                          + (uint32_t)dx * g_stride;
-                s[0] = p[g_b]; s[1] = p[g_g]; s[2] = p[g_r];
-                s[3] = (g_stride == 4u) ? p[g_x] : 0xFFu;
+/* ---- shake (wobble-to-enlarge) detection ------------------------------- */
+#define MC_HIST   8
+#define MC_SHAKE_WINDOW_MS 600   /* samples older than this are ignored */
+#define MC_SHAKE_IDLE_MS   900   /* zoom persists this long after the last shake */
+#define MC_SHAKE_REVERSALS 3     /* >=3 horizontal direction reversals */
+#define MC_SHAKE_PATH      36    /* total path (px) inside the window */
+static int      mc_hx[MC_HIST], mc_hy[MC_HIST];
+static uint32_t mc_ht[MC_HIST];
+static int      mc_hist_n;
+
+static void mc_note_motion(int x, int y) {
+    uint32_t now = uptime_ms();
+    mc_hx[mc_hist_n % MC_HIST] = x;
+    mc_hy[mc_hist_n % MC_HIST] = y;
+    mc_ht[mc_hist_n % MC_HIST] = now;
+    mc_hist_n++;
+
+    int n = mc_hist_n < MC_HIST ? mc_hist_n : MC_HIST;
+    int reversals = 0, last_dx = 0, path = 0;
+    for (int k = n - 1; k > 0; k--) {
+        int i = (mc_hist_n - k) % MC_HIST;
+        int p = (mc_hist_n - (k - 1)) % MC_HIST;
+        if (mc_ht[p] - mc_ht[i] > MC_SHAKE_WINDOW_MS) break;
+        int dx = mc_hx[p] - mc_hx[i];
+        int adx = dx < 0 ? -dx : dx;
+        int ady = (mc_hy[p] - mc_hy[i]); ady = ady < 0 ? -ady : ady;
+        path += adx + ady;
+        int dxs = dx > 0 ? 1 : (dx < 0 ? -1 : 0);
+        if (dxs && last_dx && dxs != last_dx) reversals++;
+        if (dxs) last_dx = dxs;
+    }
+    if (reversals >= MC_SHAKE_REVERSALS && path >= MC_SHAKE_PATH) {
+        mc_zoom_until = now + MC_SHAKE_IDLE_MS;
+        mc_zoom = 1;
+    } else if (now >= mc_zoom_until) {
+        mc_zoom = 0;
+    }
+}
+
+/* ---- sprite painting ---------------------------------------------------- */
+static int mc_mask_bit(const uint16_t *spr, int u, int v) {
+    if (u < 0 || u >= MC_SPR_W || v < 0 || v >= MC_SPR_H) return 0;
+    return (spr[v] & (1u << (15 - u))) != 0;
+}
+
+static void mc_draw_sprite(int hot_x, int hot_y) {
+    const uint16_t *spr = mc_sprite(mc_shape);
+    int s = mc_zoom ? MC_ZOOM : 1;
+    int w = MC_SPR_W * s, h = MC_SPR_H * s;
+    int ox = hot_x - mc_hot_x[mc_shape] * s;
+    int oy = hot_y - mc_hot_y[mc_shape] * s;
+    for (int v = 0; v < MC_SPR_H; v++) {
+        for (int u = 0; u < MC_SPR_W; u++) {
+            if (!mc_mask_bit(spr, u, v)) continue;
+            /* Outline: any 4-neighbour in the mask is non-ink. */
+            int outline = !mc_mask_bit(spr, u - 1, v) || !mc_mask_bit(spr, u + 1, v)
+                       || !mc_mask_bit(spr, u, v - 1) || !mc_mask_bit(spr, u, v + 1);
+            for (int sy = 0; sy < s; sy++) {
+                for (int sx = 0; sx < s; sx++) {
+                    int dx = ox + u * s + sx, dy = oy + v * s + sy;
+                    if (!mc_in_bounds(dx, dy)) continue;
+                    uint8_t b, g, r;
+                    mc_read_px(dx, dy, &b, &g, &r);
+                    uint8_t ib = (uint8_t)(255 - b), ig = (uint8_t)(255 - g),
+                            ir = (uint8_t)(255 - r);
+                    if (outline) {
+                        int lum = (r + g + b) / 3;
+                        if (lum < 128) { ib = ig = ir = 255; }
+                        else           { ib = ig = ir = 0; }
+                    }
+                    mc_write_px(dx, dy, ib, ig, ir);
+                }
             }
         }
     }
-    /* Solid block: one filled rectangle, no sprite bitmap / outline / shadow. */
-    fill(x, y, MC_W, MC_H, MC_COLOR);
+    mc_w = w; mc_h = h; mc_x = ox; mc_y = oy;
+}
+
+/* Save the pixels under the sprite and draw it (no restore first). */
+static void mc_save_and_draw(int hot_x, int hot_y) {
+    mc_note_motion(hot_x, hot_y);
+    const uint16_t *spr = mc_sprite(mc_shape);
+    int s = mc_zoom ? MC_ZOOM : 1;
+    int w = MC_SPR_W * s, h = MC_SPR_H * s;
+    int ox = hot_x - mc_hot_x[mc_shape] * s;
+    int oy = hot_y - mc_hot_y[mc_shape] * s;
+    int shadow = dst_is_shadow();
+    int wlim = shadow ? (int)g_shadow_w : GFX24_W;
+    int hlim = shadow ? (int)g_shadow_h : GFX24_H;
+    if (ox < 0) ox = 0; if (oy < 0) oy = 0;
+    if (ox + w > wlim) ox = wlim - w;
+    if (oy + h > hlim) oy = hlim - h;
+    mc_x = ox; mc_y = oy; mc_w = w; mc_h = h;
+
+    for (int j = 0; j < h; j++) {
+        int dy = oy + j;
+        if (dy < 0 || dy >= hlim) continue;
+        for (int i = 0; i < w; i++) {
+            int dx = ox + i;
+            if (dx < 0 || dx >= wlim) continue;
+            uint8_t *sp = mc_save + (j * w + i) * 4;
+            if (shadow) {
+                const uint8_t *p = g_shadow + (uint32_t)dy * g_shadow_pitch
+                                            + (uint32_t)dx * 3u;
+                sp[0] = p[0]; sp[1] = p[1]; sp[2] = p[2]; sp[3] = 0xFFu;
+            } else {
+                volatile uint8_t *p = lfb + (uint32_t)dy * g_pitch
+                                      + (uint32_t)dx * g_stride;
+                sp[0] = p[g_b]; sp[1] = p[g_g]; sp[2] = p[g_r];
+                sp[3] = (g_stride == 4u) ? p[g_x] : 0xFFu;
+            }
+        }
+    }
+    mc_draw_sprite(hot_x, hot_y);
     mc_valid = 1;
 }
 
 /* v2.66: called by the front-end after repainting a cell.  If the mouse
- * arrow overlaps it, refresh the arrow over the new pixels (the cell
- * paint just overwrote part of the sprite).  Cheap: 12x12 rect check. */
+ * sprite overlaps it, refresh the arrow over the new pixels (the cell
+ * paint just overwrote part of the sprite).  Cheap: rect check. */
 static void v24_mouse_over_repaint(int gx, int gy) {
     if (!mc_valid || !lfb) return;
     int ox = gx * v24_cw(), oy = gy * v24_ch();
-    if (ox > mc_x + MC_W || ox + v24_cw() < mc_x ||
-        oy > mc_y + MC_H || oy + v24_ch() < mc_y) return;
-    mc_save_and_draw(mc_x, mc_y);
+    if (ox > mc_x + mc_w || ox + v24_cw() < mc_x ||
+        oy > mc_y + mc_h || oy + v24_ch() < mc_y) return;
+    mc_save_and_draw(mc_x + mc_hot_x[mc_shape] * (mc_zoom ? MC_ZOOM : 1),
+                     mc_y + mc_hot_y[mc_shape] * (mc_zoom ? MC_ZOOM : 1));
 }
 
 static void v24_mouse_cursor(int x, int y, int visible) {
@@ -438,17 +629,15 @@ static void v24_mouse_cursor(int x, int y, int visible) {
     mc_visible = visible;
     if (!visible) {
         if (dst_is_shadow() && had)
-            vbe24_shadow_blit_rect(ox, oy, MC_W, MC_H);
+            vbe24_shadow_blit_rect(ox, oy, mc_w, mc_h);
         return;
     }
     if (x < 0) x = 0;
     if (y < 0) y = 0;
-    if (x > GFX24_W - MC_W) x = GFX24_W - MC_W;
-    if (y > GFX24_H - MC_H) y = GFX24_H - MC_H;
     mc_save_and_draw(x, y);
     if (dst_is_shadow()) {
-        if (had) vbe24_shadow_blit_rect(ox, oy, MC_W, MC_H);
-        vbe24_shadow_blit_rect(x, y, MC_W, MC_H);
+        if (had) vbe24_shadow_blit_rect(ox, oy, mc_w, mc_h);
+        vbe24_shadow_blit_rect(mc_x, mc_y, mc_w, mc_h);
     }
 }
 
@@ -465,12 +654,12 @@ static void v24_mouse_cursor_hide(void) {
     int ox = mc_x, oy = mc_y;
     mc_restore();
     if (dst_is_shadow())
-        vbe24_shadow_blit_rect(ox, oy, MC_W, MC_H);
+        vbe24_shadow_blit_rect(ox, oy, mc_w, mc_h);
 }
 
-/* 帧后 show：从影子重采最新底色、重画白箭头，仅回拷箭头矩形（dmg 矩形已先到）。
+/* 帧后 show：从影子重采最新底色、重画指针，仅回拷指针矩形（dmg 矩形已先到）。
  * GUI 产品路径不经 legacy mouse_cursor，指针坐标在此帧末从鼠标状态取回。
- * v2.89：mc_suppressed 期间不重绘箭头，先把现存箭头从帧缓冲擦干净。 */
+ * v2.89：mc_suppressed 期间不重绘指针，先把现存指针从帧缓冲擦干净。 */
 static void v24_mouse_cursor_show(void) {
     if (mc_suppressed) {
         if (mc_valid) mc_restore();
@@ -482,16 +671,14 @@ static void v24_mouse_cursor_show(void) {
     mouse_get_state(&x, &y, &bt);
     if (x < 0) x = 0;
     if (y < 0) y = 0;
-    if (x > GFX24_W - MC_W) x = GFX24_W - MC_W;
-    if (y > GFX24_H - MC_H) y = GFX24_H - MC_H;
     mc_visible = 1;
     mc_save_and_draw(x, y);
     if (dst_is_shadow())
-        vbe24_shadow_blit_rect(mc_x, mc_y, MC_W, MC_H);
+        vbe24_shadow_blit_rect(mc_x, mc_y, mc_w, mc_h);
 }
 
-/* v2.90：静止光标查询。箭头已按当前鼠标坐标完整画在屏上时返回 1，供合成器
- * 在“指针未动且本帧损伤不碰箭头”的帧上跳过 hide/show，消除静止闪烁。 */
+/* v2.90：静止光标查询。指针已按当前鼠标坐标完整画在屏上时返回 1，供合成器
+ * 在“指针未动且本帧损伤不碰指针”的帧上跳过 hide/show，消除静止闪烁。 */
 static int v24_mouse_cursor_still(int *x, int *y, int *w, int *h) {
     if (mc_suppressed || !mc_visible || !mc_valid) return 0;
     if (!lfb && !dst_is_shadow()) return 0;
@@ -499,15 +686,24 @@ static int v24_mouse_cursor_still(int *x, int *y, int *w, int *h) {
     mouse_get_state(&mx, &my, &bt);
     if (mx < 0) mx = 0;
     if (my < 0) my = 0;
-    if (mx > GFX24_W - MC_W) mx = GFX24_W - MC_W;
-    if (my > GFX24_H - MC_H) my = GFX24_H - MC_H;
-    if (mx != mc_x || my != mc_y) return 0;
+    int s = mc_zoom ? MC_ZOOM : 1;
+    int ox = mx - mc_hot_x[mc_shape] * s;
+    int oy = my - mc_hot_y[mc_shape] * s;
+    int wlim = dst_is_shadow() ? (int)g_shadow_w : GFX24_W;
+    int hlim = dst_is_shadow() ? (int)g_shadow_h : GFX24_H;
+    if (ox < 0) ox = 0; if (oy < 0) oy = 0;
+    if (ox + mc_w > wlim) ox = wlim - mc_w;
+    if (oy + mc_h > hlim) oy = hlim - mc_h;
+    if (ox != mc_x || oy != mc_y) return 0;
     if (x) *x = mc_x;
     if (y) *y = mc_y;
-    if (w) *w = MC_W;
-    if (h) *h = MC_H;
+    if (w) *w = mc_w;
+    if (h) *h = mc_h;
     return 1;
 }
+
+/* v2.95: shape selector invoked by the GUI input layer on hover. */
+static void v24_mouse_cursor_shape(int shape) { mc_shape_set(shape); }
 
 /* v2.89: 持久抑制软件指针箭头（开机动画/停帧阶段隐藏）。on=1 隐藏并擦除现存箭头；
  * on=0 解除，下一帧由 show 钩子按最新鼠标状态重绘。非 vbe24 后端为 no-op（声明在 gfx24.h）。 */
@@ -1122,7 +1318,7 @@ static int v24_scroll(int n, uint32_t bg_rgb) {
     int had = mc_valid;
     if (had) {
         mc_valid = 0;                       /* suppress sprite during heal */
-        if (mc_dirty_cb) mc_dirty_cb(mc_x, mc_y, MC_W, MC_H);
+        if (mc_dirty_cb) mc_dirty_cb(mc_x, mc_y, mc_w, mc_h);
     }
     uint32_t shift = (uint32_t)n * ch * g_pitch;
     uint32_t keep   = (uint32_t)(be_vbe24.rows - n) * ch * g_pitch;
@@ -1242,6 +1438,7 @@ render_be_t be_vbe24 = {
     .mouse_cursor_hide = v24_mouse_cursor_hide,
     .mouse_cursor_show = v24_mouse_cursor_show,
     .mouse_cursor_still = v24_mouse_cursor_still,
+    .mouse_cursor_shape = v24_mouse_cursor_shape,
     .diag       = v24_diag,
     .cell_w     = 8, .cell_h = 16,
     .set_scale  = v24_set_scale

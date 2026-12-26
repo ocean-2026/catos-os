@@ -12,6 +12,8 @@
 #include "keyboard.h"
 #include "gfx24.h"
 #include "intr.h"
+#include "render_be.h"
+#include "render.h"
 
 extern void ser_write(const char *s);
 extern void ser_putc(char c);
@@ -274,6 +276,41 @@ static block *resolve_interaction(block *b, int x, int y,
         return target;
     }
     return target;
+}
+
+/* v2.95: pointer shape for the block under (x,y).  0 arrow, 1 move,
+ * 2 h-resize, 3 v-resize, 4 diagonal resize.  Mirrors the drag/resize
+ * resolution above so hover feedback matches the gesture that will start. */
+#define CURSOR_ARROW 0
+#define CURSOR_MOVE  1
+#define CURSOR_HRES  2
+#define CURSOR_VRES  3
+#define CURSOR_DRES  4
+
+static int cursor_shape_at(block *b, int x, int y) {
+    if (!b) return CURSOR_ARROW;
+    int mode; uint8_t rdir;
+    resolve_interaction(b, x, y, &mode, &rdir);
+    if (mode == DRAG_RESIZE) {
+        int h = (rdir & (RESIZE_L | RESIZE_R)) != 0;
+        int v = (rdir & (RESIZE_T | RESIZE_B)) != 0;
+        if (h && v) return CURSOR_DRES;
+        if (v)      return CURSOR_VRES;
+        return CURSOR_HRES;
+    }
+    if (mode == DRAG_MOVE) return CURSOR_MOVE;
+    return CURSOR_ARROW;
+}
+
+static int last_cursor_shape = -1;
+static void cursor_shape_sync(block *b, int x, int y) {
+    int shape = cursor_shape_at(b, x, y);
+    struct render_be *be = con_backend();
+    if (be && be->mouse_cursor_shape) be->mouse_cursor_shape(shape);
+    if (shape != last_cursor_shape) {
+        last_cursor_shape = shape;
+        ser_write("CURSOR:shape="); ser_dec_u((uint32_t)shape); ser_write("\n");
+    }
 }
 
 static int clamp_step(int v, int step) {
@@ -689,10 +726,30 @@ void gui_pump_input(void) {
                         if (p->parent && p->parent->kind == BLK_ROOT) break;
                     }
                 }
+                cursor_shape_sync(new_hov, e.x, e.y);
             }
             pop_bridge_note(e.x, e.y);
         } else if (drag_block) {
             on_drag_move(e.x, e.y);
+            /* 拖拽/缩放期间保持手势对应的指针形态。 */
+            if (drag_mode == DRAG_RESIZE) {
+                int h = (drag_resize_dir & (RESIZE_L | RESIZE_R)) != 0;
+                int v = (drag_resize_dir & (RESIZE_T | RESIZE_B)) != 0;
+                int shape = (h && v) ? CURSOR_DRES : (v ? CURSOR_VRES : CURSOR_HRES);
+                struct render_be *be = con_backend();
+                if (be && be->mouse_cursor_shape) be->mouse_cursor_shape(shape);
+                if (shape != last_cursor_shape) {
+                    last_cursor_shape = shape;
+                    ser_write("CURSOR:shape="); ser_dec_u((uint32_t)shape); ser_write("\n");
+                }
+            } else if (drag_mode == DRAG_MOVE) {
+                struct render_be *be = con_backend();
+                if (be && be->mouse_cursor_shape) be->mouse_cursor_shape(CURSOR_MOVE);
+                if (CURSOR_MOVE != last_cursor_shape) {
+                    last_cursor_shape = CURSOR_MOVE;
+                    ser_write("CURSOR:shape="); ser_dec_u((uint32_t)CURSOR_MOVE); ser_write("\n");
+                }
+            }
         } else if (sb_drag_target()) {
             on_drag_move(e.x, e.y);
         } else if (pressed_block || armed_block || cur_press_block) {
@@ -828,6 +885,49 @@ int gui_interaction_at(int x, int y, block_id *out, uint8_t *rdir) {
     if (out) *out = act ? act->id : 0;
     if (rdir) *rdir = d;
     return mode;
+}
+
+/* v2.95 光标探针：在当前最大可拖窗口上依次采样 正文 / 标题栏 / 左缘 / 上缘 /
+ * 左上角，逐点用 mouse_inject_abs 落指针并按真实命中解析形状，串口逐点打
+ * `CURSOR:shot=<arrow|move|hres|vres|dres>`，供 tests/ 探针抓图与形状断言。
+ * 末段做一次左右来回晃动（≥3 次方向反转、路径 ≥36px），打 `CURSOR:shot=zoom`
+ * 复核晃动放大。 */
+void gui_probe_cursor_walk(void) {
+    block *win = 0; int area = 0;
+    for (uint32_t id = 1; id <= btable_capacity(); id++) {
+        block *b = btable_get(id);
+        if (!b || b->layer != LAYER_WORK) continue;
+        if (b->drag_mode == DRAG_NONE && !b->resize_dir) continue;
+        int a = b->w * b->h;
+        if (a > area) { area = a; win = b; }
+    }
+    if (!win) { ser_write("CURSOR:shot=nowin\n"); return; }
+
+    int cx = win->x + win->w / 2, cy = win->y + win->h / 2;
+    int edge = win->resize_edge ? win->resize_edge : 6;
+    struct { int x, y; const char *name; } pts[] = {
+        { cx, cy,                                   "arrow" },
+        { cx, win->y + TITLE_H / 2,                 "move"  },
+        { win->x + edge / 2, cy,                    "hres"  },
+        { cx, win->y + edge / 2,                     "vres"  },
+        { win->x + edge / 2, win->y + edge / 2,    "dres"  },
+    };
+    for (int i = 0; i < 5; i++) {
+        int x = pts[i].x, y = pts[i].y;
+        mouse_inject_abs(x, y);
+        gui_inject_hover(x, y);
+        cursor_shape_sync(hover_block, x, y);
+        ser_write("CURSOR:shot="); ser_write(pts[i].name); ser_write("\n");
+    }
+    /* 晃动放大：水平往返三次（方向反转 5 次），路径 >36px，随后停稳。 */
+    int sx = cx, seq[6] = { 18, -18, 18, -18, 18, 0 };
+    for (int k = 0; k < 6; k++) {
+        sx += seq[k];
+        mouse_inject_abs(sx, cy);
+        gui_inject_hover(sx, cy);
+    }
+    cursor_shape_sync(hover_block, sx, cy);
+    ser_write("CURSOR:shot=zoom\n");
 }
 
 /* 供探针 / M3 使用：模态块出现时向下层块设 inert。 */

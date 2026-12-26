@@ -345,8 +345,13 @@ static void t_title_render(block_id id) {
     term_t *t = (term_t *)b->usr;
     const struct style *tok = gui_active_style();
     term_t *act = t_active_inst();
-    uint32_t c = (t && t->in_use && t == act) ? tok->accent : tok->bar;
-    gui_fill_rect(b->x, b->y, b->w, b->h, c);
+    /* v2.95: 标题条走主题 title_a→title_b 渐变（不再回落到 tok->bar 的默认灰蓝）；
+     * 活动窗用 accent 平铺作聚焦指示，与其余窗口口径一致。 */
+    if (t && t->in_use && t == act) {
+        gui_fill_rect(b->x, b->y, b->w, b->h, tok->accent);
+    } else {
+        gui_fill_vgrad(b->x, b->y, b->w, b->h, tok->title_a, tok->title_b);
+    }
 }
 
 /* 聚焦某实例：唯一入口 gui_focus_set 负责 registry active 位、单钩子切换、置前与补脏。

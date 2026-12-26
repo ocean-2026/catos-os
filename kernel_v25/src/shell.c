@@ -1718,8 +1718,8 @@ static void cmd_skin(const char *arg) {
         vga_write(gui_flavor_name(gui_flavor()));
         vga_write(trs("'  (saved: ", "'（已保存："));
         vga_write(gui_flavor_name(cdeconf_skin()));
-        vga_write(trs(")\nusage: skin classic|fresh|upstream\n",
-                      "）\n用法：skin classic|fresh|upstream\n"));
+        vga_write(trs(")\nusage: skin classic|fresh|upstream|highcontrast\n",
+                      "）\n用法：skin classic|fresh|upstream|highcontrast\n"));
         return;
     }
     char name[16];
@@ -1730,7 +1730,7 @@ static void cmd_skin(const char *arg) {
     if (f < 0) {
         vga_write(trs("skin: unknown theme '", "skin: 未知主题 '"));
         vga_write(name);
-        vga_write(trs("' (classic|fresh|upstream)\n", "'（可选 classic|fresh|upstream）\n"));
+        vga_write(trs("' (classic|fresh|upstream|highcontrast)\n", "'（可选 classic|fresh|upstream|highcontrast）\n"));
         return;
     }
     int rc = cdeconf_save_skin(f);

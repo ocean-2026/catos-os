@@ -1307,6 +1307,12 @@ static void fill_vgrad_r(int x, int y, int w, int h, uint32_t top, uint32_t bot)
     }
 }
 
+/* v2.95: public vertical-gradient fill (custom title renders reuse the
+ * theme title_a/title_b gradient instead of a flat bar colour). */
+void gui_fill_vgrad(int x, int y, int w, int h, uint32_t top, uint32_t bot) {
+    fill_vgrad_r(x, y, w, h, top, bot);
+}
+
 /* 按角色底自动选择渐变 / 平铺。返回 1 表示已走主题渐变路径。 */
 static int body_fill_themed(block *b, uint32_t bg, const struct style *tok) {
     if (b->st.bg) { body_fill(b, bg); return 0; }
