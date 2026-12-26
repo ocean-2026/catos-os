@@ -12,8 +12,9 @@
 | A1 宿主 clang 交叉编译 CE（C 程序） | **PASS**（编译+链接+CE01 打包 + QEMU 客态实测 exit(0)，8/8 断言） | `kernel_v25/extapp/bin/clangc.ce`；证据 §4.4 |
 | A2 宿主 clang 交叉编译 CE（最小 C++：类/命名空间/模板，异常/RTTI 关） | **PASS**（编译+链接+CE01 打包 + QEMU 客态实测 exit(0)，5/5 断言） | `kernel_v25/extapp/bin/clangcpp.ce`；证据 §4.4 |
 | A3 替代 `build.sh` 宿主编译器 | **部分可行**：CE 应用链路可替换；内核链路（PE `ld -m i386pe` + `pe.ld` + 汇编下划线约定）未验证，见 §5.3 | — |
-| N1 Northstar 源码在沙箱内可达 | **FAIL**：站点与 GitHub 仓库均不可达（代理超时/404） | §3.1 |
+| N1 Northstar 源码在沙箱内可达 | **已取得只读克隆**（cc 子代理 `_northstar_src/`，HEAD `5902bb1`；建议 pin 1.0.34=`a435316b` 本地未含） | §8.1 |
 | N2 真实 C 模块经 clang 编译（fallback：QuickJS 引擎） | **PASS（host x86-64 对象）**；**i386/客态阻塞已记录** | `artifacts/review/v296-clang/quickjs-host.o`、`quickjs-undef.txt` |
+| N3 Northstar 真实源码 Tier-0 模块 `datetime.c` 逐字编译 + 客态运行 | **PASS**：i386 freestanding 对象 3192 B（0 未定义符号）→ 打包 CE 3732 B → QEMU 客态 exit(0)、10 项日期断言全过 | §8.2；`northstar-evidence.txt`、`screen-ns_dt.txt` |
 | B1 把 clang 移植进 CatOS 客态 | **当前不可行（长期项）**：体积/内存/依赖全部越界，见 §5 | 工具链实测体积 + CE/堆上限 |
 
 ## 2. 基线约束（来自仓库源码，只读核对）
@@ -213,6 +214,86 @@ clang-14 -O2 -std=gnu99 -D_GNU_SOURCE -DCONFIG_VERSION="\"2026-06-04\"" -pthread
 
 结论：**M1 不可行**；前置条件（长期）= 客态 libc/musl 层、ELF 动态加载、线程模型、内存预算量级提升一个数量级。本项降级为长期跟踪，不纳入阶段 1 验收。
 
+## 8. v2.97 增量：Northstar 真实源码编译验收
+
+### 8.1 源码与口径
+
+- 本地只读克隆：`/home/user/wt/cc-chrome/artifacts/review/_northstar_src/northstar`，HEAD `5902bb125bdcdd967755aad3cf45a8f93f2afc9e`（grafted main，Changelog 顶部 1.0.35）；用户建议 pin tag 1.0.34 = `a435316b`，本地 grafted 克隆未含该 tag，未自行 fetch。
+- 逐字副本放在本仓库 `tools/clang-eval/upstream/`（gitignored，可由克隆再生）：`datetime.c/.h`、`download_name.c/.h`、`media_types.c/.h`。
+- Meson 口径：C 标准 `gnu2x,c2x,gnu11,c11`；Northstar 自带引擎（无 Gecko/WebKit/Blink fork），HTML5→DOM 用内嵌 lexbor `c7d7c4a`，JS 用内嵌 QuickJS `6daaa0f`，另含 WAMR 2.4.6、Wuffs 0.4.0-alpha.13、pl_mpeg、web-text-lib；系统库最低要求 GTK4 4.14 / GLib·GObject·GIO 2.80 / Cairo 1.18 / HarfBuzz 8.3 / FriBidi 1.0.6 / fontconfig 2.15 / FreeType / libcurl 8.5 / OpenSSL / libpsl / SQLite / zlib / libseccomp / SDL3。
+
+### 8.2 验收模块表（clang-14 + ld.lld-14，i386 freestanding）
+
+| 模块 | 编译 i386 对象 | 链接 CE | 客态运行 | 证据 |
+|---|---|---|---|---|
+| `src/datetime.c`（Tier-0：Hinnant 日期算法 + ISO 周数 + 日期/时间解析） | **PASS** `ns_dt.o` 3192 B，0 未定义符号，10 个定义符号 | **PASS** `ns_dt.o`+driver+`ce_stub.o` → ELF 8788 B → 扁平镜像 3712 B → CE 3732 B（bss 0，api_off `0xe7c`） | **PASS** exit(0)，屏幕 `ns_dt: ALL PASS`，10 项断言全过 | `northstar-evidence.txt`、`northstar-undef-dl_name.txt`、`screen-ns_dt.txt`、`serial-nsdt.log` |
+| `src/download_name.c`（文件名净化；头文件仅 glib.h，.c 调用大量 GLib） | **PASS** 对象 `dl_name.o` 3092 B，17 个未定义符号（15 GLib + `strchr`/`strrchr`），2 个指针类型 warning | **BLOCKED**：GLib 运行时缺失，未链接 | 未尝试 | `northstar-undef-dl_name.txt` |
+| `src/media_types.c`（MIME 能力表） | **FAIL** 预处理即止：`fatal error: 'dom.h' file not found`（另依赖 `audio/mp3.h`、`mse.h`） | — | — | `northstar-evidence.txt` §[3] |
+
+### 8.3 编译命令与 flags（复现见 `tools/clang-eval/collect_ns_evidence.sh`）
+
+```
+clang-14 --target=i386-unknown-none-elf \
+  -ffreestanding -fno-pic -fno-stack-protector -fno-stack-check \
+  -mno-red-zone -mno-sse -mno-sse2 -mno-mmx -mno-3dnow -mno-80387 \
+  -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-omit-frame-pointer -O2 -std=c99 \
+  -Iupstream -Iglib-lite -Ifreestanding-stub -Ikernel_v25/include -Iextapp \
+  -c upstream/datetime.c -o build/ns_dt.o
+ld.lld-14 -m elf_i386 -T extapp/ce.ld -e ce_main ns_dt.o ns_dt_driver.o ce_stub.o -o ns_dt.elf
+objcopy -R .bss -O binary ns_dt.elf → mkce.py 包 CE01 头
+```
+
+链路评估（对应用户第 2 项）：
+- 目标位宽：CatOS 内核/CE 均为 32 位 x86，本轮目标 `i386-unknown-none-elf`；64 位链路与本阶段无关。
+- 链接模型：静态 ELF32（lld `-m elf_i386`），无动态链接、无重定位；CE 加载器只消费扁平镜像+20B 头。
+- sysroot：`datetime.c` 不引用任何标准库头，freestanding 可直接编译；一旦模块用到 `string.h/stdlib.h/stdio.h/time.h`，宿主只有 amd64 glibc 头，首错仍是 `bits/libc-header-start.h` 缺失。下一步可选 `tools/links/build_musl.sh` 产出 i386 静态 musl 作 `--sysroot`（本轮未构建该 sysroot）。
+- 内存/磁盘：`datetime.c` 产物量级为 3.7 KiB 镜像、bss 0；与 QuickJS host 对象 1.41 MiB（§5.1）对照，纯叶子日期模块不构成体积压力，真实引擎栈仍越界。
+
+### 8.4 垫片清单（glib-lite / freestanding-stub，非逐字源码）
+
+垫片只提供类型别名、宏和空体原型，**不含任何 GLib/libc 实现**；所有 GLib 调用在链接期保持未定义，报告如实记为阻塞。
+
+- `tools/clang-eval/glib-lite/glib.h`：
+  - 类型：`gboolean`=int、`TRUE/FALSE`、`gunichar`=uint32_t、`gsize`=size_t、`gssize`=long（freestanding `stddef.h` 无 `ssize_t`）；
+  - 宏：`G_BEGIN_DECLS/G_END_DECLS`、`g_autofree`（空宏，不接 GLib cleanup）；
+  - 类型：`GString{str,len,allocated_len}` 布局、`GUnicodeType` + `G_UNICODE_FORMAT`；
+  - 原型（无体）：`g_string_new/free/append_c/append_unichar/append/truncate/erase/prepend_c`、`g_utf8_make_valid/next_char/get_char`、`g_unichar_type`、`g_ascii_strncasecmp/isdigit`、`g_strdup`、`g_free`。
+- `tools/clang-eval/freestanding-stub/string.h`：`strchr/strrchr/strlen` 原型（无体）。
+
+### 8.5 客态实测证据（Tier-0）
+
+运行器：`tools/clang-eval/run_ns_dt_probe.py`（租约 owner=`clang-eval`，5 分钟，finally 内 release）；探针磁盘由 `make_probe_disk.py` 重建（`clangc/clangcpp/ns_dt` 三个 CE）；引导基线 `/home/user/wt/integ/kernel_v25/catos.iso`，shell 内 `run /bin/ns_dt.ce`。
+
+屏幕文本（`screen-ns_dt.txt`）：
+
+```
+  ok: days 2026-12-26 == 20813
+  ok: civil_from_days(20813) == 2026/12/26
+  ok: Feb 2024 = 29
+  ok: Feb 1900 = 28
+  ok: Feb 2000 = 29
+  ok: iso weeks 2026 = 53
+  ok: iso weeks 2024 = 52
+  ok: rd_time -> ms=45045500
+  ok: rd_date -> 2026/12/26
+  ok: iso_week1_monday(2026) = 20451
+ns_dt: ALL PASS
+[task 1 'ns_dt' exit(0)]
+```
+
+串口记录（`serial-nsdt.log`）：`[CE] spawn pid=1 /bin/ns_dt.ce`、`[CE] exited pid=1 code=0 name=ns_dt`。
+
+参考值独立对拍（python）：`days_from_civil(1970,1,1)=0`、`(2026,12,26)=20813`、2024/2=29、1900/2=28、2000/2=29、ISO 周数 2026=53/2024=52、`12:30:45.500`=45045500 ms、2026 第 1 周周一 = 20451（2025-12-29）。
+
+> 取证说明：运行器 7 个标记中 6 个在屏；探针标题行（`verbatim Northstar datetime.c`）因滚屏落在首屏外，属采集 artifact，不影响判定——`exit(0)` 与 `ALL PASS` 已在屏/串口双证。
+
+### 8.6 本轮阻塞点（更新）
+
+1. **GLib 运行时**：`datetime.c` 仅用 `gboolean` 类型层即可编译；后续模块需要 `GString`、UTF-8 遍历/校验、`gunichar` 分类、ASCII 比较等全套 GLib 2.80 实现，客态 CE API 表无对应槽位。
+2. **内部头跨模块**：`dom.h`（lexbor 派生 DOM）、`audio/mp3.h`、`mse.h` 把 `media_types.c` 钉在媒体子系统链路内，不能单独抽叶子。
+3. **i386 libc 头/实现**：用到 `string.h/stdlib.h/stdio.h/time.h` 的模块仍被宿主 amd64 头挡住；需 musl i386 sysroot 或自研 freestanding 头垫片。
+4. **构建系统/系统库**：Northstar 本体走 Meson+ninja，链接 GTK4/GLib/Cairo/HarfBuzz/FriBidi/fontconfig/FreeType/curl/crypto/psl/SQLite/zlib/seccomp/SDL3；阶段 1 客态闭环前需先裁出不含 GUI/网络/媒体的纯叶子子集。
+
 ## 6. 复现命令
 
 ```sh
@@ -223,11 +304,15 @@ export PATH=/home/user/toolchain/root/usr/bin:$PATH
 # 1) 重建 clang CE 探针 + QuickJS host 对象，写 build-evidence.txt
 sh tools/clang-eval/collect_evidence.sh
 
-# 2) 生成探针 FAT32 磁盘
+# 2) 重建 Northstar Tier-0 探针（datetime.c），写 northstar-evidence.txt
+sh tools/clang-eval/collect_ns_evidence.sh
+
+# 3) 生成探针 FAT32 磁盘（含 ns_dt.ce）
 python3 tools/clang-eval/make_probe_disk.py
 
-# 3) QEMU 客态实测（自动 acquire/release 租约）
-python3 tools/clang-eval/run_qemu_probe.py
+# 4) QEMU 客态实测（自动 acquire/release 租约）
+python3 tools/clang-eval/run_qemu_probe.py      # 既有 clangc/clangcpp
+python3 tools/clang-eval/run_ns_dt_probe.py    # Northstar datetime 探针
 ```
 
 ## 7. 改动文件清单（分支 `exp/clang-eval`）
@@ -238,6 +323,11 @@ python3 tools/clang-eval/run_qemu_probe.py
 - `tools/clang-eval/make_probe_disk.py` — 探针 FAT32 镜像生成
 - `tools/clang-eval/run_qemu_probe.py` — QEMU 客态实测运行器（租约 acquire/release）
 - `tools/clang-eval/collect_evidence.sh` — 证据采集（体积/哈希/符号）
+- `kernel_v25/extapp/ns_dt_driver.c` — Northstar datetime 探针 CE 入口（调用真实 `ns_dt_*` 入口，不重写日期算法）
+- `tools/clang-eval/build_ns_dt.sh` — datetime 探针 clang/lld CE 构建脚本
+- `tools/clang-eval/collect_ns_evidence.sh` — Northstar 三模块对象/未定义符号/证据采集
+- `tools/clang-eval/run_ns_dt_probe.py` — datetime 探针 QEMU 客态运行器（租约 acquire/release）
+- `tools/clang-eval/glib-lite/glib.h`、`tools/clang-eval/freestanding-stub/string.h` — 最小类型/原型垫片（无实现）
 - `artifacts/review/v296-clang/clang-report.md`、`handoff-clang.md` — 本报告与交接
 
-未跟踪/不入库：`extapp/bin/*.ce`、`extapp/build/*`、`tools/clang-eval/upstream/quickjs/`（上游源码）、`*.ppm`、`*.log`（遵循现有 .gitignore）。
+未跟踪/不入库：`extapp/bin/*.ce`、`extapp/build/*`、`tools/clang-eval/build/`、`tools/clang-eval/upstream/`（上游源码）、`*.ppm`、`*.log`（遵循现有 .gitignore）。

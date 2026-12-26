@@ -1,0 +1,17 @@
+g_ascii_isdigit
+g_ascii_strncasecmp
+g_strdup
+g_string_append
+g_string_append_c
+g_string_append_unichar
+g_string_erase
+g_string_free
+g_string_new
+g_string_prepend_c
+g_string_truncate
+g_unichar_type
+g_utf8_get_char
+g_utf8_make_valid
+g_utf8_next_char
+strchr
+strrchr

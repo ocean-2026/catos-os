@@ -22,7 +22,7 @@ spec = importlib.util.spec_from_file_location(
 mk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mk)
 
-PROBES = ["clangc.ce", "clangcpp.ce"]
+PROBES = ["clangc.ce", "clangcpp.ce", "ns_dt.ce"]
 # install.ok marks the volume as an installed CatOS system (bootscan/boot
 # branch); without it the first-boot wizard path may take over the session.
 INSTALL_MARKER = ("etc", "install.ok", b"CATOS-INSTALLED\n")

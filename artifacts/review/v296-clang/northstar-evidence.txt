@@ -1,0 +1,69 @@
+== toolchain ==
+Ubuntu clang version 14.0.0-1ubuntu1.1
+Ubuntu LLD 14.0.0 (compatible with GNU linkers)
+
+== source provenance ==
+local clone: /home/user/wt/cc-chrome/artifacts/review/_northstar_src/northstar
+HEAD: 5902bb125bdcdd967755aad3cf45a8f93f2afc9e
+suggested upstream pin: tag 1.0.34 = a435316b (not present in grafted clone)
+meson C std: gnu2x,c2x,gnu11,c11; warning_level 2
+
+== [1] datetime.c (Tier-0, verbatim) ==
+-rw-r--r-- 1 user user 3192 Dec 26 11:14 /home/user/wt/clang/tools/clang-eval/build/ns_dt.o
+defined symbols:
+  000000c0 T ns_dt_civil_from_days
+  00000020 T ns_dt_days_from_civil
+  000001e0 T ns_dt_days_in_month
+  00000000 r ns_dt_days_in_month.dim
+  00000000 T ns_dt_floormod
+  00000330 T ns_dt_iso_week1_monday
+  00000240 T ns_dt_iso_weeks_in_year
+  00000440 T ns_dt_rd_date
+  000003d0 T ns_dt_rd_digits
+  000005d0 T ns_dt_rd_time
+undefined symbols: 0
+
+== CE build: ns_dt.ce (datetime.o + driver + ce_stub) ==
+== [clang] building ns_dt.ce
+  cc=clang-14 lld=ld.lld-14
+/home/user/wt/clang/kernel_v25/extapp/bin/ns_dt.ce: image=3712 bss=0x0 api_off=0xe7c
+OK -> /home/user/wt/clang/kernel_v25/extapp/bin/ns_dt.ce (image=3712 bss=0 api_off=e7c ce_bytes=3732)
+-rw-r--r-- 1 user user 3732 Dec 26 11:14 /home/user/wt/clang/kernel_v25/extapp/bin/ns_dt.ce
+-rwxr-xr-x 1 user user 3712 Dec 26 11:14 /home/user/wt/clang/tools/clang-eval/build/ns_dt.bin
+-rwxr-xr-x 1 user user 8788 Dec 26 11:14 /home/user/wt/clang/tools/clang-eval/build/ns_dt.elf
+  1] 000b85
+  2] 0002f3
+  3] 000004
+40a15b926991add2d2b4c9679924fdc681baea5b4a66041be49970c0e2e54e69  /home/user/wt/clang/kernel_v25/extapp/bin/ns_dt.ce
+
+== [2] download_name.c (object only; GLib link blocked) ==
+  warn: /home/user/wt/clang/tools/clang-eval/upstream/download_name.c:52:14: warning: incompatible pointer types initializing 'GString *' (aka 'struct GString *') with an expression of type 'char *' [-Wincompatible-pointer-types]
+  warn:     GString *out = g_string_new(NULL);
+  warn:              ^     ~~~~~~~~~~~~~~~~~~
+  warn: /home/user/wt/clang/tools/clang-eval/upstream/download_name.c:108:12: warning: incompatible pointer types returning 'GString *' (aka 'struct GString *') from a function with result type 'char *' [-Wincompatible-pointer-types]
+  warn:     return g_string_free(out, FALSE);
+  warn:            ^~~~~~~~~~~~~~~~~~~~~~~~~
+  warn: 2 warnings generated.
+-rw-r--r-- 1 user user 3092 Dec 26 11:14 /home/user/wt/clang/tools/clang-eval/build/dl_name.o
+undefined symbols: 17
+  U g_ascii_isdigit
+  U g_ascii_strncasecmp
+  U g_strdup
+  U g_string_append
+  U g_string_append_c
+  U g_string_append_unichar
+  U g_string_erase
+  U g_string_free
+  U g_string_new
+  U g_string_prepend_c
+  U g_string_truncate
+  U g_unichar_type
+  U g_utf8_get_char
+  U g_utf8_make_valid
+  U g_utf8_next_char
+  U strchr
+  U strrchr
+
+== [3] media_types.c (preprocessor blocked) ==
+  /home/user/wt/clang/tools/clang-eval/upstream/media_types.h:12:10: fatal error: 'dom.h' file not found
+blocked internal headers: dom.h, audio/mp3.h, mse.h; plus glib string utils

@@ -1,0 +1,24 @@
+    ok: days 2026-12-26 == 20813
+    ok: civil_from_days(20813) == 2026/12/26
+    ok: Feb 2024 = 29
+    ok: Feb 1900 = 28
+    ok: Feb 2000 = 29
+    ok: iso weeks 2026 = 53
+    ok: iso weeks 2024 = 52
+    ok: rd_time -> ms=45045500
+    ok: rd_date -> 2026/12/26
+    ok: iso_week1_monday(2026) = 20451
+  ns_dt: ALL PASS
+  [task 1 'ns_dt' exit(0)]
+system@catos:/$
+
+
+
+
+
+
+
+
+
+
+
