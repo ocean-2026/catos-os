@@ -807,10 +807,6 @@ static int cert_parse_message(const uint8_t *body, int blen) {
         off += 3;
         if (clen <= 0 || off + clen > end) return -__LINE__;
         { int rv_ = cert_parse_one(body + off, clen, &certs[cert_n]); if (rv_ != 0) { cert_fail_code = -rv_; return -__LINE__; } }
-        { ser_write("TLS:dbg parsed["); tls_dec(cert_n); ser_write("] bc="); tls_dec(certs[cert_n].has_bc);
-          ser_write(" ca="); tls_dec(certs[cert_n].is_ca); ser_write(" ku="); tls_dec(certs[cert_n].ku_present);
-          ser_write(" eku="); tls_dec(certs[cert_n].eku_present); ser_write(" san="); tls_dec(certs[cert_n].san_n);
-          ser_write(" tbs="); tls_dec(certs[cert_n].tbs_len); ser_write("\n"); }
         cert_n++;
         off += clen;
     }
@@ -874,7 +870,8 @@ static int verify_ecdsa_p384(const uint8_t pub[96], const uint8_t *digest, int d
                              const uint8_t *sig, int siglen) {
     uint8_t r[48], s[48];
     if (ecdsa_decode_rs384(sig, siglen, r, s) != 0) return -1;
-    return tls_p384_ecdsa_verify(pub, digest, digest_len, r, s) == 1 ? 0 : -1;
+    int rc = tls_p384_ecdsa_verify(pub, digest, digest_len, r, s);
+    return rc == 1 ? 0 : -1;
 }
 
 /* RSA verify with the modulus zero-padded to the 256-byte RSA-2048 width so
@@ -1009,19 +1006,12 @@ static int tls_verify_peer(const char *host) {
     if (cert_ext_policy_ok(leaf, 1) != 0) {
         ser_write("TLS:cert EKU/keyUsage/basicConstraints reject host=");
         ser_write(host); ser_write("\n");
-        ser_write("TLS:dbg leaf bc="); tls_dec(leaf->has_bc); ser_write(" ca="); tls_dec(leaf->is_ca);
-        ser_write(" ku="); tls_dec(leaf->ku_present); ser_write(" ds="); tls_dec(leaf->ku_digital_signature);
-        ser_write(" eku="); tls_dec(leaf->eku_present); ser_write(" sa="); tls_dec(leaf->eku_server_auth);
-        ser_write("\n");
         return -1;
     }
     for (int i = 1; i < cert_n; i++) {
         if (cert_ext_policy_ok(&certs[i], 0) != 0) {
             ser_write("TLS:cert EKU/keyUsage/basicConstraints reject host=");
             ser_write(host); ser_write("\n");
-            ser_write("TLS:dbg ca["); tls_dec(i); ser_write("] bc="); tls_dec(certs[i].has_bc);
-            ser_write(" ca="); tls_dec(certs[i].is_ca); ser_write(" ku="); tls_dec(certs[i].ku_present);
-            ser_write(" kc="); tls_dec(certs[i].ku_key_cert_sign); ser_write("\n");
             return -1;
         }
     }
@@ -1188,11 +1178,17 @@ static int build_clienthello(const char *host, const uint8_t crandom[32],
     int ext_len_pos = cn;
     CH_BYTE(0x00); CH_BYTE(0x00);                      /* extensions length */
 
-    /* supported_groups: secp256r1 only. */
+    /* supported_groups: secp256r1 (0x17) + secp384r1 (0x18).
+     * ECDH itself only implements P-256 (uECC); the 0x18 entry satisfies the
+     * server-side cert-curve compatibility check that requires an EC leaf's own
+     * curve to appear in the offered group list (RFC 4492 §5.1.1).  The
+     * negotiated ECDHE share is still P-256 (SKE group 23); a P-384 ECDH
+     * share is not yet derived and is rejected by the SKE parser below. */
     CH_BYTE(0x00); CH_BYTE(0x0A);
+    CH_BYTE(0x00); CH_BYTE(0x06);
     CH_BYTE(0x00); CH_BYTE(0x04);
-    CH_BYTE(0x00); CH_BYTE(0x02);
     CH_BYTE(0x00); CH_BYTE(0x17);
+    CH_BYTE(0x00); CH_BYTE(0x18);
 
     /* signature_algorithms: OpenSSL 3 default 20-algorithm set. */
     CH_BYTE(0x00); CH_BYTE(0x0D);
@@ -1623,7 +1619,7 @@ int tls_https_get(const uint8_t peer[4], uint16_t port,
         if (type == 21) break;                 /* alert: end of stream */
         if (type == 22) {                      /* encrypted handshake (ticket etc):
                                                   consume the seq number quietly */
-            uint8_t junk[16384]; int jlen;
+            static uint8_t junk[16384]; int jlen;
             if (app_recv(p, len, 22, junk, &jlen) != 0) break;
             continue;
         }
