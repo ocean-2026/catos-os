@@ -1,0 +1,50 @@
+== generating vectors ==
+/home/user/wt/p384/artifacts/review/v298-p384/kat/gen_vectors.py:121: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  now = datetime.datetime.utcnow()
+wrote 12 cases -> /home/user/wt/p384/artifacts/review/v298-p384/kat/vectors/vectors.bin
+== compiling host harness (64-bit) ==
+kat_main.c: In function ‘run_vector_cases’:
+kat_main.c:128:5: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  128 |     fread(&count, 4, 1, f);
+      |     ^~~~~~~~~~~~~~~~~~~~~~
+kat_main.c:131:9: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  131 |         fread(&nlen, 2, 1, f);
+      |         ^~~~~~~~~~~~~~~~~~~~~
+kat_main.c:133:9: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  133 |         fread(name, 1, nlen, f);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~
+kat_main.c:138:9: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  138 |         fread(pub, 1, 96, f);
+      |         ^~~~~~~~~~~~~~~~~~~~
+kat_main.c:139:9: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  139 |         fread(&dlen, 1, 1, f);
+      |         ^~~~~~~~~~~~~~~~~~~~~
+kat_main.c:140:9: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  140 |         fread(digest, 1, 48, f);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~
+kat_main.c:141:9: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  141 |         fread(r, 1, 48, f);
+      |         ^~~~~~~~~~~~~~~~~~
+kat_main.c:142:9: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  142 |         fread(s, 1, 48, f);
+      |         ^~~~~~~~~~~~~~~~~~
+kat_main.c:143:9: warning: ignoring return value of ‘fread’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+  143 |         fread(&expect, 1, 1, f);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~
+== running KAT ==
+PASS  pos-0                  verify=1 expect=1
+PASS  pos-1                  verify=1 expect=1
+PASS  pos-2                  verify=1 expect=1
+PASS  neg-r-flip             verify=0 expect=0
+PASS  neg-s-flip             verify=0 expect=0
+PASS  neg-wrong-digest       verify=0 expect=0
+PASS  neg-wrong-pub          verify=0 expect=0
+PASS  neg-r-out-of-range     verify=0 expect=0
+PASS  neg-s-out-of-range     verify=0 expect=0
+PASS  neg-off-curve          verify=-1 expect=-1
+PASS  neg-r-zero             verify=0 expect=0
+PASS  pos-sha256-digest      verify=1 expect=1
+PASS  chain: root -> leaf DER signature verified (host 8529.428 ms)
+PASS  chain: mutated r rejected
+
+=== KAT summary: 14 passed, 0 failed ===

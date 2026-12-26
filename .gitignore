@@ -195,3 +195,8 @@ tools/clang-eval/build/
 
 # 宿主 cc 测试二进制（tests/ 下临时构建，不入库）
 cc_host
+
+# v2.98 P-384 KAT: harness binaries and regenerated vectors/DER (reproducible via run_kat.sh)
+artifacts/review/v298-p384/kat/kat_main
+artifacts/review/v298-p384/kat/perf_main
+artifacts/review/v298-p384/kat/vectors/
