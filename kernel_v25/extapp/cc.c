@@ -60,8 +60,13 @@ enum {
      *   STRUCT_MAX * sizeof(stdef_t)   31,296  (16 * 1,956)
      *   2 * REL_MAX * sizeof(int)      16,384  (2,048 * 2 * 4)
      *   2 * CALLMAX * sizeof(int)      24,576  (3,072 * 2 * 4; cc.c now >2K calls)
+     *   PP_MAC_MAX * sizeof(pp_macro_t) 50,176  (128 * 392; v298-cc2, moved from .bss)
      *                                  ---------
-     *                                 2,661,888  <= 2,878,400 (slack ~216 KiB)
+     *                                 2,712,064  <= 2,878,400 (slack ~162 KiB)
+     *
+     * The #include read/expand buffers (PP_INC_BUF, 64 KiB each) are drawn
+     * per recursion frame and freed once the header is copied out, so they
+     * are transient and do not count against the retained heap table above.
      *
      * TOK_HEAP equals the TOK_MAX compile-time ceiling; the token set has
      * ~17K slots of head-room instead of the old 1.4K.
