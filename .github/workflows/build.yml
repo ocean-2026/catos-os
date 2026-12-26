@@ -1,0 +1,78 @@
+# 构建门禁（最小可用版）
+#
+# 目的只有一个：证明"提交即可构建"。完整 21 道门禁需要 qemu + 10 分钟以上，
+# 且有 QEMU 窗口调度要求（见 AGENTS.md §5），不适合放在 GitHub 托管 runner 上跑，
+# 仍在本地执行 `sh tools/gate_all.sh`。
+#
+# 本流程覆盖：
+#   1. 内核 / ISO / 磁盘镜像三段构建（freestanding i386，不需要 32 位 libc）
+#   2. 日志校验器自测（gate_logcheck_selftest.py）
+#   3. ABI 单源一致性静态检查（ce_single_source_gate.py）
+#   4. 产物指纹留档 + ISO 作为 artifact 上传
+#
+# 环境依赖（已在 ubuntu-latest 预装）：gcc / ld / objcopy / python3
+# 必需输入：kernel_v25/build/catos_work.iso（入库的 GRUB El Torito 模板）
+
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 工具链版本
+        run: |
+          gcc --version | head -1
+          ld --version | head -1
+          objcopy --version | head -1
+          python3 --version
+
+      - name: 构建内核
+        working-directory: kernel_v25
+        run: sh build.sh kernel
+
+      - name: 构建 ISO
+        working-directory: kernel_v25
+        run: sh build.sh iso
+
+      - name: 构建磁盘镜像
+        working-directory: kernel_v25
+        run: sh build.sh disk
+
+      - name: 日志校验器自测
+        run: python3 tests/gate_logcheck_selftest.py
+
+      - name: ABI 单源一致性（静态）
+        run: python3 tests/ce_single_source_gate.py
+
+      - name: 产物指纹
+        run: |
+          {
+            echo "# 本次构建产物（与门禁日志首行 sha 同一口径）"
+            sha256sum kernel_v25/build/kernel.bin \
+                      kernel_v25/build/kernel.pe \
+                      kernel_v25/catos.iso \
+                      kernel_v25/catos_disk.img
+          } | tee SHA256SUMS.txt
+
+      - name: 上传 ISO 与指纹
+        uses: actions/upload-artifact@v4
+        with:
+          name: catos-iso
+          path: |
+            kernel_v25/catos.iso
+            SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
