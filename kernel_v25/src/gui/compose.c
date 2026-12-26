@@ -752,8 +752,12 @@ void gui_frame(void) {
             continue;
         }
         /* 本窗上屏前快照背景：前序窗已合成进后台，本窗面板尚未写入。
-         * 静态帧（零损伤）不采背景，玻璃在帧后处理一并跳过。 */
-        if (!frame_static && glass_enabled() && glass_capture(r)) glass_roots[gn++] = r;
+         * 静态帧（零损伤）不采背景，玻璃在帧后处理一并跳过。
+         * 任务栏（ROLE_TASKBAR）是不透明 chrome 条，不是浮层窗口：v2.95.0 修
+         * “任务栏顶灰白条”——玻璃后处理对它做 blend(body,back,8,2) 会把条身
+         * 压成 343441、顶缘 band+镜面高光再把顶部 5 行提成 666670。 */
+        if (!frame_static && glass_enabled() && r->st.role_bg != ROLE_TASKBAR &&
+            glass_capture(r)) glass_roots[gn++] = r;
         uint32_t pitch = 0;
         /* 声明圆角的顶层浮层（开始菜单等）不走离屏 surface：surface 清底是
          * 不透明面板色，圆角外的像素会留下一个方形底色块覆盖下层；让它们

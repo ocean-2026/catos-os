@@ -24,3 +24,4 @@ CatOS[v2.95][易错点] 8px 粗体位图字：位图函数输出的行数必须�
 CatOS[v2.95][易错点] 8px ASCII 位图字体印不了中文：任务管理器列表若直接印 registry 的 title（如“任务管理器”）会变成一串 '?' 乱码；GUI 行名改用 k_inst_kinds[kind].name 的 ASCII 名（settings/taskmgr/browser/term/files）。
 CatOS[v2.95][易错点] GUI demo 探针要钉 light 档，必须加 `gui_probe_light_override`：demo build 的 theme_apply_cfg_token() 会重读持久化 scheme 把探针的 light 覆盖冲掉；且 shot-settings 帧里设置页本体仍按启动时持久化的暗色树画（底层树不重建），别拿它当 light 主题失效的证据——看 app 窗（browser/taskmgr/term/files）的实拍。
 CatOS[v2.95][易错点] v295_gui_fix_probe 的 `gui cur-probe` 与桌面同会话时会被桌面键盘吞掉（串口无 CURSOR:shape=），光标形状走查必须独立会话或先走查再进桌面；shot-e3-input 夹具 layout_run() 回流会把输入框甩到 (0,0)（串口 GUI:e3-input rect 0,0,240,28 len=0），输框证据改从真实搜索框/地址栏取。
+CatOS[v2.95][易错点] 任务栏顶“灰白条”不是任务栏自己画的：任务栏根块（ROLE_TASKBAR）被 compose.c 的玻璃后处理当浮层做了 glass_capture/glass_apply——blend(body,back,8,2) 把条身 3A3A48 压成 343441，顶缘 band+镜面高光 blend(white, hla≤25) 再提亮 5 行成 666670；修法：玻璃候选跳过 r->st.role_bg == ROLE_TASKBAR（不透明 chrome 条不是浮层窗口）。
