@@ -34,12 +34,12 @@ const uint8_t *f8_ascii(unsigned char ch) {
     return f8_table[ch - 0x20];
 }
 
-/* 伪粗 8x16 位图：8x8 源模横向右移 1px 叠加，行复制撑到 16 行。 */
+/* 伪粗 8x8 位图：8x8 源模横向右移 1px 叠加。输出 8 行（与 f8_ascii 同布局，
+ * textlayout 8px 档 cov_at 按 a[ty] ty=0..7 读取）。v2.95 修：此前行复制撑到
+ * 16 行，读取端只取前 8 行 = 原字形上半，8px 粗体被纵向切掉下半截。 */
 void f8_ascii_bold(unsigned char ch, uint8_t out[16]) {
     const uint8_t *g = f8_ascii(ch);
     for (int r = 0; r < 8; r++) {
-        uint8_t d = (uint8_t)(g[r] | (g[r] >> 1));
-        out[2 * r] = d;
-        out[2 * r + 1] = d;
+        out[r] = (uint8_t)(g[r] | (g[r] >> 1));
     }
 }

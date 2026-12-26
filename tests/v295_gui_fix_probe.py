@@ -43,6 +43,16 @@ THEME_SHOTS = [
     ("hc-personal",             "gui shot-settings 1 0 highcontrast",        5.0),
     ("classic-general",         "gui shot-settings 0 0 classic",             5.0),
     ("fresh-general",           "gui shot-settings 0 0 fresh light",      5.0),
+    # 问题 7：各应用窗口标题栏（Fresh 亮 / Classic 暗）
+    ("term-fresh-light",        "gui shot-term fresh light",              5.0),
+    ("files-fresh-light",       "gui shot-files fresh light",             5.0),
+    ("browser-fresh-light",     "gui shot-browser fresh light",           5.0),
+    ("tm-fresh-light",          "gui taskmgr fresh light",                5.0),
+    ("term-classic-dark",       "gui shot-term classic",                  5.0),
+    # 问题 5：输入框四态（空聚焦 / 有字）
+    ("inputbox-fresh-idle",     "gui shot-e3-input idle fresh light",     5.0),
+    ("inputbox-fresh-typed",    "gui shot-e3-input typed fresh light",    5.0),
+    ("inputbox-classic-idle",   "gui shot-e3-input idle classic",         5.0),
 ]
 
 CURSOR_SHOTS = ["arrow", "move", "hres", "vres", "dres", "zoom"]

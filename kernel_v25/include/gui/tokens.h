@@ -114,6 +114,7 @@ enum gui_token gui_flavor_token(int flavor, int light_mode); /* 风格 → 令�
 
 /* 探针专用：>=0 时覆盖持久化 skin（仅取证，不落盘；-1 = 关闭）。 */
 extern int gui_probe_skin_override;
+extern int gui_probe_light_override;
 
 /* 两色线性插值（t=0 → a，t=256 → b）。 */
 uint32_t gui_mix_rgb(uint32_t a, uint32_t b, int t);

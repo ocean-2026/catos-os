@@ -222,6 +222,8 @@ const struct style *gui_token_style(enum gui_token t) {
 
 /* v2.92：个性化主题风格（classic / fresh / upstream）<-> 名称 / 令牌。 */
 int gui_probe_skin_override = -1;
+/* v2.95：探针明暗档覆盖（>=0 覆盖持久化 scheme；-1 = 关闭，仅取证不落盘）。 */
+int gui_probe_light_override = -1;
 static const struct style *active_style;   /* 定义在下方（先声明供 gui_flavor 读） */
 
 int gui_flavor(void) {
