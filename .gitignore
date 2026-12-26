@@ -189,3 +189,6 @@ artifacts/l3/20261225-selfhost/**/*.ppm
 tools/clang-eval/upstream/
 # clang eval build scratch (objects/ELF/flat binary/CE intermediate; reproducible)
 tools/clang-eval/build/
+
+# v2.98 TLS 测试链私钥（一次性测试材料，不入库；用 tests/tls/gen_test_chain.py 重生成）
+*.key

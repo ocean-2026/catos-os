@@ -1,0 +1,14 @@
+{
+  "root_cn": "CatOS Test Root P384",
+  "root_der_sha256": "725f0133981cf83ee46e8c6abe4d6c2b1b16f5f104eece958229919cc17118a1",
+  "root_subject_sha256": "0f92e0e65551600396787615afa14d7a0e605bf210a76bafb247fe6148a24615",
+  "root_subject_der_len": 33,
+  "leaf_ok_san": "10.0.2.2",
+  "leaf_mismatch_san": "other.example",
+  "signature_alg": "ecdsa-with-SHA384",
+  "curve": "secp384r1",
+  "expect": {
+    "ok": "TLS:chain ok anchor=CatOS Test Root P384",
+    "mismatch": "TLS:cert hostname mismatch host=10.0.2.2"
+  }
+}

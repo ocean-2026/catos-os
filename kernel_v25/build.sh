@@ -46,6 +46,14 @@ if [ "${CRASH_INJECT:-0}" = "1" ]; then
     echo "== crash-inject build: -DCATOS_CRASH_INJECT =="
 fi
 
+# 测试根注入（仅测试构建）：把 tests/tls/gen_test_chain.py 生成的测试根当额外可信
+# 锚点，用来在客态构造「受信根 + 主机名不符」的 SAN 负例与 P-384 正例。
+# 发布构建必须不设该变量 —— 缺省行为与 115 内置根完全一致。
+if [ -n "${CATOS_TLS_TEST_ROOT:-}" ]; then
+    CFLAGS="$CFLAGS -DCATOS_TLS_TEST_ROOT -I$CATOS_TLS_TEST_ROOT"
+    echo "== test-root build: CATOS_TLS_TEST_ROOT=$CATOS_TLS_TEST_ROOT =="
+fi
+
 # 验收构建（GFX_MODE=800x600）：把首选图形模式钉死，用于同源双分辨率跑门禁。
 case "${GFX_MODE:-}" in
   800x600)  CFLAGS="$CFLAGS -DCATOS_FORCE_W=800 -DCATOS_FORCE_H=600"

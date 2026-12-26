@@ -18,6 +18,12 @@
 #include "../include/kstring.h"
 #include "../include/rtc.h"
 #include "../include/tls_roots.h"
+#ifdef CATOS_TLS_TEST_ROOT
+/* 仅测试构建（-DCATOS_TLS_TEST_ROOT -I<chain 目录>）：把 tests/tls/gen_test_chain.py
+ * 生成的测试根当第 116 个可信锚点。发布构建不带该宏，锚点集合与 115 根完全一致。
+ * 用途：客态构造「受信根 + 主机名不符」的 SAN 负例与 P-384 正例（宿主无法持有真 CA 私钥）。 */
+#include "tls_test_root.h"
+#endif
 #include "../include/deflate.h"
 #include "serial_log.h"
 #include "third_party/uecc/uECC.h"
@@ -983,15 +989,22 @@ static int tls_verify_peer(const char *host) {
      * subject-name hash equality, root in validity window, root CA:TRUE, and
      * the root public key verifies the top certificate signature. */
     tls_cert_t *top = &certs[cert_n - 1];
-    int anchor = -1;
+    const tls_root_t *anchor_root = 0;
     for (int r = 0; r < tls_roots_n; r++) {
-        if (memcmp(top->subj_hash, tls_roots[r].subj, 32) == 0) { anchor = r; break; }
+        if (memcmp(top->subj_hash, tls_roots[r].subj, 32) == 0) { anchor_root = &tls_roots[r]; break; }
     }
-    if (anchor < 0) {
+#ifdef CATOS_TLS_TEST_ROOT
+    static const tls_root_t g_test_root = {
+        tls_test_root_der, tls_test_root_subj, tls_test_root_cn, tls_test_root_len
+    };
+    if (!anchor_root && memcmp(top->subj_hash, tls_test_root_subj, 32) == 0)
+        anchor_root = &g_test_root;
+#endif
+    if (!anchor_root) {
         ser_write("TLS:cert no trusted root anchor host=");
         ser_write(host); ser_write("\n"); return -1;
     }
-    if (cert_parse_one(tls_roots[anchor].der, tls_roots[anchor].len, &g_root_parsed) != 0) {
+    if (cert_parse_one(anchor_root->der, anchor_root->len, &g_root_parsed) != 0) {
         ser_write("TLS:cert no trusted root anchor host=");
         ser_write(host); ser_write("\n"); return -1;
     }
@@ -1017,7 +1030,7 @@ static int tls_verify_peer(const char *host) {
         return -1;
     }
 
-    const char *anchor_cn = tls_roots[anchor].cn;
+    const char *anchor_cn = anchor_root->cn;
     ser_write("TLS:chain ok anchor=");
     ser_write(anchor_cn && anchor_cn[0] ? anchor_cn : "?");
     ser_write("\n");
