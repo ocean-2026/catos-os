@@ -1,0 +1,5 @@
+probe_p1: sum=62 best=27
+
+[ce_sim] steps=5761 rc=89
+[ce_sim] wrote INPUT.DAT (4 bytes)
+[ce_sim] wrote RESULT.DAT (14 bytes)

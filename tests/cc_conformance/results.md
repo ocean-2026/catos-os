@@ -1,6 +1,6 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-25 20:56:02
+- 运行时间: 2026-12-26 10:33:35
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
 - 用例总数: **401**
@@ -366,10 +366,10 @@
 | 354 | `354-pp-paste-suffix.c` | preprocessor | PASS | **PASS** | 62 | rc=7 expect=7 | - |
 | 355 | `355-pp-paste-number.c` | preprocessor | PASS | **PASS** | 74 | rc=1234 expect=1234 | - |
 | 356 | `356-pp-paste-object.c` | preprocessor | PASS | **PASS** | 74 | rc=12 expect=12 | - |
-| 357 | `357-rt-str-mem-atoi.c` | runtime | PASS | **PASS** | 7404 | rc=42 expect=42 | - |
-| 358 | `358-rt-search.c` | runtime | PASS | **PASS** | 7260 | rc=42 expect=42 | - |
-| 359 | `359-rt-snprintf.c` | runtime | PASS | **PASS** | 7376 | rc=42 expect=42 | - |
-| 360 | `360-rt-memmove-atoi.c` | runtime | PASS | **PASS** | 7210 | rc=42 expect=42 | - |
+| 357 | `357-rt-str-mem-atoi.c` | runtime | PASS | **PASS** | 7428 | rc=42 expect=42 | - |
+| 358 | `358-rt-search.c` | runtime | PASS | **PASS** | 7284 | rc=42 expect=42 | - |
+| 359 | `359-rt-snprintf.c` | runtime | PASS | **PASS** | 7400 | rc=42 expect=42 | - |
+| 360 | `360-rt-memmove-atoi.c` | runtime | PASS | **PASS** | 7234 | rc=42 expect=42 | - |
 | 361 | `361-array-2d-local-decl.c` | multi-array | PASS | **PASS** | 131 | rc=120 expect=120 | - |
 | 362 | `362-array-size-const-expr.c` | array-decay | PASS | **PASS** | 97 | rc=9 expect=9 | - |
 | 363 | `363-multi-pointer-local.c` | type-decl | PASS | **PASS** | 86 | rc=42 expect=42 | - |

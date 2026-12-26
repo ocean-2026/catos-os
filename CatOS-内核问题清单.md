@@ -105,3 +105,12 @@
 - **G-FP-1（🟠 函数指针）**：数组元素上的间接调用 `fa[0](x,y)` 未打通——下标链结束后不回查尾随 `(`；裸名 `fp(...)`、`(*fp)(...)` 可用。落点 `gen_postfix`/`gen_lvalue`，复用现有 `push_args` + `FF D0 call eax`。
 - **现状基线（宿主链）**：conformance 401/401 PASS；宿主 cc 可完整解析 `cc.c`；CE 镜像上限 320 KiB、用户堆 2.75 MiB、i386 32 位。缺标准头：`stdio/stdlib/string/math/errno/time/unistd/pthread/signal`；无多 TU 链接、无 libc/libc++、无 C++ 前端。
 - **未做**：未改 cc.c/cc_self.c/打包脚本；标准头最小映射、P2 C 特性补齐、P3 C++ 子集均为后续阶段。
+
+### v2.96 cc 北极星转向 Northstar（2026-12-26，分支 exp/cc-chrome；证据 artifacts/review/v296-cc-northstar/）
+
+- **目标口径**：近期验收从 Chromium 改为 **Northstar**（github.com/nordstjernen-web/northstar-web-browser，GPL-3.0，单进程，约 240 kLOC 自有 C + GTK4 壳）；第一阶段能独立编译运行 Northstar 纯 C 最小子集，第二阶段 Nordstjernen 旗舰。Northstar 树内无 Rust（Rust 解析器在旗舰/Southstar）；HTML 解析 lexbor(C)、JS QuickJS(C)。
+- **依赖清单（待 cc 逐步对齐）**：系统必需 GTK4≥4.14、GLib/GObject/GIO≥2.80、Cairo 1.18、HarfBuzz 8.3、FriBidi 1.0.6、fontconfig 2.15、FreeType、libcurl≥8.5、OpenSSL、libpsl、SQLite、zlib、libseccomp、SDL3 3.2；可选 GStreamer/MF、dav1d/vpx/openh264、avif、epoxy/glslang、brotli/zstd、enchant、thai；子项目 pinned：lexbor c7d7c4a、QuickJS 6daaa0f、Wuffs 0.4.0-alpha.13、WAMR 2.4.6、pl_mpeg/minimp3/web-text-lib in-tree。构建 meson≥1.3 + ninja，无 CMake/C++（1.0.21 起）；C 标准 gnu2x/c2x/gnu11/c11。
+- **第一批阻塞（未解除）**：B1 GLib 类型/容器/字符串/Unicode 层（最高层硬阻塞）；B2 标准头未映射 `string/stdlib/stdio/math/errno/time/unistd/fcntl/wchar/signal`；B3 POSIX/平台头（mm/socket/stat/prctl/random、pthread、seccomp、Win/macOS 专有）；B4 链接期第三方库与子项目（cc 单 TU 扁平镜像，无链接器/外部符号解析）。
+- **本轮已修 cc 缺口**：G-CAST-1 cast 到 long/long long/short/signed 及尾随宽度词（long long 64 位截宽未验证）；G-CONST-1 指针形参 const 误标对象 const（改 `ptr ? 0 : pconst`）。回归：conformance 401/401 FAIL=0，宿主 cc 自解析 rc=0。
+- **仍未修语言缺口**：G-PP-1 跳过分支宏污染、G-VA-1 变参 `%s` 后 int 槽错位、G-FP-1 数组元素 fptr 调用、G-DI-1 指定初始化器、G-CL-1 复合字面量；`static inline/restrict/VLA/跨 TU/字面量拼接` 待核。
+- **可运行证据**：P1 样例 rc=89（`sum=62 best=27`）；Northstar  lifted 日期/解析模块 rc=91（`d2=20813 ms=45045500`，参考值独立对拍）。逐字 Northstar 源编译 FAIL（预处理 include not found）。不宣称 Northstar 已可编译。

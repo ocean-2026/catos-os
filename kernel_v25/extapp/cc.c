@@ -2230,12 +2230,26 @@ static void gen_postfix(void) {
                 if (t_eq(x, "char"))            { istype = 1; ischar = 1; j++; }
                 else if (t_eq(x, "float"))      { istype = 1; castfp = 1; j++; }
                 else if (t_eq(x, "double"))     { istype = 1; castfp = 2; j++; }
-                else if (t_eq(x, "int") || t_eq(x, "void") || t_eq(x, "unsigned")) {
+                else if (t_eq(x, "int") || t_eq(x, "void") || t_eq(x, "unsigned") ||
+                         t_eq(x, "long") || t_eq(x, "short") || t_eq(x, "signed")) {
                     istype = 1; j++;
                     if (t_eq(x, "unsigned")) castuns = 1;
-                    /* unsigned [int|char]: two-word type */
-                    token_t *w = peek(j);
-                    if (w->kind == TK_ID && (t_eq(w, "int") || t_eq(w, "char"))) j++;
+                    /* optional trailing width word(s): int | signed | short | char |
+                     * long | long long.  On the i386 ILP32 target long/short land on
+                     * the 32-bit int cast path; long long is recognized syntactically. */
+                    for (;;) {
+                        token_t *w = peek(j);
+                        if (w->kind != TK_ID) break;
+                        if (t_eq(w, "int") || t_eq(w, "signed") || t_eq(w, "short")) { j++; continue; }
+                        if (t_eq(w, "char")) { ischar = 1; j++; continue; }
+                        if (t_eq(w, "long")) {
+                            j++;
+                            token_t *w2 = peek(j);
+                            if (w2->kind == TK_ID && t_eq(w2, "long")) j++; /* long long */
+                            continue;
+                        }
+                        break;
+                    }
                 }
                 else if (al_find(x->sp, x->len)) {
                     alias_t *ca = al_find(x->sp, x->len);
@@ -4139,7 +4153,7 @@ static void parse_func(int rsz, int rptr, int rst, int rfp) {
                 pp = 1;
             }
             sym_t *ps = local_new(pn->sp, pn->len, psz, pp, 0, pdim, pnd, pst,
-                                  puns, pfp, pconst);
+                                  puns, pfp, pp ? 0 : pconst);
             if (ps) {
                 ps->off = poff;
                 if (pp) poff += 4;
