@@ -96,3 +96,10 @@
 
 - 全部 rc=0：taskmgr 7/7 PASS（`shell` + `taskmgr`）；`v295_gui_fix_probe` 17 帧 bad=-；`v2941_https_sites` 15/15 PASS（3 真站 + self/mismatch/**expired** 三类负例）；`v294_https_verify` 15/15 PASS；客态自举固定点 CC2==CC3 259,349 B md5 `4dd76c58c3847d525c0b4337102f93d7`；`l3_ldce` ALL PASS；linux_elf hello/file/sys 3×PASS；links ET_EXEC/PIE 2×PASS；webdump local PASS。证据与明细 `artifacts/review/v295-regress/REPORT.md`。
 - **任务栏灰白条（v2.95.0 最终修）**：玻璃后处理只属于浮层窗口；`ROLE_TASKBAR` 根块必须排除在 `glass_capture/glass_apply` 之外，否则 blend 压暗条身 + 顶缘镜面高光带出 5 行灰白条（`666670`）。
+
+### v2.96 HTTP/HTTPS 收口（独立分支 `fix/http-closure`，基线 15678ed7，2026-12-26）
+
+- **HTTPS 线在新基线 ISO 复跑全绿**：`tests/v294_https_verify.py` 15/15（纯/gzip/deflate/chunked/302/循环/落盘/自签拒）；`tests/v2941_https_sites.py` 15/15（example.com/httpbin.org/www.baidu.com 三真站 `trust=verified-root-anchor`；self 8161 / mismatch 8162 / expired 8163 三负例 `[curl] FAIL rc=-9`）。证据 `artifacts/review/v296-http/https-verify/`、`artifacts/review/v296-http/https-sites/`；交接 `artifacts/review/v296-http/handoff-http.md`。
+- **P-384（secp384r1）未实现，记为限制**：`spki_parse`（tls.c:538-553）只认 secp256r1，其它 EC 曲线（含 secp384r1）在 `pt==0x06` 分支 `return -1` 通用拒证，无专门“P-384 不支持”诊断。uECC 只编 secp256r1。下一轮二选一：补 secp384r1 曲线点运算，或在识别 secp384r1 OID 时打明确 unsupported 诊断并写边界。
+- **Links 原生 HTTP 仍 FAIL（未收口）**：L3 `links-musl.elf -dump http://10.0.2.2:8123/...` 写出 534B 请求后卡在 select(0x8e)/clock_gettime(0x109) 紧循环，响应段未进 `rcv_buf`。已确认主线路径缺口：`task.c` 的 L3 `poll`(nr=168)/`select`(nr=142/82) 只读 `net_tcp_active()/net_tcp_rxlen()`，入口未 `net_poll()` 排空 NIC（对照 idle 循环 task.c:495、UDP 接收 task.c:2929、内核 `net_tcp_recv` 都有排空）；CE 自带 curl/webdump 阻塞在 `net_tcp_recv` 内循环排空，故内核 TCP 收发 + e1000 收包路径本轮实测通过。第二个收包丢弃点尚未定位（e1000 路径缺 RX 面包屑）：下一轮在 `net_rx_dispatch`/`tcp_handle`/`e1000_recv` 加面包屑重建，复跑 `tests/links_http_probe.py` 定位。遗留串口 `/home/user/wt/links-port/artifacts/linux-elf/20261225-links-http-fix2/serial.txt.gz`。
+- **负例口径**：mismatch 叶自签，客态先在“无受信根锚点”被拒，SAN/主机名匹配未走到；主机名匹配由宿主 KAT 覆盖。要客态验主机名不匹配，需一张受信锚点签发但 SAN 不符的测试叶（内置根表当前未签发这类叶）。
