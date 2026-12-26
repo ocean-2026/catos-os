@@ -35,7 +35,7 @@ CatOS 是自研 32 位 IA32 内核（GRUB Multiboot 1 引导，无 long mode）+
 
 | | 仓库 | 定位 |
 |---|---|---|
-| 我们 | `ocean-2026/catos-os`（云主机 `CatOs/`，Windows `D:\CatOs`） | **发行版**：桌面、CE 应用集、14 道门禁、交付包、开发者文档体系都在这里 |
+| 我们 | `ocean-2026/catos-os`（云主机 `CatOs/`，Windows `D:\CatOs`） | **发行版**：桌面、CE 应用集、21 道门禁、交付包、开发者文档体系都在这里 |
 | 官方 | <https://github.com/Nothing-Left2024/CatOS-Next>（分支 `master`） | **官方版本 / 上游**：常更新，是我们学习能力与工程笔记的来源，**不是我们的基线** |
 
 > **口径（对用户与对外文档统一这么说）**：`Nothing-Left2024/CatOS-Next` 是**官方版本（上游）**，本项目 `ocean-2026/catos-os` 是它的**发行版（distribution）**——同一代 32 位 i386 + GRUB Multiboot 1 内核，发行版在官方内核之上加了块化 GUI、CE 应用集、门禁体系、安装/设置与交付流程。
@@ -74,13 +74,13 @@ git clone --depth 1 https://github.com/Nothing-Left2024/CatOS-Next /tmp/CatOS-Ne
 
 ## 2. 仓库事实（不要凭记忆，改前先核）
 
-- 版本号**唯一源** `kernel_v25/include/catos_version.h` 的 `CATOS_VERSION`（当前 `"2.83"`）。未经用户批准不改版本号；v2.82 已冻结。
-- 内核代码在 `kernel_v25/`；构建产物 `kernel_v25/build/`；ISO 默认 `kernel_v25/catos-v2.82.iso`（或 `catos.iso`，以 build.sh 实际产出为准）。
-- CE ABI 槽位：v2.81 起 72 槽，P3 声明式块 ABI 追加 72..76。ABI 表**append-only**。
+- 版本号**唯一源** `kernel_v25/include/catos_version.h` 的 `CATOS_VERSION`（当前 `"2.97.0"`，2026-12-26）。未经用户批准不改版本号；v2.82 的冻结只作历史记录。
+- 内核代码在 `kernel_v25/`；构建产物 `kernel_v25/build/`；ISO 默认 `kernel_v25/catos-v2.97.0.iso`（或 `catos.iso`，以 build.sh 实际产出为准）。
+- CE ABI 槽位：**107 槽（索引 0..106）**，v2.81 时为 72 槽，72..106 在此后逐版追加（逐槽归属见 `ce_abi.h` 头部沿革）。ABI 表**append-only**。
 - 块 kind 枚举 `include/gui/block.h` 的 `blk_kind`，同样 append-only。
 - 实例注册 `src/gui/registry.c`：`GUI_REG_CAP` 槽位、`k_inst_kinds[]` 单表、`inst_register` 拒收未登记 kind。
 - 几何唯一写者 `src/gui/layout.c`；合成唯一写者 `src/gui/compose.c` 的 `mark_subtree_paint` / `paint_before` / `sort_paint`；像素出口只有画布通道。
-- 门禁入口 `tools/gate_all.sh`；门禁清单由脚本内 `GATES=` 一行定义（当前 15 项：`ce e3 vprobe locktest pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link`）。第 16 门 `install-boot` **单列、不进这套清单**（用户 2026-12-13 拍板）。
+- 门禁入口 `tools/gate_all.sh`；门禁清单由脚本内 `GATES=` 一行定义（当前 **21 项**：`ce e3 vprobe locktest pixel drag dedup kinds stack-stack stack-region stack-flip stack-ztwo stack-window stack-menu link playwav playedge smp netproof animcontent bootlogin`）。`install-boot` **单列、不进这套清单**（用户 2026-12-13 拍板），论序为第 22 门。
 - 证据目录 `artifacts/gate/<YYYYmmdd-HHMMSS>/`（入库）；ISO/bin/pe/o/ce **不入库**。
 - 文档：`docs/developer/` 15 篇是入口；`docs/developer/11-roadmap.md` 是批次真相源；`docs/developer/90-待办/全局待办总表.md` 线 I 是 install/Settings/组件三项的记档；`docs/developer/92-经验与判例/CatOS-内核问题清单.md` 是缺陷与判例编号库；`docs/developer/92-经验与判例/history.md` / `docs/developer/92-经验与判例/experience.md` 是易错点与经验。
 

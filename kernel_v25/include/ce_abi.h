@@ -26,8 +26,26 @@
  *   v2.21 slot  65       gotoxy (line addressing for TUI rewrite)
  *   v2.69 slots 66..68   mouse x / y / buttons
  *   v2.81 slots 69..71   isolated canvas create / present / destroy
+ *   72..76                block GUI basics: blk_commit / blk_event_poll /
+ *                         blk_image_load / blk_image_free / blk_text_width
+ *   77..79                declarative ABI (P3): decl_caps / blk_commit2 /
+ *                         blk_event_poll2
+ *   80..82                mapping: file_mmap / mprotect / munmap_shared
+ *   83..85                dynamic loading: dlopen / dlsym / dlclose
+ *   86..89                user threads: create / exit / join / detach
+ *   90..95                fds + page cache: fd_open / close / read / write /
+ *                         lseek / fcache_stat
+ *   96                    scheduler stat: thread_switches
+ *   97..99                locale: setlocale / locale_query / locale_ctype
+ *  100..102               posix: posix_fork / posix_exec / posix_waitpid
+ *  103..105               audio: snd_play_ex / snd_caps / snd_volume
+ *  106                    clock_ms (v2.96 G3, monotonic clock)
  *
- * Total: 72 slots in v2.81.
+ * Total: 107 slots (0..106) in v2.97.0.
+ *
+ * 72..99 的归档说明：这些槽位追加时 `catos_version.h` 尚未落在
+ * kernel_v25/include 下，无法按版本号归属，故按功能域列；逐槽引入提交
+ * 可用 `git log -p -- kernel_v25/include/ce_abi.h` 复核。
  *
  * v2.7/v2.8 deliberately expose NO drawing API: graphics and VBE modes
  * are styled TEXT terminals.  There is no putpixel/fillrect/framebuffer
