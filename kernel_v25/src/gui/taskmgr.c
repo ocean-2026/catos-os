@@ -131,8 +131,12 @@ static void tm_refresh(void) {
         r->uid = 0; r->state = T_READY; r->ring = 3;
         r->ticks = 0; r->pages = 0;
         r->src = TM_SRC_GUI; r->inst_id = g->inst_id;
-        const char *nm = (g->title && *g->title) ? g->title :
-            (g->kind > 0 && g->kind < INST_KIND_MAX ? k_inst_kinds[g->kind].name : 0);
+        /* 名称列用 kind 的 ASCII 显示名：窗口 title 是中文（如“任务管理器”），
+         * 而表格走 8px ASCII 位图字体，直接印 title 会变成一串 '?' 乱码。
+         * 无 kind 名时再退回 title。 */
+        const char *kn = (g->kind > 0 && g->kind < INST_KIND_MAX &&
+                          k_inst_kinds[g->kind].name) ? k_inst_kinds[g->kind].name : 0;
+        const char *nm = kn ? kn : ((g->title && *g->title) ? g->title : "gui");
         xcopy(r->name, sizeof(r->name), nm && *nm ? nm : "gui");
     }
     if (sel >= nr) sel = nr > 0 ? nr - 1 : 0;

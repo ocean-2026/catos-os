@@ -1,0 +1,1 @@
+system@catos:/$ /bin/links-musl.elf -dump /TEST.HTML Links Probe Heading This is a paragraph with an entity: & < > "quoted". Col A Col B one two [task 1 'links-musl' exit(0)] system@catos:/$ 

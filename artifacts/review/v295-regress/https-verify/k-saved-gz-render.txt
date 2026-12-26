@@ -1,0 +1,1 @@
+ line06 abcdefg line07 abcdefg line08 abcdefg line09 abcdefg line10 abcdefg line11 abcdefg [task 1 'links-musl' exit(0)] system@catos:/$ 

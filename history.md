@@ -20,3 +20,7 @@ CatOS[v2.93.x][易错点] B5 cc.c 结构体赋值/初始化两处光标口径：
 CatOS[v2.95][易错点] GUI 帧计时：光标阶段必须 hide/show 分别计时求和，不能从 hide 到 show 跨度计时（中间隔着合成/回拷，会把整帧算进光标）；阶段环跳过时不写样本，若不在 `perf reset` 清空阶段环，跳过阶段会保留上一帧陈旧值污染 avg/p95——判稳态帧以整帧 median 为准。
 CatOS[v2.95][易错点] 零损伤（静止）帧影子缓冲保留上一帧已合成的玻璃像素，本帧跳过玻璃采样/模糊/高光结果逐像素相同；损伤帧再全窗重算。玻璃 g_on=1 默认对每窗每帧重算全分辨率背景采样+两趟盒式模糊+整窗高光，是静态帧最大开销。
 CatOS[v2.95][易错点] 自建 perfbench 夹具：先跑一帧冷帧消化初始损伤再复位计时环，否则 avg 被冷帧拉高；空白桌面扫指针常命中同一背景块、hover 不切换，复现不了 hover 重绘负载，带控件/图标的 hover 场景要单独打点。
+CatOS[v2.95][易错点] 8px 粗体位图字：位图函数输出的行数必须与读取端槽位口径一致——`cov_at(slot=1,eight=1)` 只读 a[ty]（ty=0..7），`f8_ascii_bold()` 旧版按 16px 槽写 16 行（每行复制 2 行）导致 8px 粗体只画上半（像被压扁/切半）；修法：直接输出 8 行 out[r]=g[r]|(g[r]>>1)。
+CatOS[v2.95][易错点] 8px ASCII 位图字体印不了中文：任务管理器列表若直接印 registry 的 title（如“任务管理器”）会变成一串 '?' 乱码；GUI 行名改用 k_inst_kinds[kind].name 的 ASCII 名（settings/taskmgr/browser/term/files）。
+CatOS[v2.95][易错点] GUI demo 探针要钉 light 档，必须加 `gui_probe_light_override`：demo build 的 theme_apply_cfg_token() 会重读持久化 scheme 把探针的 light 覆盖冲掉；且 shot-settings 帧里设置页本体仍按启动时持久化的暗色树画（底层树不重建），别拿它当 light 主题失效的证据——看 app 窗（browser/taskmgr/term/files）的实拍。
+CatOS[v2.95][易错点] v295_gui_fix_probe 的 `gui cur-probe` 与桌面同会话时会被桌面键盘吞掉（串口无 CURSOR:shape=），光标形状走查必须独立会话或先走查再进桌面；shot-e3-input 夹具 layout_run() 回流会把输入框甩到 (0,0)（串口 GUI:e3-input rect 0,0,240,28 len=0），输框证据改从真实搜索框/地址栏取。
