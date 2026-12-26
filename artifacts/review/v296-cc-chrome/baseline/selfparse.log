@@ -1,0 +1,19 @@
+== building host cc ==
+/home/user/wt/cc-chrome/kernel_v25/extapp/cc.c: In function ‘add_alias’:
+/home/user/wt/cc-chrome/kernel_v25/extapp/cc.c:1542:35: warning: passing argument 1 of ‘dimprod’ discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+ 1542 |     a->asize = arr ? sz * dimprod(dim, 0, ndim) : sz;
+      |                                   ^~~
+/home/user/wt/cc-chrome/kernel_v25/extapp/cc.c:1512:25: note: expected ‘int *’ but argument is of type ‘const int *’
+ 1512 | static int dimprod(int *d, int from, int n);
+      |                    ~~~~~^
+== self-parse probe: /home/user/wt/cc-chrome/kernel_v25/extapp/cc.c ==
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 262144 src 262144 tok 60000 data 204800 sym 1800 st 16
+source: /home/user/wt/cc-chrome/kernel_v25/extapp/cc.c
+  229866 bytes, 45468 tokens
+  code 185173 B, data 74734 B
+  image 259931 bytes
+OK -> /home/user/wt/cc-chrome/tests/cc_conformance/build/cc_host.out.ce
+probe_rc=0
+VERDICT: host cc parsed the source to completion.

@@ -96,3 +96,12 @@
 
 - 全部 rc=0：taskmgr 7/7 PASS（`shell` + `taskmgr`）；`v295_gui_fix_probe` 17 帧 bad=-；`v2941_https_sites` 15/15 PASS（3 真站 + self/mismatch/**expired** 三类负例）；`v294_https_verify` 15/15 PASS；客态自举固定点 CC2==CC3 259,349 B md5 `4dd76c58c3847d525c0b4337102f93d7`；`l3_ldce` ALL PASS；linux_elf hello/file/sys 3×PASS；links ET_EXEC/PIE 2×PASS；webdump local PASS。证据与明细 `artifacts/review/v295-regress/REPORT.md`。
 - **任务栏灰白条（v2.95.0 最终修）**：玻璃后处理只属于浮层窗口；`ROLE_TASKBAR` 根块必须排除在 `glass_capture/glass_apply` 之外，否则 blend 压暗条身 + 顶缘镜面高光带出 5 行灰白条（`666670`）。
+
+### v2.96 cc 北极星转向：独立编译 Chrome/Chromium 差距盘点（2026-12-26，分支 exp/cc-chrome，基线 15678ed7；未起 QEMU，证据在 artifacts/review/v296-cc-chrome/）
+
+- **范围结论**：完整 Chromium（x86-64 / C++20 / libc++ / GN+Ninja / 8–16 GiB RAM / 35–100 GiB 磁盘）不在本批交付边界；现实中段锚点是先让 cc 编「使用标准头的真实通用 C 程序」，再到 Northstar 级别纯 C 极简浏览器内核。本轮不宣称 cc 能编 Chrome。
+- **G-PP-1（🟠 预处理器）**：条件编译跳过分支内的 `#define`/`#undef` 仍注册进宏表（`cc.c` `pp_process()` 的 define 分支未像 include 那样先判 `pp_cond_skip()`）。探针 `probe_if5.c`：`M=1` 取真分支，宏 `L` 却被 `#else` 的 `"min"` 覆盖，ce_sim rc=2（应为 1）。修法：define/undef 指令包进 `if (!pp_cond_skip())` 门控。
+- **G-VA-1（🟠 变参）**：`rt_snprintf` 格式串里 `%s`（char* 槽）之后的局部 int 实参 va_arg 错位，读出字符串指针/陈旧槽（`"%d %s %d"` 输出 `62 bravo 117571611`）；两个局部 int 的 `"%d %d"` 正常，全字面量用例 359 通过。待定位调用侧 `push_args` 与 callee `va_arg` 步进口径。
+- **G-FP-1（🟠 函数指针）**：数组元素上的间接调用 `fa[0](x,y)` 未打通——下标链结束后不回查尾随 `(`；裸名 `fp(...)`、`(*fp)(...)` 可用。落点 `gen_postfix`/`gen_lvalue`，复用现有 `push_args` + `FF D0 call eax`。
+- **现状基线（宿主链）**：conformance 401/401 PASS；宿主 cc 可完整解析 `cc.c`；CE 镜像上限 320 KiB、用户堆 2.75 MiB、i386 32 位。缺标准头：`stdio/stdlib/string/math/errno/time/unistd/pthread/signal`；无多 TU 链接、无 libc/libc++、无 C++ 前端。
+- **未做**：未改 cc.c/cc_self.c/打包脚本；标准头最小映射、P2 C 特性补齐、P3 C++ 子集均为后续阶段。
