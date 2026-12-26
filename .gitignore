@@ -192,3 +192,6 @@ tools/clang-eval/build/
 
 # v2.98 TLS 测试链私钥（一次性测试材料，不入库；用 tests/tls/gen_test_chain.py 重生成）
 *.key
+
+# 宿主 cc 测试二进制（tests/ 下临时构建，不入库）
+cc_host
