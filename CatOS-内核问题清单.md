@@ -1,7 +1,7 @@
 
 ## v2.96 Northstar 平台缺口（待集成，2026-12-26）
 
-> 来源：Northstar 浏览器移植调研分支 `research/northstar`（基线 b15e33db）。完整证据见 `artifacts/review/v296-northstar/northstar-survey.md`、`porting-checklist.md`、`handoff-northstar.md`。下表为 CatOS 侧挂账；v2.96 已在本分支小步落地 G3、G7（内核侧），其余条目仍挂账，须在主线跑完整 build + ISO + guest 回归后再动工。
+> 来源：Northstar 浏览器移植调研分支 `research/northstar`（基线 b15e33db，G3/G7 修复 commit `c4017a09`）。完整证据见 `artifacts/review/v296-northstar/northstar-survey.md`、`porting-checklist.md`、`handoff-northstar.md`。下表为 CatOS 侧挂账；v2.96 已在本分支小步落地 G3、G7（内核侧），其余条目仍挂账，须在主线跑完整 build + ISO + guest 回归后再动工。
 > 三态：**已有**可直接复用／**需适配**有相近能力需包一层／**缺失**未实现需新建。
 
 | # | 能力域 | Northstar 需求 | CatOS 现状 | 三态 | 最小适配接口 / 挂账动作 |

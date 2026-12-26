@@ -52,7 +52,7 @@
 ## 6. 挂账说明（CatOS-内核问题清单.md）
 
 - 已在分支根目录 `CatOS-内核问题清单.md` 标题下新增小节「v2.96 Northstar 平台缺口（待集成）」，逐条登记 G1–G16 缺口、三态与最小适配接口。
-- **本轮已落地的两项小步修复（仅本分支，待主线门禁并入）**：
+- **本轮已落地的两项小步修复（commit `c4017a09`，仅本分支，待主线门禁并入）**：
   - **G3 单调时钟（已修-内核侧）**：CE ABI 槽 106 `clock_ms()`（append-only），dispatch 返回 `uptime_ms()`（开机单调 ms，不回卷）；适配层映射 GLib `g_get_monotonic_time()` / `CLOCK_MONOTONIC`。改动：`kernel_v25/include/ce_abi.h`、`kernel_v25/src/task.c`（枚举 `SYS_CLOCK_MS`、nargs 0、dispatch case）。回归：`tests/v296_g3_clock_ms_probe.py` → 构建 `.ce` 经 `tests/ce_sim.py` rc=91，日志 `artifacts/review/v296-northstar/g3_clock_ms_probe.log`。
   - **G7 非阻塞 RX（已修-内核侧）**：`netstack.c`/`net.h` 新增 `net_tcp_readable()`、`net_tcp_recv_nb()`，只 drain 已有缓冲、不 poll/yield；既有阻塞 `net_tcp_recv(buf,max,ticks)` 保留。回归：`tests/v296_g7_net_nb_probe.py`（对象编译 + 符号导出 + 非阻塞属性断言），日志 `artifacts/review/v296-northstar/g7_net_nb_probe.log`。
   - 残余：G7 的 CE 事件循环/多路复用/多句柄 socket syscall、G3 的 time 格式化/本地化仍后置。
