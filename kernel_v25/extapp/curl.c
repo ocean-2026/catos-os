@@ -1,8 +1,22 @@
 #include "ce_abi.h"
 
+/* ==========================================================================
+ * 定性：**参考件（reference-only），不是发行版的 curl 实现**
+ *
+ * 真正的 `curl` 是内核 shell 内建命令（`src/posix.c` 命令表 + `CAP_NET`，
+ * 走 `tls_https_get`/`net_http_*`），门禁与验收全部只认那一条路径：
+ * HTTPS 证书链/根锚点/SAN/有效期、gzip/chunked、跨协议 3xx 都由内核栈负责。
+ *
+ * 本文件是 v2.7x 时期的 CE 侧最小 HTTP 客户端样例，保留用途只有两个：
+ *   1) 演示 CE 应用如何用 `catos_api_t` 访问网络（教学样例）；
+ *   2) 作为 CE 网卡/API 回归的手工探针。
+ * 它**不承担门禁职责**，也没有 TLS；两者行为不一致时以内核 `curl` 为准。
+ * 合并方向已定：不做双实现维护，只保留本定性说明（待办表 §8 P2 收口）。
+ * ========================================================================== */
+
 catos_api_t *__ce_api __attribute__((section(".ce_api"))) = (catos_api_t *)0;
 
-/* curl.ce - tiny HTTP client using the CatOS network API.
+/* curl.ce - tiny HTTP client using the CatOS network API (reference sample).
  *   run /bin/curl.ce http://10.0.2.2:8080/API.txt   (URL as argument)
  *   run /bin/curl.ce                                 (then type an URL)
  */
