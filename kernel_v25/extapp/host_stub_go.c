@@ -2,8 +2,8 @@
  * host_stub_go.c -- host (gcc) shim to build go.c as a native binary.
  *
  * Ported from the original project's build/host_stub_go.c (which mirrored
- * the then-current 48-slot CE ABI by hand).  The current kernel ships a
- * 57-slot table (include/ce_abi.h, v2.10), so this stub now includes the
+ * the then-current 48-slot CE ABI by hand).  The kernel now ships a
+ * 107-slot table (include/ce_abi.h, v2.97.0), so this stub includes the
  * REAL header instead of re-declaring the struct: the layout can then
  * never drift from the kernel's, and every slot the interpreter can
  * reach has a matching host implementation.
