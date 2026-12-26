@@ -1,6 +1,6 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-26 20:45:47
+- 运行时间: 2026-12-26 21:20:13
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
 - 用例总数: **410**
@@ -68,7 +68,7 @@
 | 56 | `056-const-mutation.c` | const-semantics | PASS | **PASS** | 0 | compile-reject | cc: line 9: assignment to const object [token: id 'z'] |
 | 57 | `057-include-float.c` | headers | FAIL | **PASS** | 209 | - | - |
 | 58 | `058-include-iso646.c` | headers | PASS | **PASS** | 212 | rc=42 expect=42 | - |
-| 59 | `059-include-limits.c` | headers | FAIL | **PASS** | 100 | - | - |
+| 59 | `059-include-limits.c` | headers | FAIL | **PASS** | 112 | - | - |
 | 60 | `060-include-stdalign.c` | headers | PASS | **PASS** | 148 | rc=1 expect=1 | - |
 | 61 | `061-include-stdarg.c` | headers | FAIL | **PASS** | 56 | - | - |
 | 62 | `062-include-stdbool.c` | headers | FAIL | **PASS** | 75 | - | - |
@@ -227,8 +227,8 @@
 | 215 | `215-shift-chain.c` | bitwise | PASS | **PASS** | 78 | - | - |
 | 216 | `216-bit-chain.c` | bitwise | PASS | **PASS** | 83 | - | - |
 | 217 | `217-enum-arith.c` | type-decl | PASS | **PASS** | 65 | - | - |
-| 218 | `218-include-ifcond.c` | preprocessor | PASS | **PASS** | 82 | - | - |
-| 219 | `219-include-ifdef.c` | preprocessor | PASS | **PASS** | 71 | - | - |
+| 218 | `218-include-ifcond.c` | preprocessor | PASS | **PASS** | 94 | - | - |
+| 219 | `219-include-ifdef.c` | preprocessor | PASS | **PASS** | 83 | - | - |
 | 220 | `220-static-local-multi.c` | init-list | PASS | **PASS** | 111 | - | - |
 | 221 | `221-escape-tab.c` | string-literal | PASS | **PASS** | 75 | - | - |
 | 222 | `222-escape-null.c` | string-literal | PASS | **PASS** | 131 | - | - |
@@ -366,10 +366,10 @@
 | 354 | `354-pp-paste-suffix.c` | preprocessor | PASS | **PASS** | 62 | rc=7 expect=7 | - |
 | 355 | `355-pp-paste-number.c` | preprocessor | PASS | **PASS** | 74 | rc=1234 expect=1234 | - |
 | 356 | `356-pp-paste-object.c` | preprocessor | PASS | **PASS** | 74 | rc=12 expect=12 | - |
-| 357 | `357-rt-str-mem-atoi.c` | runtime | PASS | **PASS** | 7428 | rc=42 expect=42 | - |
-| 358 | `358-rt-search.c` | runtime | PASS | **PASS** | 7284 | rc=42 expect=42 | - |
-| 359 | `359-rt-snprintf.c` | runtime | PASS | **PASS** | 7400 | rc=42 expect=42 | - |
-| 360 | `360-rt-memmove-atoi.c` | runtime | PASS | **PASS** | 7234 | rc=42 expect=42 | - |
+| 357 | `357-rt-str-mem-atoi.c` | runtime | PASS | **PASS** | 12673 | rc=42 expect=42 | - |
+| 358 | `358-rt-search.c` | runtime | PASS | **PASS** | 12529 | rc=42 expect=42 | - |
+| 359 | `359-rt-snprintf.c` | runtime | PASS | **PASS** | 12645 | rc=42 expect=42 | - |
+| 360 | `360-rt-memmove-atoi.c` | runtime | PASS | **PASS** | 12479 | rc=42 expect=42 | - |
 | 361 | `361-array-2d-local-decl.c` | multi-array | PASS | **PASS** | 131 | rc=120 expect=120 | - |
 | 362 | `362-array-size-const-expr.c` | array-decay | PASS | **PASS** | 97 | rc=9 expect=9 | - |
 | 363 | `363-multi-pointer-local.c` | type-decl | PASS | **PASS** | 86 | rc=42 expect=42 | - |
@@ -412,7 +412,7 @@
 | 400 | `400-struct-chain-assign.c` | struct-member | PASS | **PASS** | 199 | rc=24 expect=24 | - |
 | 401 | `401-scalar-chain-assign.c` | arith-promotion | PASS | **PASS** | 126 | rc=33 expect=33 | - |
 | 402 | `402-pp-cond-skip-define.c` | preprocessor | PASS | **PASS** | 0 | compile-reject | cc: line 7: undeclared name [token: id 'M'] |
-| 403 | `403-va-mixed-pointer-int.c` | variadic | PASS | **PASS** | 7216 | rc=7 expect=7 | - |
+| 403 | `403-va-mixed-pointer-int.c` | variadic | PASS | **PASS** | 12461 | rc=7 expect=7 | - |
 | 404 | `404-fptr-array-num-index.c` | function-pointer | PASS | **PASS** | 256 | rc=41 expect=41 | - |
 | 405 | `405-designated-initializer.c` | initializer | PASS | **PASS** | 107 | rc=5 expect=5 | - |
 | 406 | `406-compound-literal.c` | initializer | PASS | **PASS** | 105 | rc=2 expect=2 | - |
