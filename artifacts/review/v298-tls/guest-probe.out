@@ -1,0 +1,17 @@
+FAIL A1 P-384 chain anchor ok                       []
+FAIL A2 curl OK https (P-384)                       []
+FAIL A3 page body rendered                          system@catos:/$ curl -s https://10.0.2.2:8171/ curl: (6) send request failed system@catos:/$ 
+FAIL B1 serial hostname mismatch                    []
+FAIL B2 curl FAIL rc=-9                             []
+FAIL B3 screen (60) rejected                        system@catos:/$ curl -s https://10.0.2.2:8172/ curl: (6) send request failed system@catos:/$ 
+PASS B4 body not rendered                           
+PASS C1 webdump fails (no page)                     system@catos:/$ webdump https://10.0.2.2:8172/ webdump: HTTPS fetch failed: (6) send request failed system@cat
+== SUMMARY 2/8 PASS ==
+FAIL A1 P-384 chain anchor ok
+FAIL A2 curl OK https (P-384)
+FAIL A3 page body rendered
+FAIL B1 serial hostname mismatch
+FAIL B2 curl FAIL rc=-9
+FAIL B3 screen (60) rejected
+PASS B4 body not rendered
+PASS C1 webdump fails (no page)

@@ -1,0 +1,2 @@
+TLS:alert level=2 desc=40 host=10.0.2.2
+[curl] FAIL rc=-6 scheme=https follow=0
