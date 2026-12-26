@@ -1,7 +1,8 @@
 /* case: 405-designated-initializer.c
  * category: initializer
- * baseline: FAIL
- * feature: 指定初始化器 .member = value（G-DI-1，未实现）
+ * baseline: PASS
+ * feature: 指定初始化器 .member = value（G-DI-1），结构体成员按名回填、其余位置顺序兜底
+ * exit: 5
  */
 struct D { int a; int b; };
 int ce_main(int argc, char **argv) {

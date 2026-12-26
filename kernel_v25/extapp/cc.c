@@ -3676,7 +3676,7 @@ static int init_elem(sym_t *s, int off, uint32_t unit, int ptr, int fp) {
  *   struct E e = { 1, 2 };                       (positional fallback)
  * Each designator picks the member by name; an anonymous element fills the
  * next member in declaration order.  Members are scalar/pointer in this cut. */
-static void init_struct_design(sym_t *s) {
+static void init_struct_design(sym_t *s, int base_off) {
     stdef_t *sd = &g_st[s->stidx];
     int mi = 0;
     while (!at_op(OP_RB) && cur()->kind != TK_EOF && !g_err) {
@@ -3701,7 +3701,7 @@ static void init_struct_design(sym_t *s) {
             muns = sd->m_uns[mi]; mst = sd->m_st[mi]; mfp = sd->m_fp[mi];
             mi++;
         }
-        if (!init_elem(s, moff, msz, mptr, mfp)) return;
+        if (!init_elem(s, base_off + moff, msz, mptr, mfp)) return;
         accept_op(OP_COMMA);
     }
     accept_op(OP_RB);
@@ -3868,7 +3868,7 @@ static void gen_local_decl(int need_semi) {
             if (at_op(OP_LB) && !is_arr && !ptr && s->stidx >= 0) {
                 /* struct brace: designated .m = v with positional fallback. */
                 g_ti++;
-                init_struct_design(s);
+                init_struct_design(s, 0);
             } else if (at_op(OP_LB)) {
                 /* Brace initialiser, one element at a time via init_elem():
                  *   scalar int x = { 5 };
@@ -3901,7 +3901,6 @@ static void gen_local_decl(int need_semi) {
                         ridx++;
                     } else {
                         int elem = n;
-                        if (at_op(OP_LB)) { err_set("nested initialiser: >2 dimensions unsupported"); return; }
                         if (at_op(OP_LSB)) {
                             /* array designator: [ k ] = v */
                             g_ti++;
@@ -3910,7 +3909,14 @@ static void gen_local_decl(int need_semi) {
                             if (!accept_op(OP_ASG)) { err_set("expected ="); return; }
                         }
                         if (elem >= total) { err_set("too many initialisers"); return; }
-                        if (!init_elem(s, (int)(elem * (int)unit), unit, ptr, fp)) return;
+                        if (s->stidx >= 0 && at_op(OP_LB)) {
+                            /* array of structs: element brace { .m = v, ... } */
+                            g_ti++;
+                            init_struct_design(s, (int)(elem * (int)unit));
+                        } else {
+                            if (at_op(OP_LB)) { err_set("nested initialiser: >2 dimensions unsupported"); return; }
+                            if (!init_elem(s, (int)(elem * (int)unit), unit, ptr, fp)) return;
+                        }
                         n = elem + 1;
                     }
                     if (accept_op(OP_COMMA)) continue;
@@ -4312,6 +4318,16 @@ static void parse_func(int rsz, int rptr, int rst, int rfp) {
                 err_set("unsupported parameter type"); return;
             }
             pfp = g_last_fp;
+            if (at_op(OP_LP)) {
+                /* function-pointer parameter: int (*f)(int, int) */
+                sym_t *ps = parse_fptr_local(psz, pp, pst, puns, pconst, pfp);
+                if (!ps) return;
+                ps->off = poff;
+                poff += 4;
+                np++;
+                if (accept_op(OP_COMMA)) continue;
+                break;
+            }
             token_t *pn = cur();
             if (pn->kind != TK_ID) { err_set("parameter expected"); return; }
             g_ti++;

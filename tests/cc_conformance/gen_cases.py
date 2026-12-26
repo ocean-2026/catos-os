@@ -1682,6 +1682,43 @@ CASES_DEF = [
      '    int *p = (int[]){1, 2, 3};\n'
      '    return p[1];\n'
      '}\n', '2'),
+    # ---- G-DI-2: 嵌套指定初始化（数组设计符 + 成员设计符） ---------------
+    ('407-designated-nested.c', 'initializer', 'PASS',
+     '嵌套指定初始化：数组元素 [k] = { .x = v, .y = v }（G-DI-2）',
+     'struct P { int x; int y; };\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct P a[2] = { [0] = { .x = 1, .y = 2 }, { .x = 3, .y = 4 } };\n'
+     '    return a[0].x + a[0].y + a[1].x + a[1].y;\n'
+     '}\n', '10'),
+    # ---- G-CL-2: 复合字面量取地址 / 赋给指针 ----------------------------
+    ('408-compound-literal-addr.c', 'initializer', 'PASS',
+     '复合字面量取地址与赋给指针：(int[]){...} 与 &(struct S){...}（G-CL-2）',
+     'struct S { int x; int y; };\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    int *p = (int[]){ 10, 20, 30 };\n'
+     '    struct S *q = &(struct S){ 7, 8 };\n'
+     '    return p[2] + q->x + q->y;\n'
+     '}\n', '45'),
+    # ---- G-FP-2: 函数指针作为参数传入、变量下标选择后回调 ----------------
+    ('409-fptr-param.c', 'function-pointer', 'PASS',
+     '函数指针作为形参传入，经变量下标数组选择后间接回调（G-FP-2）',
+     'int add(int a, int b) { return a + b; }\n'
+     'int mul(int a, int b) { return a * b; }\n'
+     'int apply(int (*f)(int, int), int a, int b) { return f(a, b); }\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    int (*fa[2])(int, int);\n'
+     '    fa[0] = add; fa[1] = mul;\n'
+     '    int i = 0;\n'
+     '    return apply(fa[i], 5, 6) + apply(fa[1], 2, 3);\n'
+     '}\n', '17'),
+    # ---- G-DI-3: 结构体数组成员指定初始化（本地） -----------------------
+    ('410-designated-struct-array.c', 'initializer', 'PASS',
+     '本地结构体数组按 [k] = { .x = v, .y = v } 指定初始化（G-DI-3）',
+     'struct P { int x; int y; };\n'
+     'int ce_main(int argc, char **argv) {\n'
+     '    struct P arr[3] = { [1] = { .x = 2, .y = 3 } };\n'
+     '    return arr[1].x + arr[1].y + arr[0].x;\n'
+     '}\n', '5'),
 ]
 
 
