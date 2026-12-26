@@ -185,3 +185,5 @@ artifacts/l3/20261225-selfhost/**/*.ce
 artifacts/l3/20261225-selfhost/**/*.bin
 artifacts/l3/20261225-selfhost/**/*.o32
 artifacts/l3/20261225-selfhost/**/*.ppm
+# ---- v2.96 clang eval: upstream browser-engine source (reproducible via git clone) ----
+tools/clang-eval/upstream/
