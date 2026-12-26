@@ -1,0 +1,7 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 262144 src 262144 tok 60000 data 204800 sym 1800 st 16
+source: /tmp/northstar-lift/media_types/combined.c
+  26603 bytes, 9865 tokens
+cc: line 1283: too many typedefs [token: punct ;]
+  data 7/204800 B
