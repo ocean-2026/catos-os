@@ -8,7 +8,9 @@
 #   1. 内核 / ISO / 磁盘镜像三段构建（freestanding i386，不需要 32 位 libc）
 #   2. 日志校验器自测（gate_logcheck_selftest.py）
 #   3. ABI 单源一致性静态检查（ce_single_source_gate.py）
-#   4. 产物指纹留档 + ISO 作为 artifact 上传
+#   4. 坏件夹具漂移检查（bad_ce_fixture_check.py）：夹具必须与生成器逐字节一致，
+#      否则边界用例可能已经失效（BAD2.CE 曾写过旧上限 0x40001，在上限 0x50000 下合法）
+#   5. 产物指纹留档 + ISO 作为 artifact 上传
 #
 # 环境依赖（已在 ubuntu-latest 预装）：gcc / ld / objcopy / python3
 # 必需输入：kernel_v25/build/catos_work.iso（入库的 GRUB El Torito 模板）
@@ -56,6 +58,9 @@ jobs:
 
       - name: ABI 单源一致性（静态）
         run: python3 tests/ce_single_source_gate.py
+
+      - name: 坏件夹具漂移（静态）
+        run: python3 tests/bad_ce_fixture_check.py
 
       - name: 产物指纹
         run: |
