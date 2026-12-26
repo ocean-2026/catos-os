@@ -96,3 +96,12 @@
 
 - 全部 rc=0：taskmgr 7/7 PASS（`shell` + `taskmgr`）；`v295_gui_fix_probe` 17 帧 bad=-；`v2941_https_sites` 15/15 PASS（3 真站 + self/mismatch/**expired** 三类负例）；`v294_https_verify` 15/15 PASS；客态自举固定点 CC2==CC3 259,349 B md5 `4dd76c58c3847d525c0b4337102f93d7`；`l3_ldce` ALL PASS；linux_elf hello/file/sys 3×PASS；links ET_EXEC/PIE 2×PASS；webdump local PASS。证据与明细 `artifacts/review/v295-regress/REPORT.md`。
 - **任务栏灰白条（v2.95.0 最终修）**：玻璃后处理只属于浮层窗口；`ROLE_TASKBAR` 根块必须排除在 `glass_capture/glass_apply` 之外，否则 blend 压暗条身 + 顶缘镜面高光带出 5 行灰白条（`666670`）。
+
+### v2.96.0 内置 computer-use bridge（agentd M1）
+
+- **串口 TX guard 太紧会吞字节**：`serial_log.c:ser_putc()` 原 `SER_GUARD=4000` 次轮询 THRE 超时即丢字符；QEMU `-chardev socket` 流控下全屏 `screen.capture`（RLE base64 ~101KB）丢 1 字节 → base64 坏（`Incorrect padding`）。已放宽为 `SER_GUARD*256`（UART 缺失时 LSR=0xFF 立即通过，不会挂死）。
+- **`build.sh` 有两条源文件清单**：`for src in ...` 与 `KERNEL_OBJS="..."`，加新 .c 两处都要加（否则 `ld: undefined reference to agent_poll`）。
+- **`ser_dec_u` 是 compose.c 的 static 函数**，其它 .c 不可见；agentd.c 自带 `ag_u()`。
+- **GUI 合成事件打标**：鼠标 `mouse_event_t.synth`；键盘在 `keyboard.c` 增加 `scq_syn[]` 平行环 + `kbd_feed_byte_synth()` + `kb_last_key_synth()`；消费处 `input.c:gui_pump_input()` 打 `SYNTH:mouse/key` 串口标记（探针需读整份 serial.log，滚动窗口会漏计）。
+- **point-click 覆盖判定**：点被上层窗口盖住的坐标命中的是上层窗口（z-order 正确行为）；探针“再点回 notepad”必须选未被 settings 盖住的区域。
+- **急停热键 Ctrl+Alt+X** 放在 `keyboard.c:scq_pop()` 入口消费（任何模式先命中，不落应用），`kb_estop_requested()` 读即清。

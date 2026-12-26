@@ -245,6 +245,11 @@ void      gui_probe_cursor_walk(void);
 block    *gui_hover_target(void);
 /* 2026-12-09 UI-G2：最近鼠标坐标（自绘组件 hover 判定；只读）。 */
 void      gui_cursor_get(int *x, int *y);
+int       gui_cursor_shape_get(void);   /* v2.96: CURSOR_* 当前形状（agentd 用） */
+/* v2.96: 内置 computer-use bridge（agentd.c）：桌面单拍轮询串口 JSON-RPC。 */
+void      agent_poll(void);
+/* v2.96: agentd 的 app.launch 复用 CLI CUA 开窗表（cua.c）。 */
+int       cua_launch_app(const char *name, const char *path);
 block    *gui_press_target(void);
 void      gui_focus_raise(block_id id);
 void      gui_modal_inert(block_id overlay_id);

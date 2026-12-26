@@ -20,6 +20,9 @@ void ser_putc(const char c);
 /* Poll a NUL-terminated ASCII string out to COM1. */
 void ser_write(const char *s);
 
+/* Non-blocking COM1 RX: next pending byte 0..255, or -1 when empty. */
+int ser_try_getc(void);
+
 /* Hex helper: tag + 8-digit hex + trailing space. */
 void ser_hex(const char *tag, uint32_t v);
 

@@ -73,15 +73,28 @@ static int shift_up(void) {
 
 #define SCQ_SZ 256
 static volatile uint8_t scq[SCQ_SZ];
+static volatile uint8_t scq_syn[SCQ_SZ];   /* v2.96: 1 = injected by agentd bridge */
 static volatile uint32_t scq_head, scq_tail;
+static volatile int estop_req;             /* v2.96: agent bridge 急停热键命中 */
+static int last_sc_synth;
 
 /* v2.57: one scancode enqueue, shared by the PS/2 IRQ1 drain and the
  * PS/2-bit5 routing helper (ps2_drain) so an aux byte can never be
  * enqueued as a key and vice versa. */
 void kbd_feed_byte(uint8_t sc) {
     uint32_t n = (scq_head + 1) % SCQ_SZ;
-    if (n != scq_tail) { scq[scq_head] = sc; scq_head = n; }
+    if (n != scq_tail) { scq[scq_head] = sc; scq_syn[scq_head] = 0; scq_head = n; }
 }
+
+/* v2.96: agent bridge synthetic scancode — same ring, tagged synth=1. */
+void kbd_feed_byte_synth(uint8_t sc) {
+    uint32_t n = (scq_head + 1) % SCQ_SZ;
+    if (n != scq_tail) { scq[scq_head] = sc; scq_syn[scq_head] = 1; scq_head = n; }
+}
+
+int kb_last_key_synth(void) { return last_sc_synth; }
+/* Agent bridge 急停热键：Ctrl+Alt+X（0x1D+0x38+0x2D）在入口消费并置位。 */
+int kb_estop_requested(void) { int f = estop_req; estop_req = 0; return f; }
 
 void kb_irq(void) {
     ps2_drain();                        /* routes 0x60 by status bit5 */
@@ -89,10 +102,15 @@ void kb_irq(void) {
 }
 
 static int scq_pop(void) {
-    if (scq_tail == scq_head) return -1;
-    uint8_t sc = scq[scq_tail];
-    scq_tail = (scq_tail + 1) % SCQ_SZ;
-    return sc;
+    for (;;) {
+        if (scq_tail == scq_head) return -1;
+        uint8_t sc = scq[scq_tail];
+        last_sc_synth = scq_syn[scq_tail];
+        scq_tail = (scq_tail + 1) % SCQ_SZ;
+        /* 急停热键 Ctrl+Alt+X：任何模式下都先被消费，不落应用。 */
+        if (sc == 0x2D && ctrl && alt) { estop_req = 1; continue; }
+        return sc;
+    }
 }
 
 /* non-blocking: 1 when at least one scancode is pending (for `top`) */

@@ -1,0 +1,104 @@
+{
+ "id": 70,
+ "result": {
+  "count": 47,
+  "entries": [
+   {
+    "seq": 32,
+    "method": "input.mouse",
+    "ok": 0,
+    "synth": 1
+   },
+   {
+    "seq": 33,
+    "method": "app.launch",
+    "ok": 0,
+    "synth": 1
+   },
+   {
+    "seq": 34,
+    "method": "input.mouse",
+    "ok": 1,
+    "synth": 1
+   },
+   {
+    "seq": 35,
+    "method": "input.key",
+    "ok": 0,
+    "synth": 1
+   },
+   {
+    "seq": 36,
+    "method": "?",
+    "ok": 0,
+    "synth": 0
+   },
+   {
+    "seq": 37,
+    "method": "bridge.disable",
+    "ok": 1,
+    "synth": 0
+   },
+   {
+    "seq": 38,
+    "method": "input.mouse",
+    "ok": 0,
+    "synth": 0
+   },
+   {
+    "seq": 39,
+    "method": "ping",
+    "ok": 1,
+    "synth": 0
+   },
+   {
+    "seq": 40,
+    "method": "bridge.enable",
+    "ok": 1,
+    "synth": 0
+   },
+   {
+    "seq": 41,
+    "method": "input.mouse",
+    "ok": 1,
+    "synth": 1
+   },
+   {
+    "seq": 42,
+    "method": "input.key",
+    "ok": 1,
+    "synth": 1
+   },
+   {
+    "seq": 43,
+    "method": "bridge.estop",
+    "ok": 1,
+    "synth": 0
+   },
+   {
+    "seq": 44,
+    "method": "wait",
+    "ok": 0,
+    "synth": 0
+   },
+   {
+    "seq": 45,
+    "method": "bridge.status",
+    "ok": 1,
+    "synth": 0
+   },
+   {
+    "seq": 46,
+    "method": "input.key",
+    "ok": 0,
+    "synth": 0
+   },
+   {
+    "seq": 47,
+    "method": "bridge.enable",
+    "ok": 1,
+    "synth": 0
+   }
+  ]
+ }
+}

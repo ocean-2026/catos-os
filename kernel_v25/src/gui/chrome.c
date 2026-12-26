@@ -6311,6 +6311,7 @@ void gui_caret_targets_mark(void) {
 static int gui_idle_step(void) {
     gui_sak_poll();
     cua_pump();                        /* CLI CUA：取走命令行注入的键鼠命令 */
+    agent_poll();                      /* v2.96：内置 computer-use bridge 串口轮询 */
     /* v2.92.4 交互节拍：泵事件之前采样待处理队列。键鼠排队期间帧门控缩到
      * 1 tick（指针/点击/拖拽更快上屏），静止时仍按 3 tick 节流，空闲 CPU
      * 占用与旧版一致，不靠砍主题/功能提帧。 */

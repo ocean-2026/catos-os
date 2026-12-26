@@ -30,10 +30,23 @@ static void ser_init(void) {
 
 void ser_putc(char c) {
     if (!ser_inited) ser_init();
-    int guard = SER_GUARD;
+    /* v2.96: agent bridge 的长响应（screen.capture RLE base64 ~100KB）在
+     * QEMU chardev 流控下 THRE 会短暂拉低超过旧 guard，曾丢 1 字符导致
+     * base64 坏掉；这里放宽到 SER_GUARD*256（UART 缺失时 LSR=0xFF 立即通过，
+     * 不会挂死），只在真正无 UART 时才会走到超时分支。 */
+    long guard = (long)SER_GUARD * 256L;
     while (!(inb(SER_COM1 + 5) & SER_LSR_THRE) && --guard > 0) { }
     if (guard <= 0) return;            /* timeout: drop, do not block */
     outb(SER_COM1, (uint8_t)c);
+}
+
+/* Non-blocking COM1 RX poll: -1 when nothing is pending.  Used by the
+ * agent bridge (agentd.c) which reads line-oriented JSON-RPC requests
+ * from the host over the same polled UART (no IRQ, no FIFO). */
+int ser_try_getc(void) {
+    if (!ser_inited) ser_init();
+    if ((inb(SER_COM1 + 5) & 0x01u) == 0) return -1;
+    return (int)(inb(SER_COM1) & 0xFFu);
 }
 
 void ser_write(const char *s) {

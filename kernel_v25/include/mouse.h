@@ -44,6 +44,8 @@ typedef struct {
                                  relative PS/2 packet.  x/y are the
                                  target absolute pixel position in both
                                  cases; this flag only marks the source. */
+    uint8_t  synth;         /* 1 = injected by the agent bridge (agentd);
+                                 ordinary hardware / legacy probe = 0 */
 } mouse_event_t;
 
 /* Boot-time bring-up: enable the aux port, turn IRQ12 on in the 8042
@@ -58,6 +60,14 @@ void mouse_irq(void);
 /* Shared 8042 drain used by IRQ1 (keyboard) and IRQ12 (mouse): one status
  * bit5 lookup routes each pending 0x60 byte to the correct consumer. */
 void ps2_drain(void);
+
+/* ---- agent bridge (agentd.c, v2.96): synthetic absolute pointer events ----
+ * All three enqueue on the SAME ring the PS/2 path feeds and mark the
+ * event synth=1, so the GUI drains them through gui_pump_input() exactly
+ * like hardware (hit test / drag / resize state machine untouched). */
+void mouse_synth_move(int x, int y);                    /* hover / move  */
+void mouse_synth_button(int x, int y, uint8_t mask, int down); /* press/release */
+void mouse_synth_wheel(int x, int y, int dz);           /* wheel notch   */
 
 /* Non-blocking event pull.  Returns 1 when `e` holds the next event. */
 int  mouse_poll_event(mouse_event_t *e);

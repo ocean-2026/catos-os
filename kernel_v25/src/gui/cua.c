@@ -289,6 +289,14 @@ static int cua_open_name(const char *name, const char *path) {
     return CUA_E_NAME;
 }
 
+/* v2.96: agent bridge (agentd.c) app.launch 入口：与 CLI `gui open <名>` 同一
+ * 张表 / 同一条开窗路径（gui_settings_open 等），开完立刻 layout+frame。 */
+int cua_launch_app(const char *name, const char *path) {
+    int rc = cua_open_name(name ? name : "", path);
+    if (rc == CUA_OK) { layout_run(); gui_frame(); }
+    return rc;
+}
+
 /* 名字白名单：与 cua_open_name 同一张表，供引导前预判（不做模糊匹配）。 */
 static int cua_name_known(const char *n) {
     static const char *tab[] = {

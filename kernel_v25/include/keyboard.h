@@ -50,6 +50,9 @@
 void kb_init(void);
 void kb_irq(void);            /* PS/2 IRQ1: enqueue scancodes, wake waiters */
 void kbd_feed_byte(uint8_t sc);/* v2.57: shared enqueue (PS/2 + aux routing) */
+void kbd_feed_byte_synth(uint8_t sc); /* v2.96: agent bridge synthetic scancode (tagged) */
+int  kb_last_key_synth(void);   /* v2.96: last decoded key came from the bridge */
+int  kb_estop_requested(void);  /* v2.96: Ctrl+Alt+X 急停热键（读即清） */
 void kb_usb_feed(uint8_t sc); /* USB HID: set-1 scancode from usb_uhci.c   */
 int  kb_peek(void);           /* non-blocking: a scancode is pending */
 int  kb_alt(void);            /* v2.83: 1 = Alt 按住（只读，菜单加速键） */

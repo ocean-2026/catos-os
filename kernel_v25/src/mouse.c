@@ -222,7 +222,7 @@ static int aux_read_ack(void) {
 /* ---- packet reassembly --------------------------------------------------- */
 
 static void enqueue_event(int dx, int dy, int dz, uint8_t buttons,
-                          uint8_t is_abs) {
+                          uint8_t is_abs, uint8_t synth) {
     uint8_t changed = last_buttons ^ buttons;
     mouse_event_t *e = &evq[evq_head];
     e->x = abs_x; e->y = abs_y;
@@ -231,6 +231,7 @@ static void enqueue_event(int dx, int dy, int dz, uint8_t buttons,
     e->changed = changed;
     e->down = (uint8_t)(buttons & changed);
     e->abs = is_abs;
+    e->synth = synth;
     uint32_t n = (evq_head + 1) % EVQ_SZ;
     if (n != evq_tail) evq_head = n;    /* drop oldest on overflow */
     last_buttons = buttons;
@@ -264,7 +265,7 @@ static void assemble_packet(void) {
     if (abs_y > m_max_y) abs_y = m_max_y;
 
     pkt_count++;
-    enqueue_event(dx, sy, dz, buttons, 0);
+    enqueue_event(dx, sy, dz, buttons, 0, 0);
 
     /* v2.62: buffer the wheel notch here in the IRQ12 top half.  The old
      * design only drained wheel events from the keyboard read loop
@@ -294,7 +295,7 @@ static int abs_clamp_y(int y) { if (y < 0) y = 0; if (y > m_max_y) y = m_max_y; 
 void mouse_inject_abs(int x, int y) {
     abs_x = abs_clamp_x(x);
     abs_y = abs_clamp_y(y);
-    enqueue_event(0, 0, 0, last_buttons, 1);
+    enqueue_event(0, 0, 0, last_buttons, 1, 0);
     ser_write("MOUSE:abs x="); m_write_dec(abs_x);
     ser_write(" y="); m_write_dec(abs_y); ser_write("\n");
 }
@@ -303,10 +304,25 @@ void mouse_inject_click(int x, int y) {
     abs_x = abs_clamp_x(x);
     abs_y = abs_clamp_y(y);
     /* left press (absolute target), then left release (same target). */
-    enqueue_event(0, 0, 0, (uint8_t)(last_buttons | MOUSE_BTN_LEFT), 1);
-    enqueue_event(0, 0, 0, (uint8_t)(last_buttons & ~MOUSE_BTN_LEFT), 1);
+    enqueue_event(0, 0, 0, (uint8_t)(last_buttons | MOUSE_BTN_LEFT), 1, 0);
+    enqueue_event(0, 0, 0, (uint8_t)(last_buttons & ~MOUSE_BTN_LEFT), 1, 0);
     ser_write("MOUSE:click x="); m_write_dec(abs_x);
     ser_write(" y="); m_write_dec(abs_y); ser_write("\n");
+}
+
+/* ---- agent bridge synthetic pointer events (v2.96, synth=1) ------------ */
+void mouse_synth_move(int x, int y) {
+    abs_x = abs_clamp_x(x); abs_y = abs_clamp_y(y);
+    enqueue_event(0, 0, 0, last_buttons, 1, 1);
+}
+void mouse_synth_button(int x, int y, uint8_t mask, int down) {
+    abs_x = abs_clamp_x(x); abs_y = abs_clamp_y(y);
+    uint8_t b = down ? (uint8_t)(last_buttons | mask) : (uint8_t)(last_buttons & ~mask);
+    enqueue_event(0, 0, 0, b, 1, 1);
+}
+void mouse_synth_wheel(int x, int y, int dz) {
+    abs_x = abs_clamp_x(x); abs_y = abs_clamp_y(y);
+    enqueue_event(0, 0, dz, last_buttons, 1, 1);
 }
 
 static void mouse_feed(uint8_t b) {

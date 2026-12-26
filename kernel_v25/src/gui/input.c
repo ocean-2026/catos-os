@@ -691,6 +691,14 @@ void gui_pump_input(void) {
     mouse_event_t e;
     while (mouse_poll_event(&e)) {
         surf_note_event();
+        if (e.synth) {                       /* v2.96: agent bridge synthetic tag */
+            ser_write("SYNTH:mouse x="); ser_dec_u((uint32_t)e.x);
+            ser_write(" y="); ser_dec_u((uint32_t)e.y);
+            ser_write(" btn="); ser_dec_u((uint32_t)e.buttons);
+            ser_write(" chg="); ser_dec_u((uint32_t)e.changed);
+            ser_write(" dz="); ser_dec_u((uint32_t)(e.dz < 0 ? -e.dz : e.dz));
+            ser_write("\n");
+        }
         if (e.dz) {
             on_wheel(e.x, e.y, e.dz);
             continue;
@@ -759,6 +767,9 @@ void gui_pump_input(void) {
     int k = kb_getkey_timed(1);
     if (k >= 0) {
         surf_note_event();
+        if (kb_last_key_synth()) {           /* v2.96: agent bridge synthetic key */
+            ser_write("SYNTH:key code="); ser_dec_u((uint32_t)k); ser_write("\n");
+        }
         int alt_held = kb_alt();
         int alpha = (k >= 'a' && k <= 'z') || (k >= 'A' && k <= 'Z');
         if (alt_held && alpha) {
@@ -853,6 +864,8 @@ void gui_inject_release_at(int x, int y) { on_release(x, y); }
 void gui_inject_wheel(int x, int y, int dz) { on_wheel(x, y, dz); }
 void gui_inject_hover(int x, int y) { last_mx = x; last_my = y; hover_block = hit_test(x, y); }
 void gui_cursor_get(int *x, int *y) { if (x) *x = last_mx; if (y) *y = last_my; }
+/* v2.96: current pointer shape (CURSOR_* enum in this file) for the agent bridge. */
+int gui_cursor_shape_get(void) { return last_cursor_shape < 0 ? 0 : last_cursor_shape; }
 void gui_inject_press_block(block_id id) { pressed_block = btable_get(id); }
 void gui_inject_hover_block(block_id id) { hover_block = btable_get(id); }
 void gui_inject_key(int code) {
