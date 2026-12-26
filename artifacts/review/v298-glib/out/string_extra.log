@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 262144 src 262144 tok 60000 data 204800 sym 1800 st 16
+source: artifacts/review/v298-glib/out/string_extra.combined.c
+  11692 bytes, 6680 tokens
+  code 23088 B, data 57 B
+  image 23169 bytes
+OK -> artifacts/review/v298-glib/out/string_extra.ce

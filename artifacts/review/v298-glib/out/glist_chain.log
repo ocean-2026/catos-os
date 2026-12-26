@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 262144 src 262144 tok 60000 data 204800 sym 1800 st 16
+source: artifacts/review/v298-glib/out/glist_chain.combined.c
+  11315 bytes, 6570 tokens
+  code 22487 B, data 8 B
+  image 22519 bytes
+OK -> artifacts/review/v298-glib/out/glist_chain.ce

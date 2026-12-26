@@ -1,0 +1,45 @@
+== [1/3] build host cc ==
+kernel_v25/extapp/cc.c: In function ‘add_alias’:
+kernel_v25/extapp/cc.c:1546:35: warning: passing argument 1 of ‘dimprod’ discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+ 1546 |     a->asize = arr ? sz * dimprod(dim, 0, ndim) : sz;
+      |                                   ^~~
+kernel_v25/extapp/cc.c:1516:25: note: expected ‘int *’ but argument is of type ‘const int *’
+ 1516 | static int dimprod(int *d, int from, int n);
+      |                    ~~~~~^
+== [2/3] run cc_std / glib-lite cases ==
+  PASS gerror_propagate (rc=42)
+  PASS ghashtable_ops (rc=42)
+  PASS glist_chain (rc=42)
+  PASS gptrarray_grow (rc=42)
+  PASS gstring_append_truncate (rc=42)
+  PASS qsort_bsearch (rc=42)
+  PASS std_headers_smoke (rc=0)
+  PASS stdlib_extra (rc=42)
+  PASS string_extra (rc=42)
+  PASS utf8_unichar (rc=42)
+== [3/3] standalone header parse check ==
+  PASS header cc_rt.h
+  PASS header errno.h
+  PASS header fcntl.h
+  PASS header float.h
+  PASS header glib.h
+  PASS header iso646.h
+  PASS header limits.h
+  PASS header math.h
+  PASS header signal.h
+  PASS header stdalign.h
+  PASS header stdarg.h
+  PASS header stdbool.h
+  PASS header stddef.h
+  PASS header stdint.h
+  PASS header stdio.h
+  PASS header stdlib.h
+  PASS header stdnoreturn.h
+  PASS header string.h
+  PASS header time.h
+  PASS header unistd.h
+  PASS header wchar.h
+  PASS header glib/gstdio.h
+--------------------------------------
+cases: PASS=10 FAIL=0 ; headers parsed: PASS=22 FAIL=0
+ALL STD CASES PASS

@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 262144 src 262144 tok 60000 data 204800 sym 1800 st 16
+source: artifacts/review/v298-glib/out/ghashtable_ops.combined.c
+  11523 bytes, 6592 tokens
+  code 22603 B, data 46 B
+  image 22673 bytes
+OK -> artifacts/review/v298-glib/out/ghashtable_ops.ce
