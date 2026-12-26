@@ -164,10 +164,14 @@ void g_string_truncate(GString *s, int len) {
     if (s->str != 0) s->str[len] = 0;
 }
 
-void g_string_free(GString *s, int free_segment) {
-    if (s == 0) return;
-    if (free_segment && s->str != 0) api->free(s->str);
+char *g_string_free(GString *s, int free_segment) {
+    char *seg;
+    if (s == 0) return 0;
+    seg = s->str;
+    if (free_segment && seg != 0) api->free(seg);
     api->free(s);
+    if (free_segment) return 0;
+    return seg;
 }
 
 /* ---- GPtrArray ------------------------------------------------------------ */

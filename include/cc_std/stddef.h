@@ -17,7 +17,12 @@ typedef int            ptrdiff_t;
 typedef unsigned int   size_t;
 typedef int            wchar_t;
 
-const void *NULL = 0;
+/* NULL as an object macro: a global pointer object cannot be referenced from
+ * another global's brace initializer in the current cc subset (language-side
+ * gap), so null pointer constants must be literal 0 at parse time. */
+#ifndef NULL
+#define NULL 0
+#endif
 const unsigned int SIZE_MAX = 4294967295U;
 
 /* offsetof 待落地；本头不提供假宏。 */
