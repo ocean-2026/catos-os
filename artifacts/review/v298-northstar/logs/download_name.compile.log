@@ -1,0 +1,8 @@
+CatOS cc -- tiny C compiler (target one)
+--------------------------------------
+heap: code 262144 src 262144 tok 60000 data 204800 sym 1800 st 16
+source: /tmp/northstar-lift/download_name/combined.c
+  20441 bytes, 8736 tokens
+  code 31883 B, data 112 B
+  image 32019 bytes
+OK -> /tmp/northstar-lift/download_name/combined.ce

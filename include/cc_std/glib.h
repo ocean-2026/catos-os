@@ -104,13 +104,14 @@ void     g_string_append(GString *s, const char *t);
 void     g_string_append_len(GString *s, const char *t, int len);
 void     g_string_append_c(GString *s, char c);
 void     g_string_truncate(GString *s, int len);
-void     g_string_free(GString *s, int free_segment);
+char    *g_string_free(GString *s, int free_segment);
 
 /* ---- GPtrArray ------------------------------------------------------------ */
 typedef struct {
     void **pdata;
     int    len;
     int    alloc;
+    void  *free_func;   /* optional element free callback (Northstar lift extras) */
 } GPtrArray;
 
 GPtrArray *g_ptr_array_new(void);
