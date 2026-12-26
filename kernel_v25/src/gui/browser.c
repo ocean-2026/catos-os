@@ -34,6 +34,8 @@ extern uint32_t uptime_ms(void);
 /* HTML 缓冲动态扩容：按需帧分配，上限 72×4 KiB = 288 KiB，不入 .bss 大数组。 */
 #define BR_MAX_PAGES 72
 #define BR_HTML_CAP  (BR_MAX_PAGES * 4096)
+#define BR_HTTPS_PAGES 24                    /* v2.98 https 整包上限 24×4 KiB = 96 KiB
+                                              * （TLS 接口不分片；超出报"正文被截断"） */
 #define BR_POOL      4096                    /* 持久文本池（块文本引用） */
 #define BR_URL_MAX   160
 #define BR_STATUS_MAX 160
@@ -332,6 +334,27 @@ static int br_alloc_html(br_inst_t *b) {
     b->phys[0] = pa;
     b->pages = 1;
     b->html = (uint8_t *)pa;
+    return 0;
+}
+
+/* v2.98 HTTPS：TLS 客户端是"整包"接口（tls_https_get 一次写满缓冲），
+ * 所以先按上限预分配连续帧，再交给 net_http_download 走 TLS 通道。
+ * 帧必须是物理连续页（与 br_stream_sink 的 off 直接索引同一前提），
+ * 一旦分配器给出不连续页就停在上一个连续前缀，容量按实际页数算。 */
+static int br_alloc_html_cap(br_inst_t *b, int want_pages) {
+    br_free_html(b);
+    uint32_t first = frame_alloc();
+    if (!first) return -1;
+    b->phys[0] = first;
+    b->pages = 1;
+    b->html = (uint8_t *)first;
+    for (int i = 1; i < want_pages && i < BR_MAX_PAGES; i++) {
+        uint32_t pa = frame_alloc();
+        if (!pa) break;
+        if (pa != first + (uint32_t)(i << 12)) { frame_free(pa); break; }
+        b->phys[i] = pa;
+        b->pages = i + 1;
+    }
     return 0;
 }
 
@@ -1358,6 +1381,18 @@ static void br_parse_html(br_inst_t *b, const uint8_t *html, int len) {
 
 /* ---- 取页 ---------------------------------------------------------------- */
 
+/* 方案前缀比较（大小写不敏感；只认 https://）。 */
+static int br_scheme_https(const char *u) {
+    static const char *p = "https://";
+    for (int i = 0; i < 8; i++) {
+        char c = u[i];
+        if (!c) return 0;
+        if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+        if (c != p[i]) return 0;
+    }
+    return 1;
+}
+
 static int br_fetch(br_inst_t *b, const char *url) {
     b->ok = 0; b->bytes = 0; b->status_code = 0; b->elapsed_ms = 0;
     if (br_alloc_html(b) < 0) { br_set_status(b, trs("out of memory", "内存不足")); return -1; }
@@ -1366,8 +1401,22 @@ static int br_fetch(br_inst_t *b, const char *url) {
 
     uint32_t t0 = uptime_ms();
     int status = 0; long total = 0;
-    int n = net_http_download_stream(url, 0, br_stream_sink, b,
+    int is_https = br_scheme_https(url);
+    int n;
+    if (is_https) {
+        /* v2.98：https 解禁。TLS 客户端校验链/内置根锚点/有效期/SAN，
+         * 失败返回 -8；正文整包写进预分配的连续帧缓冲。 */
+        if (br_alloc_html_cap(b, BR_HTTPS_PAGES) < 0) {
+            br_set_status(b, trs("out of memory", "内存不足"));
+            return -1;
+        }
+        n = net_http_download(url, b->html, b->pages * 4096 - 1);
+        status = net_http_last_status();
+        total = n >= 0 ? n : 0;
+    } else {
+        n = net_http_download_stream(url, 0, br_stream_sink, b,
                                      &status, &total);
+    }
     uint32_t t1 = uptime_ms();
     b->elapsed_ms = t1 > t0 ? t1 - t0 : 0;
 
@@ -1381,7 +1430,14 @@ static int br_fetch(br_inst_t *b, const char *url) {
         case -3:  why = trs("connect failed", "连接失败"); break;
         case -4:  why = trs("http status error", "HTTP 状态错误"); break;
         case -5:  why = trs("no reply", "无响应"); break;
-        case -8:  why = trs("redirect loop", "跳转循环"); break;
+        case -8:
+            if (is_https) {                     /* TLS 信任失败：自签/过期/主机名不符 */
+                why = trs("certificate rejected", "证书校验失败");
+                b->err_kind = 4;
+            } else {
+                why = trs("redirect loop", "跳转循环");
+            }
+            break;
         case -11: why = trs("truncated body", "正文被截断"); break;
         case -13: why = trs("body needs resume", "正文需续传"); break;
         default:  why = trs("fetch error", "抓取失败"); break;
@@ -1809,6 +1865,7 @@ static void br2_status_text(br_inst_t *b, char *left, int lcap,
     br2_tab_t *t = br2_cur(b);
     left[0] = 0;
     if (b->err_kind == 1)      xcopy(left, lcap, trs("https not supported", "不支持 https"));
+    else if (b->err_kind == 4) xcopy(left, lcap, trs("certificate rejected", "证书校验失败"));
     else if (b->error)         xcopy(left, lcap, b->err_msg[0] ? b->err_msg : trs("error", "出错"));
     else                       xcopy(left, lcap, trs("Ready", "就绪"));
 
@@ -2032,24 +2089,19 @@ static void br2_nav(br_inst_t *b, const char *url, int push) {
         t->hist_cur = t->hist_n - 1;
     }
 
-    /* 页型判定：https 一律走"明确不支持"页（tls.h 不验证书 = 假安全，§7） */
+    /* 页型判定：v2 不取网络页（BR2_ENABLE=0）；https 由 v0 的 br_fetch 走
+     * TLS 通道处理（tls_https_get 校验证书链/根锚点/有效期/SAN）。 */
     b->error = 0; b->err_kind = 0; b->err_msg[0] = 0;
-    if (br2_has(url, "https://")) {
-        b->error = 1;
-        b->err_kind = 1;
-        t->ok = 0;
-        xcopy(b->err_msg, sizeof(b->err_msg), trs("https blocked", "https 已阻断"));
-        t->doc_tag = "err";
-    } else {
-        t->ok = 1;
-        if      (br2_has(url, "docs"))  t->doc_tag = "docs";
-        else if (br2_has(url, "long"))  t->doc_tag = "long";
-        else if (br2_has(url, "png"))   t->doc_tag = "png";
-        else if (br2_has(url, "page"))  t->doc_tag = "page";
-        else if (br2_has(url, "about")) t->doc_tag = "about";
-        else if (br2_has(url, "err"))   { t->doc_tag = "err"; b->error = 1; b->err_kind = 2; }
-        else                            t->doc_tag = "home";
-    }
+    /* v2 页型只决定内嵌样例文档；https 真实取页由 v0 的 br_fetch 走 TLS
+     * 通道（tls_https_get 校验链/根锚点/有效期/SAN，失败给证书错误页）。 */
+    t->ok = 1;
+    if      (br2_has(url, "docs"))  t->doc_tag = "docs";
+    else if (br2_has(url, "long"))  t->doc_tag = "long";
+    else if (br2_has(url, "png"))   t->doc_tag = "png";
+    else if (br2_has(url, "page"))  t->doc_tag = "page";
+    else if (br2_has(url, "about")) t->doc_tag = "about";
+    else if (br2_has(url, "err"))   { t->doc_tag = "err"; b->error = 1; b->err_kind = 2; }
+    else                            t->doc_tag = "home";
     t->doc_n = br2_doc_rows(t->doc_tag);
     t->bytes = 2048 + 60 * t->doc_n;
     t->scroll_y = 0;                          /* 新页回顶（每标签独立） */
