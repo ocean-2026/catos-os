@@ -1675,13 +1675,13 @@ CASES_DEF = [
      '    struct D d = { .b = 2, .a = 3 };\n'
      '    return d.a + d.b;\n'
      '}\n', '5'),
-    # ---- G-CL-1: 复合字面量（未实现，FAIL 跟踪项） -----------------------
-    ('406-compound-literal.c', 'initializer', 'FAIL',
-     '复合字面量 (int[]){1,2,3}（G-CL-1，未实现）',
+    # ---- G-CL-1: 复合字面量 (type){...} --------------------------------
+    ('406-compound-literal.c', 'initializer', 'PASS',
+     '复合字面量 (int[]){1,2,3} 作为右值落到匿名对象地址（G-CL-1）',
      'int ce_main(int argc, char **argv) {\n'
      '    int *p = (int[]){1, 2, 3};\n'
      '    return p[1];\n'
-     '}\n'),
+     '}\n', '2'),
 ]
 
 
