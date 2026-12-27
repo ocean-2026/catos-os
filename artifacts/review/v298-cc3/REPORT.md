@@ -169,6 +169,9 @@
   - stepB 卸 ISO 单盘启动 `boot=disk-stage1 magic=0x43415431`、桌面可达；
   - stepC 重启后设置持久化（`cfg accent=#f85149`），桌面可达。
 
+### 5.4 独立审查
+- 只读审计：`artifacts/review/v298-cc3/REVIEW.md`，判决 **MERGE-READY**（无 blocker、无必须返修 major）；minor/nit 回写 `全部待办.md` §9。合并 main 后干净重建 `build.sh iso` rc=0，kernel.bin sha 仍 `ddefa504…5593a2`，与门禁一致。
+
 ## 6. 未闭环 / 风险
 
 - **嵌套结构体成员花括号**：`struct Outer { struct Inner in; int z; }; struct Outer o = { {1,2}, 5 };` 内层嵌套结构体成员的花括号仍未递归回填（本轮仅覆盖对象/数组逐成员与标量、串字面量）。
