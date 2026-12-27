@@ -1,0 +1,54 @@
+CatOS - third-party notice for the embedded Links 2.30 browser
+===============================================================
+
+This CatOS distribution includes the Links 2.30 text-mode web browser as
+a prebuilt static i386 ELF, shipped as a built-in fallback under the
+guest path `/bin/links-musl.elf`.
+
+Upstream and authors
+--------------------
+- Upstream: Twibright Links 2.30
+  https://links.twibright.com/download/links-2.30.tar.bz2
+- Primary authors (upstream AUTHORS file):
+    Mikulas Patocka <mikulas@artax.karlin.mff.cuni.cz>
+    Petr Kulhavy <brain@artax.karlin.mff.cuni.cz>
+    Karel Kulhavy <twibright@hispeed.ch>
+    Martin Pergel <mper7437@artax.karlin.mff.cuni.cz>
+  plus the contributors listed in the upstream AUTHORS file.
+
+Copyright and license
+---------------------
+Links 2.30 is distributed under the GNU General Public License, version 2
+(GPLv2). The full license text is provided on this disc as
+`/GPL-2.0.TXT` (repository: `legal/GPL-2.0.txt`).
+
+The embedded `links-musl.elf` is a **separate program**. It is not linked
+into the CatOS kernel; the kernel and its userspace are separate works and
+are not covered by the GPL merely because this disc carries a GPL program.
+
+Embedded binaries in this repository
+------------------------------------
+- `kernel_v25/extapp/bin/links-musl.elf`
+  sha256 `491d7b5b32845ceccfac944ee5a6aa7363ea98394f5fe533ce1fc3f802ff1da8`
+  Embedded fallback. `kernel_v25/build/gen_builtin.py` (OPTIONAL list,
+  line 100) installs it to `/bin/links-musl.elf`.
+
+- `kernel_v25/extapp/bin/links.elf` (glibc static) and
+  `kernel_v25/extapp/bin/links-musl-pie.elf` (musl PIE)
+  sha256 `b54d5dda877f6f4a5e6631d7ffb2779544c9e701f3eb39bed9af748771dcd8be`
+  sha256 `8fe902058402d48843626bd2f7845ca9bebb76b60ecaa6d075db1c02c62f074e`
+  NOT embedded in the kernel image; they are only used by host / QEMU
+  probes (`tests/links_*.py`, `tests/v294_webdump_local_probe.py`).
+
+Corresponding source and build recipe
+-------------------------------------
+See `legal/LINKS-SOURCE-OFFER.txt` for the upstream source archive, its
+recorded checksum, and the reproducible build steps used to produce the
+shipped binary.
+
+NO WARRANTY
+-----------
+Links 2.30 is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License
+version 2 for more details.

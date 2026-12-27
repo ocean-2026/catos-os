@@ -38,9 +38,16 @@ CatOS 第三方与既存组件归属声明 (NOTICE)
 - 编入内核镜像核实：`kernel_v25/build.sh:289` 内核 C 源文件清单**不含**
   `third_party/links/`，也不含任何 Links 源文件；Links 不以源码形式编入
   内核，唯一随镜像分发的是上面的预编译 fallback 二进制 `links-musl.elf`。
-- 许可：GPLv2。该二进制及其分发对应的 GPLv2 通知 / 源码随附义务，需在
-  对外发布前单独确认（见审计报告 BLOCKER-1）。本线未对其重授权、未改动
-  其二进制。
+- 许可：GPLv2。处置（方案①，2026-12-27 拍板）：保留 `links-musl.elf`
+  嵌入，不删二进制、不回退功能；随附 GPLv2 通知与对应源码 / 要约：
+  - `legal/GPL-2.0.txt`               GPLv2 全文（gnu.org 官方文本）
+  - `legal/LINKS-GPLv2-NOTICE.txt`   Links 归属、嵌入位置与独立程序口径
+  - `legal/LINKS-SOURCE-OFFER.txt`   上游源码 URL、tarball sha256、可复现
+    构建步骤与三年书面要约
+- 作者（上游 AUTHORS）：Mikulas Patocka、Petr Kulhavy、Karel Kulhavy、
+  Martin Pergel 及上游列出的贡献者。
+- 该二进制为独立程序，未链接进 CatOS 内核；本线未对其重授权、未改动其二进制。
+- 遗留：对外发布前仍需确认 GPLv2 通知 / 要约随发行物实际送达（见报告 BLOCKER-1）。
 
 
 3. uECC — BSD 2-Clause, Copyright 2014/2015 Kenneth MacKay
@@ -53,13 +60,15 @@ CatOS 第三方与既存组件归属声明 (NOTICE)
 - 处置：保留 BSD 头注释与归属，不重授权。
 
 
-4. tiny-AES-c — public domain / unlicense（许可头待补）
-------------------------------------------------------
-- 位置：`kernel_v25/src/third_party/tiny-aes/`（`aes.c`、`aes.h`）。
-- 标注：`src/tls_aes.c:3-4` 注明该实现为 public domain / unlicense。
-- 注意：`aes.c` / `aes.h` 文件自身头注释**未携带**独立的版权 / 许可行，
-  上游许可与归属需进一步核对（见审计报告 GAP-1）。本线未擅自补写或
-  重授权。
+4. tiny-AES-c — public domain / Unlicense
+-----------------------------------------
+- 位置：`kernel_v25/src/third_party/tiny-aes/`（`aes.c`、`aes.h`、`LICENSE`）。
+- 上游：`https://github.com/kokke/tiny-AES-c`；上游 README 原话
+  "All material in this repository is in the public domain."，第三方包注册库
+  归类为 Unlicense。上游未具名版权人，仓内 LICENSE 记录采用 Unlicense 公有
+  领域奉献口径。
+- 已处置：`aes.c` / `aes.h` 头部补回许可 / 出处说明，目录内落 `LICENSE`
+  记录（上游 URL、核对日期 2026-12-27、许可判定依据）。
 - 是否编入：是。`kernel_v25/build.sh:289` 清单含 `src/third_party/tiny-aes/aes.c`。
 
 
@@ -97,13 +106,21 @@ CatOS 第三方与既存组件归属声明 (NOTICE)
 - 位置：`kernel_v25/src/font_ascii.inc`。
 - 说明：经典 IBM VGA / CP437 文本模式字模，事实公有领域位图。输入脚本
   `kernel_v25/tools/font_8x16-linux.c` 自身标注 SPDX GPL-2.0（Linux 内核
-  字体源）；仅抽取其位图行生成 `font_ascii.inc`。口径核对见审计报告 GAP-2。
+  字体源）。
+- 隔离口径（GAP-2 已说明）：`font_ascii.inc` 仅从脚本抽取 8×16 位图数据行，
+  **未拷贝**脚本中的 GPL-2.0 代码文本、算法或注释；生成器脚本保留其自身
+  SPDX 标注不变。产出位图按事实公有领域处理。
 - 是否编入：是。`render_font.c` 摄入 `font_ascii.inc`。
 
 
-9. DejaVu / Liberation Sans 子集 TTF — 许可文本待补
+9. DejaVu / Liberation Sans 子集 TTF — 许可文本已随附
 ----------------------------------------------------
 - 位置：`kernel_v25/fonts/DejaVu-subset.ttf`、`LiberationSans-subset.ttf`。
 - 状态：入库测试资产；`src/ttf.c` 尚未接入 `build.sh`，未编入镜像。
-- 缺口：仓内未随附这两份字体的许可全文（DejaVu/Bitstream 许可；Liberation
-  Sans 为 SIL OFL 1.1），见审计报告 GAP-3。本线未删除、未替换。
+- 许可随附：
+  - `legal/DEJAVU-LICENSE.txt`     DejaVu（Bitstream Vera 式许可；DejaVu 改动
+    公有领域；Arev 字形 (c) Tavmjong Bah），上游 master LICENSE 文本。
+  - `legal/LIBERATION-LICENSE.txt` Liberation Sans，SIL OFL 1.1，Reserved Font
+    Name "Liberation"，上游 main LICENSE 文本。
+- 遗留：子集 TTF 名表在子集化时被剥离，仓内未记录精确上游发行版本；对外
+  发布前需复核匹配的上游发行及其许可文件（见审计报告 GAP-3）。本线未删除、未替换。
