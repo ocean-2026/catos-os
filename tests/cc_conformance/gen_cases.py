@@ -1931,6 +1931,47 @@ CASES_DEF = [
      "    return 1;\n"
      "}\n"
      "}\n", "reject", "type expected"),
+    # ---- v298-cc3: 标识符长度 / 自引用结构体指针 / 结构体花括号接串字面量 ----
+    ("435-long-identifier-40.c", "boundary", "PASS",
+     "超过 31 字符的标识符（函数名 + 变量名）不再被符号表截断",
+     "int an_extremely_long_identifier_name_that_exceeds_thirty_one_chars(void) {\n"
+     "    return 42;\n"
+     "}\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    int an_extremely_long_local_variable_name_over_thirty_one_chars = 7;\n"
+     "    return an_extremely_long_identifier_name_that_exceeds_thirty_one_chars()\n"
+     "           + an_extremely_long_local_variable_name_over_thirty_one_chars - 7;\n"
+     "}\n", "42"),
+    ("436-self-ref-struct-list.c", "struct-member", "PASS",
+     "自引用结构体指针成员（struct Node *next）取址与 -> 成员链穿透",
+     "struct Node { int value; struct Node *next; };\n"
+     "struct Node n1, n2, n3;\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    n1.value = 1; n1.next = &n2;\n"
+     "    n2.value = 2; n2.next = &n3;\n"
+     "    n3.value = 3; n3.next = 0;\n"
+     "    return n1.next->next->value;\n"
+     "}\n", "3"),
+    ("437-global-struct-string-init.c", "initializer", "PASS",
+     "全局结构体花括号初始器中的 char* 成员接字符串字面量（重定位）",
+     "struct Entry { char *name; int num; };\n"
+     "struct Entry table = { \"alpha\", 3 };\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    return table.num + table.name[0] - 'a';\n"
+     "}\n", "3"),
+    ("438-global-struct-array-string.c", "initializer", "PASS",
+     "全局结构体数组逐元素花括号初始器，char* 成员接字符串字面量",
+     "struct Entry { char *name; int num; };\n"
+     "struct Entry table[2] = { {\"alpha\", 3}, {\"beta\", 7} };\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    return table[0].num + table[1].num;\n"
+     "}\n", "10"),
+    ("439-nested-brace-3d.c", "initializer", "PASS",
+     "三维数组多层花括号 { { {..} } } 嵌套初始化与下标访问",
+     "int g[2][2][2] = { { {1,2}, {3,4} }, { {5,6}, {7,8} } };\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    return g[1][0][1] + g[0][1][0];\n"
+     "}\n", "9"),
 ]
 
 

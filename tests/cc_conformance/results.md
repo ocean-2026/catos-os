@@ -1,10 +1,10 @@
 # cc_conformance 宿主基线结果（B5/M1a）
 
-- 运行时间: 2026-12-26 21:31:30
+- 运行时间: 2026-12-27 10:49:07
 - 宿主 gcc: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0`
 - 编译器源码: `kernel_v25/extapp/cc.c`（宿主 shim 跑，不起 QEMU）
-- 用例总数: **434**
-- 实际 PASS: **434**；实际 FAIL: **0**
+- 用例总数: **439**
+- 实际 PASS: **439**；实际 FAIL: **0**
 
 > 判定口径：编译级 + M1b 起带 `* exit: N` 的用例经 `tests/ce_sim.py`（宿主 CE/x87 模拟器）运行并校验 ce_main 返回值。PASS = 编译成功且（有 exit 时）运行返回期望值；reject 用例要求编译拒绝。基线 FAIL 数保留为历史对照，不美化。
 
@@ -65,14 +65,14 @@
 | 53 | `053-const-local.c` | const-semantics | PASS | **PASS** | 74 | - | - |
 | 54 | `054-const-global.c` | const-semantics | PASS | **PASS** | 62 | - | - |
 | 55 | `055-const-pointer.c` | const-semantics | PASS | **PASS** | 56 | - | - |
-| 56 | `056-const-mutation.c` | const-semantics | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/056-const-mutation.c:9: assignme |
+| 56 | `056-const-mutation.c` | const-semantics | PASS | **PASS** | 0 | compile-reject | cc: /home/user/work/catos-os/tests/cc_conformance/cases/056-const-mutation.c:9:  |
 | 57 | `057-include-float.c` | headers | FAIL | **PASS** | 209 | - | - |
 | 58 | `058-include-iso646.c` | headers | PASS | **PASS** | 212 | rc=42 expect=42 | - |
 | 59 | `059-include-limits.c` | headers | FAIL | **PASS** | 112 | - | - |
 | 60 | `060-include-stdalign.c` | headers | PASS | **PASS** | 148 | rc=1 expect=1 | - |
 | 61 | `061-include-stdarg.c` | headers | FAIL | **PASS** | 56 | - | - |
 | 62 | `062-include-stdbool.c` | headers | FAIL | **PASS** | 75 | - | - |
-| 63 | `063-include-stddef.c` | headers | FAIL | **PASS** | 82 | - | - |
+| 63 | `063-include-stddef.c` | headers | FAIL | **PASS** | 78 | - | - |
 | 64 | `064-include-stdint.c` | headers | FAIL | **PASS** | 110 | - | - |
 | 65 | `065-include-stdnoreturn.c` | headers | FAIL | **PASS** | 74 | - | - |
 | 66 | `066-unsigned-char-load.c` | char-signedness | PASS | **PASS** | 93 | - | - |
@@ -277,7 +277,7 @@
 | 265 | `265-shift-left-var.c` | bitwise | PASS | **PASS** | 85 | - | - |
 | 266 | `266-enum-gap-2.c` | type-decl | PASS | **PASS** | 56 | - | - |
 | 267 | `267-preproc-object-arith.c` | preprocessor | PASS | **PASS** | 65 | - | - |
-| 268 | `268-include-guard.c` | preprocessor | PASS | **PASS** | 64 | - | - |
+| 268 | `268-include-guard.c` | preprocessor | PASS | **PASS** | 60 | - | - |
 | 269 | `269-static-global-2.c` | type-decl | PASS | **PASS** | 87 | - | - |
 | 270 | `270-global-char-init.c` | string-literal | PASS | **PASS** | 86 | - | - |
 | 271 | `271-string-char-write.c` | string-literal | PASS | **PASS** | 157 | - | - |
@@ -340,9 +340,9 @@
 | 328 | `328-double-precision.c` | double | PASS | **PASS** | 267 | rc=1000 expect=1000 | - |
 | 329 | `329-stdnoreturn-include.c` | headers | PASS | **PASS** | 115 | rc=5 expect=5 | - |
 | 330 | `330-noreturn-direct.c` | headers | PASS | **PASS** | 115 | rc=6 expect=6 | - |
-| 331 | `331-noreturn-no-include.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/331-noreturn-no-include.c:7: uns |
-| 332 | `332-neg-fp-modulo.c` | float | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/332-neg-fp-modulo.c:7: bad opera |
-| 333 | `333-neg-fp-bitwise.c` | float | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/333-neg-fp-bitwise.c:7: bad oper |
+| 331 | `331-noreturn-no-include.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: /home/user/work/catos-os/tests/cc_conformance/cases/331-noreturn-no-include. |
+| 332 | `332-neg-fp-modulo.c` | float | PASS | **PASS** | 0 | compile-reject | cc: /home/user/work/catos-os/tests/cc_conformance/cases/332-neg-fp-modulo.c:7: b |
+| 333 | `333-neg-fp-bitwise.c` | float | PASS | **PASS** | 0 | compile-reject | cc: /home/user/work/catos-os/tests/cc_conformance/cases/333-neg-fp-bitwise.c:7:  |
 | 334 | `334-float-rounding.c` | float | PASS | **PASS** | 197 | rc=100 expect=100 | - |
 | 335 | `335-double-5args.c` | float | PASS | **PASS** | 486 | rc=16 expect=16 | - |
 | 336 | `336-float-array-init.c` | float | PASS | **PASS** | 314 | rc=12 expect=12 | - |
@@ -359,9 +359,9 @@
 | 347 | `347-ternary-int-double.c` | double | PASS | **PASS** | 260 | rc=5 expect=5 | - |
 | 348 | `348-double-nan-cmp.c` | double | PASS | **PASS** | 774 | rc=42 expect=42 | - |
 | 349 | `349-iso646-all-aliases.c` | headers | PASS | **PASS** | 569 | rc=42 expect=42 | - |
-| 350 | `350-iso646-no-include.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/350-iso646-no-include.c:9: expec |
-| 351 | `351-stdalign-no-include.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/351-stdalign-no-include.c:8: und |
-| 352 | `352-iso646-alias-not-id.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/352-iso646-alias-not-id.c:26: na |
+| 350 | `350-iso646-no-include.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: /home/user/work/catos-os/tests/cc_conformance/cases/350-iso646-no-include.c: |
+| 351 | `351-stdalign-no-include.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: /home/user/work/catos-os/tests/cc_conformance/cases/351-stdalign-no-include. |
+| 352 | `352-iso646-alias-not-id.c` | headers | PASS | **PASS** | 0 | compile-reject | cc: /home/user/work/catos-os/tests/cc_conformance/cases/352-iso646-alias-not-id. |
 | 353 | `353-pp-paste-fn-ident.c` | preprocessor | PASS | **PASS** | 62 | rc=42 expect=42 | - |
 | 354 | `354-pp-paste-suffix.c` | preprocessor | PASS | **PASS** | 62 | rc=7 expect=7 | - |
 | 355 | `355-pp-paste-number.c` | preprocessor | PASS | **PASS** | 74 | rc=1234 expect=1234 | - |
@@ -411,7 +411,7 @@
 | 399 | `399-struct-call-init.c` | struct-member | PASS | **PASS** | 219 | rc=7 expect=7 | - |
 | 400 | `400-struct-chain-assign.c` | struct-member | PASS | **PASS** | 199 | rc=24 expect=24 | - |
 | 401 | `401-scalar-chain-assign.c` | arith-promotion | PASS | **PASS** | 126 | rc=33 expect=33 | - |
-| 402 | `402-pp-cond-skip-define.c` | preprocessor | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/402-pp-cond-skip-define.c:7: und |
+| 402 | `402-pp-cond-skip-define.c` | preprocessor | PASS | **PASS** | 0 | compile-reject | cc: /home/user/work/catos-os/tests/cc_conformance/cases/402-pp-cond-skip-define. |
 | 403 | `403-va-mixed-pointer-int.c` | variadic | PASS | **PASS** | 12461 | rc=7 expect=7 | - |
 | 404 | `404-fptr-array-num-index.c` | function-pointer | PASS | **PASS** | 256 | rc=41 expect=41 | - |
 | 405 | `405-designated-initializer.c` | initializer | PASS | **PASS** | 107 | rc=5 expect=5 | - |
@@ -441,6 +441,11 @@
 | 429 | `429-string-escapes.c` | boundary | PASS | **PASS** | 308 | - | - |
 | 430 | `430-typedef-struct-tag.c` | boundary | PASS | **PASS** | 113 | - | - |
 | 431 | `431-char-array-escape-init.c` | boundary | PASS | **PASS** | 155 | - | - |
-| 432 | `432-reject-missing-semi.c` | diagnostic | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/432-reject-missing-semi.c:10: ex |
-| 433 | `433-reject-unknown-type.c` | diagnostic | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/433-reject-unknown-type.c:9: und |
-| 434 | `434-reject-unmatched-rbrace.c` | diagnostic | PASS | **PASS** | 0 | compile-reject | cc: /home/user/wt/cc/tests/cc_conformance/cases/434-reject-unmatched-rbrace.c:11 |
+| 432 | `432-reject-missing-semi.c` | diagnostic | PASS | **PASS** | 0 | compile-reject | cc: /home/user/work/catos-os/tests/cc_conformance/cases/432-reject-missing-semi. |
+| 433 | `433-reject-unknown-type.c` | diagnostic | PASS | **PASS** | 0 | compile-reject | cc: /home/user/work/catos-os/tests/cc_conformance/cases/433-reject-unknown-type. |
+| 434 | `434-reject-unmatched-rbrace.c` | diagnostic | PASS | **PASS** | 0 | compile-reject | cc: /home/user/work/catos-os/tests/cc_conformance/cases/434-reject-unmatched-rbr |
+| 435 | `435-long-identifier-40.c` | boundary | PASS | **PASS** | 121 | rc=42 expect=42 | - |
+| 436 | `436-self-ref-struct-list.c` | struct-member | PASS | **PASS** | 200 | rc=3 expect=3 | - |
+| 437 | `437-global-struct-string-init.c` | initializer | PASS | **PASS** | 114 | rc=3 expect=3 | - |
+| 438 | `438-global-struct-array-string.c` | initializer | PASS | **PASS** | 142 | rc=10 expect=10 | - |
+| 439 | `439-nested-brace-3d.c` | initializer | PASS | **PASS** | 203 | rc=9 expect=9 | - |
