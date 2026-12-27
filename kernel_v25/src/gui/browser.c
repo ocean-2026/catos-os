@@ -1438,6 +1438,14 @@ static int br_fetch(br_inst_t *b, const char *url) {
                 why = trs("redirect loop", "跳转循环");
             }
             break;
+        case -9:                                /* TLS 链/签名/锚点/SAN 校验拒绝 */
+            if (is_https) {
+                why = trs("certificate rejected", "证书校验失败");
+                b->err_kind = 4;
+            } else {
+                why = trs("fetch error", "抓取失败");
+            }
+            break;
         case -11: why = trs("truncated body", "正文被截断"); break;
         case -13: why = trs("body needs resume", "正文需续传"); break;
         default:  why = trs("fetch error", "抓取失败"); break;
@@ -1815,21 +1823,23 @@ static void br2_img_page(br_inst_t *b, block_id vp) {
 
 /* ---- 错误页：分类 + 一句人话 + Retry（无 HttpResponse 假象，§8） ---- */
 static void br2_err_page(br_inst_t *b, block_id vp, int kind) {
-    static const char *en_t[4] = { "", "HTTPS not supported", "Page load failed", "Image too large" };
-    static const char *zh_t[4] = { "", "不支持 https", "取页失败", "图片过大" };
-    static const char *en_m[4] = {
+    static const char *en_t[5] = { "", "HTTPS not supported", "Page load failed", "Image too large", "Certificate rejected" };
+    static const char *zh_t[5] = { "", "不支持 https", "取页失败", "图片过大", "证书校验失败" };
+    static const char *en_m[5] = {
         "",
         "This kernel does not verify TLS certificates, so https is blocked on purpose (netstack.c -7).",
         "The page could not be fetched. Check the address and try again.",
-        "The image exceeds 800x600 and was skipped."
+        "The image exceeds 800x600 and was skipped.",
+        "The server certificate was rejected: self-signed, expired, or the hostname does not match."
     };
-    static const char *zh_m[4] = {
+    static const char *zh_m[5] = {
         "",
         "本内核不校验证书，https 被有意阻断（netstack.c -7）。",
         "取页失败，请检查地址后重试。",
-        "图片超过 800x600，已跳过。"
+        "图片超过 800x600，已跳过。",
+        "服务器证书被拒绝：自签、过期或主机名与 SAN 不符。"
     };
-    if (kind < 1 || kind > 3) kind = 2;
+    if (kind < 1 || kind > 4) kind = 2;
 
     blk_spec card = br_panel(LAYER_WORK, BR2_CARD_W, 96, 1);
     card.pad_l = card.pad_r = card.pad_t = card.pad_b = 8;
@@ -1855,7 +1865,7 @@ static void br2_err_page(br_inst_t *b, block_id vp, int kind) {
     if (b_button(cd, &rl, trs("Retry", "重试"))) b->blocks++;
 
     blk_spec l3 = br_panel(LAYER_WORK, BR2_LINE_W, 16, 0);
-    b_text(vp, &l3, pool_put(b, "err page: kind 1=https 2=fetch 3=img", 34));
+    b_text(vp, &l3, pool_put(b, "err page: kind 1=https 2=fetch 3=img 4=cert", 40));
     b->blocks++;
 }
 
