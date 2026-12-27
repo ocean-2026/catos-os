@@ -1998,6 +1998,47 @@ static int lx_pipe_new(task_t *t, uint32_t ufds) {
     return 0;
 }
 
+/* Release slot s with the same semantics as close(6): reset the TCP socket
+ * if this slot holds one, drop the pipe buffer only when no other slot
+ * still references the same pidx, then clear the slot fields.  Caller has
+ * already validated the slot is in range and used.
+ *
+ * KNOWN GAP: sockets have no per-slot reference count yet — closing an
+ * aliased second reference resets the single shared TCP context even when
+ * the original reference is still open.  A "last reference resets" rule
+ * (or per-slot refcount) is tracked in this branch's report; not built here. */
+static void lx_close_slot(task_t *t, int s) {
+    if (t->lx_sock[s]) net_tcp_reset();
+    if (t->lx_pipe[s]) {
+        int pi = t->lx_pidx[s];
+        t->lx_pipe[s] = 0; t->lx_pidx[s] = 0;
+        int still = 0;
+        for (int j = 0; j < LX_FD_SLOTS; j++)
+            if (t->lx_used[j] && j != s && t->lx_pipe[j] && t->lx_pidx[j] == pi) still = 1;
+        if (!still) { t->lx_pused[pi] = 0; t->lx_plen[pi] = 0; t->lx_poff[pi] = 0; }
+    }
+    t->lx_used[s] = 0; t->lx_off[s] = 0;
+    t->lx_wr[s] = 0; t->lx_sock[s] = 0;
+}
+
+/* Duplicate the live metadata of source slot src into destination slot dst.
+ * Fields copied: used/wr/sock/pipe/pidx/off plus the path string.  The path
+ * is copied with a freestanding loop (no libc memcpy); dst must be an
+ * unused or already-released slot.  The two slots then alias the same
+ * socket/pipe/file by value; socket aliasing still has the refcount gap
+ * noted above. */
+static void lx_copy_slot(task_t *t, int src, int dst) {
+    t->lx_used[dst] = t->lx_used[src];
+    t->lx_wr[dst]   = t->lx_wr[src];
+    t->lx_sock[dst] = t->lx_sock[src];
+    t->lx_pipe[dst] = t->lx_pipe[src];
+    t->lx_pidx[dst] = t->lx_pidx[src];
+    t->lx_off[dst]   = t->lx_off[src];
+    int q = 0;
+    while (t->lx_path[src][q] && q < 158) { t->lx_path[dst][q] = t->lx_path[src][q]; q++; }
+    t->lx_path[dst][q] = 0;
+}
+
 static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     uint32_t nr = f->eax;
     uint32_t a0 = f->ebx, a1 = f->ecx, a2 = f->edx;
@@ -2084,21 +2125,47 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     case 6: {  /* close(fd) */
         int s = lx_fd_slot((int)a0);
         if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
-        if (t->lx_sock[s]) net_tcp_reset();
-        if (t->lx_pipe[s]) {
-            int pi = t->lx_pidx[s];
-            t->lx_pipe[s] = 0; t->lx_pidx[s] = 0;
-            int still = 0;
-            for (int j = 0; j < LX_FD_SLOTS; j++)
-                if (t->lx_used[j] && j != s && t->lx_pipe[j] && t->lx_pidx[j] == pi) still = 1;
-            if (!still) { t->lx_pused[pi] = 0; t->lx_plen[pi] = 0; t->lx_poff[pi] = 0; }
-        }
-        t->lx_used[s] = 0; t->lx_off[s] = 0;
-        t->lx_wr[s] = 0; t->lx_sock[s] = 0;
+        lx_close_slot(t, s);
         return 0;
     }
     case 42: case 331: { /* pipe / pipe2(int fds[2]) */
         return lx_pipe_new(t, a0);
+    }
+    case 41: {  /* dup(oldfd) */
+        int s = lx_fd_slot((int)a0);
+        if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
+        int d = -1;
+        for (int i = 0; i < LX_FD_SLOTS; i++) {
+            if (i == s) continue;              /* never reuse the source slot */
+            if (!t->lx_used[i]) { d = i; break; }
+        }
+        if (d < 0) return -LX_EMFILE;
+        lx_copy_slot(t, s, d);
+        return LX_FD_BASE + d;
+    }
+    case 63: {  /* dup2(oldfd, newfd) */
+        int s = lx_fd_slot((int)a0);
+        if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
+        int nfd = (int)a1;
+        if (nfd == (int)a0) return nfd;        /* same fd: success, no-op */
+        int d = lx_fd_slot(nfd);
+        if (d < 0) return -LX_EBADF;
+        if (t->lx_used[d]) lx_close_slot(t, d); /* release the old target first */
+        lx_copy_slot(t, s, d);
+        return nfd;
+    }
+    case 330: { /* dup3(oldfd, newfd, flags) */
+        int nfd = (int)a1;
+        if ((int)a0 == nfd) return -LX_EINVAL;
+        int s = lx_fd_slot((int)a0);
+        if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
+        int d = lx_fd_slot(nfd);
+        if (d < 0) return -LX_EBADF;
+        /* flags (O_CLOEXEC etc.) are ignored this round: the slot table has
+         * no close-on-exec flag to mirror yet. */
+        if (t->lx_used[d]) lx_close_slot(t, d);
+        lx_copy_slot(t, s, d);
+        return nfd;
     }
     case 19: { /* lseek(fd, off, whence) */
         int s = lx_fd_slot((int)a0);
