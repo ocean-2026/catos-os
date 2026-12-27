@@ -18,7 +18,13 @@
  * auditable point-group formula over raw speed; see REVIEW REPORT for the
  * measured host cost and the future Montgomery-Jacobian optimization.
  *
- * SPDX-License-Identifier: BSD-2-Clause
+ * Copyright 2026 ocean-2026
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Self-developed in this repository from textbook public-domain ECC
+ * arithmetic (ANSI X9.62 / SEC1, FIPS 186-4); no third-party BSD ECC source
+ * was copied. The earlier mislabeled BSD-2-Clause SPDX identifier was
+ * corrected on 2026-12-27 after segment-by-segment review.
  */
 
 #include "../include/tls_p384.h"

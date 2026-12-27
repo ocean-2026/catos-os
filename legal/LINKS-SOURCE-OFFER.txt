@@ -1,0 +1,56 @@
+CatOS v2.83 - corresponding source for the GPLv2 Links browser
+================================================================
+
+The embedded Links 2.30 binary on this disc:
+
+  kernel_v25/extapp/bin/links-musl.elf
+  guest path: /bin/links-musl.elf
+  SHA-256: 491d7b5b32845ceccfac944ee5a6aa7363ea98394f5fe533ce1fc3f802ff1da8
+  size: 812,188 bytes (stripped, static i386 musl, non-PIE ET_EXEC)
+
+Corresponding source code (preferred form for modification):
+
+1. Upstream Links 2.30 source archive
+   https://links.twibright.com/download/links-2.30.tar.bz2
+   SHA-256: c4631c6b5a11527cdc3cb7872fc23b7f2b25c2b021d596be410dadb40315f166
+   size: 6,569,493 bytes
+   Recorded in the CatOS repository at tools/links/SHA256SUMS.
+
+2. CatOS build glue and reproducible recipe (this repository)
+   https://github.com/ocean-2026/catos-os
+
+   - tools/links/fetch.sh
+     Downloads the archive above and verifies its SHA-256 against
+     tools/links/SHA256SUMS, then extracts to third_party/links/links-2.30/.
+     The tarball and extracted tree are gitignored; only the manifest and
+     scripts are tracked.
+
+   - tools/links/build_musl.sh
+     Builds the static i386 musl toolchain into third_party/musl-i386.
+     The musl source is pinned at the GitHub mirror esmil/musl commit
+     194f9cf93da8ae62491b7386edf481ea8565ae4e (recorded in the script),
+     because the upstream musl release tarball was unreachable on the
+     build date.
+
+   - tools/links/build_links.sh
+     Invoked as `LINKS_MODE=musl sh tools/links/build_links.sh`.
+     Calls fetch.sh, trims the 33-language UI tables to English via
+     tools/links/trim_intl.py, configures Links text-only (no SSL, no
+     zlib/bzip2, no graphics backends), builds with the self-built musl
+     static i386 toolchain, strips the result, and stages
+     kernel_v25/extapp/bin/links-musl.elf.
+
+   The other two tracked ELFs are not embedded in the kernel image:
+     links.elf (glibc static) and links-musl-pie.elf (musl PIE) are
+     host/QEMU probe references only; see the header comment in
+     tools/links/build_links.sh.
+
+Written-offer clause
+--------------------
+If any URL above is unavailable, open an issue at
+https://github.com/ocean-2026/catos-os/issues titled "GPL source request"
+with the SHA-256 of the shipped binary. The maintainer will provide, or
+arrange to make available, the corresponding source archive and the build
+materials needed to reproduce the exact binary. This offer remains valid for
+three years from the date CatOS distributed that binary, or for as long as
+CatOS distributes it, whichever period applies under the applicable license.

@@ -119,6 +119,25 @@ sh tools/gate_all.sh --no-build  # 不构建，用现有 kernel.pe 只跑门禁
 
 ## 许可与交付
 
-- 仓库代码与文档当前**仅供学习与研究使用**，尚未选定标准开源许可（Apache-2.0 / MIT / 双许可待定，见 `全部待办.md` §4）
-- 引导层 GRUB 按 GPLv3 以**独立程序**分发，交付 ISO 根目录必须带 `GRUB-GPLv3-NOTICE.TXT`、`GRUB-SOURCE-OFFER.TXT`、`GPL-3.0.TXT`
-- 发布命名 `catos-vX.YY.Z.iso`（三段式递增，禁日期后缀）；sha256 与运行截图随交付记录留档
+### 主仓许可
+
+- 本仓库**自研主体**（内核源码、CE 应用、工具链、构建脚本与自有文档）采用 **Apache License 2.0**，版权行 `Copyright 2026 ocean-2026`；全文见根目录 [`LICENSE`](LICENSE)。
+- 下列第三方 / 既存组件**保留各自原许可，未被 Apache-2.0 覆盖**；逐项归属、许可与是否编入内核镜像见 `legal/NOTICE` 与审计报告 `artifacts/review/v298-license/REPORT.md`。
+
+### 第三方与既存组件（保留原许可）
+
+| 路径 | 组件 / 作者 | 原许可 | 是否编入内核镜像 | 说明 |
+|---|---|---|---|---|
+| `legal/GPL-3.0.txt`、`legal/GRUB-GPLv3-NOTICE.txt`、`legal/GRUB-SOURCE-OFFER.txt` | GNU GRUB 2.06 / Super Grub2 Disk 2.06s4（FSF；Adrian Gibanel Lopez 等） | GPLv3+ | 否（独立引导程序，未链接进内核） | ISO 根目录随附三件套与对应源码要约 |
+| `third_party/links/links-2.30/`（源码按需抓取、不入库）；预编译产物 `kernel_v25/extapp/bin/links-musl.elf`、`links.elf`、`links-musl-pie.elf` | Links 2.30 无头浏览器（Mikulas Patocka 等贡献者） | GPLv2 | 部分：`links-musl.elf` 作为内置 fallback 由 `kernel_v25/build/gen_builtin.py` 嵌入 `/bin/`；另两个仅宿主 / QEMU 探针使用，未嵌入 | 方案①：保留嵌入，随附 GPLv2 通知与源码要约（`legal/GPL-2.0.txt`、`legal/LINKS-GPLv2-NOTICE.txt`、`legal/LINKS-SOURCE-OFFER.txt`）；源码树不经 `build.sh:289` 内核清单编译 |
+| `kernel_v25/src/third_party/uecc/`（`uECC.c/.h`、`uECC_vli.h`、`types.h`、`*.inc`） | Kenneth MacKay, Copyright 2014/2015 | BSD 2-Clause | 是（`build.sh:289` 内核清单） | 原 BSD 头注释保留 |
+| `kernel_v25/src/third_party/tiny-aes/`（`aes.c`、`aes.h`、`LICENSE`） | tiny-AES-c（上游 `github.com/kokke/tiny-AES-c`） | 公有领域 / Unlicense（上游 README："All material in this repository is in the public domain"） | 是（`build.sh:289` 内核清单） | 已补源文件许可头与 LICENSE 记录；无具名版权人 |
+| `kernel_v25/src/crypto.c`（:377 起 TweetNaCl 段） | TweetNaCl，tweetnacl.cr.yp.to 20140427 | 公有领域（public domain） | 是 | 段首注释保留出处 |
+| `third_party/stb/`（`stb_image.h`、`LICENSE-stb.txt`、`SOURCE.md`） | Sean Barrett, Copyright (c) 2017 | 公有领域 / MIT 双选 | 否（未定义 `STB_IMAGE_IMPLEMENTATION`，未编入） | 仅参考留存 |
+| `kernel_v25/src/font_hz.inc`（GNU Unifont 16.0.01 GB2312 子集） | GNU Unifont | GPLv2+（字体嵌入例外）/ SIL OFL 1.1 双选 | 是（`render_font.c` 摄入） | 全文：`kernel_v25/tools/UNIFONT-LICENSE.txt`、`kernel_v25/tools/OFL-1.1.txt` |
+| `kernel_v25/src/font_ascii.inc` | IBM VGA / CP437 8×16 位图 | 位图事实公有领域；输入脚本 `kernel_v25/tools/font_8x16-linux.c` 标注 SPDX GPL-2.0 | 是 | 仅抽取位图行，未拷贝 GPL-2.0 代码文本；隔离口径见审计报告 GAP-2 |
+| `kernel_v25/fonts/DejaVu-subset.ttf`、`LiberationSans-subset.ttf` | DejaVu / Liberation Sans 子集 | DejaVu：Bitstream Vera 式许可（见 `legal/DEJAVU-LICENSE.txt`）；Liberation Sans：SIL OFL 1.1（`legal/LIBERATION-LICENSE.txt`） | 否（`ttf.c` 未接入 `build.sh`） | 许可全文已随附；子集上游版本未在仓内记录，对外发布前需复核匹配发行 |
+
+### 交付纪律
+
+- 发布命名 `catos-vX.YY.Z.iso`（三段式递增，禁日期后缀）；sha256 与运行截图随交付记录留档。

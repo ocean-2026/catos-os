@@ -1,4 +1,13 @@
 /*
+ * tiny-AES-c vendored copy.
+ * Upstream: https://github.com/kokke/tiny-AES-c
+ * Upstream README states: "All material in this repository is in the public
+ * domain." The dedication follows the Unlicense (public domain); see the
+ * LICENSE file alongside this copy. No copyright holder is named upstream.
+ * Checked against upstream on 2026-12-27.
+ */
+
+/*
 
 This is an implementation of the AES algorithm, specifically ECB, CTR and CBC mode.
 Block size can be chosen in aes.h - available choices are AES128, AES192, AES256.
