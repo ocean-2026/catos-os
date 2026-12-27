@@ -2069,8 +2069,8 @@ static void lx_close_slot(task_t *t, int s) {
  * Fields copied: used/wr/sock/pipe/pidx/off plus the path string.  The path
  * is copied with a freestanding loop (no libc memcpy); dst must be an
  * unused or already-released slot.  The two slots then alias the same
- * socket/pipe/file by value; socket aliasing still has the refcount gap
- * noted above. */
+ * socket/pipe/file by value; last-reference release is handled in
+ * lx_close_slot (no other slot aliases the socket/pipe context before reset). */
 static void lx_copy_slot(task_t *t, int src, int dst) {
     t->lx_used[dst] = t->lx_used[src];
     t->lx_wr[dst]   = t->lx_wr[src];

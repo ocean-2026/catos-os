@@ -20,11 +20,11 @@
 
 | # | 项（Linux nr） | 现状（本树代码事实） | 可宿主前移部分 | 留客态部分 | 建议 harness 形态 |
 |---|---|---|---|---|---|
-| 1 | **dup / dup2 / dup3 别名**（41 / 63 / 330） | 已实现：`lx_copy_slot` 拷贝 used/wr/sock/pipe/pidx/off/path 元数据；pipe 双引用在 `lx_close_slot` 里按 pidx 计数释放；**已知 gap**：socket 别名无 per-slot refcount，关别名第二引用会重置单例 TCP 上下文（task.c:2006 注释）。 | 槽位元数据拷贝一致性、两槽读写同源、close 原槽不影响别名、pipe buffer 最后引用才释放 —— 可用宿主模型先验。 | socket 别名与真实 TCP 上下文生命周期、ring3 下 dup/close 交错、CLOEXEC 标志（330 flags 当前忽略）。 | -m32 freestanding C 单测（仿 `tests/host/*.c`），task 槽数组 + fake 后端注入；不触 NIC。 |
-| 2 | **select / poll 就绪判定**（142 / 82 / 168） | 已实现：就绪位只按全局 TCP `active`/`rxlen` 回写 POLLOUT/POLLIN；非就绪位清出 fdset；返回就绪数。文件/管道 fd 永不标就绪；**timeout 参数未消费**；poll 限 nfds ≤16。 | fdset 位置位/清位/计数、就绪布尔组合、nfds 边界校验 —— 喂 fake 状态表（rd/wr 布尔）即可在宿主断言回写。 | 真实 NIC rxlen/active 轮询、阻塞与超时唤醒、与 Links `threads[]` 索引对齐、文件/管道就绪源。 | 宿主纯函数 harness：fake fds 状态表 + 位掩码输入，断言输出掩码与计数。 |
+| 1 | **dup / dup2 / dup3 别名**（41 / 63 / 330） | 已实现：`lx_copy_slot` 拷贝 used/wr/sock/pipe/pidx/off/path 元数据；`lx_close_slot` 里 socket 别名在末引用（其余槽无同名 socket）才 `net_tcp_reset()`，管道 peer 末引用才释放缓冲（task.c:2049-2055）。 | 槽位元数据拷贝一致性、两槽读写同源、close 原槽不影响别名、pipe buffer 最后引用才释放 —— 可用宿主模型先验。 | socket 别名与真实 TCP 上下文生命周期、ring3 下 dup/close 交错、CLOEXEC 标志（330 flags 当前忽略）。 | -m32 freestanding C 单测（仿 `tests/host/*.c`），task 槽数组 + fake 后端注入；不触 NIC。 |
+| 2 | **select / poll 就绪判定**（142 / 82 / 168） | 已实现：socket 可读 = 接收缓冲非空或对端 FIN/半关闭（EOF），可写 = TCP active；管道读端按余量、写端按容量回写就绪；非就绪位清出 fdset；返回就绪数。未用槽/普通文件槽不报告就绪；**timeout 参数未消费**；poll 限 nfds ≤16。 | fdset 位置位/清位/计数、就绪布尔组合、nfds 边界校验 —— 喂 fake 状态表（rd/wr 布尔）即可在宿主断言回写。 | 真实 NIC rxlen/active 轮询、阻塞与超时唤醒、与 Links `threads[]` 索引对齐、文件/管道就绪源。 | 宿主纯函数 harness：fake fds 状态表 + 位掩码输入，断言输出掩码与计数。 |
 | 3 | **sendmsg / recvmsg iovec**（370 / 372） | **ENOSYS**（task.c:2506-2508 与 socketpair/accept4 同组桩）。 | 尚未实现；msghdr/iov 解析循环可参照 readv/writev 先在宿主模型上做设计与字段布局校验；落地后 iov 拷贝段可宿主 harness 化。 | 真实 socket 报文边界、辅助控制 Ancillary data（SCM_RIGHTS 等）、带外数据。 | 实现后补：先宿主 iov 解析单测，报文语义留 QEMU。 |
 | 4 | **writev / readv 分散聚集 IO**（146 / 145） | 已实现：iovcnt ≤16，零长 iov 跳过，部分写/读中断累计总量；fd 1/2 走 VGA；socket 槽走 EBADF；单条 iov 上限 16 KiB。 | iov 遍历、边界（iovcnt 上下限）、零长跳过、部分量中断与总量记账 —— fake user buffer + fake 后端可宿主覆盖，结构与 write/read 同构。 | VGA 实际帧缓冲输出、文件系统真实落盘、socket 后端行为。 | -m32 freestanding 或 ce_sim 扩展 fake 后端；VGA/FS 后端留客态回归。 |
-| 5 | **EOF=0 映射**（read 返 0 语义） | 文件读 EOF：`fs_read_at` 返回 0 → read 返 0（已覆盖）。**LX 管道**：空读返 `-EAGAIN(-11)`；写端关闭未置 EOF 标志，读端排干后仍拿 -EAGAIN，不会收到 0；无 peer-closed 状态位。 | 管道槽位 + open/closed 标志状态机（close → EOF 迁移、排干后返 0）可宿主模型先验；文件 EOF 路径已有 file fixture 覆盖。 | 跨任务管道：读端阻塞唤醒、写端退出/崩溃后的 EOF 传播、与 waitqueue 交互。 | 宿主状态机单测验标志迁移与返回值；阻塞唤醒与跨任务生命周期留 QEMU。 |
+| 5 | **EOF=0 映射**（read 返 0 语义） | 文件读 EOF：`fs_read_at` 返回 0 → read 返 0（已覆盖）。**LX 管道**：写端关闭置 `open_w=0` 并唤醒等待读者；读端排干后 read 返 0（EOF）；read 就绪位按缓冲余量，EOF 由 read 返回 0 表达。 | 管道槽位 + open_w 标志状态机（close → EOF 迁移、排干后返 0）可宿主模型先验；文件 EOF 路径已有 file fixture 覆盖。 | 跨任务管道：读端阻塞唤醒、写端退出/崩溃后的 EOF 传播、与 waitqueue 交互。 | 宿主状态机单测验标志迁移与返回值；阻塞唤醒与跨任务生命周期留 QEMU。 |
 
 ## 小结
 

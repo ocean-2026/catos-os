@@ -219,3 +219,5 @@ CE 应用、工具链、构建脚本与自有文档，版权行 `Copyright 2026 
   - stb_image（public domain / MIT, Copyright (c) 2017 Sean Barrett）
   - GNU Unifont 位图（GPLv2+ 字体嵌入例外 / SIL OFL 1.1 双选）
   - IBM VGA / CP437 位图（事实公有领域，见审计报告）
+  - DejaVu / Liberation Sans 子集 TTF（Bitstream Vera 式许可 / SIL OFL 1.1，
+    未编入镜像；许可文本见 `legal/DEJAVU-LICENSE.txt`、`legal/LIBERATION-LICENSE.txt`）
