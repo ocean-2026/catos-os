@@ -13,10 +13,35 @@
 # 用法：
 #   sh tools/gate_all.sh            # 构建 + 跑全部门禁
 #   sh tools/gate_all.sh --no-build # 不构建，只跑门禁（用现有 kernel.pe）
+#   PARALLEL=2 sh tools/gate_all.sh --no-build --subset "locktest kinds"
+#                                   # 仅白名单无状态门后台并行；默认 PARALLEL=1 串行
 #
 # 产物：artifacts/gate/<YYYYmmdd-HHMMSS>/{sha.txt,e3.log,vprobe.log,pixel.log,drag.log,
 #        stack-<group>.log,dedup.log,link.log,SUMMARY.txt}
 # 退出码：0 = 全绿且 sha 一致；非 0 = 有门禁红、缺失或 sha 不一致。
+#
+# ---- 改动 → 门禁映射表（改哪类代码挑哪几门，子集一律 --no-build --subset 复用既有 ISO）----
+# 子集门禁不许重复 `build.sh iso`：先用既有 kernel.pe/catos.iso/catos_disk.img 跑点名门；
+# 只有全量整轮才在入口先构建。映射（21 门全集见上）：
+#
+#   改动面                        | 对应门
+#   ------------------------------+--------------------------------------------------
+#   CE 编译器 / e3 回归 / 基础探针 | ce e3 vprobe
+#   内核锁 / 等待队列 / 任务栈     | locktest stack-stack stack-region stack-flip
+#                                 | stack-ztwo stack-window stack-menu
+#   GUI 内容 / 桌面 / 动画 / 登录  | pixel drag dedup kinds animcontent bootlogin
+#   音频（WAV 闭环 / 截断重采样）  | playwav playedge
+#   多核 AP 起核                   | smp
+#   网络 / link 布局 / notify      | link netproof
+#
+# ---- 并行审计（v298-efficiency，保守默认串行）-------------------------------------
+# PARALLEL=1（默认）：全部门禁串行，判决口径与历史完全一致。
+# PARALLEL=2：仅下列无状态门可后台并行（只读 ISO、私有串口/monitor 口、不挂共享盘、
+#             无音频/网络/多核占用）；其余门先 drain 回收后台门再串行。核数 <2 或可用
+#             内存 <640 MiB 时自动回退 PARALLEL=1。逐探针只读/共享状态分类见
+#             artifacts/review/v298-efficiency/REPORT.md §并行审计。
+#   可并行白名单：link（宿主侧 PE 布局检查，不起客户机）locktest kinds dedup drag
+#   保持串行：ce e3 vprobe pixel stack-* playwav playedge smp netproof animcontent bootlogin
 
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -31,6 +56,7 @@ DO_BUILD=1
 FINALIZE=0
 OUT_OVERRIDE=""
 SUBSET=""
+PARALLEL=${PARALLEL:-1}
 while [ $# -gt 0 ]; do
     case "$1" in
         --no-build) DO_BUILD=0;;
@@ -121,20 +147,82 @@ want() {  # want <gate>：本次只跑 --subset 点名的门禁；未给 subset 
     case " $SUBSET " in *" $1 "*) return 0;; esac
     return 1
 }
-run() {  # run <logname> <secs> <cmd...>
-    name=$1; secs=$2; shift 2
-    stamp "$name"
-    timeout -k 5 "$secs" "$@" >> "$OUT/$name.log" 2>&1
-    rc=$?
-    if [ "$rc" -eq 0 ]; then
-        echo "GREEN $name"
+# ---- 并行调度（v298-efficiency）：默认串行；PARALLEL=2 仅白名单无状态门后台并行 ----
+# 资源不足回退：核数 <2 或可用内存 <640 MiB → CONC=1（全串行，与历史口径一致）。
+CONC=$PARALLEL
+if [ "$CONC" -gt 1 ]; then
+    NP=$(nproc 2>/dev/null || echo 1)
+    [ "$NP" -lt 2 ] && CONC=1
+    AMEM=$(free -m 2>/dev/null | awk '/Mem:/{print $7}')
+    [ -n "$AMEM" ] && [ "$AMEM" -lt 640 ] && CONC=1
+fi
+
+# parallel_ok <gate>：只读 ISO、私有串口/monitor 口、无共享盘/音频/网络/多核占用。
+parallel_ok() {
+    case "$1" in
+        link|locktest|kinds|dedup|drag) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+RUNNING=0
+JOBS="$OUT/.jobs"
+: > "$JOBS"
+
+record() {  # record <name> <rc>：GREEN/RED 汇总，RED 写日志自带失败标记
+    # 私有变量 rec_name/rec_rc：不得复用全局 name/rc，否则 drain 回收时会污染
+    # 后续串行分支读到的门名（v298-batch 并行串门缺陷，见 evidence-1st-parallel/）。
+    rec_name=$1; rec_rc=$2
+    if [ "$rec_rc" -eq 0 ]; then
+        echo "GREEN $rec_name"
     else
         # 2026-12-10 合并轮：把失败写进日志本身。旧逻辑只把 RED 打到 stdout，
         # ce 这类"脚本内部打印 PASS 片段 + 退出码 1"的门（A11 pipe-abuse C5）
         # 在 --finalize 的内容校验里看不见 → 假绿。日志必须自带失败标记。
-        { echo "RESULT=FAIL"; echo "gate $name rc=$rc"; } >> "$OUT/$name.log"
-        echo "RED   $name (rc=$rc)"
-        FAILS="$FAILS $name"
+        { echo "RESULT=FAIL"; echo "gate $rec_name rc=$rec_rc"; } >> "$OUT/$rec_name.log"
+        echo "RED   $rec_name (rc=$rec_rc)"
+        FAILS="$FAILS $rec_name"
+    fi
+}
+
+run() {  # run <logname> <secs> <cmd...>：串行执行 + 即时汇总
+    run_name=$1; run_secs=$2; shift 2
+    stamp "$run_name"
+    timeout -k 5 "$run_secs" "$@" >> "$OUT/$run_name.log" 2>&1
+    record "$run_name" $?
+}
+
+run_async() {  # run_async <logname> <secs> <cmd...>：后台执行，rc 落独立 rc 文件
+    async_name=$1; async_secs=$2; shift 2
+    stamp "$async_name"
+    async_rcfile="$OUT/.rc-$async_name"
+    : > "$async_rcfile"
+    ( timeout -k 5 "$async_secs" "$@" >> "$OUT/$async_name.log" 2>&1
+      echo $? > "$async_rcfile" ) &
+    echo "$async_name $async_rcfile" >> "$JOBS"
+    RUNNING=$((RUNNING + 1))
+}
+
+drain() {  # 回收全部后台门，按作业登记序逐条 record（首行 sha / SUMMARY / logcheck 口径不变）
+    if [ "$RUNNING" -gt 0 ]; then
+        wait
+        while read -r dr_jname dr_jrc; do
+            [ -n "$dr_jname" ] || continue
+            dr_jrcv=$(cat "$dr_jrc" 2>/dev/null || echo 1)
+            record "$dr_jname" "$dr_jrcv"
+        done < "$JOBS"
+        : > "$JOBS"
+        RUNNING=0
+    fi
+}
+
+gate_simple() {  # gate_simple <name> <secs> <cmd...>：白名单且并发未满 → 后台；否则 drain 串行
+    gs_name=$1; gs_secs=$2; shift 2
+    if [ "$CONC" -gt 1 ] && parallel_ok "$gs_name" && [ "$RUNNING" -lt "$CONC" ]; then
+        run_async "$gs_name" "$gs_secs" "$@"
+    else
+        drain
+        run "$gs_name" "$gs_secs" "$@"
     fi
 }
 
@@ -173,18 +261,19 @@ if [ "$FINALIZE" != "1" ] && [ -z "$SUBSET" ]; then FULLSET_RUN=1; fi
 
 # ce 门 = 单源检查 + J8 N2/N4(A11 管道 24s + A16 坏 PE 124s)
 #         + J8 N5(坏 FAT 链全卷 fsck，约 100s)
-want ce      && run ce     600  python3 tests/ce_gate.py "$ISO" "$OUT/ce-j8"
+want ce      && gate_simple ce     600  python3 tests/ce_gate.py "$ISO" "$OUT/ce-j8"
 # v2.83.19：ISO 默认条目改成安装向导后，文本门禁要先等 IB:ui-open 再 Esc+Enter
 # 退出向导回 shell（约 +35 s 墙钟），120 s 会把正常流程判成超时，故放宽到 260 s。
-want e3 && run e3      260 python3 tests/e3_regress.py "$ISO"
+want e3 && gate_simple e3      260 python3 tests/e3_regress.py "$ISO"
 # v2.83 R16 P1：1024x768 下引导+format+10 例比 800x600 更慢，240s 会误报超时；
 # 实测手动 10/10 用时 >240s，故放宽到 420s（判据不变，只放宽墙钟）。
-want vprobe && run vprobe  420 python3 tests/vprobe_regress.py "$ISO"
+want vprobe && gate_simple vprobe  420 python3 tests/vprobe_regress.py "$ISO"
 # J7: mutex/waitqueue 探针（四条判据 LK: 行，kernel 内置命令 locktest）
-want locktest && run locktest 300 python3 tests/locktest_probe.py "$ISO"
+want locktest && gate_simple locktest 300 python3 tests/locktest_probe.py "$ISO"
 # pixel 门 = 桌面 golden 断言（dark 组）+ 标题条三色圆点采样断言（dots / dots-hc）。
 # dots 用像素量几何（直径 16±1、圆心距 20±1、右缘留白 8..10、三色落点），不靠 golden；
 # dots-hc 断言 HC 下"中心空 + 描边在 + 圆/方/菱三形状"。任一红则 pixel 门红。
+drain  # pixel 为有状态门（共享 scratch 样本盘 + 断点续跑态），先回收后台门
 if want pixel; then
     # v2.91.1: 断点续跑——已在本 OUT 的 pixel.log 里 RESULT=PASS 的组跳过（断言不变），
     # 适配宿主环境周期性清理长进程、单分片无法连续跑满 15 分钟的现状。
@@ -217,11 +306,12 @@ if want pixel; then
         FAILS="$FAILS pixel-content"
     fi
 fi
-want drag && run drag    240 python3 tests/gui_drag_probe.py
-want dedup && run dedup   240 python3 tests/gui_taskbar_dedup.py "$ISO"
-want kinds && run kinds   240 python3 tests/gui_kinds_probe.py "$ISO"
+want drag && gate_simple drag    240 python3 tests/gui_drag_probe.py
+want dedup && gate_simple dedup   240 python3 tests/gui_taskbar_dedup.py "$ISO"
+want kinds && gate_simple kinds   240 python3 tests/gui_kinds_probe.py "$ISO"
 # stack 必须分组跑：整篇 all 容易超过单命令上限；分组时其余组是 SKIP（rc=2），
 # 故加 --allow-skip 放行，再单独断言本组摘要必须是 GREEN —— 两道都要过。
+drain  # stack-* 端口族 4701-4709 跨组共享，整组串行
 for g in stack region flip ztwo window menu; do
     want "stack-$g" || continue
     stamp "stack-$g"
@@ -241,17 +331,18 @@ for g in stack region flip ztwo window menu; do
         esac
     fi
 done
-want link && run link     90 python3 "$K/tools/check_link_layout.py" "$PE" --strict
+want link && gate_simple link     90 python3 "$K/tools/check_link_layout.py" "$PE" --strict
 # v2.86/v2.87 新增三门：音频 WAV 闭环 / SMP AP 起核 / net-proof 实测
-want playwav  && run playwav  300 python3 tests/play_wav_gate.py
-want playedge && run playedge 300 python3 tests/play_wav_edge_gate.py
-want smp      && run smp      200 python3 tests/smp_gate.py
-want netproof && run netproof 200 python3 tests/net_proof_gate.py
+want playwav  && gate_simple playwav  300 python3 tests/play_wav_gate.py
+want playedge && gate_simple playedge 300 python3 tests/play_wav_edge_gate.py
+want smp      && gate_simple smp      200 python3 tests/smp_gate.py
+want netproof && gate_simple netproof 200 python3 tests/net_proof_gate.py
 # v2.87：内容动画门（逐子 stagger / ENTER 起点 / OVF_SCROLL 偏移 / 槽上限 / 零开销 / 幂等）
-want animcontent && run animcontent 320 python3 tests/anim_content_gate.py
+want animcontent && gate_simple animcontent 320 python3 tests/anim_content_gate.py
 # v2.88：开机动画 + 登录界面门（逐帧 pct/alpha、reduced 降级、登录交互自检、
 # 无参 gui 真登录进桌面、带参探针不拦截）
-want bootlogin && run bootlogin 260 python3 tests/boot_login_gate.py
+want bootlogin && gate_simple bootlogin 260 python3 tests/boot_login_gate.py
+drain  # 收尾回收全部后台门，再进 PARTIAL/finalize 判决
 
 # 分片模式：在收尾断言之前退出——PARTIAL 永不构成通过结论，也不做 14 门点名
 if [ "$FINALIZE" != "1" ] && [ "$FULLSET_RUN" != "1" ]; then

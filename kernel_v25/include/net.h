@@ -84,6 +84,7 @@ void net_tcp_reset(void);
 /*   tear down the single client TCP context (close/shutdown); no FIN sent */
 int  net_tcp_active(void);
 int  net_tcp_rxlen(void);
+int  net_tcp_eof(void);
 /*   v2.96 G7: nonblocking client-side RX hooks for a future event loop.
  *   net_tcp_readable(): 1 when the single client context has buffered bytes.
  *   net_tcp_recv_nb(): drain whatever is buffered without polling/yielding;

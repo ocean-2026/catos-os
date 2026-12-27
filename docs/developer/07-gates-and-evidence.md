@@ -25,6 +25,30 @@
 
 为什么 stack 要拆六组：整篇一起跑会顶到单条命令时限，拆开后每组独立硬超时（挂死变 RED，而不是把整轮拖成“没有结论”）。组内其余组是 `SKIP`（rc=2），所以加 `--allow-skip` 放行，但**仍要求本组摘要出现 GREEN**——两道都要过。
 
+## 21 门全集与改动→门禁映射（v298-efficiency 更新）
+
+上表为早期 14 门快照；现行全集 21 门：
+`ce e3 vprobe locktest pixel drag dedup kinds stack-stack stack-region stack-flip
+stack-ztwo stack-window stack-menu link playwav playedge smp netproof animcontent bootlogin`
+（权威清单与超时以 `tools/gate_all.sh` 头部注释为准。）
+
+改动面 → 应跑子集（子集一律 `--no-build --subset <names>` 复用既有 ISO，**不重复 `build.sh iso`**）：
+
+| 改动面 | 对应门 |
+|---|---|
+| CE 编译器 / e3 回归 / 基础探针 | `ce e3 vprobe` |
+| 内核锁 / 等待队列 / 任务栈 | `locktest` `stack-stack` `stack-region` `stack-flip` `stack-ztwo` `stack-window` `stack-menu` |
+| GUI 内容 / 桌面 / 动画 / 登录 | `pixel` `drag` `dedup` `kinds` `animcontent` `bootlogin` |
+| 音频（WAV 闭环 / 截断重采样） | `playwav` `playedge` |
+| 多核 AP 起核 | `smp` |
+| 网络 / link 布局 / notify | `link` `netproof` |
+
+### 并行口径（保守，默认串行）
+
+- `PARALLEL=1`（默认）：全部门禁串行，判决口径与历史完全一致。
+- `PARALLEL=2`：仅无状态白名单门 `link locktest kinds dedup drag` 可后台并行；其余有状态门先 `drain` 回收后台门再串行。核数 <2 或可用内存 <640 MiB 自动回退串行。
+- 并行不改任何判决口径：每门日志首行 SHA、SUMMARY 判决、`gate_logcheck` 内容校验、`--finalize` 点名核对均保持原样。逐探针只读/共享状态分类见 `artifacts/review/v298-efficiency/REPORT.md` §并行审计。
+
 ## 四种跑法
 
 ```

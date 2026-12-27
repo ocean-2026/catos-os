@@ -43,7 +43,12 @@ for the next step.</p>
 </body></html>
 """
 
-EXPECT_DEFAULT = "LINKS_HTTP_OK 12345,TableRow123,https://example.com/next-page,CATOS_LINKS_HTTP_TITLE"
+# Body-traversal assertions only. The <head><title> text is intentionally
+# omitted: upstream links-2.30 -dump marks <title> INVISIBLE (html.c:1315-1319)
+# and filters invisible fragments before the text stream (html.c:667/763), so the
+# title never reaches stdout. It is NOT a kernel/probe gap; PAGE keeps its <title>
+# unchanged and we do not assert it on body traversal.
+EXPECT_DEFAULT = "LINKS_HTTP_OK 12345,TableRow123,https://example.com/next-page"
 
 
 class Handler(http.server.BaseHTTPRequestHandler):

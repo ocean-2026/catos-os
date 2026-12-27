@@ -99,6 +99,14 @@ if [ "${PF_KSP_GUARD:-0}" = "1" ]; then
     echo "== PF:KS guard build: -DCATOS_PF_KSP_GUARD=1 =="
 fi
 
+# RX_TRACE=1: Links plain-HTTP fd/socket syscall breadcrumbs (v298-links-http2).
+# Diagnostic only; release builds leave this off and the #if CATOS_RX_TRACE lines
+# in task.c compile out.
+if [ "${RX_TRACE:-0}" = "1" ]; then
+    CFLAGS="$CFLAGS -DCATOS_RX_TRACE=1"
+    echo "== rx trace build: -DCATOS_RX_TRACE=1 =="
+fi
+
 # PF A/B 路径二分开关（默认关；仅诊断短路，不动产品主线逻辑）。
 # PF_AB_MOUSE=1: con_mouse_poll 入口直接 return；PF_AB_DIRTY=1: menu_paint_sel 内 mark_dirty 调用短路。
 if [ "${PF_AB_MOUSE:-0}" = "1" ]; then

@@ -13,6 +13,12 @@
 #include "../include/kstring.h"
 #include "../include/deflate.h"
 #include "../include/kvheap.h"
+#ifndef CATOS_RX_TRACE
+#define CATOS_RX_TRACE 0
+#endif
+#if CATOS_RX_TRACE
+#include "../include/serial_log.h"
+#endif
 extern volatile uint32_t timer_ticks;
 
 /* Provided by tls.c (linux-elf-l3 worktree): after a 3xx HTTPS reply it
@@ -314,6 +320,11 @@ int net_tcp_connect(const uint8_t *peer, uint16_t port) {
 }
 
 int net_tcp_send(const uint8_t *data, int len) {
+#if CATOS_RX_TRACE
+    ser_write("[tx] send len="); ser_hex("", (uint32_t)len);
+    for (int i = 0; i < len && i < 64; i++) ser_hex(" ", data[i]);
+    ser_write("\n");
+#endif
     tcp_do_send(0x18, data, (uint32_t)len);     /* PSH|ACK */
     return len;
 }
@@ -361,6 +372,11 @@ void net_tcp_reset(void) {
 
 int net_tcp_active(void) { return tcp.active; }
 int net_tcp_rxlen(void)  { return tcp.rcv_buf_len; }
+/* Clean EOF: a FIN (or half-close) has been received and recorded in
+ * TCP_FIN_WAIT.  Distinct from a never-connected socket (CLOSED) or a RST
+ * (CLOSED + err): the socket still reports readable so a final read returns
+ * 0 (Linux EOF) once the buffered bytes are drained. */
+int net_tcp_eof(void) { return tcp.state == TCP_FIN_WAIT; }
 
 /* v2.96 G7: nonblocking RX hooks for a future CE event loop / adapter.
  * These never poll the NIC and never yield: they only drain whatever the
@@ -399,6 +415,14 @@ static void tcp_handle(const uint8_t *ip, uint32_t iplen) {
     uint32_t seq  = rd32(t + 4);
     uint32_t ack  = rd32(t + 8);
     uint8_t  flags = t[13];
+#if CATOS_RX_TRACE
+    ser_write("[rx] tcp dport="); ser_hex("", dport);
+    ser_hex(" sport=", rd16(t + 0)); ser_hex(" fl=", flags);
+    ser_hex(" seq=", seq); ser_hex(" ack=", ack);
+    ser_hex(" st=", (uint32_t)tcp.state);
+    ser_hex(" rn=", tcp.rcv_next); ser_hex(" rl=", tcp.rcv_buf_len);
+    ser_hex(" act=", tcp.active); ser_write("\n");
+#endif
     /* v2.71: route sshd listener traffic to the server state machine */
     if (tcps.listening && dport == tcps.listen_port) {
         tcp_server_handle(ip, t, flags, seq, ack, seglen);
@@ -449,6 +473,20 @@ static void tcp_handle(const uint8_t *ip, uint32_t iplen) {
                     tcp.rcv_buf[tcp.rcv_buf_len + i] = t[20 + skip + i];
                 tcp.rcv_buf_len += (int)store;
                 tcp.rcv_next = dseq + store;     /* ACK only what we kept */
+#if CATOS_RX_TRACE
+                if (store > 0) {
+                    ser_write("[rx] data store="); ser_hex("", store);
+                    uint32_t hx = store > 24 ? 24 : store;
+                    for (uint32_t i = 0; i < hx; i++)
+                        ser_hex(" ", t[20 + skip + i]);
+                    if (store > 24) {
+                        ser_write(" ..");
+                        for (uint32_t i = store - 24; i < store; i++)
+                            ser_hex(" ", t[20 + skip + i]);
+                    }
+                    ser_write("\n");
+                }
+#endif
             }
             tcp_do_send(0x10, 0, 0);             /* ACK / window probe reply */
         }
@@ -1083,6 +1121,9 @@ int net_ping(const char *ipstr) {
 void net_rx_dispatch(const uint8_t *frame, uint32_t len) {
     if (len < 14) return;
     uint16_t type = rd16(frame + 12);
+#if CATOS_RX_TRACE
+    ser_write("[rx] eth type="); ser_hex("", type); ser_hex(" len=", len); ser_write("\n");
+#endif
     if (type == 0x0806) { arp_handle(frame, len); return; }
     if (type == 0x0800) {
         const uint8_t *ip = frame + 14;
