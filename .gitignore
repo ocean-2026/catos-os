@@ -203,3 +203,6 @@ artifacts/review/v298-p384/kat/vectors/
 
 # 门禁原始串口捕获（tests/locktest_probe.py 每次重写，字节级噪音，不入库；留存 curated gate.txt 与 evidence.md）
 artifacts/lock-1212/serial-locktest.txt
+
+# v2.98: showcase public-repo staging mirror (313 source copies) lives in the public repo, do not duplicate into main
+artifacts/review/v298-showcase/stage/
