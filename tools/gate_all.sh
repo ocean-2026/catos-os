@@ -170,44 +170,46 @@ JOBS="$OUT/.jobs"
 : > "$JOBS"
 
 record() {  # record <name> <rc>：GREEN/RED 汇总，RED 写日志自带失败标记
-    name=$1; rc=$2
-    if [ "$rc" -eq 0 ]; then
-        echo "GREEN $name"
+    # 私有变量 rec_name/rec_rc：不得复用全局 name/rc，否则 drain 回收时会污染
+    # 后续串行分支读到的门名（v298-batch 并行串门缺陷，见 evidence-1st-parallel/）。
+    rec_name=$1; rec_rc=$2
+    if [ "$rec_rc" -eq 0 ]; then
+        echo "GREEN $rec_name"
     else
         # 2026-12-10 合并轮：把失败写进日志本身。旧逻辑只把 RED 打到 stdout，
         # ce 这类"脚本内部打印 PASS 片段 + 退出码 1"的门（A11 pipe-abuse C5）
         # 在 --finalize 的内容校验里看不见 → 假绿。日志必须自带失败标记。
-        { echo "RESULT=FAIL"; echo "gate $name rc=$rc"; } >> "$OUT/$name.log"
-        echo "RED   $name (rc=$rc)"
-        FAILS="$FAILS $name"
+        { echo "RESULT=FAIL"; echo "gate $rec_name rc=$rec_rc"; } >> "$OUT/$rec_name.log"
+        echo "RED   $rec_name (rc=$rec_rc)"
+        FAILS="$FAILS $rec_name"
     fi
 }
 
 run() {  # run <logname> <secs> <cmd...>：串行执行 + 即时汇总
-    name=$1; secs=$2; shift 2
-    stamp "$name"
-    timeout -k 5 "$secs" "$@" >> "$OUT/$name.log" 2>&1
-    record "$name" $?
+    run_name=$1; run_secs=$2; shift 2
+    stamp "$run_name"
+    timeout -k 5 "$run_secs" "$@" >> "$OUT/$run_name.log" 2>&1
+    record "$run_name" $?
 }
 
 run_async() {  # run_async <logname> <secs> <cmd...>：后台执行，rc 落独立 rc 文件
-    name=$1; secs=$2; shift 2
-    stamp "$name"
-    rcfile="$OUT/.rc-$name"
-    : > "$rcfile"
-    ( timeout -k 5 "$secs" "$@" >> "$OUT/$name.log" 2>&1
-      echo $? > "$rcfile" ) &
-    echo "$name $rcfile" >> "$JOBS"
+    async_name=$1; async_secs=$2; shift 2
+    stamp "$async_name"
+    async_rcfile="$OUT/.rc-$async_name"
+    : > "$async_rcfile"
+    ( timeout -k 5 "$async_secs" "$@" >> "$OUT/$async_name.log" 2>&1
+      echo $? > "$async_rcfile" ) &
+    echo "$async_name $async_rcfile" >> "$JOBS"
     RUNNING=$((RUNNING + 1))
 }
 
 drain() {  # 回收全部后台门，按作业登记序逐条 record（首行 sha / SUMMARY / logcheck 口径不变）
     if [ "$RUNNING" -gt 0 ]; then
         wait
-        while read -r jname jrc; do
-            [ -n "$jname" ] || continue
-            jrc_v=$(cat "$jrc" 2>/dev/null || echo 1)
-            record "$jname" "$jrc_v"
+        while read -r dr_jname dr_jrc; do
+            [ -n "$dr_jname" ] || continue
+            dr_jrcv=$(cat "$dr_jrc" 2>/dev/null || echo 1)
+            record "$dr_jname" "$dr_jrcv"
         done < "$JOBS"
         : > "$JOBS"
         RUNNING=0
@@ -215,12 +217,12 @@ drain() {  # 回收全部后台门，按作业登记序逐条 record（首行 sh
 }
 
 gate_simple() {  # gate_simple <name> <secs> <cmd...>：白名单且并发未满 → 后台；否则 drain 串行
-    name=$1; secs=$2; shift 2
-    if [ "$CONC" -gt 1 ] && parallel_ok "$name" && [ "$RUNNING" -lt "$CONC" ]; then
-        run_async "$name" "$secs" "$@"
+    gs_name=$1; gs_secs=$2; shift 2
+    if [ "$CONC" -gt 1 ] && parallel_ok "$gs_name" && [ "$RUNNING" -lt "$CONC" ]; then
+        run_async "$gs_name" "$gs_secs" "$@"
     else
         drain
-        run "$name" "$secs" "$@"
+        run "$gs_name" "$gs_secs" "$@"
     fi
 }
 
