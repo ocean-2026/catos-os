@@ -6,10 +6,12 @@
  * wait, pipe and shell paths in task.c/shell.c are not changed.  Existing
  * syscall numbers keep their meaning; fork/exec/waitpid are appended slots.
  *
- *   fork()   : clone-variant child.  The user address space is copied page
- *              by page (image/bss/heap/stack/vsyscall), redirect fields and
- *              credentials are inherited.  The child resumes the same syscall
- *              return with eax=0; the parent receives the child tid.
+ *   fork()   : clone-variant child.  The user address space is shared
+ *              copy-on-write (v2.98 COW): writable present pages stay with
+ *              the same frame, mapped read-only in both spaces; a write
+ *              faults and the kernel breaks COW into a private copy.
+ *              Credentials are inherited.  The child resumes the same
+ *              syscall return with eax=0; the parent receives the child tid.
  *   exec()   : replace the current task's image in place (task_exec_into_
  *              current, shared loader), then enter the new entry frame
  *              directly -- the old image is abandoned.
@@ -31,22 +33,49 @@
  * task.c (kept local so this file does not reach that static array). */
 #define POSIX_KSTACK_SZ 8192u
 
-/* Copy every present, user-writable page from `src` into a freshly created
- * `dst` space, and mirror the VMA list.  Frames are duplicated (no COW):
- * single-core kernel, the child immediately execs in the test loop, and a
- * private copy avoids the shared-space cleanup hazard the thread path has
- * to special-case. */
+/* Clone the parent's user address space into `dst` (v2.98 fork COW).
+ *
+ * Present user-writable pages are NOT copied: parent and child share the same
+ * physical frame, mapped read-only in both spaces.  The first ring3 write to
+ * such a page faults on the present RO PTE; the fault path (vma.c) breaks
+ * COW -- allocates a private copy, remaps RW in the faulting space, and
+ * releases the shared frame.  Present read-only pages (code / vsyscall thunk)
+ * keep the old private-copy behavior: they are never written, so sharing
+ * them would add risk without a saving.
+ *
+ * The VMA list is mirrored node-for-node (writable flag preserved); the RO
+ * PTE state is the COW marker, the VMA flag still describes the region. */
 static int clone_user_space(task_t *dst, task_t *src) {
     for (uint32_t va = USER_IMAGE_BASE; va < USER_EXT_END; va += 4096u) {
         uint32_t pa = task_virt_to_phys(&src->space, va);
         if (!pa) continue;
         if (!task_page_is_user(&src->space, va)) continue;  /* supervisor mirror */
-        void *nf = kzalloc_frame();
-        if (!nf) return -12;
-        uint32_t npa = (uint32_t)nf;
-        memcpy((void *)npa, (void *)pa, 4096u);
-        if (task_map_page(&dst->space, va, npa, 1) != 0) {
-            frame_free(npa);
+
+        if (!task_pte_writable(&src->space, va)) {
+            /* RO page: private copy as before (no COW sharing).  Map the
+             * copy RW in the child, matching the pre-COW clone behavior. */
+            void *nf = kzalloc_frame();
+            if (!nf) return -12;
+            uint32_t npa = (uint32_t)nf;
+            memcpy((void *)npa, (void *)pa, 4096u);
+            if (task_map_page(&dst->space, va, npa, 1) != 0) {
+                frame_free(npa);
+                return -12;
+            }
+            continue;
+        }
+
+        /* RW page: share the frame.  Downgrade the parent PTE to RO first so
+         * a parent store also faults and breaks COW; then install the same
+         * frame RO in the child. */
+        frame_share(pa);
+        if (task_map_page(&src->space, va, pa, 0) != 0) {
+            frame_free(pa);                 /* undo share: parent untouched */
+            return -12;
+        }
+        if (task_map_page(&dst->space, va, pa, 0) != 0) {
+            task_map_page(&src->space, va, pa, 1);  /* restore parent RW */
+            frame_free(pa);                 /* undo share */
             return -12;
         }
     }

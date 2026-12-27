@@ -102,11 +102,23 @@ void paging_sync_lfb_dir(uint32_t dir_phys) {
  * words (128 KiB BSS).  Only frames_base..mem_top are ever touched. */
 #define FRAME_MAX   (MAX_PHY / 4096u)
 
+/* COW per-frame reference count (v2.98 fork COW).  One byte per managed
+ * frame: a frame from frame_alloc() starts at 1; fork() shares it with
+ * frame_share(); the last holder releases through frame_free(), which only
+ * returns the frame to the bitmap when the count drops to zero.  The table
+ * is bounded to the 512 MiB guest ceiling the CI guests use (-m 128/256);
+ * a frame outside that window is treated as single-owned, preserving the
+ * pre-COW direct-free behavior.  MAX_TASKS=16 keeps the count well inside
+ * a uint8. */
+#define COW_RAM_CEILING  (512u << 20)
+#define COW_FRAME_MAX    (COW_RAM_CEILING / 4096u)
+
 static uint32_t frames_base;                  /* first managed frame   */
 static uint32_t frames_count;
 static uint32_t mem_top;                     /* exclusive allocator bound  */
 static uint32_t map_top;                     /* end of identity-mapped PSE window */
 static uint32_t bitmap[FRAME_MAX / 32u];
+static uint8_t  cow_ref[COW_FRAME_MAX];
 
 static void mark_frame(uint32_t pa, int used) {
     uint32_t idx = (pa - frames_base) >> 12;
@@ -115,19 +127,53 @@ static void mark_frame(uint32_t pa, int used) {
     else      bitmap[idx >> 5] &= ~(1u << (idx & 31));
 }
 
+/* frame index into the refcount table, or -1 if the frame is outside the
+ * managed range / the refcount ceiling (treated as single-owned). */
+static int cow_idx(uint32_t pa) {
+    if (pa < frames_base || pa >= mem_top) return -1;
+    uint32_t idx = (pa - frames_base) >> 12;
+    if (idx >= frames_count || idx >= COW_FRAME_MAX) return -1;
+    return (int)idx;
+}
+
 uint32_t frame_alloc(void) {
     for (uint32_t i = 0; i < frames_count; i++) {
         if (!(bitmap[i >> 5] & (1u << (i & 31)))) {
             bitmap[i >> 5] |= 1u << (i & 31);
+            if (i < COW_FRAME_MAX) cow_ref[i] = 1u;
             return frames_base + (i << 12);
         }
     }
     return 0;
 }
 
+/* Give up one reference to `pa`.  The frame leaves the bitmap only when the
+ * last reference drops; a frame still mapped by another address space stays
+ * resident.  Kept as the existing frame_free() entry point so every legacy
+ * free site (task teardown, munmap, failed map, cache/heap release) picks up
+ * the release semantics unchanged. */
 void frame_free(uint32_t pa) {
     if (pa < frames_base || pa >= mem_top) return;
+    int i = cow_idx(pa);
+    if (i >= 0) {
+        if (cow_ref[i] == 0u) return;          /* already free: defensive */
+        cow_ref[i]--;
+        if (cow_ref[i] != 0u) return;           /* another space still holds it */
+    }
     mark_frame(pa, 0);
+}
+
+/* Fork sharing: record that another address space maps this frame. */
+void frame_share(uint32_t pa) {
+    int i = cow_idx(pa);
+    if (i < 0) return;
+    if (cow_ref[i] < 255u) cow_ref[i]++;
+}
+
+/* Current reference count of `pa` (1 when untracked / single-owned). */
+uint8_t frame_ref(uint32_t pa) {
+    int i = cow_idx(pa);
+    return (i < 0) ? 1u : cow_ref[i];
 }
 
 /* ---- kernel paging init ------------------------------------------------ */
@@ -398,6 +444,16 @@ int task_page_is_user(task_space_t *s, uint32_t vaddr) {
     if (!t) return 0;
     uint32_t pte = (vaddr >> 12) & 0x3FF;
     return (t[pte] & 0x005u) == 0x005u;   /* present + user */
+}
+
+/* COW: is the PTE present with the RW bit set?  A present user RO page
+ * (P|US, no RW) is a COW/sharing candidate's counterpart and must not be
+ * treated as writable by the fork clone loop. */
+int task_pte_writable(task_space_t *s, uint32_t vaddr) {
+    uint32_t *t = pt_for(s, vaddr);
+    if (!t) return 0;
+    uint32_t pte = (vaddr >> 12) & 0x3FF;
+    return (t[pte] & 0x003u) == 0x003u;    /* present + RW */
 }
 
 void task_space_destroy(task_space_t *s) {
