@@ -15,6 +15,7 @@
 #include "paging.h"
 #include "serial_log.h"
 #include "vga.h"
+#include "kstring.h"
 
 /* ---- PCI config (bare 0xCF8/0xCFC) ---------------------------------- */
 static uint32_t pci_read(uint8_t bus, uint8_t dev, uint8_t fn, uint8_t off) {
@@ -101,6 +102,25 @@ static uint32_t ahci_ctrl_bar[AHCI_MAX_CTRL];
 static uint32_t ahci_ctrl_pi[AHCI_MAX_CTRL];
 static int      ahci_nctrl  = 0;
 static int      ahci_stopped = 0;
+
+/* Per-port record filled by probe_port().  The command frames below are
+ * retained for the S2 DMA command path; they are not wired to any block
+ * device yet.  The ATA PIO path remains the only active disk backend. */
+#define AHCI_MAX_PORT 8
+typedef struct {
+    uint32_t bar;
+    uint8_t  port;
+    uint8_t  present;
+    uint32_t sectors;
+    char     model[41];
+    uint32_t cl;   /* command list frame  (physical) */
+    uint32_t fis;  /* FIS receive frame   (physical) */
+    uint32_t ct;   /* command table frame (physical) */
+    uint32_t buf;  /* IDENTIFY data frame (physical) */
+} ahci_port_t;
+
+static ahci_port_t g_port[AHCI_MAX_PORT];
+static int         g_nport = 0;
 
 /* Poll until (v & mask) == want, up to ~2e6 reads.  PIT-free so the probe
  * can run before/after interrupts without depending on timer_ticks. */
@@ -217,6 +237,21 @@ static void probe_port(uint32_t bar, int ctrl, int port) {
     uint32_t lo = (uint32_t)id[100] | ((uint32_t)id[101] << 16);
     uint32_t hi = (uint32_t)id[102] | ((uint32_t)id[103] << 16);
     uint32_t sectors = (hi == 0) ? lo : 0;
+
+    if (g_nport < AHCI_MAX_PORT) {
+        ahci_port_t *ps = &g_port[g_nport];
+        ps->bar     = bar;
+        ps->port    = (uint8_t)port;
+        ps->present = 1;
+        ps->sectors = sectors;
+        memcpy(ps->model, model, 40);
+        ps->model[40] = 0;
+        ps->cl  = (uint32_t)cl;
+        ps->fis = (uint32_t)fis;
+        ps->ct  = (uint32_t)ct;
+        ps->buf = (uint32_t)buf;
+        g_nport++;
+    }
 
     omsg("ahci: disk ctrl "); odec((uint32_t)ctrl);
     omsg("/port "); odec((uint32_t)port);
@@ -363,3 +398,32 @@ int ahci_stop_all(void) {
 }
 
 int ahci_is_stopped(void) { return ahci_stopped; }
+
+/* ---- Block-backend skeleton (S1/S2 boundary) --------------------------
+ * The probe above records controller/port state but registers no block
+ * device.  The transfer entry points below are stubs for the S2 READ/WRITE
+ * DMA EXT path: they validate nothing but slot bounds and return -1.  The
+ * ATA PIO driver stays the only disk backend that FAT can reach; wiring
+ * these to the block layer is a later, gate-probed step. */
+
+int ahci_disk_count(void) { return g_nport; }
+
+const char *ahci_disk_model(int i) {
+    if (i < 0 || i >= g_nport) return "";
+    return g_port[i].model;
+}
+
+uint32_t ahci_disk_sectors(int i) {
+    if (i < 0 || i >= g_nport) return 0;
+    return g_port[i].sectors;
+}
+
+int ahci_read_sectors(int ctrl, int port, uint32_t lba, uint8_t count, void *buf) {
+    (void)ctrl; (void)port; (void)lba; (void)count; (void)buf;
+    return -1;   /* S2: READ DMA EXT command path not wired */
+}
+
+int ahci_write_sectors(int ctrl, int port, uint32_t lba, uint8_t count, const void *buf) {
+    (void)ctrl; (void)port; (void)lba; (void)count; (void)buf;
+    return -1;   /* S2: WRITE DMA EXT command path not wired */
+}
