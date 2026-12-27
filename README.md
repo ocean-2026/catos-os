@@ -38,7 +38,7 @@ qemu-system-i386 -cdrom catos-v2.97.0.iso -m 256 -hda catos_disk.img
 
 | 域 | 现状 |
 |---|---|
-| 进程与内存 | 多任务、spawn/wait、管道、`>`/`>>` 重定向、ELF32 PIE + ASLR；Linux-ABI 加载器含 mmap/mprotect/munmap、`posix fork/exec/waitpid`。⚠️ fork 仍整页复制（无 COW）、`MAX_TASKS=16`、匿名 `mmap2` 有 `-ENOMEM` 缺陷 |
+| 进程与内存 | 多任务、spawn/wait、管道、`>`/`>>` 重定向、ELF32 PIE + ASLR；Linux-ABI 加载器含 mmap/mprotect/munmap、`posix fork/exec/waitpid`。⚠️ fork 仍整页复制（无 COW）、`MAX_TASKS=32`、匿名 `mmap2` 有 `-ENOMEM` 缺陷 |
 | 文件系统 | FAT32（双 FAT、脏扇区增量写、mount 自检、只读全卷 `fsck`）；Unix 式 uid/gid/mode ACL；MBR 分区。⚠️ 无 GPT、无事务日志 |
 | 用户与权限 | `/etc/passwd` 多用户、7 位能力位（CAP_NET/KILL/FSADMIN/AUDIO/USERADM/DEVICE/SYS）、`su`/`login`/`useradd`/`chmod`/`chown`/`caps` |
 | 图形桌面 | 800×600 24bpp，双后端（QEMU/Bochs VBE、VMware SVGA II 32bpp）；块化桌面（块树几何、层叠、脏位、合成单写者、画布唯一像素出口）；三套主题（Original/Fresh/Upstream）+ 高对比、四形光标、任务栏/开始菜单、任务管理器（PCB + GUI 会话合并）、玻璃合成零损伤跳帧 |
@@ -79,13 +79,13 @@ sh tools/gate_all.sh --no-build  # 不构建，用现有 kernel.pe 只跑门禁
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | **v2.98（当前批）** | HTTPS / Links 收口：P-384 验签、Links 原生 HTTPS、HTTP 第二丢包点、GUI 浏览器解阻断、客态 SAN 真负例 | 🚧 进行中 |
-| **中期（非 64 位追平）** | 内存与进程基础（R-1b mmap2、COW fork、`MAX_TASKS=32`、多 fd 事件循环）、存储（AHCI 读写 / GPT / USB MSC / 网卡补齐）、工具链（cc 406/406、glib-lite v2） | 待办 |
+| **中期（非 64 位追平）** | 内存与进程基础（R-1b mmap2、COW fork、多 fd 事件循环）、存储（AHCI 读写 / GPT / USB MSC / 网卡补齐）、工具链（cc 406/406、glib-lite v2） | 待办 |
 | **远期一：Northstar** | 长期目标，不是放弃项。按 Tier 推进：Tier-0 `datetime.c` ✅ → Tier-1 七个逐字文件 → Tier-2 子系统（G1 libc 类型 / G2 GLib 兼容 / G7 事件循环）→ Tier-3 最小可用浏览器。当前只保证 Tier-0 口径不回退 | 📈 分阶段 |
 | **远期二：64 位** | 进入条件：**非 64 位 P0/P1 追平 + 用户放行**。第一步不是写代码，是架构选型 ADR：32 位内核 + 64 位 ring3 桥（上游已验证）vs 整体 x86_64 迁移 | ⏳ 门槛未到 |
 
 ## 已知限制（诚实清单）
 
-- **进程**：无 COW（fork 整页复制）、`MAX_TASKS=16`、匿名 `mmap2` 会返回 `-ENOMEM`
+- **进程**：无 COW（fork 整页复制）、`MAX_TASKS=32`、匿名 `mmap2` 会返回 `-ENOMEM`
 - **网络**：GUI 浏览器**主动阻断 `https://`**（CLI `curl`/`webdump` 已支持真站验证）；PCnet 大响应（>5 KB）丢段；TLS 1.3 未做
 - **存储**：AHCI 仅只读探测（系统盘走 ATA PIO）、无 GPT、无 USB MSC
 - **图形**：仅 BMP/PPM 解码；TTF 已解析但未接 GUI；固定 800×600

@@ -26,7 +26,8 @@
 #include "hw.h"
 #include "keyboard.h"
 
-#define TM_MAX_ROWS 16
+/* 行快照上限与任务槽位数对齐（PCB 枚举 0..MAX_TASKS-1，GUI 会话另占槽位）。 */
+#define TM_MAX_ROWS 32
 #define TM_ROW_H    16
 #define TM_BODY_W   560
 #define TM_BODY_H   256
