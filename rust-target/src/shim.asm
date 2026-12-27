@@ -64,7 +64,7 @@ catos_mmap_anon:
     push   %esi
     push   %edi
     push   %ebp
-    mov    16(%esp), %ecx          /* len */
+    mov    20(%esp), %ecx          /* len（cdecl：4 次压栈后参数在 20(%esp)） */
     xor    %ebx, %ebx              /* addr = 0 */
     mov    $3, %edx                /* PROT_READ|PROT_WRITE */
     mov    $0x22, %esi             /* MAP_PRIVATE(0x2)|MAP_ANON(0x20) */
@@ -86,8 +86,8 @@ catos_munmap:
     push   %esi
     push   %edi
     push   %ebp
-    mov    16(%esp), %ebx          /* addr */
-    mov    20(%esp), %ecx          /* len */
+    mov    20(%esp), %ebx          /* addr（cdecl：4 次压栈后 arg1 在 20(%esp)） */
+    mov    24(%esp), %ecx          /* len（arg2 在 24(%esp)） */
     mov    $91, %eax
     int    $0x80
     pop    %ebp
