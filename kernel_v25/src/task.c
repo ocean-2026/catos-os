@@ -56,6 +56,15 @@
 #define CATOS_PF_KSP_GUARD 0
 #endif
 
+/* CATOS_RX_TRACE: off-by-default diagnostic breadcrumbs for the Links
+ * plain-HTTP trace round (v298-links-http2).  Build with RX_TRACE=1 (build.sh
+ * maps it to -DCATOS_RX_TRACE=1).  Every line added under this guard is a
+ * read-only COM1 record; it never changes control flow or return values.
+ * Delivery build compiles this out; the macro stays 0 in the release tree. */
+#ifndef CATOS_RX_TRACE
+#define CATOS_RX_TRACE 0
+#endif
+
 #ifdef CATOS_BENCH
 #include "perf.h"    /* perf_now(): bench-only rdtsc split timing */
 #endif
@@ -72,6 +81,7 @@ extern int  net_tcp_recv(uint8_t *buf, int max, long ticks);
 extern void net_tcp_reset(void);
 extern int  net_tcp_active(void);
 extern int  net_tcp_rxlen(void);
+extern int  net_tcp_eof(void);
 /* SAK 安全模式：活动期间 CE 事件轮询过滤按键（src/gui/sak.c）。 */
 extern int  gui_sak_active(void);
 extern int  net_up(void);
@@ -1835,6 +1845,28 @@ static int lx_fd_slot(int fd) {
     return fd - LX_FD_BASE;
 }
 
+#if CATOS_RX_TRACE
+/* Read-only fd-slot state dump for the Links HTTP trace round.  Nothing here
+ * alters slot state; kept under the RX_TRACE guard so release builds omit it. */
+static void lx_rx_trace_fd(task_t *t, const char *tag, int fd) {
+    int s = lx_fd_slot(fd);
+    ser_write("[rx] "); ser_write(tag);
+    ser_hex(" fd=", (uint32_t)fd);
+    if (s < 0) { ser_write(" slot=-1\n"); return; }
+    ser_hex(" s=", (uint32_t)s);
+    ser_hex(" u=", t->lx_used[s]);
+    ser_hex(" wr=", t->lx_wr[s]);
+    ser_hex(" sk=", t->lx_sock[s]);
+    ser_hex(" pi=", t->lx_pipe[s]);
+    ser_hex(" px=", t->lx_pidx[s]);
+    ser_write("\n");
+}
+static void lx_rx_trace_args(const char *tag, uint32_t a0, uint32_t a1, uint32_t a2) {
+    ser_write("[rx] "); ser_write(tag);
+    ser_hex(" b=", a0); ser_hex(" c=", a1); ser_hex(" d=", a2); ser_write("\n");
+}
+#endif
+
 /* Fill the i386 Linux `struct stat64` layout consumed by musl/glibc i386
  * (120 B): st_dev@0(8), __st_ino_truncated@12, st_mode@16, st_nlink@20,
  * st_uid@24, st_gid@28, st_rdev@32(8), st_size@44(8), st_blksize@52,
@@ -1906,6 +1938,9 @@ static int lx_recvfrom(task_t *t, int fd, uint32_t ubuf, int len) {
     if (len > (int)sizeof(e3_fr_buf[0])) len = (int)sizeof(e3_fr_buf[0]);
     int n = net_tcp_recv((uint8_t *)buf, len, 50);
     if (n > 0 && copy_to_user(t, (void *)ubuf, buf, (uint32_t)n) != 0) return -LX_EFAULT;
+    /* Clean peer FIN (EOF) maps to a 0 read, the Linux EOF convention; other
+     * failures (RST/error) keep their negative errno. */
+    if (n < 0 && net_tcp_eof()) return 0;
     return n;
 }
 
@@ -1954,6 +1989,11 @@ static int lx_vga_write(task_t *t, uint32_t ubuf, int len) {
         if (copy_from_user(t, b, (const void *)(ubuf + (uint32_t)total),
                            (uint32_t)n) != 0)
             return total ? total : -LX_EFAULT;
+#if CATOS_RX_TRACE
+        ser_write("[tx] vga len="); ser_hex("", (uint32_t)len);
+        for (int i = 0; i < n && i < 64; i++) ser_hex(" ", b[i]);
+        ser_write("\n");
+#endif
         vga_write_n(b, n, 1);
         total += n;
     }
@@ -1994,21 +2034,25 @@ static int lx_pipe_new(task_t *t, uint32_t ufds) {
     t->lx_pipe[ib] = 2; t->lx_pidx[ib] = (uint8_t)pi; t->lx_off[ib] = 0; t->lx_path[ib][0] = 0;
     int fds[2];
     fds[0] = LX_FD_BASE + ia; fds[1] = LX_FD_BASE + ib;
+#if CATOS_RX_TRACE
+    ser_write("[rx] pipe fds="); ser_hex("", fds[0]); ser_hex(" /", fds[1]); ser_write("\n");
+#endif
     if (copy_to_user(t, (void *)ufds, fds, 8) != 0) return -LX_EFAULT;
     return 0;
 }
 
 /* Release slot s with the same semantics as close(6): reset the TCP socket
- * if this slot holds one, drop the pipe buffer only when no other slot
- * still references the same pidx, then clear the slot fields.  Caller has
- * already validated the slot is in range and used.
- *
- * KNOWN GAP: sockets have no per-slot reference count yet — closing an
- * aliased second reference resets the single shared TCP context even when
- * the original reference is still open.  A "last reference resets" rule
- * (or per-slot refcount) is tracked in this branch's report; not built here. */
+ * only when no other slot still aliases the same socket context, drop the
+ * pipe buffer only when no other slot still references the same pidx, then
+ * clear the slot fields.  Caller has already validated the slot is in range
+ * and used. */
 static void lx_close_slot(task_t *t, int s) {
-    if (t->lx_sock[s]) net_tcp_reset();
+    if (t->lx_sock[s]) {
+        int other = 0;
+        for (int j = 0; j < LX_FD_SLOTS; j++)
+            if (j != s && t->lx_used[j] && t->lx_sock[j]) { other = 1; break; }
+        if (!other) net_tcp_reset();
+    }
     if (t->lx_pipe[s]) {
         int pi = t->lx_pidx[s];
         t->lx_pipe[s] = 0; t->lx_pidx[s] = 0;
@@ -2039,11 +2083,48 @@ static void lx_copy_slot(task_t *t, int src, int dst) {
     t->lx_path[dst][q] = 0;
 }
 
+/* Per-slot readiness snapshot for poll/select.  The netstack still serves a
+ * single shared TCP context, so socket slots read the global active/rxlen
+ * state; pipe slots are judged on their own buffer.  Unused slots and plain
+ * files report neither readable nor writable, so stale bits in the user
+ * fdset get cleared instead of being advertised as ready. */
+static void lx_slot_ready(task_t *t, int s, int *rd, int *wr) {
+    *rd = 0; *wr = 0;
+    if (!t->lx_used[s]) return;
+    if (t->lx_sock[s]) {
+        /* Readable while the receive buffer holds anything, or once the peer
+         * FIN/half-close has been recorded (EOF): buffered-but-unread bytes
+         * and the final EOF must both surface to poll/select so the guest can
+         * issue the closing read that returns 0.  A never-connected or RST
+         * socket is not reported readable. */
+        *rd = net_tcp_rxlen() > 0 || net_tcp_eof();
+        *wr = net_tcp_active();
+    } else if (t->lx_pipe[s] == 1) {
+        int pi = t->lx_pidx[s];
+        *rd = ((int)t->lx_plen[pi] - (int)t->lx_poff[pi]) > 0;
+    } else if (t->lx_pipe[s] == 2) {
+        int pi = t->lx_pidx[s];
+        *wr = ((int)t->lx_plen[pi] < LX_PIPE_CAP);
+    }
+}
+
 static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     uint32_t nr = f->eax;
     uint32_t a0 = f->ebx, a1 = f->ecx, a2 = f->edx;
     uint32_t a3 = f->esi, a4 = f->edi, a5 = f->ebp;
     (void)a4; (void)a5;
+#if CATOS_RX_TRACE
+    /* Entry breadcrumb for the fd/socket syscall families under trace. */
+    switch (nr) {
+    case 3: case 4: case 5: case 6: case 42: case 331:
+    case 41: case 63: case 330: case 102: case 359: case 362:
+    case 369: case 371: case 370: case 372: case 145: case 146:
+    case 168: case 142: case 82: case 295:
+        ser_write("[rx] enter nr="); ser_hex("", nr);
+        ser_hex(" b=", a0); ser_hex(" c=", a1); ser_hex(" d=", a2); ser_write("\n");
+        break;
+    }
+#endif
     switch (nr) {
     case 1:    /* exit */
     case 252:  /* exit_group */
@@ -2051,6 +2132,9 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         return 0;
     case 3: {  /* read(fd, buf, len) */
         int fd = (int)a0;
+#if CATOS_RX_TRACE
+        lx_rx_trace_fd(t, "read", fd);
+#endif
         if (fd == 0) return 0;
         int s = lx_fd_slot(fd);
         if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
@@ -2074,6 +2158,9 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     }
     case 4: {  /* write(fd, buf, len) */
         int fd = (int)a0;
+#if CATOS_RX_TRACE
+        lx_rx_trace_fd(t, "write", fd);
+#endif
         if (fd == 1 || fd == 2) return lx_vga_write(t, a1, (int)a2);
         int s = lx_fd_slot(fd);
         if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
@@ -2107,6 +2194,9 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         int flags = (int)a1;
         char p[FS_PATH_MAX];
         if (u2k_str(p, (const char *)a0, sizeof(p)) != 0) return -LX_EFAULT;
+#if CATOS_RX_TRACE
+        ser_write("[rx] open path="); ser_write(p); ser_write("\n");
+#endif
         int acc = flags & 3;                    /* 0=rd, 1=wr, 2=rw */
         int need = (acc == 0) ? PERM_READ : PERM_WRITE;
         if (fs_perm_check(p, t->uid, t->gid, need) != 0) return -LX_EACCES;
@@ -2118,12 +2208,18 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
             t->lx_sock[i] = 0; t->lx_pipe[i] = 0; t->lx_pidx[i] = 0; t->lx_used[i] = 1;
             if (t->lx_wr[i] && (flags & 512))      /* O_TRUNC */
                 fs_write_raw_mode(t->lx_path[i], "", 0, 0);
+#if CATOS_RX_TRACE
+            lx_rx_trace_fd(t, "open->", LX_FD_BASE + i);
+#endif
             return LX_FD_BASE + i;
         }
         return -LX_EMFILE;
     }
     case 6: {  /* close(fd) */
         int s = lx_fd_slot((int)a0);
+#if CATOS_RX_TRACE
+        lx_rx_trace_fd(t, "close", (int)a0);
+#endif
         if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
         lx_close_slot(t, s);
         return 0;
@@ -2133,6 +2229,9 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     }
     case 41: {  /* dup(oldfd) */
         int s = lx_fd_slot((int)a0);
+#if CATOS_RX_TRACE
+        lx_rx_trace_fd(t, "dup", (int)a0);
+#endif
         if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
         int d = -1;
         for (int i = 0; i < LX_FD_SLOTS; i++) {
@@ -2447,9 +2546,11 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     case 168: { /* poll(fds, nfds, timeout) */
         int nfds = (int)a1;
         if (nfds < 0 || nfds > 16) return -LX_EINVAL;
+        /* Drain pending NIC RX before evaluating readiness: otherwise incoming
+         * frames sit in the e1000 ring and never reach tcp.rcv_buf while the
+         * caller blocks in poll.  net_poll() keeps its <=4-frame RX throttle. */
+        if (net_up()) net_poll();
         uint32_t ready = 0;
-        int rd = net_tcp_active() && net_tcp_rxlen() > 0;
-        int wr = net_tcp_active();
         for (int i = 0; i < nfds; i++) {
             uint32_t e = a0 + (uint32_t)i * 8u;
             uint32_t fd = 0; uint16_t ev = 0;
@@ -2457,9 +2558,11 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
             if (copy_from_user(t, &ev, (void *)(e + 4u), 2) != 0) return -LX_EFAULT;
             int s = lx_fd_slot((int)fd);
             uint16_t rev = 0;
-            if (s >= 0 && t->lx_sock[s]) {
-                if (wr && (ev & 4)) rev |= 4;          /* POLLOUT */
-                if (rd && (ev & 1)) rev |= 1;         /* POLLIN  */
+            if (s >= 0 && t->lx_used[s]) {
+                int srd, swr;
+                lx_slot_ready(t, s, &srd, &swr);
+                if (swr && (ev & 4)) rev |= 4;          /* POLLOUT */
+                if (srd && (ev & 1)) rev |= 1;         /* POLLIN  */
             }
             if (copy_to_user(t, (void *)(e + 6u), &rev, 2) != 0) return -LX_EFAULT;
             if (rev) ready++;
@@ -2469,30 +2572,50 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     case 142: case 82: { /* _newselect / select: n, rfds, wfds, efds, timeout */
         int n = (int)a0;
         uint32_t ready = 0;
-        int rd = net_tcp_active() && net_tcp_rxlen() > 0;
-        int wr = net_tcp_active();
+#if CATOS_RX_TRACE
+        {
+            uint32_t r0 = 0, w0 = 0;
+            if (a1) copy_from_user(t, &r0, (const void *)a1, 4);
+            if (a2) copy_from_user(t, &w0, (const void *)a2, 4);
+            ser_write("[rx] select n="); ser_hex("", (uint32_t)n);
+            ser_hex(" r=", r0); ser_hex(" w=", w0); ser_write("\n");
+        }
+#endif
+        /* Drain pending NIC RX before evaluating readiness (same pacing as
+         * the poll case; net_poll() keeps its <=4-frame RX throttle). */
+        if (net_up()) net_poll();
         for (int s = 0; s < LX_FD_SLOTS; s++) {
-            if (!t->lx_used[s] || !t->lx_sock[s]) continue;
             int fd = LX_FD_BASE + s;
             if (fd >= n) break;
+            int srd, swr;
+            lx_slot_ready(t, s, &srd, &swr);
             uint32_t bit = 1u << (fd % 32);
-            uint32_t waddr = 0;
-            uint32_t w = 0;
             if (a1) {
-                waddr = a1 + (uint32_t)(fd / 32) * 4u;
+                uint32_t waddr = a1 + (uint32_t)(fd / 32) * 4u;
+                uint32_t w = 0;
                 if (copy_from_user(t, &w, (void *)waddr, 4) == 0 && (w & bit)) {
-                    if (rd) ready++;
+                    if (srd) ready++;
                     else { w &= ~bit; copy_to_user(t, (void *)waddr, &w, 4); }
                 }
             }
             if (a2) {
-                waddr = a2 + (uint32_t)(fd / 32) * 4u;
+                uint32_t waddr = a2 + (uint32_t)(fd / 32) * 4u;
+                uint32_t w = 0;
                 if (copy_from_user(t, &w, (void *)waddr, 4) == 0 && (w & bit)) {
-                    if (wr) ready++;
+                    if (swr) ready++;
                     else { w &= ~bit; copy_to_user(t, (void *)waddr, &w, 4); }
                 }
             }
         }
+#if CATOS_RX_TRACE
+        {
+            uint32_t r0 = 0, w0 = 0;
+            if (a1) copy_from_user(t, &r0, (const void *)a1, 4);
+            if (a2) copy_from_user(t, &w0, (const void *)a2, 4);
+            ser_write("[rx] select -> ready="); ser_hex("", ready);
+            ser_hex(" r=", r0); ser_hex(" w=", w0); ser_write("\n");
+        }
+#endif
         return (int)ready;
     }
     case 240: { /* futex(addr, op, val, ...): single-threaded no-op */
@@ -2516,12 +2639,21 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     case 365:  /* getsockopt(fd, level, optname, optval, optlen) */
         return lx_getsockopt(t, a3, a4);
     case 362: { /* connect(fd, sockaddr, addrlen) */
+#if CATOS_RX_TRACE
+        lx_rx_trace_fd(t, "connect", (int)a0);
+#endif
         return lx_connect(t, (int)a0, a1);
     }
     case 369: { /* sendto(fd, buf, len, flags, dest, addrlen) */
+#if CATOS_RX_TRACE
+        lx_rx_trace_fd(t, "sendto", (int)a0);
+#endif
         return lx_sendto(t, (int)a0, a1, (int)a2);
     }
     case 371: { /* recvfrom(fd, buf, len, flags, src, addrlen) */
+#if CATOS_RX_TRACE
+        lx_rx_trace_fd(t, "recvfrom", (int)a0);
+#endif
         return lx_recvfrom(t, (int)a0, a1, (int)a2);
     }
     case 102: { /* socketcall(call, args_ptr) */
@@ -2529,16 +2661,29 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         if (!a1) return -LX_EFAULT;
         uint32_t av[6];
         if (copy_from_user(t, av, (const void *)a1, 24) != 0) return -LX_EFAULT;
+#if CATOS_RX_TRACE
+        ser_write("[rx] socketcall call="); ser_hex("", call);
+        ser_hex(" v0=", av[0]); ser_hex(" v1=", av[1]); ser_hex(" v2=", av[2]); ser_write("\n");
+#endif
         switch (call) {
         case 1:  /* socket(domain, type, prot) */
             return lx_socket(t);
         case 3:  /* connect(fd, addr, len) */
+#if CATOS_RX_TRACE
+            lx_rx_trace_fd(t, "sc-connect", (int)av[0]);
+#endif
             return lx_connect(t, (int)av[0], av[1]);
         case 9:  /* send(fd, buf, len, flags) */
         case 11: /* sendto(fd, buf, len, flags, dest, len) */
+#if CATOS_RX_TRACE
+            lx_rx_trace_fd(t, "sc-send", (int)av[0]);
+#endif
             return lx_sendto(t, (int)av[0], av[1], (int)av[2]);
         case 10: /* recv(fd, buf, len, flags) */
         case 12: /* recvfrom(fd, buf, len, flags, src, len) */
+#if CATOS_RX_TRACE
+            lx_rx_trace_fd(t, "sc-recv", (int)av[0]);
+#endif
             return lx_recvfrom(t, (int)av[0], av[1], (int)av[2]);
         case 2:  /* bind */
         case 4:  /* listen */

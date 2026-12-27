@@ -1,0 +1,1 @@
+system@catos:/$ /bin/links-musl.elf -dump http://10.0.2.2:8123/test.html LINKS_HTTP_OK 12345 See https://example.com/next-page for the next step. TableRow123 alpha beta [task 1 'links-musl' exit(0)] system@catos:/$ 
