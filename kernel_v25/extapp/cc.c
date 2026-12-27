@@ -48,7 +48,7 @@ enum {
      * (cc_alloc() below).  v2.92.9 raises the heap to 2.75 MiB
      * (USER_HEAP_MAX = 0x2C0000); usable arena payload is
      * USER_HEAP_MAX - heap reservation = 2,878,400 B.  i386
-     * struct sizes: token_t 24 B, sym_t 88 B, stdef_t 1956 B:
+     * struct sizes: token_t 24 B, sym_t 124 B, stdef_t 3,116 B:
      *
      *   OB_MAX                        262,144  (256 KiB; was 192 KiB, +64 KiB
      *                                  for post-M1b syntax/image growth)
@@ -56,13 +56,15 @@ enum {
      *   g_pp scratch (SRC_MAX)         262,144  (ninth set, R8)
      *   TOK_HEAP * sizeof(token_t)   1,440,000  (60,000 * 24; source ~42.6K)
      *   DATA_MAX                      204,800  (200 KiB; string pool ~103 KB)
-     *   SYM_MAX * sizeof(sym_t)       158,400  (1,800 * 88; was 1,400)
-     *   STRUCT_MAX * sizeof(stdef_t)   31,296  (16 * 1,956)
+     *   SYM_MAX * sizeof(sym_t)       223,200  (1,800 * 124; v298-cc3 widened
+     *                                  name 28 -> NAME_MAX 64)
+     *   STRUCT_MAX * sizeof(stdef_t)   49,856  (16 * 3,116; member name 16 ->
+     *                                  MEM_NAME 32)
      *   2 * REL_MAX * sizeof(int)      16,384  (2,048 * 2 * 4)
      *   2 * CALLMAX * sizeof(int)      24,576  (3,072 * 2 * 4; cc.c now >2K calls)
      *   PP_MAC_MAX * sizeof(pp_macro_t) 50,176  (128 * 392; v298-cc2, moved from .bss)
      *                                  ---------
-     *                                 2,712,064  <= 2,878,400 (slack ~162 KiB)
+     *                                 2,795,424  <= 2,878,400 (slack ~81 KiB)
      *
      * The #include read/expand buffers (PP_INC_BUF, 64 KiB each) are drawn
      * per recursion frame and freed once the header is copied out, so they
@@ -76,7 +78,9 @@ enum {
      * several cuts of new locals legal (158,400 B from the heap slack). */
     SYM_MAX = 1800, LOC_MAX = 128, REL_MAX = 2048,
     CALLMAX = 3072, APIREF_MAX = 256, DREL_MAX = 64, STRUCT_MAX = 16,
-    SMEM_MAX = 48, TAG_MAX = 24, TALIAS_MAX = 64, CONST_MAX = 96,
+    SMEM_MAX = 48, TAG_MAX = 32, TALIAS_MAX = 64, CONST_MAX = 96,
+    NAME_MAX = 64,            /* symbol / typedef / enum identifier buffer */
+    MEM_NAME = 32,            /* struct member name buffer (flat per member) */
     MAXDIM = 3,               /* array dimensions carried per symbol */
     MAXSTRIDE = 4,            /* MAXDIM+1: decayed-parameter stride chain */
     BRK_MAX = 64, LBL_MAX = 48,
@@ -289,7 +293,7 @@ static void diag_emit(catos_api_t *api, token_t *et) {
     if (!et) {
         api->write("none");
     } else if (et->kind == TK_ID) {
-        char tmp[32]; int n = et->len; if (n > 30) n = 30;
+        char tmp[64]; int n = et->len; if (n > 62) n = 62;
         int q; for (q = 0; q < n; q++) tmp[q] = et->sp[q]; tmp[n] = 0;
         api->write("id '"); api->write(tmp); api->write("'");
     } else if (et->kind == TK_PUNCT) {
@@ -1437,7 +1441,7 @@ static int pp_process(catos_api_t *api, const char *in, char *out,
 enum { SY_FUNC = 1, SY_GVAR, SY_LVAR, SY_FPTR };
 
 typedef struct {
-    char name[28];
+    char name[NAME_MAX];
     int  kind, off, sz, is_ptr, is_arr, ndim;
     int  addr, nparams, stidx;   /* stidx: index into g_st when typed over a struct */
     int  uns;                    /* 1 = unsigned type (drives byte load movzx/movsx) */
@@ -1526,7 +1530,7 @@ static sym_t *sym_new(const char *n, int len, int kind) {
     if (g_nsym >= (int)g_sym_cap) { err_set("too many symbols"); return 0; }
     sym_t *s = &g_sym[g_nsym++];
     memzero((char *)s, (int)sizeof(*s));
-    if (len > 27) len = 27;
+    if (len > NAME_MAX - 1) len = NAME_MAX - 1;
     sncpy(s->name, n, len);
     s->kind = kind;
     s->sz = 4;
@@ -1547,7 +1551,7 @@ typedef struct {
     int m_fp[SMEM_MAX];     /* member floating kind: 0=int, 1=float, 2=double */
     int m_st[SMEM_MAX];     /* member's own struct index, -1 if not a struct
                              * (nested struct member access needs the chain) */
-    char m_name[768];             /* flat: SMEM_MAX entries x 16 bytes */
+    char m_name[SMEM_MAX * MEM_NAME]; /* flat: SMEM_MAX entries x MEM_NAME bytes */
 } stdef_t;
 static stdef_t  g_st_static[4];
 static stdef_t *g_st;
@@ -1563,7 +1567,7 @@ static stdef_t *st_find(const char *n, int len) {
 static int st_member(stdef_t *d, const char *n, int len,
                      int *osz, int *optr, int *oarr, int *ouns, int *ost, int *ofp) {
     for (int i = 0; i < d->nmemb; i++)
-        if (name_eqn(&d->m_name[i * 16], n, len)) {
+        if (name_eqn(&d->m_name[i * MEM_NAME], n, len)) {
             if (osz)  *osz  = d->m_sz[i];
             if (optr) *optr = d->m_ptr[i];
             if (oarr) *oarr = d->m_arr[i];
@@ -1610,7 +1614,7 @@ static void add_alias(const char *sp, int len, int sz, int ptr, int stidx,
 }
 
 /* ---- enum constants (stage 1) ---- */
-typedef struct { char name[24]; int val; } const_t;
+typedef struct { char name[NAME_MAX]; int val; } const_t;
 static const_t g_const[CONST_MAX];
 static int g_nconst;
 static const_t *c_find(const char *n, int len) {
@@ -2200,7 +2204,7 @@ static void gen_lvalue(sym_t *s, int do_load) {
             if (moff) { ob8(0x81); ob8(0xC0); ob32((uint32_t)moff); }  /* add eax,imm */
             base_fp = mfp;
             if (mptr)      {
-                obj_ptr = 1; obj_st = -1; obj_arr = 0; obj_sz = 4;
+                obj_ptr = 1; obj_st = mst; obj_arr = 0; obj_sz = 4;
                 pdepth = mptr; base_sz = msz;
                 ptreis = (mptr >= 2) ? 1 : 0;
                 esize = (mptr >= 2) ? 4 : msz;
@@ -3755,7 +3759,7 @@ static void init_struct_design(sym_t *s, int base_off) {
             if (!accept_op(OP_ASG)) { err_set("expected ="); return; }
             int k;
             for (k = 0; k < sd->nmemb; k++)
-                if (name_eqn(&sd->m_name[k * 16], mn->sp, mn->len)) break;
+                if (name_eqn(&sd->m_name[k * MEM_NAME], mn->sp, mn->len)) break;
             mi = k + 1;
         } else {
             if (mi >= sd->nmemb) { err_set("too many initialisers"); return; }
@@ -3811,7 +3815,7 @@ static int gen_compound_literal(void) {
                 if (!accept_op(OP_ASG)) { err_set("expected ="); return 0; }
                 int k;
                 for (k = 0; k < sd->nmemb; k++)
-                    if (name_eqn(&sd->m_name[k * 16], mn->sp, mn->len)) break;
+                    if (name_eqn(&sd->m_name[k * MEM_NAME], mn->sp, mn->len)) break;
                 mi = k + 1;
             } else {
                 if (mi >= sd->nmemb) { err_set("too many initialisers"); return 0; }
@@ -4520,8 +4524,8 @@ static stdef_t *parse_struct_def(void) {
         if (align > 4) align = 4;
         if (!is_union && align != 1) off = (off + align - 1) & ~(align - 1);
         int idx = d->nmemb;
-        int L = nm->len > 15 ? 15 : nm->len;
-        sncpy(&d->m_name[idx * 16], nm->sp, L); d->m_name[idx * 16 + L] = 0;
+        int L = nm->len > MEM_NAME - 1 ? MEM_NAME - 1 : nm->len;
+        sncpy(&d->m_name[idx * MEM_NAME], nm->sp, L); d->m_name[idx * MEM_NAME + L] = 0;
         d->m_off[idx] = is_union ? 0 : off;
         d->m_sz[idx] = msz;
         d->m_ptr[idx] = mptr;
@@ -4529,7 +4533,7 @@ static stdef_t *parse_struct_def(void) {
         d->m_asz[idx] = asz;
         d->m_uns[idx] = muns;
         d->m_fp[idx] = mfp;
-        d->m_st[idx] = mptr ? -1 : mst;
+        d->m_st[idx] = mst;
         int unit = mptr ? 4 : msz;
         int mbytes = is_arr ? asz * unit : unit;
         if (is_union) { if (mbytes > usz) { usz = mbytes; ual = align; } }
@@ -4551,8 +4555,8 @@ static stdef_t *parse_struct_def(void) {
             if (al2 > 4) al2 = 4;
             if (!is_union && al2 != 1) off = (off + al2 - 1) & ~(al2 - 1);
             int i2 = d->nmemb;
-            int L2 = n2->len > 15 ? 15 : n2->len;
-            sncpy(&d->m_name[i2 * 16], n2->sp, L2); d->m_name[i2 * 16 + L2] = 0;
+            int L2 = n2->len > MEM_NAME - 1 ? MEM_NAME - 1 : n2->len;
+            sncpy(&d->m_name[i2 * MEM_NAME], n2->sp, L2); d->m_name[i2 * MEM_NAME + L2] = 0;
             d->m_off[i2] = is_union ? 0 : off;
             d->m_sz[i2] = msz;
             d->m_ptr[i2] = mptr;
@@ -4560,7 +4564,7 @@ static stdef_t *parse_struct_def(void) {
             d->m_asz[i2] = z2;
             d->m_uns[i2] = muns;
             d->m_fp[i2] = mfp;
-            d->m_st[i2] = mptr ? -1 : mst;
+            d->m_st[i2] = mst;
             int u2 = mptr ? 4 : msz;
             int b2 = a2 ? z2 * u2 : u2;
             if (is_union) { if (b2 > usz) { usz = b2; ual = al2; } }
@@ -4646,9 +4650,9 @@ static void enum_body(void) {
             if (neg) v = -v;
         }
         if (g_nconst < CONST_MAX) {
-            int L = nm->len > 23 ? 23 : nm->len;
+            int L = nm->len > NAME_MAX - 1 ? NAME_MAX - 1 : nm->len;
             unsigned i;
-            for (i = 0; i < 24; i++) g_const[g_nconst].name[i] = 0;   /* sizeof(const_t::name) */
+            for (i = 0; i < NAME_MAX; i++) g_const[g_nconst].name[i] = 0;
             sncpy(g_const[g_nconst].name, nm->sp, L);
             g_const[g_nconst].val = v;
             g_nconst++;
@@ -4665,6 +4669,74 @@ static void parse_enum(void) {
     if (cur()->kind == TK_ID) g_ti++;          /* tag ignored */
     if (accept_op(OP_LB)) enum_body();
     if (!accept_op(OP_SEMI)) err_set("expected ;");
+}
+
+/* Global/data-section struct brace filler: parses `{ ... }` at the cursor and
+ * writes members into g_data[base + moff].  A pointer member accepts a string
+ * literal (appended to the pool, relocated like other global pointers); a
+ * scalar member folds an integer constant expression.  Shared by a bare
+ * global struct object and by struct elements of a global array. */
+static void glob_struct_fill(int st, uint32_t base) {
+    stdef_t *sd = &g_st[st];
+    int mi = 0;
+    g_ti++;                                   /* consume the opening '{' */
+    while (!at_op(OP_RB) && cur()->kind != TK_EOF && !g_err) {
+        int moff, msz = 4, mptr = 0, marr = 0, muns = 0, mst = -1, mfp = 0;
+        if (at_op(OP_DOT)) {
+            g_ti++;
+            token_t *mn = cur();
+            if (mn->kind != TK_ID) { err_set("member name expected"); return; }
+            g_ti++;
+            moff = st_member(sd, mn->sp, mn->len, &msz, &mptr, &marr,
+                             &muns, &mst, &mfp);
+            if (moff < 0) { err_set("no such member"); return; }
+            if (!accept_op(OP_ASG)) { err_set("expected ="); return; }
+            int k;
+            for (k = 0; k < sd->nmemb; k++)
+                if (name_eqn(&sd->m_name[k * MEM_NAME], mn->sp, mn->len)) break;
+            mi = k + 1;
+        } else {
+            if (mi >= sd->nmemb) { err_set("too many initialisers"); return; }
+            moff = sd->m_off[mi];
+            msz  = sd->m_sz[mi]; mptr = sd->m_ptr[mi]; marr = sd->m_arr[mi];
+            muns = sd->m_uns[mi]; mst = sd->m_st[mi]; mfp = sd->m_fp[mi];
+            mi++;
+        }
+        uint32_t b = base + (uint32_t)moff;
+        if (cur()->kind == TK_STR && mptr) {
+            token_t *stt = cur();
+            if (g_dlen + (uint32_t)stt->len + 1 > g_data_cap) {
+                err_set("data section full"); return;
+            }
+            int o = (int)g_dlen;
+            int w = str_decode((char *)&g_data[g_dlen],
+                               (int)g_data_cap - 1 - (int)g_dlen,
+                               stt->sp, stt->len);
+            g_dlen += (uint32_t)w;
+            if (g_dlen < g_data_cap) g_data[g_dlen++] = 0;
+            g_data[b]     = (uint8_t)o;
+            g_data[b + 1] = (uint8_t)(o >> 8);
+            g_data[b + 2] = (uint8_t)(o >> 16);
+            g_data[b + 3] = (uint8_t)(o >> 24);
+            if (g_drel_n < DREL_MAX) {
+                g_drel_at[g_drel_n] = (int)b;
+                g_drel_off[g_drel_n] = o;
+                g_drel_n++;
+            } else { err_set("too many data relocs"); return; }
+            g_ti++;
+        } else {
+            int v = cexpr_value();
+            if (g_err) return;
+            g_data[b] = (uint8_t)v;
+            if (msz != 1) {
+                g_data[b + 1] = (uint8_t)(v >> 8);
+                g_data[b + 2] = (uint8_t)(v >> 16);
+                g_data[b + 3] = (uint8_t)(v >> 24);
+            }
+        }
+        accept_op(OP_COMMA);
+    }
+    accept_op(OP_RB);
 }
 
 static void parse_program(void) {
@@ -4716,7 +4788,7 @@ static void parse_program(void) {
             token_t *t = cur();
             if (t->kind == TK_EOF) break;
             if (t->kind == TK_ID) {
-                char q[32]; int ql = t->len > 27 ? 27 : t->len;
+                char q[NAME_MAX]; int ql = t->len > NAME_MAX - 1 ? NAME_MAX - 1 : t->len;
                 for (int qi = 0; qi < ql; qi++) q[qi] = t->sp[qi];
                 q[ql] = 0;
                 err_set("unsupported type or qualifier ");   /* trailing space: the
@@ -4891,45 +4963,7 @@ static void parse_program(void) {
                 } else if (at_op(OP_LB) && !is_arr && !ptr && st >= 0) {
                     /* struct S g = { .y = 4, .x = 2 }; -- designated .m = v
                      * with positional fallback in declaration order. */
-                    stdef_t *sd = &g_st[st];
-                    int mi = 0;
-                    g_ti++;
-                    while (!at_op(OP_RB) && cur()->kind != TK_EOF && !g_err) {
-                        int moff, msz = 4, mptr = 0, marr = 0, muns = 0, mst = -1, mfp = 0;
-                        if (at_op(OP_LB)) { g_ti++; continue; }
-                        if (at_op(OP_DOT)) {
-                            g_ti++;
-                            token_t *mn = cur();
-                            if (mn->kind != TK_ID) { err_set("member name expected"); return; }
-                            g_ti++;
-                            moff = st_member(sd, mn->sp, mn->len, &msz, &mptr, &marr,
-                                             &muns, &mst, &mfp);
-                            if (moff < 0) { err_set("no such member"); return; }
-                            if (!accept_op(OP_ASG)) { err_set("expected ="); return; }
-                            int k;
-                            for (k = 0; k < sd->nmemb; k++)
-                                if (name_eqn(&sd->m_name[k * 16], mn->sp, mn->len)) break;
-                            mi = k + 1;
-                        } else {
-                            if (mi >= sd->nmemb) { err_set("too many initialisers"); return; }
-                            moff = sd->m_off[mi];
-                            msz  = sd->m_sz[mi]; mptr = sd->m_ptr[mi]; marr = sd->m_arr[mi];
-                            muns = sd->m_uns[mi]; mst = sd->m_st[mi]; mfp = sd->m_fp[mi];
-                            mi++;
-                        }
-                        {
-                            uint32_t b3 = (uint32_t)g->addr + (uint32_t)moff;
-                            int w3 = msz;
-                            int v3 = cexpr_value();
-                            if (g_err) return;
-                            if (w3 != 1) { g_data[b3+1] = (uint8_t)(v3>>8);
-                                           g_data[b3+2] = (uint8_t)(v3>>16);
-                                           g_data[b3+3] = (uint8_t)(v3>>24); }
-                            g_data[b3] = (uint8_t)v3;
-                        }
-                        if (!accept_op(OP_COMMA) && !at_op(OP_RB)) { err_set("expected ,"); return; }
-                    }
-                    g_ti++;
+                    glob_struct_fill(st, (uint32_t)g->addr);
                 } else if (at_op(OP_LB)) {
                     /* int a[N] = { v, v, ... } / unsized t a[] = { ... };
                      * nested rows `{ {1,2}, {3,4} }` fill in row-major order,
@@ -4940,6 +4974,16 @@ static void parse_program(void) {
                     int depth = 1;
                     while (depth && cur()->kind != TK_EOF) {
                         if (accept_op(OP_COMMA)) continue;   /* {a,b},{c,d} */
+                        if (!ptr && st >= 0 && at_op(OP_LB)) {
+                            /* struct element: { .m = v, ... } / positional
+                             * { v, v }; fill the whole element brace in one
+                             * shot (string members relocated like globals). */
+                            uint32_t eslot = (uint32_t)g->addr +
+                                             (uint32_t)(idx * (int)unit);
+                            glob_struct_fill(st, eslot);
+                            idx++;
+                            continue;
+                        }
                         if (at_op(OP_LB)) { depth++; g_ti++; continue; }
                         if (at_op(OP_RB)) { depth--; g_ti++; continue; }
                         if (at_op(OP_LSB)) {
