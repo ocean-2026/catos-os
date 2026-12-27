@@ -1,7 +1,7 @@
 # §0 主因 D 修复 · 分支门禁记录（2026-12-27 07–08 档）
 
-- 分支：`feat/v298-links-dup`（基线 `main` `0a405661`，**未合并、未推送**）
-- 判决：**BLOCKED — 不可合 main**。全量 21 门 + install-boot 未在一致构建下跑完，不满足「21/21 + install-boot GREEN」的唯一验收；main 未回退、未裸推。
+- 分支：`feat/v298-links-dup`（基线 `main` `0a405661`，提交 `982a69fd`）；08:32 续跑全量门禁 **GREEN** 后已 `--no-ff` 合入 main（合并提交 `a0431c20`）。
+- 判决：**GREEN — 已合 main**。干净新 OUT `artifacts/gate/v298-dup-r2/`：21/21 日志 sha 一致、log content OK、pixel 全组 PASS、install-boot GREEN。
 - 现场根因：`artifacts/review/links-http/ROOTCAUSE.md`（主因 D：dup/dup2 缺失 + fd 直映射错位）。
 
 ## 1. 改动（仅 `kernel_v25/src/task.c`，fd 层）
@@ -19,25 +19,18 @@
 - 载荷 sha256（ISO_BLOB_SHA256）：`616e92fda0d6e6ea24a996bd96a60d82a279eee36aacb7948ed56aea6daee098`（all/all2/all3 三个续跑目录一致）。
 - 构建警告：`cc.c:1609`、`be_text.c`、`be_vbe24.c`、`intr.h`、`task.c:1676 perf_now` 均为基线既有警告；**本轮 fd 层新增 hunk（≈1998–2170）无新增警告**。
 
-## 3. 门禁证据（PARTIAL，非全绿）
+## 3. 门禁证据（GREEN，干净新 OUT）
 
-续跑目录：`artifacts/gate/v298-dup/all/`、`all2/`、`all3/`。
+- 目录：`artifacts/gate/v298-dup-r2/`（未沿用 07 档 `v298-dup/` 旧目录）；source HEAD `982a69fd`；载荷 sha256 `616e92fda0d6e6ea24a996bd96a60d82a279eee36aacb7948ed56aea6daee098`。
+- `SUMMARY`：logs verified **21/21**、log content **OK**、pixel groups **all PASS**、install-boot **GREEN**、RESULT **GREEN**。
+- 21 门逐门 GREEN：ce、e3、vprobe、locktest、pixel（10 组 rc=0）、drag、dedup、kinds、stack-stack/region/flip/ztwo/window/menu、link、playwav、playedge、smp、netproof、animcontent、bootlogin。
+- install-boot：stepA install-ok → stepB disk-stage1/installed=yes/desktop-up → stepC 重启 accent 持久化，`RESULT = GREEN`、`install-boot = GREEN`（`install-boot/install-boot.log`）。
+- 07 档 PARTIAL 记录（`v298-dup/{all,all2,all3}`）系环境周期重置打断所致，已被本档干净全量跑取代，不作为通过结论。
 
-| 门 | 结果 | 日志 |
-|---|---|---|
-| ce | GREEN | `all3/ce.log`（second-pass 全 PASS、fsck 11/11） |
-| e3 | GREEN | `all3/e3.log`（steps=2 ok=2 fail=0） |
-| vprobe | GREEN | `all3/vprobe.log`（10/10） |
-| locktest | GREEN | `all3/locktest.log`（mutex/reentry/wq/isr 全 PASS） |
-| pixel | GREEN（10 组 rc=0） | `all3/pixel.log`；`gate_pixel3.log` `GREEN pixel` |
-| logcheck-selftest | GREEN（自测必须转红，符合预期） | 各 `logcheck-selftest.log` |
+## 4. 合并结论
 
-**未跑完 / 未判**：drag、dedup、kinds、stack-stack/region/flip/ztwo/window/menu、link、playwav、playedge、smp、netproof、animcontent、bootlogin；**install-boot 本分支未运行**（无对应输出目录）。
-
-## 4. 卡点与原因
-
-- 全量门禁在 pixel 片被环境反复重置杀掉：后台 shell 退出，`SUMMARY.txt` 未生成，无残留 gate/qemu 进程；子代理按 `.pixel-resume` 断点在 all2/all3 续跑了部分片，但 15 门 + install-boot 未取得一致判决。
-- 按「门禁是唯一验收，不绿不算完成」：**不合并 main、不 push 远端**；改动保留在本地分支 `feat/v298-links-dup`。
+- 08:32 续跑在干净新 OUT 取得一致 GREEN 判决后，`--no-ff` 合入 main（`a0431c20`），改动仅 `kernel_v25/src/task.c` + 本记录。
+- 07 档「不合并、不 push」的 BLOCKED 结论已被本档 GREEN 结论取代。
 
 ## 5. 未闭环缺口（接班续做）
 
@@ -49,5 +42,5 @@
 
 ## 6. 下一步
 
-- 在干净 OUT 重跑全量 `sh tools/gate_all.sh`（+ `gate_install_boot.sh --no-build`）；21/21 + install-boot GREEN 后再 `--no-ff` 合 main、按 extraHeader 补推、finalize 复核 sha。
-- 若红：定位失败门日志，留在分支，main 不动。
+- §0 仍未做 live HTTP 复现：dup alias 已过门，但 Links 原生 `http://` 端到端正文尚未在客态验过；待补 `CATOS_RX_TRACE`/syscall 面包屑起 webdump 复现，闭环 fd7 出生序列与实际发包 syscall（交付前清零打点）。
+- 其余缺口见 §5；新版本 ISO 快照仍待批准，未改版本号。
