@@ -1139,8 +1139,7 @@ static void pp_expand_body(pp_macro_t *m, const char *a, int an,
     }
     if (an == 0 && m->argc == 0) na = 0;      /* F() of a 0-parameter macro */
     if (na != m->argc) {
-        g_err = 1;
-        sncpy(g_msg, "macro argument count mismatch", sizeof(g_msg) - 1);
+        err_set("macro argument count mismatch");
         return;
     }
 
@@ -1537,6 +1536,7 @@ static sym_t *sym_new(const char *n, int len, int kind) {
     if (g_nsym >= (int)g_sym_cap) { err_set("too many symbols"); return 0; }
     sym_t *s = &g_sym[g_nsym++];
     memzero((char *)s, (int)sizeof(*s));
+    if (len >= NAME_MAX) err_set("identifier too long");   /* N1: >63 chars */
     if (len > NAME_MAX - 1) len = NAME_MAX - 1;
     sncpy(s->name, n, len);
     s->kind = kind;
@@ -1612,6 +1612,7 @@ static void add_alias(const char *sp, int len, int sz, int ptr, int stidx,
     if (g_nalias >= TALIAS_MAX) { err_set("too many typedefs"); return; }
     alias_t *a = &g_alias[g_nalias++];
     memzero((char *)a, (int)sizeof(*a));
+    if (len >= NAME_MAX) err_set("identifier too long");   /* N1: >63 chars */
     if (len > NAME_MAX - 1) len = NAME_MAX - 1;
     sncpy(a->name, sp, len); a->name[len] = 0;
     a->sz = sz; a->ptr = ptr; a->stidx = stidx; a->fp = fp;
@@ -3338,6 +3339,7 @@ static int  lbl_decl(const char *sp, int len) {
     if (g_nlbl >= LBL_MAX) { err_set("too many labels"); return 0; }
     int idx = g_nlbl++;
     int k; for (k = 0; k < NAME_MAX; k++) g_lbl_name[idx * NAME_MAX + k] = 0;
+    if (len >= NAME_MAX) err_set("identifier too long");   /* N1: >63 chars */
     int L = len > NAME_MAX - 1 ? NAME_MAX - 1 : len;
     sncpy(&g_lbl_name[idx * NAME_MAX], sp, L); g_lbl_off[idx] = -1;
     return idx;
@@ -3838,11 +3840,9 @@ static int gen_compound_literal(void) {
             if (g_err) return 0;
             uint32_t b = (uint32_t)off + (uint32_t)moff;
             g_data[b] = (uint8_t)v;
-            if (msz != 1) {
-                g_data[b+1] = (uint8_t)(v >> 8);
-                g_data[b+2] = (uint8_t)(v >> 16);
-                g_data[b+3] = (uint8_t)(v >> 24);
-            }
+            if (msz >= 2) g_data[b+1] = (uint8_t)(v >> 8);
+            if (msz >= 3) g_data[b+2] = (uint8_t)(v >> 16);
+            if (msz >= 4) g_data[b+3] = (uint8_t)(v >> 24);
  accept_op(OP_COMMA);
         }
         accept_op(OP_RB);
@@ -4689,6 +4689,7 @@ static void parse_enum(void) {
 static void glob_struct_fill(int st, uint32_t base) {
     stdef_t *sd = &g_st[st];
     int mi = 0;
+    if (g_err) return;                        /* M3: stop churning after a prior error */
     g_ti++;                                   /* consume the opening '{' */
     while (!at_op(OP_RB) && cur()->kind != TK_EOF && !g_err) {
         int moff, msz = 4, mptr = 0, marr = 0, muns = 0, mst = -1, mfp = 0;
@@ -4738,11 +4739,9 @@ static void glob_struct_fill(int st, uint32_t base) {
             int v = cexpr_value();
             if (g_err) return;
             g_data[b] = (uint8_t)v;
-            if (msz != 1) {
-                g_data[b + 1] = (uint8_t)(v >> 8);
-                g_data[b + 2] = (uint8_t)(v >> 16);
-                g_data[b + 3] = (uint8_t)(v >> 24);
-            }
+            if (msz >= 2) g_data[b + 1] = (uint8_t)(v >> 8);
+            if (msz >= 3) g_data[b + 2] = (uint8_t)(v >> 16);
+            if (msz >= 4) g_data[b + 3] = (uint8_t)(v >> 24);
         }
         accept_op(OP_COMMA);
     }
