@@ -16,6 +16,7 @@
 #include <fcntl.h>
 #include <wchar.h>
 #include <signal.h>
+#include <ctype.h>
 
 int ce_main(int argc, char **argv) {
     char buf[16];
@@ -34,5 +35,7 @@ int ce_main(int argc, char **argv) {
     if (wcslen(w) != 1) return 13;
     if (SIZE_MAX == 0) return 14;
     if (O_RDONLY != 0 || SIGINT != 2) return 15;
+    if (!isdigit('7') || isalpha('7') || !isxdigit('f')) return 16;
+    if (tolower('A') != 'a' || toupper('b') != 'B') return 17;
     return 0;
 }

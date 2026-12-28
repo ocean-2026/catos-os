@@ -64,7 +64,14 @@ enum {
      *   2 * CALLMAX * sizeof(int)      24,576  (3,072 * 2 * 4; cc.c now >2K calls)
      *   PP_MAC_MAX * sizeof(pp_macro_t) 50,176  (128 * 392; v298-cc2, moved from .bss)
      *                                  ---------
-     *                                 2,795,424  <= 2,878,400 (slack ~81 KiB)
+     *                                 2,795,424  <= 2,878,400 (heap slack ~81 KiB)
+     *
+     * Static BSS reservations (zeroed by the loader, NOT drawn from the heap
+     * arena above; booked here so the table closes against actual sizeof):
+     *   CONST_MAX * sizeof(const_t)     6,528  (96 * 68; name[NAME_MAX] + int)
+     *   TALIAS_MAX * sizeof(alias_t)    6,656  (64 * 104; v298-toolchain widened
+     *                                  alias name TAG_MAX 32 -> NAME_MAX 64)
+     *   LBL_MAX * NAME_MAX              3,072  (48 * 64; goto label flat names)
      *
      * The #include read/expand buffers (PP_INC_BUF, 64 KiB each) are drawn
      * per recursion frame and freed once the header is copied out, so they
@@ -1582,7 +1589,7 @@ static int st_member(stdef_t *d, const char *n, int len,
 /* ---- typedef aliases (stage 1) ---- */
 static int dimprod(int *d, int from, int n);
 typedef struct {
-    char name[TAG_MAX];
+    char name[NAME_MAX];
     int sz;        /* base element size (1/4/struct-size) */
     int ptr;       /* is a pointer typedef */
     int stidx;     /* >=0 when aliases a struct type */
@@ -1605,7 +1612,7 @@ static void add_alias(const char *sp, int len, int sz, int ptr, int stidx,
     if (g_nalias >= TALIAS_MAX) { err_set("too many typedefs"); return; }
     alias_t *a = &g_alias[g_nalias++];
     memzero((char *)a, (int)sizeof(*a));
-    if (len > TAG_MAX - 1) len = TAG_MAX - 1;
+    if (len > NAME_MAX - 1) len = NAME_MAX - 1;
     sncpy(a->name, sp, len); a->name[len] = 0;
     a->sz = sz; a->ptr = ptr; a->stidx = stidx; a->fp = fp;
     a->arr = arr; a->ndim = ndim;
@@ -2204,7 +2211,10 @@ static void gen_lvalue(sym_t *s, int do_load) {
             if (moff) { ob8(0x81); ob8(0xC0); ob32((uint32_t)moff); }  /* add eax,imm */
             base_fp = mfp;
             if (mptr)      {
-                obj_ptr = 1; obj_st = mst; obj_arr = 0; obj_sz = 4;
+                /* mptr>=2: second-or-deeper pointer level (e.g. `Node **p`);
+                 * the pointee is a pointer, not a struct, so the struct index
+                 * must not leak into the member-chain guard (v298-toolchain M5). */
+                obj_ptr = 1; obj_st = (mptr >= 2) ? -1 : mst; obj_arr = 0; obj_sz = 4;
                 pdepth = mptr; base_sz = msz;
                 ptreis = (mptr >= 2) ? 1 : 0;
                 esize = (mptr >= 2) ? 4 : msz;
@@ -3316,7 +3326,7 @@ static int g_cont[BRK_MAX];  static int g_ncont;
 static int g_brk_base, g_cont_base;
 
 /* goto labels (stage 3) */
-static char g_lbl_name[1152];   /* LBL_MAX x 24, flat */
+static char g_lbl_name[LBL_MAX * NAME_MAX];  /* LBL_MAX x NAME_MAX, flat */
 static int  g_lbl_off[LBL_MAX];      /* code offset of definition; -1 if forward */
 static int  g_nlbl;
 static int  g_goto_at[LBL_MAX];      /* unresolved forward goto jump site */
@@ -3324,12 +3334,12 @@ static int  g_goto_lbl[LBL_MAX];
 static int  g_ngoto;
 static int  lbl_decl(const char *sp, int len) {
     for (int i = 0; i < g_nlbl; i++)
-        if (name_eqn(&g_lbl_name[i * 24], sp, len)) return i;
+        if (name_eqn(&g_lbl_name[i * NAME_MAX], sp, len)) return i;
     if (g_nlbl >= LBL_MAX) { err_set("too many labels"); return 0; }
     int idx = g_nlbl++;
-    int k; for (k = 0; k < 24; k++) g_lbl_name[idx * 24 + k] = 0;
-    int L = len > 23 ? 23 : len;
-    sncpy(&g_lbl_name[idx * 24], sp, L); g_lbl_off[idx] = -1;
+    int k; for (k = 0; k < NAME_MAX; k++) g_lbl_name[idx * NAME_MAX + k] = 0;
+    int L = len > NAME_MAX - 1 ? NAME_MAX - 1 : len;
+    sncpy(&g_lbl_name[idx * NAME_MAX], sp, L); g_lbl_off[idx] = -1;
     return idx;
 }
 
@@ -4977,7 +4987,14 @@ static void parse_program(void) {
                         if (!ptr && st >= 0 && at_op(OP_LB)) {
                             /* struct element: { .m = v, ... } / positional
                              * { v, v }; fill the whole element brace in one
-                             * shot (string members relocated like globals). */
+                             * shot (string members relocated like globals).
+                             * APPROXIMATION (N2, v298-toolchain): elements are
+                             * laid out row-major by `idx * unit`; mixing a
+                             * braced struct element with a flat scalar sibling
+                             * in the same array, or a multi-dim struct array,
+                             * is an approximate layout -- shared with the
+                             * existing scalar-array path.  Revisit when real
+                             * multi-dim struct arrays land. */
                             uint32_t eslot = (uint32_t)g->addr +
                                              (uint32_t)(idx * (int)unit);
                             glob_struct_fill(st, eslot);
