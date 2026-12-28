@@ -1,13 +1,18 @@
-/* ahci.c - read-only AHCI (SATA) probe.
+/* ahci.c - AHCI (SATA) probe + S2 DMA command-path skeleton.
  *
  * Source of the register map and start sequence: upstream CatOS-Next
  * SATA_SMP_NOTES.md (Apache-2.0).  Re-implemented against our own paging,
  * serial and frame allocator; no upstream code is copied.
  *
- * Why read-only: our boot disk is driven by ATA PIO.  A half-working AHCI
- * driver that registers a second block device can make FAT mount the wrong
- * backend and corrupt data.  This probe only proves the controller and the
- * port can be brought up, and reads IDENTIFY.  Block I/O stays on ATA.
+ * Safety boundary: the probe still does NOT register a block device, and
+ * the ATA PIO driver remains the only disk backend FAT can reach.  The S2
+ * transfer path below (READ/WRITE DMA EXT, LBA48 FIS, PRDT layout,
+ * polled completion) is code-first: it programs command headers / command
+ * tables / PRDT entries per spec, but every entry point refuses a request
+ * when the port record, frames or bounce buffer are unavailable.  It has
+ * not been QEMU/probe validated; no mount/FAT code may call it until the
+ * block-layer registration and read-consistency probe land in a later
+ * batch.
  */
 
 #include "ahci.h"
@@ -76,6 +81,7 @@ static void omsg(const char *s) { vga_write(s); ser_write(s); }
 #define PXCLB   0x00u
 #define PXFB    0x08u
 #define PXIS    0x10u
+#define PXIE    0x14u
 #define PXCMD   0x18u
 #define PXTFD   0x20u
 #define PXSIG   0x24u
@@ -85,6 +91,35 @@ static void omsg(const char *s) { vga_write(s); ser_write(s); }
 #define CMD_FRE (1u << 4)
 #define CMD_FR  (1u << 14)
 #define CMD_CR  (1u << 15)
+#define GHC_IE  (1u << 1)
+
+/* ---- Command header (32 B / slot) layout, AHCI spec 4.3.1 ------------- */
+#define CHDR_CFL(x)    ((uint32_t)(x) & 0x0Fu)   /* command FIS length (dwords) */
+#define CHDR_W         (1u << 5)                 /* write direction */
+#define CHDR_C         (1u << 10)                /* clear busy on OK */
+#define CHDR_PRDTL(x)  ((uint32_t)(x) << 16)     /* PRDT entries */
+#define CHDR_CTBA      0x08u                     /* command table addr (DW2) */
+#define CHDR_CTBAU     0x0Cu                     /* command table addr high (DW3) */
+
+/* ---- Command table layout, AHCI spec 4.3.2 --------------------------- */
+#define CT_FIS_OFF     0x00u    /* H2D FIS, 64 B */
+#define CT_PRDT_OFF    0x80u    /* PRDT array, 16 B / entry */
+#define PRD_DBA        0x00u
+#define PRD_DBAU       0x04u
+#define PRD_RES        0x08u
+#define PRD_DBC        0x0Cu    /* DBC 0..15, IPC 16, PRD 17 */
+#define PRD_DBC_MASK   0x0000FFFFu
+#define PRD_IPC        (1u << 16)
+#define PRD_PRDT       (1u << 17)
+
+/* ATA command set used by the S2 path (LBA48). */
+#define ATA_READ_DMA_EXT  0x25u
+#define ATA_WRITE_DMA_EXT 0x35u
+
+/* One bounce frame (4 KiB) holds 8 x 512 B sectors.  Multi-frame PRDT
+ * scatter-gather and a DMA frame pool are a follow-up; this round keeps a
+ * single-slot, single-entry transfer. */
+#define AHCI_XFER_MAX     8u
 
 static uint32_t rd(uint32_t bar, uint32_t off) {
     return *(volatile uint32_t *)(bar + off);
@@ -109,14 +144,17 @@ static int      ahci_stopped = 0;
 #define AHCI_MAX_PORT 8
 typedef struct {
     uint32_t bar;
-    uint8_t  port;
+    uint8_t  ctrl;    /* controller index in ahci_ctrl_* */
+    uint8_t  port;    /* SATA port number on the controller */
     uint8_t  present;
+    uint8_t  nslots;  /* command slots this round: 1 (serial, no NCQ) */
     uint32_t sectors;
     char     model[41];
     uint32_t cl;   /* command list frame  (physical) */
     uint32_t fis;  /* FIS receive frame   (physical) */
     uint32_t ct;   /* command table frame (physical) */
     uint32_t buf;  /* IDENTIFY data frame (physical) */
+    uint32_t xfer; /* DMA bounce frame    (physical) */
 } ahci_port_t;
 
 static ahci_port_t g_port[AHCI_MAX_PORT];
@@ -241,8 +279,10 @@ static void probe_port(uint32_t bar, int ctrl, int port) {
     if (g_nport < AHCI_MAX_PORT) {
         ahci_port_t *ps = &g_port[g_nport];
         ps->bar     = bar;
+        ps->ctrl    = (uint8_t)ctrl;
         ps->port    = (uint8_t)port;
         ps->present = 1;
+        ps->nslots  = 1;
         ps->sectors = sectors;
         memcpy(ps->model, model, 40);
         ps->model[40] = 0;
@@ -250,6 +290,7 @@ static void probe_port(uint32_t bar, int ctrl, int port) {
         ps->fis = (uint32_t)fis;
         ps->ct  = (uint32_t)ct;
         ps->buf = (uint32_t)buf;
+        ps->xfer = 0;
         g_nport++;
     }
 
@@ -399,12 +440,95 @@ int ahci_stop_all(void) {
 
 int ahci_is_stopped(void) { return ahci_stopped; }
 
-/* ---- Block-backend skeleton (S1/S2 boundary) --------------------------
- * The probe above records controller/port state but registers no block
- * device.  The transfer entry points below are stubs for the S2 READ/WRITE
- * DMA EXT path: they validate nothing but slot bounds and return -1.  The
- * ATA PIO driver stays the only disk backend that FAT can reach; wiring
- * these to the block layer is a later, gate-probed step. */
+/* ---- Block-backend skeleton (S2 command path, code-first) --------------
+ * The probe records controller/port state but registers no block device.
+ * The transfer helpers below program the command header, LBA48 FIS and
+ * PRDT entry per spec; they refuse when the port record / frames / bounce
+ * buffer are missing.  Completion is polled; interrupt enable (GHC.IE /
+ * PxIE + ISR registration) is a follow-up.  Not QEMU-validated yet: keep
+ * the ATA PIO path as the only FAT-reachable backend. */
+
+static ahci_port_t *port_find(int ctrl, int port) {
+    for (int i = 0; i < g_nport; i++)
+        if (g_port[i].ctrl == (uint8_t)ctrl && g_port[i].port == (uint8_t)port)
+            return &g_port[i];
+    return 0;
+}
+
+/* Program slot 0: command header, LBA48 H2D FIS and one PRDT entry to the
+ * bounce frame, then poll PxCI for completion.  Single slot / single PRDT
+ * entry this round.  0 ok / -1 error. */
+static int ahci_submit(ahci_port_t *ps, uint8_t cmd, uint32_t lba,
+                       uint8_t count, uint32_t xfer_phys, int write) {
+    uint32_t pb = PORT_BASE(ps->port);
+    volatile uint32_t *cl = (volatile uint32_t *)ps->cl;
+    uint8_t *ct = (uint8_t *)ps->ct;
+
+    for (int i = 0; i < 256; i++) ct[i] = 0;
+
+    /* Command header, slot 0: CFL=5 dword FIS, C=1, PRDTL=1, W=write. */
+    cl[0] = CHDR_CFL(5) | CHDR_C | CHDR_PRDTL(1u) | (write ? CHDR_W : 0u);
+    cl[1] = 0;
+    cl[2] = ps->ct;
+    cl[3] = 0;
+
+    /* LBA48 H2D register FIS (20 bytes, padded into the 64 B FIS area). */
+    uint8_t *fis = ct + CT_FIS_OFF;
+    fis[0]  = 0x27;
+    fis[1]  = 0x80;                       /* C=1 */
+    fis[2]  = cmd;
+    fis[3]  = 0;                          /* feature low */
+    fis[4]  = count;                      /* sector count low */
+    fis[5]  = 0;                          /* sector count high */
+    fis[6]  = (uint8_t)(lba & 0xFFu);
+    fis[7]  = (uint8_t)((lba >> 8)  & 0xFFu);
+    fis[8]  = (uint8_t)((lba >> 16) & 0xFFu);
+    fis[9]  = 0x40;                       /* device: LBA mode */
+    fis[10] = (uint8_t)((lba >> 24) & 0xFFu);
+    fis[11] = 0;                          /* LBA 40..47 high (32-bit LBA this round) */
+    fis[12] = 0;
+    fis[13] = 0;                          /* feature high */
+
+    /* PRDT entry 0: one contiguous bounce frame, last (PRD=1). */
+    uint8_t *prdt = ct + CT_PRDT_OFF;
+    *(uint32_t *)(prdt + PRD_DBA)  = xfer_phys;
+    *(uint32_t *)(prdt + PRD_DBAU) = 0;
+    *(uint32_t *)(prdt + PRD_RES)  = 0;
+    uint32_t dbc = (uint32_t)count * 512u - 1u;
+    *(uint32_t *)(prdt + PRD_DBC) = (dbc & PRD_DBC_MASK) | PRD_PRDT;
+
+    wr(ps->bar, pb + PXIS, 0xFFFFFFFFu);
+    wr(ps->bar, pb + PXCI, 1u);
+
+    /* Completion: polled fallback.  AHCI interrupts are not enabled this
+     * round; PxIE/GHC.IE stay cleared and no ISR is registered. */
+    if (wait_bits(ps->bar, pb + PXCI, 1u, 0) != 0) return -1;
+    uint32_t tfd = rd(ps->bar, pb + PXTFD);
+    if (tfd & 0x01u) return -1;          /* ERR */
+    return 0;
+}
+
+static int ahci_xfer(int ctrl, int port, uint32_t lba, uint8_t count,
+                     void *buf, int write) {
+    if (ahci_stopped || count == 0 || count > AHCI_XFER_MAX || !buf) return -1;
+    ahci_port_t *ps = port_find(ctrl, port);
+    if (!ps || !ps->present || !ps->cl || !ps->ct) return -1;
+    if (ps->sectors && (uint64_t)lba + count > ps->sectors) return -1;
+
+    if (!ps->xfer) {
+        void *f = kzalloc_frame();
+        if (!f) return -1;
+        ps->xfer = (uint32_t)f;
+    }
+    uint8_t *xfer = (uint8_t *)ps->xfer;
+
+    if (write) memcpy(xfer, buf, (uint32_t)count * 512u);
+
+    int rc = ahci_submit(ps, write ? ATA_WRITE_DMA_EXT : ATA_READ_DMA_EXT,
+                         lba, count, ps->xfer, write);
+    if (rc == 0 && !write) memcpy(buf, xfer, (uint32_t)count * 512u);
+    return rc;
+}
 
 int ahci_disk_count(void) { return g_nport; }
 
@@ -419,11 +543,9 @@ uint32_t ahci_disk_sectors(int i) {
 }
 
 int ahci_read_sectors(int ctrl, int port, uint32_t lba, uint8_t count, void *buf) {
-    (void)ctrl; (void)port; (void)lba; (void)count; (void)buf;
-    return -1;   /* S2: READ DMA EXT command path not wired */
+    return ahci_xfer(ctrl, port, lba, count, buf, 0);
 }
 
 int ahci_write_sectors(int ctrl, int port, uint32_t lba, uint8_t count, const void *buf) {
-    (void)ctrl; (void)port; (void)lba; (void)count; (void)buf;
-    return -1;   /* S2: WRITE DMA EXT command path not wired */
+    return ahci_xfer(ctrl, port, lba, count, (void *)buf, 1);
 }
