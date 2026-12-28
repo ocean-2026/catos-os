@@ -8,6 +8,10 @@
  *   S3  corrupted header CRC32  -> whole drive rejected (0 entries)
  *   S4  corrupted entry array  -> entry-array CRC mismatch, rejected
  *   S5  protective MBR but bad GPT signature -> rejected
+ *   S6  bad primary header CRC, backup mirror also bad -> rejected
+ *   S7  entry count boundary: zero / over-limit -> rejected
+ *   S8  entries with >32-bit LBA / last<first are skipped, valid one kept
+ *   S9  legacy MBR extended-type entries flagged extended, not fat32
  *
  * This does NOT prove the guest mounts a GPT volume on metal; that verdict
  * needs a QEMU raw image (see REPORT.md pending-QEMU list).
@@ -128,7 +132,8 @@ static void build_gpt(int d, const g_ent *ents, int nent) {
     uint8_t *arr = g_disk[d][2];
     for (int i = 0; i < nent; i++) {
         uint8_t *e = arr + i * 128;
-        memcpy(e + 0, ents[i].type, 16);
+        if (ents[i].type) memcpy(e + 0, ents[i].type, 16);
+        else               memset(e + 0, 0, 16);
         put_le64(e + 32, ents[i].first);
         put_le64(e + 40, ents[i].last);
     }
@@ -148,6 +153,13 @@ static void build_gpt(int d, const g_ent *ents, int nent) {
     put_le32(h + 84, 128u);          /* entry size */
     put_le32(h + 88, arr_crc);       /* entry array CRC */
     put_le32(h + 16, kat_crc32(h, 92u));   /* header CRC (field was 0) */
+}
+
+/* Recompute the primary header CRC after a field was patched by hand. */
+static void fix_header_crc(int d) {
+    uint8_t *h = g_disk[d][1];
+    h[16] = h[17] = h[18] = h[19] = 0;
+    put_le32(h + 16, kat_crc32(h, 92u));
 }
 
 static int g_fail = 0;
@@ -206,6 +218,60 @@ int main(void) {
     memset(g_disk[0][1], 0xA5, 512);   /* no "EFI PART" signature */
     part_test_reset();
     CHECK(part_scan() == 0, "S5 bad GPT signature rejected");
+
+    /* ---- S6: primary header bad, backup mirror also bad ----------------- */
+    build_gpt(0, ents, 2);
+    g_disk[0][1][20] ^= 0xFF;        /* primary header CRC fails */
+    memset(g_disk[0][63], 0, 512);   /* backup LBA 63: empty/garbage mirror */
+    part_test_reset();
+    CHECK(part_scan() == 0, "S6 bad backup header rejected");
+
+    /* ---- S7: entry count boundary --------------------------------------- */
+    build_gpt(0, ents, 2);
+    put_le32(g_disk[0][1] + 80, 0);  /* n_entry = 0 */
+    fix_header_crc(0);
+    part_test_reset();
+    CHECK(part_scan() == 0, "S7a zero entry count rejected");
+
+    build_gpt(0, ents, 2);
+    put_le32(g_disk[0][1] + 80, 129u); /* n_entry > 128 */
+    fix_header_crc(0);
+    part_test_reset();
+    CHECK(part_scan() == 0, "S7b over-limit entry count rejected");
+
+    /* ---- S8: out-of-range LBA entries skipped, valid one kept ------------ */
+    g_ent ents8[4] = {
+        { GUID_BASIC, 2048, 32767 },
+        { GUID_LINUX, 0x100000000ull, 0x100000001ull },  /* >32-bit LBA */
+        { GUID_LINUX, 40000, 30000 },                     /* last < first */
+        { 0,          0, 0 },                             /* zero type GUID */
+    };
+    build_gpt(0, ents8, 4);
+    part_test_reset();
+    CHECK(part_scan() == 1, "S8 out-of-range entries skipped, valid kept");
+    const part_t *q = part_get(0);
+    CHECK(q && q->gpt && q->fat32 && q->start == 2048 && q->size == 30720,
+          "S8 surviving entry is the basic-data one");
+
+    /* ---- S9: legacy MBR extended-type entries --------------------------- */
+    g_nd = 1;
+    memset(g_disk[0], 0, sizeof(g_disk[0]));
+    uint8_t *m9 = g_disk[0][0];
+    m9[510] = 0x55; m9[511] = 0xAA;
+    mbr_entry(m9, 0, 0x05, 1024, 1024);
+    mbr_entry(m9, 1, 0x0F, 2048, 2048);
+    mbr_entry(m9, 2, 0x0B, 4096, 28672);
+    part_test_reset();
+    CHECK(part_scan() == 3, "S9 MBR three entries enumerated");
+    const part_t *e0 = part_get(0);
+    const part_t *e1 = part_get(1);
+    const part_t *e2 = part_get(2);
+    CHECK(e0 && e0->extended && !e0->fat32 && !e0->gpt && e0->type == 0x05,
+          "S9 0x05 extended, not fat32");
+    CHECK(e1 && e1->extended && !e1->fat32 && e1->type == 0x0F,
+          "S9 0x0F extended, not fat32");
+    CHECK(e2 && !e2->extended && e2->fat32 && e2->type == 0x0B,
+          "S9 0x0B FAT32, not extended");
 
     if (g_fail) { printf("HOST GPT KAT: FAIL\n"); return 1; }
     printf("HOST GPT KAT: PASS\n");

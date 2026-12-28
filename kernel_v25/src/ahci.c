@@ -1,4 +1,4 @@
-/* ahci.c - AHCI (SATA) probe + S2 DMA command-path skeleton.
+/* ahci.c - AHCI (SATA) probe + S2 DMA command-path skeleton (hardened).
  *
  * Source of the register map and start sequence: upstream CatOS-Next
  * SATA_SMP_NOTES.md (Apache-2.0).  Re-implemented against our own paging,
@@ -13,6 +13,10 @@
  * not been QEMU/probe validated; no mount/FAT code may call it until the
  * block-layer registration and read-consistency probe land in a later
  * batch.
+ *
+ * This round: slot-0 allocation boundary, busy-slot guard, polled-completion
+ * timeout vs device-error subdivision, and a scatter-gather segment array
+ * sized for AHCI_PRDT_MAX entries (still one bounce segment transmitted).
  */
 
 #include "ahci.h"
@@ -118,8 +122,30 @@ static void omsg(const char *s) { vga_write(s); ser_write(s); }
 
 /* One bounce frame (4 KiB) holds 8 x 512 B sectors.  Multi-frame PRDT
  * scatter-gather and a DMA frame pool are a follow-up; this round keeps a
- * single-slot, single-entry transfer. */
+ * single-slot, single-segment transfer. */
 #define AHCI_XFER_MAX     8u
+
+/* Max PRDT entries per command header (reserve for scatter-gather).  The
+ * command table frame is 4 KiB; the 0x80 PRDT region holds
+ * AHCI_PRDT_MAX x 16 B = 128 B, leaving the rest of the frame reserved. */
+#define AHCI_PRDT_MAX     8u
+
+/* Transfer result codes.  Non-zero always means failure.
+ *   AHCI_ENODEV (-1): no recorded/absent port, missing frame, or invalid args.
+ *   AHCI_EIO    (-2): slot busy, LBA over-range, bounce alloc failure,
+ *                      completion timeout, or device ERR status.
+ * A missing/non-backend device still returns -1 (ENODEV); the ATA PIO
+ * fallback is untouched. */
+#define AHCI_ENODEV       (-1)
+#define AHCI_EIO          (-2)
+
+/* One scatter-gather segment (physical address + byte count), used to fill
+ * a PRDT entry.  This round the caller supplies one segment per transfer;
+ * the array shape below is the multi-frame reservation. */
+typedef struct {
+    uint32_t phys;
+    uint32_t bytes;
+} ahci_seg_t;
 
 static uint32_t rd(uint32_t bar, uint32_t off) {
     return *(volatile uint32_t *)(bar + off);
@@ -155,6 +181,7 @@ typedef struct {
     uint32_t ct;   /* command table frame (physical) */
     uint32_t buf;  /* IDENTIFY data frame (physical) */
     uint32_t xfer; /* DMA bounce frame    (physical) */
+    uint8_t  busy; /* slot 0 occupied flag (single slot this round) */
 } ahci_port_t;
 
 static ahci_port_t g_port[AHCI_MAX_PORT];
@@ -291,6 +318,7 @@ static void probe_port(uint32_t bar, int ctrl, int port) {
         ps->ct  = (uint32_t)ct;
         ps->buf = (uint32_t)buf;
         ps->xfer = 0;
+        ps->busy = 0;
         g_nport++;
     }
 
@@ -455,19 +483,24 @@ static ahci_port_t *port_find(int ctrl, int port) {
     return 0;
 }
 
-/* Program slot 0: command header, LBA48 H2D FIS and one PRDT entry to the
- * bounce frame, then poll PxCI for completion.  Single slot / single PRDT
- * entry this round.  0 ok / -1 error. */
+/* Program slot 0: command header, LBA48 H2D FIS and PRDT entries from the
+ * segment array, then poll PxCI for completion.  Single slot this round;
+ * nseg <= AHCI_PRDT_MAX.  Returns 0 ok / AHCI_ENODEV / AHCI_EIO. */
 static int ahci_submit(ahci_port_t *ps, uint8_t cmd, uint32_t lba,
-                       uint8_t count, uint32_t xfer_phys, int write) {
+                       uint8_t count, const ahci_seg_t *segs, uint32_t nseg,
+                       int write) {
+    const uint32_t slot = 0;
+    if (slot >= ps->nslots || nseg == 0 || nseg > AHCI_PRDT_MAX)
+        return AHCI_EIO;
+
     uint32_t pb = PORT_BASE(ps->port);
     volatile uint32_t *cl = (volatile uint32_t *)ps->cl;
     uint8_t *ct = (uint8_t *)ps->ct;
 
     for (int i = 0; i < 256; i++) ct[i] = 0;
 
-    /* Command header, slot 0: CFL=5 dword FIS, C=1, PRDTL=1, W=write. */
-    cl[0] = CHDR_CFL(5) | CHDR_C | CHDR_PRDTL(1u) | (write ? CHDR_W : 0u);
+    /* Command header, slot 0: CFL=5 dword FIS, C=1, PRDTL=nseg, W=write. */
+    cl[0] = CHDR_CFL(5) | CHDR_C | CHDR_PRDTL(nseg) | (write ? CHDR_W : 0u);
     cl[1] = 0;
     cl[2] = ps->ct;
     cl[3] = 0;
@@ -489,43 +522,64 @@ static int ahci_submit(ahci_port_t *ps, uint8_t cmd, uint32_t lba,
     fis[12] = 0;
     fis[13] = 0;                          /* feature high */
 
-    /* PRDT entry 0: one contiguous bounce frame, last (PRD=1). */
-    uint8_t *prdt = ct + CT_PRDT_OFF;
-    *(uint32_t *)(prdt + PRD_DBA)  = xfer_phys;
-    *(uint32_t *)(prdt + PRD_DBAU) = 0;
-    *(uint32_t *)(prdt + PRD_RES)  = 0;
-    uint32_t dbc = (uint32_t)count * 512u - 1u;
-    *(uint32_t *)(prdt + PRD_DBC) = (dbc & PRD_DBC_MASK) | PRD_PRDT;
+    /* PRDT entries: one segment each; the last entry carries PRD=1. */
+    for (uint32_t i = 0; i < nseg; i++) {
+        uint8_t *pr = ct + CT_PRDT_OFF + i * 16u;
+        *(uint32_t *)(pr + PRD_DBA)  = segs[i].phys;
+        *(uint32_t *)(pr + PRD_DBAU) = 0;
+        *(uint32_t *)(pr + PRD_RES) = 0;
+        uint32_t dbc = segs[i].bytes - 1u;
+        uint32_t prd = (i + 1u == nseg) ? PRD_PRDT : 0u;
+        *(uint32_t *)(pr + PRD_DBC) = (dbc & PRD_DBC_MASK) | prd;
+    }
 
     wr(ps->bar, pb + PXIS, 0xFFFFFFFFu);
-    wr(ps->bar, pb + PXCI, 1u);
+    wr(ps->bar, pb + PXCI, 1u << slot);
 
     /* Completion: polled fallback.  AHCI interrupts are not enabled this
-     * round; PxIE/GHC.IE stay cleared and no ISR is registered. */
-    if (wait_bits(ps->bar, pb + PXCI, 1u, 0) != 0) return -1;
+     * round; PxIE/GHC.IE stay cleared and no ISR is registered.  Timeout
+     * and device ERR are both EIO, with IS/TFD dumped for the serial log. */
+    if (wait_bits(ps->bar, pb + PXCI, 1u << slot, 0) != 0) {
+        omsg("ahci: DMA timeout IS="); ohex(rd(ps->bar, pb + PXIS));
+        omsg(" TFD="); ohex(rd(ps->bar, pb + PXTFD)); omsg("\n");
+        return AHCI_EIO;
+    }
     uint32_t tfd = rd(ps->bar, pb + PXTFD);
-    if (tfd & 0x01u) return -1;          /* ERR */
+    if (tfd & 0x01u) {
+        omsg("ahci: DMA ERR IS="); ohex(rd(ps->bar, pb + PXIS));
+        omsg(" TFD="); ohex(tfd); omsg("\n");
+        return AHCI_EIO;
+    }
     return 0;
 }
 
 static int ahci_xfer(int ctrl, int port, uint32_t lba, uint8_t count,
                      void *buf, int write) {
-    if (ahci_stopped || count == 0 || count > AHCI_XFER_MAX || !buf) return -1;
+    if (ahci_stopped || count == 0 || count > AHCI_XFER_MAX || !buf)
+        return AHCI_ENODEV;
     ahci_port_t *ps = port_find(ctrl, port);
-    if (!ps || !ps->present || !ps->cl || !ps->ct) return -1;
-    if (ps->sectors && (uint64_t)lba + count > ps->sectors) return -1;
+    if (!ps || !ps->present || !ps->cl || !ps->ct) return AHCI_ENODEV;
+    if (ps->busy) return AHCI_EIO;
+    if (ps->sectors && (uint64_t)lba + count > ps->sectors) return AHCI_EIO;
 
     if (!ps->xfer) {
         void *f = kzalloc_frame();
-        if (!f) return -1;
+        if (!f) return AHCI_EIO;
         ps->xfer = (uint32_t)f;
     }
     uint8_t *xfer = (uint8_t *)ps->xfer;
 
     if (write) memcpy(xfer, buf, (uint32_t)count * 512u);
 
+    ahci_seg_t seg;
+    seg.phys  = ps->xfer;
+    seg.bytes = (uint32_t)count * 512u;
+
+    ps->busy = 1;
     int rc = ahci_submit(ps, write ? ATA_WRITE_DMA_EXT : ATA_READ_DMA_EXT,
-                         lba, count, ps->xfer, write);
+                         lba, count, &seg, 1u, write);
+    ps->busy = 0;
+
     if (rc == 0 && !write) memcpy(buf, xfer, (uint32_t)count * 512u);
     return rc;
 }

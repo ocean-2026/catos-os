@@ -38,12 +38,17 @@ const char *ahci_disk_model(int i);
 uint32_t    ahci_disk_sectors(int i);
 
 /* S2 DMA transfer entry points (code-first, not QEMU-validated).  The
- * READ/WRITE DMA EXT command header, LBA48 FIS and PRDT entry are laid
+ * READ/WRITE DMA EXT command header, LBA48 FIS and PRDT entries are laid
  * out per spec; requests are rejected when the port record, frames or
  * bounce buffer are missing, and transfers are capped at one 4 KiB bounce
  * frame (8 sectors).  Single slot, polled completion; interrupt hookup and
  * multi-frame scatter-gather are follow-ups.  Do not call from any mount
- * / FAT path before block-layer registration and a read-consistency probe. */
+ * / FAT path before block-layer registration and a read-consistency probe.
+ *
+ * Return codes: 0 ok; -1 ENODEV (absent port / missing frame / invalid
+ * args); -2 EIO (slot busy, LBA over-range, alloc failure, completion
+ * timeout or device ERR).  Any non-zero value is failure; the ATA PIO
+ * fallback path remains the only FAT-reachable backend. */
 int  ahci_read_sectors(int ctrl, int port, uint32_t lba, uint8_t count, void *buf);
 int  ahci_write_sectors(int ctrl, int port, uint32_t lba, uint8_t count, const void *buf);
 
