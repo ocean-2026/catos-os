@@ -1991,6 +1991,41 @@ CASES_DEF = [
      "    int an_extremely_long_local_variable_name_over_sixty_four_chars_long_0123456789;\n"
      "    return 0;\n"
      "}\n", "reject", "identifier too long"),
+    # ---- v298-toolchain: 结构体 short 成员 16-bit 加载（N3 读侧） ----
+    ("442-global-struct-short-load.c", "initializer", "PASS",
+     "全局结构体两个 short 成员按 16-bit 加载，不读邻位垃圾",
+     "struct Pair { short a; short b; };\n"
+     "struct Pair g = { 300, 40 };\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    return g.a + g.b;\n"
+     "}\n", "340"),
+    ("443-struct-short-sign-extend.c", "initializer", "PASS",
+     "结构体 signed short 负值符号扩展、unsigned short 零扩展，差值正确",
+     "struct Probe { short s; unsigned short u; };\n"
+     "struct Probe g = { -7, 400 };\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    return g.u - g.s;\n"
+     "}\n", "407"),
+    # ---- v298-toolchain: 二级指针链成员穿透（M5） ----
+    ("445-double-pointer-chain.c", "struct-member", "PASS",
+     "Node ** 经数组下标 + 多级 -> 穿透到结构体成员（深指针链）",
+     "struct Node { int value; struct Node *next; };\n"
+     "struct Node n1, n2;\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    struct Node *arr[2];\n"
+     "    struct Node **p = arr;\n"
+     "    n1.value = 5; n2.value = 9; n1.next = &n2; n2.next = 0;\n"
+     "    arr[0] = &n1; arr[1] = &n2;\n"
+     "    return p[0]->next->value + p[1]->value;\n"
+     "}\n", "18"),
+    # ---- v298-toolchain: 结构体 double 成员编译期 IEEE 位宽填充（N3 浮点口径） ----
+    ("444-global-struct-double-member.c", "initializer", "PASS",
+     "全局结构体 double 成员按 8B IEEE 位宽编译期填充，读回参与浮点运算",
+     "struct Probe2 { double a; double b; };\n"
+     "struct Probe2 g = { 3.5, 1.25 };\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    return (int)((g.a + g.b) * 10.0 - (g.a - g.b) * 10.0);\n"
+     "}\n", "25"),
 ]
 
 

@@ -347,6 +347,37 @@ void g_slist_free(GSList *list) {
 }
 
 /* ---- GHashTable ------------------------------------------------------------- */
+/* Bounded open-addressing table.  Buckets start at 16; grow when the live
+ * load exceeds 3/4, shrink when it drops to 1/4 (floor 16, ceiling 128).
+ * Rehash only repositions the entry records; tombstones are dropped on rehash.
+ * Freestanding: plain pointer arithmetic, no recursion, no libc. */
+#define HASH_MIN_BUCKETS 16
+#define HASH_MAX_BUCKETS 128
+
+static void g_hash_rehash(GHashTable *h, int newsize) {
+    GHEntry **old = h->entries;
+    GHEntry **ne;
+    int oldsize = h->size, i, k, idx;
+    if (newsize < HASH_MIN_BUCKETS) newsize = HASH_MIN_BUCKETS;
+    if (newsize > HASH_MAX_BUCKETS) newsize = HASH_MAX_BUCKETS;
+    ne = (GHEntry **)api->alloc((unsigned int)(newsize * (int)sizeof(GHEntry *)));
+    for (i = 0; i < newsize; i++) ne[i] = 0;
+    h->entries = ne;
+    h->size = newsize;
+    for (i = 0; i < oldsize; i++) {
+        GHEntry *e = old[i];
+        if (e != 0 && e->used) {
+            idx = (int)(g_str_hash(e->key) % (guint)newsize);
+            for (k = 0; k < newsize; k++) {
+                if (ne[idx] == 0) break;
+                idx = (idx + 1) % newsize;
+            }
+            ne[idx] = e;
+        }
+    }
+    if (old != 0) api->free(old);
+}
+
 static GHEntry *g_hash_find_slot(GHashTable *h, const char *key, int create) {
     guint hc;
     int i, idx;
@@ -378,19 +409,25 @@ static GHEntry *g_hash_find_slot(GHashTable *h, const char *key, int create) {
 
 GHashTable *g_hash_table_new(void) {
     GHashTable *h = (GHashTable *)api->alloc((unsigned int)sizeof(GHashTable));
-    h->entries = (GHEntry **)api->alloc(16 * (unsigned int)sizeof(GHEntry *));
-    h->size = 16;
+    h->entries = (GHEntry **)api->alloc(HASH_MIN_BUCKETS * (unsigned int)sizeof(GHEntry *));
+    h->size = HASH_MIN_BUCKETS;
+    h->n = 0;
     return h;
 }
 
 void g_hash_table_insert(GHashTable *h, const char *key, void *value) {
     GHEntry *e = g_hash_find_slot(h, key, 1);
+    int wasfree;
     if (e == 0) return;
-    if (!e->used) {
+    wasfree = !e->used;
+    if (wasfree) {
         e->key = g_strdup(key);
         e->used = 1;
+        h->n++;
     }
     e->value = value;
+    if (h->n * 4 >= h->size * 3 && h->size < HASH_MAX_BUCKETS)
+        g_hash_rehash(h, h->size * 2);
 }
 
 void *g_hash_table_lookup(GHashTable *h, const char *key) {
@@ -404,6 +441,9 @@ void g_hash_table_remove(GHashTable *h, const char *key) {
     if (e == 0 || !e->used) return;
     e->used = 0;
     if (e->key) { api->free(e->key); e->key = 0; }
+    h->n--;
+    if (h->size > HASH_MIN_BUCKETS && h->n * 4 <= h->size)
+        g_hash_rehash(h, h->size / 2);
 }
 
 void g_hash_table_destroy(GHashTable *h) {
