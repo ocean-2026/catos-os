@@ -16,6 +16,12 @@ static part_t g_part[PART_MAX];
 static int    g_npart = 0;
 static int    g_scanned = 0;
 
+#ifdef CATOS_HOST_TEST
+/* Host KAT hook: reset the cached table between fixtures.  Compiled out of
+ * the release kernel. */
+void part_test_reset(void) { g_npart = 0; g_scanned = 0; }
+#endif
+
 static int is_fat32_type(uint8_t t) { return t == 0x0B || t == 0x0C; }
 static int is_extended_type(uint8_t t) {
     return t == 0x05 || t == 0x0F || t == 0x85 || t == 0xC5;

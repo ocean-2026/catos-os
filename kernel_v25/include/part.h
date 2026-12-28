@@ -44,4 +44,10 @@ int  part_lookup(const char *spec);
 /* Human device name, e.g. "hd0p1"; writes into buf (>= 16 bytes). */
 void part_devname(const part_t *p, char *buf, int bufsz);
 
+#ifdef CATOS_HOST_TEST
+/* Host KAT hook: clear the cached table between fixtures.  Compiled out
+ * of the release kernel. */
+void part_test_reset(void);
+#endif
+
 #endif
