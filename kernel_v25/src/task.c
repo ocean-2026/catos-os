@@ -1944,6 +1944,44 @@ static int lx_recvfrom(task_t *t, int fd, uint32_t ubuf, int len) {
     return n;
 }
 
+/* Pipe / socketpair buffer I/O helpers, shared by plain read/write and the
+ * sendmsg/recvmsg scatter paths.  Read drains the read-end pidx; write appends
+ * to the write-end pidx (the stashed off[] slot for a mode-3 pair). */
+static int lx_pipe_read(task_t *t, int s, uint32_t ubuf, int len) {
+    int idx = t->lx_pidx[s];
+    int avail = (int)t->lx_plen[idx] - (int)t->lx_poff[idx];
+    if (avail <= 0) return -11;                  /* -EAGAIN */
+    if (len < 0) return -LX_EINVAL;
+    if (len > avail) len = avail;
+    if (len > 0 && copy_to_user(t, (void *)ubuf,
+            &t->lx_pbuf[idx][t->lx_poff[idx]], (uint32_t)len) != 0)
+        return -LX_EFAULT;
+    t->lx_poff[idx] = (uint16_t)(t->lx_poff[idx] + len);
+    if (t->lx_poff[idx] >= t->lx_plen[idx]) { t->lx_plen[idx] = 0; t->lx_poff[idx] = 0; }
+    return len;
+}
+
+static int lx_pipe_write(task_t *t, int s, uint32_t ubuf, int len) {
+    int idx = (t->lx_pipe[s] == 3) ? (int)t->lx_off[s] : t->lx_pidx[s];
+    if (len < 0) return -LX_EINVAL;
+    uint8_t tmp[64];
+    int done = 0;
+    while (done < len) {
+        int room = LX_PIPE_CAP - (int)t->lx_plen[idx];
+        if (room <= 0) break;
+        int chunk = len - done;
+        if (chunk > room) chunk = room;
+        if (chunk > (int)sizeof(tmp)) chunk = (int)sizeof(tmp);
+        if (copy_from_user(t, tmp, (const void *)(ubuf + (uint32_t)done), (uint32_t)chunk) != 0)
+            return done ? done : -LX_EFAULT;
+        for (int k = 0; k < chunk; k++)
+            t->lx_pbuf[idx][t->lx_plen[idx] + k] = tmp[k];
+        t->lx_plen[idx] = (uint16_t)(t->lx_plen[idx] + (uint16_t)chunk);
+        done += chunk;
+    }
+    return done;
+}
+
 /* sendmsg/recvmsg msghdr layout (i386, 32-bit):
  *   msg_name(0) msg_namelen(4) msg_iov(8) msg_iovlen(12)
  *   msg_control(16) msg_controllen(20) msg_flags(24).
@@ -1985,7 +2023,9 @@ static int lx_msghdr_unpack(task_t *t, uint32_t umsg,
 
 static int lx_sendmsg(task_t *t, int fd, uint32_t umsg) {
     int s = lx_fd_slot(fd);
-    if (s < 0 || !t->lx_sock[s]) return -LX_EBADF;
+    if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
+    int is_pipe_w = (t->lx_pipe[s] == 2 || t->lx_pipe[s] == 3);
+    if (!t->lx_sock[s] && !is_pipe_w) return -LX_EBADF;
     uint32_t iov, iovlen;
     int rc = lx_msghdr_unpack(t, umsg, &iov, &iovlen);
     if (rc != 0) return rc;
@@ -1996,7 +2036,8 @@ static int lx_sendmsg(task_t *t, int fd, uint32_t umsg) {
         if (copy_from_user(t, &base, (const void *)e, 4) != 0) return -LX_EFAULT;
         if (copy_from_user(t, &len, (const void *)(e + 4u), 4) != 0) return -LX_EFAULT;
         if (len == 0) continue;
-        int n = lx_sendto(t, fd, base, (int)len);
+        int n = t->lx_sock[s] ? lx_sendto(t, fd, base, (int)len)
+                              : lx_pipe_write(t, s, base, (int)len);
         if (n < 0) return n;
         total += n;
     }
@@ -2005,7 +2046,9 @@ static int lx_sendmsg(task_t *t, int fd, uint32_t umsg) {
 
 static int lx_recvmsg(task_t *t, int fd, uint32_t umsg) {
     int s = lx_fd_slot(fd);
-    if (s < 0 || !t->lx_sock[s]) return -LX_EBADF;
+    if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
+    int is_pipe_r = (t->lx_pipe[s] == 1 || t->lx_pipe[s] == 3);
+    if (!t->lx_sock[s] && !is_pipe_r) return -LX_EBADF;
     uint32_t iov, iovlen;
     int rc = lx_msghdr_unpack(t, umsg, &iov, &iovlen);
     if (rc != 0) return rc;
@@ -2016,7 +2059,8 @@ static int lx_recvmsg(task_t *t, int fd, uint32_t umsg) {
         if (copy_from_user(t, &base, (const void *)e, 4) != 0) return -LX_EFAULT;
         if (copy_from_user(t, &len, (const void *)(e + 4u), 4) != 0) return -LX_EFAULT;
         if (len == 0) continue;
-        int n = lx_recvfrom(t, fd, base, (int)len);
+        int n = t->lx_sock[s] ? lx_recvfrom(t, fd, base, (int)len)
+                              : lx_pipe_read(t, s, base, (int)len);
         if (n < 0) return n;
         total += n;
         if (n < (int)len) break;
@@ -2138,26 +2182,35 @@ static int lx_pipe_new(task_t *t, uint32_t ufds) {
     return 0;
 }
 
-/* socketpair(2): local connected pair.  Both ends are mode 3 (readable and
- * writable) over one shared tiny pipe buffer.  This is a local notification /
- * datagram channel; a genuine full-duplex UNIX pair needs two buffers per
- * pair, which the one-pidx-per-slot fd model doesn't carry yet (recorded as a
- * remaining gap).  domain/type/protocol arguments are accepted and ignored. */
+/* socketpair(2): local full-duplex pair.  The pair owns two independent tiny
+ * buffers, one per direction: slot ia reads pa / writes pb, slot ib reads pb /
+ * writes pa.  The read-end pidx lives in lx_pidx[]; the write-end pidx for a
+ * mode-3 pair is stashed in the spare lx_off[] slot (file-offset field unused
+ * by pipes), so no extra per-slot struct field is needed.  Read and write
+ * room / readiness are judged on their own buffer.  domain/type/protocol
+ * arguments are accepted and ignored. */
 static int lx_socketpair_new(task_t *t, uint32_t ufds) {
-    int ia = -1, ib = -1, pi = -1;
+    int ia = -1, ib = -1, pa = -1, pb = -1;
     for (int i = 0; i < LX_FD_SLOTS; i++) {
         if (t->lx_used[i]) continue;
         if (ia < 0) ia = i;
         else { ib = i; break; }
     }
     if (ib < 0) return -LX_EMFILE;
-    for (int k = 0; k < LX_PIPES; k++) if (!t->lx_pused[k]) { pi = k; break; }
-    if (pi < 0) return -LX_EMFILE;
-    t->lx_pused[pi] = 1; t->lx_plen[pi] = 0; t->lx_poff[pi] = 0;
+    for (int k = 0; k < LX_PIPES; k++) {
+        if (t->lx_pused[k]) continue;
+        if (pa < 0) pa = k;
+        else { pb = k; break; }
+    }
+    if (pb < 0) { t->lx_pused[pa] = 0; return -LX_EMFILE; }
+    t->lx_pused[pa] = 1; t->lx_plen[pa] = 0; t->lx_poff[pa] = 0;
+    t->lx_pused[pb] = 1; t->lx_plen[pb] = 0; t->lx_poff[pb] = 0;
     t->lx_used[ia] = 1; t->lx_wr[ia] = 1; t->lx_sock[ia] = 0;
-    t->lx_pipe[ia] = 3; t->lx_pidx[ia] = (uint8_t)pi; t->lx_off[ia] = 0; t->lx_path[ia][0] = 0;
+    t->lx_pipe[ia] = 3; t->lx_pidx[ia] = (uint8_t)pa; t->lx_off[ia] = (uint32_t)pb;
+    t->lx_path[ia][0] = 0;
     t->lx_used[ib] = 1; t->lx_wr[ib] = 1; t->lx_sock[ib] = 0;
-    t->lx_pipe[ib] = 3; t->lx_pidx[ib] = (uint8_t)pi; t->lx_off[ib] = 0; t->lx_path[ib][0] = 0;
+    t->lx_pipe[ib] = 3; t->lx_pidx[ib] = (uint8_t)pb; t->lx_off[ib] = (uint32_t)pa;
+    t->lx_path[ib][0] = 0;
     int fds[2];
     fds[0] = LX_FD_BASE + ia; fds[1] = LX_FD_BASE + ib;
     if (copy_to_user(t, (void *)ufds, fds, 8) != 0) return -LX_EFAULT;
@@ -2177,12 +2230,21 @@ static void lx_close_slot(task_t *t, int s) {
         if (!other) net_tcp_reset();
     }
     if (t->lx_pipe[s]) {
-        int pi = t->lx_pidx[s];
-        t->lx_pipe[s] = 0; t->lx_pidx[s] = 0;
-        int still = 0;
-        for (int j = 0; j < LX_FD_SLOTS; j++)
-            if (t->lx_used[j] && j != s && t->lx_pipe[j] && t->lx_pidx[j] == pi) still = 1;
-        if (!still) { t->lx_pused[pi] = 0; t->lx_plen[pi] = 0; t->lx_poff[pi] = 0; }
+        int pr = t->lx_pidx[s];
+        int pw = (t->lx_pipe[s] == 3) ? (int)t->lx_off[s] : -1;
+        t->lx_pipe[s] = 0; t->lx_pidx[s] = 0; t->lx_off[s] = 0;
+        /* A mode-3 pair buffer may be aliased via either end's read pidx or
+         * the other end's stashed write pidx; scan both before freeing. */
+        for (int pi = pr; ; pi = pw) {
+            int still = 0;
+            for (int j = 0; j < LX_FD_SLOTS; j++) {
+                if (!t->lx_used[j] || j == s || !t->lx_pipe[j]) continue;
+                if (t->lx_pidx[j] == pi ||
+                    (t->lx_pipe[j] == 3 && (int)t->lx_off[j] == pi)) still = 1;
+            }
+            if (!still) { t->lx_pused[pi] = 0; t->lx_plen[pi] = 0; t->lx_poff[pi] = 0; }
+            if (pw < 0 || pi == pw) break;
+        }
     }
     t->lx_used[s] = 0; t->lx_off[s] = 0;
     t->lx_wr[s] = 0; t->lx_sock[s] = 0;
@@ -2225,7 +2287,10 @@ static void lx_slot_ready(task_t *t, int s, int *rd, int *wr) {
     } else if (t->lx_pipe[s] == 1 || t->lx_pipe[s] == 3) {
         int pi = t->lx_pidx[s];
         *rd = ((int)t->lx_plen[pi] - (int)t->lx_poff[pi]) > 0;
-        if (t->lx_pipe[s] == 3) *wr = ((int)t->lx_plen[pi] < LX_PIPE_CAP);
+        if (t->lx_pipe[s] == 3) {
+            int pw = (int)t->lx_off[s];
+            *wr = ((int)t->lx_plen[pw] < LX_PIPE_CAP);
+        }
     } else if (t->lx_pipe[s] == 2) {
         int pi = t->lx_pidx[s];
         *wr = ((int)t->lx_plen[pi] < LX_PIPE_CAP);
@@ -2263,20 +2328,8 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         int s = lx_fd_slot(fd);
         if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
         if (t->lx_sock[s]) return lx_recvfrom(t, fd, a1, (int)a2);
-        if (t->lx_pipe[s] == 1 || t->lx_pipe[s] == 3) {
-            int idx = t->lx_pidx[s];
-            int avail = (int)t->lx_plen[idx] - (int)t->lx_poff[idx];
-            if (avail <= 0) return -11;            /* -EAGAIN (self-pipe) */
-            int n = (int)a2;
-            if (n < 0) return -LX_EINVAL;
-            if (n > avail) n = avail;
-            if (n > 0 && copy_to_user(t, (void *)a1,
-                    &t->lx_pbuf[idx][t->lx_poff[idx]], (uint32_t)n) != 0)
-                return -LX_EFAULT;
-            t->lx_poff[idx] = (uint16_t)(t->lx_poff[idx] + n);
-            if (t->lx_poff[idx] >= t->lx_plen[idx]) { t->lx_plen[idx] = 0; t->lx_poff[idx] = 0; }
-            return n;
-        }
+        if (t->lx_pipe[s] == 1 || t->lx_pipe[s] == 3)
+            return lx_pipe_read(t, s, a1, (int)a2);
         if (t->lx_pipe[s] != 0) return -LX_EBADF;
         return lx_file_read(t, s, a1, (int)a2);
     }
@@ -2289,27 +2342,8 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         int s = lx_fd_slot(fd);
         if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
         if (t->lx_sock[s]) return lx_sendto(t, fd, a1, (int)a2);
-        if (t->lx_pipe[s] == 2 || t->lx_pipe[s] == 3) {
-            int idx = t->lx_pidx[s];
-            int len = (int)a2;
-            if (len < 0) return -LX_EINVAL;
-            uint8_t tmp[64];
-            int done = 0;
-            while (done < len) {
-                int room = LX_PIPE_CAP - (int)t->lx_plen[idx];
-                if (room <= 0) break;
-                int chunk = len - done;
-                if (chunk > room) chunk = room;
-                if (chunk > (int)sizeof(tmp)) chunk = (int)sizeof(tmp);
-                if (copy_from_user(t, tmp, (const void *)(a1 + (uint32_t)done), (uint32_t)chunk) != 0)
-                    return done ? done : -LX_EFAULT;
-                for (int k = 0; k < chunk; k++)
-                    t->lx_pbuf[idx][t->lx_plen[idx] + k] = tmp[k];
-                t->lx_plen[idx] = (uint16_t)(t->lx_plen[idx] + (uint16_t)chunk);
-                done += chunk;
-            }
-            return done;
-        }
+        if (t->lx_pipe[s] == 2 || t->lx_pipe[s] == 3)
+            return lx_pipe_write(t, s, a1, (int)a2);
         if (t->lx_pipe[s] != 0) return -LX_EBADF;
         if (!t->lx_wr[s]) return -LX_EBADF;
         return lx_file_write(t, s, a1, (int)a2);
