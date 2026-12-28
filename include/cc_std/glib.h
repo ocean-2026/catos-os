@@ -151,6 +151,7 @@ typedef struct {
 typedef struct {
     GHEntry **entries;
     int       size;
+    int       n;            /* live entries (v298-toolchain: drives grow/shrink) */
 } GHashTable;
 
 GHashTable *g_hash_table_new(void);
