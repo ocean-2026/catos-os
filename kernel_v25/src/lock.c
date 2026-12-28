@@ -187,7 +187,8 @@ static void test_counter(void) {
     g_next = 0;
     for (int i = 0; i < 16; i++) g_done[i] = 0;
 
-    /* MAX_TASKS=15 个可用槽位：分两波 15 + 1，合计 16 任务各 625 次。 */
+    /* 自检场景固定 16 个 ring0 工作线程：分两波 15 + 1（历史上正好占满 15 个
+     * 非 shell 槽位；MAX_TASKS 抬升后槽位更宽裕，本场景规模与 g_done[16] 不变）。 */
     for (int wave = 0; wave < 2; wave++) {
         int n = wave == 0 ? 15 : 1;
         int base = wave == 0 ? 0 : 15;

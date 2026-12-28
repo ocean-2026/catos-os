@@ -17,6 +17,7 @@
 #include "vga.h"
 #include "fcache.h"
 #include "serial_log.h"
+#include "kstring.h"
 
 /* ---- VMA list ops ---------------------------------------------------- */
 
@@ -129,6 +130,29 @@ static int vma_map_page_on_fault(task_t *t, uint32_t vaddr) {
     return 0;
 }
 
+/* x86 #PF error code bits (Intel SDM): bit0 P=1 protection on a present
+ * page / 0 non-present; bit1 W=1 write access; bit2 U=1 user mode. */
+#define PF_ERR_PRESENT  0x1u
+#define PF_ERR_WRITE    0x2u
+
+/* Break copy-on-write for a present RO shared frame: allocate a private
+ * zeroed frame, copy the shared frame into it, remap RW in the faulting
+ * space, then release this space's reference on the old shared frame (the
+ * allocator frees it only when the last holder drops).  Returns 0 on
+ * success, -1 on OOM / map failure. */
+static int cow_break(task_t *t, uint32_t va, uint32_t old_pa) {
+    void *nf = kzalloc_frame();
+    if (!nf) return -1;
+    uint32_t npa = (uint32_t)nf;
+    memcpy(nf, (void *)old_pa, 4096u);
+    if (task_map_page(&t->space, va, npa, 1) != 0) {
+        frame_free(npa);
+        return -1;
+    }
+    frame_free(old_pa);   /* release this space's ref on the shared frame */
+    return 0;
+}
+
 /* Called from isr_exception() when a ring3 task faults.
  * Returns:
  *   0   - fault handled (mapped the page), task resumes via iret
@@ -136,7 +160,6 @@ static int vma_map_page_on_fault(task_t *t, uint32_t vaddr) {
  */
 int task_page_fault(int_frame_t *f) {
     uint32_t cr2 = cpu_cr2_read();
-    (void)f;
     task_t *t = task_current();
     if (!t || t->ring0) return -14;
     /* Stack-guard diagnosis (upstream CatOS-Next phase 3a): the page right
@@ -150,6 +173,26 @@ int task_page_fault(int_frame_t *f) {
         ser_hex(" eip=", f ? f->eip : 0);
         ser_write("\n");
         return -14;
+    }
+    /* COW: write to a present read-only PTE in a writable region.  The PTE
+     * was downgraded to RO by fork(); either another space still shares the
+     * frame (ref > 1) -> break copy-on-write into a private copy, or this
+     * task is the sole owner (the other holder has since exited) -> the
+     * frame is already private, just restore the RW bit.  A write in a
+     * non-writable VMA (code / vsyscall thunk) is not COW and stays fatal. */
+    if ((f->err & PF_ERR_PRESENT) && (f->err & PF_ERR_WRITE)) {
+        uint32_t va = cr2 & ~0xFFFu;
+        if (task_page_is_user(&t->space, va)) {
+            vma_t *v = vma_find(t->vm, va);
+            uint32_t pa = task_virt_to_phys(&t->space, va);
+            if (v && v->writable && pa) {
+                if (frame_ref(pa) > 1u) {
+                    if (cow_break(t, va, pa) == 0) return 0;
+                } else if (task_map_page(&t->space, va, pa, 1) == 0) {
+                    return 0;
+                }
+            }
+        }
     }
     if (vma_map_page_on_fault(t, cr2) == 0) return 0;  /* retry the faulting instruction */
     /* TD-01 (fixed): unrecoverable fault.  Return -14 and let the

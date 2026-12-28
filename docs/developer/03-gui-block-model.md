@@ -83,7 +83,7 @@ gui_focus_set(inst_id)                       /* 切挡位、切键盘钩子、�
 
 约束：
 
-- 登记表 **16 槽**，对齐 `MAX_TASKS=16`；描述符本身走堆（`kvmalloc`），每条 ≤32 B。
+- 登记表 **16 个在跑实例**，独立堆池（`kvmalloc`），按实例 id 管理、不按 tid 索引，与任务槽位 `MAX_TASKS=32` 解耦；描述符每条 ≤32 B。
 - kind 必须在 `k_inst_kinds[]` 里登记过，`inst_register` 拒收未登记 kind；`kinds_selfcheck()` 启动自检。
 - 组件的大缓冲（行环、条目表、HTML 缓冲）**不进登记表**，注册时只把句柄塞进 `focus_ud`。
 - `INST_KIND_MAX` 是哨兵，真 kind 必须小于它。

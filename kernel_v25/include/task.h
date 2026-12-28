@@ -49,7 +49,7 @@ typedef enum {
 #define SIGCHLD  4
 #define SIGTERM  9
 
-#define MAX_TASKS  16
+#define MAX_TASKS  32
 #define TID_SHELL  0
 #define UID_ROOT   0
 #define UID_USER   100

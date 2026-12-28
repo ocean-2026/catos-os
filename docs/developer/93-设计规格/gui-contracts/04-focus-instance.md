@@ -58,8 +58,8 @@
 
 ### 04-C2.2 容量策略与内存归属
 
-- registry 描述符表为固定上限小表，容量 **16 槽**（对齐 `MAX_TASKS=16`）；描述符
-  每条 ≤ 32B，可进 `.bss`。
+- registry 描述符表为固定上限小表，容量 **16 个在跑实例**（`GUI_REG_CAP`，按实例 id 管理、不按 tid 索引，与任务槽位 `MAX_TASKS` 解耦）；描述符
+  每条 ≤ 32B，描述符表走堆（`kvmalloc`），不进 `.bss` 大数组。
 - 实例大缓冲（终端行环 / 历史环、浏览器 HTML 池与物理页、文件管理器条目表、
   记事本文件缓冲）**不进 registry 描述符、不进 `.bss` 大数组**，沿用各组件堆分配
   （`kvmalloc` / `kvmfree`），注册时只把句柄/指针记入 `focus_ud`。
@@ -73,7 +73,7 @@
 - `kernel_v25/src/gui/notepad.c:26`：`np_buf[FS_DATA_MAX]`（`FS_DATA_MAX=4096`，`include/fs.h:13`）静态 `.bss` 单实例缓冲。
 - `kernel_v25/src/gui/btable.c:11-13`：块表 256 槽静态 `.bss`（既有先例，registry 描述符规模须远小于此）。
 - `kernel_v25/src/task.c:143`：任务内核栈 `8192`B；`kernel_v25/src/task.c:3446` `THREAD_KSTACK_SZ 8192u`。
-- `kernel_v25/include/task.h:51`：`MAX_TASKS = 16`。
+- `kernel_v25/include/task.h`：`MAX_TASKS = 32`。
 
 ### 04-C2.3 registry 接口（唯一入口集）
 
