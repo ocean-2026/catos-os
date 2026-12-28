@@ -243,7 +243,7 @@ pipe / console / heap / FPU）行为字节级未改。
 - `kstack_top/ksp` 内核栈；`heap_end` + 静态 `heap_free_root[slot]`；
 - 退出码、`parent`、`pgid`、FPU 保存区、ls 快照、管道/日志重定向字段。
 
-调度：`tasks[16]` 静态表，`pick_ready()` 轮询 `T_READY`；`schedule_to()` 切换时
+调度：`tasks[MAX_TASKS]` 静态表（当前 32 槽），`pick_ready()` 轮询 `T_READY`；`schedule_to()` 切换时
 ` tss_set_kstack(next->kstack_top)` + `cpu_cr3_write(next->space.dir)`，FPU 懒切换。
 
 内核栈：`static uint8_t task_kstacks[MAX_TASKS-1][8192]`（既有静态池，红线内保留）；
