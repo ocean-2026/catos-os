@@ -1319,8 +1319,9 @@ static int http_decode_body(const uint8_t *raw, int raw_len, int gzip,
 }
 
 /* v2.73: scheme is optional ("baidu.com" == "http://baidu.com/").  Returns
- * 0 ok, -1 bad URL, -2 DNS failure, -7 https (TLS is not implemented -- say
- * so instead of pretending a connect failed). */
+ * 0 ok, -1 bad URL, -2 DNS failure.  https:// is parsed here and handed to
+ * the TLS one-shot GET in http_fetch_once; -7 survives only on the redirect
+ * hop / streaming path that has no TLS channel. */
 static int http_parse_url(const char *in, uint8_t ip[4], uint16_t *port,
                           const char **path, char *host, int hostmax,
                           int *is_https) {

@@ -10,11 +10,15 @@
  *   4. CA-signed, expired                     -> rejected (-1)
  *   5. good chain, wrong host                  -> rejected (-1)
  *
- * Build:
- *   gcc -std=c11 -fno-builtin -Ikernel_v25/include -Ikernel_v25/src \
+ * Build (vectors first: python3 tests/host/gen_cert_vectors.py <vecdir>):
+ *   gcc -std=c11 -fno-builtin -DCATOS_TLS_TEST_ROOT -I<vecdir> \
+ *       -Ikernel_v25/include -Ikernel_v25/src \
  *       tests/host/host_cert_test.c kernel_v25/src/crypto.c \
- *       kernel_v25/src/tls_aes.c kernel_v25/src/third_party/uecc/uECC.c \
+ *       kernel_v25/src/tls_aes.c kernel_v25/src/tls_p384.c \
+ *       kernel_v25/src/tls_roots.c kernel_v25/src/inflate.c \
+ *       kernel_v25/src/third_party/uecc/uECC.c \
  *       kernel_v25/src/third_party/tiny-aes/aes.c -o /tmp/host_cert_test -lcrypto
+ *   /tmp/host_cert_test <vecdir>
  */
 #include <stdio.h>
 #include <stdint.h>
@@ -24,13 +28,23 @@
 void *memcpy(void *dst, const void *src, unsigned int n);
 void *memset(void *dst, int c, unsigned int n);
 void *memmove(void *dst, const void *src, unsigned int n);
+int memcmp(const void *a, const void *b, unsigned int n);
 
 /* transport / serial stubs */
 int net_tcp_connect(const uint8_t *p, uint16_t port) { (void)p; (void)port; return -1; }
 int net_tcp_send(const uint8_t *d, int n) { (void)d; (void)n; return -1; }
 int net_tcp_recv(uint8_t *b, int m, long t) { (void)b; (void)m; (void)t; return -1; }
+void net_tcp_reset(void) { }
 void ser_putc(const char c) { (void)c; }
 void ser_write(const char *s) { fprintf(stderr, "%s", s); }
+
+/* kvheap stubs for the inflate path pulled in by tls.c (unused by the cert
+ * verifier, but required at link time). */
+void *kvmalloc(uint32_t size, uint32_t align) {
+    (void)align;
+    return malloc(size ? size : 1u);
+}
+void kvmfree(void *va) { free(va); }
 
 #include "../../kernel_v25/include/rtc.h"
 /* Fixed "now": 2026-12-10 12:00:00 UTC. */

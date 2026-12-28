@@ -1944,6 +1944,56 @@ static int lx_recvfrom(task_t *t, int fd, uint32_t ubuf, int len) {
     return n;
 }
 
+/* sendmsg/recvmsg msghdr layout (i386, 32-bit): msg_name(4) msg_namelen(4)
+ * msg_iov(4) msg_iovlen(4) msg_control(4) msg_controllen(4) msg_flags(4).
+ * The socket stack keeps one shared TCP context, so name/control/flags are
+ * ignored; only the scatter iovec is unpacked and routed to the plain
+ * sendto/recvfrom helpers (same per-segment snapshot buffer as write/read). */
+static int lx_sendmsg(task_t *t, int fd, uint32_t umsg) {
+    int s = lx_fd_slot(fd);
+    if (s < 0 || !t->lx_sock[s]) return -LX_EBADF;
+    if (!umsg) return -LX_EFAULT;
+    uint32_t iov, iovlen;
+    if (copy_from_user(t, &iov, (const void *)(umsg + 8u), 4) != 0) return -LX_EFAULT;
+    if (copy_from_user(t, &iovlen, (const void *)(umsg + 12u), 4) != 0) return -LX_EFAULT;
+    if (iovlen > 16) return -LX_EINVAL;
+    int total = 0;
+    for (uint32_t i = 0; i < iovlen; i++) {
+        uint32_t e = iov + i * 8u;
+        uint32_t base, len;
+        if (copy_from_user(t, &base, (const void *)e, 4) != 0) return -LX_EFAULT;
+        if (copy_from_user(t, &len, (const void *)(e + 4u), 4) != 0) return -LX_EFAULT;
+        if (len == 0) continue;
+        int n = lx_sendto(t, fd, base, (int)len);
+        if (n < 0) return n;
+        total += n;
+    }
+    return total;
+}
+
+static int lx_recvmsg(task_t *t, int fd, uint32_t umsg) {
+    int s = lx_fd_slot(fd);
+    if (s < 0 || !t->lx_sock[s]) return -LX_EBADF;
+    if (!umsg) return -LX_EFAULT;
+    uint32_t iov, iovlen;
+    if (copy_from_user(t, &iov, (const void *)(umsg + 8u), 4) != 0) return -LX_EFAULT;
+    if (copy_from_user(t, &iovlen, (const void *)(umsg + 12u), 4) != 0) return -LX_EFAULT;
+    if (iovlen > 16) return -LX_EINVAL;
+    int total = 0;
+    for (uint32_t i = 0; i < iovlen; i++) {
+        uint32_t e = iov + i * 8u;
+        uint32_t base, len;
+        if (copy_from_user(t, &base, (const void *)e, 4) != 0) return -LX_EFAULT;
+        if (copy_from_user(t, &len, (const void *)(e + 4u), 4) != 0) return -LX_EFAULT;
+        if (len == 0) continue;
+        int n = lx_recvfrom(t, fd, base, (int)len);
+        if (n < 0) return n;
+        total += n;
+        if (n < (int)len) break;
+    }
+    return total;
+}
+
 static int lx_getsockopt(task_t *t, uint32_t uoptval, uint32_t uoptlen) {
     /* SO_ERROR etc.: report a zero int (our connect blocks to established,
      * so there is no pending error).  Zeroing the optval buffer matters:
@@ -2433,7 +2483,23 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
             return total;
         }
         int s = lx_fd_slot(fd);
-        if (s < 0 || !t->lx_used[s] || t->lx_sock[s] || !t->lx_wr[s]) return -LX_EBADF;
+        if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
+        if (t->lx_sock[s]) {
+            /* writev on a socket: gather the iovec onto the shared TCP context. */
+            int total = 0;
+            for (int i = 0; i < iovcnt; i++) {
+                uint32_t e = a1 + (uint32_t)i * 8u;
+                uint32_t base, len;
+                if (copy_from_user(t, &base, (const void *)e, 4) != 0) return -LX_EFAULT;
+                if (copy_from_user(t, &len, (const void *)(e + 4u), 4) != 0) return -LX_EFAULT;
+                if (len == 0) continue;
+                int n = lx_sendto(t, fd, base, (int)len);
+                if (n < 0) return n;
+                total += n;
+            }
+            return total;
+        }
+        if (!t->lx_wr[s]) return -LX_EBADF;
         int total = 0;
         for (int i = 0; i < iovcnt; i++) {
             uint32_t e = a1 + (uint32_t)i * 8u;
@@ -2626,9 +2692,11 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     }
     case 360:  /* socketpair */
     case 364:  /* accept4(fd, addr, len, flags) */
-    case 370:  /* sendmsg */
-    case 372:  /* recvmsg */
         return -LX_ENOSYS;
+    case 370:  /* sendmsg(fd, msg, flags) */
+        return lx_sendmsg(t, (int)a0, a1);
+    case 372:  /* recvmsg(fd, msg, flags) */
+        return lx_recvmsg(t, (int)a0, a1);
     case 361:  /* bind */
     case 363:  /* listen */
     case 367:  /* getsockname */
