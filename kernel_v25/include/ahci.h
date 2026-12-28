@@ -37,10 +37,13 @@ int         ahci_disk_count(void);
 const char *ahci_disk_model(int i);
 uint32_t    ahci_disk_sectors(int i);
 
-/* DMA transfer stubs.  The S2 READ/WRITE DMA EXT command path, PRDT
- * scatter-gather and completion handshake are not wired yet; these return
- * -1 for every request.  Kept so the backend interface boundary is fixed
- * before the block layer / FAT mount selection lands. */
+/* S2 DMA transfer entry points (code-first, not QEMU-validated).  The
+ * READ/WRITE DMA EXT command header, LBA48 FIS and PRDT entry are laid
+ * out per spec; requests are rejected when the port record, frames or
+ * bounce buffer are missing, and transfers are capped at one 4 KiB bounce
+ * frame (8 sectors).  Single slot, polled completion; interrupt hookup and
+ * multi-frame scatter-gather are follow-ups.  Do not call from any mount
+ * / FAT path before block-layer registration and a read-consistency probe. */
 int  ahci_read_sectors(int ctrl, int port, uint32_t lba, uint8_t count, void *buf);
 int  ahci_write_sectors(int ctrl, int port, uint32_t lba, uint8_t count, const void *buf);
 

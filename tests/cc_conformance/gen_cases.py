@@ -1984,6 +1984,13 @@ CASES_DEF = [
      "an_extremely_long_goto_label_name_over_thirty_one_chars:\n"
      "    return v;\n"
      "}\n", "7"),
+    # ---- v298-toolchain: ≥64 字符标识符诊断（N1） ----
+    ("441-reject-identifier-too-long.c", "diagnostic", "PASS",
+     "负向：75 字符局部变量名超过 NAME_MAX，诊断 identifier too long",
+     "int ce_main(int argc, char **argv) {\n"
+     "    int an_extremely_long_local_variable_name_over_sixty_four_chars_long_0123456789;\n"
+     "    return 0;\n"
+     "}\n", "reject", "identifier too long"),
 ]
 
 

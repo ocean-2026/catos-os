@@ -5448,6 +5448,30 @@ static void gui_probe_brcase(const char *mode) {
             ser_write(","); ser_dec(abS->w); ser_write(","); ser_dec(abS->h);
             ser_write("\n");
         }
+    } else if (!strcmp_probe(mode, "bm")) {
+        /* v298-browser：书签增删/列出 + 浏览记录环表取证（内存有界）。 */
+        gui_browser_probe_sample();
+        gui_br_bm_add(0, gui_br_url(0));
+        gui_br_bm_add(0, "http://example.com/bookmark-one");
+        gui_br_bm_add(0, "http://example.com/bookmark-two");
+        gui_br_bm_add(0, "http://example.com/bookmark-one");   /* 重复：应被去重 */
+        int bmn = gui_br_bm_count(0);
+        ser_write("BR:bm count="); ser_dec(bmn); ser_write("\n");
+        for (int i = 0; i < bmn; i++) {
+            ser_write("BR:bm["); ser_dec((uint32_t)i);
+            ser_write("]="); ser_write(gui_br_bm_get(0, i)); ser_write("\n");
+        }
+        gui_br_bm_del(0, "http://example.com/bookmark-one");
+        ser_write("BR:bm after-del count="); ser_dec(gui_br_bm_count(0)); ser_write("\n");
+        /* 浏览记录流水：初始 sample + 两次导航（最近在前）。 */
+        gui_br_type(0, "sample://page2"); gui_br_submit(0);
+        gui_br_type(0, "sample://local"); gui_br_submit(0);
+        int h2 = gui_br_hist2_count(0);
+        ser_write("BR:hist2 count="); ser_dec(h2); ser_write("\n");
+        for (int i = 0; i < h2; i++) {
+            ser_write("BR:hist2["); ser_dec((uint32_t)i);
+            ser_write("]="); ser_write(gui_br_hist2_get(0, i)); ser_write("\n");
+        }
     }
     layout_run();
     gui_frame();

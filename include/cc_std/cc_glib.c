@@ -13,12 +13,68 @@
 #include "cc_rt.h"
 
 /* ---- heap allocation ----------------------------------------------------- */
-void *g_malloc(guint n) { return api->alloc(n); }
-void  g_free(void *p) { if (p) api->free(p); }
-void *g_realloc(void *p, guint n) { (void)p; return api->alloc(n); }
+/* Lightweight pointer->size registry: api->alloc/free expose no size header,
+ * so g_realloc cannot otherwise learn the old block length to relocate it.
+ * Bounded static table (freestanding, no unbounded allocation); entries for
+ * blocks obtained directly from api->alloc by the containers are not tracked
+ * -- those containers manage their own growth.  v298-toolchain. */
+#define GLIB_REG_MAX 128
+static void  *g_reg_ptr[GLIB_REG_MAX];
+static guint  g_reg_sz[GLIB_REG_MAX];
+static int    g_reg_n;
+
+static void g_reg_add(void *p, guint n) {
+    int i;
+    if (!p) return;
+    for (i = 0; i < g_reg_n; i++)
+        if (g_reg_ptr[i] == p) { g_reg_sz[i] = n; return; }
+    if (g_reg_n < GLIB_REG_MAX) {
+        g_reg_ptr[g_reg_n] = p; g_reg_sz[g_reg_n] = n; g_reg_n++;
+    }
+}
+static guint g_reg_size(void *p) {
+    int i;
+    for (i = 0; i < g_reg_n; i++)
+        if (g_reg_ptr[i] == p) return g_reg_sz[i];
+    return 0;
+}
+static void g_reg_del(void *p) {
+    int i;
+    for (i = 0; i < g_reg_n; i++)
+        if (g_reg_ptr[i] == p) {
+            g_reg_ptr[i] = g_reg_ptr[g_reg_n - 1];
+            g_reg_sz[i]  = g_reg_sz[g_reg_n - 1];
+            g_reg_n--;
+            return;
+        }
+}
+
+void *g_malloc(guint n) {
+    void *p = api->alloc(n);
+    g_reg_add(p, n);
+    return p;
+}
+void  g_free(void *p) {
+    if (p) { g_reg_del(p); api->free(p); }
+}
+void *g_realloc(void *p, guint n) {
+    void *np;
+    guint old = g_reg_size(p);
+    if (!p) { np = api->alloc(n); g_reg_add(np, n); return np; }
+    np = api->alloc(n);
+    if (!np) return 0;
+    if (old) {
+        guint k = old < n ? old : n;
+        rt_memcpy((char *)np, (char *)p, (int)k);
+    }
+    g_reg_del(p);
+    api->free(p);
+    g_reg_add(np, n);
+    return np;
+}
 
 char *g_strndup(const char *s, guint n) {
-    char *d = (char *)api->alloc(n + 1);
+    char *d = (char *)g_malloc(n + 1);
     guint k = 0;
     while (k < n && s[k] != 0) { d[k] = s[k]; k++; }
     d[k] = 0;
@@ -294,6 +350,7 @@ void g_slist_free(GSList *list) {
 static GHEntry *g_hash_find_slot(GHashTable *h, const char *key, int create) {
     guint hc;
     int i, idx;
+    GHEntry *tomb = 0;                 /* first deleted entry (reusable tombstone) */
     if (h->entries == 0) return 0;
     hc = g_str_hash(key);
     idx = (int)(hc % (guint)h->size);
@@ -301,15 +358,21 @@ static GHEntry *g_hash_find_slot(GHashTable *h, const char *key, int create) {
         GHEntry *e = h->entries[idx];
         if (e == 0) {
             if (create) {
+                if (tomb != 0) return tomb;        /* reclaim the tombstone */
                 e = (GHEntry *)api->alloc((unsigned int)sizeof(GHEntry));
                 e->key = 0; e->value = 0; e->used = 0;
                 h->entries[idx] = e;
             }
             return h->entries[idx];
         }
-        if (e->used && g_str_equal(e->key, key)) return e;
+        if (e->used) {
+            if (g_str_equal(e->key, key)) return e;
+        } else if (tomb == 0) {
+            tomb = e;
+        }
         idx = (idx + 1) % h->size;
     }
+    if (create && tomb != 0) return tomb;
     return 0;
 }
 

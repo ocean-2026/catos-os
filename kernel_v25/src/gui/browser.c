@@ -40,6 +40,8 @@ extern uint32_t uptime_ms(void);
 #define BR_URL_MAX   160
 #define BR_STATUS_MAX 160
 #define BR_HIST_MAX  8
+#define BR_BM_MAX    16                     /* 书签条数上限（每实例，堆上有界表） */
+#define BR_HIST2_MAX 24                     /* 浏览记录环表上限（每实例，堆上有界表） */
 #define BR_RUN_MAX   256
 #define BR_VP_W      560
 #define BR_VP_H      300
@@ -218,6 +220,17 @@ typedef struct br_inst {
     char    (*hist)[BR_URL_MAX];
     int       hist_n;
     int       hist_cur;
+
+    /* 书签表（内存有界，kvmalloc 堆分配；无持久化磁盘需求）。
+     * 串长随 BR_URL_MAX；满员淘汰最旧；重复 URL 不二次入表。 */
+    char    (*bm)[BR_URL_MAX];
+    int       bm_n;
+
+    /* 浏览记录环表（独立于后退/前进导航栈）：相邻去重，满员环写覆盖最旧。
+     * 职责区别：hist 服务后退/前进分支截断；hist2 只做访问流水，供列出最近条目。 */
+    char    (*hist2)[BR_URL_MAX];
+    int       hist2_n;
+    int       hist2_head;
 
     /* ---- v2（BR2_ENABLE=1 时启用；0 时这些字段全不被读写） ---- */
     struct { block_id blk; char href[BR_URL_MAX]; } lk[BR2_LINK_MAX];
@@ -546,6 +559,81 @@ static void br_hist_push(br_inst_t *b, const char *url) {
     xcopy(b->hist[b->hist_n], BR_URL_MAX, url);
     b->hist_n++;
     b->hist_cur = b->hist_n - 1;
+}
+
+/* ---- 书签表（内存有界，无持久化） ---------------------------------------- */
+
+static void br_normalize(char *out, int cap, const char *in);
+
+/* 精确串相等（kstring 未导出 strcmp；浏览器层自用）。 */
+static int br_streq(const char *a, const char *c) {
+    if (!a || !c) return 0;
+    while (*a) { if (*a != *c) return 0; a++; c++; }
+    return *c == 0;
+}
+
+static int br_bm_find(br_inst_t *b, const char *url) {
+    for (int i = 0; i < b->bm_n; i++)
+        if (br_streq(b->bm[i], url)) return i;
+    return -1;
+}
+
+/* 增书签：规范化后去重；表满则淘汰最旧条目（下标 0 滑出，其余前移）。
+ * 空串/堆未就绪直接忽略，不入表。返回 1 = 已入表，0 = 重复或忽略。 */
+static int br_bm_add(br_inst_t *b, const char *url) {
+    if (!b || !b->bm || !url || !*url) return 0;
+    char norm[BR_URL_MAX];
+    br_normalize(norm, sizeof(norm), url);
+    if (norm[0] == 0) return 0;
+    if (br_bm_find(b, norm) >= 0) return 0;
+    if (b->bm_n >= BR_BM_MAX) {
+        for (int k = 1; k < BR_BM_MAX; k++)
+            xcopy(b->bm[k - 1], BR_URL_MAX, b->bm[k]);
+        b->bm_n = BR_BM_MAX - 1;
+    }
+    xcopy(b->bm[b->bm_n], BR_URL_MAX, norm);
+    b->bm_n++;
+    return 1;
+}
+
+/* 按下标删书签；越界返回 0。删除后后继前移，尾槽清零。 */
+static int br_bm_del_idx(br_inst_t *b, int i) {
+    if (!b || !b->bm) return 0;
+    if (i < 0 || i >= b->bm_n) return 0;
+    for (int k = i; k < b->bm_n - 1; k++)
+        xcopy(b->bm[k], BR_URL_MAX, b->bm[k + 1]);
+    b->bm_n--;
+    b->bm[b->bm_n][0] = 0;
+    return 1;
+}
+
+/* 按 URL 删书签；未收录返回 0。 */
+static int br_bm_del_url(br_inst_t *b, const char *url) {
+    int i = b ? br_bm_find(b, url) : -1;
+    return i < 0 ? 0 : br_bm_del_idx(b, i);
+}
+
+/* ---- 浏览记录环表（独立于导航栈） ---------------------------------------- */
+
+/* 记一条访问：与最新一条同 URL 则相邻去重不重复入环；环满时 head 位置覆盖
+ * 最旧条目（FIFO 淘汰）。不做跨条目全表去重（历史流水允许回访重入，
+ * 只压相邻抖动）。 */
+static void br_hist2_push(br_inst_t *b, const char *url) {
+    if (!b || !b->hist2 || !url || !*url) return;
+    if (b->hist2_n > 0) {
+        int last = (b->hist2_head - 1 + BR_HIST2_MAX) % BR_HIST2_MAX;
+        if (br_streq(b->hist2[last], url)) return;
+    }
+    xcopy(b->hist2[b->hist2_head], BR_URL_MAX, url);
+    b->hist2_head = (b->hist2_head + 1) % BR_HIST2_MAX;
+    if (b->hist2_n < BR_HIST2_MAX) b->hist2_n++;
+}
+
+/* 环表读取：i=0 为最新条目，向回倒序；越界返回空串。 */
+static const char *br_hist2_get(br_inst_t *b, int i) {
+    if (!b || !b->hist2 || i < 0 || i >= b->hist2_n) return "";
+    int idx = (b->hist2_head - 1 - i + BR_HIST2_MAX) % BR_HIST2_MAX;
+    return b->hist2[idx];
 }
 
 /* URL 规范化：去首尾空白；无 scheme 补 http://；空串留空（调用方判定回到当前页）。 */
@@ -2123,6 +2211,8 @@ static void br2_nav(br_inst_t *b, const char *url, int push) {
     b->addr_len = (int)xlen(b->addr);
     b->addr_pos = b->addr_len;
     b->addr_focused = 0;
+    /* 浏览记录流水：错误标记页不入环（与 v0 路径口径一致）。 */
+    if (!b->error) br_hist2_push(b, url);
     br2_window_build(b);
 }
 
@@ -2391,6 +2481,9 @@ static void br_navigate(br_inst_t *b, const char *url, int push_hist) {
     }
     br_compose_status(b);
 
+    /* 访问流水：仅成功加载的页面入环（错误页不入历史记录）。 */
+    if (rc == 0) br_hist2_push(b, b->url);
+
     ser_write("BROWSER:nav idx="); br_dec((uint32_t)b->slot);
     ser_write(" url="); ser_write(b->url); ser_write("\n");
     ser_write("BROWSER:hist idx="); br_dec((uint32_t)b->slot);
@@ -2506,9 +2599,12 @@ static br_inst_t *br_inst_alloc(int slot) {
     b->img_phys = kvmalloc(BR_IMG_MAX_PAGES * 4, 16);
     b->pool = kvmalloc(BR2_ENABLE ? BR2_POOL : BR_POOL, 16);
     b->hist = kvmalloc(BR_HIST_MAX * BR_URL_MAX, 16);
-    if (!b->phys || !b->img_phys || !b->pool || !b->hist) {
+    b->bm   = kvmalloc(BR_BM_MAX * BR_URL_MAX, 16);
+    b->hist2 = kvmalloc(BR_HIST2_MAX * BR_URL_MAX, 16);
+    if (!b->phys || !b->img_phys || !b->pool || !b->hist || !b->bm || !b->hist2) {
         kvmfree(b->phys); kvmfree(b->img_phys); kvmfree(b->pool);
-        kvmfree(b->hist); kvmfree(b);
+        kvmfree(b->hist); kvmfree(b->bm); kvmfree(b->hist2);
+        kvmfree(b);
         return 0;
     }
     b->in_use = 1;
@@ -2530,7 +2626,9 @@ static void br_close_inst(int slot, int report) {
         if (b->tab[t].hist) { kvmfree(b->tab[t].hist); b->tab[t].hist = 0; }
     }
     kvmfree(b->phys); kvmfree(b->img_phys); kvmfree(b->pool); kvmfree(b->hist);
+    kvmfree(b->bm); kvmfree(b->hist2);
     b->phys = 0; b->img_phys = 0; b->pool = 0; b->hist = 0;
+    b->bm = 0; b->hist2 = 0;
     b->in_use = 0;
     kvmfree(b);
     pool[slot] = 0;
@@ -2715,6 +2813,37 @@ const char *gui_br_url(int slot) {
 int gui_br_hist_len(int slot) {
     br_inst_t *b = br_slot_inst(slot);
     return b ? b->hist_n : 0;
+}
+
+/* ---- 书签探针（内存有界，不进 CE ABI） ---------------------------------- */
+
+int gui_br_bm_count(int slot) {
+    br_inst_t *b = br_slot_inst(slot);
+    return b ? b->bm_n : 0;
+}
+int gui_br_bm_add(int slot, const char *url) {
+    br_inst_t *b = br_slot_inst(slot);
+    return b ? br_bm_add(b, url) : 0;
+}
+int gui_br_bm_del(int slot, const char *url) {
+    br_inst_t *b = br_slot_inst(slot);
+    return b ? br_bm_del_url(b, url) : 0;
+}
+const char *gui_br_bm_get(int slot, int i) {
+    br_inst_t *b = br_slot_inst(slot);
+    if (!b || i < 0 || i >= b->bm_n) return "";
+    return b->bm[i];
+}
+
+/* ---- 浏览记录环表探针（i=0 最新） --------------------------------------- */
+
+int gui_br_hist2_count(int slot) {
+    br_inst_t *b = br_slot_inst(slot);
+    return b ? b->hist2_n : 0;
+}
+const char *gui_br_hist2_get(int slot, int i) {
+    br_inst_t *b = br_slot_inst(slot);
+    return b ? br_hist2_get(b, i) : "";
 }
 
 const char *gui_br_addr(int slot) {

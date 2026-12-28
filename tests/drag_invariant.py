@@ -16,6 +16,12 @@
   b_same=1                    B 几何未变
   result=1                    内核自判
 
+⚠ 快照口径（2026-12-28 巡检）：本文件的 EXACT 常量是 v2.91.1 拖拽行为改动之前的
+旧场景快照；现行内核场景真值以 tests/gui_drag_probe.py 的 DRAG_EXACT 为准
+（A→110,100，damage_area=48216）。precheck_geom.sh 只跑 `--selftest`（历史
+红/绿行自检），不打新内核日志，故暂不误报；若要对 fresh GUI:drag 日志做前置不变量
+判定，先把下方 EXACT 与 gui_drag_probe.py 同步，避免两份常量再次漂移。
+
 用法：
   python3 tests/drag_invariant.py --line "GUI:drag ..."     # 单行判定
   python3 tests/drag_invariant.py --selftest                # 用历史红/绿两行自检
