@@ -3,13 +3,18 @@
 
 #include <stdint.h>
 
-/* Read-only AHCI (SATA) probe.
+/* AHCI (SATA) probe + block-backend skeleton.
  *
- * This is deliberately NOT a block driver: it finds the controller, brings
- * one port up, issues IDENTIFY DEVICE and prints the model/capacity.  It
- * never registers a disk and never writes, so the ATA PIO boot path stays
- * exactly as it was.  Upstream CatOS-Next's SATA_SMP notes supply the
- * register offsets and start sequence this follows.
+ * The probe path finds the controller, brings a port up, issues IDENTIFY
+ * DEVICE and records the model/capacity.  It deliberately still does NOT
+ * register a block device: the FAT/block path keeps using the ATA PIO
+ * backend, and the ATA PIO fallback is unchanged.  Upstream CatOS-Next's
+ * SATA_SMP notes supply the register offsets and start sequence this
+ * follows.
+ *
+ * The read/write entry points below are placeholders for the S2 DMA
+ * command path (READ/WRITE DMA EXT).  Until that path is wired and
+ * gate-probed they reject every transfer; no mount/FAT code may call them.
  *
  * Returns the number of controllers found (0 = none).
  */
@@ -22,5 +27,21 @@ int ahci_probe(void);
  * path refuses any new activity. */
 int ahci_stop_all(void);
 int ahci_is_stopped(void);
+
+/* ---- Block-backend skeleton (S1/S2 boundary; not yet registered) ---- */
+
+/* Number of probed, device-present ports recorded by ahci_probe(). */
+int         ahci_disk_count(void);
+/* Model string (IDENTIFY) / sector count for port slot i; "" / 0 when
+ * the slot is empty.  Read-only query for a later block-layer registration. */
+const char *ahci_disk_model(int i);
+uint32_t    ahci_disk_sectors(int i);
+
+/* DMA transfer stubs.  The S2 READ/WRITE DMA EXT command path, PRDT
+ * scatter-gather and completion handshake are not wired yet; these return
+ * -1 for every request.  Kept so the backend interface boundary is fixed
+ * before the block layer / FAT mount selection lands. */
+int  ahci_read_sectors(int ctrl, int port, uint32_t lba, uint8_t count, void *buf);
+int  ahci_write_sectors(int ctrl, int port, uint32_t lba, uint8_t count, const void *buf);
 
 #endif /* CATOS_AHCI_H */
