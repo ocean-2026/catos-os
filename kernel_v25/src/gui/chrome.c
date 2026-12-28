@@ -5463,6 +5463,10 @@ static void gui_probe_brcase(const char *mode) {
         }
         gui_br_bm_del(0, "http://example.com/bookmark-one");
         ser_write("BR:bm after-del count="); ser_dec(gui_br_bm_count(0)); ser_write("\n");
+        /* 书签可见列出面板（模式 1）。 */
+        gui_br_list_open(0, 1);
+        ser_write("BR:bm-list mode="); ser_dec(gui_br_list_mode(0));
+        ser_write(" n="); ser_dec(gui_br_bm_count(0)); ser_write("\n");
         /* 浏览记录流水：初始 sample + 两次导航（最近在前）。 */
         gui_br_type(0, "sample://page2"); gui_br_submit(0);
         gui_br_type(0, "sample://local"); gui_br_submit(0);
@@ -5472,6 +5476,10 @@ static void gui_probe_brcase(const char *mode) {
             ser_write("BR:hist2["); ser_dec((uint32_t)i);
             ser_write("]="); ser_write(gui_br_hist2_get(0, i)); ser_write("\n");
         }
+        /* 历史可见列出面板（模式 2）。 */
+        gui_br_list_open(0, 2);
+        ser_write("BR:hist2-list mode="); ser_dec(gui_br_list_mode(0));
+        ser_write(" n="); ser_dec(gui_br_hist2_count(0)); ser_write("\n");
     }
     layout_run();
     gui_frame();

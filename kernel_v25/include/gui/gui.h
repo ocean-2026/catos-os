@@ -211,6 +211,8 @@ int       gui_br_bm_del(int slot, const char *url);
 const char *gui_br_bm_get(int slot, int i);
 int       gui_br_hist2_count(int slot);
 const char *gui_br_hist2_get(int slot, int i);
+int       gui_br_list_mode(int slot);
+void      gui_br_list_open(int slot, int mode);
 const char *gui_br_addr(int slot);
 block_id  gui_br_addr_blk(int slot);
 void      gui_br_type(int slot, const char *s);

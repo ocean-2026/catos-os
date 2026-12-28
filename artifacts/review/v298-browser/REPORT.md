@@ -1,16 +1,17 @@
 # v298-browser 增量报告（书签 / 历史环表 / 表单评估 / 夹具巡检 / TTF 决策）
 
-- 基线分支：`feat/v298-browser`，基线 HEAD `4bb37b9e`（已含 net/toolchain/storage 三分支）
-- 日期：2026-12-28
+- 基线分支：`feat/v298-browser`，批次1 基线 HEAD `4bb37b9e`；批次2 已合入 main `3d96643a`（批次1/2 集成分支）
+- 日期：2026-12-28（批次1 下午 / 批次2 晚）
 - 模式：代码先行，宿主侧快验；**未跑 QEMU 全量门禁**（按批次集成纪律，留待集成分支统一验收）
-- 范围：仅 `kernel_v25/src/gui/browser.c`、`include/gui/gui.h`、探针分发 `kernel_v25/src/gui/chrome.c`、夹具注释 `tests/drag_invariant.py`。未动 `netstack.c` / `task.c` / ABI 槽位 / 既有 ABI 语义。
+- 范围：`kernel_v25/src/gui/browser.c`、`include/gui/gui.h`、探针分发 `kernel_v25/src/gui/chrome.c`、夹具 `tests/drag_invariant.py`。未动 `netstack.c` / `task.c` / ABI 槽位 / 既有 ABI 语义。
+- 批次2 增量：控件 Tab 聚焦挂载 + 书签/历史可见列出面板 + drag 常量漂移修复；详见 §9。
 
 ## 1. 结论摘要
 
 1. **书签**：已落地内存有界书签表（增 / 删 / 列出），每实例上限 16 条，串长沿用 `BR_URL_MAX=160`；去重入表、满员淘汰最旧；无持久化磁盘。
 2. **浏览记录**：已落地独立于后退/前进导航栈的内存有界环表（24 条，最新在前）；相邻去重、满员环写覆盖最旧；仅成功加载页面入环。
-3. **表单（input/Tab 聚焦）**：评估为**改动面跨解析器 + 控件模型 + 输入路由 + 渲染四条线，本线不补**，缺口与所需前提见 §4。通用 GUI Tab 遍历机制现成，未来字段块挂上即可复用。
-4. **夹具巡检**：发现 5 类脆弱点（§5），其中 drag 常量漂移已补注释标注；期望值未改（宿主侧无法复核像素真值），其余登记后置。
+3. **表单（input/Tab 聚焦）**：批次2 已把既有可交互控件纳入 Tab 焦点链（按钮 / 地址栏 / 链接 / 列出行）并补浏览器层回车/空格激活；`<input>` 可编辑字段仍 BLOCKED，缺口与所需前提见 §4。通用 GUI Tab 遍历机制复用未改。
+4. **夹具巡检**：批次2 已把 host 不变量 drag 常量与现行 QEMU 探针 DRAG_EXACT 对齐（§5 #1 闭环）；其余坐标假设 / 数量依赖 / 外部路径登记后置。
 5. **TTF**：决策记录见 §6。现状已有最小 sfnt/glyf 轮廓解析器（宿主单测），未接入内核构建；建议先走「构建期位图字形表」路径，真轮廓光栅化 P2 后置。本线未硬塞 TTF 解析器。
 6. **快验结果**：`sh tools/fast_check.sh` **4/4 GREEN**；conformance **440/440 PASS / 0 FAIL**；内核 + extapp 编译 clean，无新增警告签名。
 
@@ -18,10 +19,10 @@
 
 | 文件 | 改动 |
 |---|---|
-| `kernel_v25/src/gui/browser.c` | 书签表 / 历史环表结构与操作、探针导出、导航成功入环挂钩 |
-| `kernel_v25/include/gui/gui.h` | 书签 / 环表探针接口声明（内部探针口径，不进 CE ABI） |
-| `kernel_v25/src/gui/chrome.c` | `brcase bm` 探针：书签增删列出 + 环表列出取证（供后续门禁串口取证） |
-| `tests/drag_invariant.py` | 仅注释：标注旧快照口径与同步来源；期望值、判定逻辑未改 |
+| `kernel_v25/src/gui/browser.c` | 批次1：书签表 / 历史环表结构与操作、探针导出、导航成功入环挂钩；批次2：控件 focusable 挂载、列出面板（书签/历史）、回车/空格激活、面板模式探针 |
+| `kernel_v25/include/gui/gui.h` | 书签 / 环表 / 列出面板探针接口声明（内部探针口径，不进 CE ABI） |
+| `kernel_v25/src/gui/chrome.c` | `brcase bm` 探针：书签增删列出 + 环表列出 + 可见列出面板模式取证 |
+| `tests/drag_invariant.py` | 批次1：注释标注快照口径；批次2：EXACT 常量与 `gui_drag_probe.py` DRAG_EXACT 对齐，selftest 行同步 |
 
 未改动：`netstack.c`、`task.c`、`include/ce_abi.h`、既有 syscall 槽位、`BR_MAX` 等既有 MAX、栈尺寸、freestanding 约束、版本号、ISO / 打包。
 
@@ -80,9 +81,9 @@
 ### 3.2 预算影响（BSS / 栈 / 堆）
 
 - **BSS**：无新增静态数组；`pool[]` / `br_inst_id[]` / `br_title[]` 等既有静态表未动。
-- **堆（每实例）**：书签 `16 × 160 = 2560 B`；环表 `24 × 160 = 3840 B`；合计 6400 B。`BR_MAX = 2` 实例峰值 ≈ 12.5 KiB，在 256 MiB 映像堆 / 帧预算内。
-- **栈**：`br_bm_add` 局部 `norm[BR_URL_MAX]`（160 B），与既有 `br_submit` 的 `norm[BR_URL_MAX]` 同规格，未抬单帧栈预算；调用链为探针直调，不加深既有帧深度。
-- **实例结构**：`br_inst_t` 增加 3 指针 + 3 整型（≈24 B），可忽略。
+- **堆（每实例）**：书签 `16 × 160 = 2560 B`；环表 `24 × 160 = 3840 B`；批次2 列出行表 `24 × (4+160) ≈ 3.9 KiB`（随实例堆结构，不另分配）。合计 ≈ 10.1 KiB / 实例；`BR_MAX = 2` 实例峰值 ≈ 20.2 KiB，在 256 MiB 映像堆 / 帧预算内。
+- **栈**：`br_bm_add` 局部 `norm[BR_URL_MAX]`（160 B），与既有 `br_submit` 同规格；批次2 列表面板局部 `head[176]` / `lab[168]` / `url[160]`，均为定长栈缓冲，未抬单帧栈预算；调用链为探针直调，不加深既有帧深度。
+- **实例结构**：`br_inst_t` 批次1 增 3 指针 + 3 整型；批次2 增 `list_mode` / `list_root` / `list_row[24]` / `list_row_n`（行表在结构内堆分配），无额外 .bss。
 
 ## 4. 表单 `<input>` / Tab 聚焦 —— 现状评估与缺口
 
@@ -158,16 +159,45 @@
 
 **本线决策**：不新增 TTF 解析 / 光栅化代码；`ttf.c` 维持宿主单测状态；上述接口抽象与路径 A 登记到 backlog，随 J19 一并立项。
 
+## 9. 批次2 增量（2026-12-28 晚）
+
+### 9.1 控件 Tab 聚焦挂载与键盘激活
+
+**现状核实（先于改动）**：
+- 通用 Tab 遍历 `gui_tab_step` / `gui_tab_focus_root` 现成（`input.c`），候选取 `BLK_INPUT/BLK_BUTTON` 或「无可交互后代的 on_click 叶子块」，不读取块的 `focusable` 字段；`focusable` 字段用于点击聚焦（`input.c:497-498`）与拖拽目标上溯。
+- 浏览器既有控件原本未标 `focusable=1`：工具栏 Back/Fwd/Refresh/Stop 按钮、地址栏均为 `focusable=0`；MD / v2 样本链接已标 `focusable=1`，v0 HTML 链接未捕获 href（不可点，见 §4）。
+- 平台级无通用键盘激活：焦点切换走 `gui_tab_step`，激活只在鼠标 `on_click` 路径；`input.c` 回车（10）仅在无组件钩子时交桌面，组件钩子先行。
+
+**本批最小闭环（浏览器层，未改全局输入框架）**：
+- 工具栏 4 按钮、地址栏规格置 `focusable=1`，纳入 Tab 焦点链并支持点击聚焦。
+- `br_key` 在非地址编辑态处理：`B` / `H` 开关书签 / 历史列出面板；回车（10）/ 空格（32）沿父链找最近 `on_click` 回调触发（`br_key_activate_focused`）；Esc 在列表面板优先关闭，不再直接关窗。
+- 焦点链条目：按钮（`BLK_BUTTON`）、地址栏（on_click 叶子）、列出行（on_click 叶子）；复用既有 `gui_tab_step`，未新增遍历代码。
+
+**仍未闭环（BLOCKED，不变）**：`<input>` 可编辑字段、表单提交。前置清单同 §4.2；另核实 `KB_TAB=0x110` 与 `KB_F1=0x110` 同值（`keyboard.h`），scancode 0x0F/0x3B 解码层可区分，下游只比 code 无法区分；当前 GUI 无 F1 动作处理器，隐患潜伏，建议独立批次先拆分码值再上表单聚焦。
+
+### 9.2 书签 / 历史可见列出面板（最轻路径）
+
+- 模型：实例内新增 `list_mode`（0 页面 / 1 书签 / 2 历史）、`list_root` 面板列、`list_row[BR_HIST2_MAX]` 行表（块 id → URL）。数据仍读批次1 有界书签表 / 环表，不引持久化。
+- 交互：非编辑态按 `B` 开书签列表面板、`H` 开历史面板；同模式再按一次关闭并重渲染当前页；点行（回车 / 空格 / 鼠标）按 URL 导航并自动收面板；Esc 关面板。
+- 渲染：面板列挂在视口 `b->content` 下，打开时清空视口子块（页面块在关闭面板时经 `br_navigate(b, b->url, 0)` 重渲染）；标题行显示条数，空表显示「(无条目)」。
+- 探针：`gui_br_list_mode(slot)`、`gui_br_list_open(slot, mode)`；`brcase bm` 依次 dump 书签列表面板（mode=1）与历史列表面板（mode=2）。
+- 预算：行表 24×(4+160) ≈ 3.9 KiB 随实例堆结构；面板标签复用既有持久文本池（`pool_put` 自带截断保护，不抬池容量）；栈上局部 `head[176]` / `lab[168]` / `url[160]`，未抬单帧栈预算。
+
+### 9.3 夹具稳定性（批次2 闭环项）
+
+- **drag host 不变量常量漂移（闭环）**：`tests/drag_invariant.py` 的 EXACT 原为 v2.91.1 前旧快照（ax=0,ay=0,area=768,measured=0），已对齐现行 `tests/gui_drag_probe.py` DRAG_EXACT（ax=110,ay=100,measured=2,area=48216）；selftest 红/绿行同步重写，`--selftest` rc=0。文件头注明两处常量必须同步、host 不变量只做前置纯函数复核。
+- 未改：pixel 坐标（M0 桌面布局假设）、kinds `WANT_N=7` 数量依赖、外部 `PROBES_DIR` 路径假设；见 §5 #2/#3/#4。
+
 ## 7. Blocked / 后置清单
 
 | 项 | 状态 | 依据 / 前置 |
 |---|---|---|
 | 书签 / 历史磁盘持久化 | 后置（需求明确不做） | 本线口径：纯内存有界表 |
-| 书签可见 UI（工具栏 ★ 按钮、书签列表视图、快捷键） | 后置 | 本线只交付数据模型 + 探针接口；UI  affordance 待浏览器 v2 窗口重构时一并挂 |
+| 书签 / 历史可见 UI | 批次2 已交付列出面板（`B`/`H` 开关）；工具栏 ★ 按钮 / 拖拽排序 / 列表内删除后置 | 面板复用既有块模型；可见导航闭环 |
 | `<input>` 表单字段聚焦 / 编辑 / 提交 | 后置 BLOCKED | §4.2 六项前置；含 KB_TAB/KB_F1 码值重叠隐患清理 |
 | TTF 真轮廓光栅化 | 后置 P2 | §6 路径 B，依赖 J19 字体配置化 |
 | QEMU 全量门禁 / install-boot | 未跑 | 批次纪律：集成批次由另一子代理统一门禁 + 独立审查 |
-| drag 常量降级为结构性判据、kinds 常量同步、pixel 坐标解耦 | 后置 | §5 #2/#3/#4 |
+| drag 常量降级为结构性判据、kinds 常量同步、pixel 坐标解耦 | 后置 | §5 #2/#3/#4；drag host 常量漂移批次2 已闭环 |
 
 ## 8. 红线核对
 

@@ -232,6 +232,14 @@ typedef struct br_inst {
     int       hist2_n;
     int       hist2_head;
 
+    /* 书签 / 历史临时列出面板（可见 UI，数据仍走上面两张有界表）。
+     * list_mode: 0=页面, 1=书签, 2=历史；list_root 为面板列，关闭时整树拆除并
+     * 重渲染当前页。行表只存块 id -> URL，容量取两张表上限的较大者。 */
+    int       list_mode;
+    block_id  list_root;
+    struct { block_id blk; char url[BR_URL_MAX]; } list_row[BR_HIST2_MAX];
+    int       list_row_n;
+
     /* ---- v2（BR2_ENABLE=1 时启用；0 时这些字段全不被读写） ---- */
     struct { block_id blk; char href[BR_URL_MAX]; } lk[BR2_LINK_MAX];
     int       lk_n;                      /* 链接表：块 id -> href（v0 没捕获 href） */
@@ -270,6 +278,8 @@ static char        br_title[BR_MAX][24];
 static int  br_key(int code, void *ud);
 static void br_focus(int slot);
 static void br_addr_clear(br_inst_t *b);
+static void br_navigate(br_inst_t *b, const char *url, int push_hist);
+static void br_set_status(br_inst_t *b, const char *msg);
 
 /* ---- 小字符串助手 ------------------------------------------------------- */
 
@@ -634,6 +644,96 @@ static const char *br_hist2_get(br_inst_t *b, int i) {
     if (!b || !b->hist2 || i < 0 || i >= b->hist2_n) return "";
     int idx = (b->hist2_head - 1 - i + BR_HIST2_MAX) % BR_HIST2_MAX;
     return b->hist2[idx];
+}
+
+/* ---- 书签 / 历史可见列出面板（v298-batch2） ----------------------------- */
+
+static void br_list_close(br_inst_t *b);
+static void br_list_row_click(block_id id, int32_t lx, int32_t ly);
+
+/* 列出面板行点击：命中行先复制 URL（关闭面板会拆树），再导航。 */
+static void br_list_row_click(block_id id, int32_t lx, int32_t ly) {
+    (void)lx; (void)ly;
+    block *bl = btable_get(id);
+    br_inst_t *b = bl ? (br_inst_t *)bl->usr : 0;
+    if (!b) return;
+    char url[BR_URL_MAX]; url[0] = 0;
+    for (int i = 0; i < b->list_row_n; i++) {
+        if (b->list_row[i].blk == id) {
+            xcopy(url, BR_URL_MAX, b->list_row[i].url);
+            break;
+        }
+    }
+    if (url[0] == 0) return;
+    br_list_close(b);
+    br_navigate(b, url, 1);
+}
+
+static void br_list_close(br_inst_t *b) {
+    if (!b) return;
+    if (b->list_root) { b_remove(b->list_root); b->list_root = 0; }
+    b->list_mode = 0;
+    b->list_row_n = 0;
+}
+
+/* 打开书签 / 历史列出面板；同模式再按一次则关闭并重渲染当前页。 */
+static void br_list_open(br_inst_t *b, int mode) {
+    if (!b || !b->content) return;
+    if (b->list_mode == mode) {
+        br_list_close(b);
+        br_navigate(b, b->url, 0);
+        return;
+    }
+    br_list_close(b);
+
+    /* 清空视口子块：页面块随关闭面板时的重渲染重建。 */
+    block *vp = btable_get(b->content);
+    while (vp && vp->first_child) b_remove(vp->first_child->id);
+
+    blk_spec panel = br_panel(LAYER_WORK, -1, -1, 0);
+    panel.gap = 3; panel.pad_l = 4; panel.pad_r = 4;
+    b->list_root = b_column(b->content, &panel);
+
+    int n = mode == 1 ? b->bm_n : b->hist2_n;
+    const char *empty = trs("(empty)", "(无条目)");
+    const char *title = mode == 1 ? trs("Bookmarks", "书签") : trs("History", "历史");
+    char head[BR_URL_MAX + 16];
+    xcopy(head, sizeof(head), title);
+    xcat(head, sizeof(head), " (");
+    xnum(head, sizeof(head), (uint32_t)n);
+    xcat(head, sizeof(head), ")");
+    blk_spec h = br_panel(LAYER_WORK, -1, -1, 0);
+    h.font_bold = 1;
+    b_text(b->list_root, &h, pool_put(b, head, xlen(head)));
+
+    if (n == 0) {
+        blk_spec e = br_panel(LAYER_WORK, -1, -1, 0);
+        b_text(b->list_root, &e, pool_put(b, empty, xlen(empty)));
+    }
+    for (int i = 0; i < n; i++) {
+        const char *u = mode == 1 ? b->bm[i] : br_hist2_get(b, i);
+        if (!u || !*u) continue;
+        char lab[BR_URL_MAX + 8];
+        lab[0] = 0;
+        xcat(lab, sizeof(lab), "[");
+        xnum(lab, sizeof(lab), (uint32_t)i);
+        xcat(lab, sizeof(lab), "] ");
+        xcat(lab, sizeof(lab), u);
+        blk_spec row = br_panel(LAYER_WORK, -1, -1, 0);
+        row.role_fg = ROLE_ACCENT;
+        row.focusable = 1;
+        row.on_click = br_list_row_click;
+        row.usr = b;
+        block_id blk = b_text(b->list_root, &row, pool_put(b, lab, xlen(lab)));
+        if (b->list_row_n < BR_HIST2_MAX) {
+            b->list_row[b->list_row_n].blk = blk;
+            xcopy(b->list_row[b->list_row_n].url, BR_URL_MAX, u);
+            b->list_row_n++;
+        }
+    }
+    b->list_mode = mode;
+    br_set_status(b, trs("List: Esc close, Enter open", "列表：Esc 关闭，回车打开"));
+    layout_run();
 }
 
 /* URL 规范化：去首尾空白；无 scheme 补 http://；空串留空（调用方判定回到当前页）。 */
@@ -1651,6 +1751,7 @@ static void br_build_ui(br_inst_t *b) {
         blk_spec btn = br_panel(LAYER_WORK, 56, 20, 1);
         btn.border_w = 1;
         btn.align_cross = XALN_CENTER;
+        btn.focusable = 1;          /* 纳入 Tab 焦点链 + 点击聚焦（v298-batch2） */
         btn.on_click = bclick[i];
         btn.usr = b;
         b->btn[i] = b_button(toolbar, &btn, trs(btn_en[i], btn_zh[i]));   /* 控件语汇与各窗 Close 统一 */
@@ -1663,6 +1764,7 @@ static void br_build_ui(br_inst_t *b) {
     blk_spec addr = br_panel(LAYER_WORK, 0, 20, 1);
     addr.grow = 1;
     addr.role_bg = ROLE_BG;
+    addr.focusable = 1;         /* 地址栏纳入 Tab 焦点链（v298-batch2） */
     addr.on_click = br_addr_click;
     addr.usr = b;
     addr.render = br_addr_render;
@@ -2691,12 +2793,33 @@ static void br_submit(br_inst_t *b) {
     else            br_navigate(b, norm, 1);
 }
 
+/* 回车 / 空格：把焦点落到的可点击控件（按钮 / 链接 / 列出行）按一次。
+ * 平台级尚无通用键盘激活（焦点切换走 gui_tab_step，激活只在鼠标路径），
+ * 浏览器层最小闭环：沿父链找最近 on_click 回调触发。 */
+static void br_key_activate_focused(br_inst_t *b) {
+    (void)b;
+    block *bl = btable_get(gui_focus_id());
+    while (bl && !bl->on_click) bl = bl->parent;
+    if (bl && bl->on_click) bl->on_click(bl->id, 0, 0);
+}
+
 static int br_key(int code, void *ud) {
     br_inst_t *b = (br_inst_t *)ud;
     if (!b || !b->in_use) return 0;
 
-    if (code == 27) { br_close_inst(b->slot, 1); return 1; }      /* Esc 关闭 */
-    if (!b->addr_focused) return 0;
+    /* Esc：列出面板优先关闭；否则关闭整窗（既有口径）。 */
+    if (code == 27) {
+        if (b->list_mode) { br_list_close(b); br_navigate(b, b->url, 0); return 1; }
+        br_close_inst(b->slot, 1); return 1;
+    }
+
+    /* 非地址编辑态：B/H 开关书签 / 历史列出面板；回车/空格激活焦点控件。 */
+    if (!b->addr_focused) {
+        if (code == 'b' || code == 'B') { br_list_open(b, 1); return 1; }
+        if (code == 'h' || code == 'H') { br_list_open(b, 2); return 1; }
+        if (code == 10 || code == 32) { br_key_activate_focused(b); return 1; }
+        return 0;
+    }
 
     switch (code) {
     case 10:  br_submit(b); break;
@@ -2844,6 +2967,16 @@ int gui_br_hist2_count(int slot) {
 const char *gui_br_hist2_get(int slot, int i) {
     br_inst_t *b = br_slot_inst(slot);
     return b ? br_hist2_get(b, i) : "";
+}
+
+/* 列出面板模式探针：0=页面, 1=书签, 2=历史。 */
+int gui_br_list_mode(int slot) {
+    br_inst_t *b = br_slot_inst(slot);
+    return b ? b->list_mode : 0;
+}
+void gui_br_list_open(int slot, int mode) {
+    br_inst_t *b = br_slot_inst(slot);
+    if (b) br_list_open(b, mode);
 }
 
 const char *gui_br_addr(int slot) {
