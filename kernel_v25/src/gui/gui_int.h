@@ -364,8 +364,9 @@ void      gui_settings_select_page(int n, int expand); /* 持久桌面内切页�
 void      gui_probe_settings_scroll(void); /* 取证：视口滚轮/拖动回读 scroll_y */
 void      gui_probe_settings_search(const char *q);   /* 取证：侧栏搜索过滤态 */
 
-/* registry.c 通用实例登记表（04-C2 / P4-a）。描述符表 16 槽走堆，不进 .bss。 */
-/* registry 容量唯一常量：任务栏投影容量与之对齐，避免 n<cap 静默截断 */
+/* registry.c 通用实例登记表（04-C2 / P4-a）。描述符表 16 实例走堆，不进 .bss。 */
+/* registry 容量唯一常量：GUI 多实例策略，按实例 id 管理、不按 tid 索引，与 MAX_TASKS 解耦；
+ * 任务栏投影容量与之对齐，避免 n<cap 静默截断 */
 #define GUI_REG_CAP 16
 
 typedef enum {

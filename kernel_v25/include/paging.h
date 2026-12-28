@@ -23,6 +23,8 @@ uint32_t paging_map_top(void);    /* end of the identity-mapped PSE window */
 uint32_t frame_alloc(void);
 void     frame_stats(uint32_t *total, uint32_t *used);   /* 4 KiB frames */
 void     frame_free(uint32_t pa);
+void     frame_share(uint32_t pa);    /* fork COW: another space maps this frame */
+uint8_t  frame_ref(uint32_t pa);      /* current refcount (1 = single-owned) */
 void    *kzalloc_frame(void);          /* one zeroed frame, kernel-virtual */
 
 typedef struct task_space {
@@ -47,6 +49,7 @@ int      task_unmap_page(task_space_t *s, uint32_t vaddr);   /* frees the frame 
 void     task_scrub_page(task_space_t *s, uint32_t vaddr);
 uint32_t task_virt_to_phys(task_space_t *s, uint32_t vaddr);
 int      task_page_is_user(task_space_t *s, uint32_t vaddr);
+int      task_pte_writable(task_space_t *s, uint32_t vaddr);
 void     task_space_destroy(task_space_t *s);
 /* #D11 guard self-test: verify a user map cannot overwrite a supervisor-only
  * mirror of a kernel static frame. Prints a [guard] result line to COM1. */
