@@ -1944,19 +1944,51 @@ static int lx_recvfrom(task_t *t, int fd, uint32_t ubuf, int len) {
     return n;
 }
 
-/* sendmsg/recvmsg msghdr layout (i386, 32-bit): msg_name(4) msg_namelen(4)
- * msg_iov(4) msg_iovlen(4) msg_control(4) msg_controllen(4) msg_flags(4).
- * The socket stack keeps one shared TCP context, so name/control/flags are
- * ignored; only the scatter iovec is unpacked and routed to the plain
- * sendto/recvfrom helpers (same per-segment snapshot buffer as write/read). */
+/* sendmsg/recvmsg msghdr layout (i386, 32-bit):
+ *   msg_name(0) msg_namelen(4) msg_iov(8) msg_iovlen(12)
+ *   msg_control(16) msg_controllen(20) msg_flags(24).
+ * The socket stack keeps one shared TCP context (UDP datagrams go through the
+ * dedicated CE UDP syscalls, not an fd-bound socket), so the peer address is
+ * not tracked and ancillary control data is neither copied nor returned; the
+ * name/control/flags fields are still unpacked and range-checked so a guest
+ * passing a truncated or oversized msghdr gets EINVAL/EFAULT instead of a
+ * silent garbage read.  The scatter iovec routes to the plain sendto/recvfrom
+ * helpers (same per-segment snapshot buffer as write/read). */
+#define MH_NAME        0u
+#define MH_NAMELEN     4u
+#define MH_IOV         8u
+#define MH_IOVLEN      12u
+#define MH_CONTROL     16u
+#define MH_CONTROLLEN  20u
+#define MH_FLAGS       24u
+#define MH_MAX_CTL     256u
+
+static int lx_msghdr_unpack(task_t *t, uint32_t umsg,
+                            uint32_t *iov, uint32_t *iovlen) {
+    if (!umsg) return -LX_EFAULT;
+    uint32_t name, namelen, control, controllen, flags;
+    if (copy_from_user(t, &name, (const void *)(umsg + MH_NAME), 4) != 0) return -LX_EFAULT;
+    if (copy_from_user(t, &namelen, (const void *)(umsg + MH_NAMELEN), 4) != 0) return -LX_EFAULT;
+    if (copy_from_user(t, iov, (const void *)(umsg + MH_IOV), 4) != 0) return -LX_EFAULT;
+    if (copy_from_user(t, iovlen, (const void *)(umsg + MH_IOVLEN), 4) != 0) return -LX_EFAULT;
+    if (copy_from_user(t, &control, (const void *)(umsg + MH_CONTROL), 4) != 0) return -LX_EFAULT;
+    if (copy_from_user(t, &controllen, (const void *)(umsg + MH_CONTROLLEN), 4) != 0) return -LX_EFAULT;
+    if (copy_from_user(t, &flags, (const void *)(umsg + MH_FLAGS), 4) != 0) return -LX_EFAULT;
+    /* sockaddr_in family(2)+port(2)+addr(4)+zero(8) = 16; a name pointer
+     * with a shorter or absurd length can't describe a valid socket address. */
+    if (name && (namelen < 2u || namelen > 16u)) return -LX_EINVAL;
+    if (control && controllen > MH_MAX_CTL) return -LX_EINVAL;
+    if (*iovlen > 16u) return -LX_EINVAL;
+    (void)flags;   /* OOB/PEEK/DONTWAIT etc.: not acted on by this stack */
+    return 0;
+}
+
 static int lx_sendmsg(task_t *t, int fd, uint32_t umsg) {
     int s = lx_fd_slot(fd);
     if (s < 0 || !t->lx_sock[s]) return -LX_EBADF;
-    if (!umsg) return -LX_EFAULT;
     uint32_t iov, iovlen;
-    if (copy_from_user(t, &iov, (const void *)(umsg + 8u), 4) != 0) return -LX_EFAULT;
-    if (copy_from_user(t, &iovlen, (const void *)(umsg + 12u), 4) != 0) return -LX_EFAULT;
-    if (iovlen > 16) return -LX_EINVAL;
+    int rc = lx_msghdr_unpack(t, umsg, &iov, &iovlen);
+    if (rc != 0) return rc;
     int total = 0;
     for (uint32_t i = 0; i < iovlen; i++) {
         uint32_t e = iov + i * 8u;
@@ -1974,11 +2006,9 @@ static int lx_sendmsg(task_t *t, int fd, uint32_t umsg) {
 static int lx_recvmsg(task_t *t, int fd, uint32_t umsg) {
     int s = lx_fd_slot(fd);
     if (s < 0 || !t->lx_sock[s]) return -LX_EBADF;
-    if (!umsg) return -LX_EFAULT;
     uint32_t iov, iovlen;
-    if (copy_from_user(t, &iov, (const void *)(umsg + 8u), 4) != 0) return -LX_EFAULT;
-    if (copy_from_user(t, &iovlen, (const void *)(umsg + 12u), 4) != 0) return -LX_EFAULT;
-    if (iovlen > 16) return -LX_EINVAL;
+    int rc = lx_msghdr_unpack(t, umsg, &iov, &iovlen);
+    if (rc != 0) return rc;
     int total = 0;
     for (uint32_t i = 0; i < iovlen; i++) {
         uint32_t e = iov + i * 8u;
@@ -1990,6 +2020,23 @@ static int lx_recvmsg(task_t *t, int fd, uint32_t umsg) {
         if (n < 0) return n;
         total += n;
         if (n < (int)len) break;
+    }
+    /* No peer address is tracked on the shared TCP context: report a zero
+     * source sockaddr length and zero message flags back to the caller. */
+    {
+        uint32_t name, control, flags;
+        if (copy_from_user(t, &name, (const void *)(umsg + MH_NAME), 4) == 0 && name) {
+            uint32_t z = 0;
+            (void)copy_to_user(t, (void *)(umsg + MH_NAMELEN), &z, 4);
+        }
+        if (copy_from_user(t, &control, (const void *)(umsg + MH_CONTROL), 4) == 0 && control) {
+            uint32_t z = 0;
+            (void)copy_to_user(t, (void *)(umsg + MH_CONTROLLEN), &z, 4);
+        }
+        if (copy_from_user(t, &flags, (const void *)(umsg + MH_FLAGS), 4) == 0) {
+            uint32_t z = 0;
+            (void)copy_to_user(t, (void *)(umsg + MH_FLAGS), &z, 4);
+        }
     }
     return total;
 }
@@ -2091,6 +2138,32 @@ static int lx_pipe_new(task_t *t, uint32_t ufds) {
     return 0;
 }
 
+/* socketpair(2): local connected pair.  Both ends are mode 3 (readable and
+ * writable) over one shared tiny pipe buffer.  This is a local notification /
+ * datagram channel; a genuine full-duplex UNIX pair needs two buffers per
+ * pair, which the one-pidx-per-slot fd model doesn't carry yet (recorded as a
+ * remaining gap).  domain/type/protocol arguments are accepted and ignored. */
+static int lx_socketpair_new(task_t *t, uint32_t ufds) {
+    int ia = -1, ib = -1, pi = -1;
+    for (int i = 0; i < LX_FD_SLOTS; i++) {
+        if (t->lx_used[i]) continue;
+        if (ia < 0) ia = i;
+        else { ib = i; break; }
+    }
+    if (ib < 0) return -LX_EMFILE;
+    for (int k = 0; k < LX_PIPES; k++) if (!t->lx_pused[k]) { pi = k; break; }
+    if (pi < 0) return -LX_EMFILE;
+    t->lx_pused[pi] = 1; t->lx_plen[pi] = 0; t->lx_poff[pi] = 0;
+    t->lx_used[ia] = 1; t->lx_wr[ia] = 1; t->lx_sock[ia] = 0;
+    t->lx_pipe[ia] = 3; t->lx_pidx[ia] = (uint8_t)pi; t->lx_off[ia] = 0; t->lx_path[ia][0] = 0;
+    t->lx_used[ib] = 1; t->lx_wr[ib] = 1; t->lx_sock[ib] = 0;
+    t->lx_pipe[ib] = 3; t->lx_pidx[ib] = (uint8_t)pi; t->lx_off[ib] = 0; t->lx_path[ib][0] = 0;
+    int fds[2];
+    fds[0] = LX_FD_BASE + ia; fds[1] = LX_FD_BASE + ib;
+    if (copy_to_user(t, (void *)ufds, fds, 8) != 0) return -LX_EFAULT;
+    return 0;
+}
+
 /* Release slot s with the same semantics as close(6): reset the TCP socket
  * only when no other slot still aliases the same socket context, drop the
  * pipe buffer only when no other slot still references the same pidx, then
@@ -2149,9 +2222,10 @@ static void lx_slot_ready(task_t *t, int s, int *rd, int *wr) {
          * socket is not reported readable. */
         *rd = net_tcp_rxlen() > 0 || net_tcp_eof();
         *wr = net_tcp_active();
-    } else if (t->lx_pipe[s] == 1) {
+    } else if (t->lx_pipe[s] == 1 || t->lx_pipe[s] == 3) {
         int pi = t->lx_pidx[s];
         *rd = ((int)t->lx_plen[pi] - (int)t->lx_poff[pi]) > 0;
+        if (t->lx_pipe[s] == 3) *wr = ((int)t->lx_plen[pi] < LX_PIPE_CAP);
     } else if (t->lx_pipe[s] == 2) {
         int pi = t->lx_pidx[s];
         *wr = ((int)t->lx_plen[pi] < LX_PIPE_CAP);
@@ -2189,7 +2263,7 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         int s = lx_fd_slot(fd);
         if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
         if (t->lx_sock[s]) return lx_recvfrom(t, fd, a1, (int)a2);
-        if (t->lx_pipe[s] == 1) {
+        if (t->lx_pipe[s] == 1 || t->lx_pipe[s] == 3) {
             int idx = t->lx_pidx[s];
             int avail = (int)t->lx_plen[idx] - (int)t->lx_poff[idx];
             if (avail <= 0) return -11;            /* -EAGAIN (self-pipe) */
@@ -2215,7 +2289,7 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         int s = lx_fd_slot(fd);
         if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
         if (t->lx_sock[s]) return lx_sendto(t, fd, a1, (int)a2);
-        if (t->lx_pipe[s] == 2) {
+        if (t->lx_pipe[s] == 2 || t->lx_pipe[s] == 3) {
             int idx = t->lx_pidx[s];
             int len = (int)a2;
             if (len < 0) return -LX_EINVAL;
@@ -2446,10 +2520,27 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         return -LX_EMFILE;
     }
     case 145: { /* readv(fd, iov, iovcnt) */
-        int s = lx_fd_slot((int)a0);
+        int fd = (int)a0;
+        int s = lx_fd_slot(fd);
         int iovcnt = (int)a2;
-        if (s < 0 || !t->lx_used[s] || t->lx_sock[s]) return -LX_EBADF;
+        if (s < 0 || !t->lx_used[s]) return -LX_EBADF;
         if (iovcnt < 0 || iovcnt > 16) return -LX_EINVAL;
+        if (t->lx_sock[s]) {
+            /* readv on a socket: scatter the stream into the iovec. */
+            int total = 0;
+            for (int i = 0; i < iovcnt; i++) {
+                uint32_t e = a1 + (uint32_t)i * 8u;
+                uint32_t base, len;
+                if (copy_from_user(t, &base, (const void *)e, 4) != 0) return -LX_EFAULT;
+                if (copy_from_user(t, &len, (const void *)(e + 4u), 4) != 0) return -LX_EFAULT;
+                if (len == 0) continue;
+                int n = lx_recvfrom(t, fd, base, (int)len);
+                if (n < 0) return n;
+                total += n;
+                if (n < (int)len) break;
+            }
+            return total;
+        }
         int total = 0;
         for (int i = 0; i < iovcnt; i++) {
             uint32_t e = a1 + (uint32_t)i * 8u;
@@ -2690,7 +2781,9 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
     case 359: { /* socket(domain, type, prot) */
         return lx_socket(t);
     }
-    case 360:  /* socketpair */
+    case 360: { /* socketpair(domain, type, protocol, sv[2]) */
+        return lx_socketpair_new(t, a3);
+    }
     case 364:  /* accept4(fd, addr, len, flags) */
         return -LX_ENOSYS;
     case 370:  /* sendmsg(fd, msg, flags) */
@@ -2763,8 +2856,9 @@ static int linux_syscall_dispatch(task_t *t, int_frame_t *f) {
         case 15: /* getsockopt(fd, level, optname, optval, optlen) */
             return lx_getsockopt(t, av[3], av[4]);
         case 5:  /* accept */
-        case 8:  /* socketpair */
             return -LX_ENOSYS;
+        case 8:  /* socketpair(domain, type, protocol, sv[2]) */
+            return lx_socketpair_new(t, av[3]);
         default:
             return -LX_ENOSYS;
         }
