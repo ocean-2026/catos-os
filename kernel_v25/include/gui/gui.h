@@ -204,6 +204,13 @@ void     *gui_br_focus_ud(int slot);
 block_id  gui_br_root(int slot);
 const char *gui_br_url(int slot);
 int       gui_br_hist_len(int slot);
+/* 书签 / 浏览记录（内存有界，探针口径，不进 CE ABI）。 */
+int       gui_br_bm_count(int slot);
+int       gui_br_bm_add(int slot, const char *url);
+int       gui_br_bm_del(int slot, const char *url);
+const char *gui_br_bm_get(int slot, int i);
+int       gui_br_hist2_count(int slot);
+const char *gui_br_hist2_get(int slot, int i);
 const char *gui_br_addr(int slot);
 block_id  gui_br_addr_blk(int slot);
 void      gui_br_type(int slot, const char *s);
