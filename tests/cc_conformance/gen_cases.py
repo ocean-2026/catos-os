@@ -1960,18 +1960,30 @@ CASES_DEF = [
      "    return table.num + table.name[0] - 'a';\n"
      "}\n", "3"),
     ("438-global-struct-array-string.c", "initializer", "PASS",
-     "全局结构体数组逐元素花括号初始器，char* 成员接字符串字面量",
+     "全局结构体数组逐元素花括号初始器，char* 成员接字符串字面量（回读串首/次字符锁重定位槽位）",
      "struct Entry { char *name; int num; };\n"
      "struct Entry table[2] = { {\"alpha\", 3}, {\"beta\", 7} };\n"
      "int ce_main(int argc, char **argv) {\n"
-     "    return table[0].num + table[1].num;\n"
-     "}\n", "10"),
+     "    return table[0].num + table[1].num\n"
+     "           + table[0].name[0] - 'a' + table[1].name[1] - 'b';\n"
+     "}\n", "13"),
     ("439-nested-brace-3d.c", "initializer", "PASS",
      "三维数组多层花括号 { { {..} } } 嵌套初始化与下标访问",
      "int g[2][2][2] = { { {1,2}, {3,4} }, { {5,6}, {7,8} } };\n"
      "int ce_main(int argc, char **argv) {\n"
      "    return g[1][0][1] + g[0][1][0];\n"
      "}\n", "9"),
+    # ---- v298-toolchain: typedef 别名名 / goto 标签名随 NAME_MAX 放宽（M2） ----
+    ("440-long-typedef-label-name.c", "boundary", "PASS",
+     "超过 31 字符的 typedef 别名名与 goto 标签名不再被截断（52/55 字符）",
+     "typedef int an_extremely_long_typedef_alias_name_over_thirty_one;\n"
+     "int ce_main(int argc, char **argv) {\n"
+     "    an_extremely_long_typedef_alias_name_over_thirty_one v = 7;\n"
+     "    goto an_extremely_long_goto_label_name_over_thirty_one_chars;\n"
+     "    v = 3;\n"
+     "an_extremely_long_goto_label_name_over_thirty_one_chars:\n"
+     "    return v;\n"
+     "}\n", "7"),
 ]
 
 
