@@ -76,3 +76,6 @@ $ grep -rn "up_start_logo_render" --include=*.c --include=*.h --include=*.rs .
 - 上游档开始按钮猫头像素级目视、三档（classic/fresh/upstream）截图取证：批次5 统一门禁阶段补。
 - 《全部待办.md》P1 条本次为代码落地，台账回填随批次5 合并前处理。
 - 起止时间：2026-12-29 约 14:00 → 14:06（fast_check 含内核/extapp 编译）；无特殊异常。
+
+## D:\CatOs 同步（待 Windows 回在线）
+- 主树已推进至 `70de0672`（docs-only：台账 + 要点）；D:\CatOs 停在 `5a12da99`，下次回在线 ff-only 拉取即可。v2.98.2 ISO/bundle 已在 5a12da99 档同步并核 sha，无需重拷。
