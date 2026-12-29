@@ -8,19 +8,18 @@
     from drag_invariant import check_drag_line
     ok, why = check_drag_line("GUI:drag ax=0 ay=0 ... damage_rects=1 damage_area=768 ...")
 
-不变量（与 gui_probe_drag 的场景常量一一对应）：
-  ax/ay/bx/by = 0,0,200,100   A 不可拖（LAYER_WORK 无 drag_mode）→ 位移必须为 0
-  total=5 subtree=2           A 子树两个节点
-  damage_rects = 1            ★ 单一局部损伤矩形
-  damage_area  = 768          ★ 768 px²（120x80 面板的标题带损伤）
-  b_same=1                    B 几何未变
-  result=1                    内核自判
+不变量（与 gui_probe_drag / gui_drag_probe.py DRAG_EXACT 一一对应；单一真值源）：
+  ax/ay/bx/by = 110,100,200,100  A 显式 DRAG_TITLE，拖到 (110,100)，B 固定不动
+  total=5 subtree=2              A 子树两个节点
+  measured=2                     脏标节点不超子树（结构判据：measured <= subtree+1）
+  damage_rects = 1               ★ 单一局部损伤矩形
+  damage_area  = 48216           ★ 旧A∪新A = 120*80*2+pad px²（上限 120000）
+  b_same=1                       B 几何未变
+  result=1                       内核自判
 
-⚠ 快照口径（2026-12-28 巡检）：本文件的 EXACT 常量是 v2.91.1 拖拽行为改动之前的
-旧场景快照；现行内核场景真值以 tests/gui_drag_probe.py 的 DRAG_EXACT 为准
-（A→110,100，damage_area=48216）。precheck_geom.sh 只跑 `--selftest`（历史
-红/绿行自检），不打新内核日志，故暂不误报；若要对 fresh GUI:drag 日志做前置不变量
-判定，先把下方 EXACT 与 gui_drag_probe.py 同步，避免两份常量再次漂移。
+⚠ 同步口径：下方 EXACT 必须与 tests/gui_drag_probe.py 的 DRAG_EXACT 保持一致；
+若内核拖拽场景几何调整，两处一起改（host 不变量只做前置纯函数复核，QEMU 探针
+承担最终像素/面积门禁）。
 
 用法：
   python3 tests/drag_invariant.py --line "GUI:drag ..."     # 单行判定
@@ -33,17 +32,17 @@ import re
 import sys
 
 EXACT = {
-    "ax": 0, "ay": 0, "bx": 200, "by": 100,
-    "measured": 0, "total": 5, "subtree": 2,
-    "damage_rects": 1, "damage_area": 768, "b_same": 1,
+    "ax": 110, "ay": 100, "bx": 200, "by": 100,
+    "measured": 2, "total": 5, "subtree": 2,
+    "damage_rects": 1, "damage_area": 48216, "b_same": 1,
 }
 AREA_CAP = 120000
 KV_RE = re.compile(r"(\w+)=(-?\d+)")
 
 RECORDED_RED = ("GUI:drag ax=0 ay=0 bx=200 by=100 measured=0 total=5 subtree=2 "
                 "damage_rects=0 damage_area=0 frame_us=792 budget_ok=1 b_same=1 result=1")
-RECORDED_GREEN = ("GUI:drag ax=0 ay=0 bx=200 by=100 measured=0 total=5 subtree=2 "
-                  "damage_rects=1 damage_area=768 frame_us=4368 budget_ok=0 b_same=1 result=1")
+RECORDED_GREEN = ("GUI:drag ax=110 ay=100 bx=200 by=100 measured=2 total=5 subtree=2 "
+                  "damage_rects=1 damage_area=48216 frame_us=4368 budget_ok=0 b_same=1 result=1")
 
 
 def parse(line):

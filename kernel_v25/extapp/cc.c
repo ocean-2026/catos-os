@@ -1671,6 +1671,8 @@ static void e_movzx_eax_ebp(int off) { ob8(0x0F); ob8(0xB6); ob8(0x85); ob32((ui
 static void e_ld_eax_ptr(void) { ob8(0x8B); ob8(0x00); }
 static void e_ldsx_eax_ptr(void) { ob8(0x0F); ob8(0xBE); ob8(0x00); }
 static void e_ldzx_eax_ptr(void) { ob8(0x0F); ob8(0xB6); ob8(0x00); }
+static void e_ldsx16_eax_ptr(void) { ob8(0x0F); ob8(0xBF); ob8(0x00); }  /* movsx eax, word [eax] */
+static void e_ldzx16_eax_ptr(void) { ob8(0x0F); ob8(0xB7); ob8(0x00); }  /* movzx eax, word [eax] */
 static void e_st_eax_ptr(void) { ob8(0x89); ob8(0x08); }     /* mov [eax],ecx */
 static void e_st8_eax_ptr(void) { ob8(0x88); ob8(0x08); }    /* mov [eax],cl  */
 static void e_store_sz(int sz) { if (sz == 1) e_st8_eax_ptr(); else e_st_eax_ptr(); }
@@ -2255,6 +2257,10 @@ static void gen_lvalue(sym_t *s, int do_load) {
             g_ex_fp = obj_fp;
         } else if (obj_sz == 1) {
             if (obj_uns) e_ldzx_eax_ptr(); else e_ldsx_eax_ptr();
+            g_ex_fp = 0;
+        } else if (obj_sz == 2) {
+            /* short / unsigned short: 16-bit load, sign/zero-extend to eax. */
+            if (obj_uns) e_ldzx16_eax_ptr(); else e_ldsx16_eax_ptr();
             g_ex_fp = 0;
         } else { e_ld_eax_ptr(); g_ex_fp = 0; }
     } else {
@@ -3836,13 +3842,35 @@ static int gen_compound_literal(void) {
                 muns = sd->m_uns[mi]; mst = sd->m_st[mi]; mfp = sd->m_fp[mi];
                 mi++;
             }
-            int v = cexpr_value();
-            if (g_err) return 0;
             uint32_t b = (uint32_t)off + (uint32_t)moff;
-            g_data[b] = (uint8_t)v;
-            if (msz >= 2) g_data[b+1] = (uint8_t)(v >> 8);
-            if (msz >= 3) g_data[b+2] = (uint8_t)(v >> 16);
-            if (msz >= 4) g_data[b+3] = (uint8_t)(v >> 24);
+            if (mfp) {
+                /* N3: FP member packed at compile time (IEEE bits), no runtime FP. */
+                int lo, hi;
+                if (fp_is_tok(cur()) || (at_op(OP_MINUS) && fp_is_tok(peek(1)))) {
+                    if (!fp_const_at(mfp, &lo, &hi)) { err_set("bad floating initialiser"); return 0; }
+                } else {
+                    int v = cexpr_value();
+                    if (g_err) return 0;
+                    fp_int_bits(v, mfp, &lo, &hi);
+                }
+                g_data[b]     = (uint8_t)lo;
+                g_data[b+1] = (uint8_t)(lo >> 8);
+                g_data[b+2] = (uint8_t)(lo >> 16);
+                g_data[b+3] = (uint8_t)(lo >> 24);
+                if (mfp == 2) {
+                    g_data[b+4] = (uint8_t)hi;
+                    g_data[b+5] = (uint8_t)(hi >> 8);
+                    g_data[b+6] = (uint8_t)(hi >> 16);
+                    g_data[b+7] = (uint8_t)(hi >> 24);
+                }
+            } else {
+                int v = cexpr_value();
+                if (g_err) return 0;
+                g_data[b] = (uint8_t)v;
+                if (msz >= 2) g_data[b+1] = (uint8_t)(v >> 8);
+                if (msz >= 3) g_data[b+2] = (uint8_t)(v >> 16);
+                if (msz >= 4) g_data[b+3] = (uint8_t)(v >> 24);
+            }
  accept_op(OP_COMMA);
         }
         accept_op(OP_RB);
@@ -4735,6 +4763,28 @@ static void glob_struct_fill(int st, uint32_t base) {
                 g_drel_n++;
             } else { err_set("too many data relocs"); return; }
             g_ti++;
+        } else if (mfp) {
+            /* N3 (freestanding): FP struct member initialiser is packed at
+             * compile time as raw IEEE bits -- no x87/SSE/libc at runtime.
+             * float = 4 B, double = 8 B; a non-foldable constant is rejected. */
+            int lo, hi;
+            if (fp_is_tok(cur()) || (at_op(OP_MINUS) && fp_is_tok(peek(1)))) {
+                if (!fp_const_at(mfp, &lo, &hi)) { err_set("bad floating initialiser"); return; }
+            } else {
+                int v = cexpr_value();
+                if (g_err) return;
+                fp_int_bits(v, mfp, &lo, &hi);
+            }
+            g_data[b]     = (uint8_t)lo;
+            g_data[b + 1] = (uint8_t)(lo >> 8);
+            g_data[b + 2] = (uint8_t)(lo >> 16);
+            g_data[b + 3] = (uint8_t)(lo >> 24);
+            if (mfp == 2) {
+                g_data[b + 4] = (uint8_t)hi;
+                g_data[b + 5] = (uint8_t)(hi >> 8);
+                g_data[b + 6] = (uint8_t)(hi >> 16);
+                g_data[b + 7] = (uint8_t)(hi >> 24);
+            }
         } else {
             int v = cexpr_value();
             if (g_err) return;

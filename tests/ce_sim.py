@@ -130,6 +130,12 @@ class Machine:
             raise CeError("read32 outside user memory at 0x%08x (esp=0x%08x, pc=0x%08x)" % (a, self.regs["esp"], self.pc))
         return struct.unpack_from("<I", self.mem, i)[0]
 
+    def rw16(self, a):
+        i = a - LOAD_BASE
+        if i < 0 or i + 2 > MEM_SIZE:
+            raise CeError("read16 outside user memory at 0x%08x (esp=0x%08x, pc=0x%08x)" % (a, self.regs["esp"], self.pc))
+        return self.mem[i] | (self.mem[i + 1] << 8)
+
     def wb(self, a, v):
         i = a - LOAD_BASE
         if i < 0 or i >= MEM_SIZE:
@@ -1174,6 +1180,18 @@ class Machine:
             if v & 0x80:
                 v -= 0x100
             self.set_reg(reg, v)
+            return npc
+        if op2 == 0xB7:                                  # movzx r32, r/m16
+            mod, reg, rm, npc, ea = self.modrm(pc + 2)
+            if mod == 3:
+                self.set_reg(reg, self.get_reg(rm) & 0xFFFF)
+            else:
+                self.set_reg(reg, self.rw16(ea))
+            return npc
+        if op2 == 0xBF:                                  # movsx r32, r/m16
+            mod, reg, rm, npc, ea = self.modrm(pc + 2)
+            v = self.get_reg(rm) & 0xFFFF if mod == 3 else self.rw16(ea)
+            self.set_reg(reg, sx16(v))
             return npc
         if op2 == 0xAF:                                  # imul r32, r/m32
             mod, reg, rm, npc, ea = self.modrm(pc + 2)
